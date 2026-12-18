@@ -167,14 +167,20 @@ final class OpenIdConnectClient implements ReadsOpenIdConnectIdentities
     /**
      * The endpoints come from the provider that the operator of the instance configured (OIDC_ISSUER), which the platform
      * trusts for every sign-in: the document must name that issuer, it comes over https with a checked certificate and
-     * without a redirect, and every endpoint must be an https address (ADR 0045). The security scan (ADR 0051) therefore
-     * treats the checked endpoints as safe for a request and for a redirect.
+     * without a redirect, and every endpoint must be an absolute https address (http only for an http issuer on a
+     * loopback address in the local environment: {@see OpenIdConnect::isAllowedEndpoint()}, ADR 0045). The endpoints may
+     * be on another host than the issuer: the provider chooses each endpoint whole, its host, its path and its query. The
+     * security scan (ADR 0051) therefore treats the checked endpoints as safe for a request, for a header, and for the
+     * redirect to the authorization endpoint with its path and its query.
      *
      * @param  Json  $document
      * @return array{authorization_endpoint: string, token_endpoint: string, jwks_uri: string, token_auth: 'basic'|'post'}|null
      *
      * @psalm-taint-escape ssrf
      * @psalm-taint-escape header
+     * @psalm-taint-escape redirect
+     * @psalm-taint-escape url_component
+     * @psalm-taint-escape url_path
      */
     private function endpointsOf(array $document, bool $isDocument): ?array
     {
@@ -214,7 +220,7 @@ final class OpenIdConnectClient implements ReadsOpenIdConnectIdentities
             return null;
         }
         foreach ([$authorization, $token, $jwks] as $url) {
-            if (! OpenIdConnect::isAllowedAddress($url)) {
+            if (! OpenIdConnect::isAllowedEndpoint($url, $this->issuer())) {
                 return null;
             }
         }

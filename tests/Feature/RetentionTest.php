@@ -231,6 +231,12 @@ test('the period of the export files is configurable, and the dry run keeps them
     expect(Storage::disk('local')->exists($file))->toBeFalse();
 });
 
+// Contact identifiers of the form that the EmailOctopus API gives (a UUID)
+const EO_WAIT_PENDING_1 = '3f1c2a10-0000-4000-8000-000000000001';
+const EO_WAIT_PENDING_2 = '3f1c2a10-0000-4000-8000-000000000002';
+const EO_WAIT_OLD = '3f1c2a10-0000-4000-8000-000000000003';
+const EO_NEWS_GONE = '3f1c2a10-0000-4000-8000-000000000004';
+
 function configureEmailOctopus(): void
 {
     config([
@@ -257,13 +263,13 @@ test('the waitlist keeps a contact 12 months, every list deletes unconfirmed and
         // Two pages for the pending waitlist contacts, to follow the cursor
         if ($list === 'wait' && $filter === 'updated' && $status === 'pending') {
             return $cursor === null
-                ? Http::response(['data' => [['id' => 'w-pending-1']], 'paging' => ['next' => ['starting_after' => 'c1']]])
-                : Http::response(['data' => [['id' => 'w-pending-2']], 'paging' => ['next' => null]]);
+                ? Http::response(['data' => [['id' => EO_WAIT_PENDING_1]], 'paging' => ['next' => ['starting_after' => 'c1']]])
+                : Http::response(['data' => [['id' => EO_WAIT_PENDING_2]], 'paging' => ['next' => null]]);
         }
         $ids = match (true) {
-            $list === 'wait' && $filter === 'created' && $status === 'subscribed' => ['w-old'],
-            $list === 'wait' && $filter === 'created' && $status === 'pending' => ['w-pending-1'],
-            $list === 'news' && $filter === 'updated' && $status === 'unsubscribed' => ['n-gone'],
+            $list === 'wait' && $filter === 'created' && $status === 'subscribed' => [EO_WAIT_OLD],
+            $list === 'wait' && $filter === 'created' && $status === 'pending' => [EO_WAIT_PENDING_1],
+            $list === 'news' && $filter === 'updated' && $status === 'unsubscribed' => [EO_NEWS_GONE],
             default => [],
         };
 
@@ -277,7 +283,7 @@ test('the waitlist keeps a contact 12 months, every list deletes unconfirmed and
     $deleted = collect(Http::recorded())->map(fn (array $pair) => $pair[0])->filter(fn (Request $r) => $r->method() === 'DELETE')
         ->map(fn (Request $r) => Str::after($r->url(), 'https://emailoctopus.test'))->values()->all();
     expect($deleted)->toEqualCanonicalizing([
-        '/lists/wait/contacts/w-pending-1', '/lists/wait/contacts/w-pending-2', '/lists/wait/contacts/w-old', '/lists/news/contacts/n-gone',
+        '/lists/wait/contacts/'.EO_WAIT_PENDING_1, '/lists/wait/contacts/'.EO_WAIT_PENDING_2, '/lists/wait/contacts/'.EO_WAIT_OLD, '/lists/news/contacts/'.EO_NEWS_GONE,
     ]);
 
     Http::assertSent(fn (Request $r) => $r->method() === 'GET' && str_contains($r->url(), '/lists/wait/contacts')
@@ -303,13 +309,37 @@ test('the mailing list prune fails when the EmailOctopus API fails (#77)', funct
 
 test('the dry run of the mailing list prune deletes nothing (#77)', function () {
     configureEmailOctopus();
-    Http::fake(['*' => Http::response(['data' => [['id' => 'x']], 'paging' => ['next' => null]])]);
+    Http::fake(['*' => Http::response(['data' => [['id' => EO_NEWS_GONE]], 'paging' => ['next' => null]])]);
 
     $this->artisan('mailing-lists:prune', ['--dry-run' => true])
         ->expectsTable(['List', 'To delete'], [['waitlist', 1], ['newsletter', 1]])
         ->assertSuccessful();
 
     Http::assertNotSent(fn (Request $r) => $r->method() === 'DELETE');
+});
+
+test('the mailing list prune deletes a contact only by an identifier of the form that EmailOctopus gives', function () {
+    configureEmailOctopus();
+    $md5 = md5('ada@example.com');
+    Http::fake(function (Request $request) use ($md5) {
+        if ($request->method() === 'DELETE') {
+            return Http::response(null, 204);
+        }
+        $data = str_contains($request->url(), '/lists/news/') && str_contains($request->url(), 'status=unsubscribed')
+            ? [['id' => EO_NEWS_GONE], ['id' => strtoupper($md5)], ['id' => '..'], ['id' => '../../lists/news'], ['id' => 'a/b'],
+                ['id' => EO_WAIT_OLD.'?x=1'], ['id' => EO_WAIT_OLD."\n"], ['id' => '%2e%2e'], ['id' => 42], ['id' => null], 'not a contact']
+            : [];
+
+        return Http::response(['data' => $data, 'paging' => ['next' => null]]);
+    });
+
+    $this->artisan('mailing-lists:prune')
+        ->expectsTable(['List', 'Deleted'], [['waitlist', 0], ['newsletter', 2]])
+        ->assertSuccessful();
+
+    $deleted = collect(Http::recorded())->map(fn (array $pair) => $pair[0])->filter(fn (Request $r) => $r->method() === 'DELETE')
+        ->map(fn (Request $r) => Str::after($r->url(), 'https://emailoctopus.test'))->values()->all();
+    expect($deleted)->toEqualCanonicalizing(['/lists/news/contacts/'.EO_NEWS_GONE, '/lists/news/contacts/'.strtoupper($md5)]);
 });
 
 test('a new email address that waits for its confirmation is removed 7 days after the request, the account stays (#1706)', function () {

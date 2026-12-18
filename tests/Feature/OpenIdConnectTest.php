@@ -355,6 +355,39 @@ test('a loopback issuer over http is allowed in the local environment only', fun
     $this->get('/auth/oidc/redirect')->assertRedirectContains('http://localhost:9000/authorize?');
 });
 
+test('an https issuer keeps its endpoints on https, also in the local environment', function () {
+    app()->detectEnvironment(fn () => 'local');
+    $this->discovery = [...oidcDiscovery(), 'authorization_endpoint' => 'http://localhost:9000/authorize'];
+
+    $this->get('/auth/oidc/redirect')->assertRedirect(route('login'))->assertSessionHas('oidc_error')->assertSessionMissing('oidc.flow');
+    expect(oidcLoggedReasons())->toContain('discovery_refused')
+        ->and(OpenIdConnect::isAllowedEndpoint('http://localhost:9000/token', OIDC_ISSUER))->toBeFalse()
+        ->and(OpenIdConnect::isAllowedEndpoint('http://localhost:9000/token', 'http://localhost:9000'))->toBeTrue();
+});
+
+test('the authorization endpoint may be on another host than the issuer, over https', function () {
+    $this->discovery = [...oidcDiscovery(), 'authorization_endpoint' => 'https://login.other.example.test/oauth2/authorize?tenant=t1'];
+
+    $start = oidcStart();
+
+    expect($start['location'])->toStartWith('https://login.other.example.test/oauth2/authorize?tenant=t1&')
+        ->and($start['client_id'])->toBe(OIDC_CLIENT_ID);
+});
+
+test('an endpoint kept in the cache is checked again', function () {
+    $key = 'oidc:discovery:'.hash('sha256', OIDC_ISSUER);
+    Cache::put($key, [
+        'authorization_endpoint' => 'http://auth.example.test/authorize',
+        'token_endpoint' => OIDC_ISSUER.'/token',
+        'jwks_uri' => OIDC_ISSUER.'/jwks',
+        'token_auth' => 'basic',
+    ], 3600);
+
+    // The cached entry is refused, the document is read again from the provider
+    expect(oidcStart()['location'])->toStartWith(OIDC_ISSUER.'/authorize?');
+    Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/.well-known/openid-configuration'));
+});
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The redirect
 // ---------------------------------------------------------------------------------------------------------------------
@@ -414,6 +447,12 @@ test('a discovery document of another issuer, without S256, with an http endpoin
     'no code response type' => [['response_types_supported' => ['token']]],
     'an http token endpoint' => [['token_endpoint' => 'http://auth.example.test/token']],
     'an http keys address' => [['jwks_uri' => 'http://auth.example.test/jwks']],
+    'an http authorization endpoint' => [['authorization_endpoint' => 'http://auth.example.test/authorize']],
+    'a relative authorization endpoint' => [['authorization_endpoint' => '/authorize']],
+    'an authorization endpoint without a scheme' => [['authorization_endpoint' => '//other.example.test/authorize']],
+    'an authorization endpoint without a host' => [['authorization_endpoint' => 'https:/authorize']],
+    'an authorization endpoint with another scheme' => [['authorization_endpoint' => 'javascript://auth.example.test/%0Aalert(1)']],
+    'an authorization endpoint with a user name' => [['authorization_endpoint' => 'https://auth.example.test@other.example.test/authorize']],
     'no authorization endpoint' => [['authorization_endpoint' => null]],
     'no client authentication that we support' => [['token_endpoint_auth_methods_supported' => ['private_key_jwt']]],
     'no signature algorithm that we support' => [['id_token_signing_alg_values_supported' => ['HS256']]],
