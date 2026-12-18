@@ -484,3 +484,10 @@ test('the privacy policy tells about the sign-up that waits for its link, and th
             && str_contains($html, 'When you ask for a sign-in link, a password reset, the check of an address or the link of a sign-up, when someone uses your address to sign up or for another account, or when you choose to try your address again, we ask our mail provider to take your address off that list, a few times a day at most.'))
     );
 });
+
+test('the privacy policy says that a conversation of direct messages with nobody left in it is deleted with its messages (ADR 0028, 2026-12-18)', function () {
+    $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
+        ->where('updated', '2026-12-18')
+        ->where('html', fn (string $html) => str_contains($html, 'A conversation of direct messages that has nobody left in it is deleted with its messages.'))
+    );
+});

@@ -3,6 +3,7 @@
 use App\ApiRoutes;
 use App\Contracts\Realtime\EndsLiveConnections;
 use App\Contracts\Users\BlocksMembers;
+use App\Contracts\Users\DeletesAccounts;
 use App\Contracts\Users\ExportsUsers;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Events\Conversations\ConversationChanged;
@@ -10,6 +11,7 @@ use App\Models\ChatMessage;
 use App\Models\Conversation;
 use App\Models\User;
 use Illuminate\Broadcasting\PrivateChannel;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
 
@@ -196,4 +198,52 @@ test('the page of a member shows the same message button whoever blocked whom', 
         ->postJson(gclPath(ApiRoutes::COMMUNITY_CONVERSATIONS), ['participant_cuids' => [$this->c['moderator']->cuid], 'body' => 'Hello'])
         ->assertStatus(422)
         ->assertJsonPath('message', 'You cannot write to one of these members');
+});
+
+test('the last person who leaves a group deletes it with its messages: nobody can read it any more', function () {
+    $group = gclStart($this->c['admin'], [$this->c['member'], $this->c['moderator']]);
+    foreach (['member', 'moderator'] as $role) {
+        $this->actingAs($this->c[$role])->deleteJson(gclPath(ApiRoutes::COMMUNITY_CONVERSATION_PARTICIPATION, $group->cuid))->assertNoContent();
+        app('auth')->forgetGuards();
+    }
+    expect(Conversation::query()->whereKey($group->id)->exists())->toBeTrue();
+    Event::fake([ConversationChanged::class]);
+
+    $this->actingAs($this->c['admin'])->deleteJson(gclPath(ApiRoutes::COMMUNITY_CONVERSATION_PARTICIPATION, $group->cuid))->assertNoContent();
+
+    expect(Conversation::query()->whereKey($group->id)->exists())->toBeFalse()
+        ->and(ChatMessage::query()->where('conversation_id', $group->id)->count())->toBe(0);
+    Event::assertNotDispatched(ConversationChanged::class);
+});
+
+test('the deletion of the account of the last participant deletes the conversation; one with other people stays', function () {
+    $alone = gclStart($this->c['admin'], [$this->c['member'], $this->c['moderator']]);
+    foreach (['admin', 'moderator'] as $role) {
+        $this->actingAs($this->c[$role])->deleteJson(gclPath(ApiRoutes::COMMUNITY_CONVERSATION_PARTICIPATION, $alone->cuid))->assertNoContent();
+        app('auth')->forgetGuards();
+    }
+    $shared = gclStart($this->c['member'], [$this->c['admin'], $this->c['moderator']]);
+
+    app(DeletesAccounts::class)->delete(User::query()->findOrFail($this->c['member']->id));
+
+    expect(Conversation::query()->whereKey($alone->id)->exists())->toBeFalse()
+        ->and(ChatMessage::query()->where('conversation_id', $alone->id)->count())->toBe(0)
+        ->and(Conversation::query()->whereKey($shared->id)->exists())->toBeTrue()
+        ->and($shared->participants()->count())->toBe(2);
+});
+
+test('the community export marks the line of a member who left a group', function () {
+    $group = gclStart($this->c['admin'], [$this->c['member'], $this->c['moderator']]);
+    $this->actingAs($this->c['member'])->deleteJson(gclPath(ApiRoutes::COMMUNITY_CONVERSATION_PARTICIPATION, $group->cuid))->assertNoContent();
+
+    expect(Artisan::call('communities:export', ['slug' => $this->community->slug, '--with-direct-messages' => true]))->toBe(0);
+    $zip = new ZipArchive;
+    expect($zip->open(trim(Artisan::output())))->toBeTrue();
+    $conversations = json_decode((string) $zip->getFromName('conversations.json'), true)['conversations'];
+    $zip->close();
+
+    $messages = collect($conversations[0]['messages']);
+    expect($messages->pluck('notice')->all())->toBe([null, 'left'])
+        ->and($messages->last()['author'])->toBe($this->c['member']->cuid)
+        ->and($messages->last()['body'])->toBe('');
 });

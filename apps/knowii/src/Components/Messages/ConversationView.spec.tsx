@@ -122,6 +122,18 @@ describe('ConversationView, "Leave conversation" (ADR 0028)', () => {
     expect(router.visit).not.toHaveBeenCalled();
   });
 
+  it('tells the last person of a group that the conversation goes with its messages', async () => {
+    const user = userEvent.setup();
+    renderView([me]);
+
+    await user.click(screen.getByRole('button', { name: 'Conversation actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Leave conversation' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Leave this conversation?' })).toHaveAccessibleDescription(
+      'You are the last person in this conversation. If you leave, it is deleted with all its messages.',
+    );
+  });
+
   it('has no menu in a one-to-one conversation: Block is its tool', () => {
     renderView([me, ada]);
 

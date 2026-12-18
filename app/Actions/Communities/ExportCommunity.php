@@ -688,6 +688,8 @@ final class ExportCommunity implements ExportsCommunities
                     'cuid' => $message->cuid,
                     ...$this->person('author', $message->author),
                     'body' => $message->body,
+                    // `left`: the line that says that the author left the group conversation (ADR 0028), without a text
+                    'notice' => $message->notice,
                     'edited_at' => $this->date($message->edited_at),
                     'deleted_at' => $this->date($message->deleted_at),
                     'created_at' => $this->date($message->created_at),
@@ -812,7 +814,7 @@ final class ExportCommunity implements ExportsCommunities
             'lesson-progress.json' => 'the lessons that members marked as done',
             'course-materials.json' => 'the course materials (links and files)',
             'uploads.json' => 'the uploaded images',
-            'conversations.json' => 'the direct messages, with their participants',
+            'conversations.json' => 'the direct messages, with their participants, and the lines that say that a member left a group (notice "left")',
         ];
         foreach ($jsonFiles as $name) {
             $lines[] = $name.': '.$descriptions[$name];

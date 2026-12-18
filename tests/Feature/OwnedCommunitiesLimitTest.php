@@ -6,7 +6,10 @@ use App\Enums\KnowiiCommunityVisibility;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Models\Community;
 use App\Models\User;
+use App\Support\OwnedCommunities;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
@@ -106,4 +109,75 @@ test('the dashboard gives the words of the limit to the create dialog, and nothi
 
     oclOwn($user, 1);
     $this->actingAs($user)->get('/dashboard')->assertInertia(fn ($page) => $page->where('sharedCommunityLimit', OCL_MESSAGE));
+});
+
+/**
+ * The limit that the configuration file gives for a value of COMMUNITY_MAX_OWNED; null: the variable is not set
+ */
+function oclLimitFor(?string $value): int
+{
+    $name = 'COMMUNITY_MAX_OWNED';
+    $before = [$_SERVER[$name] ?? null, $_ENV[$name] ?? null, getenv($name)];
+    try {
+        if ($value === null) {
+            unset($_SERVER[$name], $_ENV[$name]);
+            putenv($name);
+        } else {
+            $_SERVER[$name] = $_ENV[$name] = $value;
+            putenv("{$name}={$value}");
+        }
+        /** @var array{max_owned: mixed} $file */
+        $file = require base_path('config/communities.php');
+        config(['communities.max_owned' => $file['max_owned']]);
+
+        return OwnedCommunities::max();
+    } finally {
+        [$server, $env, $put] = $before;
+        unset($_SERVER[$name], $_ENV[$name]);
+        if ($server !== null) {
+            $_SERVER[$name] = $server;
+        }
+        if ($env !== null) {
+            $_ENV[$name] = $env;
+        }
+        putenv($put === false ? $name : "{$name}={$put}");
+    }
+}
+
+test('only an explicit 0 means no limit: an unset, empty or wrong value gives the default 10', function () {
+    expect(oclLimitFor(null))->toBe(10)
+        ->and(oclLimitFor(''))->toBe(10)
+        ->and(oclLimitFor('abc'))->toBe(10)
+        ->and(oclLimitFor('-3'))->toBe(10)
+        ->and(oclLimitFor('0'))->toBe(0)
+        ->and(oclLimitFor('3'))->toBe(3);
+});
+
+/**
+ * The queries that lock the row of this account in `users` while the callback runs
+ *
+ * @return list<string>
+ */
+function oclUserLocks(User $user, Closure $callback): array
+{
+    $locks = [];
+    DB::listen(function (QueryExecuted $query) use (&$locks, $user): void {
+        if (str_contains($query->sql, 'from "users"') && str_contains($query->sql, 'for update') && in_array($user->id, $query->bindings, true)) {
+            $locks[] = $query->sql;
+        }
+    });
+    $callback();
+
+    return $locks;
+}
+
+test('a create of a shared community and a transfer lock the row of the account that they count', function () {
+    $user = User::factory()->withUserProfile()->create();
+    expect(oclUserLocks($user, fn () => oclCreate($user, 'A shared one')->assertCreated()))->not->toBeEmpty();
+
+    $c = communityWithMembers();
+    $locks = oclUserLocks($c['admin'], fn () => $this->actingAs($c['owner'])
+        ->postJson(ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP, [ApiRoutes::PARAM_COMMUNITY => $c['community']->cuid]), ['member' => $c['admin']->cuid, 'password' => 'password'])
+        ->assertOk());
+    expect($locks)->not->toBeEmpty();
 });

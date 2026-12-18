@@ -12,6 +12,7 @@ use App\Models\CommunityInvitation;
 use App\Models\InvitationImportRow;
 use App\Models\User;
 use App\Support\AccountDeletion;
+use App\Support\Conversations;
 use App\Support\LiveConnections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -153,8 +154,17 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
         // Remove tokens
         $user->tokens()->delete();
 
+        // The conversations of the member: a conversation that has nobody left once the account goes is deleted with its
+        // messages (ADR 0028 point 6): nobody can read it any more
+        $conversationIds = array_values(array_map(
+            static fn ($id): int => is_numeric($id) ? (int) $id : 0,
+            DB::table('conversation_participants')->where('user_id', $user->id)->pluck('conversation_id')->all(),
+        ));
+
         // Remove the user account
         $user->delete();
+
+        Conversations::deleteIfEmpty($conversationIds);
     }
 
     /**
