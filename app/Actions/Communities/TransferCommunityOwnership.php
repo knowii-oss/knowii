@@ -65,7 +65,8 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
             throw new BusinessException('Only an admin can become the owner. Make this member an admin first');
         }
 
-        // The new owner takes a place among the shared communities that one account owns (ADR 0077)
+        // The new owner takes a place among the shared communities that one account owns (ADR 0077). Checked here, before
+        // the second factor (a refused transfer uses no code), and again under the lock of the transaction
         if ($community->visibility !== KnowiiCommunityVisibility::Personal && OwnedCommunities::reached($newOwner)) {
             throw new BusinessException(OwnedCommunities::transferMessage());
         }
@@ -77,6 +78,14 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
         SecondFactorTries::validate($user, is_string($code) ? $code : null);
 
         DB::transaction(static function () use ($community, $user, $newOwner): void {
+            // The count again, with the row of the new owner locked as a create locks the row of its account (ADR 0077): a
+            // create or another transfer of the same account at the same moment counts one after the other
+            if ($community->visibility !== KnowiiCommunityVisibility::Personal) {
+                User::query()->whereKey($newOwner->id)->lockForUpdate()->value('id');
+                if (OwnedCommunities::reached($newOwner)) {
+                    throw new BusinessException(OwnedCommunities::transferMessage());
+                }
+            }
             $community->users()->detach($newOwner);
             $community->update(['owner_id' => $newOwner->id]);
             $community->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Admin]);

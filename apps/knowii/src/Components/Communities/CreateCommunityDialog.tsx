@@ -34,6 +34,17 @@ interface CreateCommunityDialogProps {
   sharedLimit?: string | null | undefined;
 }
 
+/**
+ * The message of the server for the field `visibility`: the refusal of a shared community at the limit (ADR 0077)
+ */
+function visibilityErrorOf(errors: unknown): string | null {
+  if (typeof errors !== 'object' || errors === null || !('visibility' in errors)) {
+    return null;
+  }
+  const messages: unknown = errors.visibility;
+  return Array.isArray(messages) && typeof messages[0] === 'string' ? messages[0] : null;
+}
+
 const visibilityOptions = communityVisibilityOptions.map((option) => ({
   value: option.visibility,
   label: option.name,
@@ -66,8 +77,10 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
   // Personal communities never take a name (ADR 0033): no check for them
   const nameStatus = useCommunityNameAvailability(name, visibility !== 'personal');
   const nameBlocked = nameStatus === 'checking' || nameStatus === 'taken';
-  // At the limit, only a personal community can be created (ADR 0077)
-  const sharedLimit = props.sharedLimit ?? null;
+  // At the limit, only a personal community can be created (ADR 0077). The page may be older than the limit: the refusal
+  // of the server then says it in the dialog
+  const [refusedLimit, setRefusedLimit] = useState<string | null>(null);
+  const sharedLimit = props.sharedLimit ?? refusedLimit;
   const limitBlocks = sharedLimit !== null && visibility !== 'personal';
   // Only the text counts (#1563): a change of the visibility alone closes the dialog without a question
   const hasText = name !== '' || description !== '';
@@ -102,6 +115,13 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
       // The next step is in the new community (#1576). The dialog stays busy until the page is there: the focus stays on
       // the busy button, and the toast shows on the new page (the Toaster lives outside the pages)
       router.visit(route(COMMUNITY_URL, { communitySlug: createdCommunity.slug }), { onFinish: done });
+      return;
+    }
+
+    const limit = visibilityErrorOf(response.errors);
+    if (limit !== null) {
+      setRefusedLimit(limit);
+      setLoading(false);
       return;
     }
 
@@ -162,7 +182,13 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
         >
           {/* The limit of shared communities, before the person types: a personal community stays possible */}
           {sharedLimit !== null && (
-            <p id="create-community-limit" data-slot="create-community-limit" className="mb-4 text-sm font-bold">
+            <p
+              id="create-community-limit"
+              data-slot="create-community-limit"
+              // The refusal of the server is read when it comes; the words of the page are read with the name field
+              role={props.sharedLimit ? undefined : 'alert'}
+              className="mb-4 text-sm font-bold"
+            >
               {sharedLimit} You can still create a personal community.
             </p>
           )}

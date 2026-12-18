@@ -8,6 +8,7 @@ use App\Models\ChatMessage;
 use App\Models\Conversation;
 use App\Models\User;
 use App\Support\ChatMessageEvents;
+use App\Support\Conversations;
 use App\Support\LiveConnections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Log;
  * a line "<name> left the conversation" (a message with the notice `left`, without a text) and get it live. A group
  * stays a group, also with two people or one: it never becomes their one-to-one conversation. A one-to-one
  * conversation cannot be left: a block is its tool. Leaving works also when the community turned direct messages off.
+ * When the last person leaves, nobody can read the conversation any more: it is deleted with its messages.
  */
 class LeaveConversation implements LeavesConversations
 {
@@ -33,12 +35,20 @@ class LeaveConversation implements LeavesConversations
         }
 
         $notice = DB::transaction(static function () use ($user, $conversation): ?ChatMessage {
+            // The row of the conversation, locked: two last people who leave at the same moment count one after the other
+            Conversation::query()->whereKey($conversation->id)->lockForUpdate()->value('id');
+
             // Two requests of the same person leave once: the second deletes no row and writes no line
             $left = DB::table('conversation_participants')
                 ->where('conversation_id', $conversation->id)
                 ->where('user_id', $user->id)
                 ->delete();
             if ($left === 0) {
+                return null;
+            }
+
+            // The last person left: nobody can read the conversation any more, so it goes with its messages
+            if (Conversations::deleteIfEmpty([$conversation->id]) > 0) {
                 return null;
             }
 
@@ -58,13 +68,11 @@ class LeaveConversation implements LeavesConversations
             return $notice;
         });
 
-        if ($notice === null) {
-            return;
+        Log::info('Conversation left', ['conversation' => $conversation->cuid, 'user' => $user->cuid, 'deleted' => $notice === null]);
+        // The participants who stay: the person who left is no longer one of them. A conversation that went has nobody to tell
+        if ($notice !== null) {
+            ChatMessageEvents::dispatch(ChatMessageEvents::CREATED, $notice);
         }
-
-        Log::info('Conversation left', ['conversation' => $conversation->cuid, 'user' => $user->cuid]);
-        // The participants who stay: the person who left is no longer one of them
-        ChatMessageEvents::dispatch(ChatMessageEvents::CREATED, $notice);
         LiveConnections::endFor($user);
     }
 }

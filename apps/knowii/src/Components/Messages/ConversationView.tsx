@@ -129,7 +129,12 @@ export function ConversationView(props: ConversationViewProps) {
         onAfterClose={focusMenuButton}
         size="sm"
         title="Leave this conversation?"
-        description="You will no longer read it or get its messages, and nobody can add you back. The others read that you left. Your messages stay."
+        description={
+          // The last person: nobody could read it after the leave, so the conversation goes with its messages (ADR 0028)
+          (conversation.participants ?? []).length <= 1
+            ? 'You are the last person in this conversation. If you leave, it is deleted with all its messages.'
+            : 'You will no longer read it or get its messages, and nobody can add you back. The others read that you left. Your messages stay.'
+        }
         footer={
           <>
             <Button variant="secondary" onClick={() => setConfirmingLeave(false)} autoFocus data-autofocus>

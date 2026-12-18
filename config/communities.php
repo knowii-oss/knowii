@@ -40,7 +40,8 @@ return [
     // by commas. The address of the account must be verified.
     'reserved_names_owners' => array_map('mb_strtolower', $list((string) env('COMMUNITY_RESERVED_NAMES_OWNERS', ''))),
 
-    // The most shared communities that one account owns (ADR 0077). 0: no limit. Personal communities do not count, and
-    // the accounts of `reserved_names_owners` have no limit
-    'max_owned' => max(0, (int) env('COMMUNITY_MAX_OWNED', 10)),
+    // The most shared communities that one account owns (ADR 0077). Only an explicit 0 means no limit: an absent, empty or
+    // wrong value gives the default, 10 (App\Support\OwnedCommunities::max() reads it). Personal communities do not
+    // count, and the accounts of `reserved_names_owners` have no limit
+    'max_owned' => env('COMMUNITY_MAX_OWNED'),
 ];

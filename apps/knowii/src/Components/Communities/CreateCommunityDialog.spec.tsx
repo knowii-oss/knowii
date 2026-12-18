@@ -259,6 +259,27 @@ describe('CreateCommunityDialog', () => {
       await waitFor(() => expect(screen.getByRole('button', { name: 'Go ahead!' })).toBeEnabled());
     });
 
+    it('shows the words of the server in the dialog when the page was older than the limit', async () => {
+      vi.spyOn(knowiiApiClient.communities, 'isNameAvailable').mockResolvedValue({ ok: true, message: '', data: { available: true } });
+      vi.spyOn(knowiiApiClient.communities, 'create').mockResolvedValue({
+        type: 'validationIssue',
+        category: 'business',
+        message: LIMIT,
+        errors: { visibility: [LIMIT] },
+      } as Awaited<ReturnType<typeof knowiiApiClient.communities.create>>);
+      renderDialog();
+
+      await userEvent.type(screen.getByLabelText('Name'), 'Gardeners');
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Go ahead!' })).toBeEnabled());
+      await userEvent.click(screen.getByRole('button', { name: 'Go ahead!' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(`${LIMIT} You can still create a personal community.`);
+      expect(screen.getByRole('dialog')).toContainElement(alert);
+      expect(screen.getByLabelText('Name')).toHaveValue('Gardeners');
+      expect(screen.getByRole('button', { name: 'Go ahead!' })).toBeDisabled();
+    });
+
     it('says nothing of it below the limit', () => {
       renderDialog();
 

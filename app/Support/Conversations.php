@@ -29,6 +29,24 @@ final class Conversations
     }
 
     /**
+     * Delete the conversations of the list that have no participant any more, with their messages (ADR 0028 point 6):
+     * nobody can read them, and data that nobody can read is not kept. The messages, their reactions, mentions, upload
+     * usages and notification rows go with the foreign keys. Returns the number of conversations deleted.
+     *
+     * @param  list<int>  $conversationIds
+     */
+    public static function deleteIfEmpty(array $conversationIds): int
+    {
+        if ($conversationIds === []) {
+            return 0;
+        }
+
+        $deleted = Conversation::query()->whereIn('id', $conversationIds)->whereDoesntHave('participants')->delete();
+
+        return is_int($deleted) ? $deleted : 0;
+    }
+
+    /**
      * The messages that the member did not read in all their conversations of the community
      */
     public static function unreadTotal(User $user, Community $community): int

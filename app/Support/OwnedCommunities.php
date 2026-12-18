@@ -13,14 +13,20 @@ use App\Models\User;
  */
 final class OwnedCommunities
 {
+    public const int DEFAULT_MAX = 10;
+
     /**
-     * The limit of the instance; 0: no limit
+     * The limit of the instance. Only an explicit 0 means no limit: an absent, empty or wrong value (not a whole number
+     * of 0 or more) gives the default
      */
     public static function max(): int
     {
         $value = config('communities.max_owned');
+        if (is_int($value)) {
+            return $value >= 0 ? $value : self::DEFAULT_MAX;
+        }
 
-        return is_numeric($value) ? max(0, (int) $value) : 0;
+        return is_string($value) && preg_match('/^\s*\d+\s*$/', $value) === 1 ? (int) trim($value) : self::DEFAULT_MAX;
     }
 
     /**
