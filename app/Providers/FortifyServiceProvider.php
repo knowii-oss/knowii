@@ -25,7 +25,10 @@ use App\Http\Responses\VerifyEmailResponse;
 use App\Support\EndedSession;
 use App\Support\OpenIdConnect;
 use App\Support\Turnstile;
+use App\Support\TwoFactorAuthenticationProvider;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Cache\Repository as CacheRepository;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
@@ -40,6 +43,7 @@ use Laravel\Fortify\Actions\GenerateNewRecoveryCodes as FortifyGenerateNewRecove
 use Laravel\Fortify\Contracts\FailedPasswordResetResponse as FailedPasswordResetResponseContract;
 use Laravel\Fortify\Contracts\LogoutResponse as LogoutResponseContract;
 use Laravel\Fortify\Contracts\RedirectsIfTwoFactorAuthenticatable;
+use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider as TwoFactorAuthenticationProviderContract;
 use Laravel\Fortify\Contracts\TwoFactorLoginResponse as TwoFactorLoginResponseContract;
 use Laravel\Fortify\Contracts\VerifyEmailResponse as VerifyEmailResponseContract;
 use Laravel\Fortify\Fortify;
@@ -48,6 +52,7 @@ use Laravel\Fortify\Http\Controllers\PasswordResetLinkController as FortifyPassw
 use Laravel\Fortify\Http\Controllers\RegisteredUserController as FortifyRegisteredUserController;
 use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticatedSessionController as FortifyTwoFactorAuthenticatedSessionController;
 use Laravel\Fortify\Http\Requests\TwoFactorLoginRequest as FortifyTwoFactorLoginRequest;
+use PragmaRX\Google2FA\Google2FA;
 
 class FortifyServiceProvider extends ServiceProvider
 {
@@ -93,6 +98,12 @@ class FortifyServiceProvider extends ServiceProvider
         // (App\Support\PasswordTries): the confirmation of the password, "Log out other browser sessions" and the deletion
         // of the account call this action
         $this->app->bind(FortifyConfirmPassword::class, ConfirmPassword::class);
+        // Every check of a code of the authenticator app refuses the code when the cache of the last code that passed fails
+        // (App\Support\TwoFactorAuthenticationProvider): a code passes once
+        $this->app->singleton(TwoFactorAuthenticationProviderContract::class, static fn (Application $app): TwoFactorAuthenticationProvider => new TwoFactorAuthenticationProvider(
+            $app->make(Google2FA::class),
+            $app->make(CacheRepository::class),
+        ));
     }
 
     /**
