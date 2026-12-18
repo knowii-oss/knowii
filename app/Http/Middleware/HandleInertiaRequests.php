@@ -3,6 +3,9 @@
 namespace App\Http\Middleware;
 
 use App\Constants;
+use App\Http\Resources\UserProfileResource;
+use App\Models\User;
+use App\Models\UserProfile;
 use App\Support\Analytics;
 use App\Support\BrowserHistory;
 use App\Support\InstanceValues;
@@ -12,7 +15,6 @@ use App\Support\OpenIdConnect;
 use App\Support\SecretAddresses;
 use Closure;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
 use Inertia\Middleware;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Tighten\Ziggy\Ziggy;
@@ -97,27 +99,18 @@ class HandleInertiaRequests extends Middleware
             return is_string($since) ? ['since' => $since] : null;
         };
 
-        // If the user is authenticated, load their communities
+        // The account (`auth.user`, shared earlier by ShareJetstreamData, so that an error page that comes before this
+        // middleware has it too) and the profile of the member are API resources (ADR 0005): their keys
+        // are named one by one, so a relation that the request loaded on the account (a policy reads the access groups or the
+        // owned communities) never travels with them. tests/Feature/SharedPageDataTest.php holds the list of the keys
         $user = $request->user();
-        if ($user !== null) {
-            // Add the user profile
-            $userProfile = $user->profile;
-            $retVal['userProfile'] = $userProfile;
+        if ($user instanceof User) {
+            // The profile is read without becoming a relation of the account
+            $userProfile = UserProfile::query()->where('user_id', $user->id)->first();
+            $retVal['userProfile'] = $userProfile === null ? null : static fn () => UserProfileResource::make($userProfile)->resolve($request);
             // The bell shows the name of the community on each notification when the member is in more than one (#1484).
             // The closure keeps the user of this moment: a later middleware can change who the request answers for
             $retVal['communityCount'] = fn () => $user->communities()->count();
-
-            // The account of the page is the one of Jetstream (its middleware shared it before this one), with the change of
-            // the email address that waits (#1706, ADR 0058): both columns are hidden from every serialization, so they are
-            // added here, for the member only
-            $account = Inertia::getShared('auth.user');
-            $retVal['auth'] = [
-                'user' => static function () use ($account, $user): ?array {
-                    $value = $account instanceof Closure ? $account() : $account;
-
-                    return is_array($value) ? [...$value, ...$user->ownPendingEmailChange()] : null;
-                },
-            ];
         }
 
         return $retVal;

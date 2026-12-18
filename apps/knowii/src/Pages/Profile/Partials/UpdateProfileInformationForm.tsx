@@ -39,7 +39,6 @@ interface Props {
 type UpdateProfileInformationFormData = Omit<
   CurrentUser,
   | 'created_at'
-  | 'updated_at'
   | 'email_verified_at'
   | 'cuid'
   | 'two_factor_enabled'

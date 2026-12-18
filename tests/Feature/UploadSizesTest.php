@@ -201,10 +201,10 @@ test('an image that is not an upload, or that borrows the cuid of one, gets no a
     expect(Markdown::render($own))->toContain('srcset=');
 });
 
-test('an unsafe address keeps being refused, and gets nothing (#1207)', function () {
+test('an unsafe address keeps being refused, and gets nothing: the image is its alternative text (#1207, ADR 0013)', function () {
     $html = Markdown::render('Text ![x](javascript:alert(1)) more');
 
-    expect($html)->toContain('src=""')->and($html)->not->toContain('javascript')->and($html)->not->toContain('width=');
+    expect($html)->toBe('<p>Text x more</p>')->and($html)->not->toContain('javascript')->and($html)->not->toContain('width=');
 });
 
 test('one query finds the uploads of all the images of a text (#1207)', function () {

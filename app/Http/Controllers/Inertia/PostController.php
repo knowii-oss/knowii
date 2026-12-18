@@ -44,7 +44,8 @@ class PostController extends Controller
             'community' => $community->toResource()->withLargeFields(),
             'space' => $space->toResource()->withLargeFields(),
             'spaceGroups' => SpaceTree::for($community, $request->user())->toResourceCollection(),
-            'post' => $post->toResource()->withLargeFields(),
+            // The Markdown source is for the reader who may edit the post (ADR 0044): every reader gets the HTML
+            'post' => $post->toResource()->withLargeFields()->withSource(Gate::check('update', $post)),
             'comments' => $comments['items']->toResourceCollection(),
             // The pagination of the comments (ADR 0073): the page loads the next ones
             'commentsPagination' => $comments['metadata']['pagination'],

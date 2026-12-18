@@ -26,7 +26,8 @@ class PageResource extends AbstractKnowiiJsonResource
             'title' => $this->title,
             'slug' => $this->slug,
             'position' => $this->position,
-            'body' => $this->serializeLargeFields ? $this->body : null,
+            // The Markdown source is needed to edit, by a member (sendsSource); every reader gets the HTML
+            'body' => $this->sendsSource($request, $this->community_id) ? $this->body : null,
             // A mention is a link for a member of the community only (MentionLinks)
             'body_html' => $this->serializeLargeFields ? MentionLinks::forReader($this->body_html, $request, $this->community_id) : null,
             // Lessons of a course space (#1188): the provider and the player address; null without a video

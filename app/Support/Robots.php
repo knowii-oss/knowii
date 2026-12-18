@@ -24,6 +24,11 @@ final class Robots
     private const array NEVER_INDEXED_ROUTES = ['invite-links.open', 'invite-links.show'];
 
     /**
+     * The mark of a request whose answer is an error page (`markAsError`)
+     */
+    private const string ERROR_ATTRIBUTE = 'robots.error';
+
+    /**
      * The pages of a community that a visitor can read, with the types of space that each one may belong to. Every other
      * address of /community/ (about, members, messages, settings, ...) is never indexed.
      */
@@ -88,10 +93,13 @@ final class Robots
      * ask, so that they agree (#1487). A community page is indexed only when all of these hold: the reader is a visitor,
      * the page is one that a visitor can read in a public space (or the public community page), the community turned
      * indexing on, the instance allows indexing. Everything else, also a deleted post, is noindex.
+     *
+     * A page whose address holds a token or a signature (ADR 0064, `SecretAddresses`: also every address that no route
+     * matches) and an error page are never indexed, for any reader, on any instance.
      */
     public static function forRequest(Request $request): string
     {
-        if ($request->routeIs(self::NEVER_INDEXED_ROUTES)) {
+        if ($request->attributes->get(self::ERROR_ATTRIBUTE) === true || $request->routeIs(self::NEVER_INDEXED_ROUTES) || SecretAddresses::holdsASecret($request)) {
             return self::NOINDEX;
         }
 
@@ -102,6 +110,23 @@ final class Robots
         $communityPage = $request->is('community/*') ? ! $isApi && ! $authenticated && self::indexingAllowed() && self::isIndexablePage($request) : null;
 
         return self::directive($authenticated, $isApi, $communityPage);
+    }
+
+    /**
+     * The answer of the request is an error page: its meta tag and its header say noindex. The error page is built after
+     * the answer of the route, so it marks the request before its view asks `forRequest`
+     */
+    public static function markAsError(Request $request): void
+    {
+        $request->attributes->set(self::ERROR_ATTRIBUTE, true);
+    }
+
+    /**
+     * The directive of an answer that is not a success (an error, a redirect): never indexed
+     */
+    public static function forFailure(): string
+    {
+        return self::NOINDEX;
     }
 
     /**

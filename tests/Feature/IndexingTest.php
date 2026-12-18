@@ -4,6 +4,7 @@ use App\ApiRoutes;
 use App\Enums\KnowiiApiResponseType;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiModeratorPermission;
+use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiPageKind;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
@@ -14,7 +15,10 @@ use App\Models\Post;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\MailStopLink;
 use App\Support\Robots;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 
@@ -348,6 +352,66 @@ test('the directive: a community page needs a yes, any other page keeps the rule
     config(['robots.allow_indexing' => false]);
 
     expect(Robots::directive(false, false, true))->toBe(INDEXING_NOINDEX);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A page whose address holds a token, and an error page, are never indexed
+// ---------------------------------------------------------------------------------------------------------------------
+
+function indexingAssertNeverIndexed(TestResponse $response, string $name): void
+{
+    expect($response->headers->get('X-Robots-Tag'))->toBe(INDEXING_NOINDEX, "header of {$name}")
+        ->and(indexingMeta($response))->toBe(INDEXING_NOINDEX, "meta tag of {$name}");
+}
+
+test('a page whose address holds a token is never indexed, on an instance that allows indexing', function () {
+    config(['robots.allow_indexing' => true]);
+    $stop = MailStopLink::address($this->c['member']->cuid, KnowiiNotificationEmailGroup::Events);
+
+    $pages = [
+        'the stop link of a notification email' => Str::after($stop, config()->string('app.url')),
+        'a sign-in link' => route('login.link.show', ['token' => str_repeat('a', 64)], false),
+        'a sign-up link' => route('register.link.show', ['token' => str_repeat('b', 64)], false),
+        'a password reset link' => route('password.reset', ['token' => str_repeat('c', 64)], false),
+    ];
+
+    foreach ($pages as $name => $url) {
+        $response = indexingGet('visitor', $url);
+        expect($response->getStatusCode())->toBe(200, $name);
+        indexingAssertNeverIndexed($response, $name);
+    }
+
+    // A page without a token keeps the rule of the instance
+    indexingGet('visitor', '/')->assertHeader('X-Robots-Tag', INDEXING_INDEX);
+});
+
+test('an error page is never indexed, on an instance that allows indexing', function () {
+    config(['robots.allow_indexing' => true]);
+    configuredInstance();
+    app()->detectEnvironment(fn () => 'production');
+    Route::middleware('web')->get('/indexing-error-test/{status}', static function (string $status) {
+        abort((int) $status);
+    });
+
+    $answers = [
+        'an address that matches no route' => indexingGet('visitor', '/no-such-page'),
+        'an invite address that holds no token of a link' => indexingGet('visitor', '/invite/not-a-token'),
+        'a 404 of a page' => indexingGet('visitor', '/indexing-error-test/404'),
+        'a 403 of a page' => indexingGet('visitor', '/indexing-error-test/403'),
+        'a 500 of a page' => indexingGet('visitor', '/indexing-error-test/500'),
+    ];
+
+    foreach ($answers as $name => $response) {
+        expect($response->isSuccessful())->toBeFalse($name);
+        $response->assertInertia(fn ($page) => $page->component('Error'));
+        indexingAssertNeverIndexed($response, $name);
+    }
+});
+
+test('a crawler is asked not to visit the stop link of a notification email', function () {
+    config(['robots.allow_indexing' => true]);
+
+    expect(explode("\n", (string) $this->get('/robots.txt')->getContent()))->toContain('Disallow: /mail/stop');
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

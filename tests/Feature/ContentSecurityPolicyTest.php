@@ -82,6 +82,41 @@ it('allows WebSockets to the Reverb host only', function () {
     }
 });
 
+it('names where a form may send its data, loads no plugin and accepts no base address: on a page, an error page and the API documentation', function () {
+    configuredInstance();
+    $answers = ['a page' => $this->get('/login')->assertOk(), 'the API documentation' => $this->get('/docs/api')];
+    app()->detectEnvironment(fn () => 'production');
+    $answers['an error page'] = $this->get('/no-such-page')->assertNotFound()->assertInertia(fn ($page) => $page->component('Error'));
+
+    foreach ($answers as $name => $response) {
+        $directives = cspDirectives((string) $response->headers->get('Content-Security-Policy'));
+
+        expect($directives['form-action'] ?? null)->toBe(["'self'"], "form-action of {$name}")
+            ->and($directives['object-src'] ?? null)->toBe(["'none'"], "object-src of {$name}")
+            ->and($directives['base-uri'] ?? null)->toBe(["'none'"], "base-uri of {$name}");
+    }
+});
+
+it('lets a form go to the sign-in provider of the instance, and to no other host, when the instance has one', function () {
+    $load = function (?string $issuer): array {
+        $issuer === null ? putenv('OIDC_ISSUER') : putenv("OIDC_ISSUER={$issuer}");
+        unset($_ENV['OIDC_ISSUER'], $_SERVER['OIDC_ISSUER']);
+
+        return require config_path('secure-headers.php');
+    };
+    $formAction = fn (): array => cspDirectives((string) $this->get('/login')->assertOk()->headers->get('Content-Security-Policy'))['form-action'] ?? [];
+
+    try {
+        config(['secure-headers' => $load('https://id.example.com/realms/knowii')]);
+        expect($formAction())->toBe(["'self'", 'https://id.example.com']);
+
+        config(['secure-headers' => $load(null)]);
+        expect($formAction())->toBe(["'self'"]);
+    } finally {
+        putenv('OIDC_ISSUER');
+    }
+});
+
 it('sends on the page of an event with a replay the same frame-src as on a lesson, with the two player hosts only (#1516)', function () {
     $c = communityWithMembers();
     $group = SpaceGroup::factory()->create(['community_id' => $c['community']->id]);

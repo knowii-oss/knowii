@@ -25,8 +25,8 @@ class PostResource extends AbstractKnowiiJsonResource
             // A deleted post is a marker (#1344): no title, no text, no author, whatever the row holds
             'title' => $deleted ? '' : $this->title,
             'slug' => $this->slug,
-            // The Markdown source is needed to edit; lists only need the HTML
-            'body' => $this->when($this->serializeLargeFields, $deleted ? '' : $this->body),
+            // The Markdown source is needed to edit, by a member (sendsSource); lists only need the HTML
+            'body' => $this->when($this->sendsSource($request, $this->community_id), $deleted ? '' : $this->body),
             // A mention is a link for a member of the community only (MentionLinks)
             'body_html' => $deleted ? '' : MentionLinks::forReader($this->body_html, $request, $this->community_id),
             'is_pinned' => $this->is_pinned,

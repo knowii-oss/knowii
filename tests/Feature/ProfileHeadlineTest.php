@@ -373,10 +373,11 @@ test('the own account of the API gives an empty text without a headline (#1688)'
         ->assertJsonPath('data.profile.field_visibility.headline', true);
 });
 
-test('the profile form gets the stored headline, null when there is none (#1688)', function () {
-    // fresh(): the page reads columns that a model built in memory does not hold
+test('the profile form gets the stored headline, an empty text when there is none (#1688)', function () {
+    // fresh(): the page reads columns that a model built in memory does not hold. The profile of the page is
+    // UserProfileResource, as in the API (ADR 0005)
     headlineActingAs($this->member->fresh())->get(route('profile.show'))
-        ->assertInertia(fn ($page) => $page->where('userProfile.headline', null));
+        ->assertInertia(fn ($page) => $page->where('userProfile.headline', ''));
 
     headlineGive($this->member, HEADLINE_PROBE, false);
 

@@ -60,7 +60,8 @@ class PageController extends Controller
             'community' => $community->toResource()->withLargeFields(),
             'space' => $space->toResource()->withLargeFields(),
             'spaceGroups' => SpaceTree::for($community, $request->user())->toResourceCollection(),
-            'page' => $page->toResource()->withLargeFields(),
+            // The Markdown source is for the reader who may edit the page (ADR 0044): every reader gets the HTML
+            'page' => $page->toResource()->withLargeFields()->withSource(Gate::check('managePages', $space)),
             'previous' => $neighbour($pages->get($index - 1)),
             'next' => $neighbour($pages->get($index + 1)),
             'position' => ['current' => $index + 1, 'total' => $pages->count()],

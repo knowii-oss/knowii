@@ -35,6 +35,8 @@ return [
         '/reset-password/',
         '/two-factor-challenge',
         '/invitations/',
+        // The stop link of a notification email (#1478): a signed address, never in a search engine
+        '/mail/stop',
     ],
 
     // AI crawlers (training and AI search) refused everywhere. Update the list when new ones appear.

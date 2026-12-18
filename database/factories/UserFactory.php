@@ -44,6 +44,8 @@ class UserFactory extends Factory
             'password' => static::$password ??= Hash::make('password'),
             'two_factor_secret' => null,
             'two_factor_recovery_codes' => null,
+            // As a row of the database has it: the account of the pages reads it (UserResource)
+            'two_factor_confirmed_at' => null,
             'remember_token' => Str::random(10),
         ];
     }

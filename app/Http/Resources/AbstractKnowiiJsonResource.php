@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\Support\ReaderMembership;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
@@ -17,6 +19,11 @@ class AbstractKnowiiJsonResource extends JsonResource
     protected bool $serializeLargeFields = false;
 
     /**
+     * Whether the Markdown source of the item may go with the large fields (`withSource()`)
+     */
+    protected bool $serializeSource = true;
+
+    /**
      * Serialize the large fields too (for single-item responses and edit forms, not for lists).
      */
     final public function withLargeFields(bool $serializeLargeFields = true): static
@@ -24,5 +31,26 @@ class AbstractKnowiiJsonResource extends JsonResource
         $this->serializeLargeFields = $serializeLargeFields;
 
         return $this;
+    }
+
+    /**
+     * Whether the Markdown source of the item goes with the large fields: a page passes whether its reader may edit the item
+     * (ADR 0044). The rendered HTML goes to every reader.
+     */
+    final public function withSource(bool $serializeSource): static
+    {
+        $this->serializeSource = $serializeSource;
+
+        return $this;
+    }
+
+    /**
+     * Whether this answer holds the Markdown source of an item of the community: with the large fields, when the page did not
+     * leave it out, and only for a member of the community (the editor of a member reads it; a visitor and a person who is
+     * not a member get the HTML only, ADR 0044)
+     */
+    final protected function sendsSource(Request $request, int $communityId): bool
+    {
+        return $this->serializeLargeFields && $this->serializeSource && ReaderMembership::isMember($request, $communityId);
     }
 }

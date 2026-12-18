@@ -2,21 +2,23 @@
 
 namespace App\Support\MarkdownGalleries;
 
+use App\Support\MarkdownUploads\ImageAddress;
 use App\Support\MarkdownUploads\StoredImage;
 use App\Support\MarkdownUploads\UploadImagesExtension;
 use League\CommonMark\Extension\CommonMark\Node\Inline\Image;
 use League\CommonMark\Node\Node;
-use League\CommonMark\Node\StringContainerInterface;
 use League\CommonMark\Renderer\ChildNodeRendererInterface;
 use League\CommonMark\Renderer\NodeRendererInterface;
 use League\CommonMark\Util\HtmlElement;
-use League\CommonMark\Util\RegexHelper;
 
 /**
  * `<div class="image-gallery not-prose" data-image-count="6"><a class="image-gallery-item" href="..."><img ...></a>...</div>`
  * (#1207, ADR 0039). The grid is CSS only (styles.css), from the number of images. Each image is a link to its file,
  * so it works without JavaScript; MarkdownContent opens the viewer instead. From the fifth image on, the items are
  * hidden by the CSS, and the fourth one says how many more there are.
+ *
+ * An image whose address is not http, https or a path is not in the grid: its alternative text follows the grid, in a
+ * paragraph (`ImageAddress`, ADR 0013). A gallery of such images only is that paragraph.
  */
 final class ImageGalleryRenderer implements NodeRendererInterface
 {
@@ -25,25 +27,40 @@ final class ImageGalleryRenderer implements NodeRendererInterface
      */
     public const int VISIBLE_IMAGES = 4;
 
-    public function render(Node $node, ChildNodeRendererInterface $childRenderer): HtmlElement
+    public function render(Node $node, ChildNodeRendererInterface $childRenderer): string
     {
         ImageGalleryBlock::assertInstanceOf($node);
 
         $images = [];
+        $texts = [];
         foreach ($node->iterator() as $descendant) {
-            // The same rule as the image renderer of CommonMark (allow_unsafe_links is off): no javascript: address
-            if ($descendant instanceof Image && ! RegexHelper::isLinkPotentiallyUnsafe($descendant->getUrl())) {
+            if (! $descendant instanceof Image) {
+                continue;
+            }
+            if (ImageAddress::isShown($descendant->getUrl())) {
                 $images[] = $descendant;
+            } elseif (trim(ImageAddress::altText($descendant)) !== '') {
+                $texts[] = ImageAddress::asText($descendant);
             }
         }
 
+        $text = $texts === [] ? '' : (string) new HtmlElement('p', [], implode(' ', $texts));
+
+        return $images === [] ? $text : self::grid($images).$text;
+    }
+
+    /**
+     * @param  non-empty-list<Image>  $images
+     */
+    private static function grid(array $images): HtmlElement
+    {
         $count = count($images);
         $more = $count - self::VISIBLE_IMAGES;
         $items = [];
         foreach ($images as $index => $image) {
             $attributes = [
                 'src' => $image->getUrl(),
-                'alt' => self::altText($image),
+                'alt' => ImageAddress::altText($image),
                 'loading' => 'lazy',
                 'decoding' => 'async',
             ];
@@ -67,20 +84,5 @@ final class ImageGalleryRenderer implements NodeRendererInterface
             'class' => 'image-gallery not-prose',
             'data-image-count' => (string) $count,
         ], $items);
-    }
-
-    /**
-     * The alternative text of an image: the text of its label, without formatting
-     */
-    private static function altText(Image $image): string
-    {
-        $text = '';
-        foreach ($image->iterator() as $descendant) {
-            if ($descendant instanceof StringContainerInterface) {
-                $text .= $descendant->getLiteral();
-            }
-        }
-
-        return $text;
     }
 }

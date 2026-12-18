@@ -23,6 +23,7 @@ use App\Http\Middleware\RequireTokenAbility;
 use App\Support\BrowserHistory;
 use App\Support\InstanceValues;
 use App\Support\LegalPages;
+use App\Support\Robots;
 use App\Support\SecretAddresses;
 use App\Traits\ApiResponses;
 use Bepsvpt\SecureHeaders\SecureHeadersMiddleware;
@@ -460,6 +461,8 @@ return Application::configure(basePath: dirname(__DIR__))
                 // middleware that failed): they read only the configuration and the folder of the legal texts. The same for
                 // the encryption of the history of the browser, which a page asks for only where the browser can do it
                 BrowserHistory::decideEncryption($request);
+                // An error page is never indexed: its meta tag says so, as its header (AddRobotsHeader)
+                Robots::markAsError($request);
 
                 return Inertia::render('Error', [
                     'status' => $response->getStatusCode(),
