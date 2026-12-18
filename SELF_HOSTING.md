@@ -208,6 +208,8 @@ The session cookie belongs to the one host of the instance (`__Host-` prefix, no
 
 In production, the instance answers `503` on every address, the health address too, with a text that names the two values, while `SESSION_DOMAIN` has a value or the name of `SESSION_COOKIE` does not start with `__Host-`. The log gets the same text.
 
+In every environment, the instance also answers `503` with a text that names the two values while the name of `SESSION_COOKIE` starts with `__Host-` or `__Secure-` and `SESSION_SECURE_COOKIE` is not `true`: a browser refuses such a cookie without the flag "secure", and the framework then fails on every request. `SESSION_ALLOW_DOMAIN_COOKIE=true` does not turn this check off.
+
 1. The API allows requests with cookies from its own origin only. A page of another origin calls the API with a token in the `Authorization` header (`Bearer <token>`); the answers of the API name no origin that may send cookies.
 2. After a sign-in, the application goes only to an address of its own host names (the host of `APP_URL` and the names of `TRUSTED_HOSTS`).
 3. With a second host name (`TRUSTED_HOSTS`), each name has its own cookies: a member who signs in on one name is not signed in on the other. The redirect of step 7 avoids this.

@@ -22,6 +22,10 @@ use Throwable;
  * The same answer in production for an instance whose session cookie does not belong to its one host (ADR 0068): the name
  * of the cookie starts with "__Host-" and the session domain is empty. SESSION_ALLOW_DOMAIN_COOKIE=true turns this check
  * off, for an instance that must share its session with the other hosts of its domain.
+ *
+ * The same answer, in every environment, for an instance whose session cookie has a name with the prefix "__Host-" or
+ * "__Secure-" without SESSION_SECURE_COOKIE=true: Symfony refuses to build such a cookie, and every request would answer
+ * 500. The switch of the domain does not turn this check off.
  */
 class RefuseUnconfiguredInstance
 {
@@ -36,9 +40,20 @@ class RefuseUnconfiguredInstance
     public const string NO_ONE_HOST_COOKIE_MESSAGE = 'This instance is not configured. Set SESSION_COOKIE to a name that starts with __Host-, for example __Host-knowii_session, and leave SESSION_DOMAIN empty. See SELF_HOSTING.md, section "The cookies belong to one host".';
 
     /**
+     * The answer for an instance whose session cookie has a name with a prefix that needs the flag "secure", without it
+     */
+    public const string NO_SECURE_COOKIE_MESSAGE = 'This instance is not configured. The name of SESSION_COOKIE starts with __Host- or __Secure-: set SESSION_SECURE_COOKIE=true, and serve the instance over https. See SELF_HOSTING.md, section "The cookies belong to one host".';
+
+    /**
      * The prefix of a cookie that a browser accepts only from the one host of the page, over https, without a domain
      */
     public const string ONE_HOST_COOKIE_PREFIX = '__Host-';
+
+    /**
+     * The prefixes of a cookie name that a browser accepts only with the flag "secure" (Symfony refuses to build such a
+     * cookie without it). The letter case counts, as in Symfony
+     */
+    public const array SECURE_COOKIE_PREFIXES = [self::ONE_HOST_COOKIE_PREFIX, '__Secure-'];
 
     /**
      * @param  Closure(Request): Response  $next
@@ -71,11 +86,36 @@ class RefuseUnconfiguredInstance
             return self::NO_ADDRESS_MESSAGE;
         }
 
+        if (! self::sessionCookieCanBeBuilt()) {
+            return self::NO_SECURE_COOKIE_MESSAGE;
+        }
+
         if (app()->isProduction() && ! self::sessionCookieBelongsToOneHost()) {
             return self::NO_ONE_HOST_COOKIE_MESSAGE;
         }
 
         return null;
+    }
+
+    /**
+     * False when the name of the session cookie has a prefix that needs the flag "secure" and the session is not secure.
+     * A value that PHP reads as true is secure ("true", "1", "on"); no value is not: the flag would then follow the
+     * scheme of each request
+     */
+    private static function sessionCookieCanBeBuilt(): bool
+    {
+        $name = config('session.cookie');
+        if (! is_string($name)) {
+            return true;
+        }
+
+        foreach (self::SECURE_COOKIE_PREFIXES as $prefix) {
+            if (str_starts_with($name, $prefix)) {
+                return filter_var(config('session.secure'), FILTER_VALIDATE_BOOLEAN);
+            }
+        }
+
+        return true;
     }
 
     /**
