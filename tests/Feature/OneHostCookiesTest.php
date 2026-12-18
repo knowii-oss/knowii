@@ -13,6 +13,8 @@ use Symfony\Component\HttpFoundation\Cookie;
 
 const ONE_HOST_NO_COOKIE = 'This instance is not configured. Set SESSION_COOKIE to a name that starts with __Host-, for example __Host-knowii_session, and leave SESSION_DOMAIN empty. See SELF_HOSTING.md, section "The cookies belong to one host".';
 const ONE_HOST_NO_SECURE_COOKIE = 'This instance is not configured. The name of SESSION_COOKIE starts with __Host- or __Secure-: set SESSION_SECURE_COOKIE=true, and serve the instance over https. See SELF_HOSTING.md, section "The cookies belong to one host".';
+const ONE_HOST_COOKIE_DOMAIN = 'This instance is not configured. The name of SESSION_COOKIE starts with __Host-: leave SESSION_DOMAIN empty, or use a name without the prefix. See SELF_HOSTING.md, section "The cookies belong to one host".';
+const ONE_HOST_COOKIE_PATH = 'This instance is not configured. The name of SESSION_COOKIE starts with __Host-: set SESSION_PATH=/, or use a name without the prefix. See SELF_HOSTING.md, section "The cookies belong to one host".';
 const ONE_HOST_OTHER_ORIGIN = 'https://other.example';
 
 /**
@@ -235,16 +237,61 @@ test('in every environment, a session cookie with a prefix that needs the flag "
     'the __Host- prefix, no SESSION_SECURE_COOKIE' => ['__Host-knowii_session', null],
     'the __Host- prefix, SESSION_SECURE_COOKIE=0' => ['__Host-knowii_session', '0'],
     'the __Host- prefix, an empty SESSION_SECURE_COOKIE' => ['__Host-knowii_session', ''],
+    'the __Host- prefix, SESSION_SECURE_COOKIE=1: only true counts' => ['__Host-knowii_session', '1'],
     'the __Secure- prefix, SESSION_SECURE_COOKIE=false' => ['__Secure-knowii_session', false],
 ]);
 
-test('a session cookie with a prefix that needs the flag "secure", with it, answers', function (string $environment, mixed $secure) {
+test('a session cookie with a prefix that needs the flag "secure", with it, answers', function (string $environment) {
     configuredInstance();
-    config(['session.secure' => $secure]);
+    config(['session.secure' => true]);
     $this->app->detectEnvironment(fn () => $environment);
 
     $this->get('/up')->assertOk();
-})->with(['production', 'testing', 'local'])->with(['true' => [true], 'the text 1 of the environment file' => ['1']]);
+})->with(['production', 'testing', 'local']);
+
+test('Symfony refuses a session cookie with the prefix "__Host-" and a domain, or a path other than "/"', function () {
+    expect(fn () => new Cookie('__Host-knowii_session', 'value', path: '/', domain: 'example.com', secure: true))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => new Cookie('__Host-knowii_session', 'value', path: '/app', secure: true))->toThrow(InvalidArgumentException::class);
+});
+
+test('in every environment, a session cookie with the prefix "__Host-" and a domain or a path other than "/" answers 503 on every address', function (string $environment, array $values, string $message) {
+    configuredInstance();
+    // The switch lets production reach the rules of the prefix with a domain; without it, the check of one host answers first
+    config(['session.allow_domain_cookie' => true, ...$values]);
+    $this->app->detectEnvironment(fn () => $environment);
+
+    foreach (['/up', '/', '/login'] as $address) {
+        $response = $this->get($address)->assertStatus(503)->assertHeader('Content-Type', 'text/plain; charset=UTF-8');
+
+        expect($response->getContent())->toBe($message)
+            ->and($response->headers->all('set-cookie'))->toBe([]);
+    }
+    $this->getJson('/api/v1/ping')->assertStatus(503);
+})->with(['production', 'testing', 'local'])->with([
+    'a session domain: the host of the instance' => [['session.domain' => 'app.example.com'], ONE_HOST_COOKIE_DOMAIN],
+    'a session domain: the domain above the instance' => [['session.domain' => 'example.com'], ONE_HOST_COOKIE_DOMAIN],
+    'the path /app' => [['session.path' => '/app'], ONE_HOST_COOKIE_PATH],
+    'the path /app/' => [['session.path' => '/app/'], ONE_HOST_COOKIE_PATH],
+]);
+
+test('a session cookie with the prefix "__Host-" answers with no path, or with the path "/"', function (?string $path) {
+    configuredInstance();
+    config(['session.path' => $path]);
+    $this->app->detectEnvironment(fn () => 'production');
+
+    $this->get('/up')->assertOk();
+})->with(['no path' => [null], 'an empty path' => [''], 'the path /' => ['/']]);
+
+test('a session cookie without a prefix may have a domain and a path outside production', function () {
+    config(['session.cookie' => 'knowii_session', 'session.domain' => 'localhost', 'session.path' => '/app']);
+
+    $this->get('/up')->assertOk();
+});
+
+test('the messages of the rules of the prefix "__Host-" name the value to change and the section of the guide', function () {
+    expect(RefuseUnconfiguredInstance::HOST_COOKIE_DOMAIN_MESSAGE)->toBe(ONE_HOST_COOKIE_DOMAIN)
+        ->and(RefuseUnconfiguredInstance::HOST_COOKIE_PATH_MESSAGE)->toBe(ONE_HOST_COOKIE_PATH);
+});
 
 test('the switch of the domain does not turn the check of the flag "secure" off', function () {
     configuredInstance();

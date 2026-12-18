@@ -23,9 +23,10 @@ use Throwable;
  * of the cookie starts with "__Host-" and the session domain is empty. SESSION_ALLOW_DOMAIN_COOKIE=true turns this check
  * off, for an instance that must share its session with the other hosts of its domain.
  *
- * The same answer, in every environment, for an instance whose session cookie has a name with the prefix "__Host-" or
- * "__Secure-" without SESSION_SECURE_COOKIE=true: Symfony refuses to build such a cookie, and every request would answer
- * 500. The switch of the domain does not turn this check off.
+ * The same answer, in every environment, for an instance whose session cookie breaks the rules of its prefix: Symfony
+ * refuses to build such a cookie, and every request would answer 500. A name with the prefix "__Host-" or "__Secure-"
+ * needs SESSION_SECURE_COOKIE=true, and a name with the prefix "__Host-" also needs an empty SESSION_DOMAIN and the
+ * SESSION_PATH "/". The switch of the domain does not turn these checks off.
  */
 class RefuseUnconfiguredInstance
 {
@@ -43,6 +44,16 @@ class RefuseUnconfiguredInstance
      * The answer for an instance whose session cookie has a name with a prefix that needs the flag "secure", without it
      */
     public const string NO_SECURE_COOKIE_MESSAGE = 'This instance is not configured. The name of SESSION_COOKIE starts with __Host- or __Secure-: set SESSION_SECURE_COOKIE=true, and serve the instance over https. See SELF_HOSTING.md, section "The cookies belong to one host".';
+
+    /**
+     * The answer for an instance whose session cookie has a name with the prefix "__Host-" and a domain
+     */
+    public const string HOST_COOKIE_DOMAIN_MESSAGE = 'This instance is not configured. The name of SESSION_COOKIE starts with __Host-: leave SESSION_DOMAIN empty, or use a name without the prefix. See SELF_HOSTING.md, section "The cookies belong to one host".';
+
+    /**
+     * The answer for an instance whose session cookie has a name with the prefix "__Host-" and a path other than "/"
+     */
+    public const string HOST_COOKIE_PATH_MESSAGE = 'This instance is not configured. The name of SESSION_COOKIE starts with __Host-: set SESSION_PATH=/, or use a name without the prefix. See SELF_HOSTING.md, section "The cookies belong to one host".';
 
     /**
      * The prefix of a cookie that a browser accepts only from the one host of the page, over https, without a domain
@@ -86,7 +97,10 @@ class RefuseUnconfiguredInstance
             return self::NO_ADDRESS_MESSAGE;
         }
 
-        if (! self::sessionCookieCanBeBuilt()) {
+        $name = config('session.cookie');
+        $name = is_string($name) ? $name : '';
+
+        if (! self::sessionCookieIsSecureEnough($name)) {
             return self::NO_SECURE_COOKIE_MESSAGE;
         }
 
@@ -94,24 +108,32 @@ class RefuseUnconfiguredInstance
             return self::NO_ONE_HOST_COOKIE_MESSAGE;
         }
 
+        if (str_starts_with($name, self::ONE_HOST_COOKIE_PREFIX)) {
+            $domain = config('session.domain');
+            if ($domain !== null && $domain !== '') {
+                return self::HOST_COOKIE_DOMAIN_MESSAGE;
+            }
+
+            // Symfony reads no path as "/"
+            $path = config('session.path');
+            if ($path !== null && $path !== '' && $path !== '/') {
+                return self::HOST_COOKIE_PATH_MESSAGE;
+            }
+        }
+
         return null;
     }
 
     /**
      * False when the name of the session cookie has a prefix that needs the flag "secure" and the session is not secure.
-     * A value that PHP reads as true is secure ("true", "1", "on"); no value is not: the flag would then follow the
-     * scheme of each request
+     * Only the value true is secure: without a value, the flag would follow the scheme of each request, and Symfony refuses
+     * the value false
      */
-    private static function sessionCookieCanBeBuilt(): bool
+    private static function sessionCookieIsSecureEnough(string $name): bool
     {
-        $name = config('session.cookie');
-        if (! is_string($name)) {
-            return true;
-        }
-
         foreach (self::SECURE_COOKIE_PREFIXES as $prefix) {
             if (str_starts_with($name, $prefix)) {
-                return filter_var(config('session.secure'), FILTER_VALIDATE_BOOLEAN);
+                return config('session.secure') === true;
             }
         }
 
