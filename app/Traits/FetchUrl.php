@@ -219,9 +219,9 @@ trait FetchUrl
     }
 
     /**
-     * Get a configured Guzzle client.
+     * The Guzzle client of {@see self::send()}: private, so that every request goes through the checks of send()
      */
-    final public function getClient(): Client
+    private function getClient(): Client
     {
         $config = [
             'headers' => [

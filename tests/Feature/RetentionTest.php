@@ -21,7 +21,9 @@ use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Client\Request;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event as EventFacade;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -333,9 +335,19 @@ test('the mailing list prune deletes a contact only by an identifier of the form
         return Http::response(['data' => $data, 'paging' => ['next' => null]]);
     });
 
+    $logged = [];
+    EventFacade::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged) {
+        $logged[] = [$event->level, $event->message, $event->context];
+    });
+
     $this->artisan('mailing-lists:prune')
         ->expectsTable(['List', 'Deleted'], [['waitlist', 0], ['newsletter', 2]])
         ->assertSuccessful();
+
+    // An error with the count only, never an identifier: a change of the form at the provider must not stop the retention
+    // without an alert
+    expect($logged)->toContain(['error', 'EmailOctopus contacts skipped: their identifier has an unknown form', ['count' => 9]])
+        ->and(json_encode($logged))->not->toContain('lists/news')->not->toContain('%2e%2e');
 
     $deleted = collect(Http::recorded())->map(fn (array $pair) => $pair[0])->filter(fn (Request $r) => $r->method() === 'DELETE')
         ->map(fn (Request $r) => Str::after($r->url(), 'https://emailoctopus.test'))->values()->all();

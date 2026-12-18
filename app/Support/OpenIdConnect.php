@@ -17,6 +17,11 @@ final class OpenIdConnect
     private const int MAX_LABEL_LENGTH = 40;
 
     /**
+     * The longest address of the provider that is accepted
+     */
+    private const int MAX_ADDRESS_LENGTH = 2048;
+
+    /**
      * The limits and the default of services.oidc.fresh_sign_in_seconds (#1521, ADR 0052)
      */
     public const int FRESH_SIGN_IN_DEFAULT_SECONDS = 300;
@@ -131,10 +136,15 @@ final class OpenIdConnect
 
     /**
      * Whether the server may call this address: https, or in the local environment a loopback address with http.
-     * An address that holds a user name, a query or a fragment is never accepted for the issuer.
+     * An address that holds a user name or a fragment is never accepted, nor one with a query for the issuer. An
+     * address with a control character or white space anywhere (a line break, a NUL byte, a space), or longer than
+     * MAX_ADDRESS_LENGTH, is never accepted: the address can go into a request line or a header.
      */
     public static function isAllowedAddress(string $url, bool $isIssuer = false): bool
     {
+        if (strlen($url) > self::MAX_ADDRESS_LENGTH || preg_match('/[\x00-\x20\x7f]/', $url) === 1) {
+            return false;
+        }
         $parts = parse_url($url);
         if ($parts === false) {
             return false;

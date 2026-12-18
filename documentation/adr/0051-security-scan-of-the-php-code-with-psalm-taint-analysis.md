@@ -28,7 +28,7 @@ A first run of Psalm 7.10 with `psalm/plugin-laravel` 4.22 on `main` took about 
 
 1. A pull request that sends untrusted data to a sink without a check fails, with the path in the log of the job and in code scanning.
 2. An escape annotation is a security decision: it needs a review like the code of a check, and its docblock says why the data is safe.
-3. Psalm and its plugin are development dependencies (28 packages). Dependabot updates them with the other Composer packages; a new version of Psalm or of its plugin, a minor one too, can change the results.
+3. Psalm and its plugin are development dependencies, with their own dependencies. Dependabot updates them with the other Composer packages; a new version of Psalm or of its plugin, a minor one too, can change the results.
 4. The job is not a required check of the branch protection yet. The owner decides when it becomes one.
 5. Rule added to `documentation/conventions/rules.md`: no `@psalm-taint-escape` without the reason in the same docblock.
 
