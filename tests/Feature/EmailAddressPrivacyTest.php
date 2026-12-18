@@ -43,6 +43,9 @@ use Visus\Cuid2\Cuid2;
 // An address that no page holds by accident: only the account and the profile of B
 const EAP_ADDRESS_OF_B = 'eap-probe-b-q7x2k9w4@example.com';
 const EAP_LOCAL_PART_OF_B = 'eap-probe-b-q7x2k9w4';
+// A name that no generator makes, and the text that finds B alone: the other members have random names (#1725)
+const EAP_NAME_OF_B = 'Qyzxa Probe';
+const EAP_SEARCH_OF_B = 'qyzxa';
 
 beforeEach(function () {
     Storage::fake('public');
@@ -52,7 +55,7 @@ beforeEach(function () {
     $this->community = $this->c['community'];
     // Member A reads, member B is read
     $this->a = $this->c['member'];
-    $this->b = User::factory()->withUserProfile()->create(['email' => EAP_ADDRESS_OF_B, 'name' => 'Bea Probe', 'username' => 'bea-probe']);
+    $this->b = User::factory()->withUserProfile()->create(['email' => EAP_ADDRESS_OF_B, 'name' => EAP_NAME_OF_B, 'username' => 'qyzxa-probe']);
     $this->community->users()->attach($this->b, ['role' => 'member']);
     // B shows every field of the profile: the email address is never one of them
     $this->b->profile->forceFill(['bio' => 'The bio of B', 'location' => 'Brussels', 'phone' => '+32 000 00 00', 'field_visibility' => ['bio' => true, 'location' => true, 'phone' => true]])->save();
@@ -200,7 +203,7 @@ function eapMemberApiReads(): array
 
     return [
         'member list' => eapApi(ApiRoutes::COMMUNITY_MEMBERS),
-        'mentions lookup' => eapApi(ApiRoutes::COMMUNITY_MEMBERS).'?query=bea',
+        'mentions lookup' => eapApi(ApiRoutes::COMMUNITY_MEMBERS).'?query='.EAP_SEARCH_OF_B,
         'posts of a space' => eapApi(ApiRoutes::COMMUNITY_SPACE_POSTS, $discussion),
         'post of B' => eapApi(ApiRoutes::COMMUNITY_SPACE_POST, $post),
         'comments of the post of B' => eapApi(ApiRoutes::COMMUNITY_SPACE_POST_COMMENTS, $post),
@@ -244,7 +247,7 @@ function eapMemberPages(): array
         // The member directory (#148), with each of its two sorts and with a search that finds B
         'member directory' => route('members.index', ['communitySlug' => $slug]),
         'member directory, newest first' => route('members.index', ['communitySlug' => $slug, 'sort' => 'newest']),
-        'member directory, search of B' => route('members.index', ['communitySlug' => $slug, 'query' => 'bea']),
+        'member directory, search of B' => route('members.index', ['communitySlug' => $slug, 'query' => EAP_SEARCH_OF_B]),
         'profile of B' => route('members.show', ['communitySlug' => $slug, 'username' => $test->b->username]),
         'discussion space' => route('spaces.show', ['communitySlug' => $slug, 'spaceSlug' => $test->discussion->slug]),
         'post of B' => route('posts.show', ['communitySlug' => $slug, 'spaceSlug' => $test->discussion->slug, 'postSlug' => $test->postOfB->slug]),
@@ -267,7 +270,7 @@ test('the fixture is what the tests expect: B caused notifications of A, and B i
     $this->actingAs($this->a)->getJson(eapApi(ApiRoutes::COMMUNITY_ONLINE_MEMBERS))
         ->assertOk()
         ->assertJsonPath('data.0.cuid', $this->b->cuid);
-    $this->actingAs($this->a)->getJson(eapApi(ApiRoutes::COMMUNITY_MEMBERS).'?query=bea')
+    $this->actingAs($this->a)->getJson(eapApi(ApiRoutes::COMMUNITY_MEMBERS).'?query='.EAP_SEARCH_OF_B)
         ->assertOk()
         ->assertJsonPath('data.0.cuid', $this->b->cuid);
 });
@@ -388,7 +391,7 @@ test('what the WebSocket server gives the other members of B holds no address: p
     // The event of a resource holds its identifiers only, never its curator
     $payload = (new CommunityResourceCreated($this->resourceOfB))->broadcastWith();
     $json = (string) json_encode($payload);
-    expect($json)->not->toContain('Bea Probe')
+    expect($json)->not->toContain(EAP_NAME_OF_B)
         ->and(array_keys($payload))->toBe(['community_cuid', 'space_cuid', 'resource_cuid']);
     eapAssertNoAddressOfOthersIn($json, (array) json_decode($json, true), null, 'resource event');
 });
@@ -403,7 +406,7 @@ test('the emails that name B to another person do not hold the address of B', fu
     ];
     foreach ($mails as $where => $mail) {
         $html = $mail->render();
-        expect($html)->toContain('Bea Probe')
+        expect($html)->toContain(EAP_NAME_OF_B)
             ->and($html)->not->toContain(EAP_ADDRESS_OF_B, $where)
             ->and($html)->not->toContain(EAP_LOCAL_PART_OF_B, $where)
             ->and($mail->hasFrom(EAP_ADDRESS_OF_B))->toBeFalse($where)
