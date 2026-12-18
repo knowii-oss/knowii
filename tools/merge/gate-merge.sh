@@ -39,7 +39,9 @@ checks() {
 sleep "$poll"
 deadline=$(( $(date +%s) + timeout_minutes * 60 ))
 while :; do
-  if ! list=$(checks); then
+  # The head before the read of its checks: a push after it makes the merge below fail, so the merge never takes a
+  # commit that this script did not check
+  if ! head=$(gh pr view "$n" --json headRefOid --jq .headRefOid) || ! list=$(checks); then
     echo "could not read the checks, trying again"
     sleep "$poll"
     continue
@@ -63,7 +65,7 @@ bad=$(printf '%s\n' "$list" | awk -F'\t' '$3 != "SUCCESS"' | wc -l)
 echo "checks: $count, not green: $bad"
 printf '%s\n' "$list" | awk -F'\t' '{print "  " $1 "=" $3}'
 if [ "$bad" -eq 0 ]; then
-  gh pr merge "$n" --rebase 2>&1 | tail -1
+  gh pr merge "$n" --rebase --match-head-commit "$head" 2>&1 | tail -1
 else
   echo "a check is not green: no merge"
 fi

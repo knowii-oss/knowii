@@ -163,7 +163,7 @@ If you want to run the production version locally, you can:
 
 ### Back-end tests
 
-The Pest suite has about 5 200 tests. Two commands run it, in the container (or with `composer test` and `composer test:affected` from the host):
+The Pest suite has about 5 500 tests. Two commands run it, in the container (or with `composer test` and `composer test:affected` from the host):
 
 ```sh
 # Only the tests that your change touches: use it while you work
@@ -178,7 +178,7 @@ docker compose exec -T -u sail laravel.test bash tools/test/run.sh tests/Feature
 1. `tools/test/run.sh` runs Pest in parallel, with Xdebug and PCOV off and with the opcode cache of the command line (`tools/test/php/tests.ini`). These settings make a test about three times faster. Each process has its own database (`testing_test_1`, `testing_test_2`...), kept for the next run.
 2. The number of processes is three quarters of the CPUs by default, so the machine stays usable. `TEST_PROCESSES=4` changes it. `TEST_COVERAGE=1` keeps PCOV on, for `--coverage`.
 3. `tools/test/affected.sh` runs all of `tests/Unit`, the feature tests that read the files of the tree, the feature tests that name a changed file that the map cannot see (the front end, `public/`, `deploy/`...), and the other tests of the changed files (the test impact analysis of Pest, `--tia`). A change to Composer, the configuration, the routes, the migrations, the service providers, the test setup or a file of `resources/` other than a view runs the whole suite. When it cannot know which tests a change reaches, it runs more and says why. A change of comments only runs no test of the map: Pest ignores it. The map is in the home folder of the container user: the first run in a new container, or on a branch that the map has no record for, records it and runs every test once with PCOV (about 5 minutes).
-4. A full run of 5 532 tests takes 100 to 176 s with the default 18 processes on a development machine with 24 CPUs (five runs on 2026-12-18: 100 s when nothing else ran on the machine; 151 s with 24 processes and 184 s with 12 in the slower series). On a machine with 12 CPUs it took 237 s with 4 processes while other work ran. PHP and PostgreSQL together use most of the CPUs, so more processes than the default give little. `php artisan test` still works, but it is about three times slower: it keeps Xdebug and PCOV on.
+4. A full run takes 100 to 176 s with the default 18 processes on a development machine with 24 CPUs (five runs on 2026-12-18: 100 s when nothing else ran on the machine; 151 s with 24 processes and 184 s with 12 in the slower series). On a machine with 12 CPUs it took 237 s with 4 processes while other work ran. PHP and PostgreSQL together use most of the CPUs, so more processes than the default give little. `php artisan test` still works, but it is about three times slower: it keeps Xdebug and PCOV on.
 5. In CI, the back-end tests run in 3 shards at the same time (`--shard`). `tests/.pest/shards.json` holds the time of each test file, so the shards take about the same time; `bash tools/test/run.sh --update-shards` writes it again after a large change to the tests. A test slower than 10 seconds gets a warning in CI.
 
 ### IntelliJ / PHPStorm

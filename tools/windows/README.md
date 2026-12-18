@@ -4,7 +4,7 @@ The setup of a Windows machine for the work on the platform: where to put the cl
 
 ## Put the clone in WSL
 
-Put the clone on the disk of a WSL 2 distribution (for example `~/wks/knowii` in Ubuntu), with the WSL integration of Docker Desktop on for that distribution, and run `docker compose` from the WSL shell. The container then mounts a Linux disk, and the work is as fast as on a Linux machine. Measured on one machine on 2026-12-18 (24 CPUs): `composer install` 18 seconds, `npm ci` 69 seconds, a full run of the back-end tests (`tools/test/run.sh`, 5 532 tests) 100 to 176 seconds. The same run takes 15 to 20 minutes with a clone on the Windows disk.
+Put the clone on the disk of a WSL 2 distribution (for example `~/wks/knowii` in Ubuntu), with the WSL integration of Docker Desktop on for that distribution, and run `docker compose` from the WSL shell. The container then mounts a Linux disk, and the work is as fast as on a Linux machine. Measured on one machine on 2026-12-18 (24 CPUs): `composer install` 18 seconds, `npm ci` 69 seconds, a full run of the back-end tests (`tools/test/run.sh`) 100 to 176 seconds. The same run takes 15 to 20 minutes with a clone on the Windows disk.
 
 The rest of this page is for a clone on the Windows disk (a bind mount of a Windows folder). It is slow: use it only when WSL is not possible.
 
