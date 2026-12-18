@@ -107,7 +107,9 @@ final class PruneEmailOctopusContacts implements PrunesMailingListContacts
                 }
             }
             if ($refused > 0) {
-                Log::warning('EmailOctopus contacts skipped: their identifier has an unknown form', ['count' => $refused]);
+                // An error, not a warning: if the provider changes the form of its identifiers, the retention stops for
+                // those contacts, and somebody must know. The other contacts are still deleted.
+                Log::error('EmailOctopus contacts skipped: their identifier has an unknown form', ['count' => $refused]);
             }
 
             $next = $response->json('paging.next.starting_after');

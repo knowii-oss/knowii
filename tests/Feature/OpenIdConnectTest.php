@@ -365,6 +365,18 @@ test('an https issuer keeps its endpoints on https, also in the local environmen
         ->and(OpenIdConnect::isAllowedEndpoint('http://localhost:9000/token', 'http://localhost:9000'))->toBeTrue();
 });
 
+test('an address of the provider is at most 2048 characters long, with no control character or white space', function () {
+    $long = 'https://auth.example.test/';
+    $long .= str_repeat('a', 2048 - strlen($long));
+
+    expect(OpenIdConnect::isAllowedAddress($long))->toBeTrue()
+        ->and(OpenIdConnect::isAllowedAddress($long.'a'))->toBeFalse()
+        ->and(OpenIdConnect::isAllowedAddress("https://auth.example.test/a\tb"))->toBeFalse()
+        ->and(OpenIdConnect::isAllowedAddress("https://auth.example.test/a\x7fb"))->toBeFalse()
+        ->and(OpenIdConnect::isAllowedAddress(OIDC_ISSUER."\n", true))->toBeFalse()
+        ->and(OpenIdConnect::isAllowedAddress('https://auth.example.test/a%0D%0Ab'))->toBeTrue();
+});
+
 test('the authorization endpoint may be on another host than the issuer, over https', function () {
     $this->discovery = [...oidcDiscovery(), 'authorization_endpoint' => 'https://login.other.example.test/oauth2/authorize?tenant=t1'];
 
@@ -453,6 +465,11 @@ test('a discovery document of another issuer, without S256, with an http endpoin
     'an authorization endpoint without a host' => [['authorization_endpoint' => 'https:/authorize']],
     'an authorization endpoint with another scheme' => [['authorization_endpoint' => 'javascript://auth.example.test/%0Aalert(1)']],
     'an authorization endpoint with a user name' => [['authorization_endpoint' => 'https://auth.example.test@other.example.test/authorize']],
+    'an authorization endpoint with a line break and a header line in its path' => [['authorization_endpoint' => "https://auth.example.test/authorize\r\nSet-Cookie: a=b"]],
+    'a token endpoint with a trailing line break' => [['token_endpoint' => "https://auth.example.test/token\n"]],
+    'a keys address with a NUL byte in its host' => [['jwks_uri' => "https://auth.example.test\0.other.example.test/jwks"]],
+    'an authorization endpoint with a space' => [['authorization_endpoint' => 'https://auth.example.test/author ize']],
+    'an authorization endpoint of 100 000 characters' => [['authorization_endpoint' => 'https://auth.example.test/'.str_repeat('a', 100000)]],
     'no authorization endpoint' => [['authorization_endpoint' => null]],
     'no client authentication that we support' => [['token_endpoint_auth_methods_supported' => ['private_key_jwt']]],
     'no signature algorithm that we support' => [['id_token_signing_alg_values_supported' => ['HS256']]],

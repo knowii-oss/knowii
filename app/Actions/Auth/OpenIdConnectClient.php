@@ -168,10 +168,11 @@ final class OpenIdConnectClient implements ReadsOpenIdConnectIdentities
      * The endpoints come from the provider that the operator of the instance configured (OIDC_ISSUER), which the platform
      * trusts for every sign-in: the document must name that issuer, it comes over https with a checked certificate and
      * without a redirect, and every endpoint must be an absolute https address (http only for an http issuer on a
-     * loopback address in the local environment: {@see OpenIdConnect::isAllowedEndpoint()}, ADR 0045). The endpoints may
-     * be on another host than the issuer: the provider chooses each endpoint whole, its host, its path and its query. The
-     * security scan (ADR 0051) therefore treats the checked endpoints as safe for a request, for a header, and for the
-     * redirect to the authorization endpoint with its path and its query.
+     * loopback address in the local environment: {@see OpenIdConnect::isAllowedEndpoint()}, ADR 0045), without a control
+     * character or white space (so no line break can end a header or a request line) and at most 2048 characters long.
+     * The endpoints may be on another host than the issuer: the provider chooses each endpoint whole, its host, its path
+     * and its query. The security scan (ADR 0051) therefore treats the checked endpoints as safe for a request, for a
+     * header, and for the redirect to the authorization endpoint with its path and its query.
      *
      * @param  Json  $document
      * @return array{authorization_endpoint: string, token_endpoint: string, jwks_uri: string, token_auth: 'basic'|'post'}|null
