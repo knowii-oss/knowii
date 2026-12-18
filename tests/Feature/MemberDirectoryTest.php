@@ -456,7 +456,8 @@ test('an owner who has a membership row by mistake is listed one time, as the ow
     foreach (['name', 'newest'] as $sort) {
         $props = directoryProps(directoryPage($viewer, $community, ['sort' => $sort]));
         expect($props['members']['pagination']['totalCount'])->toBe(3)
-            ->and(array_count_values(array_column($props['members']['items'], 'username')))->toBe(['qx-admin' => 1, 'qx-owner' => 1, 'qx-viewer' => 1])
+            // Each one time, in any order: the order follows the sort and the dates of the memberships (#1725)
+            ->and(array_column($props['members']['items'], 'username'))->toEqualCanonicalizing(['qx-admin', 'qx-owner', 'qx-viewer'])
             ->and(directoryEntryOf($props['members']['items'], $owner)['role'])->toBe('owner');
     }
     foreach (['role', 'name', 'newest'] as $sort) {
