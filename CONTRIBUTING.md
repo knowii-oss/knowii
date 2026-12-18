@@ -347,11 +347,11 @@ Once done, you may submit a new Pull Request (PR): https://github.com/knowii-oss
 
 Note that if you didn't follow this, we'll probably ask for a cleanup/rebase before we merge your changes.
 
-### Committing with Commitizen
+### Committing with the prompt of commitlint
 
-To help you respect our [commit message conventions](#commit), you can use [Commitizen](https://github.com/commitizen/cz-cli).
+To help you respect our [commit message conventions](#commit), you can use the prompt of [commitlint](https://commitlint.js.org/reference/prompt.html) (`@commitlint/prompt-cli`).
 Instead of running `git commit`, use `npm run commit` or `npm run cm`.
-You'll be prompted to fill in any required fields and your commit message will be formatted according to our guidelines.
+You'll be prompted to fill in any required fields (the `Tab` key completes the types and the scopes of `commitlint.config.js`), and your commit message will be formatted according to our guidelines.
 
 You can still use `git commit`, but be sure to follow the guidelines, otherwise [Commitlint](https://github.com/marionebl/commitlint) will throw an error during your commit.
 
