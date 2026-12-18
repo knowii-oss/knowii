@@ -342,6 +342,13 @@ class Constants
 
     public const int SECOND_FACTOR_TRIES_PER_HOUR = 10;
 
+    // The locks of the second step of an account in a row (ADR 0076): the first one lasts until the end of the hour of its
+    // count, each next one twice as long as the one before (2 hours, 4, 8, 16), at most these hours
+    public const int SECOND_FACTOR_LOCK_MAX_HOURS = 24;
+
+    // A series of locks ends after these hours without a lock (and at once with a change or a reset of the password)
+    public const int SECOND_FACTOR_LOCK_SERIES_END_HOURS = 24;
+
     // The challenge of the second factor of a web sign-in ends after these minutes: the person signs in again
     public const int SECOND_FACTOR_CHALLENGE_MINUTES = 10;
 

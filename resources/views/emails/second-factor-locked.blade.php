@@ -5,6 +5,8 @@
 
 {{ __('If it was not you, someone knows your password: change it now.') }}
 
+{{ __('A change of your password opens the second step of the sign-in again at once.') }}
+
 @component('mail::button', ['url' => App\Support\MailText::address($resetUrl)])
 {{ __('Change your password') }}
 @endcomponent
