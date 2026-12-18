@@ -495,6 +495,8 @@ The `www-data` user (or the user of PHP-FPM) must be able to write to `storage/`
 
 Knowii limits the requests itself ([ADR 0073](documentation/adr/0073-every-api-route-has-a-limit-of-requests.md)): every route of the API has 600 reads and 120 writes a minute per account, and 60 requests a minute per IP address without an account; the pages that visitors read have 120 a minute per IP address. Some routes have a lower limit of their own. Over a limit, the answer is `429` with `Retry-After`.
 
+The codes of two-factor authentication count per account, on the web and on the API together: 5 wrong codes a minute and 10 an hour. The 10th wrong code of an hour closes the second step of the sign-in of the account until the end of that hour. Each next lock in a row lasts twice as long as the one before (2 hours, 4, 8, 16), at most 24 hours; after 24 hours without a lock, the next one is a first lock again. A change or a reset of the password ends the lock and its series at once. Each lock sends one mail to the member ([ADR 0076](documentation/adr/0076-each-lock-of-the-second-step-in-a-row-lasts-twice-as-long.md)). These numbers are not configuration values.
+
 A request body is limited to 1 MB (`413`), except a form with files (`multipart/form-data`) on the four upload routes, which check their files themselves; a body in chunks without a length gets `411`. Knowii checks the length of a body before it reads it, but PHP reads a form body before Knowii starts: the proxy must limit the body too. Give it two values: 1 MB for every path, and the size of the largest upload (`post_max_size` of PHP, 55 MB in `docker/production/php.ini`) for the upload routes only. With nginx, in the `server` block of the application:
 
 ```nginx

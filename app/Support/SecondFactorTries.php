@@ -8,6 +8,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
@@ -30,8 +31,13 @@ use Throwable;
  * codes that are sent at the same time cannot pass the limit together. A code that is refused is not a wrong code: it
  * leaves the count as it was.
  *
- * The wrong code that reaches the limit of the hour queues one mail to the member (App\Mail\SecondFactorLocked): the
- * second step is closed until the end of the hour, and a member who did not send the codes changes the password.
+ * The wrong code that reaches the limit of the hour closes the second step of the account (a lock, ADR 0076). The first
+ * lock of a series lasts until the end of the hour of the count; each next lock in a row lasts twice as long as the one
+ * before (2 hours, 4, 8, 16), at most Constants::SECOND_FACTOR_LOCK_MAX_HOURS. The series ends after
+ * Constants::SECOND_FACTOR_LOCK_SERIES_END_HOURS without a lock, and at once with a change or a reset of the password
+ * (endLock(), which also ends the lock that runs). A right code ends neither. Each lock queues one mail to the member
+ * (App\Mail\SecondFactorLocked): the second step is closed until a given time, and a member who did not send the codes
+ * changes the password.
  */
 final class SecondFactorTries
 {
@@ -44,6 +50,12 @@ final class SecondFactorTries
      */
     public static function check(User $user, Closure $isRight): bool
     {
+        // A lock that runs refuses every code, also a right one, and counts nothing
+        $locked = self::lockedFor($user);
+        if ($locked > 0) {
+            throw self::refusal($locked);
+        }
+
         $hourKey = self::key($user, 'hour');
         $counts = [
             self::key($user, 'minute') => [Constants::SECOND_FACTOR_TRIES_PER_MINUTE, 60],
@@ -68,12 +80,12 @@ final class SecondFactorTries
                 // A refused code is no wrong code: it gives its places back
                 self::giveBack($counts);
 
-                throw new ThrottleRequestsException('Too Many Attempts.', null, ['Retry-After' => (string) max(1, $wait)]);
+                throw self::refusal($wait);
             }
 
-            // The wrong code that closes the hour: the member gets one mail
+            // The wrong code that reaches the limit of the hour closes the second step
             if ($hourCount === self::lockCount()) {
-                self::tellTheMember($user, $hourKey);
+                self::lock($user, $hourKey);
             }
 
             return false;
@@ -120,6 +132,18 @@ final class SecondFactorTries
     }
 
     /**
+     * Ends the lock of the second step that runs, the series of locks and the counts of wrong codes of the account: the
+     * member set a new password (a change or a reset). The new password is the way out of a lock
+     */
+    public static function endLock(User $user): void
+    {
+        Cache::forget(self::lockKey($user));
+        Cache::forget(self::seriesKey($user));
+        RateLimiter::clear(self::key($user, 'minute'));
+        RateLimiter::clear(self::key($user, 'hour'));
+    }
+
+    /**
      * The words of a refusal: "Too many tries", with the time to wait
      */
     public static function waitWords(ThrottleRequestsException $e): string
@@ -130,7 +154,7 @@ final class SecondFactorTries
     }
 
     /**
-     * The number of wrong codes in an hour that closes the second step of the account until the end of the hour
+     * The number of wrong codes in an hour that closes the second step of the account
      */
     public static function lockCount(): int
     {
@@ -138,28 +162,70 @@ final class SecondFactorTries
     }
 
     /**
-     * Queues the mail that tells the member that the second step is closed, and until when: at most one for each closed
-     * hour. A mail that cannot be queued changes nothing of the answer: one log line with the class of the error
+     * Closes the second step of the account: until the end of the hour of the count for the first lock of a series, else
+     * twice as long as the lock before, at most Constants::SECOND_FACTOR_LOCK_MAX_HOURS. Only the request that closes it
+     * counts the lock in the series and queues the mail
      */
-    private static function tellTheMember(User $user, string $hourKey): void
+    private static function lock(User $user, string $hourKey): void
     {
-        $waitSeconds = max(1, RateLimiter::availableIn($hourKey));
-        if (RateLimiter::increment('second-factor-locked-mail:'.$user->cuid, $waitSeconds) !== 1) {
+        // A store can give a number back as a text (Redis)
+        $series = Cache::get(self::seriesKey($user));
+        $number = (is_numeric($series) ? max(0, (int) $series) : 0) + 1;
+        $seconds = $number === 1
+            ? max(1, RateLimiter::availableIn($hourKey))
+            : min(Constants::SECOND_FACTOR_LOCK_MAX_HOURS, 2 ** min($number - 1, 10)) * 3600;
+        $until = CarbonImmutable::now()->addSeconds($seconds);
+
+        if (! Cache::add(self::lockKey($user), $until->getTimestamp(), $seconds)) {
             return;
         }
+        Cache::put(self::seriesKey($user), $number, $seconds + Constants::SECOND_FACTOR_LOCK_SERIES_END_HOURS * 3600);
 
-        Log::warning('Two-factor codes closed for the hour', ['user' => $user->cuid]);
+        self::tellTheMember($user, $until, $number);
+    }
+
+    /**
+     * The seconds until the lock of the account ends, 0 when no lock runs
+     */
+    private static function lockedFor(User $user): int
+    {
+        $until = Cache::get(self::lockKey($user));
+
+        return is_numeric($until) ? max(0, (int) $until - CarbonImmutable::now()->getTimestamp()) : 0;
+    }
+
+    /**
+     * Queues the mail that tells the member that the second step is closed, and until when: one for each lock. A mail that
+     * cannot be queued changes nothing of the answer: one log line with the class of the error
+     */
+    private static function tellTheMember(User $user, CarbonImmutable $until, int $number): void
+    {
+        Log::warning('Two-factor codes closed', ['user' => $user->cuid, 'lock' => $number, 'until' => $until->toIso8601String()]);
         try {
-            $until = CarbonImmutable::now()->addSeconds($waitSeconds);
             Mail::to($user)->queue((new SecondFactorLocked($until, $user->timeZone() ?? config()->string('app.timezone')))->recordDelivery($user));
         } catch (Throwable $exception) {
             Log::warning('The mail of closed two-factor codes was not queued', ['user' => $user->cuid, 'error' => $exception::class]);
         }
     }
 
+    private static function refusal(int $wait): ThrottleRequestsException
+    {
+        return new ThrottleRequestsException('Too Many Attempts.', null, ['Retry-After' => (string) max(1, $wait)]);
+    }
+
     private static function key(User $user, string $period): string
     {
         return 'second-factor-tries:'.$period.':'.$user->cuid;
+    }
+
+    private static function lockKey(User $user): string
+    {
+        return 'second-factor-lock:'.$user->cuid;
+    }
+
+    private static function seriesKey(User $user): string
+    {
+        return 'second-factor-lock-series:'.$user->cuid;
     }
 
     /**

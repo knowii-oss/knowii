@@ -14,8 +14,9 @@ use Illuminate\Queue\SerializesModels;
 
 /**
  * Tells the member that the second step of the sign-in of the account is closed (App\Support\SecondFactorTries): the first
- * factor was right, then wrong codes of two-factor authentication reached the limit of the hour. It says until when, and
- * links to the page of a password reset. One mail at most for each closed hour. An account mail (ADR 0054): the default
+ * factor was right, then wrong codes of two-factor authentication reached the limit of the hour. It says until when, that
+ * a change of the password opens the second step again at once (ADR 0076), and links to the page of a password reset. One
+ * mail for each lock. An account mail (ADR 0054): the default
  * queue, never held, and not under the caps of the account mails that a form asks for. It holds no IP address and no place.
  * It goes through the queue, encrypted, and a mail that fails keeps no recipient address (HideMailErrorText, ADR 0069). It
  * prints no text that a person typed: the zone of the time is a name of the IANA list (KnownTimeZone).

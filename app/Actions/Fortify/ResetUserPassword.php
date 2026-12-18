@@ -9,6 +9,7 @@ use App\Enums\KnowiiTakeOverResult;
 use App\Exceptions\AccountChangedException;
 use App\Http\Responses\FailedPasswordResetResponse;
 use App\Models\User;
+use App\Support\SecondFactorTries;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -34,6 +35,7 @@ class ResetUserPassword implements ResetsUserPasswords
      * then changes nothing). An account whose address changed, or that was deleted, after the broker checked the token gets
      * the error of a token that does not work, and nothing changes. An account that another change wrote to while the
      * request ran gets "Your account changed during this request", nothing changes, and the link of the mail still works.
+     * A new password also ends a lock of the second step of the sign-in and its series (ADR 0076).
      *
      * @param  array<string, string>  $input
      *
@@ -55,6 +57,8 @@ class ResetUserPassword implements ResetsUserPasswords
             $provedAddress = $user->email;
             $result = $this->takesOverAccounts->takeOver($user, KnowiiAddressProof::PasswordReset, $provedAddress, $input['password']);
             if ($result === KnowiiTakeOverResult::TookOver) {
+                SecondFactorTries::endLock($user);
+
                 return;
             }
             // The address was corrected, or the account was deleted, after the broker checked the token: the reset proves
@@ -72,5 +76,8 @@ class ResetUserPassword implements ResetsUserPasswords
             // mail still works
             throw ValidationException::withMessages(['email' => [__($exception->getMessage())]]);
         }
+
+        // The new password ends a lock of the second step and its series (ADR 0076)
+        SecondFactorTries::endLock($user);
     }
 }

@@ -5,6 +5,7 @@ namespace App\Actions\Fortify;
 use App\Contracts\Auth\EndsOtherSessions;
 use App\Models\User;
 use App\Support\PasswordTries;
+use App\Support\SecondFactorTries;
 use Closure;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Validation\Validator as ValidatorContract;
@@ -31,6 +32,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
      * A change of the password signs out every other session of the account, on every route (ADR 0066): the version of the
      * sessions goes up by 1 in the write of the new password, and the session of this request goes on, with a new session
      * id. When the account changed elsewhere while the request ran, nothing is written and the session of the request ends.
+     * The new password also ends a lock of the second step of the sign-in and its series (ADR 0076).
      *
      * @param  array<string, string>  $input
      *
@@ -61,5 +63,8 @@ class UpdateUserPassword implements UpdatesUserPasswords
         $input = $validator->validated();
 
         $this->endsOtherSessions->endFor($user, ['password' => Hash::make($input['password'])]);
+
+        // The new password ends a lock of the second step and its series (ADR 0076)
+        SecondFactorTries::endLock($user);
     }
 }
