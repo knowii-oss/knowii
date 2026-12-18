@@ -51,8 +51,9 @@ class UserFactory extends Factory
     /**
      * A username that no other factory username of the process has (#1725): the letters and digits of the name, then a
      * hyphen and a number that only grows. A batch of models is made before any of them is saved, so a check in the
-     * database (what the sign-up does) cannot see the other models of the batch. The username generator of the sign-up
-     * never puts a hyphen before its number, so it never makes one of these usernames either. Valid for
+     * database (what the sign-up does) cannot see the other models of the batch. The sign-up runs in tests too: its
+     * generator puts its number right after the name, so it makes one of these usernames only for a name that ends
+     * with a hyphen. Valid for
      * Constants::ALLOWED_USER_USERNAME_CHARACTERS_REGEX and its lengths.
      */
     final public static function uniqueUsername(string $name): string
