@@ -185,7 +185,7 @@ export default function EventPage({ community, space, spaceGroups, event, commen
           {/* The calendar file (#1515): for a member, never for a draft. Its name is its words: the title is the heading */}
           <AddToCalendar communityCuid={community.cuid} spaceCuid={space.cuid} event={event} isMember={isMember} />
 
-          <EventHost host={event.host} communitySlug={community.slug} isMember={isMember} />
+          <EventHost host={event.host} createdBy={event.created_by} communitySlug={community.slug} isMember={isMember} />
 
           <EventAnswer
             community={community}

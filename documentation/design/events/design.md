@@ -334,7 +334,7 @@ The same moment: Tuesday 18 November 2026, 16:00 UTC = 17:00 in Brussels, 11:00 
 | Read the answers                                | `EventPolicy::viewAnswers`                        | yes   | yes   | host                      | host                | no           | no           |
 | Comment                                         | `EventPolicy::comment` (view)                     | yes   | yes   | yes                       | yes                 | no           | no           |
 
-1. "Host": the member named as host, while still a member (roles-and-permissions.md, rule 2). A creator in a `members` space becomes the host and may name another member.
+1. "Host": the member named as host, while still a member (roles-and-permissions.md, rule 2). A creator in a `members` space becomes the host. Only the owner and the admins name another member as the host, and the event records who created it; the owner and the admins read "Created by" when the creator is not the host (ADR 0053 point 5, 2026-12-18).
 2. Like posts: a moderator with `delete_content` cancels and deletes the events of others and does not edit them (#1444, note 2). Owner and admins do everything. No new moderator right (ADR 0017). Moderators do not read answers: they are personal data that moderation does not need.
 3. A published future event that has a Yes or Replay only answer cannot be deleted: "Cancel it first, so members are told." Drafts, past and cancelled events can be deleted, with answers, comments and rows cascading.
 4. `tests/Feature/PolicyTest.php` and `documentation/architecture/roles-and-permissions.md` get a row per ability.
@@ -370,7 +370,7 @@ The same moment: Tuesday 18 November 2026, 16:00 UTC = 17:00 in Brussels, 11:00 
 
 1. `Community::removeUser` (`app/Models/Community.php`, line 364) deletes the member's answers in that community, with the group rows, course progress and quiz results. A returning member starts with none.
 2. A deleted account deletes its answers (cascade); events it hosted stay, `host_id` becomes null ("Deleted member"). A member who left keeps `host_id` but loses host rights (7.2, point 1).
-3. A member who blocked the host (ADR 0028) gets no kind 25 line for that host's events. Kinds 26 to 29 stay: they concern the member's own answer and never name the host. The blocked person is never told (notification design 6.9). A block does not hide the event. To approve with decision 4.
+3. A member who blocked the host (ADR 0028) gets no kind 25 line for that host's events, nor for the events that the blocked member created for another host (ADR 0053 point 5). Kinds 26 to 29 stay: they concern the member's own answer and never name the host. The blocked person is never told (notification design 6.9). A block does not hide the event. To approve with decision 4.
 
 ### 7.8 Other rules
 

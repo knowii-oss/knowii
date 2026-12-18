@@ -53,6 +53,8 @@ export const EVENT_WORDS = {
   hostedBy: (name: string) => `Hosted by ${name}`,
   deletedMember: 'Deleted member',
   host: 'Host',
+  // ADR 0053 point 5: for the owner and the admins, when another member created the event
+  createdBy: 'Created by',
 
   // The times (design 4.3)
   // The time follows it, in a `time` element: "The host's time: Wednesday 18 November, 17:00 Central European ..."
@@ -210,9 +212,6 @@ export const EVENT_WORDS = {
   hostPlaceholder: 'Name or username',
   hostChosenPlaceholder: 'Remove the host to choose another member',
   hostMissing: 'Choose a host',
-  // A draft that its creator gives to another host is no longer theirs to see
-  hostHandOver: (name: string) =>
-    `If you save this as a draft, only ${name}, the owner and the admins see it. You will not see it any more.`,
   saveAsDraft: 'Save as draft',
   saveChanges: 'Save changes',
   // [Q] "Publish now" and its hint
@@ -226,7 +225,6 @@ export const EVENT_WORDS = {
   fixTheFields: 'Not saved. Some fields need a change: see the message next to each one.',
   // [Q] A publication takes two or three requests. What is saved when a later one fails, after the message of the server
   savedNotPublished: 'Your changes are saved. The event is not published.',
-  publishedHostNotChanged: 'The event is published. The host did not change.',
 
   // After the event (#1516, design 2.4 and 6.2 point 2): the section of the page
   // [W]

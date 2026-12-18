@@ -19,6 +19,11 @@ const visibilityFilterOptions = communityVisibilityOptions.map((option) => ({
 
 interface Props {
   communities: Community[];
+  /**
+   * The account owns the most shared communities that one account can own here (ADR 0077): the words of the server. Null
+   * while one more can be created
+   */
+  sharedCommunityLimit?: string | null;
 }
 
 /**
@@ -112,7 +117,12 @@ export default function DashboardPage(props: Props) {
           </li>
         </CardGroup>
       </AppLayout>
-      <CreateCommunityDialog visible={creatingCommunity} onHide={closeCreateCommunityModal} onCommunityCreated={handleCommunityCreated} />
+      <CreateCommunityDialog
+        visible={creatingCommunity}
+        onHide={closeCreateCommunityModal}
+        onCommunityCreated={handleCommunityCreated}
+        sharedLimit={props.sharedCommunityLimit ?? null}
+      />
     </>
   );
 }

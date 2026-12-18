@@ -77,6 +77,10 @@ class CommunityApiController extends Controller
     }
 
     /**
+     * Create a community that you own. One account owns at most `COMMUNITY_MAX_OWNED` shared communities (private or
+     * public; 10 by default, ADR 0077): at the limit a shared one is refused (400 on `visibility`), and a personal one
+     * is still created.
+     *
      * @throws AuthenticationException
      */
     #[BodyParameter('name', description: 'Name of the community (3 to 64 characters: letters, digits, spaces, dashes, apostrophes, @)', required: true, type: 'string', example: 'Knowledge Builders')]
@@ -141,7 +145,8 @@ class CommunityApiController extends Controller
      * (`Retry-After`). A session of the web application ends at its fifth wrong password (401). An owner with two-factor
      * authentication sends `code` too: a code of the authenticator app or a recovery code (a 400 on `code` when it is missing
      * or wrong; after 5 wrong codes in a minute or 10 in an hour for the account on every path, every code waits). Never for
-     * a personal community. Returns the community.
+     * a personal community. A new owner who already owns the most shared communities that one account can own here is
+     * refused (422, ADR 0077). Returns the community.
      *
      * @throws AuthenticationException
      */

@@ -18,7 +18,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * A message of a chat space (#1185) or of a conversation (direct messages, #1186, ADR 0028), never both. With a
  * parent, a reply in the thread of that message (one level, chat spaces only). A deleted message keeps its row as a
- * marker, without its text.
+ * marker, without its text. A line with a `notice` says what happened in a conversation instead of a text: `left`
+ * when its author left the group (ADR 0028).
  *
  * @property-read int $id
  * @property-read string $cuid
@@ -29,6 +30,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?int $parent_id
  * @property string $body
  * @property string $body_html
+ * @property ?string $notice `left`: the author left the group conversation. Null for a message
  * @property int $reply_count
  * @property ?Carbon $last_reply_at
  * @property ?Carbon $edited_at
@@ -50,6 +52,11 @@ class ChatMessage extends Model
 {
     use GeneratesCuid;
 
+    /**
+     * The notice of the line that says that its author left the group conversation (ADR 0028)
+     */
+    public const string NOTICE_LEFT = 'left';
+
     /** @use HasFactory<ChatMessageFactory> */
     use HasFactory;
 
@@ -69,6 +76,7 @@ class ChatMessage extends Model
         'parent_id',
         'body',
         'body_html',
+        'notice',
         'reply_count',
         'last_reply_at',
         'edited_at',
@@ -160,6 +168,14 @@ class ChatMessage extends Model
     final public function isDeleted(): bool
     {
         return $this->deleted_at !== null;
+    }
+
+    /**
+     * A line that says what happened in a conversation (a member left), not a message: nobody edits it or reacts to it
+     */
+    final public function isNotice(): bool
+    {
+        return $this->notice !== null;
     }
 
     /**

@@ -22,3 +22,7 @@ body:json {
     "visibility": "public"
   }
 }
+
+docs {
+  One account owns at most `COMMUNITY_MAX_OWNED` shared communities (private or public; 10 by default, ADR 0077). At the limit a shared community is refused (400 on `visibility`: "You own 10 communities, which is the most that one account can own here."); a personal one is still created.
+}

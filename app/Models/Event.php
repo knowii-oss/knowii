@@ -37,6 +37,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $community_id
  * @property int $space_id
  * @property ?int $host_id Null when the account of the host was deleted ("Deleted member")
+ * @property ?int $created_by The account that created the event (ADR 0053 point 5). Null when that account was deleted
  * @property string $title
  * @property string $slug
  * @property string $body
@@ -62,6 +63,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read Community $community
  * @property-read Space $space
  * @property-read ?User $host
+ * @property-read ?User $creator
  * @property-read ?Upload $cover
  * @property-read Collection<int, UploadUsage> $uploadUsages
  * @property-read ?int $upload_usages_count
@@ -87,6 +89,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @method static Builder<static>|Event whereCoverAlt($value)
  * @method static Builder<static>|Event whereCoverUploadId($value)
  * @method static Builder<static>|Event whereCreatedAt($value)
+ * @method static Builder<static>|Event whereCreatedBy($value)
  * @method static Builder<static>|Event whereCuid($value)
  * @method static Builder<static>|Event whereEndsAt($value)
  * @method static Builder<static>|Event whereHostId($value)
@@ -131,6 +134,7 @@ class Event extends Model
         'community_id',
         'space_id',
         'host_id',
+        'created_by',
         'title',
         'slug',
         'body',
@@ -161,6 +165,7 @@ class Event extends Model
         'community_id',
         'space_id',
         'host_id',
+        'created_by',
         'cover_upload_id',
     ];
 
@@ -236,6 +241,16 @@ class Event extends Model
     final public function host(): BelongsTo
     {
         return $this->belongsTo(User::class, 'host_id');
+    }
+
+    /**
+     * The account that created the event (ADR 0053 point 5): only the owner and the admins read it
+     *
+     * @return BelongsTo<User, covariant $this>
+     */
+    final public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 
     /**

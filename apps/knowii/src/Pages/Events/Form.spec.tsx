@@ -40,7 +40,8 @@ const props = {
   space: eventsSpace,
   spaceGroups: [],
   timeZones: ['UTC', 'Europe/Brussels'],
-  permissions: { canNotifyNow: false, canManageAllEvents: false },
+  // The owner or an admin: the field "Host" is theirs (ADR 0053 point 5)
+  permissions: { canNotifyNow: false, canManageAllEvents: true },
 };
 
 describe('the page of the form of an event (#1514, design 6.3)', () => {
@@ -74,5 +75,16 @@ describe('the page of the form of an event (#1514, design 6.3)', () => {
     expect(screen.getByLabelText('Meeting address')).toHaveValue('https://meet.example.com/abc');
     expect(screen.getByRole('button', { name: 'Remove Grace Hopper' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
+  });
+
+  it('has no field "Host" for a member: they host the event that they create', () => {
+    render(
+      <AppDataProvider>
+        <EventFormPage {...props} permissions={{ canNotifyNow: false, canManageAllEvents: false }} event={null} />
+      </AppDataProvider>,
+    );
+
+    expect(screen.queryByRole('combobox', { name: 'Host' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove Ada Lovelace' })).toBeNull();
   });
 });

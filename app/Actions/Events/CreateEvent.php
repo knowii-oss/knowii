@@ -31,11 +31,14 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Create an event in an events space (#1513, ADR 0053). The posting policy of the space decides who creates one. The
- * creator is the host unless they name another member, and then has no right of a host on the event.
+ * creator is the host. The owner and the admins may name another member as the host, and then have no right of a host
+ * on the event (they keep their own rights). The event records who created it (`created_by`, ADR 0053 point 5).
  */
 class CreateEvent implements CreatesEvents
 {
     public const string HOST_MESSAGE = 'Choose a member of the community who can read this space';
+
+    public const string HOST_MANAGERS_ONLY_MESSAGE = 'Only the owner and the admins can name another member as the host';
 
     public const string COVER_MESSAGE = 'Choose an image uploaded in this community';
 
@@ -67,16 +70,17 @@ class CreateEvent implements CreatesEvents
         $community = $space->community;
         $times = self::times($user, $community, $validated, null);
         $hostCuid = $validated['host_cuid'] ?? null;
-        $host = $hostCuid === null ? $user : self::host($space, $hostCuid);
+        $host = $hostCuid === null || $hostCuid === $user->cuid ? $user : self::otherHost($user, $space, $hostCuid);
         $coverId = self::coverId($community, $validated['cover_upload_cuid'] ?? null);
         $state = KnowiiEventState::from($validated['state'] ?? KnowiiEventState::Draft->value);
         $body = (string) ($validated['body'] ?? '');
 
-        $event = DB::transaction(function () use ($space, $validated, $times, $host, $coverId, $state, $body) {
+        $event = DB::transaction(function () use ($user, $space, $validated, $times, $host, $coverId, $state, $body) {
             $event = Event::create([
                 'community_id' => $space->community_id,
                 'space_id' => $space->id,
                 'host_id' => $host->id,
+                'created_by' => $user->id,
                 'title' => trim($validated['title']),
                 'body' => $body,
                 // Raw HTML escaped (ADR 0013), no mentions (like pages)
@@ -105,7 +109,7 @@ class CreateEvent implements CreatesEvents
             return $event;
         });
 
-        Log::info('Event created', ['event' => $event->cuid, 'state' => $state->value]);
+        Log::info('Event created', ['event' => $event->cuid, 'state' => $state->value, 'creator' => $user->cuid]);
         // A published event tells the members and sends `space.event.created`; a draft sends nothing on the space channel
         if ($state === KnowiiEventState::Published) {
             EventPublication::published($user, $event, true, $notifyNow);
@@ -183,6 +187,20 @@ class CreateEvent implements CreatesEvents
         if ($startChanged && $startsAt->isPast() && ! CommunityRoles::isOwnerOrAdmin($user, $community)) {
             throw ValidationException::withMessages(['starts_at' => 'Choose a start in the future']);
         }
+    }
+
+    /**
+     * Another member named as the host by the person who creates or changes the event: only the owner and the admins may
+     * do it (ADR 0053 point 5). For anyone else it is a field error, as a start in the past is: the person may send the
+     * request, not this value. The member is then checked by host().
+     */
+    public static function otherHost(User $user, Space $space, string $cuid): User
+    {
+        if (! CommunityRoles::isOwnerOrAdmin($user, $space->community)) {
+            throw ValidationException::withMessages(['host_cuid' => self::HOST_MANAGERS_ONLY_MESSAGE]);
+        }
+
+        return self::host($space, $cuid);
     }
 
     /**

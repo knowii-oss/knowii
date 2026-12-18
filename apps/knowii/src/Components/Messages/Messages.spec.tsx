@@ -76,6 +76,25 @@ describe('ConversationList (#1186)', () => {
   });
 });
 
+describe('ConversationList, a member who left a group (ADR 0028)', () => {
+  it('says who left as the newest line of the group', () => {
+    render(
+      <ConversationList
+        communitySlug="tests"
+        currentUserCuid="me"
+        activeCuid={null}
+        conversations={[
+          conversation('c1', [me, ada, bob], {
+            last_message: { cuid: 'c1-m', text: '', author_name: 'Carol Danvers', deleted: false, notice: 'left' },
+          }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole('link')).toHaveTextContent('Carol Danvers left the conversation.');
+  });
+});
+
 describe('MemberPicker (#1186)', () => {
   it('finds members as you type, adds one with the keyboard, and removes the last one with Backspace', async () => {
     vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue([me, ada, bob]);

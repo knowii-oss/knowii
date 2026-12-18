@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type { ChatMessage, Conversation } from '@knowii/common';
-import { conversationPresenceChannel, conversationTitle, knowiiApiClient, useAppData } from '@knowii/common';
-import { FaBan } from 'react-icons/fa6';
+import { conversationPresenceChannel, conversationTitle, knowiiApiClient, MESSAGES_URL, useAppData } from '@knowii/common';
+import { FaBan, FaEllipsis } from 'react-icons/fa6';
 import { ChatRoom } from '@/Components/Chat/ChatRoom';
 import { conversationChatBackend } from '@/Components/Chat/chat-backend';
-import { Button } from '@/Components/ui';
+import { Button, Dialog, DropdownMenu, DropdownMenuItem, dropdownMenuItemClasses } from '@/Components/ui';
 
 export interface ConversationViewProps {
   communityCuid: string;
@@ -26,12 +26,16 @@ const noMembers = () => Promise.resolve({ ok: true as const, message: '', data: 
 
 /**
  * One conversation of direct messages (#1186): its members, its messages as a chat room without threads, typing
- * indicators (#1187), and Block or Unblock for a one-to-one conversation.
+ * indicators (#1187), Block or Unblock for a one-to-one conversation, and "Leave conversation" in the menu of a group
+ * (ADR 0028), after a question that says what happens.
  */
 export function ConversationView(props: ConversationViewProps) {
   const { conversation, currentUserCuid } = props;
   const { showToast } = useAppData();
   const [busy, setBusy] = useState(false);
+  const [confirmingLeave, setConfirmingLeave] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const menuRef = useRef<HTMLSpanElement>(null);
   const backend = useMemo(() => conversationChatBackend(props.communityCuid, conversation.cuid), [props.communityCuid, conversation.cuid]);
   const title = conversationTitle(conversation, currentUserCuid);
   const other = conversation.is_direct
@@ -61,6 +65,31 @@ export function ConversationView(props: ConversationViewProps) {
     router.reload({ only: ['permissions', 'blockedByMe'] });
   };
 
+  const leave = async () => {
+    if (leaving) {
+      return;
+    }
+    setLeaving(true);
+    const result = await knowiiApiClient.communities.conversations.leave(props.communityCuid, conversation.cuid);
+    setLeaving(false);
+    if (!result.ok) {
+      showToast({ severity: 'error', summary: result.message });
+      return;
+    }
+    setConfirmingLeave(false);
+    showToast({ severity: 'success', summary: 'You left the conversation' });
+    // The conversation is no longer the member's: the list of the others
+    router.visit(route(MESSAGES_URL, { communitySlug: props.communitySlug }));
+  };
+
+  // The dialog gives the focus back to the menu button when the element that opened it (an entry of the menu) is gone
+  const focusMenuButton = () => {
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      menuRef.current?.querySelector<HTMLElement>('button')?.focus();
+    }
+  };
+
   return (
     <section aria-labelledby="conversation-title" className="flex flex-col gap-3">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
@@ -78,7 +107,40 @@ export function ConversationView(props: ConversationViewProps) {
             {props.blockedByMe ? `Unblock ${other.name}` : `Block ${other.name}`}
           </Button>
         )}
+        {!conversation.is_direct && (
+          <span ref={menuRef} data-slot="conversation-menu" className="flex">
+            <DropdownMenu
+              label="Conversation actions"
+              trigger={<FaEllipsis aria-hidden="true" className="size-4" />}
+              triggerClassName="size-11 justify-center rounded-lg bg-overlay/10 hover:bg-overlay/15 focus-visible:outline-2 focus-visible:outline-primary md:size-10"
+            >
+              <DropdownMenuItem>
+                <button type="button" className={dropdownMenuItemClasses} onClick={() => setConfirmingLeave(true)}>
+                  Leave conversation
+                </button>
+              </DropdownMenuItem>
+            </DropdownMenu>
+          </span>
+        )}
       </header>
+      <Dialog
+        open={confirmingLeave}
+        onClose={() => setConfirmingLeave(false)}
+        onAfterClose={focusMenuButton}
+        size="sm"
+        title="Leave this conversation?"
+        description="You will no longer read it or get its messages, and nobody can add you back. The others read that you left. Your messages stay."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmingLeave(false)} autoFocus data-autofocus>
+              Stay
+            </Button>
+            <Button variant="danger" loading={leaving} onClick={() => void leave()}>
+              Leave conversation
+            </Button>
+          </>
+        }
+      />
       <ChatRoom
         key={conversation.cuid}
         communityCuid={props.communityCuid}

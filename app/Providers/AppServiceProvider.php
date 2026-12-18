@@ -44,6 +44,7 @@ use App\Actions\CommunityMembers\RemoveCommunityMember;
 use App\Actions\CommunityMembers\UpdateCommunityMemberRole;
 use App\Actions\Content\LeaveMarkers;
 use App\Actions\Content\RenderContentAgain;
+use App\Actions\Conversations\LeaveConversation;
 use App\Actions\Conversations\MarkConversationAsRead;
 use App\Actions\Conversations\SendDirectMessage;
 use App\Actions\Conversations\StartConversation;
@@ -179,6 +180,7 @@ use App\Contracts\CommunityMembers\RemovesCommunityMembers;
 use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
 use App\Contracts\Content\LeavesMarkers;
 use App\Contracts\Content\RendersContentAgain;
+use App\Contracts\Conversations\LeavesConversations;
 use App\Contracts\Conversations\MarksConversationsAsRead;
 use App\Contracts\Conversations\SendsDirectMessages;
 use App\Contracts\Conversations\StartsConversations;
@@ -359,6 +361,7 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(StartsConversations::class, StartConversation::class);
         app()->singleton(SendsDirectMessages::class, SendDirectMessage::class);
         app()->singleton(MarksConversationsAsRead::class, MarkConversationAsRead::class);
+        app()->singleton(LeavesConversations::class, LeaveConversation::class);
         app()->singleton(ReadsPresenceChannels::class, ReverbPresenceChannels::class);
         // A takeover ends the live connections of the account (ADR 0059)
         app()->singleton(EndsLiveConnections::class, ReverbLiveConnections::class);

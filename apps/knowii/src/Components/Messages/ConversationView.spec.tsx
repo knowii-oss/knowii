@@ -1,0 +1,131 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { router } from '@inertiajs/react';
+import type { Author, Conversation } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
+import { ConversationView } from './ConversationView';
+
+vi.mock('@inertiajs/react', () => ({
+  router: { reload: vi.fn(), visit: vi.fn() },
+}));
+
+// The chat room has its own tests: here only the header of the conversation counts
+vi.mock('@/Components/Chat/ChatRoom', () => ({
+  ChatRoom: () => <div data-testid="chat-room" />,
+}));
+
+beforeAll(() => {
+  Object.defineProperty(globalThis, 'route', {
+    value: (name: string, params?: Record<string, string>) => `/${name}/${Object.values(params ?? {}).join('/')}`,
+    writable: true,
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.mocked(router.visit).mockClear();
+});
+
+const me: Author = { cuid: 'me', name: 'Me', username: 'me', avatar_url: null };
+const ada: Author = { cuid: 'ada', name: 'Ada Lovelace', username: 'ada', avatar_url: null };
+const bob: Author = { cuid: 'bob', name: 'Bob Marley', username: 'bob', avatar_url: null };
+
+const conversation = (participants: Author[]): Conversation => ({
+  cuid: 'k1',
+  is_direct: participants.length === 2,
+  participants,
+  last_message: null,
+  last_message_at: new Date(),
+  unread_count: 0,
+  created_at: new Date(),
+});
+
+function renderView(participants: Author[]) {
+  return render(
+    <AppDataProvider>
+      <ConversationView
+        communityCuid="c1"
+        communitySlug="tests"
+        conversation={conversation(participants)}
+        messages={{ items: [], has_more: false, first_unread_cuid: null }}
+        currentUserCuid="me"
+        canSend
+        blockedByMe={false}
+        directMessagesEnabled
+        showsOnlineStatus
+      />
+      <Toaster />
+    </AppDataProvider>,
+  );
+}
+
+describe('ConversationView, "Leave conversation" (ADR 0028)', () => {
+  it('offers "Leave conversation" in the menu of a group, and asks first with what happens', async () => {
+    const user = userEvent.setup();
+    const leave = vi.spyOn(knowiiApiClient.communities.conversations, 'leave');
+    renderView([me, ada, bob]);
+
+    // The keyboard opens the menu and chooses the entry
+    screen.getByRole('button', { name: 'Conversation actions' }).focus();
+    await user.keyboard('{Enter}');
+    const entry = await screen.findByRole('menuitem', { name: 'Leave conversation' });
+    expect(entry).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Leave this conversation?' });
+    expect(dialog).toHaveAccessibleDescription(
+      'You will no longer read it or get its messages, and nobody can add you back. The others read that you left. Your messages stay.',
+    );
+    // "Stay" has the focus: Enter never leaves by mistake
+    expect(within(dialog).getByRole('button', { name: 'Stay' })).toHaveFocus();
+    await user.click(within(dialog).getByRole('button', { name: 'Stay' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(leave).not.toHaveBeenCalled();
+  });
+
+  it('leaves through the API and opens the list of the other conversations', async () => {
+    const user = userEvent.setup();
+    const leave = vi
+      .spyOn(knowiiApiClient.communities.conversations, 'leave')
+      .mockResolvedValue({ ok: true, message: '', data: undefined });
+    renderView([me, ada, bob]);
+
+    await user.click(screen.getByRole('button', { name: 'Conversation actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Leave conversation' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Leave this conversation?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Leave conversation' }));
+
+    await waitFor(() => expect(router.visit).toHaveBeenCalledWith('/messages.index/tests'));
+    expect(leave).toHaveBeenCalledWith('c1', 'k1');
+    expect(await screen.findByText('You left the conversation')).toBeInTheDocument();
+  });
+
+  it('keeps the dialog open and says why when the server refuses', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(knowiiApiClient.communities.conversations, 'leave').mockResolvedValue({
+      ok: false,
+      status: 500,
+      message: 'Failed to leave the conversation.',
+      errors: {},
+    });
+    renderView([me, ada, bob]);
+
+    await user.click(screen.getByRole('button', { name: 'Conversation actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Leave conversation' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Leave this conversation?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Leave conversation' }));
+
+    expect(await screen.findByText('Failed to leave the conversation.')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Leave this conversation?' })).toBeInTheDocument();
+    expect(router.visit).not.toHaveBeenCalled();
+  });
+
+  it('has no menu in a one-to-one conversation: Block is its tool', () => {
+    renderView([me, ada]);
+
+    expect(screen.queryByRole('button', { name: 'Conversation actions' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Block Ada Lovelace' })).toBeInTheDocument();
+  });
+});

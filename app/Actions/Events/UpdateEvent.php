@@ -22,7 +22,8 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Change an event (#1513, ADR 0053): the owner, the admins and the host. Every field of a create but the state, each
+ * Change an event (#1513, ADR 0053): the owner, the admins and the host. Only the owner and the admins name another
+ * member as the host (ADR 0053 point 5): a host who is neither keeps the event. Every field of a create but the state, each
  * optional; the times are checked with the stored values of the fields that are absent. The slug stays. `sequence` goes
  * up when the start, the end, the meeting address or the place changes. An update tells nobody in this slice. The limit
  * of places and "a replay will exist" change here too (#1515): no answer is removed by a change.
@@ -101,8 +102,11 @@ class UpdateEvent implements UpdatesEvents
         if (array_key_exists('cover_upload_cuid', $validated)) {
             $changes['cover_upload_id'] = CreateEvent::coverId($community, $validated['cover_upload_cuid']);
         }
+        // Another member as the host: the owner and the admins only (ADR 0053 point 5). The host names themselves freely
         if (isset($validated['host_cuid'])) {
-            $changes['host_id'] = CreateEvent::host($event->space, $validated['host_cuid'])->id;
+            $changes['host_id'] = ($validated['host_cuid'] === $user->cuid
+                ? CreateEvent::host($event->space, $validated['host_cuid'])
+                : CreateEvent::otherHost($user, $event->space, $validated['host_cuid']))->id;
         }
         // The replay link and the notes (#1516): an empty value clears; any other value needs a published event that ended.
         // The check reads the locked row (below)

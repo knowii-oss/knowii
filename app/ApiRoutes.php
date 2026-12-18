@@ -348,6 +348,9 @@ final class ApiRoutes
 
     public const COMMUNITY_CONVERSATION_READ = self::COMMUNITY_CONVERSATION.'/read';
 
+    // The participation of the current member in a group conversation: DELETE leaves it (ADR 0028)
+    public const COMMUNITY_CONVERSATION_PARTICIPATION = self::COMMUNITY_CONVERSATION.'/participation';
+
     public const COMMUNITY_CONVERSATION_MESSAGE = self::COMMUNITY_CONVERSATION_MESSAGES.'/{'.self::PARAM_MESSAGE.'}';
 
     public const COMMUNITY_CONVERSATION_MESSAGE_REACTIONS = self::COMMUNITY_CONVERSATION_MESSAGE.'/reactions';

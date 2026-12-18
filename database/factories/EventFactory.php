@@ -46,7 +46,17 @@ class EventFactory extends Factory
             'space_id' => Space::factory()->state(['type' => KnowiiSpaceType::Events]),
             'community_id' => fn (array $attributes) => Space::query()->whereKey($attributes['space_id'])->value('community_id'),
             'host_id' => User::factory(),
+            // The host created it, unless a test says who did (createdBy)
+            'created_by' => static fn (array $attributes) => $attributes['host_id'],
         ];
+    }
+
+    /**
+     * The account that created the event, when it is not its host (ADR 0053 point 5)
+     */
+    final public function createdBy(?User $creator): static
+    {
+        return $this->state(fn () => ['created_by' => $creator?->id]);
     }
 
     /**

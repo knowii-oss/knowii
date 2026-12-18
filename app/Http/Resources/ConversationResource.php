@@ -38,7 +38,7 @@ class ConversationResource extends AbstractKnowiiJsonResource
     }
 
     /**
-     * @return array{cuid: string, text: string, author_name: ?string, deleted: bool}
+     * @return array{cuid: string, text: string, author_name: ?string, deleted: bool, notice: ?string}
      */
     private static function excerpt(ChatMessage $message): array
     {
@@ -50,6 +50,8 @@ class ConversationResource extends AbstractKnowiiJsonResource
             'text' => $message->isDeleted() ? '' : Str::limit($text, self::EXCERPT_LENGTH, '…'),
             'author_name' => $message->isDeleted() ? null : $message->author?->name,
             'deleted' => $message->isDeleted(),
+            // `left`: the newest line says that its author left the group (ADR 0028). Its text is empty
+            'notice' => $message->notice,
         ];
     }
 }

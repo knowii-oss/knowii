@@ -10,8 +10,10 @@ use App\Models\Community;
 use App\Models\User;
 use App\Rules\AvailableCommunityName;
 use App\Support\LegalPages;
+use App\Support\OwnedCommunities;
 use App\Support\PlainText;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -66,30 +68,40 @@ class CreateCommunity implements CreatesCommunities
         Log::debug('Saving the new community');
 
         $communityName = $input['name'];
+        // The owner of a shared community accepts the DPA in the create dialog: Knowii records the date and the version
+        // of the text (#1353). A personal community holds nobody else's data: nothing to accept. An instance without the
+        // text of the agreement shows none in the dialog (#1653): the community is created, and no agreement is recorded
+        $shared = $input['visibility'] !== KnowiiCommunityVisibility::Personal->value;
+        $acceptsDpa = $shared && LegalPages::exists('dpa');
 
-        try {
-            // The owner of a shared community accepts the DPA in the create dialog: Knowii records the date and the
-            // version of the text (#1353). A personal community holds nobody else's data: nothing to accept. An instance
-            // without the text of the agreement shows none in the dialog (#1653): the community is created, and no
-            // agreement is recorded
-            $shared = $input['visibility'] !== KnowiiCommunityVisibility::Personal->value;
-            $acceptsDpa = $shared && LegalPages::exists('dpa');
+        return DB::transaction(static function () use ($user, $input, $communityName, $shared, $acceptsDpa): Community {
+            // The most shared communities that one account owns (ADR 0077). The row of the account is locked, so that two
+            // creates at the same moment count one after the other
+            if ($shared) {
+                User::query()->whereKey($user->id)->lockForUpdate()->value('id');
+                $limit = OwnedCommunities::messageFor($user);
+                if ($limit !== null) {
+                    throw ValidationException::withMessages(['visibility' => $limit]);
+                }
+            }
 
-            $retVal = $user->ownedCommunities()->create([
-                'name' => $communityName,
-                // Slug is generated automatically
-                'description' => $input['description'] ?? null,
-                'visibility' => $input['visibility'],
-                'dpa_accepted_at' => $acceptsDpa ? now() : null,
-                'dpa_version' => $acceptsDpa ? LegalPages::updated('dpa') : null,
-            ]);
+            try {
+                $retVal = $user->ownedCommunities()->create([
+                    'name' => $communityName,
+                    // Slug is generated automatically
+                    'description' => $input['description'] ?? null,
+                    'visibility' => $input['visibility'],
+                    'dpa_accepted_at' => $acceptsDpa ? now() : null,
+                    'dpa_version' => $acceptsDpa ? LegalPages::updated('dpa') : null,
+                ]);
 
-            Log::info('New community created successfully', ['community' => $retVal->cuid]);
+                Log::info('New community created successfully', ['community' => $retVal->cuid]);
 
-            return $retVal;
-        } catch (\Exception $e) {
-            Log::warning('Failed to create the community', ['exception' => $e]);
-            throw new TechnicalException('Failed to create the community', null, $e);
-        }
+                return $retVal;
+            } catch (\Exception $e) {
+                Log::warning('Failed to create the community', ['exception' => $e]);
+                throw new TechnicalException('Failed to create the community', null, $e);
+            }
+        });
     }
 }

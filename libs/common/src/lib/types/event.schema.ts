@@ -62,6 +62,9 @@ export const eventSchema = z.object({
   cover_alt: z.string().nullable(),
   // Null when the account of the host was deleted ("Deleted member")
   host: authorSchema.nullable(),
+  // Who created the event (ADR 0053 point 5): for the owner and the admins, on a read of one event, when it is not the
+  // host. Null for the other readers, in a list, and when the account was deleted
+  created_by: authorSchema.nullish(),
   space: z.object({ cuid: z.string(), slug: z.string(), name: z.string() }).optional(),
   // The community of the event, when the read gives it (#1515): "My events" names it on its rows
   community: z.object({ cuid: z.string(), slug: z.string(), name: z.string() }).optional(),

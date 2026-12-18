@@ -25,6 +25,19 @@ final class NotificationItem
         return $item instanceof Event ? $item->host_id : $item->author_id;
     }
 
+    /**
+     * The people behind the item, for the rules "never the author" and "a member who blocked the author gets nothing":
+     * the author, or for an event its host and the member who created it when that is another member (ADR 0053 point 5)
+     *
+     * @return list<int>
+     */
+    public static function authorsOf(Post|Comment|ChatMessage|Page|Event $item): array
+    {
+        $ids = [self::actorOf($item), $item instanceof Event ? $item->created_by : null];
+
+        return array_values(array_unique(array_filter($ids, static fn (?int $id): bool => $id !== null)));
+    }
+
     public static function spaceOf(Post|Comment|ChatMessage|Page|Event $item): ?Space
     {
         $spaceId = match (true) {

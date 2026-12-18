@@ -35,11 +35,18 @@ export interface ChatMessageItemProps {
 
 /**
  * A message of a chat (#1185): author, time, text, reactions, and the actions of the member (reply in thread, edit,
- * delete). A deleted message is a marker.
+ * delete). A deleted message is a marker. A line that says that a member left a group conversation has no actions.
  */
 export function ChatMessageItem(props: ChatMessageItemProps) {
   const { message, currentUserCuid } = props;
   const own = message.author !== null && message.author.cuid === currentUserCuid;
+
+  // A line of a conversation that says what happened (ADR 0028): no actions, no reactions
+  if (message.notice === 'left') {
+    return (
+      <p className="px-2 py-2 text-center text-sm text-muted italic">{message.author?.name ?? 'Deleted member'} left the conversation.</p>
+    );
+  }
 
   if (message.deleted_at) {
     return (

@@ -149,7 +149,8 @@ class EventController extends Controller
      */
     private static function event(Community $community, Space $space, string $eventSlug): Event
     {
-        $event = $space->events()->where('slug', $eventSlug)->with(UpcomingEvents::RELATIONS)->firstOrFail();
+        // The creator: the resource gives it to the owner and the admins only (ADR 0053 point 5)
+        $event = $space->events()->where('slug', $eventSlug)->with([...UpcomingEvents::RELATIONS, 'creator'])->firstOrFail();
         $event->setRelation('space', $space);
         $event->setRelation('community', $community);
 

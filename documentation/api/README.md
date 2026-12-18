@@ -31,7 +31,7 @@ A personal API token (created on the "API tokens" page of the user menu) has abi
 | `chat:read`         | Read the messages and threads of chat spaces, mark them as read       |
 | `chat:write`        | Write, edit and delete messages, react to them                        |
 | `messages:read`     | Read your direct messages, mark them as read (not in the default set) |
-| `messages:write`    | Start conversations, write, edit and delete direct messages, react    |
+| `messages:write`    | Start conversations, write, edit and delete direct messages, react, leave a group conversation |
 | `notifications:read`  | Read your notifications and their count, the state of a thread that you follow, your level for a space, the "Catch up" data, your email status (not in the default set) |
 | `notifications:write` | Mark your notifications as seen or read, undo read, "I am caught up", follow, stop following and mute a thread, choose your level for a space, visit a space, the pop-up switch, "Try this address again" (not in the default set) |
 | `pages:read`        | Read the pages of page spaces, mark lessons as done, read the progress, read and download course materials, read and answer lesson quizzes |

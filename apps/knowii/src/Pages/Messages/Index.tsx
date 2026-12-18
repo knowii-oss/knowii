@@ -52,8 +52,9 @@ export default function MessagesPage(props: Props) {
   };
 
   // A message in any conversation of the member: the list and the unread counts follow. The open conversation marks its
-  // messages as read first, so its reload waits a little.
-  const reloadList = useCallback(() => router.reload({ only: ['conversations', 'community'] }), []);
+  // messages as read first, so its reload waits a little. The open conversation loads again too: its members change
+  // when one of them leaves the group (ADR 0028)
+  const reloadList = useCallback(() => router.reload({ only: ['conversations', 'community', 'conversation'] }), []);
   const userChannel = useMemo(() => ({ type: 'user' as const, userCuid: currentUserCuid }), [currentUserCuid]);
   useSocket({
     channel: userChannel,

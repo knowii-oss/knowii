@@ -286,12 +286,13 @@ test('a start in the past is for the owner and the admins only (to enter past ev
 // Host and cover
 // ---------------------------------------------------------------------------------------------------------------------
 
-test('a creator may name another member as host, and then has no right of a host', function () {
-    $event = evtCreate($this->c['member'], $this->open, ['host_cuid' => $this->c['moderator']->cuid]);
+test('the owner or an admin may name another member as host, and the creator then has no right of a host', function () {
+    // ADR 0053 point 5: a member or a moderator always hosts the event that they create (EventHostAndCreatorTest)
+    $event = evtCreate($this->c['admin'], $this->open, ['host_cuid' => $this->c['member']->cuid]);
 
-    expect($event->host_id)->toBe($this->c['moderator']->id)
-        ->and(Gate::forUser($this->c['member'])->allows('update', $event))->toBeFalse()
-        ->and(Gate::forUser($this->c['moderator'])->allows('update', $event))->toBeTrue();
+    expect($event->host_id)->toBe($this->c['member']->id)
+        ->and(Gate::forUser($this->c['moderator'])->allows('update', $event))->toBeFalse()
+        ->and(Gate::forUser($this->c['member'])->allows('update', $event))->toBeTrue();
 });
 
 test('the host is a member of the community who can read the space: anything else is a field error', function () {

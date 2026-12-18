@@ -72,7 +72,7 @@ export interface EventFormProps {
   timeZones: readonly string[];
   permissions: EventFormPermissions;
   /**
-   * The reader: the host of a new event, unless they name another member
+   * The reader: the host of a new event, unless they are the owner or an admin and name another member
    */
   currentUser: Author;
 }
@@ -191,8 +191,8 @@ function storedChoice(date: string, time: string, zone: string, offsetMinutes: n
 /**
  * The form of the host of an event (#1514, ADR 0053, design 4.2, 6.3 and 11.1): the title, the description, the cover,
  * "When" (native date and time fields, and the zone in a list that filters), the meeting address, the place, who sees
- * them, the limit of places, "A replay will exist" (#1515) and the host. It is a page, not a dialog. Every save goes
- * through the API.
+ * them, the limit of places, "A replay will exist" (#1515) and, for the owner and the admins, the host (ADR 0053 point 5:
+ * any other person hosts the event that they create). It is a page, not a dialog. Every save goes through the API.
  *
  * The times. The host types a date and a time in a zone; the form sends the instant with the offset of the zone at
  * that time, and the zone. A status under the fields repeats what was typed, in words, with the zone and its offset,
@@ -200,10 +200,9 @@ function storedChoice(date: string, time: string, zone: string, offsetMinutes: n
  * field, never at each key. A time that the zone skips shows an alert with the two times around the gap, and nothing
  * is sent. A time that exists twice asks "summer time or winter time?".
  *
- * The publication of a draft takes two requests (the changes, then the state), and three when a host who is not the
- * owner or an admin names another host (the new host comes last: the publication needs the rights of the host). The
- * form follows the event that the server answered after each one: when a later request fails, its buttons are the ones
- * of the state that the event really has, and the message says what was saved.
+ * The publication of a draft takes two requests (the changes, then the state). The form follows the event that the
+ * server answered after each one: when the second request fails, its buttons are the ones of the state that the event
+ * really has, and the message says what was saved.
  *
  * The answers (#1515, design 6.3 point 2 and 7.6 point 5). "Who sees the meeting address and the place": every member,
  * or the members who answer Yes, and the hints of the two fields follow the choice. "Limit of places": empty means no
@@ -322,8 +321,8 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
   const slugs = { communitySlug: community.slug, spaceSlug: space.slug };
   const cancelHref = current ? route(EVENT_URL, { ...slugs, eventSlug: current.slug }) : route(SPACE_URL, slugs);
   const chosenHost = host[0] ?? null;
-  // A draft that its creator gives to another host is for that host, the owner and the admins only (ADR 0053 point 4)
-  const handsOverDraft = isDraft && chosenHost !== null && chosenHost.cuid !== currentUser.cuid && !permissions.canManageAllEvents;
+  // Only the owner and the admins name another host (ADR 0053 point 5): the field is theirs
+  const choosesHost = permissions.canManageAllEvents;
 
   /**
    * What "When" means: the two local times, the instants when they are known, and what is wrong
@@ -508,7 +507,7 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
       setFormError(EVENT_WORDS.fixTheFields);
       return;
     }
-    if (chosenHost === null) {
+    if (choosesHost && chosenHost === null) {
       setHostError(EVENT_WORDS.hostMissing);
       setFormError(EVENT_WORDS.fixTheFields);
       return;
@@ -539,7 +538,7 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
         ...fields,
         ...answerFields,
         // Absent: the person who creates the event is its host
-        ...(chosenHost.cuid === currentUser.cuid ? {} : { host_cuid: chosenHost.cuid }),
+        ...(choosesHost && chosenHost !== null && chosenHost.cuid !== currentUser.cuid ? { host_cuid: chosenHost.cuid } : {}),
         state: intent === 'publish' ? 'published' : 'draft',
         ...(tellNow ? { notify_now: true } : {}),
       };
@@ -601,11 +600,8 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
           changes.notes = values.notes;
         }
       }
-      const hostChanged = chosenHost.cuid !== current.host?.cuid;
-      // The owner and the admins change every event, whoever its host is: the new host goes with the other changes. A
-      // host who names another member needs the rights of the host to publish: the new host is named after it
-      const hostAfterPublication = intent === 'publish' && hostChanged && !permissions.canManageAllEvents;
-      if (hostChanged && !hostAfterPublication) {
+      // The owner and the admins change every event, whoever its host is: the new host goes with the other changes
+      if (choosesHost && chosenHost !== null && chosenHost.cuid !== current.host?.cuid) {
         changes.host_cuid = chosenHost.cuid;
       }
 
@@ -626,14 +622,6 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
         // From here the event is published: the form is the one of a published event
         keep(published.data);
         saved = published.data;
-        if (hostAfterPublication) {
-          const handed = await knowiiApiClient.communities.events.update(...ids, { host_cuid: chosenHost.cuid });
-          if (!handed.ok) {
-            fail(handed, EVENT_WORDS.publishedHostNotChanged);
-            return;
-          }
-          saved = handed.data;
-        }
       }
     }
 
@@ -641,8 +629,7 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
       severity: 'success',
       summary: intent === 'publish' ? EVENT_WORDS.eventPublished : intent === 'draft' ? EVENT_WORDS.draftSaved : EVENT_WORDS.changesSaved,
     });
-    // A draft that now has another host is no longer for its creator: its page would not exist for them
-    router.visit(intent === 'draft' && handsOverDraft ? route(SPACE_URL, slugs) : route(EVENT_URL, { ...slugs, eventSlug: saved.slug }));
+    router.visit(route(EVENT_URL, { ...slugs, eventSlug: saved.slug }));
   };
 
   /**
@@ -1109,30 +1096,27 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
         </fieldset>
       )}
 
-      <div>
-        <MemberPicker
-          id="event-host"
-          label={EVENT_WORDS.fieldHost}
-          communityCuid={community.cuid}
-          value={host}
-          onChange={(members) => {
-            setHost(members);
-            setHostError(null);
-          }}
-          excludeCuids={[]}
-          max={1}
-          hint={EVENT_WORDS.hostHint}
-          fullPlaceholder={EVENT_WORDS.hostChosenPlaceholder}
-          invalid={hostError !== null}
-          errorId={hostError !== null ? 'event-host-error' : undefined}
-        />
-        {/* Before the save: the person learns what the change of host means for them. Empty, it stays in the
-            accessibility tree (never `display: none`), so that its first text is read */}
-        <p role="status" aria-live="polite" data-slot="event-host-status" className="mt-2 text-sm font-bold empty:sr-only">
-          {handsOverDraft && chosenHost ? EVENT_WORDS.hostHandOver(chosenHost.name) : ''}
-        </p>
-        <InputError id="event-host-error" className="mt-2" message={hostError ?? undefined} />
-      </div>
+      {choosesHost && (
+        <div>
+          <MemberPicker
+            id="event-host"
+            label={EVENT_WORDS.fieldHost}
+            communityCuid={community.cuid}
+            value={host}
+            onChange={(members) => {
+              setHost(members);
+              setHostError(null);
+            }}
+            excludeCuids={[]}
+            max={1}
+            hint={EVENT_WORDS.hostHint}
+            fullPlaceholder={EVENT_WORDS.hostChosenPlaceholder}
+            invalid={hostError !== null}
+            errorId={hostError !== null ? 'event-host-error' : undefined}
+          />
+          <InputError id="event-host-error" className="mt-2" message={hostError ?? undefined} />
+        </div>
+      )}
 
       <div className="flex flex-col gap-3 border-t border-border pt-4">
         {/* A refusal of the server (422), or what stops the save: always in the page and in the accessibility tree (empty,

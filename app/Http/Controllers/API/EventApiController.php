@@ -133,7 +133,7 @@ class EventApiController extends Controller
     #[BodyParameter('replay_expected', description: 'true: a replay will exist, and members may answer "Replay only". Default false', required: false, type: 'bool', example: false)]
     #[BodyParameter('cover_upload_cuid', description: 'The cuid of an image uploaded in this community (POST communities/{community}/uploads). In a public space, anyone on the internet can see it', required: false, type: 'string')]
     #[BodyParameter('cover_alt', description: 'Text alternative of the cover (up to 125 characters). Empty: a decorative image', required: false, type: 'string')]
-    #[BodyParameter('host_cuid', description: 'The user cuid of the host: a member of the community who can read the space. Default: you. In a public space, anyone on the internet can read the name, the username and the picture of the host', required: false, type: 'string')]
+    #[BodyParameter('host_cuid', description: 'The user cuid of the host: a member of the community who can read the space. Default: you. Another member is for the owner and the admins only (400 for the others). In a public space, anyone on the internet can read the name, the username and the picture of the host', required: false, type: 'string')]
     #[BodyParameter('state', description: 'draft (default) or published. A published event with a start in the future tells the members at Everything after 5 minutes', required: false, type: 'string', example: 'draft')]
     #[BodyParameter('notify_now', description: 'With state published: true tells the members at Everything now, without the 5 minutes of waiting. For the people who can moderate the space only (403 for the others). Default false', required: false, type: 'bool', example: false)]
     final public function store(Request $request, Community $community, Space $space): JsonResponse
@@ -164,7 +164,7 @@ class EventApiController extends Controller
     #[BodyParameter('replay_expected', description: 'true: a replay will exist, and members may answer "Replay only". false keeps the "Replay only" answers that exist', required: false, type: 'bool')]
     #[BodyParameter('cover_upload_cuid', description: 'The cuid of an image uploaded in this community; null removes the cover', required: false, type: 'string')]
     #[BodyParameter('cover_alt', description: 'Text alternative of the cover (up to 125 characters)', required: false, type: 'string')]
-    #[BodyParameter('host_cuid', description: 'The user cuid of the new host: a member of the community who can read the space', required: false, type: 'string')]
+    #[BodyParameter('host_cuid', description: 'The user cuid of the new host: a member of the community who can read the space. Another member than you is for the owner and the admins only (400 for the others)', required: false, type: 'string')]
     #[BodyParameter('replay_url', description: 'After the event (#1516): the replay link, an absolute http or https address (up to 2048 characters). Only on a published event whose end passed (400 otherwise); null or empty removes it at any time. A link of one of the two video hosts of lessons shows their click-to-load player. Only the members who can see the event read it, never a visitor. The server never opens it', required: false, type: 'string', format: 'uri')]
     #[BodyParameter('notes', description: 'After the event (#1516): notes in Markdown (up to 20 000 characters). Only on a published event whose end passed (400 otherwise); empty removes them at any time. Every reader of the event reads them, in a public space anyone on the internet', required: false, type: 'string')]
     final public function update(Request $request, Community $community, Space $space, Event $event): JsonResponse
@@ -222,11 +222,12 @@ class EventApiController extends Controller
     }
 
     /**
-     * One event with what its resource names: the host, the cover, its space and its community (#1515)
+     * One event with what its resource names: the host, the cover, its space and its community (#1515), and its creator
+     * (the resource gives it to the owner and the admins only, ADR 0053 point 5)
      */
     private static function loaded(Event $event): Event
     {
-        return $event->load([...self::RELATIONS, 'space', 'community']);
+        return $event->load([...self::RELATIONS, 'creator', 'space', 'community']);
     }
 
     /**

@@ -30,6 +30,8 @@ class ChatMessageResource extends AbstractKnowiiJsonResource
             // reads a public chat space
             'body_html' => $deleted ? null : MentionLinks::forReader($this->body_html, $request, $this->community_id),
             'author' => $deleted ? null : $this->author?->toResource(AuthorResource::class),
+            // `left`: a line that says that the author left the group conversation (ADR 0028), without a text. Null for a message
+            'notice' => $this->notice,
             'parent_cuid' => $this->parent_id === null ? null : ($this->relationLoaded('parent') ? $this->parent?->cuid : $this->parent()->value('cuid')),
             'reply_count' => $this->reply_count,
             'last_reply_at' => $this->last_reply_at,

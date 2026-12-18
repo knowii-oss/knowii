@@ -18,10 +18,12 @@ use Illuminate\Validation\ValidationException;
 /**
  * Start a conversation of direct messages with 1 to 9 other members of the community, with a first message (#1186,
  * ADR 0028). Two members share one one-to-one conversation: writing again to the same member continues it. A group is
- * a new conversation each time. Nobody adds a member they blocked or who blocked them.
+ * a new conversation each time. A conversation is not started when any two of its people have a block between them.
  */
 class StartConversation implements StartsConversations
 {
+    public const string REFUSED_MESSAGE = 'You cannot write to one of these members';
+
     final public function start(User $user, Community $community, array $input): Conversation
     {
         if (! $user->belongsToCommunity($community)) {
@@ -40,10 +42,11 @@ class StartConversation implements StartsConversations
 
         $others = self::members($user, $community, $validated['participant_cuids']);
 
-        foreach ($others as $other) {
-            if ($user->hasBlockWith($other)) {
-                throw new BusinessException('You cannot write to one of these members');
-            }
+        // A block between any two of the people refuses the conversation (ADR 0028 point 5): the starter and a member, or
+        // two members of a group. The same words in every case: nothing tells who blocked whom
+        $people = [$user->id, ...array_map(static fn (User $other): int => $other->id, $others)];
+        if (DB::table('user_blocks')->whereIn('blocker_id', $people)->whereIn('blocked_id', $people)->exists()) {
+            throw new BusinessException(self::REFUSED_MESSAGE);
         }
 
         $direct = count($others) === 1 ? $others[0] : null;

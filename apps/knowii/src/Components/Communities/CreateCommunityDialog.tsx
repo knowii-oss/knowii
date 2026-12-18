@@ -27,6 +27,11 @@ interface CreateCommunityDialogProps {
   visible: boolean;
   onHide: () => void;
   onCommunityCreated: (community: Community) => void;
+  /**
+   * The account owns the most shared communities that one account can own here (ADR 0077): the words of the server,
+   * shown before the person types. A personal community can still be created. Null: one more can be created
+   */
+  sharedLimit?: string | null | undefined;
 }
 
 const visibilityOptions = communityVisibilityOptions.map((option) => ({
@@ -61,6 +66,9 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
   // Personal communities never take a name (ADR 0033): no check for them
   const nameStatus = useCommunityNameAvailability(name, visibility !== 'personal');
   const nameBlocked = nameStatus === 'checking' || nameStatus === 'taken';
+  // At the limit, only a personal community can be created (ADR 0077)
+  const sharedLimit = props.sharedLimit ?? null;
+  const limitBlocks = sharedLimit !== null && visibility !== 'personal';
   // Only the text counts (#1563): a change of the visibility alone closes the dialog without a question
   const hasText = name !== '' || description !== '';
 
@@ -127,7 +135,7 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
             ref={submitRef}
             type="submit"
             form="create-community-form"
-            disabled={!form.formState.isValid || nameBlocked}
+            disabled={!form.formState.isValid || nameBlocked || limitBlocks}
             loading={loading}
           >
             Go ahead!
@@ -152,6 +160,13 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
           }}
           noValidate
         >
+          {/* The limit of shared communities, before the person types: a personal community stays possible */}
+          {sharedLimit !== null && (
+            <p id="create-community-limit" data-slot="create-community-limit" className="mb-4 text-sm font-bold">
+              {sharedLimit} You can still create a personal community.
+            </p>
+          )}
+
           {/* Name */}
           <div>
             <InputLabel htmlFor="name">Name</InputLabel>
@@ -166,7 +181,14 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
                   {...field}
                   autoFocus
                   invalid={!!form.formState.errors.name || nameStatus === 'taken'}
-                  aria-describedby={form.formState.errors.name ? 'name-error name-status' : 'name-status'}
+                  // The limit is read with the field that has the focus when the dialog opens
+                  aria-describedby={[
+                    sharedLimit !== null ? 'create-community-limit' : null,
+                    form.formState.errors.name ? 'name-error' : null,
+                    'name-status',
+                  ]
+                    .filter((id) => id !== null)
+                    .join(' ')}
                   required
                   disabled={form.formState.isSubmitting || loading}
                 />

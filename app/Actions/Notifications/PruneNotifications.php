@@ -62,7 +62,10 @@ final class PruneNotifications implements PrunesNotifications
                 ->orWhereIn('chat_message_id', ChatMessage::query()->where('author_id', $blocked->id)->select('id'))
                 ->orWhereIn('page_id', Page::query()->where('author_id', $blocked->id)->select('id'))
                 // The events that the blocked member hosts (#1513)
-                ->orWhereIn('event_id', Event::query()->where('host_id', $blocked->id)->select('id'));
+                ->orWhereIn('event_id', Event::query()->where('host_id', $blocked->id)->select('id'))
+                // The "new event" rows of the events that the blocked member created for another host (ADR 0053 point 5)
+                ->orWhere(static fn (Builder $inner) => $inner->where('kind', KnowiiNotificationKind::EventNew->value)
+                    ->whereIn('event_id', Event::query()->where('created_by', $blocked->id)->select('id')));
         }));
     }
 

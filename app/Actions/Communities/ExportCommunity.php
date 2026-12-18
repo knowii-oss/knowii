@@ -446,11 +446,13 @@ final class ExportCommunity implements ExportsCommunities
      */
     private function events(Community $community): Generator
     {
-        foreach (Event::query()->where('community_id', $community->id)->with(['space', 'host', 'cover'])->lazyById(self::CHUNK) as $event) {
+        foreach (Event::query()->where('community_id', $community->id)->with(['space', 'host', 'creator', 'cover'])->lazyById(self::CHUNK) as $event) {
             yield [
                 'cuid' => $event->cuid,
                 'space' => $event->space->cuid,
                 ...$this->person('host', $event->host),
+                // Who created the event (ADR 0053 point 5): the owner reads it on the page of the event too
+                ...$this->person('created_by', $event->creator),
                 'title' => $event->title,
                 'slug' => $event->slug,
                 'body' => $event->body,
@@ -801,7 +803,7 @@ final class ExportCommunity implements ExportsCommunities
             'posts.json' => 'the posts (Markdown)',
             'comments.json' => 'the comments on posts, on resources and on events (Markdown)',
             'pages.json' => 'the pages and the lessons (Markdown)',
-            'events.json' => 'the events of the events spaces, with their description (Markdown), times, zone, meeting address and place, and their replay link and notes (Markdown)',
+            'events.json' => 'the events of the events spaces, with their host and the member who created them, their description (Markdown), times, zone, meeting address and place, and their replay link and notes (Markdown)',
             'chat-messages.json' => 'the messages of the chat spaces',
             'reactions.json' => 'the reactions to posts, comments and messages',
             'resources.json' => 'the resources with their address and the captured text (Markdown)',
