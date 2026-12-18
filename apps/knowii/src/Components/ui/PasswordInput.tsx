@@ -7,7 +7,10 @@ import { TextInput } from './TextInput';
 
 export type PasswordStrength = 'weak' | 'medium' | 'strong';
 
-const MEDIUM_PASSWORD = /^(((?=.*[a-z])(?=.*[A-Z]))|((?=.*[a-z])(?=.*[0-9]))|((?=.*[A-Z])(?=.*[0-9])))(?=.{6,})/;
+// Under the length of a new password (ADR 0078) a password is always the weakest: the server refuses it
+const MEDIUM_PASSWORD = new RegExp(
+  `^(((?=.*[a-z])(?=.*[A-Z]))|((?=.*[a-z])(?=.*[0-9]))|((?=.*[A-Z])(?=.*[0-9])))(?=.{${MIN_LENGTH_USER_PASSWORD},})`,
+);
 // Three kinds of characters, and the length of a new password (ADR 0078): a shorter password is refused by the server
 const STRONG_PASSWORD = new RegExp(`^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.{${MIN_LENGTH_USER_PASSWORD},})`);
 

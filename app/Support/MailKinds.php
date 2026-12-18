@@ -12,6 +12,7 @@ use App\Mail\FinishSignUp;
 use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
 use App\Mail\NotificationMail;
+use App\Mail\ProofLink;
 use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
 use App\Notifications\ResetPasswordLink;
@@ -35,6 +36,7 @@ final class MailKinds
         NotificationMail::class => null,
         // A person asked for it a moment ago: always handed to the mailer, after a removal from the list of the provider
         MagicLink::class => KnowiiMailKind::AskedFor,
+        ProofLink::class => KnowiiMailKind::AskedFor,
         ConfirmNewEmailAddress::class => KnowiiMailKind::AskedFor,
         VerifyEmailAddress::class => KnowiiMailKind::AskedFor,
         ResetPassword::class => KnowiiMailKind::AskedFor,

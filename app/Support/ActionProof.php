@@ -34,7 +34,8 @@ final class ActionProof
     public const string SIGN_IN_LINK = 'sign_in_link';
 
     /**
-     * The key of the session of a new sign-in: ['at' => the time of the sign-in, 'by' => its kind]
+     * The key of the session of a new sign-in: ['at' => the time of the sign-in, 'by' => its kind, 'user' => the cuid of the
+     * account]
      */
     public const string SESSION_KEY = 'auth.signed_in_again';
 
@@ -44,6 +45,11 @@ final class ActionProof
     public const string FLASH_ERROR = 'action_proof_error';
 
     public const string FLASH_STATUS = 'action_proof_status';
+
+    /**
+     * The way out when the provider does not confirm a new sign-in: a password, which the reset form gives
+     */
+    public const string NO_NEW_SIGN_IN_WAY_OUT = 'If it happens again, choose a password with "Forgot your password?" on the sign-in page, then confirm with your password.';
 
     /**
      * The key of the session of the page that a sign-in link of a proof goes back to
@@ -109,7 +115,9 @@ final class ActionProof
             $proof = $session->get(self::SESSION_KEY);
             $at = is_array($proof) ? ($proof['at'] ?? null) : null;
             $by = is_array($proof) ? ($proof['by'] ?? null) : null;
-            $until = is_int($at) && $by === self::kindOf($user) && $at <= $now + self::CLOCK_SKEW_SECONDS
+            $owner = is_array($proof) ? ($proof['user'] ?? null) : null;
+            // Only for the account that made it, and only of the kind of the account
+            $until = is_int($at) && $by === self::kindOf($user) && is_string($owner) && hash_equals($user->cuid, $owner) && $at <= $now + self::CLOCK_SKEW_SECONDS
                 ? $at + OpenIdConnect::freshSignInSeconds()
                 : null;
         }
@@ -121,10 +129,10 @@ final class ActionProof
      * Records a new sign-in of the account in the session of the request: at the provider (`sign_in`), or with a sign-in link
      * (`sign_in_link`)
      */
-    public static function recordSignIn(Request $request, string $by, int $signedInAt): void
+    public static function recordSignIn(Request $request, User $user, string $by, int $signedInAt): void
     {
         if ($request->hasSession()) {
-            $request->session()->put(self::SESSION_KEY, ['at' => $signedInAt, 'by' => $by]);
+            $request->session()->put(self::SESSION_KEY, ['at' => $signedInAt, 'by' => $by, 'user' => $user->cuid]);
         }
     }
 

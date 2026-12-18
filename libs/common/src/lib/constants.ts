@@ -129,6 +129,8 @@ export const TWO_FACTOR_LOGIN_URL = 'two-factor.login.store';
 // The settings of a second factor that is on ask for a code beside the password (ADR 0078)
 export const TWO_FACTOR_CODE_CONFIRM_URL = 'two-factor.code.confirm';
 export const TWO_FACTOR_CODE_STATUS_URL = 'two-factor.code.status';
+// The state of the proof of the sensitive actions of the session (ADR 0078)
+export const ACTION_PROOF_STATUS_URL = 'action-proof.status';
 export const PASSWORD_UPDATE_URL = 'password.update';
 export const FORGOT_PASSWORD_URL = 'password.request';
 // URL for sending email verification requests

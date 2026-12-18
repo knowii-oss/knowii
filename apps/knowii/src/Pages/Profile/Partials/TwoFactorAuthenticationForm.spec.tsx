@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type * as Common from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
+import axios from 'axios';
 import TwoFactorAuthenticationForm from './TwoFactorAuthenticationForm';
 
 const routerPost = vi.fn();
@@ -64,5 +65,18 @@ describe('TwoFactorAuthenticationForm', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Turn off' }));
 
     await waitFor(() => expect(routerDelete).toHaveBeenCalledWith('/two-factor.disable', expect.anything()));
+  });
+
+  it('asks for a code after the password before a setting of a second factor that is on (ADR 0078)', async () => {
+    user = { two_factor_enabled: true, two_factor_confirmed_at: '2026-11-09T10:00:00Z' };
+    vi.mocked(axios.get).mockImplementation((url: string) => Promise.resolve({ data: { confirmed: url === '/password.confirmation' } }));
+    renderForm();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Enter a code' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Code')).toBeInTheDocument();
+    expect(routerDelete).not.toHaveBeenCalled();
+    expect(axios.get).toHaveBeenCalledWith('/two-factor.code.status');
   });
 });

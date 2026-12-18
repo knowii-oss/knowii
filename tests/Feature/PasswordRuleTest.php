@@ -3,8 +3,12 @@
 use App\ApiRoutes;
 use App\Models\User;
 use App\Notifications\ResetPasswordLink;
+use App\Support\LeakedPasswordCheck;
+use Illuminate\Contracts\Validation\UncompromisedVerifier;
 use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -195,3 +199,42 @@ test('a token made after a change or a reset of the password works', function (s
     'the change' => ['change'],
     'the reset' => ['reset'],
 ]);
+
+test('the setting of the leaked passwords: an empty value keeps it on, false, 0, off and no turn it off', function (?string $value, bool $on) {
+    $before = getenv('PASSWORD_REFUSE_LEAKED');
+    $value === null ? putenv('PASSWORD_REFUSE_LEAKED') : putenv('PASSWORD_REFUSE_LEAKED='.$value);
+    try {
+        $config = require base_path('config/auth.php');
+        expect($config['password_refuse_leaked'])->toBe($on);
+    } finally {
+        $before === false ? putenv('PASSWORD_REFUSE_LEAKED') : putenv('PASSWORD_REFUSE_LEAKED='.$before);
+    }
+})->with([
+    'not set' => [null, true],
+    'empty' => ['', true],
+    'true' => ['true', true],
+    'false' => ['false', false],
+    '0' => ['0', false],
+    'off' => ['off', false],
+    'no' => ['no', false],
+]);
+
+test('the check waits 3 seconds for the service, and logs one line without the password or its hash when it gets no answer', function () {
+    expect(app(UncompromisedVerifier::class))->toBeInstanceOf(LeakedPasswordCheck::class)
+        ->and(config('auth.password_leaked_timeout'))->toBe(3);
+
+    $logged = new ArrayObject;
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use ($logged): void {
+        $logged[] = $event->level.' '.$event->message.' '.json_encode($event->context);
+    });
+    $this->serviceDown = true;
+
+    passwordRuleSend('change', $this->member, PASSWORD_RULE_LEAKED)->assertSessionHasNoErrors();
+
+    $lines = array_values(array_filter($logged->getArrayCopy(), static fn (string $line): bool => str_contains($line, 'leaked passwords')));
+    $hash = strtoupper(sha1(PASSWORD_RULE_LEAKED));
+    expect($lines)->toHaveCount(1)
+        ->and($lines[0])->toStartWith('warning ')
+        ->and($lines[0])->not->toContain(PASSWORD_RULE_LEAKED)
+        ->and($lines[0])->not->toContain(substr($hash, 0, 5));
+});

@@ -205,3 +205,12 @@ describe('FinishSignUpPage, the box of the terms and the legal texts of the inst
     }
   });
 });
+
+describe('FinishSignUpPage, the rule of a new password (ADR 0078)', () => {
+  it('says under the password field that it needs at least 12 characters, and ties the hint to the field', () => {
+    renderValid();
+
+    expect(screen.getByText('At least 12 characters.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Password').getAttribute('aria-describedby')).toContain('password-hint');
+  });
+});

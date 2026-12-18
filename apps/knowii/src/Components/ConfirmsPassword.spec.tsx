@@ -139,13 +139,17 @@ describe('ConfirmsPassword', () => {
     expect(dialog).toHaveTextContent('confirm with Example account: sign in again when it asks you to');
     await userEvent.click(screen.getByRole('button', { name: 'Confirm with Example account' }));
     expect(routerPost).toHaveBeenCalledWith('/oidc.confirm', { return: 'api-tokens' }, expect.anything());
-    expect(axiosGet).not.toHaveBeenCalled();
+    // The dialog asked the server for the state of the proof first
+    expect(axiosGet).toHaveBeenCalledWith('/action-proof.status');
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
   it('sends a sign-in link to an account without a password and without a provider account, and says so', async () => {
-    routerPost.mockImplementation((_url: string, _data: unknown, options: { onSuccess: () => void; onFinish: () => void }) => {
-      options.onSuccess();
+    routerPost.mockImplementation((_url: string, _data: unknown, options: { onSuccess: (page: unknown) => void; onFinish: () => void }) => {
+      // The words of the server: here a link went a moment ago
+      options.onSuccess({
+        props: { actionProof: { status: 'A link went to your address less than a minute ago: use that one.', error: null } },
+      });
       options.onFinish();
     });
     const proof: ActionProofState = { kind: 'sign_in_link', label: null, proved_until: null, error: null, status: null };
@@ -159,7 +163,7 @@ describe('ConfirmsPassword', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Send me a link' }));
 
     expect(routerPost).toHaveBeenCalledWith('/login.link.confirm', { return: 'profile' }, expect.anything());
-    expect(screen.getByRole('status')).toHaveTextContent('We sent a sign-in link to your email address.');
+    expect(screen.getByRole('status')).toHaveTextContent('A link went to your address less than a minute ago: use that one.');
     expect(screen.queryByRole('button', { name: 'Send me a link' })).not.toBeInTheDocument();
     expect(onConfirm).not.toHaveBeenCalled();
   });
@@ -180,7 +184,47 @@ describe('ConfirmsPassword', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
 
-    expect(onConfirm).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('asks the server again when the tab gets the focus back, and goes on after a link opened in another tab', async () => {
+    const proof: ActionProofState = { kind: 'sign_in_link', label: null, proved_until: null, error: null, status: null };
+    axiosGet.mockResolvedValue({ data: { kind: 'sign_in_link', proved_until: null } });
+    render(
+      <ConfirmsPassword proof={proof} onConfirm={onConfirm}>
+        {(start) => <button onClick={start}>Connect</button>}
+      </ConfirmsPassword>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(await screen.findByRole('button', { name: 'Send me a link' })).toBeInTheDocument();
+
+    axiosGet.mockResolvedValue({ data: { kind: 'sign_in_link', proved_until: new Date(Date.now() + 60_000).toISOString() } });
+    window.dispatchEvent(new Event('focus'));
+
+    expect(await screen.findByText(/You confirmed it is you/)).toBeInTheDocument();
+    expect(onConfirm).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the reason of a refused sign-in at the provider, with the way out', async () => {
+    const proof: ActionProofState = {
+      kind: 'sign_in',
+      label: 'Example account',
+      proved_until: null,
+      error: 'The sign-in provider did not confirm a new sign-in. If it happens again, choose a password.',
+      status: null,
+    };
+    render(
+      <ConfirmsPassword proof={proof} onConfirm={onConfirm}>
+        {(start) => <button onClick={start}>Connect</button>}
+      </ConfirmsPassword>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+
+    expect(await screen.findByText(/If it happens again, choose a password/)).toBeInTheDocument();
   });
 });

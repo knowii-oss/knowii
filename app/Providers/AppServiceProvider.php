@@ -277,6 +277,7 @@ use App\Http\Middleware\EnsureRequestIsJson;
 use App\Http\Middleware\StartSessionWithoutTokenAddresses;
 use App\Models\User;
 use App\Support\EmailChangeBudget;
+use App\Support\LeakedPasswordCheck;
 use App\Support\MailSettings;
 use App\Support\MemberTagsOfMembers;
 use App\Support\ProviderRemovals;
@@ -293,7 +294,9 @@ use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Contracts\Validation\UncompromisedVerifier;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Markdown as MailMarkdown;
@@ -353,6 +356,13 @@ class AppServiceProvider extends ServiceProvider
 
             return config()->boolean('auth.password_refuse_leaked') ? $rule->uncompromised() : $rule;
         });
+
+        // The check of the leaked passwords waits a short time for the service, and logs when it gets no answer (ADR 0078)
+        // The validation provider of the framework is deferred: an extender replaces its verifier when it is first made
+        app()->extend(UncompromisedVerifier::class, static fn (object $verifier, Application $app): LeakedPasswordCheck => new LeakedPasswordCheck(
+            $app->make(HttpFactory::class),
+            config()->integer('auth.password_leaked_timeout'),
+        ));
 
         // Register singletons implementing contracts (cfr \App\Contracts)
         app()->singleton(VerifiesUsernameAvailability::class, VerifyUsernameAvailability::class);
@@ -692,6 +702,17 @@ class AppServiceProvider extends ServiceProvider
         // The creation of an API token and the change of its abilities (ADR 0022): per account
         RateLimiter::for('api-tokens', static function (Request $request) {
             return Limit::perMinute(Constants::API_TOKEN_CHANGES_PER_MINUTE)->by('api-tokens:'.self::rateLimitKey($request));
+        });
+
+        // A link that confirms a sensitive action of a signed-in account (ADR 0078): per account, never per IP address or with a
+        // value of the request
+        RateLimiter::for('proof-links', static function (Request $request) {
+            $key = 'proof-links:'.self::rateLimitKey($request);
+
+            return [
+                Limit::perMinute(Constants::PROOF_LINKS_PER_MINUTE)->by($key.':minute'),
+                Limit::perHour(Constants::PROOF_LINKS_PER_HOUR)->by($key.':hour'),
+            ];
         });
 
         // The deletion of the own account through the API checks the password (#1492). Per session or per API token too

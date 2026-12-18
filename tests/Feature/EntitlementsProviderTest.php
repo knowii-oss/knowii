@@ -634,7 +634,7 @@ function entFakeSignIn(string $subject, string $email): void
 function entStartFlow(?User $member = null): string
 {
     // A connection asks for the proof of the account first (ADR 0078): made a moment ago in this session
-    $proof = $member === null ? [] : ['auth.password_confirmed_at' => now()->getTimestamp(), ActionProof::SESSION_KEY => ['at' => now()->getTimestamp(), 'by' => ActionProof::kindOf($member->fresh() ?? $member)]];
+    $proof = $member === null ? [] : ['auth.password_confirmed_at' => now()->getTimestamp(), ActionProof::SESSION_KEY => ['at' => now()->getTimestamp(), 'by' => ActionProof::kindOf($member->fresh() ?? $member), 'user' => $member->cuid]];
     $response = $member === null ? test()->get('/auth/oidc/redirect') : test()->actingAs($member->fresh())->withSession($proof)->post('/auth/oidc/connect');
     $response->assertRedirect();
     parse_str((string) parse_url((string) $response->headers->get('Location'), PHP_URL_QUERY), $query);

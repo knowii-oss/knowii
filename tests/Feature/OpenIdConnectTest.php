@@ -1211,7 +1211,7 @@ test('an account without a password connects after a new sign-in, and a guest ca
 
     // Without a connected account, the proof is a new sign-in link of this session (ADR 0078)
     $this->actingAs($member->fresh())->postJson('/auth/oidc/connect')->assertStatus(423);
-    $this->withSession([ActionProof::SESSION_KEY => ['at' => now()->getTimestamp(), 'by' => ActionProof::SIGN_IN_LINK]])
+    $this->withSession([ActionProof::SESSION_KEY => ['at' => now()->getTimestamp(), 'by' => ActionProof::SIGN_IN_LINK, 'user' => $member->cuid]])
         ->post('/auth/oidc/connect')->assertRedirectContains('https://auth.example.test/authorize?');
 });
 

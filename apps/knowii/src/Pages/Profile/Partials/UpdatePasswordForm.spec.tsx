@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { http, router } from '@inertiajs/react';
 import type * as Common from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
 import UpdatePasswordForm from './UpdatePasswordForm';
 
 /*
@@ -37,6 +38,8 @@ const PROFILE_PAGE = {
 // The server of this spec: what it answers to the next save, and the requests that it got
 const server = {
   errors: {} as Record<string, Record<string, string>>,
+  // The flash values of the page after a save, as Jetstream shares them
+  flash: {} as Record<string, unknown>,
   requests: [] as { method: string; headers: Record<string, unknown>; data: Record<string, unknown> }[],
 };
 
@@ -57,7 +60,7 @@ beforeAll(() => {
       return Promise.resolve({
         status: 200,
         headers: { 'x-inertia': 'true' },
-        data: JSON.stringify({ ...PROFILE_PAGE, props: { errors: server.errors } }),
+        data: JSON.stringify({ ...PROFILE_PAGE, props: { errors: server.errors, jetstream: { flash: server.flash } } }),
       });
     },
   });
@@ -65,6 +68,7 @@ beforeAll(() => {
 
 afterEach(() => {
   server.errors = {};
+  server.flash = {};
   server.requests = [];
 });
 
@@ -148,5 +152,27 @@ describe('the errors of the server in the form "Update Password"', () => {
     await waitFor(() => expect(currentPassword()).toHaveValue(''));
     expect(newPassword()).toHaveValue('');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('says how many API tokens went with the password of before (ADR 0078)', async () => {
+    server.flash = { removed_api_tokens: 2 };
+    render(
+      <AppDataProvider>
+        <UpdatePasswordForm />
+        <Toaster />
+      </AppDataProvider>,
+    );
+
+    await fillAndSave('my-password', 'A-new-password-of-2026!');
+
+    expect(await screen.findByText('Password updated successfully. 2 API tokens were removed.')).toBeInTheDocument();
+  });
+
+  it('says under the new password that it needs at least 12 characters, and that it removes the API tokens', () => {
+    renderForm();
+
+    expect(screen.getByText('At least 12 characters.')).toBeInTheDocument();
+    expect(newPassword().getAttribute('aria-describedby')).toContain('password-hint');
+    expect(screen.getByText(/A new password also removes your API tokens\./)).toBeInTheDocument();
   });
 });

@@ -9,19 +9,36 @@ interface Props {
   token: string;
   valid: boolean;
   email: string | null;
+  // `proof`: the link confirms a change in a session of the account (ADR 0078), and never signs a person in
+  purpose?: 'sign_in' | 'proof';
+  signedIn?: boolean;
 }
 
 /**
  * The page of a sign-in link (#703, ADR 0023): the member confirms with a button. Mail scanners open links, so the
- * link itself never signs in.
+ * link itself never signs in. A link that confirms a change in a session (ADR 0078) has its own words, and works only in a
+ * browser where the account is signed in.
  */
-export default function MagicLinkPage({ token, valid, email }: Props) {
+export default function MagicLinkPage({ token, valid, email, purpose = 'sign_in', signedIn = false }: Props) {
   const route = useRoute();
   const form = useForm({});
+  const proof = purpose === 'proof';
+
+  if (valid && proof && !signedIn) {
+    return (
+      <>
+        <Head title="Confirm it is you" />
+        <AuthenticationCard>
+          <p>This link confirms a change in the browser where you are signed in to Knowii. Open it there.</p>
+        </AuthenticationCard>
+        <Footer variant="compact" />
+      </>
+    );
+  }
 
   return (
     <>
-      <Head title="Sign in with a link" />
+      <Head title={proof ? 'Confirm it is you' : 'Sign in with a link'} />
       <AuthenticationCard>
         {valid ? (
           <form
@@ -31,11 +48,17 @@ export default function MagicLinkPage({ token, valid, email }: Props) {
             }}
             className="flex flex-col gap-4"
           >
-            <p>
-              Sign in to Knowii as <strong className="break-all">{email}</strong>?
-            </p>
+            {proof ? (
+              <p>
+                Confirm a change in your account on Knowii as <strong className="break-all">{email}</strong>?
+              </p>
+            ) : (
+              <p>
+                Sign in to Knowii as <strong className="break-all">{email}</strong>?
+              </p>
+            )}
             <Button type="submit" loading={form.processing} autoFocus>
-              Sign in
+              {proof ? 'Confirm it is you' : 'Sign in'}
             </Button>
           </form>
         ) : (

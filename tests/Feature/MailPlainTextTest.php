@@ -9,6 +9,7 @@ use App\Mail\EmailAddressHasAccount;
 use App\Mail\FinishSignUp;
 use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
+use App\Mail\ProofLink;
 use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
 use App\Models\Community;
@@ -124,6 +125,10 @@ function mailPlainTextCase(string $class): array
             $token = str_repeat('b2', 32);
 
             return ['send' => $to(new MagicLink($token)), 'values' => 0, 'subject' => 'Your sign-in link for Knowii', 'anchors' => [['Sign in', 'https://knowii.test/login/link/'.$token, true]]];
+        case ProofLink::class:
+            $token = str_repeat('c3', 32);
+
+            return ['send' => $to(new ProofLink($token)), 'values' => 0, 'subject' => 'Confirm a change to your account on Knowii', 'anchors' => [['Confirm it is you', 'https://knowii.test/login/link/'.$token, true]]];
         case MailBudgetAlert::class:
             return [
                 'send' => $to(new MailBudgetAlert(CarbonImmutable::parse('2026-11-01', 'UTC'), 2400, 3000, 80, MailBudgetCheck::SOURCE_PROVIDER, 90, null)),

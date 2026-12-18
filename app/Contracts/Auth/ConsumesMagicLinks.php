@@ -25,4 +25,9 @@ interface ConsumesMagicLinks
      * link up deletes its landing too.
      */
     public function pullLanding(string $token): ?string;
+
+    /**
+     * Whether the link confirms a sensitive action of a signed-in account (ADR 0078): it never signs a person in
+     */
+    public function isProof(string $token): bool;
 }

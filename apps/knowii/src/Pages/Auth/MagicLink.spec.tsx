@@ -49,6 +49,23 @@ describe('MagicLinkPage', () => {
     expect(screen.getByText('This sign-in link expired or was already used.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
   });
+
+  it('says that a link of a proof confirms a change, in the browser of the session (ADR 0078)', async () => {
+    const { unmount } = render(<MagicLinkPage token="abc" valid={true} email="ada@example.com" purpose="proof" signedIn={true} />);
+
+    expect(screen.getByText(/Confirm a change in your account on Knowii as/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm it is you' }));
+    expect(posts.at(-1)).toEqual(['/login.link.consume/abc', {}]);
+    unmount();
+
+    // Without a session: no button, and the way to use it
+    render(<MagicLinkPage token="abc" valid={true} email="ada@example.com" purpose="proof" signedIn={false} />);
+    expect(
+      screen.getByText('This link confirms a change in the browser where you are signed in to Knowii. Open it there.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Confirm it is you' })).not.toBeInTheDocument();
+  });
 });
 
 describe('LoginPage', () => {

@@ -25,25 +25,44 @@ final class SecondFactorSettingsCode
      */
     public static function isConfirmed(Request $request, User $user): bool
     {
-        // A second factor is on with a confirmed secret only. Read from the attributes: a model that never loaded the columns
-        // has none
+        // A second factor is on with a confirmed secret only. A model that does not hold the two columns reads them as they are
+        // stored; when they cannot be read, a code is needed
         $attributes = $user->getAttributes();
+        if (! array_key_exists('two_factor_secret', $attributes) || ! array_key_exists('two_factor_confirmed_at', $attributes)) {
+            $stored = $user->getKey() === null ? null : User::query()->whereKey($user->getKey())->toBase()->first(['two_factor_secret', 'two_factor_confirmed_at']);
+            if ($stored === null) {
+                return self::confirmedInSession($request, $user);
+            }
+            $attributes = (array) $stored;
+        }
         if (($attributes['two_factor_secret'] ?? null) === null || ($attributes['two_factor_confirmed_at'] ?? null) === null) {
             return true;
         }
+
+        return self::confirmedInSession($request, $user);
+    }
+
+    /**
+     * Records a right code in the session, for this account only
+     */
+    public static function record(Request $request, User $user): void
+    {
+        if ($request->hasSession()) {
+            $request->session()->put(self::SESSION_KEY, ['at' => now()->getTimestamp(), 'user' => $user->cuid]);
+        }
+    }
+
+    private static function confirmedInSession(Request $request, User $user): bool
+    {
         if (! $request->hasSession()) {
             return false;
         }
 
-        $confirmedAt = $request->session()->get(self::SESSION_KEY);
+        $confirmed = $request->session()->get(self::SESSION_KEY);
+        $at = is_array($confirmed) ? ($confirmed['at'] ?? null) : null;
+        $owner = is_array($confirmed) ? ($confirmed['user'] ?? null) : null;
 
-        return is_int($confirmedAt) && now()->getTimestamp() - $confirmedAt < config()->integer('auth.password_timeout');
-    }
-
-    public static function record(Request $request): void
-    {
-        if ($request->hasSession()) {
-            $request->session()->put(self::SESSION_KEY, now()->getTimestamp());
-        }
+        return is_int($at) && is_string($owner) && hash_equals($user->cuid, $owner)
+            && now()->getTimestamp() - $at < config()->integer('auth.password_timeout');
     }
 }
