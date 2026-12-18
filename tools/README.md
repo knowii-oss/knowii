@@ -43,7 +43,7 @@ The `a11y-*.mjs` scripts are the checks of the accessibility reviewer (axe-core,
 
 ## Back-end tests
 
-`tools/test/run.sh` runs the Pest suite in parallel and fast; `tools/test/affected.sh [base]` runs only the tests that a change touches. `CONTRIBUTING.md` ("Back-end tests") says how to use them. `tools/test/slow-tests.php` reports the slow tests of a JUnit file (CI).
+`tools/test/run.sh` runs the Pest suite in parallel and fast; `tools/test/affected.sh [base]` runs only the tests that a change touches (`tools/test/tia-state.php` tells it the state of the map of Pest). `CONTRIBUTING.md` ("Back-end tests") says how to use them. `tools/test/slow-tests.php` reports the slow tests of a JUnit file (CI).
 
 ## Windows
 
