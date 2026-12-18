@@ -19,6 +19,7 @@ use App\Models\Post;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\ActionProof;
 use App\Support\Retention;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Log\Events\MessageLogged;
@@ -185,9 +186,14 @@ test('the fifth wrong password in 15 minutes ends the session, and the address d
     expect($ada->fresh()->pending_email)->toBe(EMAIL_CHANGE_NEW);
 });
 
-test('an account without a password changes the address without a password', function () {
+test('an account without a password changes the address without a password, after a new sign-in', function () {
     $ada = emailChangeMember(password: null);
 
+    // The proof of a new sign-in of this session (ADR 0078): without it, nothing changes
+    emailChangeRequest($ada, EMAIL_CHANGE_NEW, null)->assertSessionHasErrorsIn('updateProfileInformation', ['email']);
+    expect($ada->fresh()->pending_email)->toBeNull();
+
+    $this->withSession([ActionProof::SESSION_KEY => ['at' => now()->getTimestamp(), 'by' => ActionProof::kindOf($ada)]]);
     emailChangeRequest($ada, EMAIL_CHANGE_NEW, null)->assertSessionHasNoErrors();
 
     expect($ada->fresh()->pending_email)->toBe(EMAIL_CHANGE_NEW)

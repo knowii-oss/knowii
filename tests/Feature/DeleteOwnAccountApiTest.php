@@ -192,7 +192,7 @@ test('the ability is never in the default set of a new token, and is one of the 
 
     $this->actingAs($this->me);
     // A token created with the default set cannot delete the account
-    $this->post('/user/api-tokens', ['name' => 'Default', 'permissions' => Jetstream::$defaultPermissions])->assertSessionHasNoErrors();
+    $this->withSession(['auth.password_confirmed_at' => time()])->post('/user/api-tokens', ['name' => 'Default', 'permissions' => Jetstream::$defaultPermissions])->assertSessionHasNoErrors();
     $token = $this->me->tokens()->firstOrFail();
     expect($token->can('account:delete'))->toBeFalse();
 });

@@ -13,7 +13,7 @@ test('api token permissions can be updated', function () {
         'abilities' => ['resources:create', 'communities:read'],
     ]);
 
-    $this->put('/user/api-tokens/'.$token->id, [
+    $this->withSession(['auth.password_confirmed_at' => time()])->put('/user/api-tokens/'.$token->id, [
         'name' => $token->name,
         'permissions' => [
             'resources:create',

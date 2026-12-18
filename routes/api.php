@@ -119,9 +119,10 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         Route::delete(ApiRoutes::USER_EMAIL_CHANGE, [UserApiController::class, 'cancelEmailChange'])->middleware('ability:user:write')->middleware('throttle:email-changes');
         Route::post(ApiRoutes::USER_EMAIL_CHANGE_RESEND, [UserApiController::class, 'resendEmailChange'])->middleware('ability:user:write')->middleware('throttle:email-changes');
         // The provider accounts that the member connected (#1385, ADR 0045). Own rows only: the row of another member gives a
-        // 404. The abilities are not in the default set of a new token
+        // 404. The abilities are not in the default set of a new token. A disconnection asks for the proof of the sensitive
+        // actions of the account (ADR 0078): a session confirms it, a token of an account without a password is sent to the page
         Route::get(ApiRoutes::USER_IDENTITIES, [UserIdentityApiController::class, 'index'])->middleware('ability:identities:read');
-        Route::delete(ApiRoutes::USER_IDENTITY, [UserIdentityApiController::class, 'destroy'])->middleware('ability:identities:write');
+        Route::delete(ApiRoutes::USER_IDENTITY, [UserIdentityApiController::class, 'destroy'])->middleware('ability:identities:write')->middleware('action.proof');
         // What the sign-in provider says the member owns (#1386, ADR 0047): own data only, the ability is not in the default set
         Route::get(ApiRoutes::USER_ENTITLEMENTS, [UserEntitlementApiController::class, 'index'])->middleware('ability:entitlements:read');
         // "My events" (#1515, ADR 0053): the events that the member answered Yes or Replay only, and the ones they host, in all

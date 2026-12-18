@@ -31,6 +31,9 @@ vi.mock('@inertiajs/react', async () => {
     },
   };
 });
+// The status of the confirmation of the password (ADR 0078): confirmed a moment ago, unless a test says otherwise
+const axiosGet = vi.fn((_url: string) => Promise.resolve({ data: { confirmed: true } }));
+vi.mock('axios', () => ({ default: { get: (url: string) => axiosGet(url), post: vi.fn() } }));
 vi.mock('ziggy-js', () => ({ useRoute: () => (name: string, params?: Record<string, unknown>) => `/${name}/${params?.['token'] ?? ''}` }));
 vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 
@@ -60,6 +63,58 @@ function renderPage() {
 }
 
 describe('ApiTokensPage', () => {
+  it('asks for the password before a new token when it was not confirmed a moment ago (ADR 0078)', async () => {
+    axiosGet.mockResolvedValueOnce({ data: { confirmed: false } });
+    post.mockClear();
+    renderPage();
+
+    await userEvent.type(screen.getByLabelText('Name'), 'Script');
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Confirm your password' })).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('asks an account without a password for a new sign-in, and says until when it holds after it (ADR 0078)', async () => {
+    post.mockClear();
+    const { unmount } = render(
+      <AppDataProvider>
+        <ApiTokensPage
+          tokens={tokens}
+          availablePermissions={available}
+          defaultPermissions={['communities:read']}
+          actionProof={{ kind: 'sign_in', label: 'Example account', proved_until: null, error: null, status: null }}
+        />
+      </AppDataProvider>,
+    );
+
+    await userEvent.type(screen.getByLabelText('Name'), 'Script');
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm it is you' });
+    expect(within(dialog).getByRole('button', { name: 'Confirm with Example account' })).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+    unmount();
+
+    const until = new Date(Date.now() + 4 * 60 * 1000).toISOString();
+    render(
+      <AppDataProvider>
+        <ApiTokensPage
+          tokens={tokens}
+          availablePermissions={available}
+          defaultPermissions={['communities:read']}
+          actionProof={{ kind: 'sign_in', label: 'Example account', proved_until: until, error: null, status: null }}
+        />
+      </AppDataProvider>,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('You confirmed it is you.');
+    await userEvent.type(screen.getByLabelText('Name'), 'Script');
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/api-tokens.store/', { name: 'Script', permissions: ['communities:read'], expires_in: '90' }),
+    );
+  });
+
   it('creates a token with the chosen permissions (#689)', async () => {
     renderPage();
 
@@ -69,7 +124,9 @@ describe('ApiTokensPage', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: /Add resources only/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
 
-    expect(post).toHaveBeenCalledWith('/api-tokens.store/', { name: 'Extension 2', permissions: ['resources:create'], expires_in: '90' });
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/api-tokens.store/', { name: 'Extension 2', permissions: ['resources:create'], expires_in: '90' }),
+    );
   });
 
   it('puts the focus back in the name field after a token is created, also after its dialog closes (#1618)', async () => {
@@ -104,7 +161,13 @@ describe('ApiTokensPage', () => {
     await userEvent.click(within(group).getByRole('radio', { name: 'Never' }));
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
 
-    expect(post).toHaveBeenLastCalledWith('/api-tokens.store/', { name: 'Script', permissions: ['communities:read'], expires_in: 'never' });
+    await waitFor(() =>
+      expect(post).toHaveBeenLastCalledWith('/api-tokens.store/', {
+        name: 'Script',
+        permissions: ['communities:read'],
+        expires_in: 'never',
+      }),
+    );
   });
 
   it('shows the deletion of the account as its own choice, off, with one sentence (#1492)', async () => {
@@ -126,6 +189,7 @@ describe('ApiTokensPage', () => {
     await userEvent.click(choice);
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
 
+    await waitFor(() => expect(post).toHaveBeenCalled());
     expect(post).toHaveBeenLastCalledWith('/api-tokens.store/', {
       name: 'Cleaner',
       permissions: ['communities:read', 'account:delete'],
@@ -157,6 +221,7 @@ describe('ApiTokensPage', () => {
     await userEvent.click(choice);
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
 
+    await waitFor(() => expect(post).toHaveBeenCalled());
     expect(post).toHaveBeenLastCalledWith('/api-tokens.store/', {
       name: 'Closer',
       permissions: ['communities:read', 'communities:delete'],

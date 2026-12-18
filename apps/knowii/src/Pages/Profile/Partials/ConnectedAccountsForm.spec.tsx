@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type * as Common from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
-import type { ConnectedAccount } from '@knowii/common';
+import type { ActionProofState, ConnectedAccount } from '@knowii/common';
 import ConnectedAccountsForm from './ConnectedAccountsForm';
 
 const reload = vi.hoisted(() => vi.fn());
@@ -29,10 +29,10 @@ const account: ConnectedAccount = {
   current: true,
 };
 
-function renderCard(accounts: ConnectedAccount[], hasPassword = true) {
+function renderCard(accounts: ConnectedAccount[], hasPassword = true, proof?: ActionProofState) {
   return render(
     <AppDataProvider>
-      <ConnectedAccountsForm accounts={accounts} hasPassword={hasPassword} />
+      <ConnectedAccountsForm accounts={accounts} hasPassword={hasPassword} proof={proof} />
     </AppDataProvider>,
   );
 }
@@ -74,14 +74,33 @@ describe('ConnectedAccountsForm (#1385)', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('an account without a password connects at once', async () => {
+  it('an account without a password connects after a new sign-in of this session (ADR 0078)', async () => {
     page.props = { oidc: { label: 'Example account', error: null, status: null } };
     post.mockClear();
     axiosGet.mockClear();
-    renderCard([], false);
+    const until = new Date(Date.now() + 4 * 60 * 1000).toISOString();
+    const { unmount } = renderCard([], false, {
+      kind: 'sign_in_link',
+      label: 'Example account',
+      proved_until: null,
+      error: null,
+      status: null,
+    });
 
     await userEvent.click(screen.getByRole('button', { name: 'Connect Example account' }));
 
+    // No proof yet: the dialog offers a sign-in link, and nothing is sent
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm it is you' });
+    expect(dialog).toHaveTextContent('we send it to your email address');
+    expect(post).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Send me a link' }));
+    expect(post).toHaveBeenCalledWith('/route/login.link.confirm', { return: 'profile' }, expect.anything());
+    unmount();
+
+    // With the proof of this session: the connection starts at once, without the password
+    post.mockClear();
+    renderCard([], false, { kind: 'sign_in_link', label: 'Example account', proved_until: until, error: null, status: null });
+    await userEvent.click(screen.getByRole('button', { name: 'Connect Example account' }));
     expect(axiosGet).not.toHaveBeenCalled();
     expect(post).toHaveBeenCalledWith('/route/oidc.connect');
   });
@@ -98,12 +117,14 @@ describe('ConnectedAccountsForm (#1385)', () => {
 
   it('disconnects through the API, then reloads the card', async () => {
     page.props = { oidc: { label: 'Example account', error: null, status: null } };
+    axiosGet.mockResolvedValue({ data: { confirmed: true } });
     const remove = vi.spyOn(knowiiApiClient.users.identities, 'remove').mockResolvedValueOnce({ ok: true, message: '', data: undefined });
     renderCard([account]);
 
     await userEvent.click(screen.getByRole('button', { name: 'Disconnect Example account' }));
 
-    expect(remove).toHaveBeenCalledWith('identity-cuid');
+    // After the password, confirmed a moment ago (ADR 0078)
+    await waitFor(() => expect(remove).toHaveBeenCalledWith('identity-cuid'));
     await waitFor(() => expect(reload).toHaveBeenCalledWith({ only: ['connectedAccounts', 'hasPassword', 'entitlements'] }));
   });
 

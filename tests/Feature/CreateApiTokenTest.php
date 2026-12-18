@@ -3,6 +3,9 @@
 use App\Models\User;
 use Laravel\Jetstream\Features;
 
+// The creation and the change of a token ask for the password first (ADR 0078): confirmed a moment ago
+beforeEach(fn () => $this->withSession(['auth.password_confirmed_at' => time()]));
+
 test('api tokens can be created', function () {
     $this->actingAs($user = User::factory()->withUserProfile()->withPersonalCommunity()->create());
 

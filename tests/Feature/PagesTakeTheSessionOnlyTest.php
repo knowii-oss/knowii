@@ -210,7 +210,7 @@ test('a token cannot create, change or delete a token of the account on the API 
 test('a session creates, changes and deletes a token on the API tokens page', function () {
     [$user, , $token] = sessionOnlyMemberWithToken(['user:read']);
 
-    $this->actingAs($user)->post('/user/api-tokens', ['name' => 'a new token', 'permissions' => ['posts:read'], 'expires_in' => '30'])->assertRedirect();
+    $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()])->post('/user/api-tokens', ['name' => 'a new token', 'permissions' => ['posts:read'], 'expires_in' => '30'])->assertRedirect();
     expect(session('flash.token'))->toBeString()
         ->and($user->tokens()->count())->toBe(2);
 

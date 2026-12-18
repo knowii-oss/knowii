@@ -24,7 +24,10 @@ function apiTokensPageRequest(User $user, string $method, string $id, bool $json
     $address = '/user/api-tokens/'.rawurlencode($id);
     $body = $method === 'PUT' ? ['permissions' => ['user:read', 'posts:read']] : [];
 
-    return $json ? test()->actingAs($user)->json($method, $address, $body) : test()->actingAs($user)->call($method, $address, $body);
+    // The change of a token asks for the password first (ADR 0078): confirmed a moment ago
+    $browser = test()->actingAs($user)->withSession(['auth.password_confirmed_at' => time()]);
+
+    return $json ? $browser->json($method, $address, $body) : $browser->call($method, $address, $body);
 }
 
 test('the API tokens page answers 404 for a token id that is not a number or not a token of the account', function (string $method, string $id) {

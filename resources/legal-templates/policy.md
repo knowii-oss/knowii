@@ -97,6 +97,8 @@ Knowii uses only the cookies and the browser storage that the service needs, so 
 
 All traffic uses HTTPS. Passwords are hashed, and two-factor authentication is available. The pages use a strict Content Security Policy. [TODO: keep only what is true for your servers] Backups are encrypted before they leave the server. Only the people who run Knowii have access to the servers.
 
+[TODO: keep only if PASSWORD_REFUSE_LEAKED is on] When you choose a new password, we check that it is not in the public list of leaked passwords of Have I Been Pwned. Only the first 5 characters of a hash of the password leave our server: never the password, your address or another value about you.
+
 ## 8. Your rights
 
 You can ask us for a copy of your data, its correction or its deletion, limit or object to its use, and receive it in a machine-readable format. You can withdraw your consent at any time. You correct your profile and delete your account yourself in the settings. For the other requests, write to [{{contact}}](mailto:{{contact}}). We answer within one month.

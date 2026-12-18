@@ -363,6 +363,16 @@ class Constants
 
     public const int PASSWORD_TRIES_MINUTES = 15;
 
+    // Confirmations of the password per minute and per account, over all its sessions and tokens (ADR 0067): a limit per
+    // account beside the count of the wrong passwords per session
+    public const int PASSWORD_CONFIRMATIONS_PER_ACCOUNT_PER_MINUTE = 30;
+
+    // Creations of an API token and changes of its abilities per minute and per account (ADR 0022)
+    public const int API_TOKEN_CHANGES_PER_MINUTE = 10;
+
+    // The shortest new password (ADR 0078). A password of before that is shorter still signs in
+    public const int MIN_LENGTH_USER_PASSWORD = 12;
+
     // The link of a change of the email address (#1706): send it again, cancel the change, open it. Per minute and per user,
     // for the web and the API together. A link is a mail
     public const int EMAIL_CHANGES_PER_MINUTE = 6;

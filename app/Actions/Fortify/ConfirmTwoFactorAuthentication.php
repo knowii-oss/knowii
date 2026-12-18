@@ -4,6 +4,7 @@ namespace App\Actions\Fortify;
 
 use App\Contracts\Auth\EndsOtherSessions;
 use App\Models\User;
+use App\Support\SecondFactorSettingsCode;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
@@ -50,5 +51,9 @@ class ConfirmTwoFactorAuthentication extends FortifyConfirmTwoFactorAuthenticati
         app(EndsOtherSessions::class)->endFor($user, newRememberToken: true, write: function () use ($user, $code): void {
             parent::__invoke($user, $code);
         });
+
+        // The code that confirmed the set-up also confirms the settings of the second factor for this session (ADR 0078): the
+        // recovery codes show right after it
+        SecondFactorSettingsCode::record(request());
     }
 }

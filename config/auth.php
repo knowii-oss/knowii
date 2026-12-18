@@ -119,4 +119,19 @@ return [
 
     'password_timeout' => max(0, (int) env('AUTH_PASSWORD_TIMEOUT', 900)) ?: 900,
 
+    /*
+    |--------------------------------------------------------------------------
+    | Known leaked passwords
+    |--------------------------------------------------------------------------
+    |
+    | A new password has at least 12 characters (ADR 0078). When this is on (the
+    | default), it is also refused when the public service of leaked passwords
+    | knows it: the server sends only the first 5 characters of the SHA-1 hash
+    | of the password. When the service does not answer, the password is
+    | accepted.
+    |
+    */
+
+    'password_refuse_leaked' => (bool) env('PASSWORD_REFUSE_LEAKED', true),
+
 ];

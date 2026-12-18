@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Constants;
 use App\Models\User;
+use App\Support\ActionProof;
 use App\Support\PlainText;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,9 @@ use Laravel\Sanctum\PersonalAccessToken;
  *
  * A change or a deletion of a token answers 404 for an id that is not a number, or that is not a token of the account. The
  * permissions of a new token are a list of texts, as for a change: any other value is a validation error.
+ *
+ * The creation and the change of a token ask for the proof of the sensitive actions of the account (the middleware
+ * `action.proof` of their routes, ADR 0078) and have a limit per account; the deletion asks for nothing.
  */
 class ApiTokenController extends JetstreamApiTokenController
 {
@@ -46,6 +50,8 @@ class ApiTokenController extends JetstreamApiTokenController
             ])->all(),
             'availablePermissions' => Jetstream::$permissions,
             'defaultPermissions' => Jetstream::$defaultPermissions,
+            // The proof that the creation and the change of a token ask for (ADR 0078): a kind, a label and dates, no model
+            'actionProof' => ActionProof::pageProp($request, $user),
         ]);
     }
 

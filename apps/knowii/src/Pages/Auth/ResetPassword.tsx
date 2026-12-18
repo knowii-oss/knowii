@@ -3,7 +3,7 @@ import { Button, InputError, InputLabel, PasswordInput, TextInput } from '@/Comp
 import AuthenticationCard from '@/Components/AuthenticationCard';
 import { Head, useForm } from '@inertiajs/react';
 import type { FormEventHandler } from 'react';
-import { PASSWORD_UPDATE_URL } from '@knowii/common';
+import { MIN_LENGTH_USER_PASSWORD, PASSWORD_UPDATE_URL } from '@knowii/common';
 import { useRoute } from 'ziggy-js';
 import { FaAt, FaLock } from 'react-icons/fa';
 
@@ -75,7 +75,11 @@ export default function ResetPasswordPage(props: Props) {
               autoComplete="new-password"
               required
               disabled={form.processing}
+              aria-describedby="password-hint"
             />
+            <p id="password-hint" className="mt-1 text-xs text-muted">
+              At least {MIN_LENGTH_USER_PASSWORD} characters. A new password also removes your API tokens.
+            </p>
             <InputError className="mt-2" message={form.errors.password} />
           </div>
 

@@ -46,6 +46,7 @@ A new nonce and a new `iat` prove only a new round trip, not a new sign-in: a pe
 3. `users.deletion_signed_in_at` is one value per account: replaced by a new proof, cleared by the deletion that uses it, deleted with the account. Nothing accumulates, so `retention:prune` has no step for it. It is hidden from every serialization and not in the export of the member: it is not useful after a few minutes.
 4. The proof is bound to the account, not to a session: a token of the account can use it in the minutes after the browser made it. That is the choice of the owner, and the reason for the short window and the single use.
 5. The person needs the provider in a browser to delete the account. When the provider is gone for good, the operator deletes the account (case 3).
+6. Since [ADR 0078](0078-a-sensitive-action-asks-for-a-proof-and-a-new-password-has-12-characters.md), the same new sign-in at the provider is the proof of the other sensitive actions of an account without a password (a new API token or new abilities, a change of the address, the connection and the disconnection of a provider account, "Log out other browser sessions"). That proof is recorded in the session, not on the account, and is not the proof of a deletion: a deletion still asks for its own.
 
 ## Alternatives considered
 

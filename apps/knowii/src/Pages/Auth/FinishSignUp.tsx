@@ -5,6 +5,7 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEventHandler } from 'react';
 import {
   browserTimeZone,
+  MIN_LENGTH_USER_PASSWORD,
   PRIVACY_POLICY_URL,
   REGISTER_LINK_STORE_URL,
   REGISTER_URL,
@@ -107,7 +108,11 @@ export default function FinishSignUpPage({ token, valid, email, name }: Props) {
                 autoFocus={true}
                 required
                 disabled={form.processing}
+                aria-describedby="password-hint"
               />
+              <p id="password-hint" className="mt-1 text-xs text-muted">
+                At least {MIN_LENGTH_USER_PASSWORD} characters.
+              </p>
               <InputError className="mt-2" message={form.errors.password} />
             </div>
 

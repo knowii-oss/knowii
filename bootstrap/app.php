@@ -19,6 +19,8 @@ use App\Http\Middleware\LandOnlyOnOwnHostNames;
 use App\Http\Middleware\LimitRequestBodySize;
 use App\Http\Middleware\RecordLastVisit;
 use App\Http\Middleware\RefuseUnconfiguredInstance;
+use App\Http\Middleware\RequireActionProof;
+use App\Http\Middleware\RequireSecondFactorCode;
 use App\Http\Middleware\RequireTokenAbility;
 use App\Support\BrowserHistory;
 use App\Support\InstanceValues;
@@ -184,6 +186,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'auth.optional' => AuthenticateIfPresent::class,
             // A file that a browser opens with a plain link (#1515)
             'json-refusals' => AnswerRefusalsInJson::class,
+            // A sensitive action of an account asks for a proof: the password, or a new sign-in (ADR 0078)
+            'action.proof' => RequireActionProof::class,
+            // The settings of a second factor that is on ask for a code beside the password (ADR 0078)
+            'two-factor.code' => RequireSecondFactorCode::class,
         ]);
 
         // Might need this later if we still get redirects with the API

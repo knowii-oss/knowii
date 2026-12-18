@@ -108,6 +108,33 @@ export interface OpenIdConnectPageProp {
 }
 
 /**
+ * How an account proves a sensitive action (ADR 0078). WARNING: aligned with App\Support\ActionProof (back-end). `password`:
+ * the password confirmed a short time ago. `sign_in`: no password, a new sign-in at the provider of the site. `sign_in_link`:
+ * no password and no provider account, a new sign-in link of the address of the account.
+ */
+export type ActionProofKind = 'password' | 'sign_in' | 'sign_in_link';
+
+/**
+ * The prop `actionProof` of the pages that hold a sensitive action (the profile, the API tokens)
+ */
+export interface ActionProofState {
+  kind: ActionProofKind;
+  /**
+   * The label of the provider of the site (the text of its sign-in button), null without a provider
+   */
+  label: string | null;
+  /**
+   * Until when the proof of this session holds (ISO 8601), null without a valid proof
+   */
+  proved_until: string | null;
+  /**
+   * For one request: the reason of a refused proof, or the words after a sign-in link was sent
+   */
+  error: string | null;
+  status: string | null;
+}
+
+/**
  * How an account proves that it wants to be deleted (#1521, ADR 0052). WARNING: aligned with KnowiiAccountDeletionProof
  * (back-end). `password`: the password. `sign_in`: no password, a new sign-in at the provider of the site. `unavailable`:
  * no password and no way to make the proof (the member writes to the operator of the site).

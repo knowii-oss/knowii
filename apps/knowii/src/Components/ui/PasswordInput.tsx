@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { FaEye, FaEyeSlash } from 'react-icons/fa';
+import { MIN_LENGTH_USER_PASSWORD } from '@knowii/common';
 import { cn } from './cn';
 import type { TextInputProps } from './TextInput';
 import { TextInput } from './TextInput';
@@ -7,7 +8,8 @@ import { TextInput } from './TextInput';
 export type PasswordStrength = 'weak' | 'medium' | 'strong';
 
 const MEDIUM_PASSWORD = /^(((?=.*[a-z])(?=.*[A-Z]))|((?=.*[a-z])(?=.*[0-9]))|((?=.*[A-Z])(?=.*[0-9])))(?=.{6,})/;
-const STRONG_PASSWORD = /^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.{8,})/;
+// Three kinds of characters, and the length of a new password (ADR 0078): a shorter password is refused by the server
+const STRONG_PASSWORD = new RegExp(`^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.{${MIN_LENGTH_USER_PASSWORD},})`);
 
 /**
  * Rough strength estimate, shown as a hint only. The server enforces the password rules.

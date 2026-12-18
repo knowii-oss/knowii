@@ -15,5 +15,5 @@ headers {
 }
 
 docs {
-  Disconnect a provider account, by identity cuid (#1385). You keep your account, its email address and its sessions: a sign-in link or a password reset still works. Returns 204. The identity of another member gives 404. Needs identities:write (not in the default set).
+  Disconnect a provider account, by identity cuid (#1385). You keep your account, its email address and its sessions: a sign-in link or a password reset still works. Returns 204. The identity of another member gives 404. Needs identities:write (not in the default set). From the session of the web application it asks for the proof of the sensitive actions first (ADR 0078): the password confirmed a few minutes ago, or a new sign-in for an account without a password; without it, 422 with metadata.proof_url. A token of an account without a password gets 422 and the address of the page: make the change there.
 }

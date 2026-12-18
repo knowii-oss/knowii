@@ -9,6 +9,7 @@ use App\Exceptions\TechnicalException;
 use App\Models\User;
 use App\Models\UserProfile;
 use App\Rules\KnownTimeZone;
+use App\Support\ActionProof;
 use App\Support\EmailChangeBudget;
 use App\Support\PasswordTries;
 use App\Support\PlainText;
@@ -35,7 +36,8 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
      *    verified corrects it the same way (a correction): its other fields do not change until the address is verified.
      * 2. The answer is the same for a new address that another account has and one that no account has: the request never
      *    reads another account. The job sends the mail "This address already has an account" in place of the link.
-     * 3. The current password confirms the change when the account has one.
+     * 3. The current password confirms the change when the account has one; an account without a password proves it with
+     *    a new sign-in (App\Support\ActionProof, ADR 0078).
      * 4. Each change counts in the budget of the mails of a change of the address (EmailChangeBudget), with "Send the link
      *    again", and in a budget of the day (Constants::EMAIL_CHANGES_PER_DAY).
      * The same address in another case is no change: the account keeps the stored address.
@@ -56,6 +58,11 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
         $newAddress = is_string($input['email'] ?? null) ? trim($input['email']) : null;
         $changesAddress = $newAddress !== null && mb_strtolower($newAddress) !== mb_strtolower($user->email);
         $checksPassword = $changesAddress && $user->hasPassword();
+
+        // An account without a password proves a change of the address with a new sign-in, recorded in the session (ADR 0078)
+        if ($changesAddress && ! $user->hasPassword() && ! ActionProof::isProved(request(), $user)) {
+            throw ValidationException::withMessages(['email' => ActionProof::neededMessage($user)])->errorBag('updateProfileInformation');
+        }
 
         // Each change of the address sends a mail: one budget with "Send the link again" (#1706, ADR 0058), and a few a day
         $wait = $changesAddress ? EmailChangeBudget::waitFor($user) : 0;

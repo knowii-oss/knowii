@@ -164,7 +164,7 @@ function plainTextStored(string $field, string $text): array
         case 'the text of an image':
             return ['created' => app(UploadsImages::class)->upload($owner, $community, ['file' => UploadedFile::fake()->image('a.jpg', 20, 20), 'alt' => $text])->alt];
         case 'the name of an API token':
-            test()->actingAs($owner)->post('/user/api-tokens', ['name' => $text])->assertSessionHasNoErrors();
+            test()->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])->post('/user/api-tokens', ['name' => $text])->assertSessionHasNoErrors();
 
             return ['created' => $owner->tokens()->value('name')];
         default:
@@ -314,7 +314,7 @@ test('a required name with only characters that the cleaning removes is refused 
         ->and(fn () => app(CreatesCommunities::class)->create($this->owner, ['name' => $nothing, 'visibility' => 'private']))->toThrow(ValidationException::class)
         ->and(fn () => app(UploadsImages::class)->upload($this->owner, $this->community, ['file' => UploadedFile::fake()->image('a.jpg', 20, 20), 'alt' => $nothing]))->toThrow(ValidationException::class);
     $this->post('/register', ['name' => $nothing, 'email' => 'nothing@example.com'])->assertSessionHasErrors('name');
-    $this->actingAs($this->owner)->post('/user/api-tokens', ['name' => $nothing])->assertSessionHasErrors('name');
+    $this->actingAs($this->owner)->withSession(['auth.password_confirmed_at' => time()])->post('/user/api-tokens', ['name' => $nothing])->assertSessionHasErrors('name');
 
     // A field that may be empty becomes empty
     app(UpdatesUserProfileInformation::class)->update($this->owner, ['email' => $this->owner->email, 'location' => $nothing, 'bio' => "\u{202E}\u{0000}"]);

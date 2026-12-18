@@ -465,10 +465,8 @@ test('the API tokens of an account share one count: 12 tokens give at most 5 che
 
     $answers = [];
     foreach (range(1, 12) as $n) {
-        // The API tokens page makes a token for a session, without the password
-        browserWith($session)->post('/user/api-tokens', ['name' => 'token-'.$n, 'permissions' => ['account:delete', 'communities:write']])->assertSessionHasNoErrors();
-        $plain = session('flash')['token'] ?? null;
-        expect($plain)->toBeString();
+        // A token of the account (the API tokens page asks for the password first since ADR 0078)
+        $plain = $user->createToken('token-'.$n, ['account:delete', 'communities:write'])->plainTextToken;
 
         foreach (['api deletion', 'api deletion', 'api deletion', 'transfer', 'transfer', 'transfer'] as $try => $place) {
             $answers[] = passwordTryWithToken($place, $plain, 'wrong-'.$n.'-'.$try, $member)->getStatusCode();
@@ -505,6 +503,10 @@ test('the sessions that a "Remember me" cookie made share one count: 30 requests
     $answers = [];
     $ids = [];
     foreach (range(1, 30) as $try) {
+        // The confirmation also has a limit per account (30 requests a minute, ADR 0067): the test goes on in the next minute
+        if ($try === 16) {
+            $this->travel(61)->seconds();
+        }
         // No cookie of a session: the "Remember me" cookie makes a new session for each request
         $response = browserWith($signIn['remember'])->postJson('/user/confirm-password', ['password' => 'wrong-'.$try]);
         $answers[] = $response->getStatusCode();

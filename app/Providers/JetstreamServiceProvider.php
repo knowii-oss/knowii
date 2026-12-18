@@ -12,6 +12,7 @@ use App\Http\Middleware\ShareJetstreamData;
 use App\Models\User;
 use App\Models\UserEntitlement;
 use App\Support\AccountDeletion;
+use App\Support\ActionProof;
 use App\Support\OidcEntitlements;
 use App\Support\OpenIdConnect;
 use Illuminate\Http\Request;
@@ -56,6 +57,22 @@ class JetstreamServiceProvider extends ServiceProvider
         Jetstream::inertia()->whenRendering('Profile/Show', $this->withAccountDeletion(...));
         // The profile form asks for the current password with a change of the email address when the account has one (#1706)
         Jetstream::inertia()->whenRendering('Profile/Show', $this->withPasswordFlag(...));
+        // The proof that the sensitive actions of the profile ask for (ADR 0078): a change of the address, the connected
+        // accounts, "Log out other browser sessions"
+        Jetstream::inertia()->whenRendering('Profile/Show', $this->withActionProof(...));
+    }
+
+    /**
+     * The prop `actionProof` of the profile page (ADR 0078, App\Support\ActionProof::pageProp())
+     *
+     * @param  array<string, bool|string|array<array-key, scalar|array<array-key, scalar|null>|null>|null>  $data
+     * @return array<string, bool|string|array<array-key, scalar|array<array-key, scalar|null>|null>|null>
+     */
+    final public function withActionProof(Request $request, array $data): array
+    {
+        $user = $request->user();
+
+        return $user instanceof User ? [...$data, 'actionProof' => ActionProof::pageProp($request, $user)] : $data;
     }
 
     /**
