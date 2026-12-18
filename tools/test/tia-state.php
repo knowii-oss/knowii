@@ -2,7 +2,7 @@
 
 /*
  * The state of the map of the test impact analysis of Pest for this tree (#1740), for tools/test/affected.sh. Run it
- * from the root of the repository, where PHP runs. It reads the map as Pest 5.3 does (Storage, Graph, ChangedFiles) and
+ * from the root of the repository, where PHP runs. It reads the map as Pest 5.4 does (Storage, Graph, ChangedFiles) and
  * prints one line, "<state> <details>":
  *
  *   none         no map yet: the next run with --tia records it
