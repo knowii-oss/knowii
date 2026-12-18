@@ -103,6 +103,18 @@ function otherSessionsSecondFactor(User $user): string
     return $secret;
 }
 
+/**
+ * The browser confirms a code of the second factor that is on: its settings ask for it beside the password (ADR 0078)
+ *
+ * @param  array<string, string>  $cookies
+ */
+function otherSessionsConfirmCode(array $cookies, User $user): void
+{
+    // The code of the app was used by the sign-in of this browser: a recovery code of otherSessionsSecondFactor()
+    $code = 'recovery-one';
+    browserWith($cookies)->postJson('/user/confirm-two-factor-code', ['code' => $code])->assertOk();
+}
+
 dataset('session drivers', [
     'the array driver' => ['array'],
     'the database driver' => ['database'],
@@ -257,6 +269,7 @@ test('one session makes two changes in a row: each one is written, and the sessi
 
     // Then new recovery codes, two times
     browserWith($present)->post('/user/confirm-password', ['password' => 'Another-password-of-2026!'])->assertSessionHasNoErrors();
+    otherSessionsConfirmCode($present, $user);
     browserWith($present)->post('/user/two-factor-recovery-codes')->assertSessionHasNoErrors();
     $codes = $user->fresh()?->recoveryCodes();
     browserWith($present)->post('/user/two-factor-recovery-codes')->assertSessionHasNoErrors();
@@ -290,6 +303,9 @@ test('the second factor ends the other sessions and the remember cookie of befor
     // The present browser signed in before, confirms the password, then acts on the second factor
     $present = signInWithFormBeforeSecondFactor($user, $action);
     browserWith($present)->post('/user/confirm-password', ['password' => 'password'])->assertSessionHasNoErrors();
+    if ($action !== 'confirm') {
+        otherSessionsConfirmCode($present, $user);
+    }
     if ($action === 'confirm') {
         // "Enable" stores a secret and changes nothing for the sessions: the confirmation turns the second factor on
         browserWith($present)->post('/user/two-factor-authentication')->assertSessionHasNoErrors();
@@ -636,6 +652,9 @@ test('a change of the second factor whose account changed elsewhere meanwhile wr
     }
     $present = signInWithFormBeforeSecondFactor($user, $action);
     browserWith($present)->post('/user/confirm-password', ['password' => 'password'])->assertSessionHasNoErrors();
+    if ($action !== 'confirm') {
+        otherSessionsConfirmCode($present, $user);
+    }
     if ($action === 'confirm') {
         browserWith($present)->post('/user/two-factor-authentication')->assertSessionHasNoErrors();
     }

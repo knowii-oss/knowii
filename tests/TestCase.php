@@ -26,6 +26,9 @@ abstract class TestCase extends BaseTestCase
         // No bot check unless a test turns it on: the local .env may hold the Cloudflare test keys (#737)
         config(['services.turnstile.site_key' => null, 'services.turnstile.secret_key' => null]);
 
+        // The check of the leaked passwords asks an outside service: off unless a test turns it on, with a fake of the service
+        config(['auth.password_refuse_leaked' => false]);
+
         // The legal texts of the tests are neutral fixtures (#1653): no test reads or writes storage/app/legal
         config(['legal.path' => base_path('tests/Fixtures/legal')]);
     }

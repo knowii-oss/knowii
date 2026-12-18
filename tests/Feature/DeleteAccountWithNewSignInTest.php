@@ -14,6 +14,7 @@ use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Models\UserIdentity;
 use App\Support\AccountDeletion;
+use App\Support\ActionProof;
 use App\Support\OpenIdConnect;
 use Firebase\JWT\JWT;
 use Illuminate\Log\Events\MessageLogged;
@@ -719,6 +720,8 @@ test('connecting an account with a fresh auth_time connects it and records no pr
     $other = User::factory()->withUserProfile()->withPersonalCommunity()->create(['email' => 'other@example.com']);
     $other->forceFill(['password' => null])->save();
     $this->actingAs($other->fresh() ?? $other);
+    // A connection asks for the proof of a new sign-in of this session first (ADR 0078): a sign-in link, for this account
+    $this->withSession([ActionProof::SESSION_KEY => ['at' => now()->getTimestamp(), 'by' => ActionProof::SIGN_IN_LINK]]);
     $response = $this->post('/auth/oidc/connect');
     parse_str((string) parse_url((string) $response->headers->get('Location'), PHP_URL_QUERY), $query);
     test()->freshNonce = $query['nonce'];

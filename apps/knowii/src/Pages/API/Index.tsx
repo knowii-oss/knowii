@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { router, useForm } from '@inertiajs/react';
 import { useRoute } from 'ziggy-js';
-import type { ApiToken, ApiTokenExpiry, Permission } from '@knowii/common';
+import type { ActionProofState, ApiToken, ApiTokenExpiry, Permission } from '@knowii/common';
 import {
   API_TOKEN_DEFAULT_EXPIRY,
   API_TOKEN_EXPIRY_CHOICES,
@@ -18,6 +18,8 @@ import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import ActionSection from '@/Components/ActionSection';
 import FormSection from '@/Components/FormSection';
+import ActionProofNotice from '@/Components/ActionProofNotice';
+import { useConfirmsPassword } from '@/Components/ConfirmsPassword';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { Button, Checkbox, Dialog, Divider, InputError, InputLabel, SegmentedControl, TextInput } from '@/Components/ui';
 
@@ -25,6 +27,8 @@ interface Props {
   tokens: ApiToken[];
   availablePermissions: Permission[];
   defaultPermissions: Permission[];
+  // The proof that the creation and the change of a token ask for (ADR 0078)
+  actionProof?: ActionProofState;
 }
 
 function PermissionChoices(props: { idPrefix: string; available: Permission[]; value: string[]; onChange: (value: string[]) => void }) {
@@ -72,7 +76,7 @@ function expiryText(expiresAt: string | null): string {
  * Personal API tokens (#689, ADR 0022): create a token with the abilities it needs, see it once, change its abilities,
  * delete it. Scripts and the browser extension (ADR 0018) use them.
  */
-export default function ApiTokensPage({ tokens, availablePermissions, defaultPermissions }: Props) {
+export default function ApiTokensPage({ tokens, availablePermissions, defaultPermissions, actionProof }: Props) {
   const route = useRoute();
   const { showToast } = useAppData();
   const createForm = useForm({
@@ -85,6 +89,8 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
   const [deleting, setDeleting] = useState<ApiToken | null>(null);
   const [newToken, setNewToken] = useState<string | null>(null);
   const nameField = useRef<HTMLInputElement>(null);
+  // A new token and a change of its permissions ask for the password first, or a new sign-in without one (ADR 0078)
+  const proof = useConfirmsPassword({ proof: actionProof, returnTo: 'api-tokens' });
 
   const breadcrumbItems: BreadcrumbItem[] = [{ label: 'API tokens', icon: <FaKey /> }];
 
@@ -144,10 +150,11 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
 
   return (
     <AppLayout contentWidth="form" browserPageTitle="API tokens" breadcrumbItems={breadcrumbItems} breadcrumbHome={breadcrumbHome()}>
+      <ActionProofNotice proof={actionProof} />
       <FormSection
         onSubmit={(event) => {
           event.preventDefault();
-          create();
+          proof.start(create);
         }}
         title="Create an API token"
         description="Scripts, tools and the browser extension use a token instead of your password. Give each one only the permissions it needs."
@@ -252,7 +259,7 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
             <Button variant="secondary" onClick={() => setManaging(null)}>
               Cancel
             </Button>
-            <Button onClick={update} loading={updateForm.processing}>
+            <Button onClick={() => proof.start(update)} loading={updateForm.processing}>
               Save
             </Button>
           </>
@@ -264,6 +271,8 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
           value={updateForm.data.permissions}
           onChange={(value) => updateForm.setData('permissions', value)}
         />
+        {/* The proof of the change opens inside this dialog: a dialog on top of a dialog keeps the focus in the right one */}
+        {managing !== null && proof.dialog}
       </Dialog>
 
       <Dialog
@@ -283,6 +292,7 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
           </>
         }
       />
+      {managing === null && proof.dialog}
     </AppLayout>
   );
 }

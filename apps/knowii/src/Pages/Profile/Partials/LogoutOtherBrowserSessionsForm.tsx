@@ -1,15 +1,18 @@
-import type { Session } from '@knowii/common';
+import type { ActionProofState, Session } from '@knowii/common';
 import { DESTROY_OTHER_BROWSER_SESSIONS_URL, useAppData } from '@knowii/common';
-import { useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import { useRoute } from 'ziggy-js';
 import type { FormEventHandler } from 'react';
 import { useRef, useState } from 'react';
 import ActionSection from '@/Components/ActionSection';
+import ConfirmsPassword from '@/Components/ConfirmsPassword';
 import { FaDesktop, FaLock, FaMobile } from 'react-icons/fa';
 import { Button, Dialog, InputError, PasswordInput } from '@/Components/ui';
 
 interface Props {
   sessions: Session[];
+  // The proof of the account (ADR 0078): an account without a password confirms with a new sign-in, not with a password
+  proof?: ActionProofState | undefined;
 }
 
 interface LogoutOtherBrowserSessionsFormProps {
@@ -44,6 +47,15 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
       },
       onError: () => passwordRef.current?.focus(),
       onFinish: () => form.reset(),
+    });
+  };
+
+  // An account without a password: the proof of a new sign-in of this session stands for the password (ADR 0078)
+  const logoutWithProof = () => {
+    router.delete(route(DESTROY_OTHER_BROWSER_SESSIONS_URL), {
+      preserveScroll: true,
+      onSuccess: () => showToast({ severity: 'success', summary: 'Success', detail: 'Logged you out of other browser sessions.' }),
+      onError: (errors) => showToast({ severity: 'error', summary: errors['proof'] ?? 'Your other browser sessions were not logged out.' }),
     });
   };
 
@@ -95,7 +107,13 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
       )}
 
       <div className="mt-5 flex items-center">
-        <Button onClick={confirmLogout}>Log out other browser sessions</Button>
+        {props.proof && props.proof.kind !== 'password' ? (
+          <ConfirmsPassword proof={props.proof} returnTo="profile" onConfirm={logoutWithProof}>
+            {(start) => <Button onClick={start}>Log out other browser sessions</Button>}
+          </ConfirmsPassword>
+        ) : (
+          <Button onClick={confirmLogout}>Log out other browser sessions</Button>
+        )}
       </div>
 
       <Dialog

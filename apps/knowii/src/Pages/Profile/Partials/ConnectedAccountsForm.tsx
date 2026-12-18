@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { router } from '@inertiajs/react';
 import { format } from 'date-fns';
 import { OIDC_CONNECT_URL, knowiiApiClient, useAppData, useTypedPage } from '@knowii/common';
-import type { ConnectedAccount } from '@knowii/common';
+import type { ActionProofState, ConnectedAccount } from '@knowii/common';
 import { useRoute } from 'ziggy-js';
 import ActionSection from '@/Components/ActionSection';
 import ConfirmsPassword from '@/Components/ConfirmsPassword';
@@ -11,6 +11,8 @@ import { Button } from '@/Components/ui';
 interface Props {
   accounts: ConnectedAccount[];
   hasPassword: boolean;
+  // The proof of the sensitive actions of the account (ADR 0078): the password, or a new sign-in without one
+  proof?: ActionProofState | undefined;
 }
 
 function LinkedOn({ value }: { value: string }) {
@@ -21,9 +23,10 @@ function LinkedOn({ value }: { value: string }) {
 /**
  * The accounts of other providers that the member connected to sign in (#1385, ADR 0045): connected or not, since when,
  * "Connect" (the flow of the provider, which comes back here) and "Disconnect" (always allowed: the account keeps its
- * address, so a sign-in link or a password reset still works). Never shows the identifier at the provider.
+ * address, so a sign-in link or a password reset still works). Both ask for the proof of the account first (ADR 0078).
+ * Never shows the identifier at the provider.
  */
-export default function ConnectedAccountsForm({ accounts, hasPassword }: Props) {
+export default function ConnectedAccountsForm({ accounts, hasPassword, proof }: Props) {
   const page = useTypedPage();
   const route = useRoute();
   // The server answers with the address of the provider, as a full page visit
@@ -74,15 +77,20 @@ export default function ConnectedAccountsForm({ accounts, hasPassword }: Props) 
                 Connected on <LinkedOn value={account.linked_at} />
               </p>
             </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={busy === account.cuid}
-              aria-label={`Disconnect ${account.label}`}
-              onClick={() => void disconnect(account)}
-            >
-              Disconnect
-            </Button>
+            {/* After the proof of the account: the password, or a new sign-in without one (ADR 0078) */}
+            <ConfirmsPassword proof={proof} returnTo="profile" onConfirm={() => void disconnect(account)}>
+              {(start) => (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={busy === account.cuid}
+                  aria-label={`Disconnect ${account.label}`}
+                  onClick={start}
+                >
+                  Disconnect
+                </Button>
+              )}
+            </ConfirmsPassword>
           </li>
         ))}
         {!hasCurrent && (
@@ -91,20 +99,15 @@ export default function ConnectedAccountsForm({ accounts, hasPassword }: Props) 
               <p className="font-bold">{oidc.label}</p>
               <p className="text-sm text-muted">Not connected</p>
             </div>
-            {/* A POST with the CSRF token, after the password: a link could be opened by another site (#1385) */}
-            {hasPassword ? (
-              <ConfirmsPassword onConfirm={connect}>
-                {(start) => (
-                  <Button variant="secondary" size="sm" aria-label={`Connect ${oidc.label}`} onClick={start}>
-                    Connect
-                  </Button>
-                )}
-              </ConfirmsPassword>
-            ) : (
-              <Button variant="secondary" size="sm" aria-label={`Connect ${oidc.label}`} onClick={connect}>
-                Connect
-              </Button>
-            )}
+            {/* A POST with the CSRF token, after the proof of the account: a link could be opened by another site (#1385),
+                and the account gets one more way in (ADR 0078) */}
+            <ConfirmsPassword proof={proof} returnTo="profile" onConfirm={connect}>
+              {(start) => (
+                <Button variant="secondary" size="sm" aria-label={`Connect ${oidc.label}`} onClick={start}>
+                  Connect
+                </Button>
+              )}
+            </ConfirmsPassword>
           </li>
         )}
       </ul>

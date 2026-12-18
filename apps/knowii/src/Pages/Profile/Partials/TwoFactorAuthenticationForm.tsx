@@ -24,7 +24,8 @@ interface Props {
 
 /**
  * Two-factor authentication (#690) on top of Fortify: turn it on (QR code and setup key), confirm it with a code, see
- * and renew the recovery codes, turn it off. Every step asks for the password first (ConfirmsPassword).
+ * and renew the recovery codes, turn it off. Every step asks for the password first (ConfirmsPassword), and the steps of a
+ * second factor that is on ask for a code of it too (ADR 0078).
  */
 export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Props) {
   const route = useRoute();
@@ -196,7 +197,7 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
               </ConfirmsPassword>
             )}
             {recoveryCodes.length > 0 && !confirming && (
-              <ConfirmsPassword onConfirm={regenerateRecoveryCodes}>
+              <ConfirmsPassword withSecondFactorCode onConfirm={regenerateRecoveryCodes}>
                 {(start) => (
                   <Button variant="secondary" onClick={start}>
                     New recovery codes
@@ -205,7 +206,7 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
               </ConfirmsPassword>
             )}
             {recoveryCodes.length === 0 && !confirming && (
-              <ConfirmsPassword onConfirm={() => void showRecoveryCodes()}>
+              <ConfirmsPassword withSecondFactorCode onConfirm={() => void showRecoveryCodes()}>
                 {(start) => (
                   <Button variant="secondary" onClick={start}>
                     Show the recovery codes
@@ -213,7 +214,7 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
                 )}
               </ConfirmsPassword>
             )}
-            <ConfirmsPassword onConfirm={disable}>
+            <ConfirmsPassword withSecondFactorCode onConfirm={disable}>
               {(start) => (
                 <Button variant={confirming ? 'secondary' : 'danger'} loading={disabling} onClick={start}>
                   {confirming ? 'Cancel' : 'Turn off'}

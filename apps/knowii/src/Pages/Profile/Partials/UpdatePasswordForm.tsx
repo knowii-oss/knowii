@@ -1,4 +1,4 @@
-import { useAppData, USER_PROFILE_PASSWORD_UPDATE_URL, useTypedPage } from '@knowii/common';
+import { MIN_LENGTH_USER_PASSWORD, useAppData, USER_PROFILE_PASSWORD_UPDATE_URL, useTypedPage } from '@knowii/common';
 import { useForm } from '@inertiajs/react';
 import { useRoute } from 'ziggy-js';
 import type { FormEventHandler } from 'react';
@@ -35,9 +35,17 @@ export default function UpdatePasswordForm() {
       // The server validates this form in its own error bag: with the name, each error shows under its field
       errorBag: 'updatePassword',
       preserveScroll: true,
-      onSuccess: () => {
+      onSuccess: (response) => {
         form.reset();
-        showToast({ severity: 'success', summary: 'Success', detail: 'Password updated successfully.' });
+        // The answer says how many API tokens went with the password of before (ADR 0078)
+        const flash = (response.props as unknown as { jetstream?: { flash?: { removed_api_tokens?: number } } }).jetstream?.flash;
+        const removed = Number(flash?.removed_api_tokens ?? 0);
+        const tokens = removed === 1 ? '1 API token was removed.' : `${removed} API tokens were removed.`;
+        showToast({
+          severity: 'success',
+          summary: 'Success',
+          detail: removed > 0 ? `Password updated successfully. ${tokens}` : 'Password updated successfully.',
+        });
       },
       onError: (errors) => {
         if (errors['password']) {
@@ -57,7 +65,7 @@ export default function UpdatePasswordForm() {
     <FormSection
       onSubmit={updatePassword}
       title={'Update Password'}
-      description={`Ensure your account is using a long, random password to stay secure.`}
+      description={`Ensure your account is using a long, random password to stay secure. A new password also removes your API tokens.`}
       renderActions={() => (
         <Button type="submit" loading={form.processing}>
           Save
@@ -102,7 +110,11 @@ export default function UpdatePasswordForm() {
           required
           autoComplete="new-password"
           disabled={form.processing}
+          aria-describedby="password-hint"
         />
+        <p id="password-hint" className="mt-1 text-xs text-muted">
+          At least {MIN_LENGTH_USER_PASSWORD} characters.
+        </p>
         <InputError className="mt-2" message={form.errors.password} />
       </div>
 

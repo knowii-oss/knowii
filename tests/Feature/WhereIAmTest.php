@@ -247,7 +247,7 @@ test('the sign-up sends the zone: an invalid or absent value gives null and neve
         signUpThroughLink([
             'name' => 'Zoned User '.$index,
             'email' => "zoned$index@example.com",
-            'password' => 'password',
+            'password' => 'a-Long-Password-9!',
             ...$case,
         ])->assertRedirect();
 

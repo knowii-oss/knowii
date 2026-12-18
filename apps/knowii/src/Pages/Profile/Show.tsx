@@ -1,5 +1,5 @@
 import AppLayout from '@/Layouts/AppLayout';
-import type { AccountDeletionState, AccountEntitlements, ConnectedAccount, Session } from '@knowii/common';
+import type { AccountDeletionState, AccountEntitlements, ActionProofState, ConnectedAccount, Session } from '@knowii/common';
 import { useTypedPage } from '@knowii/common';
 import UpdateProfileInformationForm from '@/Pages/Profile/Partials/UpdateProfileInformationForm';
 import UpdateAvatarForm from '@/Pages/Profile/Partials/UpdateAvatarForm';
@@ -11,6 +11,7 @@ import LogoutOtherBrowserSessionsForm from '@/Pages/Profile/Partials/LogoutOther
 import DeleteUserForm from '@/Pages/Profile/Partials/DeleteUserForm';
 import ConnectedAccountsForm from '@/Pages/Profile/Partials/ConnectedAccountsForm';
 import EntitlementsCard from '@/Pages/Profile/Partials/EntitlementsCard';
+import ActionProofNotice from '@/Components/ActionProofNotice';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { Divider } from '@/Components/ui';
 import { breadcrumbHome } from '../../Components/BreadcrumbHome';
@@ -29,6 +30,8 @@ interface Props {
   entitlements?: AccountEntitlements;
   // Which proof the deletion of the account needs, and the result of a new sign-in (#1521)
   accountDeletion?: AccountDeletionState;
+  // The proof that the sensitive actions of the page ask for (ADR 0078)
+  actionProof?: ActionProofState;
 }
 
 export default function UserProfile(props: Props) {
@@ -38,6 +41,7 @@ export default function UserProfile(props: Props) {
 
   return (
     <AppLayout contentWidth="form" browserPageTitle="Profile" breadcrumbItems={breadcrumbItems} breadcrumbHome={breadcrumbHome()}>
+      <ActionProofNotice proof={props.actionProof} />
       {page.props.auth.user && (
         <>
           <UpdateAvatarForm name={page.props.auth.user.name} avatarUrl={page.props.auth.user.avatar_url} />
@@ -46,7 +50,7 @@ export default function UserProfile(props: Props) {
       )}
 
       {page.props.jetstream.canUpdateProfileInformation && page.props.auth.user && (
-        <UpdateProfileInformationForm user={page.props.auth.user} hasPassword={props.accountHasPassword} />
+        <UpdateProfileInformationForm user={page.props.auth.user} hasPassword={props.accountHasPassword} proof={props.actionProof} />
       )}
       <Divider className="my-10" />
 
@@ -71,7 +75,7 @@ export default function UserProfile(props: Props) {
 
       {props.connectedAccounts !== undefined && (
         <>
-          <ConnectedAccountsForm accounts={props.connectedAccounts} hasPassword={props.hasPassword ?? true} />
+          <ConnectedAccountsForm accounts={props.connectedAccounts} hasPassword={props.hasPassword ?? true} proof={props.actionProof} />
           <Divider className="my-10" />
         </>
       )}
@@ -83,7 +87,7 @@ export default function UserProfile(props: Props) {
         </>
       )}
 
-      <LogoutOtherBrowserSessionsForm sessions={props.sessions} />
+      <LogoutOtherBrowserSessionsForm sessions={props.sessions} proof={props.actionProof} />
       <Divider className="my-10" />
 
       {page.props.jetstream.hasAccountDeletionFeatures && <DeleteUserForm deletion={props.accountDeletion} />}

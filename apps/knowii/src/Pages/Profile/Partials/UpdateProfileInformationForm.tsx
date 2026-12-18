@@ -1,4 +1,4 @@
-import type { CurrentUser, ProfileFieldVisibility, ProfileVisibilityField, UserProfile } from '@knowii/common';
+import type { ActionProofState, CurrentUser, ProfileFieldVisibility, ProfileVisibilityField, UserProfile } from '@knowii/common';
 import {
   resolveProfileFieldVisibility,
   knowiiApiClient,
@@ -27,6 +27,8 @@ import { useRoute } from 'ziggy-js';
 import type { FormEventHandler } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import FormSection from '@/Components/FormSection';
+import ConfirmsPassword from '@/Components/ConfirmsPassword';
+import { useNow } from '@/Components/Events/event-state';
 import { FaAt, FaBookReader, FaIdBadge, FaLock, FaMapMarkerAlt, FaPassport, FaPhone, FaUser } from 'react-icons/fa';
 import { Button, Checkbox, Collapsible, InputError, InputLabel, PasswordInput, Textarea, TextInput } from '@/Components/ui';
 
@@ -34,6 +36,9 @@ interface Props {
   user: CurrentUser;
   // Whether the account has a password (#1706): the form asks for it with a change of the email address. Absent: yes
   hasPassword?: boolean | undefined;
+  // The proof of the sensitive actions of the account (ADR 0078): without a password, a change of the address needs a new
+  // sign-in
+  proof?: ActionProofState | undefined;
 }
 
 type UpdateProfileInformationFormData = Omit<
@@ -106,6 +111,10 @@ export default function UpdateProfileInformationForm(props: Props) {
   const pendingRequestedAt = props.user.pending_email_requested_at ?? null;
   const emailChanged = form.data.email.trim().toLowerCase() !== storedEmail.toLowerCase();
   const asksForPassword = emailChanged && props.hasPassword !== false;
+  // Without a password, a new sign-in of this session that still holds (ADR 0078)
+  const now = useNow(15_000).getTime();
+  const provedUntil = props.proof?.proved_until ? new Date(props.proof.proved_until).getTime() : Number.NaN;
+  const asksForProof = emailChanged && props.hasPassword === false && props.proof?.kind !== 'password' && !(provedUntil > now);
   const emailRef = useRef<HTMLInputElement>(null);
   const [emailChangeAction, setEmailChangeAction] = useState<'resend' | 'cancel' | null>(null);
 
@@ -386,6 +395,23 @@ export default function UpdateProfileInformationForm(props: Props) {
             aria-describedby={form.errors.current_password ? 'email_current_password-error' : undefined}
           />
           <InputError id="email_current_password-error" className="mt-2" message={form.errors.current_password} />
+        </div>
+      )}
+
+      {/* An account without a password confirms a change of the email address with a new sign-in (ADR 0078). The sign-in
+          leaves the page: the member types the new address again when they come back */}
+      {asksForProof && props.proof && (
+        <div className="col-span-6 sm:col-span-4">
+          <p id="email_proof_hint" className="text-sm text-muted">
+            To change your email address, confirm it is you first. Then type the new address again and save.
+          </p>
+          <ConfirmsPassword proof={props.proof} returnTo="profile" onConfirm={() => emailRef.current?.focus()}>
+            {(start) => (
+              <Button variant="secondary" size="sm" className="mt-2" aria-describedby="email_proof_hint" onClick={start}>
+                Confirm it is you
+              </Button>
+            )}
+          </ConfirmsPassword>
         </div>
       )}
 

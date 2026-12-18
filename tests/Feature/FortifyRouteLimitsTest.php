@@ -1,5 +1,8 @@
 <?php
 
+use App\Constants;
+use App\Models\User;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Cache\RateLimiting\Unlimited;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -23,6 +26,7 @@ const FORTIFY_ROUTE_LIMITS = [
     // The limit of Fortify for the check of the address (`fortify.limiters.verification`, 6 requests a minute)
     'verification.verify' => ['throttle:6,1'],
     'verification.send' => ['throttle:6,1'],
+    // A limit per account (ADR 0067)
     'password.confirm.store' => ['throttle:confirm-password'],
 ];
 
@@ -118,10 +122,17 @@ test('every named limiter of the routes of Fortify is a limiter of the applicati
     }
 });
 
-test('the confirmation of the password has no limit of the route: its tries count in App\Support\PasswordTries (ADR 0067)', function () {
+test('the confirmation of the password has a limit per account: its wrong tries count in App\Support\PasswordTries (ADR 0067)', function () {
     $limiter = RateLimiter::limiter('confirm-password');
+    $user = User::factory()->create();
+    $request = Request::create('/user/confirm-password', 'POST');
+    $request->setUserResolver(static fn (): User => $user);
 
     expect(config('fortify.limiters.confirm-password'))->toBe('confirm-password')
-        ->and($limiter)->not->toBeNull()
-        ->and($limiter(Request::create('/user/confirm-password', 'POST')))->toBeInstanceOf(Unlimited::class);
+        ->and($limiter)->not->toBeNull();
+    $limit = $limiter($request);
+    expect($limit)->toBeInstanceOf(Limit::class)->not->toBeInstanceOf(Unlimited::class)
+        ->and($limit->maxAttempts)->toBe(Constants::PASSWORD_CONFIRMATIONS_PER_ACCOUNT_PER_MINUTE)
+        ->and($limit->decaySeconds)->toBe(60)
+        ->and($limit->key)->toBe('confirm-password:account:'.$user->cuid);
 });

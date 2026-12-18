@@ -18,6 +18,11 @@ class UpdateUserPassword implements UpdatesUserPasswords
 {
     use PasswordValidationRules;
 
+    /**
+     * The attribute of the request that holds the number of API tokens that the change removed, for the answer
+     */
+    public const string REMOVED_TOKENS_ATTRIBUTE = 'removed_api_tokens';
+
     public function __construct(private readonly EndsOtherSessions $endsOtherSessions) {}
 
     /**
@@ -32,6 +37,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
      * A change of the password signs out every other session of the account, on every route (ADR 0066): the version of the
      * sessions goes up by 1 in the write of the new password, and the session of this request goes on, with a new session
      * id. When the account changed elsewhere while the request ran, nothing is written and the session of the request ends.
+     * The API tokens of the account are removed in the same write as the new password (ADR 0078); a token made after it works.
      * The new password also ends a lock of the second step of the sign-in and its series (ADR 0076).
      *
      * @param  array<string, string>  $input
@@ -62,7 +68,13 @@ class UpdateUserPassword implements UpdatesUserPasswords
         /** @var array{current_password: string, password: string} $input */
         $input = $validator->validated();
 
-        $this->endsOtherSessions->endFor($user, ['password' => Hash::make($input['password'])]);
+        // The API tokens of the account go in the same write as the new password (ADR 0078): the answer says how many
+        $removed = 0;
+        $this->endsOtherSessions->endFor($user, ['password' => Hash::make($input['password'])], write: static function () use ($user, &$removed): void {
+            $deleted = $user->tokens()->delete();
+            $removed = is_int($deleted) ? $deleted : 0;
+        });
+        request()->attributes->set(self::REMOVED_TOKENS_ATTRIBUTE, $removed);
 
         // The new password ends a lock of the second step and its series (ADR 0076)
         SecondFactorTries::endLock($user);

@@ -304,6 +304,7 @@ use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -344,6 +345,14 @@ class AppServiceProvider extends ServiceProvider
         // Every "{{ }}" of a Markdown mail prints its value as text, not as a link or as HTML (ADR 0069). A sentence with a
         // value of a person goes through App\Support\MailText::plain(), which also makes it one line with no Markdown at all
         MailMarkdown::withSecuredEncoding();
+
+        // A new password (the sign-up link page, the change, the reset) has at least 12 characters, and is not a known leaked
+        // password when the instance setting is on (ADR 0078). A password of before that is shorter still signs in
+        Password::defaults(static function (): Password {
+            $rule = Password::min(Constants::MIN_LENGTH_USER_PASSWORD);
+
+            return config()->boolean('auth.password_refuse_leaked') ? $rule->uncompromised() : $rule;
+        });
 
         // Register singletons implementing contracts (cfr \App\Contracts)
         app()->singleton(VerifiesUsernameAvailability::class, VerifyUsernameAvailability::class);
@@ -678,6 +687,11 @@ class AppServiceProvider extends ServiceProvider
         // route for another session of the account
         RateLimiter::for('ownership-transfers', static function (Request $request) {
             return Limit::perMinute(Constants::OWNERSHIP_TRANSFERS_PER_MINUTE)->by(self::credentialLimitKey($request));
+        });
+
+        // The creation of an API token and the change of its abilities (ADR 0022): per account
+        RateLimiter::for('api-tokens', static function (Request $request) {
+            return Limit::perMinute(Constants::API_TOKEN_CHANGES_PER_MINUTE)->by('api-tokens:'.self::rateLimitKey($request));
         });
 
         // The deletion of the own account through the API checks the password (#1492). Per session or per API token too

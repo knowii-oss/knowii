@@ -524,8 +524,9 @@ test('a password reset changes the password of an account with a verified addres
         ->and($fresh->two_factor_confirmed_at)->toBe($before->two_factor_confirmed_at)
         ->and($fresh->two_factor_confirmed_at)->not->toBeNull()
         ->and(DB::table('sessions')->where('id', FIRST_PROOF_SESSION)->count())->toBe(1)
-        ->and($user->tokens()->count())->toBe(1)
-        ->and(firstProofApiStatus($account['apiToken']))->toBe(200);
+        // The API tokens go with the password of before (ADR 0078)
+        ->and($user->tokens()->count())->toBe(0)
+        ->and(firstProofApiStatus($account['apiToken']))->toBe(401);
 
     // The second factor stays: the new password gets the challenge
     firstProofNewBrowser();
@@ -907,7 +908,8 @@ test('a proof that loses the race to another proof of the same address goes on a
         ->and($fresh->two_factor_secret)->toBe($before->two_factor_secret)
         // A reset of the framework gives a new remember token to every account
         ->and($fresh->remember_token === FIRST_PROOF_REMEMBER_TOKEN)->toBe($way !== 'reset')
-        ->and($user->tokens()->count())->toBe(1)
+        // A reset removes the API tokens of the account (ADR 0078); a sign-in link keeps them
+        ->and($user->tokens()->count())->toBe($way === 'reset' ? 0 : 1)
         ->and(DB::table('sessions')->where('id', FIRST_PROOF_SESSION)->count())->toBe(1)
         ->and(Hash::check($way === 'reset' ? FIRST_PROOF_NEW_PASSWORD : FIRST_PROOF_PASSWORD, (string) $fresh->password))->toBeTrue();
 })->with([

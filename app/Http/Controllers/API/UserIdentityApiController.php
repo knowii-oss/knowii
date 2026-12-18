@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API;
 
 use App\Contracts\Auth\UnlinksIdentities;
+use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Models\UserIdentity;
 use App\Traits\ApiResponses;
@@ -36,7 +37,12 @@ class UserIdentityApiController extends Controller
      * Disconnect a provider account, by identity cuid. You keep your account and its email address: a sign-in link or a
      * password reset still works. Your sessions and API tokens stay.
      *
+     * The session of the web application confirms the change first: the password confirmed a few minutes ago, or a new
+     * sign-in for an account without a password (422 without it, with `metadata.proof_url`). A token of an account without a
+     * password gets 422 with the address of the page where the change is made (ADR 0078).
+     *
      * @throws AuthenticationException
+     * @throws BusinessException
      */
     final public function destroy(Request $request, string $identityCuid): Response
     {

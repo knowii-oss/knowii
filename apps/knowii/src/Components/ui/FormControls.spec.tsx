@@ -101,14 +101,15 @@ describe('PasswordInput', () => {
     expect(screen.getByText('Too simple')).toBeInTheDocument();
     expect(input).toHaveAttribute('aria-describedby', 'password-strength');
 
-    await userEvent.type(input, 'DEF123');
+    await userEvent.type(input, 'DEF123456');
     expect(screen.getByText('Complex password')).toBeInTheDocument();
   });
 
   it('estimates the strength', () => {
     expect(getPasswordStrength('abc')).toBe('weak');
     expect(getPasswordStrength('abcdef1')).toBe('medium');
-    expect(getPasswordStrength('abcDEF12')).toBe('strong');
+    expect(getPasswordStrength('abcDEF12')).toBe('medium');
+    expect(getPasswordStrength('abcDEF123456')).toBe('strong');
   });
 });
 

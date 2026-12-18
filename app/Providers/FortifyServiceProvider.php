@@ -20,8 +20,10 @@ use App\Http\Controllers\Inertia\TwoFactorAuthenticatedSessionController;
 use App\Http\Requests\TwoFactorLoginRequest;
 use App\Http\Responses\FailedPasswordResetResponse;
 use App\Http\Responses\LogoutResponse;
+use App\Http\Responses\PasswordUpdateResponse;
 use App\Http\Responses\TwoFactorLoginResponse;
 use App\Http\Responses\VerifyEmailResponse;
+use App\Models\User;
 use App\Support\EndedSession;
 use App\Support\OpenIdConnect;
 use App\Support\Turnstile;
@@ -42,6 +44,7 @@ use Laravel\Fortify\Actions\EnableTwoFactorAuthentication as FortifyEnableTwoFac
 use Laravel\Fortify\Actions\GenerateNewRecoveryCodes as FortifyGenerateNewRecoveryCodes;
 use Laravel\Fortify\Contracts\FailedPasswordResetResponse as FailedPasswordResetResponseContract;
 use Laravel\Fortify\Contracts\LogoutResponse as LogoutResponseContract;
+use Laravel\Fortify\Contracts\PasswordUpdateResponse as PasswordUpdateResponseContract;
 use Laravel\Fortify\Contracts\RedirectsIfTwoFactorAuthenticatable;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider as TwoFactorAuthenticationProviderContract;
 use Laravel\Fortify\Contracts\TwoFactorLoginResponse as TwoFactorLoginResponseContract;
@@ -67,6 +70,8 @@ class FortifyServiceProvider extends ServiceProvider
         $this->app->singleton(TwoFactorLoginResponseContract::class, TwoFactorLoginResponse::class);
         // After the sign-out, the browser forgets the pages of the member that its history keeps
         $this->app->singleton(LogoutResponseContract::class, LogoutResponse::class);
+        // The answer of a change of the password says how many API tokens went with the password of before (ADR 0078)
+        $this->app->singleton(PasswordUpdateResponseContract::class, PasswordUpdateResponse::class);
         // The password reset form gives the same answer for every address, and the broker runs in a queued job
         // (documentation/architecture/backend.md)
         $this->app->bind(FortifyPasswordResetLinkController::class, PasswordResetLinkController::class);
@@ -156,9 +161,15 @@ class FortifyServiceProvider extends ServiceProvider
             ];
         });
 
-        // The confirmation of the password (`POST /user/confirm-password`) has no limit of the route: its tries count per
-        // session or token, with the other places that ask for the password (App\Support\PasswordTries, ADR 0067). Config
-        // `fortify.limiters.confirm-password` names this limiter in the place of the limit of Fortify
-        RateLimiter::for('confirm-password', static fn () => Limit::none());
+        // The confirmation of the password (`POST /user/confirm-password`): its wrong tries count per session or token, with
+        // the other places that ask for the password (App\Support\PasswordTries, ADR 0067), and the route has a limit per
+        // account, over all its sessions and tokens. Config `fortify.limiters.confirm-password` names this limiter in the
+        // place of the limit of Fortify
+        RateLimiter::for('confirm-password', static function (Request $request): Limit {
+            $user = $request->user();
+            $key = $user instanceof User ? 'account:'.$user->cuid : 'ip:'.$request->ip();
+
+            return Limit::perMinute(Constants::PASSWORD_CONFIRMATIONS_PER_ACCOUNT_PER_MINUTE)->by('confirm-password:'.$key);
+        });
     }
 }

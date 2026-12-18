@@ -119,7 +119,7 @@ test('a new sign-up with the email of a deleted account gets a new profile (#126
     $this->actingAs($user)->delete('/user', ['password' => 'password']);
 
     app('auth')->forgetGuards();
-    signUpThroughLink(['name' => 'Ada Again', 'email' => $user->email, 'password' => 'password'])->assertSessionHasNoErrors();
+    signUpThroughLink(['name' => 'Ada Again', 'email' => $user->email, 'password' => 'a-Long-Password-9!'])->assertSessionHasNoErrors();
 
     $profile = UserProfile::query()->where('email', $user->email)->firstOrFail();
     expect($profile->bio)->toBeNull()->and($profile->name)->toBe('Ada Again');

@@ -671,7 +671,7 @@ test('unlinking the account deletes the stored keys and the rule memberships at 
     entSync($this->c['member']);
     expect(entCanView($this->c['member']))->toBeTrue();
 
-    $this->actingAs($this->c['member'])->deleteJson(ApiRoutes::path(ApiRoutes::USER_IDENTITY, [ApiRoutes::PARAM_IDENTITY_CUID => $identity->cuid]))->assertNoContent();
+    $this->actingAs($this->c['member'])->withSession(['auth.password_confirmed_at' => time()])->withHeaders(['Referer' => 'http://localhost', 'Origin' => 'http://localhost'])->deleteJson(ApiRoutes::path(ApiRoutes::USER_IDENTITY, [ApiRoutes::PARAM_IDENTITY_CUID => $identity->cuid]))->assertNoContent();
 
     expect(UserEntitlement::query()->count())->toBe(0)
         ->and(entRow($this->group, $this->c['member']))->toBeNull()
@@ -686,7 +686,7 @@ test('unlinking an account of another issuer keeps the rule memberships of this 
     $old = UserIdentity::factory()->create(['user_id' => $this->c['member']->id, 'issuer' => 'https://old.example.test', 'subject' => 'sub-old']);
     UserEntitlement::query()->create(['user_id' => $this->c['member']->id, 'issuer' => 'https://old.example.test', 'key' => 'old.key']);
 
-    $this->actingAs($this->c['member'])->deleteJson(ApiRoutes::path(ApiRoutes::USER_IDENTITY, [ApiRoutes::PARAM_IDENTITY_CUID => $old->cuid]))->assertNoContent();
+    $this->actingAs($this->c['member'])->withSession(['auth.password_confirmed_at' => time()])->withHeaders(['Referer' => 'http://localhost', 'Origin' => 'http://localhost'])->deleteJson(ApiRoutes::path(ApiRoutes::USER_IDENTITY, [ApiRoutes::PARAM_IDENTITY_CUID => $old->cuid]))->assertNoContent();
 
     expect(entStoredKeysOf($this->c['member']))->toBe(['example.paid'])
         ->and(entRow($this->group, $this->c['member'])?->by_rule)->toBeTrue();

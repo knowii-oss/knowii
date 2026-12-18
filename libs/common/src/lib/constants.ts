@@ -101,6 +101,8 @@ export const OIDC_REDIRECT_URL = 'oidc.redirect';
 export const OIDC_CONNECT_URL = 'oidc.connect';
 // A signed-in member without a password confirms the deletion of the account with a new sign-in: a POST (#1521)
 export const OIDC_CONFIRM_DELETION_URL = 'oidc.confirm-deletion';
+// A signed-in member without a password confirms a sensitive action with a new sign-in at the provider: a POST (ADR 0078)
+export const OIDC_CONFIRM_URL = 'oidc.confirm';
 export const REGISTER_URL = 'register';
 // The page of the link of a sign-up: the password, then the account (ADR 0065)
 export const REGISTER_LINK_STORE_URL = 'register.link.store';
@@ -112,6 +114,9 @@ export const PASSWORD_CONFIRMATION_URL = 'password.confirmation';
 // Sign in with a link sent by email (#703)
 export const LOGIN_LINK_STORE_URL = 'login.link.store';
 export const LOGIN_LINK_CONSUME_URL = 'login.link.consume';
+// A signed-in member without a password and without a provider account asks for a sign-in link to confirm a sensitive action
+// (ADR 0078)
+export const LOGIN_LINK_CONFIRM_URL = 'login.link.confirm';
 // Two-factor authentication (#690): Fortify routes. WARNING: aligned with `php artisan route:list`
 export const TWO_FACTOR_ENABLE_URL = 'two-factor.enable';
 export const TWO_FACTOR_CONFIRM_URL = 'two-factor.confirm';
@@ -121,6 +126,9 @@ export const TWO_FACTOR_SECRET_KEY_URL = 'two-factor.secret-key';
 export const TWO_FACTOR_RECOVERY_CODES_URL = 'two-factor.recovery-codes';
 export const TWO_FACTOR_REGENERATE_RECOVERY_CODES_URL = 'two-factor.regenerate-recovery-codes';
 export const TWO_FACTOR_LOGIN_URL = 'two-factor.login.store';
+// The settings of a second factor that is on ask for a code beside the password (ADR 0078)
+export const TWO_FACTOR_CODE_CONFIRM_URL = 'two-factor.code.confirm';
+export const TWO_FACTOR_CODE_STATUS_URL = 'two-factor.code.status';
 export const PASSWORD_UPDATE_URL = 'password.update';
 export const FORGOT_PASSWORD_URL = 'password.request';
 // URL for sending email verification requests
@@ -137,6 +145,8 @@ export const DELETE_USER_URL = 'current-user.destroy';
  * WARNING: Those MUST remain aligned with those defined in Constants.php on the back-end
  */
 export const MIN_LENGTH_USER_USERNAME = 3;
+// The shortest new password (ADR 0078). WARNING: aligned with Constants::MIN_LENGTH_USER_PASSWORD
+export const MIN_LENGTH_USER_PASSWORD = 12;
 export const MAX_LENGTH_USER_USERNAME = 36;
 export const ALLOWED_USER_USERNAME_CHARACTERS_REGEX = /^[a-zA-Z0-9-']+$/;
 

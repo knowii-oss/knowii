@@ -88,6 +88,11 @@ class LoginApiController extends Controller
             }
         }
 
+        // As the web sign-in does: the password is hashed again when the cost of the hash changed (ADR 0078)
+        if (config()->boolean('hashing.rehash_on_login', true)) {
+            Auth::guard('web')->getProvider()->rehashPasswordIfRequired($user, ['password' => $input['password']]);
+        }
+
         Auth::login($user);
         Log::info('Authenticated through the API', ['user' => $user->cuid]);
 

@@ -11,8 +11,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\TwoFactorLoginRequest;
 use App\Models\User;
 use App\Support\AccountDeletion;
+use App\Support\ActionProof;
 use App\Support\EntitlementReads;
 use App\Support\Landing;
+use App\Support\NewSignIn;
 use App\Support\OpenIdConnect;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -46,6 +48,8 @@ class OpenIdConnectController extends Controller
 
     private const string PURPOSE_DELETION = 'deletion';
 
+    private const string PURPOSE_PROOF = 'proof';
+
     /**
      * The flash data of the result of a proof, for the deletion section of the profile page
      */
@@ -77,9 +81,9 @@ class OpenIdConnectController extends Controller
 
     /**
      * A signed-in member connects a provider account, from the profile settings. A POST (so the request carries the
-     * CSRF token of the member), and the password confirmed a moment ago when the account has one: the account gets
-     * one more way in, so the member proves who they are first. An account without a password was created by the
-     * provider and cannot confirm one.
+     * CSRF token of the member), after the proof of the sensitive actions of the account (the middleware `action.proof`,
+     * ADR 0078): the password confirmed a moment ago, or a new sign-in for an account without a password. The account gets
+     * one more way in, so the member proves who they are first.
      */
     public function connect(Request $request, ReadsOpenIdConnectIdentities $client): Response
     {
@@ -88,12 +92,33 @@ class OpenIdConnectController extends Controller
         $member = $request->user();
         abort_unless($member instanceof User, 401);
 
-        if ($member->password !== null && ! self::passwordConfirmedRecently($request)) {
-            abort(423, 'Password confirmation required.');
-        }
-
         // The address of the provider is outside the application: Inertia needs a full page visit
         return Inertia::location($this->start($request, $client, $member, self::PURPOSE_CONNECT));
+    }
+
+    /**
+     * A signed-in member without a password, connected to the provider, proves a sensitive action with a new sign-in (ADR
+     * 0078): the same request to the provider as the proof of a deletion (a new sign-in, `max_age=0`), from the page of the
+     * action (`return`: a name of ActionProof::RETURN_PAGES). The callback records the proof in the session and goes back to
+     * that page. Another account is refused with a plain sentence on that page.
+     */
+    public function confirm(Request $request, ReadsOpenIdConnectIdentities $client): Response
+    {
+        abort_unless(OpenIdConnect::enabled(), 404);
+
+        $member = $request->user();
+        abort_unless($member instanceof User, 401);
+
+        $returnRoute = ActionProof::returnRoute($request->string('return')->value());
+        if (ActionProof::kindOf($member) !== ActionProof::SIGN_IN) {
+            $e = $member->hasPassword()
+                ? new OpenIdConnectException('has_password', 'This account has a password: confirm your password.')
+                : new OpenIdConnectException('no_identity', 'This account is not connected to this sign-in provider: confirm with a sign-in link.');
+
+            return $this->failProof($member, $e, $returnRoute);
+        }
+
+        return Inertia::location($this->start($request, $client, $member, self::PURPOSE_PROOF, returnRoute: $returnRoute));
     }
 
     /**
@@ -122,19 +147,12 @@ class OpenIdConnectController extends Controller
         return Inertia::location($this->start($request, $client, $member, self::PURPOSE_DELETION, $deleteContent));
     }
 
-    private static function passwordConfirmedRecently(Request $request): bool
-    {
-        $confirmedAt = $request->session()->get('auth.password_confirmed_at');
-        $timeout = config()->integer('auth.password_timeout');
-
-        return is_int($confirmedAt) && now()->getTimestamp() - $confirmedAt < $timeout;
-    }
-
     /**
-     * Open a flow: for a guest who signs in (no member), for the member who connects an account, or for the member who
-     * proves the intent to delete the account. A new flow replaces the one that the session held.
+     * Open a flow: for a guest who signs in (no member), for the member who connects an account, for the member who
+     * proves the intent to delete the account, or for the member who proves a sensitive action. A new flow replaces the one
+     * that the session held.
      */
-    private function start(Request $request, ReadsOpenIdConnectIdentities $client, ?User $member, string $purpose, bool $deleteContent = false): RedirectResponse
+    private function start(Request $request, ReadsOpenIdConnectIdentities $client, ?User $member, string $purpose, bool $deleteContent = false, ?string $returnRoute = null): RedirectResponse
     {
         $state = Str::random(48);
         $nonce = Str::random(48);
@@ -142,9 +160,11 @@ class OpenIdConnectController extends Controller
         $challenge = self::base64Url(hash('sha256', $verifier, true));
 
         try {
-            $url = $client->authorizationUrl($state, $nonce, $challenge, $purpose === self::PURPOSE_DELETION);
+            $url = $client->authorizationUrl($state, $nonce, $challenge, in_array($purpose, [self::PURPOSE_DELETION, self::PURPOSE_PROOF], true));
         } catch (OpenIdConnectException $e) {
-            return $this->fail($request, $member, $e, $purpose, $deleteContent);
+            return $purpose === self::PURPOSE_PROOF && $member instanceof User
+                ? $this->failProof($member, $e, $returnRoute ?? ActionProof::returnRoute(null))
+                : $this->fail($request, $member, $e, $purpose, $deleteContent);
         }
 
         $request->session()->put(self::SESSION_KEY, [
@@ -155,6 +175,8 @@ class OpenIdConnectController extends Controller
             // The member who connects an account or makes the proof: the callback must come back to the same account
             'link_user_id' => $member?->id,
             'delete_content' => $deleteContent,
+            // The page that a proof of a sensitive action goes back to: a route of ActionProof::RETURN_PAGES
+            'return_route' => $returnRoute,
             'started_at' => now()->getTimestamp(),
         ]);
 
@@ -175,6 +197,9 @@ class OpenIdConnectController extends Controller
 
         if ($purpose === self::PURPOSE_DELETION) {
             return $this->confirmDeletionCallback($request, $member, $stored, $deleteContent, $client, $confirmsDeletions);
+        }
+        if ($purpose === self::PURPOSE_PROOF) {
+            return $this->confirmCallback($request, $member, $stored, $client);
         }
 
         try {
@@ -236,6 +261,54 @@ class OpenIdConnectController extends Controller
     }
 
     /**
+     * The end of the proof of a sensitive action (ADR 0078): the same checks of the request and of the ID token as a sign-in,
+     * then the checks of a new sign-in (App\Support\NewSignIn), for an account that still needs this proof. A GET: it
+     * records the proof in the session, never on the account, and goes back to the page of the action.
+     *
+     * @param  array<array-key, scalar|null>|null  $stored
+     */
+    private function confirmCallback(Request $request, ?User $member, ?array $stored, ReadsOpenIdConnectIdentities $client): RedirectResponse
+    {
+        $storedRoute = $stored['return_route'] ?? null;
+        $returnRoute = ActionProof::knownRoute(is_string($storedRoute) ? $storedRoute : null);
+
+        try {
+            $flow = $this->checkRequest($request, $stored, $member);
+            if (! $member instanceof User) {
+                throw new OpenIdConnectException('session_changed', 'You signed in or out while this was going on. Please try again.');
+            }
+            if (ActionProof::kindOf($member) !== ActionProof::SIGN_IN) {
+                throw new OpenIdConnectException('no_identity', 'This account does not confirm with this sign-in provider. Your account was not changed.');
+            }
+            $identity = $client->identity($flow['code'], $flow['verifier'], $flow['nonce']);
+            $signedInAt = NewSignIn::check($member, $identity, $flow['started_at'], 'this change');
+        } catch (OpenIdConnectException $e) {
+            if (! $member instanceof User) {
+                return $this->fail($request, $member, $e, self::PURPOSE_PROOF);
+            }
+
+            return $this->failProof($member, $e, $returnRoute);
+        }
+
+        ActionProof::recordSignIn($request, ActionProof::SIGN_IN, $signedInAt);
+        Log::info('Sensitive action confirmed with a new sign-in', ['user' => $member->cuid, 'issuer' => $identity->issuer]);
+
+        return redirect()->route($returnRoute);
+    }
+
+    /**
+     * A refused proof of a sensitive action: the page of the action, with a plain sentence. The log holds the reason, the
+     * issuer and the account
+     */
+    private function failProof(User $member, OpenIdConnectException $e, string $returnRoute): RedirectResponse
+    {
+        Log::warning('Sensitive action proof refused', ['reason' => $e->reason, 'issuer' => OpenIdConnect::issuer(), 'user' => $member->cuid]);
+
+        return redirect()->to($returnRoute === ActionProof::RETURN_PAGES['profile'] ? ActionProof::pageUrl() : route($returnRoute))
+            ->with(ActionProof::FLASH_ERROR, $e->getMessage());
+    }
+
+    /**
      * The purpose that the server stored with the flow. A flow of an older version has none: a sign-in or a connection.
      *
      * @param  array<array-key, scalar|null>|null  $flow
@@ -246,7 +319,7 @@ class OpenIdConnectController extends Controller
             return self::PURPOSE_SIGN_IN;
         }
         $purpose = $flow['purpose'] ?? null;
-        if (in_array($purpose, [self::PURPOSE_SIGN_IN, self::PURPOSE_CONNECT, self::PURPOSE_DELETION], true)) {
+        if (in_array($purpose, [self::PURPOSE_SIGN_IN, self::PURPOSE_CONNECT, self::PURPOSE_DELETION, self::PURPOSE_PROOF], true)) {
             return $purpose;
         }
 

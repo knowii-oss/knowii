@@ -7,6 +7,7 @@ use App\Enums\KnowiiAccountDeletionProof;
 use App\Exceptions\OpenIdConnectException;
 use App\Models\User;
 use App\Support\AccountDeletion;
+use App\Support\NewSignIn;
 use App\Support\OpenIdConnect;
 use App\Support\OpenIdIdentity;
 use Carbon\CarbonImmutable;
@@ -35,7 +36,7 @@ final class ConfirmAccountDeletion implements ConfirmsAccountDeletions
     /**
      * The clock of the provider may be a little ahead of ours
      */
-    public const int CLOCK_SKEW_SECONDS = 60;
+    public const int CLOCK_SKEW_SECONDS = NewSignIn::CLOCK_SKEW_SECONDS;
 
     public const string NO_NEW_SIGN_IN_MESSAGE = 'The sign-in provider did not confirm a new sign-in, so we cannot confirm the deletion. Your account was not changed.';
 
@@ -50,25 +51,9 @@ final class ConfirmAccountDeletion implements ConfirmsAccountDeletions
             throw new OpenIdConnectException('no_identity', AccountDeletion::UNAVAILABLE_MESSAGE);
         }
 
-        $authTime = $identity->authTime;
-        if ($authTime === null) {
-            throw new OpenIdConnectException('no_auth_time', self::NO_NEW_SIGN_IN_MESSAGE);
-        }
-        $now = now()->getTimestamp();
+        // Steps 2 to 5: the checks of every new sign-in (ADR 0078 uses them for the other sensitive actions)
+        $authTime = NewSignIn::check($member, $identity, $flowStartedAt, 'the deletion');
         $seconds = OpenIdConnect::freshSignInSeconds();
-        if ($authTime < $now - $seconds) {
-            throw new OpenIdConnectException('old_auth_time', 'This sign-in was not new enough to confirm the deletion. Please try again, and sign in when the provider asks you to. Your account was not changed.');
-        }
-        if ($authTime < $flowStartedAt - self::CLOCK_SKEW_SECONDS) {
-            throw new OpenIdConnectException('sign_in_before_flow', 'The sign-in provider did not ask you to sign in again, so we cannot confirm the deletion. Please try again, and sign in when the provider asks you to. Your account was not changed.');
-        }
-        if ($authTime > $now + self::CLOCK_SKEW_SECONDS) {
-            throw new OpenIdConnectException('future_auth_time', 'The time of this sign-in could not be checked. Please try again. Your account was not changed.');
-        }
-
-        if (! hash_equals($connected->subject, $identity->subject)) {
-            throw new OpenIdConnectException('wrong_subject', 'You signed in with another account than the one that is connected here. Please try again with the connected account. Your account was not changed.');
-        }
 
         $signedInAt = CarbonImmutable::createFromTimestamp($authTime);
         $member->forceFill(['deletion_signed_in_at' => $signedInAt])->save();

@@ -35,8 +35,8 @@ test('new users can register', function () {
     // The link of the mail makes the account, verified, and signs the person in
     $response = $this->post('/register/link/'.signUpLinkToken('test@example.com'), [
         'name' => 'Test User',
-        'password' => 'password',
-        'password_confirmation' => 'password',
+        'password' => 'a-Long-Password-9!',
+        'password_confirmation' => 'a-Long-Password-9!',
         'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
     ]);
 

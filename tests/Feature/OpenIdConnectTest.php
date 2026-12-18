@@ -11,6 +11,7 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Models\UserIdentity;
+use App\Support\ActionProof;
 use App\Support\OpenIdConnect;
 use App\Support\SafeUrl;
 use Firebase\JWT\JWT;
@@ -1191,9 +1192,9 @@ test('connecting an account needs a password that was confirmed a moment ago, wh
     $this->actingAs($member);
 
     // Not confirmed, and confirmed too long ago
-    $this->post('/auth/oidc/connect')->assertStatus(423)->assertSessionMissing('oidc.flow');
+    $this->postJson('/auth/oidc/connect')->assertStatus(423)->assertSessionMissing('oidc.flow');
     $this->withSession(['auth.password_confirmed_at' => now()->subSeconds(config()->integer('auth.password_timeout') + 60)->getTimestamp()])
-        ->post('/auth/oidc/connect')->assertStatus(423)->assertSessionMissing('oidc.flow');
+        ->postJson('/auth/oidc/connect')->assertStatus(423)->assertSessionMissing('oidc.flow');
     Http::assertNothingSent();
 
     // Confirmed: the flow starts, for this member
@@ -1202,13 +1203,16 @@ test('connecting an account needs a password that was confirmed a moment ago, wh
         ->assertSessionHas('oidc.flow', fn (array $flow): bool => $flow['link_user_id'] === $member->id);
 });
 
-test('an account without a password connects without a confirmation, and a guest cannot connect', function () {
+test('an account without a password connects after a new sign-in, and a guest cannot connect', function () {
     $this->post('/auth/oidc/connect')->assertRedirect(route('login'));
 
     $member = oidcMember('ada@example.com');
     $member->forceFill(['password' => null])->save();
 
-    $this->actingAs($member->fresh())->post('/auth/oidc/connect')->assertRedirectContains('https://auth.example.test/authorize?');
+    // Without a connected account, the proof is a new sign-in link of this session (ADR 0078)
+    $this->actingAs($member->fresh())->postJson('/auth/oidc/connect')->assertStatus(423);
+    $this->withSession([ActionProof::SESSION_KEY => ['at' => now()->getTimestamp(), 'by' => ActionProof::SIGN_IN_LINK]])
+        ->post('/auth/oidc/connect')->assertRedirectContains('https://auth.example.test/authorize?');
 });
 
 test('the profile settings give the card its data: the connected accounts, without the subject, and whether a password exists', function () {
@@ -1266,7 +1270,8 @@ test('the web session may disconnect too, and the other member\'s identity is a 
     $member = oidcMember('ada@example.com');
     $someoneElse = UserIdentity::factory()->create();
     $mine = UserIdentity::factory()->create(['user_id' => $member->id]);
-    $this->actingAs($member);
+    // The session of the web application, with the password confirmed a moment ago (ADR 0078)
+    $this->actingAs($member)->withSession(['auth.password_confirmed_at' => time()])->withHeaders(['Referer' => 'http://localhost', 'Origin' => 'http://localhost']);
 
     $this->deleteJson(ApiRoutes::path(ApiRoutes::USER_IDENTITY, [ApiRoutes::PARAM_IDENTITY_CUID => $someoneElse->cuid]))->assertNotFound();
     $this->deleteJson(ApiRoutes::path(ApiRoutes::USER_IDENTITY, [ApiRoutes::PARAM_IDENTITY_CUID => 'unknown-cuid']))->assertNotFound();

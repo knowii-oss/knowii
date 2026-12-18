@@ -23,6 +23,7 @@ use App\Http\Controllers\Inertia\SpaceController;
 use App\Http\Controllers\LegalPageController;
 use App\Http\Controllers\Mail\MailStopController;
 use App\Http\Controllers\RobotsController;
+use App\Http\Controllers\SecondFactorCodeController;
 use App\Http\Controllers\SecurityTxtController;
 use App\Http\Controllers\Webhooks\MailWebhookController;
 use App\Http\Controllers\Webhooks\OidcEntitlementsWebhookController;
@@ -42,6 +43,11 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
+use Laravel\Fortify\Http\Controllers\RecoveryCodeController;
+use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticationController;
+use Laravel\Fortify\Http\Controllers\TwoFactorQrCodeController;
+use Laravel\Fortify\Http\Controllers\TwoFactorSecretKeyController;
+use Laravel\Jetstream\Http\Controllers\Inertia\ApiTokenController as JetstreamApiTokenController;
 
 // Built from config/robots.php (#104): AI crawlers refused, member areas never crawled
 Route::get('/robots.txt', RobotsController::class)->name('robots');
@@ -180,12 +186,47 @@ Route::middleware([
     Route::delete('/user/email-change', [EmailChangeController::class, 'cancel'])->name('email-change.cancel');
 });
 
+// The creation of an API token and the change of its abilities ask for a proof (ADR 0022, ADR 0078): the password confirmed
+// a short time ago, or a new sign-in for an account without a password, and have a limit per account. The same addresses and
+// names as the routes of Jetstream: the routes of the application are registered last, so these answer. The deletion of a
+// token keeps the route of Jetstream: it asks for nothing
+Route::middleware([
+    'auth:sanctum',
+    config('jetstream.auth_session'),
+    'verified',
+    'action.proof',
+    'throttle:api-tokens',
+])->group(function () {
+    Route::post('/user/api-tokens', [JetstreamApiTokenController::class, 'store'])->name('api-tokens.store');
+    Route::put('/user/api-tokens/{token}', [JetstreamApiTokenController::class, 'update'])->name('api-tokens.update');
+});
+
+// The settings of a second factor that is on ask for a code beside the confirmation of the password (ADR 0078): the routes of
+// Fortify, at the same addresses and with the same names, with the check of the code after the one of the password. The code
+// is confirmed once for a while (App\Support\SecondFactorSettingsCode)
+Route::middleware(['auth:web', 'password.confirm'])->group(function () {
+    Route::delete('/user/two-factor-authentication', [TwoFactorAuthenticationController::class, 'destroy'])->middleware('two-factor.code')->name('two-factor.disable');
+    Route::get('/user/two-factor-qr-code', [TwoFactorQrCodeController::class, 'show'])->middleware('two-factor.code')->name('two-factor.qr-code');
+    Route::get('/user/two-factor-secret-key', [TwoFactorSecretKeyController::class, 'show'])->middleware('two-factor.code')->name('two-factor.secret-key');
+    Route::get('/user/two-factor-recovery-codes', [RecoveryCodeController::class, 'index'])->middleware('two-factor.code')->name('two-factor.recovery-codes');
+    Route::post('/user/two-factor-recovery-codes', [RecoveryCodeController::class, 'store'])->middleware('two-factor.code')->name('two-factor.regenerate-recovery-codes');
+    Route::post('/user/confirm-two-factor-code', [SecondFactorCodeController::class, 'store'])->name('two-factor.code.confirm');
+});
+Route::middleware('auth:web')->get('/user/confirmed-two-factor-code-status', [SecondFactorCodeController::class, 'show'])->name('two-factor.code.status');
+
 // Sign in with a link sent by email (#703, ADR 0023)
 Route::middleware('guest')->group(function () {
     Route::post('/login/link', [MagicLinkController::class, 'store'])->middleware('throttle:sign-in-link')->name('login.link.store');
-    Route::get('/login/link/{token}', [MagicLinkController::class, 'show'])->name('login.link.show');
-    Route::post('/login/link/{token}', [MagicLinkController::class, 'consume'])->middleware('throttle:magic-link')->name('login.link.consume');
 });
+// The page and the use of a link. A signed-in account that opens a link of its own address makes the proof of a new sign-in
+// for its sensitive actions (ADR 0078); a link of another account is not used up, and its page sends to the dashboard
+Route::get('/login/link/{token}', [MagicLinkController::class, 'show'])->name('login.link.show');
+Route::post('/login/link/{token}', [MagicLinkController::class, 'consume'])->middleware('throttle:magic-link')->name('login.link.consume');
+// An account without a password and without a connected provider account asks for a new sign-in link, to prove a sensitive
+// action (ADR 0078)
+Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified', 'throttle:sign-in-link'])
+    ->post('/user/confirm-with-link', [MagicLinkController::class, 'confirm'])
+    ->name('login.link.confirm');
 
 // The link of the mail of a sign-up (ADR 0065): the page with the password, then the account. The page does not use the
 // link up: mail scanners open links. No guest middleware: a session of an account gets a line that says why (the controller)
@@ -198,10 +239,16 @@ Route::post('/register/link/{token}', [SignUpLinkController::class, 'store'])->m
 Route::middleware('throttle:oidc')->prefix('auth/oidc')->group(function () {
     Route::get('/redirect', [OpenIdConnectController::class, 'redirect'])->name('oidc.redirect');
     Route::get('/callback', [OpenIdConnectController::class, 'callback'])->name('oidc.callback');
-    // A signed-in member connects a provider account: a POST with the CSRF token, never a link (#1385)
-    Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified'])
+    // A signed-in member connects a provider account: a POST with the CSRF token, never a link (#1385), after the proof of
+    // the sensitive actions of the account (ADR 0078)
+    Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified', 'action.proof'])
         ->post('/connect', [OpenIdConnectController::class, 'connect'])
         ->name('oidc.connect');
+    // A signed-in member without a password, connected to the provider, proves a sensitive action with a new sign-in (ADR 0078):
+    // a POST with the CSRF token, never a link. The callback above records the proof in the session
+    Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified'])
+        ->post('/confirm', [OpenIdConnectController::class, 'confirm'])
+        ->name('oidc.confirm');
     // A signed-in member without a password proves with a new sign-in that they want to delete the account (#1521, ADR 0052):
     // a POST with the CSRF token, never a link. The callback above records the proof; it never deletes anything
     Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified'])

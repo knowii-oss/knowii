@@ -25,6 +25,10 @@ const NO_TEXT_NEW_PASSWORD = 'A-new-password-of-2026!';
 function noTextRequest(string $field, mixed $value, array $cookies, User $user, Community $owned, User $admin): TestResponse
 {
     $browser = browserWith($cookies)->withHeaders(['Referer' => config('app.url'), 'Origin' => config('app.url')]);
+    // A new token asks for the password first (ADR 0078): this session confirms it a moment before
+    if (str_starts_with($field, 'new API token')) {
+        $browser->postJson('/user/confirm-password', ['password' => 'password'])->assertStatus(201);
+    }
     $transfer = ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP, [ApiRoutes::PARAM_COMMUNITY => $owned->cuid]);
 
     return match ($field) {
@@ -117,6 +121,8 @@ test('a value that is no text is a validation error, never a server error', func
 test('the permissions of a new API token are a list of texts: any other value is a validation error', function (mixed $permissions, string $error) {
     $user = User::factory()->withUserProfile()->withPersonalCommunity()->create()->fresh();
     $cookies = signInWithForm($user)['session'];
+    // A new token asks for the password first (ADR 0078)
+    browserWith($cookies)->postJson('/user/confirm-password', ['password' => 'password'])->assertStatus(201);
 
     $response = browserWith($cookies)->postJson('/user/api-tokens', ['name' => 'a token', 'permissions' => $permissions]);
 

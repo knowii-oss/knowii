@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ActionProofState } from '@knowii/common';
 import ConfirmsPassword from './ConfirmsPassword';
 
 const axiosGet = vi.fn();
@@ -9,7 +10,10 @@ const axiosPost = vi.fn();
 const routerGet = vi.fn();
 
 vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/${name}` }));
-vi.mock('@inertiajs/react', () => ({ router: { get: (...args: unknown[]) => routerGet(...args) } }));
+const routerPost = vi.fn();
+vi.mock('@inertiajs/react', () => ({
+  router: { get: (...args: unknown[]) => routerGet(...args), post: (...args: unknown[]) => routerPost(...args) },
+}));
 vi.mock('axios', () => ({
   default: { get: (...args: unknown[]) => axiosGet(...args), post: (...args: unknown[]) => axiosPost(...args) },
 }));
@@ -30,6 +34,7 @@ beforeEach(() => {
   axiosGet.mockReset().mockResolvedValue({ data: { confirmed: false } });
   axiosPost.mockReset();
   routerGet.mockReset();
+  routerPost.mockReset();
   onConfirm.mockReset();
 });
 
@@ -76,5 +81,106 @@ describe('ConfirmsPassword', () => {
     await vi.waitFor(() => expect(routerGet).toHaveBeenCalledWith('/login'));
     await vi.waitFor(() => expect(screen.queryByLabelText('Password')).not.toBeInTheDocument());
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('asks for a code of the second factor after the password when the action needs one (ADR 0078)', async () => {
+    axiosGet.mockImplementation((url: string) => Promise.resolve({ data: { confirmed: url === '/password.confirmation' } }));
+    axiosPost.mockRejectedValueOnce({
+      response: { status: 400, data: { errors: { code: ['The provided two factor authentication code was invalid.'] } } },
+    });
+    axiosPost.mockResolvedValueOnce({ data: { confirmed: true } });
+    render(
+      <ConfirmsPassword withSecondFactorCode onConfirm={onConfirm}>
+        {(start) => <button onClick={start}>Show recovery codes</button>}
+      </ConfirmsPassword>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show recovery codes' }));
+    await userEvent.type(await screen.findByLabelText('Code'), '000000');
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    expect(await screen.findByText('The provided two factor authentication code was invalid.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Code')).toHaveFocus();
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    await userEvent.clear(screen.getByLabelText('Code'));
+    await userEvent.type(screen.getByLabelText('Code'), '123456');
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    expect(axiosPost).toHaveBeenLastCalledWith('/two-factor.code.confirm', { code: '123456' });
+    await vi.waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+  });
+
+  it('goes on without a dialog when the code was confirmed a moment ago', async () => {
+    axiosGet.mockResolvedValue({ data: { confirmed: true } });
+    render(
+      <ConfirmsPassword withSecondFactorCode onConfirm={onConfirm}>
+        {(start) => <button onClick={start}>Turn off</button>}
+      </ConfirmsPassword>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+
+    await vi.waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    expect(axiosGet).toHaveBeenCalledWith('/two-factor.code.status');
+  });
+
+  it('sends an account without a password to the provider for a new sign-in, and back to the page (ADR 0078)', async () => {
+    const proof: ActionProofState = { kind: 'sign_in', label: 'Example account', proved_until: null, error: null, status: null };
+    render(
+      <ConfirmsPassword proof={proof} returnTo="api-tokens" onConfirm={onConfirm}>
+        {(start) => <button onClick={start}>Create</button>}
+      </ConfirmsPassword>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm it is you' });
+    expect(dialog).toHaveTextContent('confirm with Example account: sign in again when it asks you to');
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm with Example account' }));
+    expect(routerPost).toHaveBeenCalledWith('/oidc.confirm', { return: 'api-tokens' }, expect.anything());
+    expect(axiosGet).not.toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('sends a sign-in link to an account without a password and without a provider account, and says so', async () => {
+    routerPost.mockImplementation((_url: string, _data: unknown, options: { onSuccess: () => void; onFinish: () => void }) => {
+      options.onSuccess();
+      options.onFinish();
+    });
+    const proof: ActionProofState = { kind: 'sign_in_link', label: null, proved_until: null, error: null, status: null };
+    render(
+      <ConfirmsPassword proof={proof} onConfirm={onConfirm}>
+        {(start) => <button onClick={start}>Log out other browser sessions</button>}
+      </ConfirmsPassword>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Log out other browser sessions' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Send me a link' }));
+
+    expect(routerPost).toHaveBeenCalledWith('/login.link.confirm', { return: 'profile' }, expect.anything());
+    expect(screen.getByRole('status')).toHaveTextContent('We sent a sign-in link to your email address.');
+    expect(screen.queryByRole('button', { name: 'Send me a link' })).not.toBeInTheDocument();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('goes on at once while the new sign-in of the session holds', async () => {
+    const proof: ActionProofState = {
+      kind: 'sign_in',
+      label: 'Example account',
+      proved_until: new Date(Date.now() + 60_000).toISOString(),
+      error: null,
+      status: null,
+    };
+    render(
+      <ConfirmsPassword proof={proof} onConfirm={onConfirm}>
+        {(start) => <button onClick={start}>Connect</button>}
+      </ConfirmsPassword>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
