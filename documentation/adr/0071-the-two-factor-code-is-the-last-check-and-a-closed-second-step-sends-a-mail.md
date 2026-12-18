@@ -10,7 +10,7 @@
 
 The code of two-factor authentication (a code of the authenticator app or a recovery code) is checked in four places: the challenge of the web sign-in, the API sign-in, the deletion of the account and the transfer of a community. The wrong codes of an account count together in `App\Support\SecondFactorTries`: 5 a minute and 10 an hour, whatever the IP address. At the limit of the hour, every code of the account waits until the hour is over.
 
-A recovery code that passes is used up. A request can also be refused for a reason that is not the code. The member does not see the wrong codes that another person enters. The challenge of the web sign-in also had the limiter `two-factor` of Fortify (5 requests a minute per account). The account mails that a form asks for (the sign-in link, the sign-up mail, the reset mail, the mail of a change of the address) have a cap of 10 of each kind a day per address.
+A recovery code that passes is used up. A code of the authenticator app that passes is used up too: Fortify keeps, for the secret of the account, the time step of the last code that passed, and refuses a code of that step or of an earlier one, which then counts as a wrong code. A request can also be refused for a reason that is not the code. The member does not see the wrong codes that another person enters. The challenge of the web sign-in also had the limiter `two-factor` of Fortify (5 requests a minute per account). The account mails that a form asks for (the sign-in link, the sign-up mail, the reset mail, the mail of a change of the address) have a cap of 10 of each kind a day per address.
 
 ## Decision
 
