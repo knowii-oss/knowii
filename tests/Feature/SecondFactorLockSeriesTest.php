@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
@@ -442,4 +443,14 @@ test('a lock and the next lock of the series work on the database cache store', 
     lockSeriesLockOnTheApi($user, '10.11.1');
     expect(lockSeriesWait($user, $secret, '10.11.1.11'))->toBe(7200);
     Mail::assertQueued(SecondFactorLocked::class, 2);
+});
+
+test('a count of the day above its limit without a lock: the next wrong code closes the second step, with one mail', function () {
+    [$user, $secret] = lockSeriesTwoFactor();
+    RateLimiter::increment('second-factor-tries:day:'.$user->cuid, 86400, 21);
+
+    lockSeriesWrongCodesOnTheApi($user, '10.12.0', 1);
+    expect(lockSeriesWait($user, $secret, '10.12.0.11'))->toBe(3600)
+        ->and(RateLimiter::attempts('second-factor-tries:day:'.$user->cuid))->toBe(0);
+    Mail::assertQueued(SecondFactorLocked::class, 1);
 });

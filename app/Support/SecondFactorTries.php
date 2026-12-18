@@ -87,7 +87,10 @@ final class SecondFactorTries
             }
 
             // The wrong code that reaches the limit of the hour, or the limit of the day, closes the second step
-            $byDay = $counted[$dayKey] === Constants::SECOND_FACTOR_TRIES_PER_DAY;
+            // A count of the day above its limit closes it too: a request that the minute or the hour refused can hold a
+            // place of the day for a moment. The lock (one, through Cache::add) ends the count of the day. A count of the hour
+            // above its limit never comes here: it refuses the code above
+            $byDay = $counted[$dayKey] >= Constants::SECOND_FACTOR_TRIES_PER_DAY;
             if ($byDay || $counted[$hourKey] === self::lockCount()) {
                 self::lock($user, $hourKey, $byDay ? $dayKey : null);
             }
