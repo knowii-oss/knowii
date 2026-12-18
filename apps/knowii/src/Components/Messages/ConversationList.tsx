@@ -54,7 +54,13 @@ export function ConversationList({ communitySlug, conversations, activeCuid, cur
                 </span>
                 <span className="flex items-center gap-2">
                   <span className="min-w-0 grow truncate text-xs text-muted">
-                    {!last ? '' : last.deleted ? 'This message was deleted.' : `${last.author_name ?? 'Deleted member'}: ${last.text}`}
+                    {!last
+                      ? ''
+                      : last.notice === 'left'
+                        ? `${last.author_name ?? 'Deleted member'} left the conversation.`
+                        : last.deleted
+                          ? 'This message was deleted.'
+                          : `${last.author_name ?? 'Deleted member'}: ${last.text}`}
                   </span>
                   <CountBadge count={unread} label="unread" />
                 </span>

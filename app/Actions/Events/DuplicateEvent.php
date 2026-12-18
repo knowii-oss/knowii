@@ -46,11 +46,13 @@ class DuplicateEvent implements DuplicatesEvents
             ? $host->id
             : $user->id;
 
-        $copy = DB::transaction(function () use ($event, $startsAt, $endsAt, $hostId) {
+        $copy = DB::transaction(function () use ($user, $event, $startsAt, $endsAt, $hostId) {
             $copy = Event::create([
                 'community_id' => $event->community_id,
                 'space_id' => $event->space_id,
                 'host_id' => $hostId,
+                // The copy is a new event of the person who duplicates it (ADR 0053 point 5)
+                'created_by' => $user->id,
                 'title' => $event->title,
                 'body' => $event->body,
                 'body_html' => $event->body_html,
@@ -79,7 +81,7 @@ class DuplicateEvent implements DuplicatesEvents
             return $copy;
         });
 
-        Log::info('Event duplicated', ['event' => $event->cuid, 'copy' => $copy->cuid]);
+        Log::info('Event duplicated', ['event' => $event->cuid, 'copy' => $copy->cuid, 'creator' => $user->cuid]);
 
         return $copy;
     }

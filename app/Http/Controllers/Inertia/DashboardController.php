@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Inertia;
 
+use App\Support\OwnedCommunities;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Routing\Controller;
@@ -29,6 +30,9 @@ class DashboardController extends Controller
         // WARNING: The props passed here must remain aligned with the props expected by the page
         return Jetstream::inertia()->render($request, 'Dashboard', [
             'communities' => $communities->toResourceCollection(),
+            // The account owns the most shared communities that one account can own here (ADR 0077): the words that the
+            // create dialog shows before the person types. Null while one more can be created
+            'sharedCommunityLimit' => $request->user() === null ? null : OwnedCommunities::messageFor($request->user()),
         ]);
     }
 }

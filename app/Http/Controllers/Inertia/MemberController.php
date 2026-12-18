@@ -123,8 +123,10 @@ class MemberController extends Controller
             'messaging' => [
                 'isSelf' => $isSelf,
                 'blockedByMe' => $blockedByMe,
+                // The same for every member (ADR 0028 point 5): a block of either side is not told here. A conversation that
+                // cannot start is refused with the general words of StartConversation
                 'canMessage' => $viewer !== null && ! $isSelf && $viewer->belongsToCommunity($community)
-                    && $community->allowsDirectMessages() && ! $viewer->hasBlockWith($member),
+                    && $community->allowsDirectMessages(),
             ],
         ]);
     }

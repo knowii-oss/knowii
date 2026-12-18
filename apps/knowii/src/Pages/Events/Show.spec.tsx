@@ -421,6 +421,21 @@ describe('the page of an event (#1514, design 6.2)', () => {
 
       expect(screen.getByText('Deleted member')).toBeInTheDocument();
     });
+
+    it('names the member who created the event under the host when the server gives it (the owner and the admins)', () => {
+      renderPage(withBody({ created_by: { cuid: 'u9', name: 'Grace Hopper', username: 'grace', avatar_url: null } }));
+
+      const line = document.querySelector('[data-slot="event-created-by"]');
+      expect(line).toHaveTextContent('Created by');
+      expect(screen.getByRole('link', { name: 'Grace Hopper' })).toHaveAttribute('href', '/community/tests/member/grace');
+      expect(within(screen.getByRole('region', { name: 'Host' })).getByText('Grace Hopper')).toBeInTheDocument();
+    });
+
+    it('names no creator when the server gives none', () => {
+      renderPage(withBody({ created_by: null }));
+
+      expect(screen.queryByText('Created by')).toBeNull();
+    });
   });
 
   describe('the meeting block (rule 21)', () => {

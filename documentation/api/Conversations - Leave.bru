@@ -1,0 +1,19 @@
+meta {
+  name: Conversations - Leave
+  type: http
+  seq: 241
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/conversations/k3conversationexample001/participation
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Leave a group conversation (ADR 0028): you no longer read it and get nothing of it, and the others read "<name> left the conversation". The group stays a group, also with two people. A one-to-one conversation cannot be left (422): block the member instead. Works also when direct messages are turned off. 204 on success. Needs messages:write.
+}

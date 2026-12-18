@@ -16,6 +16,7 @@ import {
   COMMUNITY_CONVERSATIONS_API_PATH,
   COMMUNITY_CONVERSATION_API_PATH,
   COMMUNITY_CONVERSATION_MESSAGES_API_PATH,
+  COMMUNITY_CONVERSATION_PARTICIPATION_API_PATH,
   COMMUNITY_CONVERSATION_READ_API_PATH,
   COMMUNITY_CONVERSATION_MESSAGE_API_PATH,
   COMMUNITY_CONVERSATION_MESSAGE_REACTIONS_API_PATH,
@@ -982,6 +983,16 @@ export const knowiiApiClient = {
           null,
           'Failed to save what you read.',
           { message_cuid: messageCuid },
+        ),
+      /**
+       * Leave a group conversation (ADR 0028): you no longer read it, and the others read that you left
+       */
+      leave: (communityCuid: string, conversationCuid: string): Promise<ApiResult<undefined>> =>
+        apiRequest(
+          'delete',
+          conversationPath(communityCuid, conversationCuid, COMMUNITY_CONVERSATION_PARTICIPATION_API_PATH),
+          null,
+          'Failed to leave the conversation.',
         ),
     },
     /**

@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Gate;
  * messages, while still a member of the community who can read the space (#1324); the members who moderate the space
  * delete any message. Direct messages (#1186) follow their conversation: the participants who can write react, the
  * author edits while they may still write in the conversation (ConversationPolicy::send) and deletes while they read
- * it, nobody moderates.
+ * it, nobody moderates. The line that says that a member left a group (ADR 0028) takes no edit, delete or reaction.
  */
 class ChatMessagePolicy
 {
@@ -21,7 +21,7 @@ class ChatMessagePolicy
     final public function react(User $user, ChatMessage $message): bool
     {
         if ($message->conversation !== null) {
-            return ! $message->isDeleted() && Gate::forUser($user)->check('send', $message->conversation);
+            return ! $message->isDeleted() && ! $message->isNotice() && Gate::forUser($user)->check('send', $message->conversation);
         }
 
         return ! $message->isDeleted()
@@ -31,7 +31,7 @@ class ChatMessagePolicy
 
     final public function update(User $user, ChatMessage $message): bool
     {
-        if ($message->isDeleted() || $message->author_id !== $user->id) {
+        if ($message->isDeleted() || $message->isNotice() || $message->author_id !== $user->id) {
             return false;
         }
 
@@ -45,7 +45,7 @@ class ChatMessagePolicy
 
     final public function delete(User $user, ChatMessage $message): bool
     {
-        if ($message->isDeleted() || ! Gate::forUser($user)->check('view', $message->conversation ?? $message->space)) {
+        if ($message->isDeleted() || $message->isNotice() || ! Gate::forUser($user)->check('view', $message->conversation ?? $message->space)) {
             return false;
         }
 

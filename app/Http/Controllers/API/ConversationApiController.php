@@ -5,6 +5,7 @@ namespace App\Http\Controllers\API;
 use App\Constants;
 use App\Contracts\Chat\DeletesChatMessages;
 use App\Contracts\Chat\UpdatesChatMessages;
+use App\Contracts\Conversations\LeavesConversations;
 use App\Contracts\Conversations\MarksConversationsAsRead;
 use App\Contracts\Conversations\SendsDirectMessages;
 use App\Contracts\Conversations\StartsConversations;
@@ -19,10 +20,12 @@ use App\Support\Pagination;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
+use Dedoc\Scramble\Attributes\Response as OpenApiResponse;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -59,7 +62,8 @@ class ConversationApiController extends Controller
 
     /**
      * Write to 1 to 9 other members with a first message. Writing again to the same single member continues your
-     * one-to-one conversation with them. Returns the conversation.
+     * one-to-one conversation with them. Returns the conversation. A conversation in which any two of the people have
+     * a block between them is refused (422, "You cannot write to one of these members").
      *
      * @throws AuthenticationException
      */
@@ -168,6 +172,20 @@ class ConversationApiController extends Controller
         app(MarksConversationsAsRead::class)->markAsRead($request->user() ?? throw new AuthenticationException, $conversation, $request->only(['message_cuid']));
 
         return self::success('Read');
+    }
+
+    /**
+     * The current member leaves a group conversation (ADR 0028): they no longer read it, and the others read a line that
+     * says that they left. A one-to-one conversation cannot be left (422): a block stops the messages of the other member.
+     *
+     * @throws AuthenticationException
+     */
+    #[OpenApiResponse(422, 'A one-to-one conversation: "A conversation between two members cannot be left. Block the member to stop their messages."', type: 'array{message: string}')]
+    final public function leave(Request $request, Community $community, Conversation $conversation): Response
+    {
+        app(LeavesConversations::class)->leave($request->user() ?? throw new AuthenticationException, $conversation);
+
+        return self::deleted();
     }
 
     /**

@@ -184,7 +184,8 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
 
   describe('the fields (rule 24)', () => {
     it('has the fields of the design, in their order, each with a label that is not a placeholder', () => {
-      renderForm();
+      // "Host" is for the owner and the admins (ADR 0053 point 5)
+      renderForm({ permissions: OWNER });
 
       const labels = [
         'Title',
@@ -231,11 +232,21 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       expect(within(group).getByRole('combobox', { name: 'Time zone' })).toBeInTheDocument();
     });
 
-    it('names the reader as the host of a new event', () => {
-      renderForm();
+    it('names the reader as the host of a new event for the owner and the admins, who may choose another member', () => {
+      renderForm({ permissions: OWNER });
 
       expect(screen.getByRole('button', { name: 'Remove Ada Lovelace' })).toBeInTheDocument();
       expect(screen.getByText('One member. Type a name, then choose with the arrows and Enter.')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['a member', HOST],
+      ['a moderator', MODERATOR],
+    ])('has no field "Host" for %s: they host the event that they create (ADR 0053 point 5)', (_who, permissions) => {
+      renderForm({ permissions });
+
+      expect(screen.queryByRole('combobox', { name: 'Host' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Remove Ada Lovelace' })).toBeNull();
     });
   });
 
@@ -771,15 +782,15 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
     });
   });
 
-  describe('the host (rules 24 and 29)', () => {
+  describe('the host (rules 24 and 29, ADR 0053 point 5)', () => {
     async function nameGraceAsHost(user: ReturnType<typeof userEvent.setup>) {
       await user.click(screen.getByRole('button', { name: 'Remove Ada Lovelace' }));
       await user.type(screen.getByRole('combobox', { name: 'Host' }), 'gra');
       await user.click(await screen.findByRole('option', { name: /Grace Hopper/ }));
     }
 
-    it('sends no host when the reader stays the host, and the other member when they name one', async () => {
-      renderForm();
+    it('sends no host when the owner stays the host, and the other member when they name one', async () => {
+      renderForm({ permissions: OWNER });
       const user = userEvent.setup();
       fillTimes();
 
@@ -794,40 +805,32 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       expect(shared.visit).toHaveBeenLastCalledWith('/community/tests/space/office-hours/event/weekly-review-office-hour');
     });
 
-    it('tells the creator before the save that a draft of another host is no longer theirs to see, and goes to the space after it', async () => {
+    it('sends no host for a member: the server names them', async () => {
       renderForm({ permissions: HOST });
       const user = userEvent.setup();
       fillTimes();
-      expect(screen.queryByText(/You will not see it any more/)).toBeNull();
 
-      await nameGraceAsHost(user);
-
-      const notice = screen.getByText(
-        'If you save this as a draft, only Grace Hopper, the owner and the admins see it. You will not see it any more.',
-      );
-      expect(notice).toHaveAttribute('role', 'status');
       await user.click(screen.getByRole('button', { name: 'Save as draft' }));
 
       await waitFor(() => expect(create).toHaveBeenCalled());
-      expect(create.mock.calls[0]?.[2]).toMatchObject({ host_cuid: 'u2', state: 'draft' });
-      expect(await screen.findByText('Draft saved')).toBeInTheDocument();
-      expect(shared.visit).toHaveBeenCalledWith('/community/tests/space/office-hours');
+      expect(create.mock.calls[0]?.[2]).not.toHaveProperty('host_cuid');
+      expect(shared.visit).toHaveBeenCalledWith('/community/tests/space/office-hours/event/weekly-review-office-hour');
     });
 
-    it('says nothing of the sort to the owner and the admins, who see every draft', async () => {
+    it('goes to the page of a draft that the owner gives to another host: the owner sees every draft', async () => {
       renderForm({ permissions: OWNER });
       const user = userEvent.setup();
       fillTimes();
 
       await nameGraceAsHost(user);
-      expect(screen.queryByText(/You will not see it any more/)).toBeNull();
       await user.click(screen.getByRole('button', { name: 'Save as draft' }));
 
       await waitFor(() => expect(shared.visit).toHaveBeenCalledWith('/community/tests/space/office-hours/event/weekly-review-office-hour'));
+      expect(create.mock.calls[0]?.[2]).toMatchObject({ host_cuid: 'u2', state: 'draft' });
     });
 
     it('gives the focus to the field "Host" when the keyboard removes the host: the field was disabled until then', async () => {
-      renderForm();
+      renderForm({ permissions: OWNER });
       const user = userEvent.setup();
       const field = screen.getByRole('combobox', { name: 'Host' });
       expect(field).toBeDisabled();
@@ -842,7 +845,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
     });
 
     it('asks for a host when there is none, and sends nothing', async () => {
-      renderForm();
+      renderForm({ permissions: OWNER });
       const user = userEvent.setup();
       fillTimes();
       await user.click(screen.getByRole('button', { name: 'Remove Ada Lovelace' }));
@@ -956,6 +959,24 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       expect(update).toHaveBeenCalledWith('c1', 's1', 'e1', { title: 'A better title', host_cuid: 'u2' });
     });
 
+    it('shows a field error of the new host next to "Host", and publishes nothing', async () => {
+      update.mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        message: 'The given data was invalid.',
+        errors: { host_cuid: ['Choose a member of the community who can read this space'] },
+      });
+      renderForm({ event: draft(), permissions: OWNER });
+      const user = userEvent.setup();
+      await nameGrace(user);
+
+      await user.click(screen.getByRole('button', { name: 'Publish' }));
+
+      expect(await screen.findByText('Choose a member of the community who can read this space')).toHaveAttribute('id', 'event-host-error');
+      expect(setState).not.toHaveBeenCalled();
+      expect(formError()).toBeEmptyDOMElement();
+    });
+
     describe('a publication whose requests do not all work', () => {
       // What the server answers after the first request: the draft with the new title
       const draftAnswer = () => saved({ state: 'draft', title: 'A better title', body: 'Bring questions', place: 'Room 2', host: ME });
@@ -1007,85 +1028,6 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
         expect(await screen.findByText('Event published')).toBeInTheDocument();
         expect(formError()).toBeEmptyDOMElement();
       });
-
-      it('becomes the form of a published event when the new host fails after the publication, and says what was saved', async () => {
-        update.mockResolvedValueOnce(draftAnswer());
-        update.mockResolvedValueOnce(refused(403, 'This action is unauthorized.'));
-        update.mockResolvedValueOnce(publishedAnswer());
-        setState.mockResolvedValue(publishedAnswer());
-        renderForm({ event: draft(), permissions: HOST });
-        const user = userEvent.setup();
-        fill('Title', 'A better title');
-        await nameGrace(user);
-
-        await user.click(screen.getByRole('button', { name: 'Publish' }));
-
-        await waitFor(() =>
-          expect(formError()?.textContent).toBe('This action is unauthorized. The event is published. The host did not change.'),
-        );
-        expect(update).toHaveBeenNthCalledWith(1, 'c1', 's1', 'e1', { title: 'A better title' });
-        expect(update).toHaveBeenNthCalledWith(2, 'c1', 's1', 'e1', { host_cuid: 'u2' });
-        expect(shared.visit).not.toHaveBeenCalled();
-        // The event is published: no "Save as draft" that would change the host of a published event and say "Draft saved"
-        expect(screen.queryByRole('button', { name: 'Save as draft' })).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
-        expect(screen.queryByText(/You will not see it any more/)).toBeNull();
-
-        await user.click(screen.getByRole('button', { name: 'Save changes' }));
-
-        // Only the host is left to save, and the state has its one request
-        await waitFor(() => expect(update).toHaveBeenNthCalledWith(3, 'c1', 's1', 'e1', { host_cuid: 'u2' }));
-        expect(setState).toHaveBeenCalledTimes(1);
-        expect(await screen.findByText('Changes saved')).toBeInTheDocument();
-        expect(screen.queryByText('Draft saved')).toBeNull();
-        // The page of the event, which everyone can read: not the space
-        expect(shared.visit).toHaveBeenCalledWith('/community/tests/space/office-hours/event/weekly-review-office-hour');
-      });
-
-      it('shows a field error of the new host next to "Host", with what was saved above the buttons', async () => {
-        update.mockResolvedValueOnce(draftAnswer());
-        update.mockResolvedValueOnce({
-          ok: false,
-          status: 400,
-          message: 'The given data was invalid.',
-          errors: { host_cuid: ['Choose a member of the community who can read this space'] },
-        });
-        setState.mockResolvedValue(publishedAnswer());
-        renderForm({ event: draft(), permissions: HOST });
-        const user = userEvent.setup();
-        await nameGrace(user);
-
-        await user.click(screen.getByRole('button', { name: 'Publish' }));
-
-        expect(await screen.findByText('Choose a member of the community who can read this space')).toHaveAttribute(
-          'id',
-          'event-host-error',
-        );
-        expect(formError()?.textContent).toBe('The event is published. The host did not change.');
-        expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
-      });
-    });
-
-    it('names a new host after the publication of a draft: the publication needs the rights of the host', async () => {
-      const order: string[] = [];
-      update.mockImplementation((_community, _space, _event, input) => {
-        order.push(`update ${Object.keys(input).join(',')}`);
-        return Promise.resolve(saved());
-      });
-      setState.mockImplementation(() => {
-        order.push('state');
-        return Promise.resolve(saved());
-      });
-      renderForm({ event: draft() });
-      const user = userEvent.setup();
-      await user.click(screen.getByRole('button', { name: 'Remove Ada Lovelace' }));
-      await user.type(screen.getByRole('combobox', { name: 'Host' }), 'gra');
-      await user.click(await screen.findByRole('option', { name: /Grace Hopper/ }));
-
-      await user.click(screen.getByRole('button', { name: 'Publish' }));
-
-      await waitFor(() => expect(order).toEqual(['update ', 'state', 'update host_cuid']));
-      expect(update).toHaveBeenLastCalledWith('c1', 's1', 'e1', { host_cuid: 'u2' });
     });
 
     it('keeps the answer to "summer time or winter time?" of the event', () => {
@@ -1146,7 +1088,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
           cover_upload_cuid: ['Choose an image uploaded in this community'],
         },
       });
-      renderForm();
+      renderForm({ permissions: OWNER });
       fillTimes();
       const button = screen.getByRole('button', { name: 'Publish' });
 
@@ -1192,16 +1134,14 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       renderForm();
 
       // An empty region that is `display: none` is not in the accessibility tree
-      const regions = ['event-when-summary', 'event-host-status', 'event-form-error'].map((slot) =>
-        document.querySelector(`[data-slot="${slot}"]`),
-      );
+      const regions = ['event-when-summary', 'event-form-error'].map((slot) => document.querySelector(`[data-slot="${slot}"]`));
       for (const region of regions) {
         expect(region).toBeEmptyDOMElement();
         expect(region).toHaveClass('empty:sr-only');
         expect(region).not.toHaveClass('empty:hidden');
         expect(region).not.toHaveClass('hidden');
       }
-      expect(regions.map((region) => region?.getAttribute('role'))).toEqual(['status', 'status', 'alert']);
+      expect(regions.map((region) => region?.getAttribute('role'))).toEqual(['status', 'alert']);
     });
 
     it('shows a refused rule of the server (422) above the buttons, with its words', async () => {
@@ -1251,7 +1191,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
     const replay = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'A replay will exist' });
 
     it('puts them after "Place" and before "Host", in their order (rule 45)', () => {
-      renderForm();
+      renderForm({ permissions: OWNER });
 
       const order = [screen.getByLabelText('Place'), visibility(), limit(), replay(), screen.getByRole('combobox', { name: 'Host' })];
       for (let index = 1; index < order.length; index++) {
@@ -1581,7 +1521,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
         unmount();
       }
 
-      renderForm({ event: ended() });
+      renderForm({ event: ended(), permissions: OWNER });
       const fieldset = group() as HTMLElement;
       const replay = screen.getByRole('checkbox', { name: 'A replay will exist' });
       const host = screen.getByRole('combobox', { name: 'Host' });

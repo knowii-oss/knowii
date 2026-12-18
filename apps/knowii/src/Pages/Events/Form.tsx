@@ -28,7 +28,7 @@ export default function EventFormPage({ community, space, spaceGroups, event, ti
   const user = useTypedPage().props.auth.user;
   const title = event ? EVENT_WORDS.editEventTitle : EVENT_WORDS.newEventTitle;
   const slugs = { communitySlug: community.slug, spaceSlug: space.slug };
-  // The page is for signed-in people: the reader is the host of a new event until they name another member
+  // Signed-in people only: the reader hosts a new event, unless the owner or an admin names another member
   const currentUser: Author = {
     cuid: user?.cuid ?? '',
     name: user?.name ?? '',

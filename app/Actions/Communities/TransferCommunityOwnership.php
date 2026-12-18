@@ -5,11 +5,13 @@ namespace App\Actions\Communities;
 use App\Actions\CommunityMembers\FindsCommunityMembers;
 use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiCommunityVisibility;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Exceptions\BusinessException;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Models\Community;
 use App\Models\User;
+use App\Support\OwnedCommunities;
 use App\Support\PasswordTries;
 use App\Support\SecondFactorTries;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -61,6 +63,11 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
 
         if ($role !== KnowiiCommunityMemberRole::Admin) {
             throw new BusinessException('Only an admin can become the owner. Make this member an admin first');
+        }
+
+        // The new owner takes a place among the shared communities that one account owns (ADR 0077)
+        if ($community->visibility !== KnowiiCommunityVisibility::Personal && OwnedCommunities::reached($newOwner)) {
+            throw new BusinessException(OwnedCommunities::transferMessage());
         }
 
         // Two-factor authentication is never skipped, as for the deletion of the account: the wrong codes count per account

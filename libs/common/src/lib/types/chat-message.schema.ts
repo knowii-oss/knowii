@@ -13,6 +13,8 @@ export const chatMessageSchema = z.object({
   body: z.string().nullable(),
   body_html: z.string().nullable(),
   author: authorSchema.nullable(),
+  // `left`: a line of a conversation that says that its author left the group (ADR 0028), without a text. Null: a message
+  notice: z.literal('left').nullish(),
   parent_cuid: z.string().nullable(),
   reply_count: z.number().int(),
   last_reply_at: z.coerce.date().nullable(),

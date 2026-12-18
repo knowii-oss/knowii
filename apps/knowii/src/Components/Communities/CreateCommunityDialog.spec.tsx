@@ -18,13 +18,13 @@ vi.mock('@inertiajs/react', async (importOriginal) => ({
   usePage: () => ({ props: shared }),
 }));
 
-function renderDialog() {
+function renderDialog(sharedLimit: string | null = null) {
   const onHide = vi.fn();
   const onCommunityCreated = vi.fn();
   render(
     <AppDataProvider>
       <Toaster />
-      <CreateCommunityDialog visible onHide={onHide} onCommunityCreated={onCommunityCreated} />
+      <CreateCommunityDialog visible onHide={onHide} onCommunityCreated={onCommunityCreated} sharedLimit={sharedLimit} />
     </AppDataProvider>,
   );
   return { onHide, onCommunityCreated };
@@ -238,5 +238,31 @@ describe('CreateCommunityDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
     expect(onHide).toHaveBeenCalledOnce();
+  });
+
+  describe('the most shared communities that one account owns (ADR 0077)', () => {
+    const LIMIT = 'You own 10 communities, which is the most that one account can own here.';
+
+    it('says it before the person types, with the field that has the focus, and allows a personal community only', async () => {
+      vi.spyOn(knowiiApiClient.communities, 'isNameAvailable').mockResolvedValue({ ok: true, message: '', data: { available: true } });
+      renderDialog(LIMIT);
+
+      const message = screen.getByText(`${LIMIT} You can still create a personal community.`);
+      expect(message).toHaveAttribute('id', 'create-community-limit');
+      expect(screen.getByLabelText('Name')).toHaveAccessibleDescription(expect.stringContaining(LIMIT));
+
+      await userEvent.type(screen.getByLabelText('Name'), 'Gardeners');
+      await screen.findByText('This name is available.');
+      expect(screen.getByRole('button', { name: 'Go ahead!' })).toBeDisabled();
+
+      await userEvent.click(screen.getByRole('radio', { name: /Personal/ }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Go ahead!' })).toBeEnabled());
+    });
+
+    it('says nothing of it below the limit', () => {
+      renderDialog();
+
+      expect(screen.queryByText(/the most that one account can own here/)).toBeNull();
+    });
   });
 });

@@ -61,3 +61,18 @@ describe('the actions of a member on their own message', () => {
     expect(screen.queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument();
   });
 });
+
+describe('the line that says that a member left a group conversation (ADR 0028)', () => {
+  it('names the member who left and offers no action', () => {
+    renderItem({ message: { ...message, body: '', body_html: '', notice: 'left' }, currentUserCuid: 'someone-else' });
+
+    expect(screen.getByText('Ada Lovelace left the conversation.')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('says "Deleted member" when the account is gone', () => {
+    renderItem({ message: { ...message, body: '', body_html: '', notice: 'left', author: null } });
+
+    expect(screen.getByText('Deleted member left the conversation.')).toBeInTheDocument();
+  });
+});

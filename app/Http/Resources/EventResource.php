@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\Space;
 use App\Models\Upload;
 use App\Models\User;
+use App\Support\CommunityRoles;
 use App\Support\EventAnswers;
 use App\Support\MentionLinks;
 use App\Support\VideoEmbed;
@@ -21,6 +22,7 @@ use Laravel\Sanctum\TransientToken;
  * which the host entered them. The meeting address and the place are cut on the server (EventPolicy::viewLocation):
  * a visitor, a person who is not a member, and a member who may not read them get null and `can_view_location` false.
  * The Markdown and its HTML are large fields. The host has the cut of the authors of posts (ADR 0044, point 6).
+ * `created_by` (ADR 0053 point 5) is for the owner and the admins only, when the creator is not the host.
  *
  * The answers (#1515): `my_answer` is the answer of the reader and of nobody else, `can_answer` is EventPolicy::answer,
  * `places_left` is for a member who can see an event that has a limit, and `capacity` (the limit, which with the places
@@ -89,6 +91,11 @@ class EventResource extends AbstractKnowiiJsonResource
             'cover_alt' => $event->cover_alt,
             // Null when the account of the host was deleted ("Deleted member")
             'host' => $this->whenLoaded('host', fn (?User $host) => $host?->toResource(AuthorResource::class), null),
+            // Who created the event (ADR 0053 point 5): for the owner and the admins, when a read of one event loaded it and
+            // the creator is not the host. Null for every other reader, in a list, and when the account was deleted
+            'created_by' => $this->whenLoaded('creator', fn (?User $creator) => $creator !== null && $creator->id !== $event->host_id && $user instanceof User && CommunityRoles::isOwnerOrAdmin($user, $event->community)
+                ? $creator->toResource(AuthorResource::class)
+                : null, null),
             'space' => $this->whenLoaded('space', fn (Space $space) => ['cuid' => $space->cuid, 'slug' => $space->slug, 'name' => $space->name]),
             // The community of the event, when a read loaded it (#1515): "My events" names it. A reader of the event knows it
             'community' => $this->whenLoaded('community', fn (Community $community) => ['cuid' => $community->cuid, 'slug' => $community->slug, 'name' => $community->name]),

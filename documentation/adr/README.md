@@ -98,3 +98,4 @@ Do not write an ADR for a bug fix, a refactor that keeps the structure, or a fea
 | [0073](0073-every-api-route-has-a-limit-of-requests.md)                                        | Every API route has a limit of requests, and a request body has a size limit     | Accepted |
 | [0075](0075-live-connections-end-with-the-access.md)                                           | Live connections end with the access, and live events carry identifiers only     | Accepted |
 | [0076](0076-each-lock-of-the-second-step-in-a-row-lasts-twice-as-long.md)                      | Each lock of the second step in a row lasts twice as long                        | Accepted |
+| [0077](0077-one-account-owns-at-most-ten-shared-communities.md)                                | One account owns at most ten shared communities                                  | Accepted |

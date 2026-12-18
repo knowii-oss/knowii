@@ -11,7 +11,14 @@ export const conversationSchema = z.object({
   is_direct: z.boolean(),
   participants: z.array(authorSchema).optional(),
   last_message: z
-    .object({ cuid: z.string(), text: z.string(), author_name: z.string().nullable(), deleted: z.boolean() })
+    // `notice` left: the newest line says that its author left the group (ADR 0028)
+    .object({
+      cuid: z.string(),
+      text: z.string(),
+      author_name: z.string().nullable(),
+      deleted: z.boolean(),
+      notice: z.literal('left').nullish(),
+    })
     .nullable()
     .optional(),
   last_message_at: z.coerce.date().nullable(),

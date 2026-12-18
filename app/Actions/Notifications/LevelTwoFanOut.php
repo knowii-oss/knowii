@@ -35,8 +35,9 @@ use Illuminate\Support\Facades\DB;
  * - `lesson_new`: the members who have a progress in the course.
  * - `event_new`: the members whose level for the events space is "Everything" (its built-in default, #1513).
  *
- * Never the author (the host of an event), never a member who gets a level 1 row for the same item, who muted the space,
- * who cannot view the space, who is not a member of the community, or who blocked the author. A chunk reads at most
+ * Never the author (the host of an event, and the member who created it), never a member who gets a level 1 row for the
+ * same item, who muted the space, who cannot view the space, who is not a member of the community, or who blocked the
+ * author (for an event: the host or the member who created it). A chunk reads at most
  * `$size` recipients and runs a fixed number of queries, whatever the number of members: the members, their groups and
  * their roles load once.
  */
@@ -88,9 +89,11 @@ final class LevelTwoFanOut
         }
         $next = count($candidates) >= $size ? $candidates[array_key_last($candidates)] : null;
 
-        $ids = array_values(array_diff($candidates, [$actorId], $excluded));
-        // A member who blocked the author gets nothing (ADR 0028, design 6.9)
-        $blockers = DB::table('user_blocks')->where('blocked_id', $actorId)->whereIn('blocker_id', $ids)->pluck('blocker_id')->all();
+        // The people behind the item: its author, or the host of an event and the member who created it (ADR 0053 point 5)
+        $authors = NotificationItem::authorsOf($item);
+        $ids = array_values(array_diff($candidates, $authors, $excluded));
+        // A member who blocked the author gets nothing (ADR 0028, design 6.9): for an event, the host or its creator
+        $blockers = DB::table('user_blocks')->whereIn('blocked_id', $authors)->whereIn('blocker_id', $ids)->pluck('blocker_id')->all();
         $ids = array_values(array_diff($ids, array_map(static fn ($id): int => is_numeric($id) ? (int) $id : 0, $blockers)));
 
         if ($ids !== []) {
