@@ -3,6 +3,7 @@
 use App\Http\Middleware\RefuseUnconfiguredInstance;
 use App\Models\User;
 use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Cookie;
 
 /*
  * The cookies belong to one host (ADR 0068). The session cookie belongs to the one host of the instance (`__Host-`
@@ -11,6 +12,7 @@ use Illuminate\Testing\TestResponse;
  */
 
 const ONE_HOST_NO_COOKIE = 'This instance is not configured. Set SESSION_COOKIE to a name that starts with __Host-, for example __Host-knowii_session, and leave SESSION_DOMAIN empty. See SELF_HOSTING.md, section "The cookies belong to one host".';
+const ONE_HOST_NO_SECURE_COOKIE = 'This instance is not configured. The name of SESSION_COOKIE starts with __Host- or __Secure-: set SESSION_SECURE_COOKIE=true, and serve the instance over https. See SELF_HOSTING.md, section "The cookies belong to one host".';
 const ONE_HOST_OTHER_ORIGIN = 'https://other.example';
 
 /**
@@ -209,6 +211,59 @@ test('the switch is off unless the environment turns it on', function () {
     }
 
     expect(config('session.allow_domain_cookie'))->toBeFalse();
+});
+
+test('Symfony refuses a session cookie with a prefix that needs the flag "secure", without it', function (string $name) {
+    expect(fn () => new Cookie($name, 'value', secure: false))->toThrow(InvalidArgumentException::class);
+})->with(['__Host-knowii_session', '__Secure-knowii_session']);
+
+test('in every environment, a session cookie with a prefix that needs the flag "secure", without it, answers 503 on every address', function (string $environment, string $name, mixed $secure) {
+    configuredInstance();
+    config(['session.cookie' => $name, 'session.secure' => $secure]);
+    $this->app->detectEnvironment(fn () => $environment);
+
+    foreach (['/up', '/', '/login'] as $address) {
+        $response = $this->get($address)->assertStatus(503)->assertHeader('Content-Type', 'text/plain; charset=UTF-8');
+
+        expect($response->getContent())->toBe(ONE_HOST_NO_SECURE_COOKIE)
+            ->and($response->headers->get('Cache-Control'))->toContain('no-store')
+            ->and($response->headers->all('set-cookie'))->toBe([]);
+    }
+    $this->getJson('/api/v1/ping')->assertStatus(503);
+})->with(['production', 'testing', 'local'])->with([
+    'the __Host- prefix, SESSION_SECURE_COOKIE=false' => ['__Host-knowii_session', false],
+    'the __Host- prefix, no SESSION_SECURE_COOKIE' => ['__Host-knowii_session', null],
+    'the __Host- prefix, SESSION_SECURE_COOKIE=0' => ['__Host-knowii_session', '0'],
+    'the __Host- prefix, an empty SESSION_SECURE_COOKIE' => ['__Host-knowii_session', ''],
+    'the __Secure- prefix, SESSION_SECURE_COOKIE=false' => ['__Secure-knowii_session', false],
+]);
+
+test('a session cookie with a prefix that needs the flag "secure", with it, answers', function (string $environment, mixed $secure) {
+    configuredInstance();
+    config(['session.secure' => $secure]);
+    $this->app->detectEnvironment(fn () => $environment);
+
+    $this->get('/up')->assertOk();
+})->with(['production', 'testing', 'local'])->with(['true' => [true], 'the text 1 of the environment file' => ['1']]);
+
+test('the switch of the domain does not turn the check of the flag "secure" off', function () {
+    configuredInstance();
+    config(['session.cookie' => '__Secure-knowii_session', 'session.domain' => 'example.com', 'session.allow_domain_cookie' => true, 'session.secure' => false]);
+    $this->app->detectEnvironment(fn () => 'production');
+
+    expect($this->get('/up')->assertStatus(503)->getContent())->toBe(ONE_HOST_NO_SECURE_COOKIE);
+});
+
+test('a session cookie without a prefix needs no flag "secure" outside production', function () {
+    config(['session.cookie' => 'knowii_session', 'session.secure' => false]);
+
+    $this->get('/up')->assertOk();
+});
+
+test('the message of the check of the flag "secure" names the two values and the section of the guide', function () {
+    expect(RefuseUnconfiguredInstance::NO_SECURE_COOKIE_MESSAGE)->toBe(ONE_HOST_NO_SECURE_COOKIE)
+        ->and((string) file_get_contents(base_path('SELF_HOSTING.md')))->toContain("\n### The cookies belong to one host\n")
+        ->toContain('the name of `SESSION_COOKIE` starts with `__Host-` or `__Secure-` and `SESSION_SECURE_COOKIE` is not `true`');
 });
 
 test('outside production, the instance answers with the development name of the session cookie', function (string $environment) {
