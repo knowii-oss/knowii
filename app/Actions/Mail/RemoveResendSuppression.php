@@ -40,8 +40,9 @@ final class RemoveResendSuppression implements RemovesProviderSuppressions
         }
 
         try {
-            // The address is a path segment of the call: encoded, so that no character of it changes the path or the query
-            $this->client($key)->suppressions->remove(rawurlencode($address));
+            // The address is a path segment of the call: the SDK encodes it (resend/resend-php 1.21), so that no character
+            // of it changes the path or the query
+            $this->client($key)->suppressions->remove($address);
         } catch (Throwable $exception) {
             Log::warning('An address could not be taken off the list of the mail provider', ['exception' => $exception::class, 'error_type' => self::errorType($exception)]);
 
