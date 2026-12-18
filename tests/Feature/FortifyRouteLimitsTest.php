@@ -2,6 +2,8 @@
 
 use Illuminate\Cache\RateLimiting\Unlimited;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Routing\Middleware\ThrottleRequestsWithRedis;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route as RouteFacade;
@@ -24,6 +26,63 @@ const FORTIFY_ROUTE_LIMITS = [
     'password.confirm.store' => ['throttle:confirm-password'],
 ];
 
+/**
+ * The limits among the middleware of a route, as they are written, in their order: every middleware that is the limit of
+ * the framework (ThrottleRequests, ThrottleRequestsWithRedis or another class under it), by its alias (`throttle:login`,
+ * `throttle`), by its class name, with or without parameters, or inside a middleware group
+ *
+ * @param  array<mixed>  $middleware
+ * @return list<string>
+ */
+function fortifyRouteThrottles(array $middleware): array
+{
+    $router = app('router');
+    $aliases = $router->getMiddleware();
+    $groups = $router->getMiddlewareGroups();
+
+    $throttles = [];
+    foreach ($middleware as $entry) {
+        if (! is_string($entry)) {
+            continue;
+        }
+        $name = explode(':', $entry, 2)[0];
+        if (isset($groups[$name])) {
+            array_push($throttles, ...fortifyRouteThrottles($groups[$name]));
+
+            continue;
+        }
+        $class = $aliases[$name] ?? $name;
+        if (is_string($class) && is_a($class, ThrottleRequests::class, true)) {
+            $throttles[] = $entry;
+        }
+    }
+
+    return $throttles;
+}
+
+test('the guard sees a limit in each form', function () {
+    expect(fortifyRouteThrottles([
+        'web',
+        'guest:web',
+        'throttle:login',
+        'throttle',
+        ThrottleRequests::class,
+        ThrottleRequests::class.':6,1',
+        ThrottleRequests::using('login'),
+        ThrottleRequestsWithRedis::class,
+        ThrottleRequestsWithRedis::class.':10,1',
+        'signed',
+    ]))->toBe([
+        'throttle:login',
+        'throttle',
+        ThrottleRequests::class,
+        ThrottleRequests::class.':6,1',
+        ThrottleRequests::class.':login',
+        ThrottleRequestsWithRedis::class,
+        ThrottleRequestsWithRedis::class.':10,1',
+    ]);
+});
+
 test('the routes of Fortify have only the limits of the list', function () {
     $limits = [];
     foreach (RouteFacade::getRoutes()->getRoutes() as $route) {
@@ -33,10 +92,7 @@ test('the routes of Fortify have only the limits of the list', function () {
             continue;
         }
 
-        $throttles = array_values(array_filter(
-            $route->gatherMiddleware(),
-            static fn ($middleware): bool => is_string($middleware) && str_starts_with($middleware, 'throttle:'),
-        ));
+        $throttles = fortifyRouteThrottles($route->gatherMiddleware());
         if ($throttles !== []) {
             $limits[$route->getName() ?? implode('|', $route->methods()).' '.$route->uri()] = $throttles;
         }
