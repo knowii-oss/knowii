@@ -170,7 +170,9 @@ test('a visitor reads the comments of an event of a public space with the author
 
     $response = $this->getJson(ecmPath($this->events['public']))->assertOk();
 
-    expect($response->json('data.0.body'))->toBe('Read by anyone')
+    // The HTML for every reader; the Markdown source is for the members (ADR 0044)
+    expect((string) $response->json('data.0.body_html'))->toContain('Read by anyone')
+        ->and($response->json('data.0.body'))->toBeNull()
         ->and($response->json('data.0.author.cuid'))->toBe($this->c['member']->cuid)
         ->and($response->getContent())->not->toContain($this->c['member']->email);
 });
@@ -467,8 +469,10 @@ test('the event page carries the comments and the permissions of the comments', 
 
     $this->get(route('events.show', ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $event->space->slug, 'eventSlug' => $event->slug]))
         ->assertOk()
+        // The HTML for every reader; on a page the Markdown source is for the author of the comment only (ADR 0044)
         ->assertInertia(fn ($page) => $page->has('comments', 1)
-            ->where('comments.0.body', 'On the page')
+            ->where('comments.0.body_html', fn (string $html): bool => str_contains($html, 'On the page'))
+            ->where('comments.0.body', $reader === 'member' ? 'On the page' : null)
             ->where('permissions.canComment', $canComment)
             ->where('permissions.canModerate', $canModerate));
 })->with([

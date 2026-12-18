@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\ApiRoutes;
+use App\Models\User;
 use App\Support\ReaderMembership;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -52,5 +54,22 @@ class AbstractKnowiiJsonResource extends JsonResource
     final protected function sendsSource(Request $request, int $communityId): bool
     {
         return $this->serializeLargeFields && $this->serializeSource && ReaderMembership::isMember($request, $communityId);
+    }
+
+    /**
+     * Whether this answer holds the Markdown source of an item that a list sends (a comment, a chat message, a direct
+     * message), with the rule of the source of a post (ADR 0044): in the API to the members of the community (the editor of
+     * a member reads it there), on a page to its author only (the only reader who edits it). A visitor and a person who is
+     * not a member never get it; every reader gets the HTML
+     */
+    final protected function sendsSourceOfListedItem(Request $request, int $communityId, ?int $authorId): bool
+    {
+        if (! ReaderMembership::isMember($request, $communityId)) {
+            return false;
+        }
+
+        $reader = $request->user();
+
+        return $request->is(ApiRoutes::BASE_PATH.'/*') || ($reader instanceof User && $authorId !== null && $reader->id === $authorId);
     }
 }

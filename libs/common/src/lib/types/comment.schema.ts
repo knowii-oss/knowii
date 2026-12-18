@@ -7,7 +7,9 @@ import { MAX_LENGTH_COMMENT_BODY } from '../constants';
  * WARNING: aligned with CommentResource.php
  */
 const commentBaseSchema = baseEntitySchema.extend({
-  body: z.string(),
+  // The Markdown source, for the editor of the author: null for a reader who may not get it (ADR 0044). Every reader gets
+  // the HTML
+  body: z.string().nullable(),
   body_html: z.string(),
   edited_at: z.coerce.date().nullable(),
   // Set for the marker of a deleted comment (#1344): no text, no author

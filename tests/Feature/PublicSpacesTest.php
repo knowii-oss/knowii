@@ -522,7 +522,9 @@ test('web: the page of an event of a public space gives its comments to a visito
     $this->get(route('events.show', ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $this->eventsSpace['public']->slug, 'eventSlug' => $this->event['public']->slug]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page->has('comments', 1)
-            ->where('comments.0.body', 'A comment on the event')
+            // The HTML; the Markdown source of a comment is for its author (ADR 0044)
+            ->where('comments.0.body_html', '<p>A comment on the event</p>')
+            ->where('comments.0.body', null)
             ->where('permissions.canComment', false));
 });
 

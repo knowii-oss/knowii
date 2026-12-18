@@ -23,7 +23,9 @@ class ChatMessageResource extends AbstractKnowiiJsonResource
         return [
             'cuid' => $this->cuid,
             // A deleted message is a marker: no text, no author
-            'body' => $deleted ? null : $this->body,
+            // The Markdown source: in the API for the members, on a page for the author only; null for any other reader (a
+            // signed-in person who is not a member reads a public chat space)
+            'body' => $deleted ? null : ($this->sendsSourceOfListedItem($request, $this->community_id, $this->author_id) ? $this->body : null),
             // A mention is a link for a member of the community only (MentionLinks): a signed-in person who is not a member
             // reads a public chat space
             'body_html' => $deleted ? null : MentionLinks::forReader($this->body_html, $request, $this->community_id),
