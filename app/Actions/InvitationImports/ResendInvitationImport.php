@@ -87,7 +87,7 @@ class ResendInvitationImport implements ResendsInvitationImports
                 InvitationImports::whereNotSent($query->getQuery());
             }
             /** @var list<InvitationImportRow> $rows */
-            $rows = $query->lockForUpdate()->get()->all();
+            $rows = $query->orderBy('row_number')->lockForUpdate()->get()->all();
             if ($rows === []) {
                 throw new BusinessException('No row to send');
             }

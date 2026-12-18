@@ -234,6 +234,8 @@ test('a header with two items, one of them valid, answers 202 (#1478)', function
 });
 
 test('the replay window is 300 seconds, in the past and in the future (#1478)', function (int $shift, int $status) {
+    // The check reads the clock again: without this, a second that passes moves a case over the limit
+    $this->freezeTime();
     mwPost(mwBody('email.delivered'), 'msg_window', now()->getTimestamp() + $shift)->assertStatus($status);
 })->with([
     '301 seconds in the past' => [-301, 401],
