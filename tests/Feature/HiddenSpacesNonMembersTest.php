@@ -12,4 +12,4 @@ beforeEach(function () {
 
 test('a reader who cannot read a space gets the answer of a space or an item that does not exist, before any item is read', function (string $reader, string $kind) {
     hiddenReaderGetsTheAnswerOfMissing($reader, $kind);
-})->with(['a person who is not a member', 'a person who is not a member who asks for JSON'])->with(HIDDEN_KIND_NAMES);
+})->with(HIDDEN_READER_GROUPS['non members'])->with(HIDDEN_KIND_NAMES);

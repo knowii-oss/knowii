@@ -23,7 +23,8 @@ use App\Models\SpaceGroup;
  *    403 for a community that exists, and a member without the right gets 403 for an item of a manager that exists.
  *
  * The matrix of the readers and the kinds of routes is in three files, one for each reader: HiddenSpacesVisitorsTest,
- * HiddenSpacesNonMembersTest and HiddenSpacesMembersOutsideGroupsTest. The helpers are in tests/Pest.php.
+ * HiddenSpacesNonMembersTest and HiddenSpacesMembersOutsideGroupsTest, with the readers of HIDDEN_READER_GROUPS. The
+ * helpers are in tests/Pest.php.
  */
 
 beforeEach(function () {
@@ -32,6 +33,16 @@ beforeEach(function () {
 
 test('the matrix walks every kind of route', function () {
     expect(array_keys(hiddenKinds()))->toBe(HIDDEN_KIND_NAMES);
+});
+
+test('the three files of the matrix test every reader, each reader in one file', function () {
+    $readers = array_merge(...array_values(HIDDEN_READER_GROUPS));
+    $all = array_keys(hiddenReaders());
+    sort($all);
+
+    expect($readers)->toBe(array_values(array_unique($readers)), 'a reader is in two files of the matrix');
+    sort($readers);
+    expect($readers)->toBe($all, 'the files of the matrix test exactly the readers of hiddenReaders()');
 });
 
 test('a member of the groups of the space keeps the answers of before', function (string $kind) {

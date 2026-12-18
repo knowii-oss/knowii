@@ -848,6 +848,16 @@ function hiddenReaders(): array
 }
 
 /**
+ * The readers of each file of the matrix: together they are every reader of hiddenReaders(), each in one file (a test of
+ * HiddenSpacesAnswerAsMissingTest checks it)
+ */
+const HIDDEN_READER_GROUPS = [
+    'visitors' => ['a visitor', 'a visitor who asks for JSON'],
+    'non members' => ['a person who is not a member', 'a person who is not a member who asks for JSON'],
+    'members outside the groups' => ['a member outside the groups', 'a member outside the groups who asks for JSON'],
+];
+
+/**
  * One request of a reader, in a new browser. A request of the API always sends a JSON body; without JSON it accepts
  * anything (`*\/*`), as curl does
  */
