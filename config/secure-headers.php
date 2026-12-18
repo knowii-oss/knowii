@@ -16,6 +16,8 @@ $cspStorage = Sources::origin(env('UPLOADS_PUBLIC_URL'));
 // Plausible through a proxy (#1316): only when both values are set, like the prop of the page view (App\Support\Analytics).
 // The pages post their page views to the proxy and load no script of it (ADR 0064)
 $cspAnalytics = filled(env('PLAUSIBLE_DOMAIN')) ? Sources::origin(env('PLAUSIBLE_PROXY_URL')) : null;
+// The OpenID Connect provider of the instance (#1385), when it has one: the browser follows the redirect of a form to it
+$cspSignInProvider = Sources::origin(env('OIDC_ISSUER'));
 
 return [
 
@@ -522,8 +524,9 @@ return [
         'upgrade-insecure-requests' => false,
 
         // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/base-uri
+        // No page has a <base> element: no address of the page can be read against another base (ADR 0007)
         'base-uri' => [
-            'self' => true,
+            'none' => true,
         ],
 
         // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/child-src
@@ -573,8 +576,13 @@ return [
         ],
 
         // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/form-action
+        // A form sends its data to the application only, and to the sign-in provider of the instance, to which the browser
+        // follows the redirect of a form (ADR 0007). The directive has no fallback to default-src, so it is always written
         'form-action' => [
-            //
+            'self' => true,
+            'allow' => Sources::unique([
+                $cspSignInProvider,
+            ]),
         ],
 
         // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/frame-ancestors
@@ -599,7 +607,10 @@ return [
         'img-src' => [
             'self' => true,
             'schemes' => [
+                // The QR code of the setup of the second factor is a data: image that the page builds. A text of a member never
+                // shows a data: image: the renderer shows an image of http, https or a path only (ADR 0013)
                 'data:',
+                // The previews of the images that the editor uploads
                 'blob:',
             ],
             'allow' => Sources::unique([
@@ -624,8 +635,9 @@ return [
         ],
 
         // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/object-src
+        // No plugin content (<object>, <embed>): the pages use none (ADR 0007)
         'object-src' => [
-            //
+            'none' => true,
         ],
 
         // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/prefetch-src

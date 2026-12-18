@@ -213,14 +213,22 @@ test('the time zone is in the shared account of the page, and in no resource tha
 
     // Another member reads the member lists, the profile, the post with its author and its comments
     wiaAs($this->other);
-    $reads = [
-        $this->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_MEMBERS, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]))->assertOk()->getContent(),
-        $this->get("/community/{$this->community->slug}/member/{$this->plain->username}")->assertOk()->getContent(),
-        $this->get("/community/{$this->community->slug}/space/{$this->talk->slug}/post/{$post->slug}")->assertOk()->getContent(),
-        $this->get("/community/{$this->community->slug}/space/{$this->talk->slug}")->assertOk()->getContent(),
+    expect($this->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_MEMBERS, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]))->assertOk()->getContent())
+        ->not->toContain($needle)->not->toContain('time_zone');
+    $pages = [
+        "/community/{$this->community->slug}/member/{$this->plain->username}",
+        "/community/{$this->community->slug}/space/{$this->talk->slug}/post/{$post->slug}",
+        "/community/{$this->community->slug}/space/{$this->talk->slug}",
     ];
-    foreach ($reads as $content) {
-        expect($content)->not->toContain($needle)->not->toContain('time_zone');
+    foreach ($pages as $url) {
+        $response = $this->get($url)->assertOk();
+        /** @var array{props: array<string, mixed>} $page */
+        $page = $response->viewData('page');
+        // The only zone of the page is the one of the reader, in their own account
+        $props = $page['props'];
+        unset($props['auth']);
+        expect((string) $response->getContent())->not->toContain($needle)
+            ->and((string) json_encode($props))->not->toContain('time_zone');
     }
 
     // The moderators and the owner do not see it either

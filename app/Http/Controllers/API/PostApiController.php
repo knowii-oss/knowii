@@ -81,7 +81,8 @@ class PostApiController extends Controller
     }
 
     /**
-     * Get a post, with its Markdown source.
+     * Get a post, with its HTML. A member of the community also gets its Markdown source (`body`), which the editor needs;
+     * a visitor and a person who is not a member do not (ADR 0044).
      */
     final public function show(Request $request, Community $community, Space $space, Post $post): JsonResponse
     {

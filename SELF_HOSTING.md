@@ -190,7 +190,7 @@ Retention (ADR 0030): `config/retention.php` holds the retention periods of the 
 
 Members upload images for their posts and comments. By default the files go to the `public` disk (`storage/app/public`), served from `/storage`: run `php artisan storage:link` once after the installation. To use an S3-compatible bucket (Cloudflare R2, Hetzner object storage), configure an S3 disk in `config/filesystems.php`, set `UPLOADS_DISK` to its name and `UPLOADS_PUBLIC_URL` to its public URL (the Content Security Policy allows that origin). Include the upload storage in your backups.
 
-The Content Security Policy (`config/secure-headers.php`) lists every origin that the browser may load from or connect to. It never accepts a whole scheme such as `https:`. It allows the Reverb WebSocket origin from the `REVERB_*` values automatically. These optional values add origins:
+The Content Security Policy (`config/secure-headers.php`) lists every origin that the browser may load from or connect to. It never accepts a whole scheme such as `https:`. It allows the Reverb WebSocket origin from the `REVERB_*` values automatically. A form may send its data to the instance only, and to the origin of `OIDC_ISSUER` when it is set (the sign-in provider). These optional values add origins:
 
 | Key                  | Value                                                                                            |
 | -------------------- | ------------------------------------------------------------------------------------------------ |
@@ -585,6 +585,8 @@ php artisan content:render-again    # renders the stored HTML again, so old cont
 ```
 
 Both commands accept `--dry-run`, and you can run them again: they only do what is left to do. A file that is missing is reported and skipped, never deleted.
+
+The release in which an image in a text is an uploaded image or an image of an http(s) address ([ADR 0013](documentation/adr/0013-markdown-rendered-on-the-server.md), point 6) needs `php artisan content:render-again` after the update, so that the stored HTML follows the rule too.
 
 ### Security fixes
 

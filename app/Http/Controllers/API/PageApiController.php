@@ -47,7 +47,8 @@ class PageApiController extends Controller
     }
 
     /**
-     * Get a page with its Markdown and its HTML.
+     * Get a page with its HTML. A member of the community also gets its Markdown (`body`), which the editor needs; for a
+     * visitor and a person who is not a member it is null (ADR 0044).
      */
     final public function show(Community $community, Space $space, Page $page): JsonResponse
     {

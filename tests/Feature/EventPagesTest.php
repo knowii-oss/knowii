@@ -260,7 +260,8 @@ test('the event page gives the event with its description, its host and its spac
     evpGet('member', evpEventUrl($event))->assertOk()->assertInertia(fn ($page) => $page->component('Events/Show')
         ->where('event.cuid', $event->cuid)
         ->where('event.title', 'Published members')
-        ->where('event.body', $event->body)
+        // The description as HTML; its Markdown source is for the people who change the event (ADR 0044)
+        ->where('event.body', null)
         ->where('event.body_html', $event->body_html)
         ->where('event.state', 'published')
         ->where('event.is_past', false)
@@ -275,6 +276,8 @@ test('the event page gives the event with its description, its host and its spac
         ->where('community.cuid', $this->c['community']->cuid)
         ->has('spaceGroups')
         ->has('permissions', 8));
+
+    evpGet('host', evpEventUrl($event))->assertOk()->assertInertia(fn ($page) => $page->where('event.body', $event->body));
 });
 
 test('an event is only found in its own events space, and an address that names no event answers 404', function () {

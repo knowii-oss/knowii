@@ -235,9 +235,11 @@ test('the list of the community has the guards of the public page: 404 to a visi
 test('a visitor and an outsider read a public events space, and get the answer of a space or an event that does not exist elsewhere', function () {
     foreach (['visitor', 'outsider', 'member'] as $reader) {
         evaRead($reader, evaPath(ApiRoutes::COMMUNITY_SPACE_EVENTS, $this->spaces['public']))->assertOk();
+        // Every reader gets the description as HTML; its Markdown source is for the members (ADR 0044)
         evaRead($reader, evaPath(ApiRoutes::COMMUNITY_SPACE_EVENT, $this->spaces['public'], $this->published['public']))->assertOk()
             ->assertJsonPath('data.host.name', $this->c['moderator']->name)
-            ->assertJsonPath('data.body', $this->published['public']->body);
+            ->assertJsonPath('data.body_html', $this->published['public']->body_html)
+            ->assertJsonPath('data.body', $reader === 'member' ? $this->published['public']->body : null);
     }
     expect(evaTitles(evaRead('visitor', evaPath(ApiRoutes::COMMUNITY_SPACE_EVENTS, $this->spaces['public']))))->not->toContain('Draft public');
 

@@ -9,8 +9,10 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Inertia\Response;
 use Laravel\Jetstream\Http\Controllers\Inertia\ApiTokenController as JetstreamApiTokenController;
 use Laravel\Jetstream\Jetstream;
+use Laravel\Sanctum\PersonalAccessToken;
 
 /**
  * The API tokens page of Jetstream, with an expiry chosen by the member (#1267, ADR 0022): 30 days, 90 days (default),
@@ -21,6 +23,32 @@ use Laravel\Jetstream\Jetstream;
  */
 class ApiTokenController extends JetstreamApiTokenController
 {
+    /**
+     * The page lists each token with what it shows and what its forms send (the id of the route of Jetstream): never the
+     * owner columns of the token. The tokens are read without becoming a relation of the account (ADR 0005)
+     *
+     * @return Response
+     */
+    public function index(Request $request)
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        // WARNING: aligned with the props of the page (Pages/API/Index.tsx, ApiToken)
+        return Jetstream::inertia()->render($request, 'API/Index', [
+            'tokens' => $user->tokens()->get()->map(static fn (PersonalAccessToken $token): array => [
+                'id' => $token->id,
+                'name' => $token->name,
+                'abilities' => $token->abilities,
+                'last_used_ago' => $token->last_used_at?->diffForHumans(),
+                'expires_at' => $token->expires_at,
+                'created_at' => $token->created_at,
+            ])->all(),
+            'availablePermissions' => Jetstream::$permissions,
+            'defaultPermissions' => Jetstream::$defaultPermissions,
+        ]);
+    }
+
     /**
      * @return RedirectResponse
      */

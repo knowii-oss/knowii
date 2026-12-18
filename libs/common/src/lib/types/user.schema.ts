@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { SOCIAL_MEDIA_LINK_PROPERTIES, socialMediaLinksSchema } from './social-media-link.schema';
 
+/**
+ * The account of the page (`auth.user`): the own shape of UserResource and the two values of the setup of the second
+ * factor (App\Http\Resources\PageAccountResource). `two_factor_enabled`: a secret exists, also before its confirmation
+ */
 export const currentUserSchema = z.object({
   cuid: z.string(),
   name: z.string(),
@@ -23,7 +27,6 @@ export const currentUserSchema = z.object({
   pending_email: z.email().nullable().optional(),
   pending_email_requested_at: z.coerce.date().nullable().optional(),
   created_at: z.coerce.date(),
-  updated_at: z.coerce.date(),
 });
 
 export type CurrentUser = z.infer<typeof currentUserSchema>;

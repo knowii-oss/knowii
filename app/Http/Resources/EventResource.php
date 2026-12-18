@@ -92,7 +92,8 @@ class EventResource extends AbstractKnowiiJsonResource
             'space' => $this->whenLoaded('space', fn (Space $space) => ['cuid' => $space->cuid, 'slug' => $space->slug, 'name' => $space->name]),
             // The community of the event, when a read loaded it (#1515): "My events" names it. A reader of the event knows it
             'community' => $this->whenLoaded('community', fn (Community $community) => ['cuid' => $community->cuid, 'slug' => $community->slug, 'name' => $community->name]),
-            'body' => $this->serializeLargeFields ? $event->body : null,
+            // The Markdown sources are needed to edit, by a member (sendsSource); every reader of the event gets the HTML
+            'body' => $this->sendsSource($request, $event->community_id) ? $event->body : null,
             // A mention is a link for a member of the community only (MentionLinks)
             'body_html' => $this->serializeLargeFields ? MentionLinks::forReader($event->body_html, $request, $event->community_id) : null,
             // After the event (#1516): the replay for the members who can see the event, cut on the server
@@ -100,7 +101,7 @@ class EventResource extends AbstractKnowiiJsonResource
             'replay_url' => $canViewReplay ? $event->replay_url : null,
             'replay' => $canViewReplay ? VideoEmbed::parse($event->replay_url) : null,
             // For every reader of the event, with the description. Empty: no notes
-            'notes' => $this->serializeLargeFields ? $event->notes : null,
+            'notes' => $this->sendsSource($request, $event->community_id) ? $event->notes : null,
             'notes_html' => $this->serializeLargeFields ? MentionLinks::forReader($event->notes_html, $request, $event->community_id) : null,
             'created_at' => $event->created_at,
             'updated_at' => $event->updated_at,

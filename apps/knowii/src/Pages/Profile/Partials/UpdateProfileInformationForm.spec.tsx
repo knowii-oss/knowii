@@ -80,7 +80,6 @@ const user: CurrentUser = {
   two_factor_confirmed_at: null,
   email_verified_at: new Date('2026-11-01T10:00:00Z'),
   created_at: new Date('2026-11-01T10:00:00Z'),
-  updated_at: new Date('2026-11-01T10:00:00Z'),
 };
 
 const PRIVACY_TEXT =

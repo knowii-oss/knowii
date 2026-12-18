@@ -417,10 +417,13 @@ test('the replay link reaches the members who can see the event and nobody else,
             if (! $allowed) {
                 expect(str_contains((string) $text, $url))->toBeFalse($label);
             }
-            // The notes are for every reader of the event, with the description
+            // The notes are for every reader of the event, with the description, as HTML. Their Markdown source is for the
+            // members in the API, and on the page for the people who change the event (ADR 0044)
             if (in_array($route, ['one event', 'the event page'], true)) {
+                $source = $route === 'one event' ? $allowed : in_array($reader, ['host', 'admin', 'owner'], true);
                 expect($events)->not->toBeEmpty($label)
-                    ->and($events[0]['notes'])->toBe('EAF-NOTES-OF-THE-HOST', $label);
+                    ->and($events[0]['notes_html'])->toBe('<p>EAF-NOTES-OF-THE-HOST</p>', $label)
+                    ->and($events[0]['notes'])->toBe($source ? 'EAF-NOTES-OF-THE-HOST' : null, $label);
             }
         }
     }
@@ -433,7 +436,7 @@ test('the replay link reaches the members who can see the event and nobody else,
     'a link of another place' => [EAF_OTHER, false],
 ]);
 
-test('a visitor and a person who is not a member learn nothing of a replay, and read the notes', function (string $reader) {
+test('a visitor and a person who is not a member learn nothing of a replay, and read the notes (as HTML, without their source)', function (string $reader) {
     $this->event->forceFill(['replay_url' => EAF_YOUTUBE, 'notes' => 'EAF-NOTES', 'notes_html' => '<p>EAF-NOTES</p>'])->save();
     eafAs($reader);
 
@@ -442,7 +445,7 @@ test('a visitor and a person who is not a member learn nothing of a replay, and 
     expect($data['can_view_replay'])->toBeFalse()
         ->and($data['replay_url'])->toBeNull()
         ->and($data['replay'])->toBeNull()
-        ->and($data['notes'])->toBe('EAF-NOTES')
+        ->and($data['notes'])->toBeNull()
         ->and($data['notes_html'])->toBe('<p>EAF-NOTES</p>');
 })->with(['visitor', 'outsider']);
 

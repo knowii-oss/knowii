@@ -55,7 +55,6 @@ describe('the own account (#1476)', () => {
     two_factor_confirmed_at: null,
     email_verified_at: null,
     created_at: '2026-11-01T10:00:00Z',
-    updated_at: '2026-11-01T10:00:00Z',
   };
 
   it('holds the time zone (null when unknown) and the pop-up switch, and accepts an old session without them', () => {

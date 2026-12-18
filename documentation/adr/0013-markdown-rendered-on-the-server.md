@@ -18,12 +18,14 @@ Members write posts, comments, chat messages, direct messages and pages. The con
 3. The front-end shows `body_html` with `<MarkdownContent>` (the only `dangerouslySetInnerHTML` of the app) and never renders Markdown itself.
 4. The editor preview calls `POST /api/v1/markdown/preview`, which uses the same renderer, so the preview equals the result.
 5. Extensions live in the same renderer. Mentions (#1177): `@username` becomes a link to the member page only when the username is a member of the community of the text (`Markdown::renderWithMentions()`, one query for the candidates); other `@names` stay text. Image uploads (#1178) come next.
+6. An image in a text is an uploaded image or an image of an http(s) address (2026-12-18). The two image renderers (`InlineImageRenderer` and `ImageGalleryRenderer`, with `App\Support\MarkdownUploads\ImageAddress`) show an image only when its address is http, https or a path. Any other address (`data:`, `blob:`, `javascript:`, ...) shows the alternative text of the image as text: inside a sentence in its place, in a gallery after the grid. The Content Security Policy names the hosts of the images ([ADR 0007](0007-strict-content-security-policy.md)).
 
 ## Consequences
 
 1. Changing the renderer does not change stored HTML: re-render the stored Markdown with a command (to write when needed).
 2. The Content Security Policy stays the second line of defense ([ADR 0007](0007-strict-content-security-policy.md)): even rendered HTML cannot load scripts or styles from other origins.
-3. Tests cover the escaping of scripts, event handlers, iframes, styles and unsafe links (`tests/Unit/MarkdownTest.php`).
+3. Tests cover the escaping of scripts, event handlers, iframes, styles and unsafe links (`tests/Unit/MarkdownTest.php`), and the addresses of the images (`tests/Feature/MarkdownImageAddressesTest.php`).
+4. A change of the rule of point 6 applies to the stored HTML after `php artisan content:render-again` (ADR 0040): an instance with content runs it after the upgrade.
 
 ## Alternatives considered
 

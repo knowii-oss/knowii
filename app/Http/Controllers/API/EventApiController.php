@@ -99,7 +99,9 @@ class EventApiController extends Controller
     }
 
     /**
-     * Get an event with its description (Markdown and HTML). A draft is for its host, the owner and the admins. A reader
+     * Get an event with its description and its notes as HTML; a member of the community also gets their Markdown (`body`,
+     * `notes`), which the form needs, null for a visitor and a person who is not a member (ADR 0044). A draft is for its
+     * host, the owner and the admins. A reader
      * who cannot see the event (a draft of another host), a visitor too, gets 404, with the body of an event that does not
      * exist: the same answer as every other route of an event (ADR 0053, "The answers and the places", point 3). A
      * space that the reader cannot read answers before the event is read (`SpaceAccess`).
