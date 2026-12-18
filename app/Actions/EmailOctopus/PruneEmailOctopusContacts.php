@@ -97,10 +97,17 @@ final class PruneEmailOctopusContacts implements PrunesMailingListContacts
             $response = $this->send(fn (PendingRequest $http) => $http->get($this->url('/lists/'.rawurlencode($listId).'/contacts'), $query));
 
             $data = $response->json('data');
+            $refused = 0;
             foreach (is_array($data) ? $data : [] as $contact) {
-                if (is_array($contact) && is_string($contact['id'] ?? null)) {
-                    $ids[] = $contact['id'];
+                $id = is_array($contact) && is_string($contact['id'] ?? null) ? self::contactId($contact['id']) : null;
+                if ($id !== null) {
+                    $ids[] = $id;
+                } else {
+                    $refused++;
                 }
+            }
+            if ($refused > 0) {
+                Log::warning('EmailOctopus contacts skipped: their identifier has an unknown form', ['count' => $refused]);
             }
 
             $next = $response->json('paging.next.starting_after');
@@ -111,6 +118,23 @@ final class PruneEmailOctopusContacts implements PrunesMailingListContacts
         }
 
         return $ids;
+    }
+
+    /**
+     * The identifier of a contact in an answer of the API, or null when it does not have the form of one: a UUID (what
+     * the API gives) or the MD5 hash that the API also takes in the path. The identifier becomes one segment of the path
+     * of the next request, so only these hexadecimal forms are kept: no other character can reach the path, not even a
+     * dot. The security scan (ADR 0051) therefore treats the returned identifier as safe for a request.
+     *
+     * @psalm-taint-escape ssrf
+     */
+    private static function contactId(string $id): ?string
+    {
+        if (preg_match('/^(?:[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/iD', $id) !== 1) {
+            return null;
+        }
+
+        return $id;
     }
 
     /**

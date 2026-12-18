@@ -155,6 +155,22 @@ final class OpenIdConnect
         return $scheme === 'http' && app()->isLocal() && self::isLoopback($host);
     }
 
+    /**
+     * Whether an endpoint that the discovery document of the issuer names may be used: an absolute address that
+     * {@see self::isAllowedAddress()} accepts, with https when the issuer is https. An endpoint can be on another host
+     * than the issuer (large providers do that); http is only for an issuer that is itself http, a loopback address in
+     * the local environment.
+     */
+    public static function isAllowedEndpoint(string $url, string $issuer): bool
+    {
+        if (! self::isAllowedAddress($url)) {
+            return false;
+        }
+
+        return strtolower((string) parse_url($url, PHP_URL_SCHEME)) === 'https'
+            || strtolower((string) parse_url($issuer, PHP_URL_SCHEME)) === 'http';
+    }
+
     public static function isLoopback(string $host): bool
     {
         return in_array(strtolower(trim($host, '[]')), ['localhost', '127.0.0.1', '::1'], true);

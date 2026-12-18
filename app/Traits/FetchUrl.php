@@ -48,26 +48,35 @@ trait FetchUrl
     }
 
     /**
-     * Request options for one address given by a member or by a fetched page (#1231): the address must be public, the
-     * host and port are pinned to the checked address, curl refuses a connection to any other address, and the client
-     * follows no redirect by itself ({@see self::send()} checks and pins each one).
+     * The address and the options of one request to an address given by a member or by a fetched page (#1231): the
+     * address must be public, the host and port are pinned to the checked address, curl refuses a connection to any
+     * other address, and the client follows no redirect by itself ({@see self::send()} checks and pins each one).
+     *
+     * The address is returned only after SafeUrl::assertPublic() accepted it, and the options pin the connection to
+     * the address that was checked. The security scan (ADR 0051) therefore treats the returned request as safe for a
+     * request: an address that is not public throws before any connection.
      *
      * @param  array<string, mixed>  $options
-     * @return array<string, mixed>
+     * @return array{url: string, options: array<string, mixed>}
      *
      * @throws BusinessException When the URL must not be fetched
+     *
+     * @psalm-taint-escape ssrf
      */
-    private function externalRequestOptions(string $url, array $options = []): array
+    private function checkedRequest(string $url, array $options = []): array
     {
         $address = SafeUrl::assertPublic($url);
 
         return [
-            ...$options,
-            'curl' => SafeUrl::pinnedResolveOption($url, $address) + [
-                // A second net: the address that curl really connects to must be public too
-                CURLOPT_PREREQFUNCTION => static fn (CurlHandle $handle, string $primaryIp): int => SafeUrl::isPublicAddress($primaryIp) ? CURL_PREREQFUNC_OK : CURL_PREREQFUNC_ABORT,
+            'url' => $url,
+            'options' => [
+                ...$options,
+                'curl' => SafeUrl::pinnedResolveOption($url, $address) + [
+                    // A second net: the address that curl really connects to must be public too
+                    CURLOPT_PREREQFUNCTION => static fn (CurlHandle $handle, string $primaryIp): int => SafeUrl::isPublicAddress($primaryIp) ? CURL_PREREQFUNC_OK : CURL_PREREQFUNC_ABORT,
+                ],
+                'allow_redirects' => false,
             ],
-            'allow_redirects' => false,
         ];
     }
 
@@ -117,13 +126,15 @@ trait FetchUrl
             $timeout = $this->timeLeft(is_numeric($options['timeout'] ?? null) ? (float) $options['timeout'] : self::FETCH_TIMEOUT_SECONDS);
             // The decoded body, with a limit: a compressed answer cannot pass it
             $sink = new SizeLimitedStream(Constants::MAX_FETCH_SIZE_BYTES);
+            // Checked before the request, on the first address and on each redirect
+            $request = $this->checkedRequest($url, [
+                ...$options,
+                'timeout' => $timeout,
+                'connect_timeout' => min(Constants::CAPTURE_CONNECT_TIMEOUT_SECONDS, $timeout),
+                'sink' => $sink,
+            ]);
             try {
-                $response = $client->request($method, $url, $this->externalRequestOptions($url, [
-                    ...$options,
-                    'timeout' => $timeout,
-                    'connect_timeout' => min(Constants::CAPTURE_CONNECT_TIMEOUT_SECONDS, $timeout),
-                    'sink' => $sink,
-                ]));
+                $response = $client->request($method, $request['url'], $request['options']);
             } catch (TransferException $e) {
                 if ($sink->isTooLarge()) {
                     throw new BusinessException('The page or the image is too large', 0, $e);
