@@ -4,6 +4,7 @@ use App\ApiRoutes;
 use App\Models\User;
 use App\Notifications\ResetPasswordLink;
 use App\Support\LeakedPasswordCheck;
+use App\Support\SettingValue;
 use Illuminate\Contracts\Validation\UncompromisedVerifier;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Log\Events\MessageLogged;
@@ -200,24 +201,27 @@ test('a token made after a change or a reset of the password works', function (s
     'the reset' => ['reset'],
 ]);
 
-test('the setting of the leaked passwords: an empty value keeps it on, false, 0, off and no turn it off', function (?string $value, bool $on) {
-    $before = getenv('PASSWORD_REFUSE_LEAKED');
-    $value === null ? putenv('PASSWORD_REFUSE_LEAKED') : putenv('PASSWORD_REFUSE_LEAKED='.$value);
-    try {
-        $config = require base_path('config/auth.php');
-        expect($config['password_refuse_leaked'])->toBe($on);
-    } finally {
-        $before === false ? putenv('PASSWORD_REFUSE_LEAKED') : putenv('PASSWORD_REFUSE_LEAKED='.$before);
-    }
+test('the setting of the leaked passwords: no value, an empty value or another value keep it on; false, 0, off and no turn it off', function (string|bool|null $value, bool $on) {
+    expect(SettingValue::onUnlessOff($value))->toBe($on);
 })->with([
     'not set' => [null, true],
     'empty' => ['', true],
     'true' => ['true', true],
+    'true as read by env()' => [true, true],
+    '1' => ['1', true],
     'false' => ['false', false],
+    'false as read by env()' => [false, false],
     '0' => ['0', false],
     'off' => ['off', false],
     'no' => ['no', false],
+    'NO with spaces' => [' NO ', false],
+    'another value' => ['maybe', true],
 ]);
+
+test('the configuration reads the setting into a boolean', function () {
+    expect(config('auth.password_refuse_leaked'))->toBeBool();
+    expect((require base_path('config/auth.php'))['password_refuse_leaked'])->toBeBool();
+});
 
 test('the check waits 3 seconds for the service, and logs one line without the password or its hash when it gets no answer', function () {
     expect(app(UncompromisedVerifier::class))->toBeInstanceOf(LeakedPasswordCheck::class)
