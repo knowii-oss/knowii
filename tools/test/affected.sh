@@ -11,8 +11,8 @@
 #   1. The full suite (tools/test/run.sh), when a change can reach every test: Composer, the PHPUnit configuration,
 #      config/, routes/, database/migrations/, database/schema/, app/Providers/, bootstrap/, tests/Pest.php,
 #      tests/TestCase.php, tests/Fixtures/, tools/test/, .env files; a file of resources/ other than a view (the
-#      application reads them: the map cannot see them); a page of apps/knowii/src/Pages that is gone (the Inertia tests
-#      check that a page exists); a file outside the PHP code of the application that the code or the test setup names.
+#      application reads them: the map cannot see them); a page of apps/knowii/src/Pages that is gone, also by a rename (the
+#      Inertia tests check that a page exists); a file outside the PHP code of the application that the code or the test setup names.
 #      The script stops there.
 #   2. Always: all of tests/Unit, and the feature tests that read the files of the tree (the mail classes, the
 #      architecture, the legal texts, the OpenAPI document, the Bruno collection...). Also the feature tests that name a
@@ -66,8 +66,10 @@ if ! merge_base="$(git merge-base "$base" HEAD 2>/dev/null)"; then
 fi
 
 mapfile -t changed < <({
-  git diff --name-only "$merge_base"
-  git ls-files --others --exclude-standard
+  # --no-renames: a renamed file gives its old path too (the old path is gone). core.quotePath=false: git writes a
+  # name with other characters than ASCII as it is, so the rules below can read it.
+  git -c core.quotePath=false diff --no-renames --name-only "$merge_base"
+  git -c core.quotePath=false ls-files --others --exclude-standard
 } | sort -u)
 
 echo "affected.sh: ${#changed[@]} changed file(s) against $base ($(git rev-parse --short "$merge_base"))"
