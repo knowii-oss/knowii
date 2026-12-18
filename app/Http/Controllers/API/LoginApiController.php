@@ -26,8 +26,9 @@ class LoginApiController extends Controller
      * app) or `recovery_code` too: without one, the answer is a 401 with `metadata.two_factor_required` (#1256). After 5
      * wrong codes in a minute, or 10 in an hour, for the account on every path (the web sign-in too), the answer is a 429
      * with `Retry-After` until the time is over, also for a right code. The 10th wrong code of an hour closes the second
-     * step until the end of that hour; each next lock in a row lasts twice as long, at most 24 hours, and a change or a
-     * reset of the password ends it (ADR 0076). Only a request with the right password counts.
+     * step until the end of that hour, and 20 wrong codes in a day also close it; each next lock in a row lasts twice as
+     * long, at most 24 hours, and a change or a reset of the password ends it (ADR 0076). Only a request with the right
+     * password counts.
      *
      * @throws ThrottleRequestsException
      */

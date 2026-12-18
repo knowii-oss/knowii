@@ -31,8 +31,10 @@ use Throwable;
  * codes that are sent at the same time cannot pass the limit together. A code that is refused is not a wrong code: it
  * leaves the count as it was.
  *
- * The wrong code that reaches the limit of the hour closes the second step of the account (a lock, ADR 0076). The first
- * lock of a series lasts until the end of the hour of the count; each next lock in a row lasts twice as long as the one
+ * The wrong code that reaches the limit of the hour, or Constants::SECOND_FACTOR_TRIES_PER_DAY wrong codes in 24 hours,
+ * closes the second step of the account (a lock, ADR 0076). The count of the day starts at its first wrong code, and ends
+ * after 24 hours, with a lock that it makes, or with a new password. The first lock of a series lasts until the end of the
+ * hour of the count (one hour when the count of the day makes it); each next lock in a row lasts twice as long as the one
  * before (2 hours, 4, 8, 16), at most Constants::SECOND_FACTOR_LOCK_MAX_HOURS. The series ends after
  * Constants::SECOND_FACTOR_LOCK_SERIES_END_HOURS without a lock, and at once with a change or a reset of the password
  * (endLock(), which also ends the lock that runs). A right code ends neither. Each lock queues one mail to the member
@@ -57,20 +59,21 @@ final class SecondFactorTries
         }
 
         $hourKey = self::key($user, 'hour');
+        $dayKey = self::key($user, 'day');
+        // The count of the day has no wait of its own: its limit closes the second step (a lock)
         $counts = [
             self::key($user, 'minute') => [Constants::SECOND_FACTOR_TRIES_PER_MINUTE, 60],
             $hourKey => [Constants::SECOND_FACTOR_TRIES_PER_HOUR, 3600],
+            $dayKey => [null, 86400],
         ];
 
         // Counted first: this code has its place before it is read
         $wait = 0;
-        $hourCount = 0;
+        $counted = [];
         foreach ($counts as $key => [$limit, $seconds]) {
             $count = RateLimiter::increment($key, $seconds);
-            if ($key === $hourKey) {
-                $hourCount = $count;
-            }
-            if ($count > $limit) {
+            $counted[$key] = $count;
+            if ($limit !== null && $count > $limit) {
                 $wait = max($wait, RateLimiter::availableIn($key));
             }
         }
@@ -83,9 +86,10 @@ final class SecondFactorTries
                 throw self::refusal($wait);
             }
 
-            // The wrong code that reaches the limit of the hour closes the second step
-            if ($hourCount === self::lockCount()) {
-                self::lock($user, $hourKey);
+            // The wrong code that reaches the limit of the hour, or the limit of the day, closes the second step
+            $byDay = $counted[$dayKey] === Constants::SECOND_FACTOR_TRIES_PER_DAY;
+            if ($byDay || $counted[$hourKey] === self::lockCount()) {
+                self::lock($user, $hourKey, $byDay ? $dayKey : null);
             }
 
             return false;
@@ -141,6 +145,7 @@ final class SecondFactorTries
         Cache::forget(self::seriesKey($user));
         RateLimiter::clear(self::key($user, 'minute'));
         RateLimiter::clear(self::key($user, 'hour'));
+        RateLimiter::clear(self::key($user, 'day'));
     }
 
     /**
@@ -162,26 +167,34 @@ final class SecondFactorTries
     }
 
     /**
-     * Closes the second step of the account: until the end of the hour of the count for the first lock of a series, else
-     * twice as long as the lock before, at most Constants::SECOND_FACTOR_LOCK_MAX_HOURS. Only the request that closes it
-     * counts the lock in the series and queues the mail
+     * Closes the second step of the account. The first lock of a series lasts until the end of the hour of the count, or
+     * one hour when the count of the day makes it; each next lock lasts twice as long as the lock before, at most
+     * Constants::SECOND_FACTOR_LOCK_MAX_HOURS. A lock that the count of the day makes ends that count. Only the request
+     * that closes the second step counts the lock in the series and queues the mail
+     *
+     * @param  string|null  $dayKey  The count of the day, when it makes the lock
      */
-    private static function lock(User $user, string $hourKey): void
+    private static function lock(User $user, string $hourKey, ?string $dayKey): void
     {
         // A store can give a number back as a text (Redis)
         $series = Cache::get(self::seriesKey($user));
         $number = (is_numeric($series) ? max(0, (int) $series) : 0) + 1;
-        $seconds = $number === 1
-            ? max(1, RateLimiter::availableIn($hourKey))
-            : min(Constants::SECOND_FACTOR_LOCK_MAX_HOURS, 2 ** min($number - 1, 10)) * 3600;
+        $seconds = match (true) {
+            $number > 1 => min(Constants::SECOND_FACTOR_LOCK_MAX_HOURS, 2 ** min($number - 1, 10)) * 3600,
+            $dayKey !== null => 3600,
+            default => max(1, RateLimiter::availableIn($hourKey)),
+        };
         $until = CarbonImmutable::now()->addSeconds($seconds);
 
         if (! Cache::add(self::lockKey($user), $until->getTimestamp(), $seconds)) {
             return;
         }
         Cache::put(self::seriesKey($user), $number, $seconds + Constants::SECOND_FACTOR_LOCK_SERIES_END_HOURS * 3600);
+        if ($dayKey !== null) {
+            RateLimiter::clear($dayKey);
+        }
 
-        self::tellTheMember($user, $until, $number);
+        self::tellTheMember($user, $until, $number, $dayKey !== null ? Constants::SECOND_FACTOR_TRIES_PER_DAY : self::lockCount());
     }
 
     /**
@@ -198,11 +211,11 @@ final class SecondFactorTries
      * Queues the mail that tells the member that the second step is closed, and until when: one for each lock. A mail that
      * cannot be queued changes nothing of the answer: one log line with the class of the error
      */
-    private static function tellTheMember(User $user, CarbonImmutable $until, int $number): void
+    private static function tellTheMember(User $user, CarbonImmutable $until, int $number, int $wrongCodes): void
     {
         Log::warning('Two-factor codes closed', ['user' => $user->cuid, 'lock' => $number, 'until' => $until->toIso8601String()]);
         try {
-            Mail::to($user)->queue((new SecondFactorLocked($until, $user->timeZone() ?? config()->string('app.timezone')))->recordDelivery($user));
+            Mail::to($user)->queue((new SecondFactorLocked($until, $user->timeZone() ?? config()->string('app.timezone'), $wrongCodes))->recordDelivery($user));
         } catch (Throwable $exception) {
             Log::warning('The mail of closed two-factor codes was not queued', ['user' => $user->cuid, 'error' => $exception::class]);
         }
@@ -229,7 +242,7 @@ final class SecondFactorTries
     }
 
     /**
-     * @param  array<string, array{0: int, 1: int}>  $counts
+     * @param  array<string, array{0: int|null, 1: int}>  $counts
      */
     private static function giveBack(array $counts): void
     {

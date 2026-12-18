@@ -6,6 +6,8 @@ use App\Models\Community;
 use App\Models\User;
 use App\Support\AccountDeletion;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Testing\TestResponse;
@@ -18,7 +20,8 @@ use Symfony\Component\HttpFoundation\Response;
  * The locks of the second step of an account in a row (ADR 0076): the first one lasts until the end of the hour of its
  * wrong codes, the next one 2 hours, then 4, 8, 16, and at most 24 hours. The series ends after 24 hours without a lock, and
  * when the member changes or resets the password: the lock that runs ends with it. The four places that check a code
- * share the series, and each lock sends one mail.
+ * share the series, and each lock sends one mail. 20 wrong codes in a day also close the second step, as a lock of the
+ * series.
  */
 
 const LOCK_SERIES_NEW_PASSWORD = 'A-new-password-of-2026!';
@@ -228,12 +231,12 @@ test('each lock sends one mail, with the time when the second step opens again i
         && $mail->until->equalTo(Carbon::parse('2026-11-24 11:00:00'))
         && str_contains($mail->render(), '2026-11-24 12:00 (Europe/Brussels)'));
 
-    // The second lock: 2 hours from its 10th wrong code at 11:01:02
+    // The second lock: 2 hours from its 10th wrong code at 11:01:02; the mail rounds the time up to the minute
     $this->travelTo(Carbon::parse('2026-11-24 11:00:01'));
     lockSeriesLockOnTheApi($user, '10.5.1');
     Mail::assertQueued(SecondFactorLocked::class, 2);
     Mail::assertQueued(SecondFactorLocked::class, fn (SecondFactorLocked $mail): bool => $mail->until->equalTo(Carbon::parse('2026-11-24 13:01:02'))
-        && str_contains($mail->render(), '2026-11-24 14:01 (Europe/Brussels)'));
+        && str_contains($mail->render(), '2026-11-24 14:02 (Europe/Brussels)'));
 
     // The codes that the lock refuses, on every path and in every later hour of it, send nothing
     lockSeriesApi('10.5.1.11', ['email' => $user->email, 'password' => 'password', 'code' => '000000'])->assertStatus(Response::HTTP_TOO_MANY_REQUESTS);
@@ -294,4 +297,149 @@ test('the web challenge, the API sign-in, the deletion of the account and the tr
         ->toThrow(ValidationException::class, 'Too many tries. Please wait 8 hours, then try again.');
     expect($community->fresh()->owner_id)->toBe($owner->id);
     Mail::assertQueued(SecondFactorLocked::class, 4);
+});
+
+/**
+ * Wrong codes on the API sign-in, at most 5 a minute: the clock moves 61 seconds after each 5th
+ */
+function lockSeriesWrongCodesOnTheApi(User $user, string $net, int $count, string $password = 'password'): void
+{
+    foreach (range(1, $count) as $i) {
+        lockSeriesApi("$net.$i", ['email' => $user->email, 'password' => $password, 'code' => '000000'])
+            ->assertStatus(Response::HTTP_UNAUTHORIZED);
+        if ($i % 5 === 0 && $i < $count) {
+            test()->travel(61)->seconds();
+        }
+    }
+}
+
+test('9 wrong codes in each hour: the 20th of the day closes the second step for one hour, and the next day count makes the second lock', function () {
+    [$user, $secret] = lockSeriesTwoFactor();
+
+    lockSeriesWrongCodesOnTheApi($user, '10.7.0', 9);
+    $this->travelTo(Carbon::parse('2026-11-24 11:00:00'));
+    lockSeriesWrongCodesOnTheApi($user, '10.7.1', 9);
+    Mail::assertNothingQueued();
+
+    // The 20th wrong code of the day, at 12:00:00: the first lock of the series, one hour, one mail
+    $this->travelTo(Carbon::parse('2026-11-24 12:00:00'));
+    lockSeriesWrongCodesOnTheApi($user, '10.7.2', 2);
+    expect(lockSeriesWait($user, $secret, '10.7.2.11'))->toBe(3600);
+    Mail::assertQueued(SecondFactorLocked::class, 1);
+    Mail::assertQueued(SecondFactorLocked::class, fn (SecondFactorLocked $mail): bool => $mail->until->equalTo(Carbon::parse('2026-11-24 13:00:00'))
+        && $mail->wrongCodes === 20
+        && str_contains($mail->render(), 'were entered 20 times'));
+
+    // The lock ended the count of the day: a new count, 9 wrong codes in each hour, makes the second lock: 2 hours
+    foreach (['13', '14'] as $hour) {
+        $this->travelTo(Carbon::parse("2026-11-24 $hour:00:00"));
+        lockSeriesWrongCodesOnTheApi($user, "10.7.$hour", 9);
+    }
+    Mail::assertQueued(SecondFactorLocked::class, 1);
+    $this->travelTo(Carbon::parse('2026-11-24 15:00:00'));
+    lockSeriesWrongCodesOnTheApi($user, '10.7.15', 2);
+    expect(lockSeriesWait($user, $secret, '10.7.15.11'))->toBe(7200);
+    Mail::assertQueued(SecondFactorLocked::class, 2);
+});
+
+test('the count of the day ends 24 hours after its first wrong code', function () {
+    [$user, $secret] = lockSeriesTwoFactor();
+
+    lockSeriesWrongCodesOnTheApi($user, '10.8.0', 9);
+    $this->travelTo(Carbon::parse('2026-11-24 11:00:00'));
+    lockSeriesWrongCodesOnTheApi($user, '10.8.1', 9);
+
+    // 24 hours after 10:00:00, the 18 wrong codes are gone: 2 more close nothing
+    $this->travelTo(Carbon::parse('2026-11-25 10:00:00'));
+    lockSeriesWrongCodesOnTheApi($user, '10.8.2', 2);
+    expect(lockSeriesWait($user, $secret, '10.8.2.11'))->toBe(0);
+    Mail::assertNothingQueued();
+});
+
+test('a change of the password ends the count of the day, and a right code does not', function () {
+    [$user, $secret] = lockSeriesTwoFactor();
+
+    lockSeriesWrongCodesOnTheApi($user, '10.9.0', 9);
+    $this->travelTo(Carbon::parse('2026-11-24 11:00:00'));
+    lockSeriesWrongCodesOnTheApi($user, '10.9.1', 9);
+
+    // A right code at 11:30: the 18 wrong codes stay
+    $this->travelTo(Carbon::parse('2026-11-24 11:30:00'));
+    expect(lockSeriesWait($user, $secret, '10.9.1.11'))->toBe(0);
+    $this->travelTo(Carbon::parse('2026-11-24 12:00:00'));
+    lockSeriesWrongCodesOnTheApi($user, '10.9.2', 2);
+    expect(lockSeriesWait($user, $secret, '10.9.2.11'))->toBe(3600);
+
+    // After that lock, 18 more wrong codes, then a change of the password: 2 more close nothing
+    foreach (['13', '14'] as $hour) {
+        $this->travelTo(Carbon::parse("2026-11-24 $hour:00:00"));
+        lockSeriesWrongCodesOnTheApi($user, "10.9.$hour", 9);
+    }
+    newBrowser();
+    $this->actingAs($user->fresh())->put('/user/password', ['current_password' => 'password', 'password' => LOCK_SERIES_NEW_PASSWORD, 'password_confirmation' => LOCK_SERIES_NEW_PASSWORD])
+        ->assertSessionHasNoErrors();
+    $this->travelTo(Carbon::parse('2026-11-24 15:00:00'));
+    lockSeriesWrongCodesOnTheApi($user, '10.9.15', 2, LOCK_SERIES_NEW_PASSWORD);
+    expect(lockSeriesWait($user, $secret, '10.9.15.11', LOCK_SERIES_NEW_PASSWORD))->toBe(0);
+    Mail::assertQueued(SecondFactorLocked::class, 1);
+});
+
+test('the web challenge, the API sign-in, the deletion of the account and the transfer of a community share the count of the day', function () {
+    $c = communityWithMembers();
+    [$owner, $secret] = lockSeriesTwoFactor($c['owner']);
+
+    // 10:00: 5 wrong codes on the API, then 4 on the web challenge
+    lockSeriesWrongCodesOnTheApi($owner, '10.10.0', 5);
+    $this->travel(61)->seconds();
+    lockSeriesStartChallenge($owner, '10.10.1.1');
+    foreach (range(1, 4) as $i) {
+        lockSeriesChallenge("10.10.1.$i", ['code' => '000000'])->assertSessionHasErrors('code');
+    }
+
+    // 11:00: 5 wrong codes of the deletion, then 4 of the transfer
+    $this->travelTo(Carbon::parse('2026-11-24 11:00:00'));
+    foreach (range(1, 5) as $i) {
+        expect(fn () => AccountDeletion::checkSecondFactor($owner->fresh(), '000000'))
+            ->toThrow(ValidationException::class, 'The provided two factor authentication code was invalid.');
+    }
+    $this->travel(61)->seconds();
+    foreach (range(1, 4) as $i) {
+        lockSeriesTransfer($owner, $c['community'], $c['admin'], '000000')->assertStatus(400);
+    }
+    Mail::assertNothingQueued();
+
+    // 12:00: one on the web challenge, and the 20th on the transfer: one hour, on every path
+    $this->travelTo(Carbon::parse('2026-11-24 12:00:00'));
+    lockSeriesStartChallenge($owner, '10.10.2.1');
+    lockSeriesChallenge('10.10.2.1', ['code' => '000000'])->assertSessionHasErrors('code');
+    lockSeriesTransfer($owner, $c['community'], $c['admin'], '000000')->assertStatus(400);
+    expect(lockSeriesWait($owner, $secret, '10.10.2.2'))->toBe(3600);
+    expect(fn () => AccountDeletion::checkSecondFactor($owner->fresh(), 'recovery-one'))
+        ->toThrow(ValidationException::class, 'Too many tries. Please wait 60 minutes, then try again.');
+    Mail::assertQueued(SecondFactorLocked::class, 1);
+});
+
+test('the mail rounds the time when the second step opens again up to the next minute', function () {
+    $render = static fn (string $until): string => (new SecondFactorLocked(Carbon::parse($until)->toImmutable(), 'UTC'))->to('ada@example.com')->render();
+
+    expect($render('2026-11-24 13:00:00'))->toContain('2026-11-24 13:00 (UTC)')
+        ->and($render('2026-11-24 13:00:01'))->toContain('2026-11-24 13:01 (UTC)')
+        ->and($render('2026-11-24 13:59:59.5'))->toContain('2026-11-24 14:00 (UTC)');
+});
+
+test('a lock and the next lock of the series work on the database cache store', function () {
+    // Every user of the default cache (the tries, the locks, the check of a code) now uses the database store
+    Cache::store()->setStore(Cache::store('database')->getStore());
+    [$user, $secret] = lockSeriesTwoFactor();
+
+    lockSeriesLockOnTheApi($user, '10.11.0');
+    expect(lockSeriesWait($user, $secret, '10.11.0.11'))->toBe(3539)
+        ->and(DB::table('cache')->where('key', 'like', '%second-factor-lock:'.$user->cuid)->exists())->toBeTrue();
+
+    $this->travelTo(Carbon::parse('2026-11-24 11:00:01'));
+    expect(lockSeriesWait($user, $secret, '10.11.0.12'))->toBe(0);
+    $this->travel(2)->minutes();
+    lockSeriesLockOnTheApi($user, '10.11.1');
+    expect(lockSeriesWait($user, $secret, '10.11.1.11'))->toBe(7200);
+    Mail::assertQueued(SecondFactorLocked::class, 2);
 });
