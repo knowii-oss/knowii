@@ -118,6 +118,9 @@ return [
         'login' => 'login',
         // None: the codes of the challenge count per account (App\Support\SecondFactorTries)
         'two-factor' => null,
+        // No limit of the route: the wrong passwords count per session or token (App\Support\PasswordTries, ADR 0067).
+        // Without this key, Fortify limits the route to 6 requests a minute per account
+        'confirm-password' => 'confirm-password',
     ],
 
     /*

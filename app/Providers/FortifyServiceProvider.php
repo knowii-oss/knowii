@@ -145,5 +145,9 @@ class FortifyServiceProvider extends ServiceProvider
             ];
         });
 
+        // The confirmation of the password (`POST /user/confirm-password`) has no limit of the route: its tries count per
+        // session or token, with the other places that ask for the password (App\Support\PasswordTries, ADR 0067). Config
+        // `fortify.limiters.confirm-password` names this limiter in the place of the limit of Fortify
+        RateLimiter::for('confirm-password', static fn () => Limit::none());
     }
 }
