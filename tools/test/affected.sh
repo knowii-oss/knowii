@@ -17,7 +17,8 @@
 #   2. Always: all of tests/Unit, and the feature tests that read the files of the tree (the mail classes, the
 #      architecture, the legal texts, the OpenAPI document, the Bruno collection...). Also the feature tests that name a
 #      changed file that the map cannot see (a file outside app/, database/, lang/, resources/ and tests/: the front end,
-#      public/, deploy/, docker/, the documentation...): a search of its name and of the names of its folders.
+#      public/, deploy/, docker/, the documentation...): a search of its name and of its folders, by their path or by
+#      their name (a common name such as public or src only by its path).
 #   3. The other tests that the change touches, with the test impact analysis of Pest (`--tia --filtered`). Pest keeps a
 #      map of the files that each test runs (recorded with PCOV) and runs the tests of the PHP files and of the views that
 #      changed since the commit of its record and its last run (not since <base>: a test that passed on the same content
@@ -127,18 +128,34 @@ fi
 guard_pattern='applicationPhpFiles\(|applicationMailClasses\(|applicationMailSendsWithoutAClass\(|RecursiveDirectoryIterator|File::allFiles\(|Finder|file_get_contents\((base_path|app_path|resource_path|database_path)|scramble:export|[Bb]runo'
 mapfile -t guards < <(grep -l -E "$guard_pattern" tests/Feature/*.php | sort)
 
-# And the feature tests that name a changed file that the map cannot see: its name, or one of its folders as
-# "folder/", 'folder' or "folder"
-named=()
-for file in "${blind[@]}"; do
+# And the feature tests that name a changed file that the map cannot see: its name, or one of its folders. A folder is
+# named with its path from the root ("deploy/knowii.net/", 'deploy/knowii.net'), or with its own name ("legal/", 'legal'
+# or "legal"). A name that is a common word (public, src, lib...) names a folder only with its path from the root
+# ("public/", "libs/common/src/") or as the argument of a path function (base_path('public'), public_path(...)): alone,
+# 'public' is also the name of a disk or of a visibility, and "src/" is in the path of every file of the front end.
+common_folder_names=' app apps lib libs public resources src tests '
+feature_tests_that_name() {
+  local file="$1" folder name needles
   needles=(-e "$(basename "$file")")
   folder="$(dirname "$file")"
   while [ "$folder" != "." ]; do
     name="$(basename "$folder")"
-    needles+=(-e "$name/" -e "'$name'" -e "\"$name\"")
+    needles+=(-e "$folder/")
+    if [[ "$common_folder_names" != *" $name "* ]]; then
+      needles+=(-e "$name/" -e "'$name'" -e "\"$name\"")
+    fi
+    if [[ "$folder" == */* ]]; then
+      needles+=(-e "'$folder'" -e "\"$folder\"")
+    else
+      needles+=(-e "_path('$folder'" -e "_path(\"$folder\"" -e "${folder}_path(")
+    fi
     folder="$(dirname "$folder")"
   done
-  mapfile -t found < <(grep -rlF "${needles[@]}" tests/Feature --include='*.php' || true)
+  grep -rlF "${needles[@]}" tests/Feature --include='*.php' || true
+}
+named=()
+for file in "${blind[@]}"; do
+  mapfile -t found < <(feature_tests_that_name "$file")
   if [ "${#found[@]}" -gt 0 ]; then
     echo "affected.sh: $file is not in the map: ${#found[@]} feature file(s) name it"
     named+=("${found[@]}")
