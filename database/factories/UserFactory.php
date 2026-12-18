@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Constants;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Models\Community;
 use App\Models\User;
@@ -9,7 +10,6 @@ use App\Models\UserProfile;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
-use TaylorNetwork\UsernameGenerator\Generator;
 use Visus\Cuid2\Cuid2;
 
 /**
@@ -23,21 +23,22 @@ class UserFactory extends Factory
     protected static ?string $password;
 
     /**
+     * The number of usernames that the factories made in this process
+     */
+    private static int $usernames = 0;
+
+    /**
      * Define the model's default state.
      *
      * @return array<string, mixed>
      */
     final public function definition(): array
     {
-        $usernameGenerator = new Generator;
-
-        $name = fake()->name();
-        $username = $usernameGenerator->generate($name);
-
         return [
             'cuid' => (new Cuid2)->toString(),
-            'name' => $name,
-            'username' => $username,
+            'name' => fake()->name(),
+            // From the final name, so a name given by the test counts too
+            'username' => static fn (array $attributes): string => self::uniqueUsername(is_string($attributes['name'] ?? null) ? $attributes['name'] : ''),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
@@ -45,6 +46,22 @@ class UserFactory extends Factory
             'two_factor_recovery_codes' => null,
             'remember_token' => Str::random(10),
         ];
+    }
+
+    /**
+     * A username that no other factory username of the process has (#1725): the letters and digits of the name, then a
+     * hyphen and a number that only grows. A batch of models is made before any of them is saved, so a check in the
+     * database (what the sign-up does) cannot see the other models of the batch. The username generator of the sign-up
+     * never puts a hyphen before its number, so it never makes one of these usernames either. Valid for
+     * Constants::ALLOWED_USER_USERNAME_CHARACTERS_REGEX and its lengths.
+     */
+    final public static function uniqueUsername(string $name): string
+    {
+        $suffix = '-'.(++self::$usernames);
+        $base = (string) preg_replace('/[^a-z0-9]/', '', Str::lower(Str::ascii($name)));
+        $base = substr($base === '' ? 'member' : $base, 0, Constants::MAX_LENGTH_USER_USERNAME - strlen($suffix));
+
+        return $base.$suffix;
     }
 
     /**
