@@ -12,8 +12,9 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * The shared data of Jetstream, with the account of the page as an API resource (ADR 0005): `auth.user` is
  * PageAccountResource, never the model with the relations that the request loaded on it. Jetstream resolves its
- * middleware from the container: JetstreamServiceProvider binds this class in its place. It runs early in the `web` group,
- * so an error page that comes before HandleInertiaRequests has the same account.
+ * middleware from the container: JetstreamServiceProvider binds this class in its place. It runs where the middleware of
+ * Jetstream ran: after the route bindings, directly before HandleInertiaRequests. An error page shows this account when
+ * the failure comes after this middleware; a failure before it (a binding, a check of the session) gives a page without it.
  */
 class ShareJetstreamData extends ShareInertiaData
 {

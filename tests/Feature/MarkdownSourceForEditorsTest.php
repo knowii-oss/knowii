@@ -3,12 +3,17 @@
 use App\ApiRoutes;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
+use App\Models\ChatMessage;
+use App\Models\Comment;
+use App\Models\CommunityResource;
 use App\Models\Event as EventModel;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use Illuminate\Testing\TestResponse;
+use Laravel\Sanctum\Sanctum;
+use Visus\Cuid2\Cuid2;
 
 /*
  * The Markdown source of a post, a page and an event goes to the people who may edit it (ADR 0044, "What a visitor gets
@@ -18,7 +23,7 @@ use Illuminate\Testing\TestResponse;
 
 beforeEach(function () {
     $this->c = communityWithMembers();
-    $group = SpaceGroup::factory()->create(['community_id' => $this->c['community']->id]);
+    $group = $this->group = SpaceGroup::factory()->create(['community_id' => $this->c['community']->id]);
     $make = fn (KnowiiSpaceType $type) => Space::factory()->inGroup($group)->create(['type' => $type, 'visibility' => KnowiiSpaceVisibility::Public]);
 
     $this->discussion = $make(KnowiiSpaceType::Discussion);
@@ -140,6 +145,96 @@ test('the host, the owner and the admins get the sources of an event on its page
     $form = route('events.edit', ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $this->eventsSpace->slug, 'eventSlug' => $this->event->slug]);
     expect(sourceProp(sourceReadAs($reader, $form), 'event')['body'])->toBe('SOURCE-OF-THE-EVENT');
 })->with(['member', 'owner', 'admin']);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Comments, chat messages: the same rule, on every page that lists them and in the API
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * A comment of the plain member on the post, on the event and on a resource of a public resources space. Returns the page
+ * address and the API address of each list
+ *
+ * @return array<string, array{page: string, api: string}>
+ */
+function sourceComments(): array
+{
+    $t = test();
+    $author = $t->c['member'];
+    Comment::factory()->onPost($t->post)->create(['author_id' => $author->id, 'body' => 'SOURCE-OF-THE-COMMENT', 'body_html' => '<p>The comment</p>']);
+    Comment::factory()->onEvent($t->event)->create(['author_id' => $author->id, 'body' => 'SOURCE-OF-THE-COMMENT', 'body_html' => '<p>The comment</p>']);
+
+    $resources = Space::factory()->inGroup($t->group)->create(['type' => KnowiiSpaceType::Resources, 'visibility' => KnowiiSpaceVisibility::Public]);
+    $resource = CommunityResource::factory()->create(['space_id' => $resources->id, 'curator_id' => $t->c['owner']->profile->id]);
+    Comment::create([
+        'cuid' => (new Cuid2)->toString(), 'community_id' => $resources->community_id, 'community_resource_id' => $resource->id,
+        'author_id' => $author->id, 'body' => 'SOURCE-OF-THE-COMMENT', 'body_html' => '<p>The comment</p>',
+    ]);
+
+    $community = $t->c['community'];
+    $space = fn (Space $space) => [ApiRoutes::PARAM_COMMUNITY => $community->cuid, ApiRoutes::PARAM_SPACE => $space->cuid];
+
+    return [
+        'post' => ['page' => sourcePostUrl(), 'api' => ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_POST_COMMENTS, [...$space($t->discussion), ApiRoutes::PARAM_POST => $t->post->cuid])],
+        'event' => ['page' => sourceEventUrl(), 'api' => ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENTS, [...$space($t->eventsSpace), ApiRoutes::PARAM_EVENT => $t->event->cuid])],
+        'resource' => [
+            'page' => route('resources.show', ['communitySlug' => $community->slug, 'spaceSlug' => $resources->slug, 'resourceSlug' => $resource->slug]),
+            'api' => ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_RESOURCE_COMMENTS, [...$space($resources), ApiRoutes::PARAM_RESOURCE => $resource->cuid]),
+        ],
+    ];
+}
+
+test('a page that lists comments gives the source of a comment to its author only, and its HTML to every reader', function (string $item) {
+    $lists = sourceComments();
+
+    foreach (['visitor', 'outsider', 'admin', 'moderator', 'owner'] as $reader) {
+        $comment = sourceProp(sourceReadAs($reader, $lists[$item]['page']), 'comments')[0];
+        expect($comment['body'])->toBeNull("{$item} page for a {$reader}")
+            ->and($comment['body_html'])->toBe('<p>The comment</p>');
+    }
+
+    expect(sourceProp(sourceReadAs('member', $lists[$item]['page']), 'comments')[0]['body'])->toBe('SOURCE-OF-THE-COMMENT');
+})->with(['post', 'event', 'resource']);
+
+test('the API gives the source of a comment to the members of the community only, also with a token', function (string $item) {
+    $url = sourceComments()[$item]['api'];
+
+    foreach (['visitor', 'outsider'] as $reader) {
+        $comment = sourceReadAs($reader, $url, true)->assertOk()->json('data.0');
+        expect($comment['body'])->toBeNull("{$item} comments for a {$reader}")
+            ->and($comment['body_html'])->toBe('<p>The comment</p>');
+    }
+    foreach (['member', 'admin'] as $reader) {
+        expect(sourceReadAs($reader, $url, true)->assertOk()->json('data.0.body'))->toBe('SOURCE-OF-THE-COMMENT', "{$item} comments for a {$reader}");
+    }
+
+    app('auth')->forgetGuards();
+    Sanctum::actingAs($this->c['moderator'], ['posts:read', 'events:read', 'resources:read']);
+    expect($this->getJson($url)->assertOk()->json('data.0.body'))->toBe('SOURCE-OF-THE-COMMENT');
+    Sanctum::actingAs($this->c['outsider'], ['posts:read', 'events:read', 'resources:read']);
+    expect($this->getJson($url)->assertOk()->json('data.0.body'))->toBeNull();
+})->with(['post', 'event', 'resource']);
+
+test('a chat message of a public chat space: its source for the members in the API and for its author on the page, never for a person who is not a member', function () {
+    $chat = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Chat, 'visibility' => KnowiiSpaceVisibility::Public]);
+    ChatMessage::factory()->inSpace($chat)->create(['author_id' => $this->c['member']->id, 'body' => 'SOURCE-OF-THE-MESSAGE', 'body_html' => '<p>The message</p>']);
+    $api = ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_MESSAGES, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_SPACE => $chat->cuid]);
+
+    $outsider = sourceReadAs('outsider', $api, true)->assertOk()->json('data.0');
+    expect($outsider['body'])->toBeNull()
+        ->and($outsider['body_html'])->toBe('<p>The message</p>')
+        ->and(sourceReadAs('admin', $api, true)->assertOk()->json('data.0.body'))->toBe('SOURCE-OF-THE-MESSAGE');
+
+    $page = route('spaces.show', ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $chat->slug]);
+    foreach (['outsider' => null, 'admin' => null, 'member' => 'SOURCE-OF-THE-MESSAGE'] as $reader => $expected) {
+        $response = sourceReadAs($reader, $page)->assertOk();
+        expect((string) json_encode($response->viewData('page')['props']))->toContain('The message');
+        if ($expected === null) {
+            expect((string) json_encode($response->viewData('page')['props']))->not->toContain('SOURCE-OF-THE-MESSAGE', $reader);
+        } else {
+            expect((string) json_encode($response->viewData('page')['props']))->toContain($expected);
+        }
+    }
+});
 
 test('the API gives the sources to the members of the community only', function (string $item) {
     $url = sourceApiUrls()[$item];

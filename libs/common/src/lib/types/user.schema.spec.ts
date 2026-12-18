@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { SOCIAL_MEDIA_LINK_PROPERTIES } from './social-media-link.schema';
-import { currentUserSchema, PROFILE_VISIBILITY_FIELDS, resolveProfileFieldVisibility, userProfileSchema } from './user.schema';
+import {
+  currentUserSchema,
+  PROFILE_VISIBILITY_FIELDS,
+  resolveProfileFieldVisibility,
+  secondFactorIsOn,
+  userProfileSchema,
+} from './user.schema';
 
 describe('resolveProfileFieldVisibility (#1076)', () => {
   it('shows every field but the phone by default', () => {
@@ -42,6 +48,15 @@ describe('the headline of a profile (#1688)', () => {
     expect(userProfileSchema.parse({ ...base, headline: null }).headline).toBeNull();
     expect(userProfileSchema.parse({ ...base, headline: 'Product designer' }).headline).toBe('Product designer');
     expect(userProfileSchema.safeParse(base).success).toBe(false);
+  });
+});
+
+describe('secondFactorIsOn', () => {
+  it('is true for a confirmed secret only, never for a secret that waits for its confirmation', () => {
+    expect(secondFactorIsOn({ two_factor_enabled: true, two_factor_confirmed_at: new Date('2026-11-01T10:00:00Z') })).toBe(true);
+    expect(secondFactorIsOn({ two_factor_enabled: true, two_factor_confirmed_at: null })).toBe(false);
+    expect(secondFactorIsOn({ two_factor_enabled: false, two_factor_confirmed_at: null })).toBe(false);
+    expect(secondFactorIsOn(null)).toBe(false);
   });
 });
 

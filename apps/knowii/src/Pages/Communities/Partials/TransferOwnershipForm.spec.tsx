@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Community, CommunityMember, CommunityRole, Paginated } from '@knowii/common';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient, secondFactorIsOn } from '@knowii/common';
 import TransferOwnershipForm from './TransferOwnershipForm';
 
 const member = (cuid: string, name: string, role: CommunityRole): CommunityMember => ({
@@ -97,6 +97,24 @@ describe('TransferOwnershipForm', () => {
 
     await waitFor(() => expect(transfer).toHaveBeenCalledWith('c1', 'a', 'secret', '123456'));
     await waitFor(() => expect(onTransferred).toHaveBeenCalledTimes(1));
+  });
+
+  it('asks for the code only when the second factor of the owner is confirmed, as the settings page passes it', async () => {
+    const waiting = { two_factor_enabled: true, two_factor_confirmed_at: null };
+    const confirmed = { two_factor_enabled: true, two_factor_confirmed_at: new Date('2026-11-01T10:00:00Z') };
+    const off = { two_factor_enabled: false, two_factor_confirmed_at: null };
+    expect([secondFactorIsOn(waiting), secondFactorIsOn(confirmed), secondFactorIsOn(off), secondFactorIsOn(null)]).toEqual([
+      false,
+      true,
+      false,
+      false,
+    ]);
+
+    // A secret that waits for its confirmation: no code field
+    renderForm(secondFactorIsOn(waiting));
+    const dialog = await openDialog();
+    await within(dialog).findByRole('button', { name: /New owner/ });
+    expect(within(dialog).queryByLabelText(CODE_LABEL)).not.toBeInTheDocument();
   });
 
   it('shows the code error of the server under the code field, and keeps the dialog open', async () => {

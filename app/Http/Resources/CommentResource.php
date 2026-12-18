@@ -23,7 +23,8 @@ class CommentResource extends AbstractKnowiiJsonResource
         return [
             'cuid' => $this->cuid,
             // A deleted comment is a marker (#1344): no text, no author, whatever the row holds
-            'body' => $deleted ? '' : $this->body,
+            // The Markdown source: in the API for the members, on a page for the author only; null for any other reader
+            'body' => $deleted ? '' : ($this->sendsSourceOfListedItem($request, $this->community_id, $this->author_id) ? $this->body : null),
             // A mention is a link for a member of the community only (MentionLinks)
             'body_html' => $deleted ? '' : MentionLinks::forReader($this->body_html, $request, $this->community_id),
             'edited_at' => $this->edited_at,

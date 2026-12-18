@@ -31,6 +31,14 @@ export const currentUserSchema = z.object({
 
 export type CurrentUser = z.infer<typeof currentUserSchema>;
 
+/**
+ * Whether the second factor of the account is on: a secret that was confirmed. A secret that waits for its confirmation
+ * (`two_factor_enabled` without `two_factor_confirmed_at`) is not on: only the setup form shows it
+ */
+export const secondFactorIsOn = (
+  account: Pick<CurrentUser, 'two_factor_enabled' | 'two_factor_confirmed_at'> | null | undefined,
+): boolean => account?.two_factor_enabled === true && account.two_factor_confirmed_at !== null;
+
 export const userProfileSchema = z
   .object({
     name: z.string(),

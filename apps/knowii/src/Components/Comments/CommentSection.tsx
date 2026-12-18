@@ -521,7 +521,7 @@ export function CommentSection(props: CommentSectionProps) {
             communityCuid={subject.communityCuid}
             label="Edit your comment"
             submitLabel="Save"
-            initialBody={comment.body}
+            initialBody={comment.body ?? ''}
             autoFocus
             onSubmit={(values) => save(comment, values.body)}
             onCancel={() => cancelEdit(comment)}

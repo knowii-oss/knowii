@@ -99,8 +99,8 @@ class HandleInertiaRequests extends Middleware
             return is_string($since) ? ['since' => $since] : null;
         };
 
-        // The account (`auth.user`, shared earlier by ShareJetstreamData, so that an error page that comes before this
-        // middleware has it too) and the profile of the member are API resources (ADR 0005): their keys
+        // The account (`auth.user`, shared by ShareJetstreamData, which runs directly before this middleware) and the profile
+        // of the member are API resources (ADR 0005): their keys
         // are named one by one, so a relation that the request loaded on the account (a policy reads the access groups or the
         // owned communities) never travels with them. tests/Feature/SharedPageDataTest.php holds the list of the keys
         $user = $request->user();
