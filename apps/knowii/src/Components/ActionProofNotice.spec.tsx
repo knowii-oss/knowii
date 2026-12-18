@@ -11,7 +11,7 @@ describe('ActionProofNotice (ADR 0078)', () => {
     expect(container.querySelector('#confirm-it-is-you')).toBeEmptyDOMElement();
   });
 
-  it('says why a proof was refused, as an alert, and what was sent, as a status', () => {
+  it('says why a proof was refused, as an alert, and leaves the answer to a request of a link to the dialog', () => {
     render(
       <ActionProofNotice
         proof={{
@@ -25,7 +25,7 @@ describe('ActionProofNotice (ADR 0078)', () => {
     );
 
     expect(screen.getByRole('alert')).toHaveTextContent('This sign-in was not new enough.');
-    expect(screen.getByRole('status')).toHaveTextContent('We sent a link.');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('says until when the new sign-in of an account without a password holds, and nothing after it', () => {

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ActionProofController;
 use App\Http\Controllers\Inertia\CommunityController;
 use App\Http\Controllers\Inertia\CommunityInvitationController;
 use App\Http\Controllers\Inertia\CommunityResourceController;
@@ -213,6 +214,8 @@ Route::middleware(['auth:web', 'password.confirm'])->group(function () {
     Route::post('/user/confirm-two-factor-code', [SecondFactorCodeController::class, 'store'])->name('two-factor.code.confirm');
 });
 Route::middleware('auth:web')->get('/user/confirmed-two-factor-code-status', [SecondFactorCodeController::class, 'show'])->name('two-factor.code.status');
+// The state of the proof of the sensitive actions of the session (ADR 0078), for the dialogs of the pages
+Route::middleware(['auth:sanctum', config('jetstream.auth_session')])->get('/user/action-proof', [ActionProofController::class, 'show'])->name('action-proof.status');
 
 // Sign in with a link sent by email (#703, ADR 0023)
 Route::middleware('guest')->group(function () {
@@ -224,7 +227,7 @@ Route::get('/login/link/{token}', [MagicLinkController::class, 'show'])->name('l
 Route::post('/login/link/{token}', [MagicLinkController::class, 'consume'])->middleware('throttle:magic-link')->name('login.link.consume');
 // An account without a password and without a connected provider account asks for a new sign-in link, to prove a sensitive
 // action (ADR 0078)
-Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified', 'throttle:sign-in-link'])
+Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified', 'throttle:proof-links'])
     ->post('/user/confirm-with-link', [MagicLinkController::class, 'confirm'])
     ->name('login.link.confirm');
 

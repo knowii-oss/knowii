@@ -50,7 +50,7 @@ class SecondFactorCodeController extends Controller
         }
 
         SecondFactorTries::validate($user, $code);
-        SecondFactorSettingsCode::record($request);
+        SecondFactorSettingsCode::record($request, $user);
 
         return response()->json(['confirmed' => true]);
     }

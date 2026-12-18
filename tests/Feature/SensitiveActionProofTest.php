@@ -3,8 +3,10 @@
 use App\ApiRoutes;
 use App\Constants;
 use App\Mail\MagicLink;
+use App\Mail\ProofLink;
 use App\Models\User;
 use App\Models\UserIdentity;
+use App\Support\AccountMailCaps;
 use App\Support\ActionProof;
 use Firebase\JWT\JWT;
 use Illuminate\Support\Facades\Http;
@@ -98,7 +100,7 @@ function proofWithLink(): TestResponse
 {
     test()->post('/user/confirm-with-link', ['return' => 'api-tokens'])->assertRedirect()->assertSessionHasNoErrors();
     $token = null;
-    Mail::assertQueued(MagicLink::class, function (MagicLink $mail) use (&$token): bool {
+    Mail::assertQueued(ProofLink::class, function (ProofLink $mail) use (&$token): bool {
         $token = $mail->token;
 
         return true;
@@ -251,7 +253,7 @@ test('a new sign-in at the provider is recorded in the session, not on the accou
 
     proofWithProvider(['auth_time' => $authTime])->assertRedirect(route('api-tokens.index'));
 
-    expect(session(ActionProof::SESSION_KEY))->toBe(['at' => $authTime, 'by' => ActionProof::SIGN_IN])
+    expect(session(ActionProof::SESSION_KEY))->toBe(['at' => $authTime, 'by' => ActionProof::SIGN_IN, 'user' => $member->cuid])
         ->and($member->fresh()?->deletion_signed_in_at)->toBeNull();
 });
 
@@ -284,14 +286,14 @@ test('only the kind of proof of the account proves its actions', function () {
     $member = proofMember(ActionProof::SIGN_IN);
     $this->actingAs($member)->post('/user/confirm-with-link', ['return' => 'profile'])->assertSessionHasErrors('proof');
     Mail::assertNothingQueued();
-    $this->withSession([ActionProof::SESSION_KEY => ['at' => now()->getTimestamp(), 'by' => ActionProof::SIGN_IN_LINK]])
+    $this->withSession([ActionProof::SESSION_KEY => ['at' => now()->getTimestamp(), 'by' => ActionProof::SIGN_IN_LINK, 'user' => $member->cuid]])
         ->postJson('/user/api-tokens', ['name' => 'Script'])->assertStatus(423);
 
     // An account with a password confirms its password
     newBrowser();
     $other = User::factory()->withUserProfile()->create();
     $this->actingAs($other)->post('/auth/oidc/confirm', ['return' => 'profile'])->assertRedirect(ActionProof::pageUrl())->assertSessionHas('action_proof_error');
-    $this->withSession([ActionProof::SESSION_KEY => ['at' => now()->getTimestamp(), 'by' => ActionProof::SIGN_IN]])
+    $this->withSession([ActionProof::SESSION_KEY => ['at' => now()->getTimestamp(), 'by' => ActionProof::SIGN_IN, 'user' => $other->cuid]])
         ->postJson('/user/api-tokens', ['name' => 'Script'])->assertStatus(423);
 });
 
@@ -302,7 +304,7 @@ test('a sign-in link of another account proves nothing and is not used up', func
 
     $this->actingAs($other)->post('/user/confirm-with-link');
     $token = null;
-    Mail::assertQueued(MagicLink::class, function (MagicLink $mail) use (&$token): bool {
+    Mail::assertQueued(ProofLink::class, function (ProofLink $mail) use (&$token): bool {
         $token = $mail->token;
 
         return true;
@@ -431,3 +433,115 @@ test('the profile page gives the kind of proof of the account', function (string
         ->where('actionProof.kind', $kind)
         ->where('actionProof.proved_until', null));
 })->with('kinds of account');
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The link of a proof
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * The token of the last link of a proof that went to the address
+ */
+function proofLastLinkToken(): ?string
+{
+    $mail = Mail::queued(ProofLink::class)->last();
+
+    return $mail instanceof ProofLink ? $mail->token : null;
+}
+
+test('the answer of a request of a link is true: sent, or a link went less than a minute ago, or the cap of the day', function () {
+    $member = proofMember(ActionProof::SIGN_IN_LINK);
+    $this->actingAs($member);
+
+    $this->post('/user/confirm-with-link', ['return' => 'profile'])
+        ->assertSessionHas(ActionProof::FLASH_STATUS, fn (string $words): bool => str_starts_with($words, 'We sent a link to your email address.'));
+    Mail::assertQueued(ProofLink::class, 1);
+
+    $this->post('/user/confirm-with-link', ['return' => 'profile'])
+        ->assertSessionHas(ActionProof::FLASH_STATUS, 'A link went to your address less than a minute ago: use that one.');
+    Mail::assertQueued(ProofLink::class, 1);
+
+    // The address got all its links of the day
+    $this->travel(61)->seconds();
+    for ($i = 1; $i < Constants::ACCOUNT_MAILS_PER_ADDRESS_PER_DAY; $i++) {
+        AccountMailCaps::take(AccountMailCaps::SIGN_IN_LINK, $member->email);
+    }
+    $this->post('/user/confirm-with-link', ['return' => 'profile'])
+        ->assertSessionHas(ActionProof::FLASH_ERROR, 'Your address got all the links that we send in a day. Please try again in a few hours.')
+        ->assertSessionMissing(ActionProof::FLASH_STATUS);
+    Mail::assertQueued(ProofLink::class, 1);
+});
+
+test('the request of a link has its own limit per account: other accounts and the public form do not spend it', function () {
+    $member = proofMember(ActionProof::SIGN_IN_LINK);
+    $other = proofMember(ActionProof::SIGN_IN_LINK, 'other@example.com');
+
+    // The public form of the sign-in link, from the same IP address, spends nothing of it
+    for ($i = 0; $i < 5; $i++) {
+        $this->post('/login/link', ['email' => 'nobody'.$i.'@example.com']);
+    }
+    for ($i = 0; $i < Constants::PROOF_LINKS_PER_MINUTE; $i++) {
+        $this->actingAs($member)->post('/user/confirm-with-link')->assertRedirect();
+    }
+    $this->actingAs($member)->post('/user/confirm-with-link')->assertTooManyRequests();
+
+    newBrowser();
+    $this->actingAs($other)->post('/user/confirm-with-link')->assertRedirect();
+});
+
+test('the mail and the page of a link of a proof say what it is for, and it never signs a person in', function () {
+    $member = proofMember(ActionProof::SIGN_IN_LINK);
+    $this->actingAs($member)->post('/user/confirm-with-link', ['return' => 'api-tokens']);
+    $token = proofLastLinkToken();
+    expect($token)->toBeString();
+
+    $this->get('/login/link/'.$token)->assertOk()
+        ->assertInertia(fn ($page) => $page->component('Auth/MagicLink')->where('purpose', 'proof')->where('valid', true)->where('signedIn', true));
+
+    // Another browser without a session: no sign-in, and the link is not used up
+    newBrowser();
+    $this->get('/login/link/'.$token)->assertInertia(fn ($page) => $page->where('purpose', 'proof')->where('signedIn', false));
+    $this->post('/login/link/'.$token)->assertRedirect(route('login'))->assertSessionHas('status');
+    $this->assertGuest();
+
+    // The session of the member uses it
+    newBrowser();
+    $this->actingAs($member->fresh() ?? $member)->post('/login/link/'.$token)->assertRedirect(route('profile.show'));
+    expect(session(ActionProof::SESSION_KEY))->toMatchArray(['by' => ActionProof::SIGN_IN_LINK, 'user' => $member->cuid]);
+});
+
+test('a link that does not work leads a signed-in person back to the page of the action', function () {
+    $member = proofMember(ActionProof::SIGN_IN_LINK);
+    $this->actingAs($member)->post('/user/confirm-with-link', ['return' => 'api-tokens']);
+
+    $this->get('/login/link/'.str_repeat('x', 64))
+        ->assertRedirect(route('api-tokens.index'))
+        ->assertSessionHas(ActionProof::FLASH_ERROR, 'This link expired or was already used. Ask for a new one.');
+});
+
+test('the proof of a session counts only for the account that made it', function () {
+    $member = proofMember(ActionProof::SIGN_IN_LINK);
+    $other = proofMember(ActionProof::SIGN_IN_LINK, 'other@example.com');
+
+    $this->actingAs($member)
+        ->withSession([ActionProof::SESSION_KEY => ['at' => now()->getTimestamp(), 'by' => ActionProof::SIGN_IN_LINK, 'user' => $other->cuid]])
+        ->postJson('/user/api-tokens', ['name' => 'Script'])->assertStatus(423);
+    $this->withSession([ActionProof::SESSION_KEY => ['at' => now()->getTimestamp(), 'by' => ActionProof::SIGN_IN_LINK]])
+        ->postJson('/user/api-tokens', ['name' => 'Script'])->assertStatus(423);
+    expect($member->tokens()->count())->toBe(0);
+});
+
+test('the pages read the state of the proof of the session from the server', function () {
+    $member = proofMember(ActionProof::SIGN_IN_LINK);
+    $this->actingAs($member);
+
+    $this->getJson('/user/action-proof')->assertOk()->assertExactJson(['kind' => ActionProof::SIGN_IN_LINK, 'proved_until' => null]);
+    proofWithLink()->assertRedirect(route('api-tokens.index'));
+    $this->getJson('/user/action-proof')->assertOk()->assertJsonPath('proved_until', fn (?string $until): bool => is_string($until));
+});
+
+test('a provider that does not confirm a new sign-in gets the words of the way out: a password', function () {
+    $this->actingAs(proofMember(ActionProof::SIGN_IN));
+
+    proofWithProvider(['auth_time' => null])
+        ->assertSessionHas(ActionProof::FLASH_ERROR, fn (string $words): bool => str_ends_with($words, ActionProof::NO_NEW_SIGN_IN_WAY_OUT));
+});

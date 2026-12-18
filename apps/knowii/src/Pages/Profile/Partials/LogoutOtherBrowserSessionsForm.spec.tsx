@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ActionProofState } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
@@ -24,7 +24,7 @@ vi.mock('@inertiajs/react', async () => {
     },
   };
 });
-vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
+vi.mock('axios', () => ({ default: { get: vi.fn(() => Promise.resolve({ data: {} })), post: vi.fn() } }));
 vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/route/${name}` }));
 
 function renderForm(proof?: ActionProofState) {
@@ -60,7 +60,9 @@ describe('LogoutOtherBrowserSessionsForm (ADR 0078)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Log out other browser sessions' }));
 
-    expect(routerDelete).toHaveBeenCalledWith('/route/other-browser-sessions.destroy', expect.objectContaining({ preserveScroll: true }));
+    await waitFor(() =>
+      expect(routerDelete).toHaveBeenCalledWith('/route/other-browser-sessions.destroy', expect.objectContaining({ preserveScroll: true })),
+    );
     expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
   });
 });

@@ -2,6 +2,8 @@
 
 use App\Constants;
 use App\Models\User;
+use App\Support\SecondFactorSettingsCode;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use PragmaRX\Google2FA\Google2FA;
@@ -102,7 +104,7 @@ test('a confirmed code ends with the time of a confirmation of the password', fu
 });
 
 test('while the second factor is set up, its QR code and its secret need the password only', function () {
-    $user = User::factory()->withUserProfile()->create();
+    $user = User::factory()->withUserProfile()->create()->fresh();
     $this->actingAs($user)->withSession(['auth.password_confirmed_at' => now()->getTimestamp()]);
 
     $this->post('/user/two-factor-authentication')->assertSessionHasNoErrors();
@@ -112,7 +114,7 @@ test('while the second factor is set up, its QR code and its secret need the pas
 });
 
 test('the code of the confirmation of the set-up also confirms the settings: the recovery codes show after it', function () {
-    $user = User::factory()->withUserProfile()->create();
+    $user = User::factory()->withUserProfile()->create()->fresh();
     $this->actingAs($user)->withSession(['auth.password_confirmed_at' => now()->getTimestamp()]);
     $this->post('/user/two-factor-authentication')->assertSessionHasNoErrors();
     $secret = decrypt((string) $user->fresh()?->two_factor_secret);
@@ -137,4 +139,56 @@ test('the confirmation of the password has a limit per account, over all its ses
     // Another account is not concerned
     newBrowser();
     $this->actingAs(User::factory()->withUserProfile()->create())->postJson('/user/confirm-password', ['password' => 'password'])->assertStatus(201);
+});
+
+test('the confirmation of the set-up refuses an account whose second factor is on, and confirms nothing', function () {
+    [$user, $secret] = settingsCodeMember();
+    $this->actingAs($user)->withSession(['auth.password_confirmed_at' => now()->getTimestamp()]);
+
+    $this->postJson('/user/confirmed-two-factor-authentication', ['code' => app(Google2FA::class)->getCurrentOtp($secret)])
+        ->assertJsonValidationErrors(['code' => 'Two-factor authentication is already on.']);
+
+    // The settings still ask for a code
+    $this->getJson('/user/confirmed-two-factor-code-status')->assertJsonPath('confirmed', false);
+    $this->getJson('/user/two-factor-recovery-codes')->assertStatus(423);
+    $this->deleteJson('/user/two-factor-authentication')->assertStatus(423);
+    expect($user->fresh()?->two_factor_confirmed_at)->not->toBeNull();
+});
+
+test('the wrong codes of the set-up count with every other check of a code, and the limit closes the step', function () {
+    $user = User::factory()->withUserProfile()->create()->fresh();
+    $this->actingAs($user)->withSession(['auth.password_confirmed_at' => now()->getTimestamp()]);
+    $this->post('/user/two-factor-authentication')->assertSessionHasNoErrors();
+    $secret = decrypt((string) $user->fresh()?->two_factor_secret);
+
+    for ($i = 0; $i < Constants::SECOND_FACTOR_TRIES_PER_MINUTE; $i++) {
+        $this->postJson('/user/confirmed-two-factor-authentication', ['code' => '000000'])
+            ->assertJsonValidationErrors(['code' => 'The provided two factor authentication code was invalid.']);
+    }
+
+    // A right code waits too, and nothing is confirmed
+    $refused = $this->postJson('/user/confirmed-two-factor-authentication', ['code' => app(Google2FA::class)->getCurrentOtp($secret)]);
+    $refused->assertJsonValidationErrors('code');
+    expect($refused->json('errors.code.0'))->not->toBe('The provided two factor authentication code was invalid.')
+        ->and($user->fresh()?->two_factor_confirmed_at)->toBeNull()
+        ->and(session(SecondFactorSettingsCode::SESSION_KEY))->toBeNull();
+});
+
+test('a code confirmed in the session counts only for the account that confirmed it', function () {
+    [$user] = settingsCodeMember();
+    $other = User::factory()->withUserProfile()->create();
+
+    $this->actingAs($user)->withSession([
+        'auth.password_confirmed_at' => now()->getTimestamp(),
+        SecondFactorSettingsCode::SESSION_KEY => ['at' => now()->getTimestamp(), 'user' => $other->cuid],
+    ]);
+
+    $this->getJson('/user/two-factor-recovery-codes')->assertStatus(423);
+});
+
+test('a model that does not hold the columns of the second factor needs a code', function () {
+    $user = new User;
+    $user->setRawAttributes(['id' => 1, 'cuid' => 'a-cuid-of-a-test']);
+
+    expect(SecondFactorSettingsCode::isConfirmed(Request::create('/'), $user))->toBeFalse();
 });

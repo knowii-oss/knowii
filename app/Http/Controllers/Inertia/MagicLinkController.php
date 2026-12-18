@@ -28,6 +28,11 @@ class MagicLinkController extends Controller
 {
     public const string HELP_LINE = 'No email after a few minutes? Look in your spam folder, then ask again. An address that refused our mail before can need a second try.';
 
+    /**
+     * What the page of an action says after a link of a proof that does not work
+     */
+    public const string EXPIRED_PROOF = 'This link expired or was already used. Ask for a new one.';
+
     public function store(Request $request): RedirectResponse
     {
         // The link keeps the page of a community that this session holds: it lands there in another browser too (#1612)
@@ -59,29 +64,55 @@ class MagicLinkController extends Controller
         }
 
         $request->session()->put(ActionProof::RETURN_SESSION_KEY, ActionProof::returnRoute($request->string('return')->value()));
-        app(SendsMagicLinks::class)->send(['email' => $user->email]);
 
-        return back()->with(ActionProof::FLASH_STATUS, sprintf(
-            'We sent a sign-in link to your email address. Open it in this browser within %d minutes: it brings you back here.',
-            MagicLinks::VALIDITY_MINUTES,
-        ));
+        // Decided in the request: the answer says what happened
+        return match (app(SendsMagicLinks::class)->sendProof($user)) {
+            MagicLinks::PROOF_SENT => back()->with(ActionProof::FLASH_STATUS, sprintf(
+                'We sent a link to your email address. Open it in this browser within %d minutes: it brings you back here.',
+                MagicLinks::VALIDITY_MINUTES,
+            )),
+            MagicLinks::PROOF_TOO_SOON => back()->with(ActionProof::FLASH_STATUS, 'A link went to your address less than a minute ago: use that one.'),
+            default => back()->with(ActionProof::FLASH_ERROR, 'Your address got all the links that we send in a day. Please try again in a few hours.'),
+        };
     }
 
     public function show(Request $request, string $token): Response|RedirectResponse
     {
-        $user = app(ConsumesMagicLinks::class)->peek($token);
+        $links = app(ConsumesMagicLinks::class);
+        $user = $links->peek($token);
+        $proof = $user !== null && $links->isProof($token);
 
-        // A signed-in account opens only a link of its own address: the proof of a sensitive action (ADR 0078)
+        // A signed-in account opens only a link of its own address: the proof of a sensitive action (ADR 0078). A link that
+        // does not work leads back to the page of the action
         $signedIn = $request->user();
-        if ($signedIn instanceof User && $user !== null && $user->id !== $signedIn->id) {
-            return redirect()->route('dashboard');
+        if ($signedIn instanceof User) {
+            if ($user === null) {
+                return self::backToTheAction($request)->with(ActionProof::FLASH_ERROR, self::EXPIRED_PROOF);
+            }
+            if ($user->id !== $signedIn->id) {
+                return redirect()->route('dashboard');
+            }
         }
 
         return Inertia::render('Auth/MagicLink', [
             'token' => $token,
             'valid' => $user !== null,
             'email' => $user?->email,
+            // A link that confirms a change in a session of the account: its own words, and no sign-in
+            'purpose' => $proof ? 'proof' : 'sign_in',
+            'signedIn' => $signedIn instanceof User,
         ]);
+    }
+
+    /**
+     * The page of the action that a proof brings the member back to, as the session holds it
+     */
+    private static function backToTheAction(Request $request): RedirectResponse
+    {
+        $stored = $request->session()->get(ActionProof::RETURN_SESSION_KEY);
+        $route = ActionProof::knownRoute(is_string($stored) ? $stored : null);
+
+        return redirect()->to($route === ActionProof::RETURN_PAGES['profile'] ? ActionProof::pageUrl() : route($route));
     }
 
     public function consume(Request $request, string $token): RedirectResponse
@@ -93,6 +124,11 @@ class MagicLinkController extends Controller
         $signedIn = $request->user();
         if ($signedIn instanceof User) {
             return $this->consumeAsProof($request, $signedIn, $token);
+        }
+
+        // A link of a proof never signs a person in, and a person without a session does not use it up
+        if ($links->isProof($token)) {
+            return redirect()->route('login')->with('status', 'This link confirms a change in the browser where you are signed in to Knowii. Open it there.');
         }
 
         // Read first: using the link up deletes its landing
@@ -143,7 +179,7 @@ class MagicLinkController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
         // The link is a new sign-in: it proves the sensitive actions of this session for a few minutes (ADR 0078)
-        ActionProof::recordSignIn($request, ActionProof::SIGN_IN_LINK, now()->getTimestamp());
+        ActionProof::recordSignIn($request, $user, ActionProof::SIGN_IN_LINK, now()->getTimestamp());
         Log::info('Signed in with a link', ['user' => $user->cuid]);
 
         return redirect()->intended(route('dashboard'));
@@ -169,10 +205,10 @@ class MagicLinkController extends Controller
         $links->pullLanding($token);
         if ($user === null || $user->id !== $signedIn->id) {
             return redirect()->to($returnRoute === ActionProof::RETURN_PAGES['profile'] ? ActionProof::pageUrl() : route($returnRoute))
-                ->with(ActionProof::FLASH_ERROR, 'This sign-in link expired or was already used. Ask for a new one.');
+                ->with(ActionProof::FLASH_ERROR, self::EXPIRED_PROOF);
         }
 
-        ActionProof::recordSignIn($request, ActionProof::SIGN_IN_LINK, now()->getTimestamp());
+        ActionProof::recordSignIn($request, $signedIn, ActionProof::SIGN_IN_LINK, now()->getTimestamp());
         Log::info('Sensitive action confirmed with a sign-in link', ['user' => $signedIn->cuid]);
 
         return redirect()->route($returnRoute);

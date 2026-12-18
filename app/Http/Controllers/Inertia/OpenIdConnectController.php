@@ -290,7 +290,7 @@ class OpenIdConnectController extends Controller
             return $this->failProof($member, $e, $returnRoute);
         }
 
-        ActionProof::recordSignIn($request, ActionProof::SIGN_IN, $signedInAt);
+        ActionProof::recordSignIn($request, $member, ActionProof::SIGN_IN, $signedInAt);
         Log::info('Sensitive action confirmed with a new sign-in', ['user' => $member->cuid, 'issuer' => $identity->issuer]);
 
         return redirect()->route($returnRoute);
@@ -304,8 +304,13 @@ class OpenIdConnectController extends Controller
     {
         Log::warning('Sensitive action proof refused', ['reason' => $e->reason, 'issuer' => OpenIdConnect::issuer(), 'user' => $member->cuid]);
 
+        // A provider that does not tell the time of a new sign-in, or does not ask for one, cannot make this proof: the way out
+        $message = in_array($e->reason, ['no_auth_time', 'sign_in_before_flow', 'old_auth_time'], true)
+            ? $e->getMessage().' '.ActionProof::NO_NEW_SIGN_IN_WAY_OUT
+            : $e->getMessage();
+
         return redirect()->to($returnRoute === ActionProof::RETURN_PAGES['profile'] ? ActionProof::pageUrl() : route($returnRoute))
-            ->with(ActionProof::FLASH_ERROR, $e->getMessage());
+            ->with(ActionProof::FLASH_ERROR, $message);
     }
 
     /**

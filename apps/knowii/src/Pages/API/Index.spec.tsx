@@ -261,4 +261,20 @@ describe('ApiTokensPage', () => {
 
     expect(routerDelete).toHaveBeenCalledWith('/api-tokens.destroy/7', expect.anything());
   });
+
+  it('opens the dialog of the proof again when the server refuses for want of it (ADR 0078)', async () => {
+    post.mockClear();
+    postOptions.mockImplementationOnce((options: { onError: (errors: Record<string, string>) => void }) =>
+      options.onError({ proof: 'Confirm your password first.' }),
+    );
+    // Confirmed a moment ago for the page, not any more for the server
+    axiosGet.mockResolvedValueOnce({ data: { confirmed: true } }).mockResolvedValueOnce({ data: { confirmed: false } });
+    renderPage();
+
+    await userEvent.type(screen.getByLabelText('Name'), 'Script');
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Confirm your password' })).toBeInTheDocument();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
 });

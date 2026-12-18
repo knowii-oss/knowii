@@ -269,12 +269,12 @@ function firstProofMemberWithANewAddress(): array
 }
 
 /**
- * The member kept everything: the verified address, the pending address, the password, the second factor, the API token,
+ * Nothing of the account changed: the verified address, the pending address, the password, the second factor, the API token,
  * the connection to the other provider, the session row and the version of the sessions
  *
  * @param  array{user: User, secret: string, apiToken: string}  $account
  */
-function firstProofMemberKeptEverything(array $account): void
+function firstProofNothingOfTheAccountChanged(array $account): void
 {
     $user = $account['user'];
     $fresh = $user->fresh();
@@ -399,7 +399,7 @@ test('a sign-in link for the pending address of a member signs nobody in; a link
     $this->assertGuest();
     $this->post('/two-factor-challenge', ['code' => (new Google2FA)->getCurrentOtp($account['secret'])])->assertRedirect(route('dashboard'));
     $this->assertAuthenticatedAs($user);
-    firstProofMemberKeptEverything($account);
+    firstProofNothingOfTheAccountChanged($account);
 });
 
 test('a sign-in link works for the address that it was sent to: it no longer works when the account has another address', function () {
@@ -544,7 +544,7 @@ test('a password reset of the pending address of a member gets the same answer a
         ->assertSessionHas('status', 'If an account has this address, we sent it a password reset link. The link works for 60 minutes.');
     Notification::assertNothingSent();
 
-    firstProofMemberKeptEverything($account);
+    firstProofNothingOfTheAccountChanged($account);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -563,7 +563,7 @@ test('the provider with the pending address of a member makes a new account: the
         ->and($created->hasVerifiedEmail())->toBeTrue()
         ->and($user->identities()->where('issuer', FIRST_PROOF_ISSUER)->count())->toBe(0);
     $this->assertAuthenticatedAs($created);
-    firstProofMemberKeptEverything($account);
+    firstProofNothingOfTheAccountChanged($account);
 });
 
 test('the provider with the verified address of a member connects the account and the challenge comes, as before: nothing is taken over', function () {

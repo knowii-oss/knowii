@@ -8,7 +8,8 @@ interface Props {
 
 /**
  * The result of a proof of a sensitive action (ADR 0078), on the page that the proof came back to: the reason of a refusal,
- * "we sent a link", or until when a new sign-in of an account without a password holds. The anchor `confirm-it-is-you` is
+ * and until when a new sign-in of an account without a password holds. The answer to a request of a link shows in the
+ * dialog that asked for it, not here. The anchor `confirm-it-is-you` is
  * the address that the server gives for the proof (App\Support\ActionProof::SECTION_ANCHOR).
  */
 export default function ActionProofNotice({ proof }: Props) {
@@ -22,11 +23,6 @@ export default function ActionProofNotice({ proof }: Props) {
       {proof?.error && (
         <p role="alert" className="mb-6 text-sm font-medium text-danger-text">
           {proof.error}
-        </p>
-      )}
-      {proof?.status && (
-        <p role="status" className="mb-6 text-sm font-medium text-success">
-          {proof.status}
         </p>
       )}
       {holds && until && (

@@ -721,7 +721,7 @@ test('connecting an account with a fresh auth_time connects it and records no pr
     $other->forceFill(['password' => null])->save();
     $this->actingAs($other->fresh() ?? $other);
     // A connection asks for the proof of a new sign-in of this session first (ADR 0078): a sign-in link, for this account
-    $this->withSession([ActionProof::SESSION_KEY => ['at' => now()->getTimestamp(), 'by' => ActionProof::SIGN_IN_LINK]]);
+    $this->withSession([ActionProof::SESSION_KEY => ['at' => now()->getTimestamp(), 'by' => ActionProof::SIGN_IN_LINK, 'user' => $other->cuid]]);
     $response = $this->post('/auth/oidc/connect');
     parse_str((string) parse_url((string) $response->headers->get('Location'), PHP_URL_QUERY), $query);
     test()->freshNonce = $query['nonce'];

@@ -101,8 +101,10 @@ describe('ConnectedAccountsForm (#1385)', () => {
     post.mockClear();
     renderCard([], false, { kind: 'sign_in_link', label: 'Example account', proved_until: until, error: null, status: null });
     await userEvent.click(screen.getByRole('button', { name: 'Connect Example account' }));
-    expect(axiosGet).not.toHaveBeenCalled();
-    expect(post).toHaveBeenCalledWith('/route/oidc.connect');
+    // The state of the proof comes from the server, never the password
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/route/oidc.connect'));
+    expect(axiosGet).toHaveBeenCalledWith('/route/action-proof.status');
+    expect(axiosGet).not.toHaveBeenCalledWith('/route/password.confirmation');
   });
 
   it('shows the date of the connection and Disconnect, and no Connect', () => {

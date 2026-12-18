@@ -6,6 +6,7 @@ use App\Contracts\Auth\ConsumesMagicLinks;
 use App\Contracts\Auth\SendsMagicLinks;
 use App\Jobs\SendSignInLink;
 use App\Mail\MagicLink;
+use App\Mail\ProofLink;
 use App\Models\User;
 use App\Support\AccountMailCaps;
 use Illuminate\Support\Facades\Cache;
@@ -31,6 +32,15 @@ class MagicLinks implements ConsumesMagicLinks, SendsMagicLinks
      * At most one sign-in link per account in this time
      */
     public const int SECONDS_BETWEEN_LINKS = 60;
+
+    /**
+     * The answers of sendProof()
+     */
+    public const string PROOF_SENT = 'sent';
+
+    public const string PROOF_TOO_SOON = 'too_soon';
+
+    public const string PROOF_DAILY_CAP = 'daily_cap';
 
     /**
      * The form of the sign-in link gives the same answer for every address (documentation/architecture/backend.md): the
@@ -85,6 +95,37 @@ class MagicLinks implements ConsumesMagicLinks, SendsMagicLinks
 
         Mail::to($user->email)->queue((new MagicLink($token))->recordDelivery($user));
         Log::info('Sign-in link sent', ['user' => $user->cuid]);
+    }
+
+    final public function sendProof(User $user): string
+    {
+        // The limits of the sign-in links, decided in the request so that the answer is true
+        if (! Cache::add(self::sentKey($user), true, self::SECONDS_BETWEEN_LINKS)) {
+            Log::info('Confirmation link not sent: a link was sent less than a minute ago', ['user' => $user->cuid]);
+
+            return self::PROOF_TOO_SOON;
+        }
+        if (! AccountMailCaps::take(AccountMailCaps::SIGN_IN_LINK, $user->email)) {
+            Log::info('Confirmation link not sent: the address got all its sign-in links of the day', ['user' => $user->cuid]);
+
+            return self::PROOF_DAILY_CAP;
+        }
+
+        $token = Str::random(64);
+        // The entry of a proof: it confirms a change in a session of this account, and never signs a person in
+        Cache::put(self::key($token), ['user' => $user->id, 'address' => self::addressHash($user->email), 'proof' => true], now()->addMinutes(self::VALIDITY_MINUTES));
+
+        Mail::to($user->email)->queue((new ProofLink($token))->recordDelivery($user));
+        Log::info('Confirmation link sent', ['user' => $user->cuid]);
+
+        return self::PROOF_SENT;
+    }
+
+    final public function isProof(string $token): bool
+    {
+        $entry = Cache::get(self::key($token));
+
+        return is_array($entry) && ($entry['proof'] ?? false) === true;
     }
 
     final public function peek(string $token): ?User

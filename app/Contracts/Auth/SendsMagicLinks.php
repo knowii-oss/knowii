@@ -2,6 +2,8 @@
 
 namespace App\Contracts\Auth;
 
+use App\Models\User;
+
 interface SendsMagicLinks
 {
     /**
@@ -13,4 +15,11 @@ interface SendsMagicLinks
      *                                used, and only for a member of that community. Null: none
      */
     public function send(array $input, ?string $landing = null): void;
+
+    /**
+     * Email a link that confirms a sensitive action of a signed-in account (ADR 0078), in the request: the answer tells what
+     * happened. One link a minute per account and a few a day per address, with the sign-in links: MagicLinks::PROOF_SENT,
+     * MagicLinks::PROOF_TOO_SOON or MagicLinks::PROOF_DAILY_CAP
+     */
+    public function sendProof(User $user): string;
 }

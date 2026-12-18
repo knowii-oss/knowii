@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { router } from '@inertiajs/react';
 import { useRoute } from 'ziggy-js';
 import {
+  ACTION_PROOF_STATUS_URL,
   LOGIN_LINK_CONFIRM_URL,
   LOGIN_URL,
   OIDC_CONFIRM_URL,
@@ -17,6 +18,8 @@ import { FaKey, FaLock } from 'react-icons/fa';
 import { Button, Dialog, InputError, InputLabel, PasswordInput, TextInput } from '@/Components/ui';
 
 const HTTP_UNAUTHORIZED = 401;
+
+const EMPTY_PROOF: ActionProofState = { kind: 'password', label: null, proved_until: null, error: null, status: null };
 
 /**
  * The pages that a new sign-in brings the member back to. WARNING: aligned with App\Support\ActionProof::RETURN_PAGES
@@ -94,6 +97,8 @@ export function useConfirmsPassword({
   const [error, setError] = useState<string | undefined>(undefined);
   const [processing, setProcessing] = useState(false);
   const [linkSent, setLinkSent] = useState(false);
+  const [linkStatus, setLinkStatus] = useState<string | null>(null);
+  const [provedMeanwhile, setProvedMeanwhile] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   const close = () => {
@@ -101,6 +106,13 @@ export function useConfirmsPassword({
     setValue('');
     setError(undefined);
     setLinkSent(false);
+    setLinkStatus(null);
+    setProvedMeanwhile(false);
+  };
+
+  const goOn = () => {
+    close();
+    onConfirm();
   };
 
   const afterPassword = () => {
@@ -117,14 +129,36 @@ export function useConfirmsPassword({
     });
   };
 
+  // The state of the proof as the server has it: a sign-in link opened in another tab proves this session too
+  const askProof = (): Promise<boolean> =>
+    axios
+      .get(route(ACTION_PROOF_STATUS_URL))
+      .then((response) => provedNow({ ...(proof ?? EMPTY_PROOF), ...(response.data as Partial<ActionProofState>) }))
+      .catch(() => (proof ? provedNow(proof) : false));
+
+  // While the dialog waits for a new sign-in, the tab asks the server again when it gets the focus back
+  useEffect(() => {
+    if (step !== 'sign-in') {
+      return undefined;
+    }
+    const onFocus = () => {
+      void askProof().then((proved) => setProvedMeanwhile(proved));
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
   const start = (action: () => void) => {
     pending.current = action;
     if (proof && proof.kind !== 'password') {
-      if (provedNow(proof)) {
-        onConfirm();
-      } else {
-        setStep('sign-in');
-      }
+      void askProof().then((proved) => {
+        if (proved) {
+          onConfirm();
+        } else {
+          setStep('sign-in');
+        }
+      });
       return;
     }
     void axios.get(route(PASSWORD_CONFIRMATION_URL)).then((response) => {
@@ -184,7 +218,13 @@ export function useConfirmsPassword({
       { return: returnTo },
       {
         preserveScroll: true,
-        onSuccess: () => setLinkSent(true),
+        // The words of the server: the link went, a link went a moment ago, or the address got all its links of the day
+        onSuccess: (page) => {
+          const answer = (page.props as { actionProof?: Partial<ActionProofState> }).actionProof;
+          setLinkSent(true);
+          setLinkStatus(answer?.status ?? null);
+          setError(answer?.error ?? undefined);
+        },
         onError: (errors) => setError(errors['proof'] ?? 'The link could not be sent. Please try again.'),
         onFinish: () => setProcessing(false),
       },
@@ -214,12 +254,16 @@ export function useConfirmsPassword({
         step === 'sign-in' ? (
           <>
             <Button variant="secondary" onClick={close}>
-              {linkSent ? 'Close' : 'Cancel'}
+              {linkSent || provedMeanwhile ? 'Close' : 'Cancel'}
             </Button>
-            {!linkSent && (
-              <Button onClick={signInAgain} loading={processing}>
-                {proof?.kind === 'sign_in' ? `Confirm with ${providerLabel}` : 'Send me a link'}
-              </Button>
+            {provedMeanwhile ? (
+              <Button onClick={goOn}>Continue</Button>
+            ) : (
+              !linkSent && (
+                <Button onClick={signInAgain} loading={processing}>
+                  {proof?.kind === 'sign_in' ? `Confirm with ${providerLabel}` : 'Send me a link'}
+                </Button>
+              )
             )}
           </>
         ) : (
@@ -236,12 +280,19 @@ export function useConfirmsPassword({
     >
       {step === 'sign-in' ? (
         <>
-          {linkSent && (
+          {provedMeanwhile ? (
             <p role="status" className="text-sm font-medium text-success">
-              We sent a sign-in link to your email address. Open it in this browser: it brings you back to this page.
+              You confirmed it is you. Choose &ldquo;Continue&rdquo; to go on.
             </p>
+          ) : (
+            linkStatus && (
+              <p role="status" className="text-sm font-medium text-success">
+                {linkStatus}
+              </p>
+            )
           )}
-          <InputError message={error} />
+          {/* A refusal of the server: the reason of a refused new sign-in at the provider, with the way out, or of a link */}
+          {!provedMeanwhile && <InputError message={error ?? proof?.error ?? undefined} />}
         </>
       ) : (
         <form

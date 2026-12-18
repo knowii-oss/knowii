@@ -193,7 +193,7 @@ test('an account without a password changes the address without a password, afte
     emailChangeRequest($ada, EMAIL_CHANGE_NEW, null)->assertSessionHasErrorsIn('updateProfileInformation', ['email']);
     expect($ada->fresh()->pending_email)->toBeNull();
 
-    $this->withSession([ActionProof::SESSION_KEY => ['at' => now()->getTimestamp(), 'by' => ActionProof::kindOf($ada)]]);
+    $this->withSession([ActionProof::SESSION_KEY => ['at' => now()->getTimestamp(), 'by' => ActionProof::kindOf($ada), 'user' => $ada->cuid]]);
     emailChangeRequest($ada, EMAIL_CHANGE_NEW, null)->assertSessionHasNoErrors();
 
     expect($ada->fresh()->pending_email)->toBe(EMAIL_CHANGE_NEW)

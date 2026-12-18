@@ -370,6 +370,12 @@ class Constants
     // Creations of an API token and changes of its abilities per minute and per account (ADR 0022)
     public const int API_TOKEN_CHANGES_PER_MINUTE = 10;
 
+    // Links that confirm a sensitive action of a signed-in account without a password (ADR 0078), per account: per minute AND
+    // per hour. Each one can send a mail
+    public const int PROOF_LINKS_PER_MINUTE = 3;
+
+    public const int PROOF_LINKS_PER_HOUR = 10;
+
     // The shortest new password (ADR 0078). A password of before that is shorter still signs in
     public const int MIN_LENGTH_USER_PASSWORD = 12;
 

@@ -4,7 +4,7 @@ import { expect, fn, userEvent, within } from 'storybook/test';
 import type { PasswordInputProps } from './PasswordInput';
 import { PasswordInput } from './PasswordInput';
 
-const ERROR_TEXT = 'Enter a password of 8 characters or more.';
+const ERROR_TEXT = 'Enter a password of 12 characters or more.';
 
 /**
  * The field with its label and its value, as a form shows it. With `invalid`, the error text is linked with
@@ -40,7 +40,8 @@ function LabelledPasswordInput({ label = 'Password', value: valueAtStart, onChan
 
 /**
  * A field for a password, with a button that shows and hides it. `showStrength` shows a rough strength hint under the
- * field while the member types (the server checks the real rules). Give it a label (`<label htmlFor>`) and the
+ * field while the member types (the server checks the real rules): under 12 characters it says the weakest level, because
+ * the server refuses a shorter new password. Give it a label (`<label htmlFor>`) and the
  * `autoComplete` of the form ("current-password" or "new-password").
  *
  * Accessibility: the name comes from the label; `invalid` sets `aria-invalid`. The button is a toggle button named
@@ -118,9 +119,9 @@ export const WithStrength: Story = {
     await userEvent.type(input, 'basil');
     await expect(input).toHaveAccessibleDescription('Too simple');
     await expect(canvas.getByText('Too simple').closest('[aria-live]')).toBe(region);
-    await userEvent.type(input, '26');
+    await userEvent.type(input, '26garden');
     await expect(input).toHaveAccessibleDescription('Average complexity');
-    await userEvent.type(input, 'Garden');
+    await userEvent.type(input, 'X');
     await expect(input).toHaveAccessibleDescription('Complex password');
   },
 };
@@ -140,9 +141,9 @@ export const WithStrengthWithoutValue: Story = {
   ),
   play: async ({ args, canvasElement }) => {
     const input = within(canvasElement).getByLabelText('New password');
-    await userEvent.type(input, 'basil26');
-    await expect(input).toHaveValue('basil26');
-    await expect(args.onChange).toHaveBeenCalledTimes(7);
+    await userEvent.type(input, 'basil26garden');
+    await expect(input).toHaveValue('basil26garden');
+    await expect(args.onChange).toHaveBeenCalledTimes(13);
     await expect(input).toHaveAccessibleDescription('Average complexity');
   },
 };
@@ -152,7 +153,7 @@ export const WeakPassword: Story = {
 };
 
 export const MediumPassword: Story = {
-  args: { showStrength: true, value: 'basil26', autoComplete: 'new-password' },
+  args: { showStrength: true, value: 'basil26garden', autoComplete: 'new-password' },
 };
 
 export const StrongPassword: Story = {

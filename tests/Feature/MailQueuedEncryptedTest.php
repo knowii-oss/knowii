@@ -15,6 +15,7 @@ use App\Mail\FinishSignUp;
 use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
 use App\Mail\NotificationMail;
+use App\Mail\ProofLink;
 use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
 use App\Models\Community;
@@ -108,6 +109,8 @@ function mailQueuedCase(string $class): Closure
             return $queue(new FinishSignUp(str_repeat('a1', 32), 60));
         case MagicLink::class:
             return $queue(new MagicLink(str_repeat('b2', 32)));
+        case ProofLink::class:
+            return $queue(new ProofLink(str_repeat('c3', 32)));
         case MailBudgetAlert::class:
             return $queue(new MailBudgetAlert(CarbonImmutable::parse('2026-11-01', 'UTC'), 2400, 3000, 80, MailBudgetCheck::SOURCE_PROVIDER, 90, null));
         case SecondFactorLocked::class:

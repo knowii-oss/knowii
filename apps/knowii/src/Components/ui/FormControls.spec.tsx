@@ -107,8 +107,11 @@ describe('PasswordInput', () => {
 
   it('estimates the strength', () => {
     expect(getPasswordStrength('abc')).toBe('weak');
-    expect(getPasswordStrength('abcdef1')).toBe('medium');
-    expect(getPasswordStrength('abcDEF12')).toBe('medium');
+    // Under 12 characters, the weakest: the server refuses such a new password (ADR 0078)
+    expect(getPasswordStrength('abcdef1')).toBe('weak');
+    expect(getPasswordStrength('abcdefgh123')).toBe('weak');
+    expect(getPasswordStrength('abcdefgh1234')).toBe('medium');
+    expect(getPasswordStrength('abcDEF12')).toBe('weak');
     expect(getPasswordStrength('abcDEF123456')).toBe('strong');
   });
 });

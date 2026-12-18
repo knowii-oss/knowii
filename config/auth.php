@@ -127,11 +127,15 @@ return [
     | A new password has at least 12 characters (ADR 0078). When this is on (the
     | default), it is also refused when the public service of leaked passwords
     | knows it: the server sends only the first 5 characters of the SHA-1 hash
-    | of the password. When the service does not answer, the password is
+    | of the password. When the service does not answer in 3 seconds, the password is
     | accepted.
     |
     */
 
-    'password_refuse_leaked' => (bool) env('PASSWORD_REFUSE_LEAKED', true),
+    // An empty value keeps it on; false, 0, off and no turn it off (as SESSION_ENCRYPT)
+    'password_refuse_leaked' => ! in_array(strtolower(trim(var_export(env('PASSWORD_REFUSE_LEAKED'), true), "' ")), ['false', '0', 'off', 'no'], true),
+
+    // The seconds that the check of a leaked password waits for the service: it accepts the password after them
+    'password_leaked_timeout' => 3,
 
 ];

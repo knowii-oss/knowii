@@ -395,3 +395,38 @@ describe('a change of the email address (#1706)', () => {
     );
   });
 });
+
+describe('a change of the email address of an account without a password (ADR 0078)', () => {
+  it('asks for a new sign-in first, and asks nothing while the new sign-in of the session holds', async () => {
+    const proof = { kind: 'sign_in_link' as const, label: null, proved_until: null, error: null, status: null };
+    const first = render(
+      <AppDataProvider>
+        <UpdateProfileInformationForm user={user} hasPassword={false} proof={proof} />
+      </AppDataProvider>,
+    );
+    expect(screen.queryByRole('button', { name: 'Confirm it is you' })).not.toBeInTheDocument();
+    const email = screen.getByRole('textbox', { name: 'Email' });
+    await userEvent.clear(email);
+    await userEvent.type(email, 'ada.new@example.com');
+
+    const button = screen.getByRole('button', { name: 'Confirm it is you' });
+    expect(button).toHaveAccessibleDescription(
+      'To change your email address, confirm it is you first. Then type the new address again and save.',
+    );
+    first.unmount();
+
+    render(
+      <AppDataProvider>
+        <UpdateProfileInformationForm
+          user={user}
+          hasPassword={false}
+          proof={{ ...proof, proved_until: new Date(Date.now() + 60_000).toISOString() }}
+        />
+      </AppDataProvider>,
+    );
+    const field = screen.getByRole('textbox', { name: 'Email' });
+    await userEvent.clear(field);
+    await userEvent.type(field, 'ada.new@example.com');
+    expect(screen.queryByRole('button', { name: 'Confirm it is you' })).not.toBeInTheDocument();
+  });
+});

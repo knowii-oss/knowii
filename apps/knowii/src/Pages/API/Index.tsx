@@ -58,6 +58,13 @@ function PermissionChoices(props: { idPrefix: string; available: Permission[]; v
   );
 }
 
+/**
+ * The refusal of the server for want of the proof of the account (ADR 0078): the error `proof`
+ */
+function proofErrorOf(errors: Partial<Record<string, string>>): string | undefined {
+  return errors['proof'];
+}
+
 const expiryOptions = API_TOKEN_EXPIRY_CHOICES.map((value) => ({ value, label: API_TOKEN_EXPIRY_LABELS[value] }));
 
 /**
@@ -91,12 +98,18 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
   const nameField = useRef<HTMLInputElement>(null);
   // A new token and a change of its permissions ask for the password first, or a new sign-in without one (ADR 0078)
   const proof = useConfirmsPassword({ proof: actionProof, returnTo: 'api-tokens' });
+  const reopenProof = (errors: Partial<Record<string, string>>, action: () => void) => {
+    if (proofErrorOf(errors)) {
+      proof.start(action);
+    }
+  };
 
   const breadcrumbItems: BreadcrumbItem[] = [{ label: 'API tokens', icon: <FaKey /> }];
 
   const create = () => {
     createForm.post(route(API_TOKENS_STORE_URL), {
       preserveScroll: true,
+      onError: (errors) => reopenProof(errors, create),
       onSuccess: (response) => {
         const flash = (response.props as unknown as { jetstream: { flash: { token?: string } } }).jetstream.flash;
         // The form stays on the page, under the dialog of the token: the focus goes back in the name field. The dialog
@@ -120,6 +133,7 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
     updateForm.put(route(API_TOKENS_UPDATE_URL, { token: managing.id }), {
       preserveScroll: true,
       preserveState: true,
+      onError: (errors) => reopenProof(errors, update),
       onSuccess: () => {
         setManaging(null);
         showToast({ severity: 'success', summary: 'Permissions saved' });
@@ -190,6 +204,8 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
           />
           <p className="mt-1 text-xs text-muted">A token that never expires works until you delete it.</p>
           <InputError className="mt-2" message={createForm.errors.expires_in} />
+          {/* The server refused for want of the proof (ADR 0078): the words show, and the dialog of the proof opened again */}
+          <InputError className="mt-2" message={proofErrorOf(createForm.errors)} />
         </div>
         <div className="col-span-6">
           <InputLabel>Permissions</InputLabel>
@@ -271,6 +287,7 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
           value={updateForm.data.permissions}
           onChange={(value) => updateForm.setData('permissions', value)}
         />
+        <InputError className="mt-2" message={proofErrorOf(updateForm.errors)} />
         {/* The proof of the change opens inside this dialog: a dialog on top of a dialog keeps the focus in the right one */}
         {managing !== null && proof.dialog}
       </Dialog>
