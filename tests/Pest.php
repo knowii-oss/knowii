@@ -385,7 +385,8 @@ function applicationPhpFiles(string $root): array
 /**
  * An instance with its two required values (#1653, ADR 0055) and a session cookie of one host (ADR 0068). A test that
  * switches to production calls it first: in production the placeholders of the test environment count as not set, the
- * development name of the session cookie is refused, and every request answers 503.
+ * development name of the session cookie is refused, and every request answers 503. The cookie is secure, as in
+ * production: Symfony refuses a cookie with the prefix "__Host-" without the flag "secure".
  */
 function configuredInstance(): void
 {
@@ -394,6 +395,7 @@ function configuredInstance(): void
         'legal.contact_email' => 'hello@example.com',
         'session.cookie' => '__Host-knowii_session',
         'session.domain' => null,
+        'session.secure' => true,
     ]);
 }
 
