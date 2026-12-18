@@ -342,6 +342,10 @@ class Constants
 
     public const int SECOND_FACTOR_TRIES_PER_HOUR = 10;
 
+    // Wrong codes of two-factor authentication per account in 24 hours (from the first one) that also close the second step
+    // as a lock of the series (ADR 0076)
+    public const int SECOND_FACTOR_TRIES_PER_DAY = 20;
+
     // The locks of the second step of an account in a row (ADR 0076): the first one lasts until the end of the hour of its
     // count, each next one twice as long as the one before (2 hours, 4, 8, 16), at most these hours
     public const int SECOND_FACTOR_LOCK_MAX_HOURS = 24;
