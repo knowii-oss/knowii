@@ -2,6 +2,7 @@
 
 use App\Constants;
 use App\Models\User;
+use App\Support\SettingValue;
 
 return [
 
@@ -133,7 +134,7 @@ return [
     */
 
     // An empty value keeps it on; false, 0, off and no turn it off (as SESSION_ENCRYPT)
-    'password_refuse_leaked' => ! in_array(strtolower(trim(var_export(env('PASSWORD_REFUSE_LEAKED'), true), "' ")), ['false', '0', 'off', 'no'], true),
+    'password_refuse_leaked' => SettingValue::onUnlessOff(env('PASSWORD_REFUSE_LEAKED')),
 
     // The seconds that the check of a leaked password waits for the service: it accepts the password after them
     'password_leaked_timeout' => 3,
