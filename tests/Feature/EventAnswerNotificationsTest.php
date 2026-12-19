@@ -10,6 +10,7 @@ use App\Contracts\Notifications\ChoosesSpaceLevels;
 use App\Contracts\Notifications\Notifies;
 use App\Contracts\Users\BlocksMembers;
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventNotice;
 use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiNotificationKind;
@@ -28,9 +29,13 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /*
@@ -515,4 +520,216 @@ test('no mail goes for these lines in this part', function () {
     expect(Notification::query()->where('event_id', $this->event->id)->count())->toBeGreaterThan(0);
     Mail::assertNothingQueued();
     Mail::assertNothingSent();
+});
+
+test('the migration goes down and up again: the check is validated, and the open guards of the events that exist close', function () {
+    $migration = require database_path('migrations/2026_12_19_110000_add_event_reminders_and_notification_event_change.php');
+    $check = fn (): ?object => DB::selectOne("select convalidated, pg_get_constraintdef(oid) as definition from pg_constraint where conname = 'notifications_event_change_check'");
+
+    $migration->down();
+    expect(Schema::hasColumn('notifications', 'event_change'))->toBeFalse()
+        ->and(Schema::hasColumn('events', 'reminded_24h_at'))->toBeFalse()
+        ->and($check())->toBeNull();
+
+    // The events of before: one in 10 hours, one in 30 minutes, one next week, one that ended with a replay link
+    $soon = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->create(['starts_at' => now()->addHours(10), 'ends_at' => now()->addHours(11)]);
+    $verySoon = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->create(['starts_at' => now()->addMinutes(30), 'ends_at' => now()->addMinutes(90)]);
+    $past = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->past()->create(['replay_url' => 'https://video.example.com/old']);
+
+    $migration->up();
+    expect(Schema::hasColumn('notifications', 'event_change'))->toBeTrue()
+        ->and($check()?->convalidated)->toBeTrue()
+        ->and($check()?->definition)->toContain("'restored'");
+    $guards = fn (EventModel $event): array => array_map(
+        static fn ($value): bool => $value !== null,
+        (array) DB::table('events')->where('id', $event->id)->first(['reminded_24h_at', 'reminded_1h_at', 'replay_notified_at']),
+    );
+    expect($guards($soon))->toBe(['reminded_24h_at' => true, 'reminded_1h_at' => false, 'replay_notified_at' => false])
+        ->and($guards($verySoon))->toBe(['reminded_24h_at' => true, 'reminded_1h_at' => true, 'replay_notified_at' => false])
+        ->and($guards($this->event))->toBe(['reminded_24h_at' => false, 'reminded_1h_at' => false, 'replay_notified_at' => false])
+        ->and($guards($past))->toBe(['reminded_24h_at' => true, 'reminded_1h_at' => true, 'replay_notified_at' => true]);
+
+    // A guard that is set keeps its time
+    $claimed = '2026-11-01 08:00:00+00';
+    DB::table('events')->where('id', $soon->id)->update(['reminded_24h_at' => $claimed]);
+    $migration->up();
+    expect(CarbonImmutable::parse((string) DB::table('events')->where('id', $soon->id)->value('reminded_24h_at'))->toIso8601String())->toBe('2026-11-01T08:00:00+00:00');
+
+    // The migration runs again from where an earlier run stopped: some columns alone, or a check that is not validated yet
+    $migration->down();
+    Schema::table('events', static fn (Blueprint $table) => $table->timestampTz('reminded_24h_at')->nullable());
+    Schema::table('notifications', static fn (Blueprint $table) => $table->string('event_change')->nullable());
+    $migration->up();
+    expect($check()?->convalidated)->toBeTrue()->and(Schema::hasColumn('events', 'replay_notified_at'))->toBeTrue();
+
+    DB::statement('ALTER TABLE notifications DROP CONSTRAINT notifications_event_change_check');
+    DB::statement("ALTER TABLE notifications ADD CONSTRAINT notifications_event_change_check CHECK (event_change IS NULL OR event_change IN ('moved', 'details', 'cancelled', 'restored')) NOT VALID");
+    expect($check()?->convalidated)->toBeFalse();
+    $migration->up();
+    expect($check()?->convalidated)->toBeTrue();
+});
+
+test('a move with a model loaded before the command claimed the reminder opens the reminder again', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-16T09:00:00Z'));
+    // The request of the host loads the event, then the command claims the 24-hour reminder
+    $stale = EventModel::query()->findOrFail($this->event->id);
+    enaRemind();
+    expect($this->event->refresh()->reminded_24h_at)->not->toBeNull();
+
+    enaMove($stale, 72, 'host');
+    expect($this->event->refresh()->reminded_24h_at)->toBeNull()
+        ->and($this->event->starts_at->toIso8601String())->toBe('2026-11-20T09:00:00+00:00');
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-19T09:00:00Z'));
+    enaRemind();
+    expect(enaWho(KnowiiNotificationKind::EventReminder24h))->toBe(['admin', 'blocker', 'member']);
+});
+
+test('a chunk locks the row of the event first, then reads the answers and writes, in one transaction', function () {
+    Queue::fake();
+    $this->travelTo(CarbonImmutable::parse('2026-11-16T09:00:00Z'));
+    enaRemind();
+    $job = Queue::pushed(NotifyEventAnswers::class)->first();
+    $outside = DB::transactionLevel();
+    $steps = [];
+    DB::listen(function (QueryExecuted $query) use (&$steps) {
+        $sql = strtolower($query->sql);
+        $level = DB::transactionLevel();
+        if (preg_match('/from "events" where .* for update$/', $sql) === 1) {
+            $steps[] = 'lock at level '.$level;
+        } elseif (str_contains($sql, 'from "event_answers"')) {
+            $steps[] = 'answers at level '.$level;
+        } elseif (str_starts_with($sql, 'insert into "notifications"')) {
+            $steps[] = 'write at level '.$level;
+        }
+    });
+
+    $job->handle(app(Notifies::class));
+
+    $inside = $outside + 1;
+    expect($steps)->toBe(["lock at level {$inside}", "answers at level {$inside}", "write at level {$inside}"]);
+});
+
+test('a new answer and a reminder: before the job, the reminder is not written; after it, the reminder goes', function () {
+    Queue::fake();
+    $this->travelTo(CarbonImmutable::parse('2026-11-16T09:00:00Z'));
+    enaRemind();
+    $job = Queue::pushed(NotifyEventAnswers::class)->first();
+
+    // (a) The answer changes before the job takes the lock
+    enaAnswer('member', $this->event, 'no');
+    $job->handle(app(Notifies::class));
+    expect(enaWho(KnowiiNotificationKind::EventReminder24h))->toBe(['admin', 'blocker']);
+
+    // The answer changes after the commit of the job: the prune of the answer takes the reminder away
+    enaAnswer('admin', $this->event, 'replay');
+    expect(enaWho(KnowiiNotificationKind::EventReminder24h))->toBe(['blocker']);
+});
+
+test('a cancel and a reminder: before the job, nothing is written; after it, the reminders go', function () {
+    Queue::fake();
+    $this->travelTo(CarbonImmutable::parse('2026-11-16T09:00:00Z'));
+    enaRemind();
+    [$job] = Queue::pushed(NotifyEventAnswers::class)->values()->all();
+
+    // (b) The job runs first, then the cancel: the reminders of the cancelled event go
+    $job->handle(app(Notifies::class));
+    expect(Notification::query()->where('kind', KnowiiNotificationKind::EventReminder24h->value)->count())->toBe(3);
+    app(SetsEventStates::class)->setState($this->c['host'], $this->event, ['state' => 'cancelled']);
+    expect(Notification::query()->where('kind', KnowiiNotificationKind::EventReminder24h->value)->count())->toBe(0);
+
+    // The cancel comes first: the job writes nothing (the retry of the same job)
+    $job->handle(app(Notifies::class));
+    expect(Notification::query()->where('kind', KnowiiNotificationKind::EventReminder24h->value)->count())->toBe(0);
+});
+
+test('a move and a cancel in either order: the line of the member says "cancelled"', function () {
+    Queue::fake();
+    enaMove($this->event, 24, 'host');
+    app(SetsEventStates::class)->setState($this->c['host'], $this->event, ['state' => 'cancelled']);
+    [$move, $cancel] = Queue::pushed(NotifyEventAnswers::class)->values()->all();
+    expect($move->change?->value)->toBe('moved')->and($cancel->change?->value)->toBe('cancelled');
+
+    // (c) The cancel runs first: the job of the move finds a cancelled event and writes nothing
+    $cancel->handle(app(Notifies::class));
+    $move->handle(app(Notifies::class));
+    expect(enaRow('member', KnowiiNotificationKind::EventChanged)?->event_change?->value)->toBe('cancelled');
+
+    // The job of the move runs before the cancel: the cancel then updates the same row
+    Notification::query()->delete();
+    app(SetsEventStates::class)->setState($this->c['host'], $this->event, ['state' => 'published']);
+    enaMove($this->event, 24, 'host');
+    $move = Queue::pushed(NotifyEventAnswers::class)->values()->last();
+    $move->handle(app(Notifies::class));
+    expect(enaRow('member', KnowiiNotificationKind::EventChanged)?->event_change?->value)->toBe('moved');
+    app(SetsEventStates::class)->setState($this->c['host'], $this->event, ['state' => 'cancelled']);
+    $cancel = Queue::pushed(NotifyEventAnswers::class)->values()->last();
+    $cancel->handle(app(Notifies::class));
+    expect(enaRow('member', KnowiiNotificationKind::EventChanged)?->event_change?->value)->toBe('cancelled')
+        ->and(Notification::query()->where('user_id', $this->c['member']->id)->where('kind', KnowiiNotificationKind::EventChanged->value)->count())->toBe(1);
+});
+
+test('each change starts the age of the open line again: the retention does not delete a line that a change renewed', function () {
+    config(['retention.notifications_unread_days' => 90]);
+    $event = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->create(['starts_at' => now()->addMonths(5), 'ends_at' => now()->addMonths(5)->addHour()]);
+    enaAnswer('member', $event, 'yes');
+
+    app(UpdatesEvents::class)->update($this->c['host'], $event, ['place' => 'Room 4']);
+    $this->travel(89)->days();
+    app(UpdatesEvents::class)->update($this->c['host'], $event, ['place' => 'Room 5']);
+    expect(enaRow('member', KnowiiNotificationKind::EventChanged, $event)?->created_at->toIso8601String())->toBe(now()->toIso8601String());
+
+    $this->travel(2)->days();
+    $this->artisan('retention:prune')->assertSuccessful();
+    expect(enaRow('member', KnowiiNotificationKind::EventChanged, $event))->not->toBeNull();
+});
+
+test('a new place or meeting address of an event whose address is for the Yes answers goes to those who see the address only', function () {
+    $this->event->update(['location_visibility' => KnowiiEventLocationVisibility::Going]);
+    // The owner said Replay only: as an admin of the community, the owner sees the address
+    enaAnswer('owner', $this->event, 'replay');
+
+    app(UpdatesEvents::class)->update($this->c['host'], $this->event, ['meeting_url' => 'https://meet.example.com/new-room']);
+    expect(enaWho(KnowiiNotificationKind::EventChanged))->toBe(['admin', 'blocker', 'member', 'owner']);
+
+    // A move still tells Replay only
+    enaMove($this->event, 2, 'host');
+    expect(enaWho(KnowiiNotificationKind::EventChanged))->toBe(['admin', 'blocker', 'member', 'owner', 'replay']);
+});
+
+test('the lines carry the end of the event and, for the 1-hour reminder, whether the event has a meeting address', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-17T08:00:00Z'));
+    enaRemind();
+    $line = collect($this->actingAs($this->c['member'])->getJson(ApiRoutes::path(ApiRoutes::NOTIFICATIONS))->assertOk()->json('data'))->firstWhere('kind', 'event_reminder_1h');
+    expect($line['event_ends_at'])->toBe('2026-11-17T10:00:00.000000Z')
+        ->and($line['can_join'])->toBeTrue();
+
+    // Without a meeting address there is nothing to join
+    $this->event->update(['meeting_url' => null]);
+    $line = collect($this->actingAs($this->c['member'])->getJson(ApiRoutes::path(ApiRoutes::NOTIFICATIONS))->assertOk()->json('data'))->firstWhere('kind', 'event_reminder_1h');
+    expect($line['can_join'])->toBeFalse();
+    // Only the 1-hour reminder has it
+    expect(Notification::factory()->make(['kind' => KnowiiNotificationKind::CommentReply])->toResource()->resolve()['can_join'])->toBeFalse();
+});
+
+test('no kind of an event is mailed until the email part opts it in', function () {
+    foreach ([KnowiiNotificationKind::EventNew, ...KnowiiNotificationKind::ofEventAnswers()] as $kind) {
+        expect($kind->emailGroup())->toBeNull();
+    }
+    expect(KnowiiNotificationKind::ThreadComment->emailGroup())->toBeNull();
+});
+
+test('the "Catch up" card gives the kind, the change and the times of a line of an event', function () {
+    app(SetsEventStates::class)->setState($this->c['host'], $this->event, ['state' => 'cancelled']);
+
+    $lines = $this->actingAs($this->c['member'])
+        ->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_CATCH_UP, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid]).'?since='.now()->subDays(10)->toDateString())
+        ->assertOk()
+        ->json('data.lines');
+    $line = collect($lines)->firstWhere('notification_kind', 'event_changed');
+    expect($line['kind'])->toBe('needs_you')
+        ->and($line['event_change'])->toBe('cancelled')
+        ->and($line['event_starts_at'])->toBe('2026-11-17T09:00:00.000000Z')
+        ->and($line['event_ends_at'])->toBe('2026-11-17T10:00:00.000000Z')
+        ->and($line['author'])->toBeNull();
 });

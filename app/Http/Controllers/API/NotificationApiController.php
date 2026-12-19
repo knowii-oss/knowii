@@ -34,11 +34,16 @@ class NotificationApiController extends Controller
      * Without `older`, the rows of the last 14 days; with `older=true`, the older ones. Without `state`, the open
      * notifications (not read: the "Needs you" list); `state=read` gives the ones that the member opened or marked
      * done, `state=all` gives both. `level=2` gives "Following" instead (a new comment in a thread that the member
-     * follows, a new post in a space at Everything, a new lesson of a course that they started): the last 14 days only,
-     * never counted by the bell. Each notification holds `reason`, a code that the client turns into the sentence "Why did
-     * I get this?" (`wrote_post`, `wrote_comment`, `mentioned`, `follows_thread`, `space_everything`, `started_course`), the
-     * `follow_reason` of a thread that the member follows (`wrote`, `replied`, `manual`), and `items_count`, the live
-     * posts, comments, replies or lessons that a bundled notification holds.
+     * follows, a new post in a space at Everything, a new lesson of a course that they started, a new event, the replay
+     * of an event that they answered Yes): the last 14 days only, never counted by the bell. The members who answered an
+     * event get `event_changed`, `event_reminder_24h`, `event_reminder_1h` and `event_replay` in "Needs you", and
+     * `event_replay_yes` in "Following" (#1482). Each notification holds `reason`, a code that the client turns into the
+     * sentence "Why did I get this?" (`wrote_post`, `wrote_comment`, `mentioned`, `follows_thread`, `space_everything`,
+     * `started_course`, `hosts_event`, `answered_event`, `said_yes`, `asked_replay`), the `follow_reason` of a thread that
+     * the member follows (`wrote`, `replied`, `manual`), `items_count`, the live posts, comments, replies or lessons that a
+     * bundled notification holds, `event_starts_at` and `event_ends_at` (the times of the event of a line about an event),
+     * `event_change` (`moved`, `details`, `cancelled`, `restored` for `event_changed`, else null) and `can_join` (true for
+     * the 1-hour reminder of an event with a meeting address).
      *
      * @throws AuthenticationException
      */

@@ -52,6 +52,20 @@ enum KnowiiNotificationKind: string
     }
 
     /**
+     * The group of notification emails of a kind (#1478, ADR 0054), or null for a kind that is never mailed. A kind is
+     * mailed only when it is listed here: the kinds of events (rows 25 to 29) are not, until the email part of #1482 opts
+     * each one in with its moment (T-24 h, T-1 h, the settle time of a change, the calendar file). No code sends a mail
+     * for a notification row yet: the mail of #1393 reads this.
+     */
+    final public function emailGroup(): ?KnowiiNotificationEmailGroup
+    {
+        return match ($this) {
+            self::PostComment, self::CommentReply, self::Mention, self::EventComment => KnowiiNotificationEmailGroup::RepliesAndMentions,
+            default => null,
+        };
+    }
+
+    /**
      * The kinds that tell the members who answered an event (#1482, ADR 0080): about their own answer
      *
      * @return list<self>

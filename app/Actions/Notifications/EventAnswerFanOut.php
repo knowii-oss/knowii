@@ -4,6 +4,7 @@ namespace App\Actions\Notifications;
 
 use App\Enums\KnowiiEventAnswer;
 use App\Enums\KnowiiEventChange;
+use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventNotice;
 use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiNotificationKind;
@@ -13,27 +14,31 @@ use App\Models\Event;
 use App\Models\EventAnswer;
 use App\Models\Notification;
 use App\Models\User;
+use App\Support\CommunityRoles;
 use App\Support\EventReminders;
 use App\Support\NotificationAccess;
 use App\Support\SpaceNotificationLevels;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Visus\Cuid2\Cuid2;
 
 /**
  * Who is told about an event that they answered, and how many at a time (#1482, ADR 0080, events design 8.2 to 8.5).
  * Notify holds the entry points; this class answers for one chunk of the answers of the event:
  *
- * - `event_changed` (level 1): Yes and Replay only, when the event moved, got another place or meeting address, was
- *   cancelled or is back on. One row per member and event: a new change updates it ("New" again, also when it was read).
+ * - `event_changed` (level 1): Yes and Replay only, when the event moved, was cancelled or is back on; a new place or
+ *   meeting address only for the members who see them. One row per member and event: a new change updates it ("New"
+ *   again, also when it was read, and its age for the retention starts again).
  * - `event_reminder_24h`, `event_reminder_1h` (level 1): Yes.
  * - `event_replay` (level 1) for Replay only, `event_replay_yes` (level 2) for Yes.
  *
  * Never No, never a member without an answer, never the person who made the change, never an answer that does not count
  * (a member who left, or who cannot read the space: `EventAnswer::scopeOfReaders`), never a member who muted the space.
  * A block of the host does not stop these lines: they are about the own answer of the member and never name the host
- * (events design 7.7); they have no author (`actor_id` is null). The job reads the event again first: a line is written
- * only while its moment is still true. A chunk reads at most `$size` answers and runs a fixed number of queries.
+ * (events design 7.7); they have no author (`actor_id` is null). Each chunk locks the row of the event and reads it again
+ * first: a line is written only while its moment is still true. A chunk reads at most `$size` answers and runs a fixed
+ * number of queries.
  */
 final class EventAnswerFanOut
 {
@@ -63,8 +68,16 @@ final class EventAnswerFanOut
      */
     final public function chunk(Event $event, KnowiiEventNotice $notice, ?KnowiiEventChange $change, ?int $actorId, string $startsAt, int $after, int $size): ?int
     {
+        // The check, the read of the answers and the write wait for the lock of the row of the event, which every change of
+        // the event and every answer takes (UpdateEvent, SetEventState, AnswerEvent): a change that runs at the same
+        // moment comes before the chunk (the chunk sees it) or after its commit (its prune sees the rows)
+        return DB::transaction(fn (): ?int => $this->lockedChunk($event->id, $notice, $change, $actorId, $startsAt, $after, $size));
+    }
+
+    private function lockedChunk(int $eventId, KnowiiEventNotice $notice, ?KnowiiEventChange $change, ?int $actorId, string $startsAt, int $after, int $size): ?int
+    {
         // The event as it is now: the moment may have changed since it was queued
-        $event = Event::query()->with(['space', 'community'])->find($event->id);
+        $event = Event::query()->with(['space', 'community'])->whereKey($eventId)->lockForUpdate()->first();
         if ($event === null || ! $this->stillTrue($event, $notice, $change, $startsAt)) {
             return null;
         }
@@ -97,7 +110,15 @@ final class EventAnswerFanOut
 
         if ($byUser !== []) {
             $users = User::query()->with(['communities', 'accessGroups'])->whereIn('id', array_keys($byUser))->get();
-            $this->write($event, $notice, $change, NotificationAccess::viewers($users, $community, $space)->keyBy('id'), $byUser);
+            $recipients = NotificationAccess::viewers($users, $community, $space)->keyBy('id');
+            // A new place or meeting address is for the members who see them (events design 3.7): with `going`, the Yes
+            // answers, the host, the owner and the admins (EventPolicy::viewLocation)
+            if ($notice === KnowiiEventNotice::Changed && $change === KnowiiEventChange::Details && $event->location_visibility === KnowiiEventLocationVisibility::Going) {
+                $recipients = CommunityRoles::withKnownAdmins($community, array_keys($byUser), static fn (): Collection => $recipients->filter(
+                    static fn (User $user): bool => $byUser[$user->id] === KnowiiEventAnswer::Yes || $user->id === $event->host_id || CommunityRoles::isOwnerOrAdmin($user, $community),
+                ));
+            }
+            $this->write($event, $notice, $change, $recipients, $byUser);
         }
 
         return $next;
@@ -135,12 +156,12 @@ final class EventAnswerFanOut
         $now = now();
         $changed = new Collection;
         if ($notice === KnowiiEventNotice::Changed && $existing->isNotEmpty()) {
-            // A read row is opened again as a new one: its age for the retention starts again
-            Notification::query()->whereIn('id', $existing->whereNotNull('read_at')->modelKeys())->toBase()->update(['created_at' => $now]);
+            // The row is the line of the last change: its age for the retention starts again, read or not
             Notification::query()->whereIn('id', $existing->modelKeys())->toBase()->update([
                 'event_change' => $change?->value,
                 'seen_at' => null,
                 'read_at' => null,
+                'created_at' => $now,
                 'updated_at' => $now,
             ]);
             $changed = $existing;
@@ -170,7 +191,7 @@ final class EventAnswerFanOut
                     'updated_at' => $now,
                 ];
             }
-            // The unique index of the event rows makes a retry, or a job that lost a race, harmless
+            // The unique index of the event rows makes a retry, or a second job for the same rows, harmless
             Notification::query()->insertOrIgnore($rows);
             $changed = $changed->merge(Notification::query()
                 ->where('event_id', $event->id)
