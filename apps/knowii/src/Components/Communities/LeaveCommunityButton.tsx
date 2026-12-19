@@ -4,7 +4,7 @@ import { FaRightFromBracket } from 'react-icons/fa6';
 import type { CommunityJoinPolicy } from '@knowii/common';
 import { DASHBOARD_URL, knowiiApiClient, useAppData } from '@knowii/common';
 import { Button, Dialog } from '@/Components/ui';
-import { comeBackSentence } from './membership-texts';
+import { comeBackSentence, LEAVE_GROUP_CONVERSATIONS } from './membership-texts';
 
 interface Props {
   communityCuid: string;
@@ -50,7 +50,9 @@ export default function LeaveCommunityButton({ communityCuid, communityName, joi
         size="sm"
         title={`Leave ${communityName}?`}
         description={[
-          'You lose access to the community, to its access groups and to your course progress. What you wrote stays.',
+          'You lose access to the community, to its access groups and to your course progress.',
+          LEAVE_GROUP_CONVERSATIONS,
+          'What you wrote stays.',
           comeBackSentence(joinPolicy),
         ]
           .filter((line) => line !== null)

@@ -88,10 +88,12 @@ class StartConversation implements StartsConversations
      */
     private static function stillMembers(User $user, Community $community, array $others): void
     {
-        $ids = array_values(array_filter(
-            [$user->id, ...array_map(static fn (User $other): int => $other->id, $others)],
-            static fn (int $id): bool => $id !== $community->owner_id,
-        ));
+        $people = [$user->id, ...array_map(static fn (User $other): int => $other->id, $others)];
+
+        // Every path locks the account rows first.
+        User::query()->whereIn('id', $people)->orderBy('id')->lock('for key share')->pluck('id');
+
+        $ids = array_values(array_filter($people, static fn (int $id): bool => $id !== $community->owner_id));
         $members = $ids === [] ? [] : DB::table('community_members')
             ->where('community_id', $community->id)
             ->whereIn('user_id', $ids)

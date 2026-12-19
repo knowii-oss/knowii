@@ -197,12 +197,13 @@ describe('CommunityAboutPage', () => {
 
     const card = screen.getByRole('region', { name: 'Leave the community' });
     expect(within(card).getByText(/You can join again at any time\./)).toBeInTheDocument();
+    expect(within(card).getByText(/You also leave its group conversations\./)).toBeInTheDocument();
     expect(within(card).queryByText(/new invitation/)).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: 'Leave this community' }));
     const dialog = await screen.findByRole('dialog', { name: 'Leave Tests?' });
     expect(dialog).toHaveAccessibleDescription(
-      'You lose access to the community, to its access groups and to your course progress. What you wrote stays. You can join again at any time.',
+      'You lose access to the community, to its access groups and to your course progress. You also leave its group conversations. What you wrote stays. You can join again at any time.',
     );
   });
 
@@ -211,12 +212,13 @@ describe('CommunityAboutPage', () => {
 
     const card = screen.getByRole('region', { name: 'Leave the community' });
     expect(within(card).getByText(/To come back, you need a new invitation\./)).toBeInTheDocument();
+    expect(within(card).getByText(/You also leave its group conversations\./)).toBeInTheDocument();
     expect(within(card).queryByText(/join again/)).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: 'Leave this community' }));
     const dialog = await screen.findByRole('dialog', { name: 'Leave Tests?' });
     expect(dialog).toHaveAccessibleDescription(
-      'You lose access to the community, to its access groups and to your course progress. What you wrote stays. To come back, you need a new invitation.',
+      'You lose access to the community, to its access groups and to your course progress. You also leave its group conversations. What you wrote stays. To come back, you need a new invitation.',
     );
   });
 

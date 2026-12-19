@@ -30,6 +30,12 @@ export const JOIN_NOTE = 'Members see your name and profile. You can leave at an
 export const joinedMessage = (communityName: string): string => `You joined ${communityName}`;
 
 /**
+ * What a leave also does, for every join policy: the person leaves the group conversations of the community (ADR 0028
+ * point 6)
+ */
+export const LEAVE_GROUP_CONVERSATIONS = 'You also leave its group conversations.';
+
+/**
  * Whether a member who leaves can come back by themselves. A leave makes no join block (only a removal by a manager
  * does, and a member never has one: an invitation that they accept lifts it, and a join is refused with it), so in an
  * open community the person can join again. Null when the policy is not known: no sentence is better than a wrong one.
