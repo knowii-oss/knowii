@@ -5,6 +5,7 @@ import type { Community } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { JoinCommunity } from './JoinCommunity';
+import { HIDDEN_FROM_MEMBER_LIST } from './membership-texts';
 
 const page = vi.hoisted(() => ({ user: null as { cuid: string } | null }));
 const router = vi.hoisted(() => ({ reload: vi.fn(), visit: vi.fn() }));
@@ -99,7 +100,9 @@ describe('JoinCommunity (#1486)', () => {
 
   it('joins with the keyboard and loads the page again as a member', async () => {
     page.user = { cuid: 'u9' };
-    const join = vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({ ok: true, message: '', data: community() });
+    const join = vi
+      .spyOn(knowiiApiClient.communities.members, 'join')
+      .mockResolvedValue({ ok: true, message: '', data: { community: community(), metadata: { hidden_from_member_list: false } } });
     renderJoin();
 
     screen.getByRole('button', { name: 'Join Atlas Garden' }).focus();
@@ -170,7 +173,11 @@ describe('JoinCommunity says what joining does (#1578)', () => {
 
   it('confirms the join in a status message, and gives the focus to the title of the page that loads again', async () => {
     page.user = { cuid: 'u9' };
-    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({ ok: true, message: '', data: community() });
+    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { community: community(), metadata: { hidden_from_member_list: false } },
+    });
     renderJoin();
 
     await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
@@ -183,9 +190,48 @@ describe('JoinCommunity says what joining does (#1578)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'The page' })).toHaveFocus();
   });
 
+  it('says in the toast when the join hid the person from the member lists, and keeps the toast (#1396)', async () => {
+    page.user = { cuid: 'u9' };
+    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { community: community(), metadata: { hidden_from_member_list: true } },
+    });
+    renderJoin();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
+
+    const toast = await screen.findByRole('status');
+    await waitFor(() => expect(toast).toHaveTextContent('You joined Atlas Garden'));
+    expect(toast).toHaveTextContent(HIDDEN_FROM_MEMBER_LIST);
+    expect(HIDDEN_FROM_MEMBER_LIST).toBe(
+      'In the tool that this community used before, you chose to be hidden from its member list. So you are hidden from the member lists of all your communities here. You can change this in your profile.',
+    );
+  });
+
+  it('says nothing more in the toast when the join hid nobody (#1396)', async () => {
+    page.user = { cuid: 'u9' };
+    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { community: community(), metadata: { hidden_from_member_list: false } },
+    });
+    renderJoin();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
+
+    const toast = await screen.findByRole('status');
+    await waitFor(() => expect(toast).toHaveTextContent('You joined Atlas Garden'));
+    expect(toast).not.toHaveTextContent(HIDDEN_FROM_MEMBER_LIST);
+  });
+
   it('gives the focus to the element that the page chooses after the join', async () => {
     page.user = { cuid: 'u9' };
-    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({ ok: true, message: '', data: community() });
+    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { community: community(), metadata: { hidden_from_member_list: false } },
+    });
     render(
       <AppDataProvider>
         <label htmlFor="field">Write a comment</label>

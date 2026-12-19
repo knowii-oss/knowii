@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Community } from './community.schema';
 import { memberTagSchema } from './member-tag.schema';
 import { MAX_ACCESS_GROUPS_PER_COMMUNITY, MAX_MEMBER_TAGS_PER_MEMBER } from '../constants';
 
@@ -139,6 +140,24 @@ export const communityInvitationSchema = z.object({
   member_tags: z.array(memberTagSchema),
 });
 export type CommunityInvitation = z.infer<typeof communityInvitationSchema>;
+
+/**
+ * The `metadata` of the answer of a join (the open join and the join through an invite link, #1396): whether the join hid
+ * the person from the member lists, because an invitation of their address carried that choice. WARNING: aligned with
+ * MemberApiController::join() and InviteLinkJoinApiController::join()
+ */
+export const communityJoinMetadataSchema = z.object({
+  hidden_from_member_list: z.boolean(),
+});
+export type CommunityJoinMetadata = z.infer<typeof communityJoinMetadataSchema>;
+
+/**
+ * The result of an open join: the community as a member sees it, and the metadata of the join
+ */
+export interface CommunityJoin {
+  community: Community;
+  metadata: CommunityJoinMetadata;
+}
 
 export const communityInvitationFormSchema = z.object({
   email: z.email({ error: 'Enter a valid email address' }).max(255),

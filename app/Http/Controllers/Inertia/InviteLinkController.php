@@ -98,6 +98,7 @@ class InviteLinkController extends Controller
             return self::refused(InviteLinkTexts::ANOTHER_LINK);
         }
 
+        $wasShown = $user->showsInMemberList();
         try {
             $joined = app(JoinsCommunitiesThroughInviteLinks::class)->joinWithTokenHash($user, $tokenHash);
         } catch (InviteLinkUnusableException) {
@@ -107,8 +108,13 @@ class InviteLinkController extends Controller
         }
 
         $request->session()->forget(self::SESSION_KEY);
+        $redirect = redirect()->route('communities.show', ['communitySlug' => $joined->slug]);
 
-        return redirect()->route('communities.show', ['communitySlug' => $joined->slug]);
+        // A join that hid the person, because an invitation of their address carried that choice, says so (#1396), with
+        // the banner of the link of an invitation mail
+        return $wasShown && ! $user->showsInMemberList()
+            ? $redirect->with('flash', ['banner' => 'Welcome to '.$joined->name.'. '.CommunityInvitationController::HIDDEN_FROM_MEMBER_LIST, 'bannerStyle' => 'success'])
+            : $redirect;
     }
 
     /**

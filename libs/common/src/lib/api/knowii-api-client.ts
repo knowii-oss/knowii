@@ -166,7 +166,7 @@ import type { MemberTag, MemberTagForm, MemberTagMemberInput } from '../types/me
 import { memberTagSchema } from '../types/member-tag.schema';
 import { HttpStatus } from '../types/http-status.intf';
 import type { ApiResult } from './api-result';
-import { apiPageRequest, apiPageRequestWith, apiPath, apiRequest, fieldErrors } from './api-result';
+import { apiPageRequest, apiPageRequestWith, apiPath, apiRequest, apiRequestWith, fieldErrors } from './api-result';
 import type { EventRequest, EventScope, EventUpdateRequest } from './communities/event-request.schema';
 import type { EventState, SpaceEvent } from '../types/event.schema';
 import { eventSchema } from '../types/event.schema';
@@ -217,11 +217,17 @@ import type {
   AssignableCommunityRole,
   CommunityInvitation,
   CommunityInvitationForm,
+  CommunityJoin,
   CommunityJoinBlock,
   CommunityMember,
   MemberSort,
 } from '../types/member.schema';
-import { communityInvitationSchema, communityJoinBlockSchema, communityMemberSchema } from '../types/member.schema';
+import {
+  communityInvitationSchema,
+  communityJoinBlockSchema,
+  communityJoinMetadataSchema,
+  communityMemberSchema,
+} from '../types/member.schema';
 import { reactionEmojiSchema, reactionSummarySchema, whoReactedSchema } from '../types/reaction.schema';
 
 const avatarResponseSchema = z.object({ avatar_url: z.string().nullable() });
@@ -1455,10 +1461,20 @@ export const knowiiApiClient = {
         apiRequest('delete', memberPath(communityCuid, memberCuid), null, 'Failed to remove the member.'),
       /**
        * The current person joins an open community by themselves, as a member (#1486). Every refusal is a 422 with its message.
-       * Returns the community as a member sees it.
+       * Returns the community as a member sees it, and whether the join hid the person from the member lists (#1396).
        */
-      join: (communityCuid: string): Promise<ApiResult<Community>> =>
-        apiRequest('post', communityPath(COMMUNITY_MEMBERSHIP_API_PATH, communityCuid), communitySchema, 'Failed to join the community.'),
+      join: async (communityCuid: string): Promise<ApiResult<CommunityJoin>> => {
+        const result = await apiRequestWith(
+          'post',
+          communityPath(COMMUNITY_MEMBERSHIP_API_PATH, communityCuid),
+          communitySchema,
+          communityJoinMetadataSchema,
+          'Failed to join the community.',
+        );
+        return result.ok
+          ? { ok: true, message: result.message, data: { community: result.data.data, metadata: result.data.metadata } }
+          : result;
+      },
       /**
        * The people whom a manager removed, the most recent first (#1486).
        */

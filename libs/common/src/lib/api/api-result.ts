@@ -120,6 +120,32 @@ export async function apiRequest<T>(
 }
 
 /**
+ * `apiRequest()` for an answer whose `metadata` holds more than nothing (the join of a community, #1396): the result
+ * holds the parsed `data` and the parsed `metadata`.
+ */
+export async function apiRequestWith<T, M>(
+  method: ApiMethod,
+  url: string,
+  schema: z.ZodType<T>,
+  metadataSchema: z.ZodType<M>,
+  failureMessage: string,
+  body?: unknown,
+): Promise<ApiResult<{ data: T; metadata: M }>> {
+  const answer = await callApi(method, url, failureMessage, body);
+  if (!answer.ok) {
+    return answer;
+  }
+
+  const data = schema.safeParse(answer.envelope?.['data']);
+  const metadata = metadataSchema.safeParse(answer.envelope?.['metadata']);
+  if (!data.success || !metadata.success) {
+    return { ok: false, status: answer.status, message: failureMessage, errors: {} };
+  }
+
+  return { ok: true, message: answer.message, data: { data: data.data, metadata: metadata.data } };
+}
+
+/**
  * `apiRequest()` for one page of a list (ADR 0011): a GET that parses the items of `data` with the given schema and the
  * pagination of `metadata`. A refusal keeps the message of the server, like every other call.
  */

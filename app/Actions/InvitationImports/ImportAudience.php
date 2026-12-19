@@ -22,6 +22,7 @@ use App\Support\InvitationImports\InvitationCsvRecord;
 use App\Support\InvitationImports\InvitationImportMailChecks;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -200,8 +201,12 @@ class ImportAudience implements ImportsAudiences
     }
 
     /**
-     * The records of a set whose address has no invitation in the community, valid or expired, and the others with
-     * whether their invitation carries the choice to be hidden. One query for the set
+     * The records of a set that were never invited, and the others with whether their invitation carries the choice to be
+     * hidden. Invited already: the address has an invitation in the community, valid or expired; or an earlier import of
+     * the community sent it one (a row queued, sent, held or failed, kept for the retention of the imports), also when a
+     * manager cancelled that invitation since: a cancel is a decision about that person, and a later run does not undo
+     * it. A member of the community is left to the checks of the import, which count it as a member. One query for the
+     * set
      *
      * @param  list<InvitationCsvRecord>  $slice
      * @return array{0: list<InvitationCsvRecord>, 1: list<array{record: InvitationCsvRecord, carries: bool}>}
@@ -209,14 +214,35 @@ class ImportAudience implements ImportsAudiences
     private static function withoutInvited(Community $community, array $slice): array
     {
         $emails = array_values(array_unique(array_map(static fn (InvitationCsvRecord $record): string => mb_strtolower(trim($record->email)), $slice)));
-        /** @var array<string, bool> $existing */
-        $existing = [];
-        foreach (DB::table('community_invitations')
+        $sentRows = DB::table('invitation_import_rows')
+            ->join('invitation_imports', 'invitation_imports.id', '=', 'invitation_import_rows.invitation_import_id')
+            ->where('invitation_imports.community_id', $community->id)
+            ->whereIn('invitation_import_rows.outcome', [
+                KnowiiInvitationImportOutcome::Queued->value,
+                KnowiiInvitationImportOutcome::Sent->value,
+                KnowiiInvitationImportOutcome::Held->value,
+                KnowiiInvitationImportOutcome::Failed->value,
+            ])
+            ->whereIn(DB::raw('lower(invitation_import_rows.email)'), $emails)
+            // A member is counted as one by the checks of the import
+            ->whereNotExists(static fn (QueryBuilder $query) => $query->from('users')
+                ->whereRaw('lower(users.email) = lower(invitation_import_rows.email)')
+                ->where(static fn (QueryBuilder $member) => $member
+                    ->where('users.id', $community->owner_id)
+                    ->orWhereIn('users.id', DB::table('community_members')->where('community_id', $community->id)->select('user_id'))))
+            ->select([DB::raw('lower(invitation_import_rows.email) as address'), DB::raw('false as carries')]);
+        $invited = DB::table('community_invitations')
             ->where('community_id', $community->id)
             ->whereIn(DB::raw('lower(email)'), $emails)
-            ->get([DB::raw('lower(email) as address'), 'hidden_from_member_list']) as $invitation) {
-            if (is_string($invitation->address ?? null)) {
-                $existing[$invitation->address] = (bool) ($invitation->hidden_from_member_list ?? false);
+            ->select([DB::raw('lower(email) as address'), DB::raw('hidden_from_member_list as carries')])
+            ->unionAll($sentRows);
+
+        /** @var array<string, bool> $existing */
+        $existing = [];
+        foreach ($invited->get() as $found) {
+            if (is_string($found->address ?? null)) {
+                // An invitation that is there says whether it carries the choice; a row of an earlier import never does
+                $existing[$found->address] = ($existing[$found->address] ?? false) || (bool) ($found->carries ?? false);
             }
         }
 

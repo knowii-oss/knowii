@@ -2,6 +2,7 @@
 
 use App\Actions\InvitationImports\ImportAudience;
 use App\Constants;
+use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
 use App\Contracts\InvitationImports\ConfirmsInvitationImports;
 use App\Contracts\InvitationImports\CreatesInvitationImports;
 use App\Contracts\InvitationImports\ImportsAudiences;
@@ -402,6 +403,25 @@ test('a run after the 7 days of an invitation skips the people invited before, e
         ->and(CommunityInvitation::query()->orderBy('email')->pluck('cuid', 'email')->all())->toBe([...$first, 'qx-c@example.com' => CommunityInvitation::query()->where('email', 'qx-c@example.com')->value('cuid')])
         ->and(DB::table('invitation_mails')->count())->toBe(3);
     Queue::assertPushed(SendInvitationImportMail::class, 3);
+});
+
+test('a later run skips an address that an earlier import sent an invitation to, also after a manager cancelled it; a person who joined is a member (#1396)', function () {
+    audienceRun($this->folder, audienceCsv(), null, ['--force' => true]);
+    // A manager cancels the invitation of Grace; Ada joins by the link of her mail
+    CommunityInvitation::query()->where('email', 'qx-grace@example.com')->delete();
+    $ada = User::factory()->withUserProfile()->create(['email' => 'qx-ada@example.com']);
+    app(AcceptsCommunityInvitations::class)->accept($ada, CommunityInvitation::query()->where('email', 'qx-ada@example.com')->sole());
+
+    $this->travel(2)->days();
+    [$code, $output] = audienceRun($this->folder, audienceCsv(), null, ['--force' => true]);
+
+    expect($code)->toBe(0)
+        ->and($output)->toContain('Invited: 0')
+        ->toContain('Skipped, invited already: 1')
+        ->toContain('Skipped, a member already: 2')
+        ->toContain('The choice to be hidden not carried, another invitation is there: 1')
+        ->and(CommunityInvitation::query()->count())->toBe(0)
+        ->and(DB::table('invitation_mails')->count())->toBe(2);
 });
 
 test('a row whose address has another invitation is skipped, and the report says when its choice to be hidden is not carried (#1396)', function () {

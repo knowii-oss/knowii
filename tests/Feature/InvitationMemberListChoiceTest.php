@@ -3,12 +3,15 @@
 use App\ApiRoutes;
 use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
 use App\Contracts\CommunityMembers\JoinsCommunities;
+use App\Contracts\CommunityMembers\LeavesCommunities;
 use App\Contracts\InvitationImports\ConfirmsInvitationImports;
 use App\Contracts\InvitationImports\CreatesInvitationImports;
 use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
+use App\Contracts\Users\UpdatesMemberListVisibility;
 use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Http\Controllers\Inertia\CommunityInvitationController;
+use App\Http\Controllers\Inertia\InviteLinkController;
 use App\Models\Community;
 use App\Models\CommunityInvitation;
 use App\Models\InvitationImport;
@@ -165,6 +168,60 @@ test('the choice that an invitation carries applies at every way to join (#1396)
     expect($ada->refresh()->belongsToCommunity($this->community))->toBeTrue()
         ->and($ada->show_in_member_list)->toBeFalse();
 })->with(['the mail link', 'an invite link', 'an open join']);
+
+test('the choice that an invitation carries applies once, at the first join (#1396)', function () {
+    carryImport($this->owner, $this->community, [new InvitationCsvRecord(rowNumber: 2, email: 'qx-ada@example.com', hiddenFromMemberList: true)]);
+    $ada = User::factory()->withUserProfile()->create(['email' => 'qx-ada@example.com']);
+    app(JoinsCommunitiesThroughInviteLinks::class)->join($ada, InviteLink::factory()->create(['community_id' => $this->community->id])->token);
+    expect($ada->refresh()->show_in_member_list)->toBeFalse()
+        ->and(carryInvitation($this->community, 'qx-ada@example.com')->hidden_from_member_list)->toBeFalse();
+
+    // The person shows themself, leaves, and joins again
+    app(UpdatesMemberListVisibility::class)->update($ada, ['show_in_member_list' => true]);
+    app(LeavesCommunities::class)->leave($ada, $this->community);
+    $this->community->forceFill(['join_policy' => KnowiiCommunityJoinPolicy::Open])->save();
+    app(JoinsCommunities::class)->join($ada->refresh(), $this->community->refresh());
+
+    expect($ada->refresh()->belongsToCommunity($this->community))->toBeTrue()
+        ->and($ada->show_in_member_list)->toBeTrue();
+});
+
+test('the open join answers whether the join hid the person (#1396)', function (bool $carried) {
+    carryImport($this->owner, $this->community, [new InvitationCsvRecord(rowNumber: 2, email: 'qx-ada@example.com', hiddenFromMemberList: $carried)]);
+    $this->community->forceFill(['join_policy' => KnowiiCommunityJoinPolicy::Open])->save();
+    $ada = User::factory()->withUserProfile()->create(['email' => 'qx-ada@example.com']);
+
+    $this->actingAs($ada)
+        ->postJson(ApiRoutes::path(ApiRoutes::COMMUNITY_MEMBERSHIP, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]))
+        ->assertCreated()
+        ->assertJsonPath('metadata.hidden_from_member_list', $carried);
+})->with(['carried' => true, 'not carried' => false]);
+
+test('the join by an invite link answers whether the join hid the person: the page with the banner, the API with its field (#1396)', function () {
+    carryImport($this->owner, $this->community, [
+        new InvitationCsvRecord(rowNumber: 2, email: 'qx-ada@example.com', hiddenFromMemberList: true),
+        new InvitationCsvRecord(rowNumber: 3, email: 'qx-grace@example.com', hiddenFromMemberList: true),
+        new InvitationCsvRecord(rowNumber: 4, email: 'qx-linus@example.com'),
+    ]);
+    $link = InviteLink::factory()->create(['community_id' => $this->community->id]);
+    $ada = User::factory()->withUserProfile()->create(['email' => 'qx-ada@example.com']);
+    $grace = User::factory()->withUserProfile()->create(['email' => 'qx-grace@example.com']);
+    $linus = User::factory()->withUserProfile()->create(['email' => 'qx-linus@example.com']);
+
+    $this->actingAs($linus)->withSession([InviteLinkController::SESSION_KEY => $link->token_hash])
+        ->post(route('invite-links.join'), ['community' => $this->community->cuid])
+        ->assertSessionMissing('flash');
+
+    $this->actingAs($ada)->withSession([InviteLinkController::SESSION_KEY => $link->token_hash])
+        ->post(route('invite-links.join'), ['community' => $this->community->cuid])
+        ->assertRedirect(route('communities.show', ['communitySlug' => $this->community->slug]))
+        ->assertSessionHas('flash.banner', 'Welcome to Qxcarry Example. '.CommunityInvitationController::HIDDEN_FROM_MEMBER_LIST);
+
+    $this->actingAs($grace)
+        ->postJson(ApiRoutes::path(ApiRoutes::INVITE_LINK_MEMBERSHIP, [ApiRoutes::PARAM_INVITE_LINK_TOKEN => $link->token]))
+        ->assertCreated()
+        ->assertJsonPath('metadata.hidden_from_member_list', true);
+});
 
 test('a join by another way with an invitation that does not carry the choice changes no switch (#1396)', function () {
     carryImport($this->owner, $this->community, [new InvitationCsvRecord(rowNumber: 2, email: 'qx-ada@example.com')]);
