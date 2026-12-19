@@ -136,7 +136,7 @@ export function ConversationView(props: ConversationViewProps) {
           // both cases
           (conversation.participants ?? []).length <= 1
             ? 'You are the last person in this conversation. If you leave, it is deleted with all its messages.'
-            : 'You will no longer read it or get its messages, and nobody can add you back. The others read that you left. Your messages stay. If all the others left already, it is deleted with all its messages.'
+            : 'You will no longer read it or get its messages, and nobody can add you back. The others read that you left. Your messages stay. If the others all left already, the conversation is deleted with all its messages.'
         }
         footer={
           <>

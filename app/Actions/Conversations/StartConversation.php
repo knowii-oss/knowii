@@ -52,6 +52,8 @@ class StartConversation implements StartsConversations
         $direct = count($others) === 1 ? $others[0] : null;
 
         [$conversation, $message] = DB::transaction(function () use ($user, $community, $others, $direct, $validated) {
+            self::stillMembers($user, $community, $others);
+
             $conversation = $direct !== null
                 ? $community->conversations()->where('direct_key', Conversation::directKey($user, $direct))->first()
                 : null;
@@ -72,6 +74,38 @@ class StartConversation implements StartsConversations
         ChatMessageEvents::dispatch(ChatMessageEvents::CREATED, $message);
 
         return $conversation;
+    }
+
+    /**
+     * A group conversation starts only between people who are members of the community when it is created: in the
+     * transaction of the start, the membership rows of the people are read again and held (`for share`) until the
+     * commit. The owner of the community has no membership row.
+     *
+     * @param  list<User>  $others
+     *
+     * @throws AuthorizationException When the starter is no longer a member
+     * @throws ValidationException When another person is no longer a member
+     */
+    private static function stillMembers(User $user, Community $community, array $others): void
+    {
+        $ids = array_values(array_filter(
+            [$user->id, ...array_map(static fn (User $other): int => $other->id, $others)],
+            static fn (int $id): bool => $id !== $community->owner_id,
+        ));
+        $members = $ids === [] ? [] : DB::table('community_members')
+            ->where('community_id', $community->id)
+            ->whereIn('user_id', $ids)
+            ->sharedLock()
+            ->pluck('user_id')
+            ->map(static fn ($id): int => is_numeric($id) ? (int) $id : 0)
+            ->all();
+
+        if ($user->id !== $community->owner_id && ! in_array($user->id, $members, true)) {
+            throw new AuthorizationException('Only the members of the community write direct messages');
+        }
+        if (count(array_unique($members)) !== count($ids)) {
+            throw ValidationException::withMessages(['participant_cuids' => 'Choose other members of this community']);
+        }
     }
 
     /**

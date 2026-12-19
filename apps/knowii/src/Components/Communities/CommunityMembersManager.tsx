@@ -609,7 +609,7 @@ export function CommunityMembersManager({
         onClose={() => setPendingRemoval(null)}
         size="sm"
         title={`Remove ${pendingRemoval?.name ?? ''}?`}
-        description="They lose access to the community. What they wrote stays. They cannot join again by themselves, even when the community is open: you can invite them again, or let them join again."
+        description="They lose access to the community. What they wrote stays. They also leave its group conversations. They cannot join again by themselves, even when the community is open: you can invite them again, or let them join again."
         footer={
           <>
             <Button variant="secondary" onClick={() => setPendingRemoval(null)} autoFocus>

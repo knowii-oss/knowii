@@ -39,9 +39,9 @@ class LeaveConversation implements LeavesConversations
             throw new BusinessException(self::DIRECT_MESSAGE);
         }
 
-        $notices = self::takeOut($user, [$conversation->id], true);
+        $deleted = self::takeOut($user, [$conversation->id], true);
 
-        Log::info('Conversation left', ['conversation' => $conversation->cuid, 'user' => $user->cuid, 'deleted' => $notices === []]);
+        Log::info('Conversation left', ['conversation' => $conversation->cuid, 'user' => $user->cuid, 'deleted' => $deleted > 0]);
         LiveConnections::endFor($user);
     }
 
@@ -63,26 +63,33 @@ class LeaveConversation implements LeavesConversations
 
     /**
      * The rule of a leave, for each conversation of the list, in one transaction (the one of the caller when there is
-     * one): the row of the conversation is locked, the participant row of the person goes, a conversation without a
+     * one): the row of the account and then the row of each conversation are locked, the participant row of the person goes, a conversation without a
      * participant goes with its messages, and the others of a conversation that stays read the line of a leave (when
-     * `$withNotice`) and get it live. Returns the lines that it wrote.
+     * `$withNotice`) and get it live. Returns the number of conversations that it deleted.
      *
      * @param  list<int>  $conversationIds
-     * @return list<ChatMessage>
      */
-    private static function takeOut(User $user, array $conversationIds, bool $withNotice): array
+    private static function takeOut(User $user, array $conversationIds, bool $withNotice): int
     {
         if ($conversationIds === []) {
-            return [];
+            return 0;
         }
 
-        $notices = DB::transaction(static function () use ($user, $conversationIds, $withNotice): array {
+        /** @var array{list<ChatMessage>, int} $result */
+        $result = DB::transaction(static function () use ($user, $conversationIds, $withNotice): array {
+            // Every path locks the account row first, then the conversation rows. An account that is gone has no participant
+            // row left
+            if (User::query()->whereKey($user->id)->lock('for key share')->value('id') === null) {
+                return [[], 0];
+            }
+
             // The rows of the conversations, locked in the order of their ids: two last people who leave at the same moment
             // count one after the other, and two calls on several conversations take their locks in the same order
             // (with their community, for the live update of a line)
             $conversations = Conversation::query()->with('community')->whereIn('id', $conversationIds)->orderBy('id')->lockForUpdate()->get();
 
             $notices = [];
+            $deleted = 0;
             foreach ($conversations as $conversation) {
                 // Two requests of the same person leave once: the second deletes no row and writes no line
                 $left = DB::table('conversation_participants')
@@ -94,7 +101,12 @@ class LeaveConversation implements LeavesConversations
                 }
 
                 // The last person left: nobody can read the conversation any more, so it goes with its messages
-                if (Conversations::deleteIfEmpty([$conversation->id]) > 0 || ! $withNotice) {
+                if (Conversations::deleteIfEmpty([$conversation->id]) > 0) {
+                    $deleted++;
+
+                    continue;
+                }
+                if (! $withNotice) {
                     continue;
                 }
 
@@ -113,8 +125,9 @@ class LeaveConversation implements LeavesConversations
                 $notices[] = $notice;
             }
 
-            return $notices;
+            return [$notices, $deleted];
         });
+        [$notices, $deleted] = $result;
 
         // The participants who stay: the person who left is no longer one of them. A conversation that went has nobody to
         // tell. The event goes after the commit of the outer transaction
@@ -122,7 +135,7 @@ class LeaveConversation implements LeavesConversations
             ChatMessageEvents::dispatch(ChatMessageEvents::CREATED, $notice);
         }
 
-        return $notices;
+        return $deleted;
     }
 
     /**

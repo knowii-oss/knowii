@@ -164,6 +164,10 @@ describe('CommunityMembersManager', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Remove Margaret' }));
     const dialog = await screen.findByRole('dialog', { name: 'Remove Margaret?' });
+    // The question says what the removal does, the group conversations included (ADR 0028 point 6)
+    expect(dialog).toHaveAccessibleDescription(
+      'They lose access to the community. What they wrote stays. They also leave its group conversations. They cannot join again by themselves, even when the community is open: you can invite them again, or let them join again.',
+    );
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
 
     await waitFor(() => expect(remove).toHaveBeenCalledWith('c1', 'm'));
