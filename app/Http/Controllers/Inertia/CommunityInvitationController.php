@@ -17,9 +17,10 @@ use Illuminate\Http\Request;
 class CommunityInvitationController extends Controller
 {
     /**
-     * The words of the join when the invitation hid the person (#1396, ADR 0079): the switch is one per account
+     * The words of the join when the invitation hid the person (#1396, ADR 0079): where the choice comes from, and that
+     * the switch is one per account
      */
-    public const string HIDDEN_FROM_MEMBER_LIST = 'You are hidden from the member lists of your communities, as you chose before. You can change this in your profile.';
+    public const string HIDDEN_FROM_MEMBER_LIST = 'In the tool that this community used before, you chose to be hidden from its member list. So you are hidden from the member lists of all your communities here. You can change this in your profile.';
 
     /**
      * @throws AuthenticationException

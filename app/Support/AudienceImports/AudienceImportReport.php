@@ -35,12 +35,28 @@ final class AudienceImportReport
      */
     public int $later = 0;
 
+    /**
+     * Of the invited rows (a dry run: of the valid rows), those that carry the choice to be hidden from the member list
+     */
+    public int $hidden = 0;
+
     public int $alreadyMember = 0;
 
     /**
-     * The address has a valid invitation: an earlier run, or a manager
+     * The address has an invitation in the community, valid or expired: an earlier run, or a manager
      */
     public int $invitedAlready = 0;
+
+    /**
+     * Of the rows invited already, those whose row carries the choice to be hidden but whose invitation does not: the
+     * choice is not carried
+     */
+    public int $notCarried = 0;
+
+    /**
+     * The run stopped on an error, not on a cap
+     */
+    public bool $failed = false;
 
     /**
      * @var list<array{row: int, reason: KnowiiInvitationImportRefusal, detail: string|null}>

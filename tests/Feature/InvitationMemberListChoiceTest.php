@@ -2,15 +2,22 @@
 
 use App\ApiRoutes;
 use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
+use App\Contracts\CommunityMembers\JoinsCommunities;
 use App\Contracts\InvitationImports\ConfirmsInvitationImports;
 use App\Contracts\InvitationImports\CreatesInvitationImports;
+use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
+use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Http\Controllers\Inertia\CommunityInvitationController;
 use App\Models\Community;
 use App\Models\CommunityInvitation;
 use App\Models\InvitationImport;
+use App\Models\InviteLink;
 use App\Models\User;
 use App\Support\InvitationImports\InvitationCsv;
 use App\Support\InvitationImports\InvitationCsvRecord;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
@@ -18,11 +25,21 @@ use Illuminate\Support\Facades\URL;
 /*
  * An invitation carries the choice "hidden from the member list" of the import of an audience file (#1396, ADR 0079,
  * ADR 0063 decisions 22 to 25): the row and the invitation keep it, the join hides the person, and only an import
- * carries it.
+ * sets it. The choice that an invitation carries applies at every way to join, and a new invitation for the same
+ * address keeps it.
  */
 
 beforeEach(function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-19T10:00:00Z'));
     Queue::fake();
+    Mail::fake();
+    // The caps and the budget of the test, not those of the environment
+    config([
+        'mail.invitations.per_community_per_day' => 1000,
+        'mail.invitations.per_account_per_day' => 1000,
+        'mail.invitations.per_instance_per_day' => 1000,
+        'mail.budget.monthly_quota' => null,
+    ]);
     $this->c = communityWithMembers();
     $this->community = $this->c['community'];
     $this->community->forceFill(['name' => 'Qxcarry Example', 'slug' => 'qxcarry-example'])->save();
@@ -103,7 +120,8 @@ test('the join of an invitation that carries the choice hides the new member and
 
     $this->actingAs($ada)->get(carryAcceptUrl(carryInvitation($this->community, 'qx-ada@example.com')))
         ->assertRedirect(route('communities.show', ['communitySlug' => $this->community->slug]))
-        ->assertSessionHas('flash.banner', 'Welcome to Qxcarry Example. You are hidden from the member lists of your communities, as you chose before. You can change this in your profile.');
+        ->assertSessionHas('flash.banner', 'Welcome to Qxcarry Example. In the tool that this community used before, you chose to be hidden from its member list. So you are hidden from the member lists of all your communities here. You can change this in your profile.')
+        ->assertSessionHas('flash.banner', 'Welcome to Qxcarry Example. '.CommunityInvitationController::HIDDEN_FROM_MEMBER_LIST);
 
     expect($ada->refresh()->show_in_member_list)->toBeFalse()
         ->and($ada->belongsToCommunity($this->community))->toBeTrue();
@@ -128,6 +146,58 @@ test('a person who is a member already keeps their own choice when they accept a
     app(AcceptsCommunityInvitations::class)->accept($member, $invitation);
 
     expect($member->refresh()->show_in_member_list)->toBeTrue();
+});
+
+test('the choice that an invitation carries applies at every way to join (#1396)', function (string $way) {
+    carryImport($this->owner, $this->community, [new InvitationCsvRecord(rowNumber: 2, email: 'qx-ada@example.com', hiddenFromMemberList: true)]);
+    $ada = User::factory()->withUserProfile()->create(['email' => 'QX-Ada@example.com']);
+
+    match ($way) {
+        'the mail link' => app(AcceptsCommunityInvitations::class)->accept($ada, carryInvitation($this->community, 'qx-ada@example.com')),
+        'an invite link' => app(JoinsCommunitiesThroughInviteLinks::class)->join($ada, InviteLink::factory()->create(['community_id' => $this->community->id])->token),
+        'an open join' => (function () use ($ada) {
+            $this->community->forceFill(['join_policy' => KnowiiCommunityJoinPolicy::Open])->save();
+
+            return app(JoinsCommunities::class)->join($ada, $this->community->refresh());
+        })(),
+    };
+
+    expect($ada->refresh()->belongsToCommunity($this->community))->toBeTrue()
+        ->and($ada->show_in_member_list)->toBeFalse();
+})->with(['the mail link', 'an invite link', 'an open join']);
+
+test('a join by another way with an invitation that does not carry the choice changes no switch (#1396)', function () {
+    carryImport($this->owner, $this->community, [new InvitationCsvRecord(rowNumber: 2, email: 'qx-ada@example.com')]);
+    $ada = User::factory()->withUserProfile()->create(['email' => 'qx-ada@example.com']);
+
+    app(JoinsCommunitiesThroughInviteLinks::class)->join($ada, InviteLink::factory()->create(['community_id' => $this->community->id])->token);
+
+    expect($ada->refresh()->show_in_member_list)->toBeTrue();
+});
+
+test('a new invitation for the same address keeps the choice: by the page or the API, also of an expired invitation (#1396)', function (bool $expired) {
+    carryImport($this->owner, $this->community, [new InvitationCsvRecord(rowNumber: 2, email: 'qx-ada@example.com', hiddenFromMemberList: true)]);
+    if ($expired) {
+        $this->travel(CommunityInvitation::VALIDITY_DAYS + 1)->days();
+    }
+
+    $this->actingAs($this->owner)
+        ->postJson(ApiRoutes::path(ApiRoutes::COMMUNITY_INVITATIONS, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]), ['email' => 'QX-ADA@example.com', 'role' => 'member'])
+        ->assertCreated()
+        ->assertJsonPath('data.hidden_from_member_list', true);
+
+    expect(carryInvitation($this->community, 'qx-ada@example.com')->hidden_from_member_list)->toBeTrue();
+})->with(['pending' => false, 'expired' => true]);
+
+test('a file of the screens that replaces an expired invitation that carries the choice keeps it (#1396)', function () {
+    carryImport($this->owner, $this->community, [new InvitationCsvRecord(rowNumber: 2, email: 'qx-ada@example.com', hiddenFromMemberList: true)]);
+    $this->travel(CommunityInvitation::VALIDITY_DAYS + 1)->days();
+
+    $import = carryImport($this->owner, $this->community, InvitationCsv::parse("email\nqx-ada@example.com\nqx-new@example.com\n")->records);
+
+    expect($import->rows()->orderBy('row_number')->pluck('outcome')->map->value->all())->toBe(['queued', 'queued'])
+        ->and(carryInvitation($this->community, 'qx-ada@example.com')->hidden_from_member_list)->toBeTrue()
+        ->and(carryInvitation($this->community, 'qx-new@example.com')->hidden_from_member_list)->toBeFalse();
 });
 
 test('the pending invitations and the rows of an import give the choice to their readers (#1396)', function () {

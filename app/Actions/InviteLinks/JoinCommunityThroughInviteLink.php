@@ -13,6 +13,7 @@ use App\Models\Community;
 use App\Models\InviteLink;
 use App\Models\InviteLinkUse;
 use App\Models\User;
+use App\Support\CarriedMemberListChoice;
 use App\Support\EntitlementReads;
 use App\Support\InviteLinkTexts;
 use App\Support\JoinGrants;
@@ -110,6 +111,8 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
                 $groups = $locked->accessGroups()->whereDoesntHave('rules')->sharedLock()->get();
                 $tags = $locked->memberTags()->sharedLock()->get();
                 JoinGrants::apply($community, $user, $groups, $tags);
+                // The choice that an invitation carries applies at every way to join (#1396, ADR 0079)
+                CarriedMemberListChoice::applyAtJoin($community, $user);
 
                 return $community;
             }, 3);

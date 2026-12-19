@@ -14,12 +14,16 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 
 /**
  * Invites the people of an audience file, the CSV export of the tool that a community leaves, with a mapping file
  * (#1396, ADR 0079). It invites through the bulk invitations, in the name of a manager of the community, and stops at a
  * daily cap: the same command runs again later and continues. The report holds row numbers and reasons, never an
  * address. See documentation/runbooks/audience-import.md.
+ *
+ * Exit codes: 0 when every row was handled (or a dry run), 1 when the run is refused or stops on an error, 2 when a cap
+ * stopped it and rows are left for a later run.
  */
 #[Signature('communities:import-audience
     {community : The slug of the community}
@@ -31,6 +35,8 @@ use Illuminate\Console\Command;
 #[Description('Invite the people of an audience file to a community, with a mapping file')]
 class ImportAudienceCommand extends Command
 {
+    public const int ROWS_LEFT = 2;
+
     public function handle(ImportsAudiences $imports): int
     {
         $community = Community::query()->where('slug', $this->argument('community'))->first();
@@ -56,8 +62,9 @@ class ImportAudienceCommand extends Command
         $dryRun = (bool) $this->option('dry-run');
 
         try {
-            $file = AudienceFile::read((string) $this->argument('file'));
             $mapping = AudienceMapping::read($mappingPath);
+            // Only the cells of the columns that the mapping reads stay in memory
+            $file = AudienceFile::read((string) $this->argument('file'), $mapping->columnNames());
             if (! $dryRun && ! $this->option('force')) {
                 $planned = $mapping->records($file, $community);
                 if (! $this->confirm('Invite up to '.count($planned['records']).' people to this community now?')) {
@@ -68,9 +75,9 @@ class ImportAudienceCommand extends Command
             }
             $report = $imports->import($user, $community, $file, $mapping, $dryRun);
         } catch (AudienceImportRefused $e) {
-            $this->error($e->getMessage());
+            $this->error(OutputFormatter::escape($e->getMessage()));
             foreach ($e->problems as $problem) {
-                $this->line('- '.$problem);
+                $this->line('- '.OutputFormatter::escape($problem));
             }
 
             return self::FAILURE;
@@ -79,14 +86,18 @@ class ImportAudienceCommand extends Command
 
             return self::FAILURE;
         } catch (BusinessException $e) {
-            $this->error($e->getMessage());
+            $this->error(OutputFormatter::escape($e->getMessage()));
 
             return self::FAILURE;
         }
 
         $this->print($report);
 
-        return self::SUCCESS;
+        return match (true) {
+            $report->failed => self::FAILURE,
+            ! $report->dryRun && $report->left > 0 => self::ROWS_LEFT,
+            default => self::SUCCESS,
+        };
     }
 
     private function print(AudienceImportReport $report): void
@@ -102,16 +113,18 @@ class ImportAudienceCommand extends Command
         } else {
             $this->line('Invited: '.$report->invited);
         }
+        $this->line('With the choice to be hidden: '.$report->hidden);
         $this->line('Skipped, a member already: '.$report->alreadyMember);
         $this->line('Skipped, invited already: '.$report->invitedAlready);
+        $this->line('The choice to be hidden not carried, another invitation is there: '.$report->notCarried);
         $this->line('Refused: '.count($report->refused));
         foreach ($report->refusedByRow() as $row) {
-            $this->line('  Row '.$row['row'].': '.$row['reason']->value.': '.$row['reason']->text($row['detail']));
+            $this->line(OutputFormatter::escape('  Row '.$row['row'].': '.$row['reason']->value.': '.$row['reason']->text($row['detail'])));
         }
 
         if ($report->dryRun) {
             if ($report->stoppedBy !== null) {
-                $this->line('The caps of now: '.$report->stoppedBy);
+                $this->line('The caps of now: '.OutputFormatter::escape($report->stoppedBy));
             }
 
             return;
@@ -121,8 +134,10 @@ class ImportAudienceCommand extends Command
             $this->line('Imports in the log of the community: '.implode(', ', $report->imports));
         }
         if ($report->stoppedBy !== null) {
-            $this->warn('Stopped: '.$report->stoppedBy);
-            $this->line('Run the same command again later: the people who are invited already are skipped.');
+            $this->warn('Stopped: '.OutputFormatter::escape($report->stoppedBy));
+            $this->line($report->failed
+                ? 'Fix the cause, then run the same command again: the people who are invited already are skipped.'
+                : 'Run the same command again later: the people who are invited already are skipped.');
         }
     }
 }

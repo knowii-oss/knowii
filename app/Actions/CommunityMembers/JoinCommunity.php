@@ -8,6 +8,7 @@ use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Exceptions\BusinessException;
 use App\Models\Community;
 use App\Models\User;
+use App\Support\CarriedMemberListChoice;
 use App\Support\EntitlementReads;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -48,6 +49,8 @@ class JoinCommunity implements JoinsCommunities
             }
 
             $locked->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Member]);
+            // The choice that an invitation carries applies at every way to join (#1396, ADR 0079)
+            CarriedMemberListChoice::applyAtJoin($locked, $user);
         });
 
         // The memberships of this request are loaded again: the person is a member from now on

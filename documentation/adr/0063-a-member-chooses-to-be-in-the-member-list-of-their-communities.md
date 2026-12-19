@@ -4,6 +4,7 @@
 - Date: 2026-11-23
 - Issue: #1466
 - Amends: [0056](0056-the-member-directory-every-member-reads-the-member-list.md) (decisions 7, 10, 13 and 23: an entry of the member list has nine fields, the list leaves out the hidden members for a member who reads it, a manager can get more entries than a member, and the privacy policy says how to hide)
+- Amended by: [0079](0079-the-import-of-an-audience-file-uses-the-bulk-invitations-and-carries-the-choice-to-be-hidden.md) (decision 19: the community export holds the choice that an import carried, on its pending invitations only; decisions 22 to 25: the choice applies at every way to join, a new invitation for the same address keeps it, and the words of the join)
 
 ## Context
 

@@ -276,6 +276,14 @@ class Constants
 
     public const int MAX_INVITATION_IMPORT_CELL_LENGTH = 1000;
 
+    // The audience file of the operator command `communities:import-audience` (#1396, ADR 0079). Server only: no client
+    // reads the file. Its size, its data rows and the cells of one record
+    public const int MAX_AUDIENCE_FILE_KILOBYTES = 20480;
+
+    public const int MAX_AUDIENCE_FILE_ROWS = 100000;
+
+    public const int MAX_AUDIENCE_FILE_COLUMNS = 200;
+
     // "Invite again the people who did not join": this many days after the confirm at the earliest
     public const int INVITATION_IMPORT_RESEND_AFTER_DAYS = 3;
 
