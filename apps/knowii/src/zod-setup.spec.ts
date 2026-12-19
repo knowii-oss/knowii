@@ -53,7 +53,20 @@ describe('zod-setup', () => {
   // constructor. So the setup is the first import of each entry point of the build (the inputs of vite.config.mts)
   it('is the first import of every entry point of the build', () => {
     const viteConfig = readFileSync(`${import.meta.dirname}/../vite.config.mts`, 'utf8');
-    const entries = [...viteConfig.matchAll(/\$\{import\.meta\.dirname\}\/src\/([\w./-]+\.tsx?)/g)].flatMap((match) => match[1] ?? []);
+    // The `input` array of the Laravel plugin is the only list of entry points, and each of its elements has the one form
+    // that this test reads: a new entry in another form makes the test fail, so that it cannot escape the check
+    expect(viteConfig.match(/\binput\s*:/g), 'the lists of entry points in vite.config.mts').toHaveLength(1);
+    const inputs = /\binput:\s*\[([^\]]*)\]/.exec(viteConfig)?.[1];
+    expect(inputs, 'the input array of the Laravel plugin in vite.config.mts').toBeDefined();
+    const elements = (inputs ?? '')
+      .split(',')
+      .map((element) => element.trim())
+      .filter((element) => element !== '');
+    const entries = elements.map((element) => {
+      const entry = /^`\$\{import\.meta\.dirname\}\/src\/([\w./-]+\.tsx?)`$/.exec(element)?.[1];
+      expect(entry, `an entry point of vite.config.mts in a form that this test cannot read: ${element}`).toBeDefined();
+      return entry ?? '';
+    });
 
     expect(entries).toContain('main.tsx');
     for (const entry of entries) {
