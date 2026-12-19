@@ -1,11 +1,11 @@
 ---
 title: Security
-updated: 2026-11-10
+updated: 2026-12-19
 ---
 
 # Security
 
-Your community trusts Knowii with its conversations, its knowledge and the data of its members. This page lists what we do to protect them. It describes the Knowii instance at knowii.net, run by DeveloPassion SRL in Belgium.
+Your community trusts Knowii with its conversations, its knowledge and the data of its members. This page lists what we do to protect them. It describes the Knowii instance at app.knowii.net, run by DeveloPassion SRL in Belgium.
 
 ## Data in the European Union
 
@@ -16,7 +16,7 @@ Your community trusts Knowii with its conversations, its knowledge and the data 
 
 ## Encryption
 
-1. Every connection uses HTTPS. Browsers must use HTTPS for knowii.net (HSTS, also for its subdomains).
+1. Every connection uses HTTPS. Browsers must use HTTPS for app.knowii.net (HSTS, also for its subdomains).
 2. Passwords are stored as hashes (bcrypt), never in clear text. Two-factor authentication secrets and recovery codes are encrypted.
 3. Backups are encrypted before they leave the server.
 

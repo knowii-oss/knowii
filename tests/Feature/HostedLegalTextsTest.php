@@ -156,6 +156,15 @@ test('the security page tells how we protect the platform, with the periods of t
     );
 });
 
+test('the security page names the address of the application, not the one of the product website (#1773)', function () {
+    $this->get('/security')->assertInertia(fn ($page) => $page
+        ->where('updated', '2026-12-19')
+        ->where('html', fn (string $html) => str_contains($html, 'It describes the Knowii instance at app.knowii.net, run by DeveloPassion SRL in Belgium.')
+            && str_contains($html, 'Browsers must use HTTPS for app.knowii.net (HSTS, also for its subdomains).')
+            && ! str_contains($html, ' knowii.net'))
+    );
+});
+
 test('the imprint and the privacy policy name a contact person for data protection, not a formal officer (#1355)', function () {
     $this->get('/imprint')->assertInertia(fn ($page) => $page
         ->where('html', fn (string $html) => str_contains($html, 'He is also the contact person for data protection.')));
