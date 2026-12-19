@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\Schema;
  *
  * The check is added `NOT VALID`, then validated in a transaction of its own: the add takes the lock of the table for a
  * moment only, and the validation reads the rows under a lock that lets the reads and the writes of the table go on. In
- * the transaction of the migration, the lock of the add would stay until the end of the validation.
+ * the transaction of the migration, the lock of the add would stay until the end of the validation. Each step runs only
+ * when its result is missing, so a run that stopped after the add goes on from there.
  */
 return new class extends Migration
 {
@@ -20,11 +21,15 @@ return new class extends Migration
     public function up(): void
     {
         DB::transaction(static function () {
-            Schema::table('chat_messages', static function (Blueprint $table) {
-                $table->string('notice', 20)->nullable()->after('body_html');
-            });
+            if (! Schema::hasColumn('chat_messages', 'notice')) {
+                Schema::table('chat_messages', static function (Blueprint $table) {
+                    $table->string('notice', 20)->nullable()->after('body_html');
+                });
+            }
 
-            DB::statement("ALTER TABLE chat_messages ADD CONSTRAINT chat_messages_notice_check CHECK (notice IS NULL OR (notice = 'left' AND conversation_id IS NOT NULL AND body = '')) NOT VALID");
+            if (! DB::table('pg_constraint')->whereRaw("conrelid = 'chat_messages'::regclass")->where('conname', 'chat_messages_notice_check')->exists()) {
+                DB::statement("ALTER TABLE chat_messages ADD CONSTRAINT chat_messages_notice_check CHECK (notice IS NULL OR (notice = 'left' AND conversation_id IS NOT NULL AND body = '')) NOT VALID");
+            }
         });
 
         // Every row holds a null notice: the validation finds no row against the check

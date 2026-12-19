@@ -397,35 +397,38 @@ class Community extends Model
      */
     final public function removeUser(User $user): void
     {
-        $this->users()->detach($user);
-        // A former member keeps no access group of the community (#1241)
-        DB::table('access_group_members')
-            ->where('user_id', $user->id)
-            ->whereIn('access_group_id', $this->accessGroups()->select('id'))
-            ->delete();
-        // Nor a tag of it (#1389, ADR 0060): a member who comes back starts with none
-        DB::table('member_tag_members')
-            ->where('user_id', $user->id)
-            ->whereIn('member_tag_id', $this->memberTags()->select('id'))
-            ->delete();
-        // Nor the record of a join through one of its invite links (#1391, ADR 0062): the count of the link stays
-        DB::table('invite_link_uses')
-            ->where('user_id', $user->id)
-            ->whereIn('invite_link_id', $this->inviteLinks()->select('id'))
-            ->delete();
-        // Nor a course progress in it (#1304, ADR 0034)
-        DB::table('lesson_progress')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
-        // Nor their quiz results (#1335, ADR 0038)
-        DB::table('quiz_results')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
-        // Nor their answers to its events (#1515, ADR 0053): a member who comes back starts with none
-        DB::table('event_answers')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
-        // Nor their notifications (#1474, ADR 0042)
-        app(PrunesNotifications::class)->forMember($user, $this);
-        // Nor their visits of its spaces (#1476, ADR 0048)
-        app(TracksSpaceVisits::class)->forget($user, $this);
-        // Nor its group conversations, by the rule of a leave (ADR 0028 point 6): a member who comes back gets none of
-        // them back. A one-to-one conversation keeps them, for a return (point 7)
-        app(LeavesConversations::class)->forFormerMember($user, $this);
+        // One transaction: every step or none (it nests as a savepoint in the transaction of a caller)
+        DB::transaction(function () use ($user) {
+            $this->users()->detach($user);
+            // A former member keeps no access group of the community (#1241)
+            DB::table('access_group_members')
+                ->where('user_id', $user->id)
+                ->whereIn('access_group_id', $this->accessGroups()->select('id'))
+                ->delete();
+            // Nor a tag of it (#1389, ADR 0060): a member who comes back starts with none
+            DB::table('member_tag_members')
+                ->where('user_id', $user->id)
+                ->whereIn('member_tag_id', $this->memberTags()->select('id'))
+                ->delete();
+            // Nor the record of a join through one of its invite links (#1391, ADR 0062): the count of the link stays
+            DB::table('invite_link_uses')
+                ->where('user_id', $user->id)
+                ->whereIn('invite_link_id', $this->inviteLinks()->select('id'))
+                ->delete();
+            // Nor a course progress in it (#1304, ADR 0034)
+            DB::table('lesson_progress')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
+            // Nor their quiz results (#1335, ADR 0038)
+            DB::table('quiz_results')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
+            // Nor their answers to its events (#1515, ADR 0053): a member who comes back starts with none
+            DB::table('event_answers')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
+            // Nor their notifications (#1474, ADR 0042)
+            app(PrunesNotifications::class)->forMember($user, $this);
+            // Nor their visits of its spaces (#1476, ADR 0048)
+            app(TracksSpaceVisits::class)->forget($user, $this);
+            // Nor its group conversations, by the rule of a leave (ADR 0028 point 6): a member who comes back gets none of
+            // them back. A one-to-one conversation keeps them, for a return (point 7)
+            app(LeavesConversations::class)->forFormerMember($user, $this);
+        });
     }
 
     /**

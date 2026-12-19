@@ -1,6 +1,6 @@
 ---
 title: Privacy policy
-updated: 2026-12-18
+updated: 2026-12-19
 draft: false
 ---
 
@@ -63,7 +63,7 @@ When a member adds a link to a resources space, our server fetches the page to c
 ## 5. How long we keep the data
 
 1. Account and profile: while your account exists. When you delete your account, we delete your personal data at once. Your posts, comments, resources and messages stay where you wrote them, under the name "Deleted member". When you delete your account, you can also delete your posts, comments and messages. Afterwards, write to contact@developassion.be to have content removed.
-2. Content: until its author, a moderator or the owner deletes it, or the community is deleted. A deleted message, and a deleted post or comment that other people answered, leave an empty marker without their text. A conversation of direct messages that has nobody left in it is deleted with its messages.
+2. Content: until its author, a moderator or the owner deletes it, or the community is deleted. A deleted message, and a deleted post or comment that other people answered, leave an empty marker without their text. A conversation of direct messages that has nobody left in it is deleted with its messages. When you leave a community or a manager removes you from it, you leave its group conversations: the other participants see that you left, and you do not get them back if you join again.
 3. Sessions: {{retention.session}} after your last activity. Sign-in links: {{retention.sign_in_link}}. A sign-up that you did not finish (the name and the email address that you typed, encrypted): its link works {{retention.sign_up_link}}, and we delete it at most an hour after. Password reset links: {{retention.password_reset_link}}.
 4. Invitations: valid for {{retention.invitation}}, deleted {{retention.expired_invitations}} after they expire. The record of an import from a file: deleted {{retention.invitation_imports}} after the invitations were sent, or {{retention.invitation_import_previews}} after the upload when nobody sent them.
 5. API tokens: until they expire ({{retention.api_token_default}} by default) or you revoke them. Expired tokens are deleted {{retention.expired_api_tokens}} after their expiry date.
