@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ActionProofState } from '@knowii/common';
 import ConfirmsPassword from './ConfirmsPassword';
@@ -281,6 +281,81 @@ describe('ConfirmsPassword', () => {
 
     expect(await screen.findByRole('button', { name: 'Send me a link' })).toBeInTheDocument();
     expect(screen.queryByText('We sent a link to your email address.')).not.toBeInTheDocument();
+  });
+
+  describe('a click while the dialog closes does nothing', () => {
+    const button = (name: string) => screen.getByText(name, { selector: 'button' });
+
+    it('a second "Continue" goes on once only', async () => {
+      await proveWithALinkInAnotherTab();
+
+      fireEvent.click(button('Continue'));
+      fireEvent.click(button('Continue'));
+
+      expect(onConfirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('"Continue" after "Close" does not go on', async () => {
+      await proveWithALinkInAnotherTab();
+
+      fireEvent.click(button('Close'));
+      fireEvent.click(button('Continue'));
+
+      expect(onConfirm).not.toHaveBeenCalled();
+    });
+
+    it('"Send me a link" after "Cancel" sends nothing', async () => {
+      const proof: ActionProofState = { kind: 'sign_in_link', label: null, proved_until: null, error: null, status: null };
+      axiosGet.mockResolvedValue({ data: { kind: 'sign_in_link', proved_until: null } });
+      render(
+        <ConfirmsPassword proof={proof} onConfirm={onConfirm}>
+          {(start) => <button onClick={start}>Create</button>}
+        </ConfirmsPassword>,
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+      await screen.findByRole('button', { name: 'Send me a link' });
+
+      fireEvent.click(button('Cancel'));
+      fireEvent.click(button('Send me a link'));
+
+      expect(routerPost).not.toHaveBeenCalled();
+    });
+
+    it('"Confirm" of the password after "Cancel" sends nothing', async () => {
+      axiosPost.mockResolvedValue({ data: {} });
+      renderDialog();
+      await userEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+      await userEvent.type(await screen.findByLabelText('Password'), 'the-password');
+
+      fireEvent.click(button('Cancel'));
+      fireEvent.click(button('Confirm'));
+
+      expect(axiosPost).not.toHaveBeenCalled();
+      expect(onConfirm).not.toHaveBeenCalled();
+    });
+
+    it('a second "Confirm" of the code sends nothing more', async () => {
+      axiosGet.mockImplementation((url: string) => Promise.resolve({ data: { confirmed: url === '/password.confirmation' } }));
+      axiosPost.mockResolvedValue({ data: { confirmed: true } });
+      render(
+        <ConfirmsPassword withSecondFactorCode onConfirm={onConfirm}>
+          {(start) => <button onClick={start}>Show recovery codes</button>}
+        </ConfirmsPassword>,
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Show recovery codes' }));
+      await userEvent.type(await screen.findByLabelText('Code'), '123456');
+
+      fireEvent.click(button('Confirm'));
+      // The answer of the server: the dialog closes, and it is still on screen
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(onConfirm).toHaveBeenCalledTimes(1);
+      fireEvent.click(button('Confirm'));
+
+      expect(axiosPost).toHaveBeenCalledTimes(1);
+      expect(onConfirm).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('shows the reason of a refused sign-in at the provider, with the way out', async () => {
