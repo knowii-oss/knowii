@@ -1,6 +1,8 @@
 <?php
 
 use App\ApiRoutes;
+use App\Contracts\CommunityMembers\LeavesCommunities;
+use App\Contracts\Conversations\LeavesConversations;
 use App\Contracts\Realtime\EndsLiveConnections;
 use App\Contracts\Users\BlocksMembers;
 use App\Contracts\Users\DeletesAccounts;
@@ -11,8 +13,11 @@ use App\Models\ChatMessage;
 use App\Models\Conversation;
 use App\Models\User;
 use Illuminate\Broadcasting\PrivateChannel;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
 
 /*
@@ -55,6 +60,46 @@ function gclStart(User $from, array $others): Conversation
     app('auth')->forgetGuards();
 
     return Conversation::query()->where('cuid', $cuid)->firstOrFail();
+}
+
+/**
+ * The statements of a call that take part in the rule of the leave, in their order: "lock at level N" (the rows of the
+ * conversations, with the level of the transaction), "take out" (the participant rows) and "notice" (a line of a leave)
+ *
+ * @return list<string>
+ */
+function gclSteps(Closure $call): array
+{
+    $steps = [];
+    DB::listen(function (QueryExecuted $query) use (&$steps) {
+        $sql = strtolower($query->sql);
+        if (preg_match('/from "conversations" where .* for update$/', $sql) === 1) {
+            $steps[] = 'lock at level '.DB::transactionLevel();
+        } elseif (str_starts_with($sql, 'delete from "conversation_participants"')) {
+            $steps[] = 'take out';
+        } elseif (str_starts_with($sql, 'insert into "chat_messages"')) {
+            $steps[] = 'notice';
+        }
+    });
+    $call();
+
+    return $steps;
+}
+
+/**
+ * The lines "<name> left the conversation" of a conversation
+ */
+function gclNotices(Conversation $conversation): int
+{
+    return ChatMessage::query()->where('conversation_id', $conversation->id)->where('notice', ChatMessage::NOTICE_LEFT)->count();
+}
+
+function gclRemove(User $member): void
+{
+    test()->actingAs(test()->c['owner'])
+        ->deleteJson(ApiRoutes::path(ApiRoutes::COMMUNITY_MEMBER, [ApiRoutes::PARAM_COMMUNITY => test()->community->cuid, ApiRoutes::PARAM_MEMBER => $member->cuid]))
+        ->assertSuccessful();
+    app('auth')->forgetGuards();
 }
 
 test('a group is not started when two of its members have a block between them, with the words of a refused one-to-one conversation', function () {
@@ -246,4 +291,132 @@ test('the community export marks the line of a member who left a group', functio
     expect($messages->pluck('notice')->all())->toBe([null, 'left'])
         ->and($messages->last()['author'])->toBe($this->c['member']->cuid)
         ->and($messages->last()['body'])->toBe('');
+});
+
+test('the leave locks the row of the conversation in its transaction before it takes the participant out and writes the line', function () {
+    $group = gclStart($this->c['admin'], [$this->c['member'], $this->c['moderator']]);
+    $outside = DB::transactionLevel();
+
+    $steps = gclSteps(fn () => app(LeavesConversations::class)->leave($this->c['member'], $group));
+
+    expect($steps)->toBe(['lock at level '.($outside + 1), 'take out', 'notice']);
+});
+
+test('the deletion of an account applies the rule of the leave: the rows of its conversations are locked before the account is taken out, and no line is written', function () {
+    $alone = gclStart($this->c['admin'], [$this->c['member'], $this->c['moderator']]);
+    foreach (['admin', 'moderator'] as $role) {
+        $this->actingAs($this->c[$role])->deleteJson(gclPath(ApiRoutes::COMMUNITY_CONVERSATION_PARTICIPATION, $alone->cuid))->assertNoContent();
+        app('auth')->forgetGuards();
+    }
+    $shared = gclStart($this->c['member'], [$this->c['admin'], $this->c['moderator']]);
+    $direct = gclStart($this->c['member'], [$this->c['admin']]);
+    $notices = gclNotices($shared);
+    $outside = DB::transactionLevel();
+
+    $steps = gclSteps(fn () => app(DeletesAccounts::class)->delete(User::query()->findOrFail($this->c['member']->id)));
+
+    $lock = array_key_first(array_filter($steps, static fn (string $step): bool => str_starts_with($step, 'lock')));
+    expect($lock)->not->toBeNull()
+        ->and((int) substr($steps[$lock] ?? '', strlen('lock at level ')))->toBeGreaterThan($outside)
+        ->and(array_search('take out', $steps, true))->toBeGreaterThan($lock)
+        ->and($steps)->not->toContain('notice')
+        // The last participant: the conversation goes with its messages; with other people it stays, without a line
+        ->and(Conversation::query()->whereKey($alone->id)->exists())->toBeFalse()
+        ->and(ChatMessage::query()->where('conversation_id', $alone->id)->count())->toBe(0)
+        ->and($shared->participants()->count())->toBe(2)
+        ->and(gclNotices($shared))->toBe($notices)
+        // A one-to-one conversation with the other member stays for them
+        ->and($direct->participants()->pluck('users.id')->all())->toBe([$this->c['admin']->id]);
+});
+
+test('a removal from the community takes the person out of each group of that community, by the rule and with the line of a leave', function () {
+    $first = gclStart($this->c['admin'], [$this->c['member'], $this->c['moderator']]);
+    $second = gclStart($this->c['moderator'], [$this->c['member'], $this->c['owner']]);
+    $direct = gclStart($this->c['admin'], [$this->c['member']]);
+    // A group of another community where the person stays a member
+    $elsewhere = communityWithMembers();
+    $elsewhere['community']->users()->attach($this->c['member'], ['role' => KnowiiCommunityMemberRole::Member]);
+    $otherGroup = Conversation::create(['community_id' => $elsewhere['community']->id, 'created_by' => $elsewhere['admin']->id]);
+    $otherGroup->participants()->attach([$elsewhere['admin']->id, $elsewhere['moderator']->id, $this->c['member']->id]);
+    Event::fake([ConversationChanged::class]);
+
+    gclRemove($this->c['member']);
+
+    foreach ([$first, $second] as $group) {
+        expect($group->hasParticipant($this->c['member']))->toBeFalse()
+            ->and($group->participants()->count())->toBe(2);
+        // The line of a leave, with the same words: it does not say that a manager removed the person
+        $notice = ChatMessage::query()->where('conversation_id', $group->id)->latest('id')->firstOrFail();
+        expect($notice->notice)->toBe(ChatMessage::NOTICE_LEFT)->and($notice->author_id)->toBe($this->c['member']->id)->and($notice->body)->toBe('');
+        Event::assertDispatched(ConversationChanged::class, fn (ConversationChanged $event): bool => $event->name === ConversationChanged::MESSAGE_CREATED
+            && $event->messageCuid === $notice->cuid
+            && ! in_array($this->c['member']->cuid, $event->participantCuids, true));
+    }
+    // A one-to-one conversation does not change, and a group of another community neither
+    expect($direct->hasParticipant($this->c['member']))->toBeTrue()
+        ->and(gclNotices($direct))->toBe(0)
+        ->and($otherGroup->hasParticipant($this->c['member']))->toBeTrue()
+        ->and(gclNotices($otherGroup))->toBe(0);
+});
+
+test('a removal of the last participant of a group deletes the conversation with its messages', function () {
+    $group = gclStart($this->c['admin'], [$this->c['member'], $this->c['moderator']]);
+    foreach (['admin', 'moderator'] as $role) {
+        $this->actingAs($this->c[$role])->deleteJson(gclPath(ApiRoutes::COMMUNITY_CONVERSATION_PARTICIPATION, $group->cuid))->assertNoContent();
+        app('auth')->forgetGuards();
+    }
+
+    gclRemove($this->c['member']);
+
+    expect(Conversation::query()->whereKey($group->id)->exists())->toBeFalse()
+        ->and(ChatMessage::query()->where('conversation_id', $group->id)->count())->toBe(0);
+});
+
+test('a removal of a person who is in no group of the community changes no conversation', function () {
+    $group = gclStart($this->c['admin'], [$this->c['moderator'], $this->c['owner']]);
+    $messages = ChatMessage::query()->count();
+
+    $steps = gclSteps(fn () => gclRemove($this->c['member']));
+
+    expect($group->participants()->count())->toBe(3)
+        ->and(ChatMessage::query()->count())->toBe($messages)
+        ->and($steps)->not->toContain('take out')->not->toContain('notice');
+});
+
+test('a person who comes back to the community gets no old group back; their one-to-one conversations are there again', function () {
+    $group = gclStart($this->c['admin'], [$this->c['member'], $this->c['moderator']]);
+    $direct = gclStart($this->c['admin'], [$this->c['member']]);
+    gclRemove($this->c['member']);
+
+    $this->community->users()->attach($this->c['member'], ['role' => KnowiiCommunityMemberRole::Member]);
+
+    $member = User::query()->findOrFail($this->c['member']->id);
+    $this->actingAs($member)->getJson(gclPath(ApiRoutes::COMMUNITY_CONVERSATION, $group->cuid))->assertForbidden();
+    $this->actingAs($member)->getJson(gclPath(ApiRoutes::COMMUNITY_CONVERSATIONS))->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.cuid', $direct->cuid);
+});
+
+test('a member who leaves the community by their own choice leaves its groups by the same rule', function () {
+    $group = gclStart($this->c['admin'], [$this->c['member'], $this->c['moderator']]);
+    $direct = gclStart($this->c['admin'], [$this->c['member']]);
+
+    app(LeavesCommunities::class)->leave(User::query()->findOrFail($this->c['member']->id), $this->community);
+
+    expect($group->hasParticipant($this->c['member']))->toBeFalse()
+        ->and(gclNotices($group))->toBe(1)
+        ->and($direct->hasParticipant($this->c['member']))->toBeTrue();
+});
+
+test('the migration of the notice goes down and up again, and its check is validated', function () {
+    $migration = require database_path('migrations/2026_12_18_100100_add_notice_to_chat_messages.php');
+    $check = fn (): ?object => DB::selectOne("select convalidated, pg_get_constraintdef(oid) as definition from pg_constraint where conname = 'chat_messages_notice_check'");
+
+    $migration->down();
+    expect(Schema::hasColumn('chat_messages', 'notice'))->toBeFalse()->and($check())->toBeNull();
+
+    $migration->up();
+    expect(Schema::hasColumn('chat_messages', 'notice'))->toBeTrue()
+        ->and($check()?->convalidated)->toBeTrue()
+        ->and($check()?->definition)->toContain("'left'");
 });

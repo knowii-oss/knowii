@@ -5,11 +5,13 @@ namespace App\Actions\Conversations;
 use App\Contracts\Conversations\LeavesConversations;
 use App\Exceptions\BusinessException;
 use App\Models\ChatMessage;
+use App\Models\Community;
 use App\Models\Conversation;
 use App\Models\User;
 use App\Support\ChatMessageEvents;
 use App\Support\Conversations;
 use App\Support\LiveConnections;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -21,6 +23,9 @@ use Illuminate\Support\Facades\Log;
  * stays a group, also with two people or one: it never becomes their one-to-one conversation. A one-to-one
  * conversation cannot be left: a block is its tool. Leaving works also when the community turned direct messages off.
  * When the last person leaves, nobody can read the conversation any more: it is deleted with its messages.
+ *
+ * The same rule takes a person who is no longer a member of the community out of its groups (forFormerMember), and a
+ * deleted account out of every conversation (forDeletedAccount, without a line): one code path, takeOut().
  */
 class LeaveConversation implements LeavesConversations
 {
@@ -34,45 +39,99 @@ class LeaveConversation implements LeavesConversations
             throw new BusinessException(self::DIRECT_MESSAGE);
         }
 
-        $notice = DB::transaction(static function () use ($user, $conversation): ?ChatMessage {
-            // The row of the conversation, locked: two last people who leave at the same moment count one after the other
-            Conversation::query()->whereKey($conversation->id)->lockForUpdate()->value('id');
+        $notices = self::takeOut($user, [$conversation->id], true);
 
-            // Two requests of the same person leave once: the second deletes no row and writes no line
-            $left = DB::table('conversation_participants')
-                ->where('conversation_id', $conversation->id)
-                ->where('user_id', $user->id)
-                ->delete();
-            if ($left === 0) {
-                return null;
+        Log::info('Conversation left', ['conversation' => $conversation->cuid, 'user' => $user->cuid, 'deleted' => $notices === []]);
+        LiveConnections::endFor($user);
+    }
+
+    final public function forFormerMember(User $user, Community $community): void
+    {
+        $groups = DB::table('conversation_participants')
+            ->join('conversations', 'conversations.id', '=', 'conversation_participants.conversation_id')
+            ->where('conversation_participants.user_id', $user->id)
+            ->where('conversations.community_id', $community->id)
+            ->whereNull('conversations.direct_key');
+
+        self::takeOut($user, self::ids($groups, 'conversations.id'), true);
+    }
+
+    final public function forDeletedAccount(User $user): void
+    {
+        self::takeOut($user, self::ids(DB::table('conversation_participants')->where('user_id', $user->id), 'conversation_id'), false);
+    }
+
+    /**
+     * The rule of a leave, for each conversation of the list, in one transaction (the one of the caller when there is
+     * one): the row of the conversation is locked, the participant row of the person goes, a conversation without a
+     * participant goes with its messages, and the others of a conversation that stays read the line of a leave (when
+     * `$withNotice`) and get it live. Returns the lines that it wrote.
+     *
+     * @param  list<int>  $conversationIds
+     * @return list<ChatMessage>
+     */
+    private static function takeOut(User $user, array $conversationIds, bool $withNotice): array
+    {
+        if ($conversationIds === []) {
+            return [];
+        }
+
+        $notices = DB::transaction(static function () use ($user, $conversationIds, $withNotice): array {
+            // The rows of the conversations, locked in the order of their ids: two last people who leave at the same moment
+            // count one after the other, and two calls on several conversations take their locks in the same order
+            // (with their community, for the live update of a line)
+            $conversations = Conversation::query()->with('community')->whereIn('id', $conversationIds)->orderBy('id')->lockForUpdate()->get();
+
+            $notices = [];
+            foreach ($conversations as $conversation) {
+                // Two requests of the same person leave once: the second deletes no row and writes no line
+                $left = DB::table('conversation_participants')
+                    ->where('conversation_id', $conversation->id)
+                    ->where('user_id', $user->id)
+                    ->delete();
+                if ($left === 0) {
+                    continue;
+                }
+
+                // The last person left: nobody can read the conversation any more, so it goes with its messages
+                if (Conversations::deleteIfEmpty([$conversation->id]) > 0 || ! $withNotice) {
+                    continue;
+                }
+
+                $notice = ChatMessage::create([
+                    'community_id' => $conversation->community_id,
+                    'conversation_id' => $conversation->id,
+                    'author_id' => $user->id,
+                    'body' => '',
+                    'body_html' => '',
+                    'notice' => ChatMessage::NOTICE_LEFT,
+                    // Explicit: the model does not read the database default after the insert
+                    'reply_count' => 0,
+                ]);
+                $notice->setRelation('conversation', $conversation);
+                $conversation->update(['last_message_at' => $notice->created_at]);
+                $notices[] = $notice;
             }
 
-            // The last person left: nobody can read the conversation any more, so it goes with its messages
-            if (Conversations::deleteIfEmpty([$conversation->id]) > 0) {
-                return null;
-            }
-
-            $notice = ChatMessage::create([
-                'community_id' => $conversation->community_id,
-                'conversation_id' => $conversation->id,
-                'author_id' => $user->id,
-                'body' => '',
-                'body_html' => '',
-                'notice' => ChatMessage::NOTICE_LEFT,
-                // Explicit: the model does not read the database default after the insert
-                'reply_count' => 0,
-            ]);
-            $notice->setRelation('conversation', $conversation);
-            $conversation->update(['last_message_at' => $notice->created_at]);
-
-            return $notice;
+            return $notices;
         });
 
-        Log::info('Conversation left', ['conversation' => $conversation->cuid, 'user' => $user->cuid, 'deleted' => $notice === null]);
-        // The participants who stay: the person who left is no longer one of them. A conversation that went has nobody to tell
-        if ($notice !== null) {
+        // The participants who stay: the person who left is no longer one of them. A conversation that went has nobody to
+        // tell. The event goes after the commit of the outer transaction
+        foreach ($notices as $notice) {
             ChatMessageEvents::dispatch(ChatMessageEvents::CREATED, $notice);
         }
-        LiveConnections::endFor($user);
+
+        return $notices;
+    }
+
+    /**
+     * The conversation ids that the query reads, in its column `$column`
+     *
+     * @return list<int>
+     */
+    private static function ids(QueryBuilder $query, string $column): array
+    {
+        return array_values(array_map(static fn ($id): int => is_numeric($id) ? (int) $id : 0, $query->pluck($column)->all()));
     }
 }

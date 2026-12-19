@@ -130,10 +130,13 @@ export function ConversationView(props: ConversationViewProps) {
         size="sm"
         title="Leave this conversation?"
         description={
-          // The last person: nobody could read it after the leave, so the conversation goes with its messages (ADR 0028)
+          // The last person: nobody could read it after the leave, so the conversation goes with its messages (ADR 0028).
+          // Nobody joins a group, so a page that shows one person is right. A page that shows more can be older than the
+          // conversation (the others can all have left meanwhile, and the server then deletes it): its words are true in
+          // both cases
           (conversation.participants ?? []).length <= 1
             ? 'You are the last person in this conversation. If you leave, it is deleted with all its messages.'
-            : 'You will no longer read it or get its messages, and nobody can add you back. The others read that you left. Your messages stay.'
+            : 'You will no longer read it or get its messages, and nobody can add you back. The others read that you left. Your messages stay. If all the others left already, it is deleted with all its messages.'
         }
         footer={
           <>

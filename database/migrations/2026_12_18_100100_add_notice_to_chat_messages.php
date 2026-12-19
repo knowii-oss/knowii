@@ -8,16 +8,27 @@ use Illuminate\Support\Facades\Schema;
 /**
  * A line of a conversation that says what happened instead of a text (ADR 0028): `left` when its author left the group
  * conversation. Null for every message. Only a conversation holds such a line, and it has no text.
+ *
+ * The check is added `NOT VALID`, then validated in a transaction of its own: the add takes the lock of the table for a
+ * moment only, and the validation reads the rows under a lock that lets the reads and the writes of the table go on. In
+ * the transaction of the migration, the lock of the add would stay until the end of the validation.
  */
 return new class extends Migration
 {
+    public $withinTransaction = false;
+
     public function up(): void
     {
-        Schema::table('chat_messages', static function (Blueprint $table) {
-            $table->string('notice', 20)->nullable()->after('body_html');
+        DB::transaction(static function () {
+            Schema::table('chat_messages', static function (Blueprint $table) {
+                $table->string('notice', 20)->nullable()->after('body_html');
+            });
+
+            DB::statement("ALTER TABLE chat_messages ADD CONSTRAINT chat_messages_notice_check CHECK (notice IS NULL OR (notice = 'left' AND conversation_id IS NOT NULL AND body = '')) NOT VALID");
         });
 
-        DB::statement("ALTER TABLE chat_messages ADD CONSTRAINT chat_messages_notice_check CHECK (notice IS NULL OR (notice = 'left' AND conversation_id IS NOT NULL AND body = ''))");
+        // Every row holds a null notice: the validation finds no row against the check
+        DB::statement('ALTER TABLE chat_messages VALIDATE CONSTRAINT chat_messages_notice_check');
     }
 
     public function down(): void

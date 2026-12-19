@@ -42,8 +42,9 @@ class ConversationChanged implements ShouldBroadcast, ShouldDispatchAfterCommit
 
     /**
      * The event goes to the participants who are still members of the community: its owner, or a person with a
-     * membership (the rule of ConversationPolicy::view). A participant who left or was removed keeps the row of the
-     * conversation, for a return, and gets nothing of it meanwhile.
+     * membership (the rule of ConversationPolicy::view). A participant of a one-to-one conversation who left the community
+     * or was removed from it keeps the row of the conversation, for a return, and gets nothing of it meanwhile (a group
+     * takes such a person out: ADR 0028 point 7).
      */
     public static function forMessage(string $name, ChatMessage $message): self
     {

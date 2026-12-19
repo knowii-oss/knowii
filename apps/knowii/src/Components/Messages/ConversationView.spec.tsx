@@ -75,8 +75,10 @@ describe('ConversationView, "Leave conversation" (ADR 0028)', () => {
     await user.keyboard('{Enter}');
 
     const dialog = await screen.findByRole('dialog', { name: 'Leave this conversation?' });
+    // The list of the page can be older than the conversation: the others can all have left meanwhile, and then the
+    // server deletes it. The words are true in both cases
     expect(dialog).toHaveAccessibleDescription(
-      'You will no longer read it or get its messages, and nobody can add you back. The others read that you left. Your messages stay.',
+      'You will no longer read it or get its messages, and nobody can add you back. The others read that you left. Your messages stay. If all the others left already, it is deleted with all its messages.',
     );
     // "Stay" has the focus: Enter never leaves by mistake
     expect(within(dialog).getByRole('button', { name: 'Stay' })).toHaveFocus();

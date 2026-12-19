@@ -239,25 +239,32 @@ test('a new message goes to the conversation channel and to the channel of each 
 
 test('the live updates of a conversation are for the participants who are still members of the community', function () {
     // The owner is a member without a membership row: they keep the updates
-    $cuid = writeTo($this->c['member'], [$this->c['admin'], $this->c['moderator'], $this->c['owner']]);
+    $group = writeTo($this->c['member'], [$this->c['admin'], $this->c['moderator'], $this->c['owner']]);
+    // A one-to-one conversation keeps the row of a person who is no longer a member (a group does not: ADR 0028 point 7)
+    $direct = writeTo($this->c['member'], [$this->c['moderator']]);
     $this->actingAs($this->c['owner'])
         ->deleteJson(ApiRoutes::path(ApiRoutes::COMMUNITY_MEMBER, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid, ApiRoutes::PARAM_MEMBER => $this->c['moderator']->cuid]))
         ->assertSuccessful();
     expect($this->community->users()->whereKey($this->c['moderator']->id)->exists())->toBeFalse()
-        ->and(Conversation::query()->where('cuid', $cuid)->firstOrFail()->hasParticipant($this->c['moderator']))->toBeTrue();
+        ->and(Conversation::query()->where('cuid', $direct)->firstOrFail()->hasParticipant($this->c['moderator']))->toBeTrue();
     $this->app['auth']->forgetGuards();
 
     Event::fake([ConversationChanged::class]);
-    $this->actingAs($this->c['member'])->postJson(conversationPath($cuid, ApiRoutes::COMMUNITY_CONVERSATION_MESSAGES), ['body' => 'After the removal'])->assertCreated();
+    $this->actingAs($this->c['member'])->postJson(conversationPath($group, ApiRoutes::COMMUNITY_CONVERSATION_MESSAGES), ['body' => 'After the removal'])->assertCreated();
+    $this->actingAs($this->c['member'])->postJson(conversationPath($direct, ApiRoutes::COMMUNITY_CONVERSATION_MESSAGES), ['body' => 'After the removal'])->assertCreated();
 
-    Event::assertDispatched(ConversationChanged::class, function (ConversationChanged $event) use ($cuid) {
-        $channels = array_map(fn (PrivateChannel $channel) => $channel->name, $event->broadcastOn());
-        $expected = ['private-conversation.'.$cuid, 'private-user.'.$this->c['admin']->cuid, 'private-user.'.$this->c['member']->cuid, 'private-user.'.$this->c['owner']->cuid];
-        sort($channels);
-        sort($expected);
+    $sentTo = function (string $cuid, array $people): Closure {
+        return function (ConversationChanged $event) use ($cuid, $people): bool {
+            $channels = array_map(fn (PrivateChannel $channel) => $channel->name, $event->broadcastOn());
+            $expected = ['private-conversation.'.$cuid, ...array_map(fn (string $role) => 'private-user.'.$this->c[$role]->cuid, $people)];
+            sort($channels);
+            sort($expected);
 
-        return $channels === $expected && ! in_array($this->c['moderator']->cuid, $event->participantCuids, true);
-    });
+            return $event->conversationCuid === $cuid && $channels === $expected && ! in_array($this->c['moderator']->cuid, $event->participantCuids, true);
+        };
+    };
+    Event::assertDispatched(ConversationChanged::class, $sentTo($group, ['admin', 'member', 'owner']));
+    Event::assertDispatched(ConversationChanged::class, $sentTo($direct, ['member']));
 });
 
 test('the unread count of direct messages is for the conversations of the communities of which the person is still a member', function () {
@@ -266,12 +273,15 @@ test('the unread count of direct messages is for the conversations of the commun
 
         return $this->actingAs(User::query()->findOrFail($user->id))->getJson(ApiRoutes::path(ApiRoutes::NOTIFICATIONS_COUNT))->assertOk()->json('data.messages');
     };
-    $cuid = writeTo($this->c['member'], [$this->c['admin'], $this->c['moderator'], $this->c['owner']]);
+    // A one-to-one conversation keeps the row of a person who is no longer a member, for a return (ADR 0028 point 7)
+    $cuid = writeTo($this->c['member'], [$this->c['moderator']]);
+    $group = writeTo($this->c['member'], [$this->c['admin'], $this->c['owner']]);
     expect($count($this->c['moderator']))->toBe(1)->and($count($this->c['owner']))->toBe(1);
 
     $this->community->removeUser($this->c['moderator']);
     $this->app['auth']->forgetGuards();
     $this->actingAs($this->c['member'])->postJson(conversationPath($cuid, ApiRoutes::COMMUNITY_CONVERSATION_MESSAGES), ['body' => 'After the removal'])->assertCreated();
+    $this->actingAs($this->c['member'])->postJson(conversationPath($group, ApiRoutes::COMMUNITY_CONVERSATION_MESSAGES), ['body' => 'After the removal'])->assertCreated();
 
     // The person who left reads nothing of the conversation, so nothing of it is counted for them
     expect($count($this->c['moderator']))->toBe(0)

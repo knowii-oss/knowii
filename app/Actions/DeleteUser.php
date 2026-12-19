@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Actions\Users\UpdateAvatar;
 use App\Contracts\Communities\DeletesCommunities;
+use App\Contracts\Conversations\LeavesConversations;
 use App\Contracts\Users\DeletesAccounts;
 use App\Contracts\Users\DeletesMemberContent;
 use App\Enums\KnowiiAccountDeletionProof;
@@ -12,7 +13,6 @@ use App\Models\CommunityInvitation;
 use App\Models\InvitationImportRow;
 use App\Models\User;
 use App\Support\AccountDeletion;
-use App\Support\Conversations;
 use App\Support\LiveConnections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -50,6 +50,7 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
     public function __construct(
         private readonly DeletesCommunities $deletesCommunities,
         private readonly DeletesMemberContent $deletesMemberContent,
+        private readonly LeavesConversations $leavesConversations,
     ) {}
 
     /**
@@ -154,17 +155,13 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
         // Remove tokens
         $user->tokens()->delete();
 
-        // The conversations of the member: a conversation that has nobody left once the account goes is deleted with its
-        // messages (ADR 0028 point 6): nobody can read it any more
-        $conversationIds = array_values(array_map(
-            static fn ($id): int => is_numeric($id) ? (int) $id : 0,
-            DB::table('conversation_participants')->where('user_id', $user->id)->pluck('conversation_id')->all(),
-        ));
+        // The conversations of the member, by the rule of a leave (ADR 0028 point 6), without its line: the rows of the
+        // conversations are locked, and a conversation that has nobody left once the account goes is deleted with its
+        // messages: nobody can read it any more
+        $this->leavesConversations->forDeletedAccount($user);
 
         // Remove the user account
         $user->delete();
-
-        Conversations::deleteIfEmpty($conversationIds);
     }
 
     /**

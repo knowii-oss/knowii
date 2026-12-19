@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Contracts\Conversations\LeavesConversations;
 use App\Contracts\Notifications\PrunesNotifications;
 use App\Contracts\Notifications\TracksSpaceVisits;
 use App\Enums\KnowiiCommunityJoinPolicy;
@@ -422,6 +423,9 @@ class Community extends Model
         app(PrunesNotifications::class)->forMember($user, $this);
         // Nor their visits of its spaces (#1476, ADR 0048)
         app(TracksSpaceVisits::class)->forget($user, $this);
+        // Nor its group conversations, by the rule of a leave (ADR 0028 point 6): a member who comes back gets none of
+        // them back. A one-to-one conversation keeps them, for a return (point 7)
+        app(LeavesConversations::class)->forFormerMember($user, $this);
     }
 
     /**
