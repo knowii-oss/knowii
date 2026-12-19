@@ -271,6 +271,8 @@ export default function PostPage(props: Props) {
           initialPagination={props.commentsPagination}
           currentUserCuid={currentUserCuid}
           canComment={permissions.canComment}
+          // A marker keeps its comments and takes no new one: no way to comment for a person who is not a member (#1578)
+          closed={isMarker}
           canModerate={permissions.canModerate}
           onCommentsChange={(next, complete, total) => {
             setComments(next);

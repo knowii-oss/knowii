@@ -98,11 +98,12 @@ function renderPage(
   permissions: PostPermissions = author,
   shown: Post = post,
   pagination: Pagination = ONE_PAGE(comments),
+  community: Community = { cuid: 'c1', slug: 'tests', name: 'Tests', visibility: 'private' } as Community,
 ) {
   render(
     <AppDataProvider>
       <PostPage
-        community={{ cuid: 'c1', slug: 'tests', name: 'Tests', visibility: 'private' } as Community}
+        community={community}
         space={{ cuid: 's1', slug: 'talk', name: 'Talk', type: 'discussion', emoji: '💬' } as Space}
         spaceGroups={[]}
         post={shown}
@@ -236,5 +237,40 @@ describe('PostPage, the delete that keeps the comments of other people (#1565)',
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     expect(remove).toHaveBeenCalledWith('c1', 's1', 'p1', { delete_comments: true });
+  });
+});
+
+describe('PostPage, the way to comment of a person who is not a member (#1578)', () => {
+  // What the server gives a signed-in person who is not a member: no right on the post
+  const outsider: PostPermissions = {
+    ...author,
+    canContribute: false,
+    canUpdatePost: false,
+    canDeletePost: false,
+    canComment: false,
+  };
+  const openCommunity = {
+    cuid: 'c1',
+    slug: 'tests',
+    name: 'Tests',
+    visibility: 'public',
+    join_policy: 'open',
+    is_member: false,
+  } as Community;
+
+  it('offers "Join to comment" under a post', () => {
+    renderPage([comment('c1', bob)], outsider, post, ONE_PAGE([comment('c1', bob)]), openCommunity);
+
+    expect(screen.getByRole('button', { name: 'Join to comment' })).toBeInTheDocument();
+  });
+
+  it('offers no way in under a marker: nobody adds a comment there', () => {
+    const marker: Post = { ...post, title: '', slug: 'deleted-p1', body_html: '', author: null, deleted_at: now };
+    renderPage([comment('c1', bob)], outsider, marker, ONE_PAGE([comment('c1', bob)]), openCommunity);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'This post was deleted' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Join/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /sign/i })).toBeNull();
+    expect(screen.queryByText('Members see your name and profile. You can leave at any time.')).toBeNull();
   });
 });

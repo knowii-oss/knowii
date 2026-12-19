@@ -33,6 +33,12 @@ export interface CommentSectionProps {
   initialPagination?: Pagination | undefined;
   currentUserCuid: string | null;
   canComment: boolean;
+  /**
+   * Nobody adds a comment here, member or not: a person who is not a member then gets no way to comment either (#1578).
+   * Today only the comments of a post marker (#1344): apart from it, the comment policies ask only for a member who can
+   * read the space (an event draft has no comment section, and only members read it)
+   */
+  closed?: boolean | undefined;
   canModerate: boolean;
   /**
    * Called when the number of comments (top-level and replies) changes
@@ -180,7 +186,7 @@ function showComment(cuid: string) {
  * delete them. A comment with replies of other people stays as a marker; a moderator can delete the replies too (#1565).
  */
 export function CommentSection(props: CommentSectionProps) {
-  const { community, subject, currentUserCuid, canComment, canModerate, onCountChange, onCommentsChange } = props;
+  const { community, subject, currentUserCuid, canComment, closed = false, canModerate, onCountChange, onCommentsChange } = props;
   const { showToast } = useAppData();
   const isVisitor = useIsVisitor();
   const [comments, setComments] = useState<Comment[]>(props.initialComments);
@@ -710,11 +716,14 @@ export function CommentSection(props: CommentSectionProps) {
           />
         </div>
       ) : (
-        // A person who is not a member: the way to comment (#1578). After a join, the comment field gets the focus
-        <CommentWayIn
-          community={community}
-          focusAfterJoin={() => composer.current?.querySelector('textarea') ?? document.getElementById(COMMENTS_TITLE_ID)}
-        />
+        // A person who is not a member: the way to comment (#1578), never where nobody comments. After a join, the comment
+        // field gets the focus
+        !closed && (
+          <CommentWayIn
+            community={community}
+            focusAfterJoin={() => composer.current?.querySelector('textarea') ?? document.getElementById(COMMENTS_TITLE_ID)}
+          />
+        )
       )}
 
       <Dialog

@@ -4,8 +4,11 @@ import type { Community } from '@knowii/common';
 import { knowiiApiClient, LOGIN_URL, REGISTER_URL, useAppData, useTypedPage } from '@knowii/common';
 import { FaDoorOpen } from 'react-icons/fa6';
 import { Button, focusInView, LinkButton, Spinner } from '@/Components/ui';
-import { JOIN_NOTE, joinedMessage, joinLabel } from './membership-texts';
+import { JOIN_NOTE, joinedMessage, joinLabel, signUpToJoinLabel } from './membership-texts';
 import { NO_ACCESS_BY_INVITATION } from './no-access-texts';
+
+// A label with the name of the community wraps at a phone width
+const WRAPPING_LABEL = 'h-auto min-h-10 max-w-full py-2 text-left whitespace-normal wrap-anywhere';
 
 export interface JoinCommunityProps {
   community: Community;
@@ -82,8 +85,7 @@ function JoinButton({ community, label, focusAfterJoin }: JoinCommunityProps) {
         aria-busy={busy}
         aria-describedby={error ? `${noteId} ${errorId}` : noteId}
         onClick={() => void join()}
-        // A long name wraps at a phone width
-        className="h-auto min-h-10 max-w-full py-2 text-left whitespace-normal wrap-anywhere"
+        className={WRAPPING_LABEL}
       >
         {busy ? <Spinner size="sm" label="Joining" /> : <FaDoorOpen aria-hidden="true" className="shrink-0" />}
         {label ?? joinLabel(community.name)}
@@ -102,13 +104,12 @@ function JoinButton({ community, label, focusAfterJoin }: JoinCommunityProps) {
 
 /**
  * The way in of a community (#1486, ADR 0044), for someone who is not a member. In an open community, a signed-in person
- * presses "Join <community>", a visitor gets "Sign up to join" and "Sign in" (the sign-up or the sign-in comes back to
- * the page that they were reading, where one click joins: nothing joins by itself). In a community by invitation, both
- * read that it is by invitation; a visitor also gets "Sign in" for the members, and no "Sign up": an account does not let
- * them in (#1578). Shows nothing for a member.
+ * presses "Join <community>", a visitor gets "Sign up to join <community>" and "Sign in" (the sign-up or the sign-in
+ * comes back to the page that they were reading, where one click joins: nothing joins by itself). In a community by
+ * invitation, both read that it is by invitation; a visitor also gets "Sign in" for the members, and no "Sign up": an
+ * account does not let them in (#1578). Shows nothing for a member.
  *
- * A person whom a manager removed is not known to the page: they see "Join" too, and the server refuses the join with
- * its message, which the button shows.
+ * A person whom a manager removed also sees "Join"; the server refuses the join, and its message shows under the button.
  */
 export function JoinCommunity({ community, label, focusAfterJoin }: JoinCommunityProps) {
   const user = useTypedPage().props.auth.user;
@@ -136,7 +137,9 @@ export function JoinCommunity({ community, label, focusAfterJoin }: JoinCommunit
         <LinkButton href={route(LOGIN_URL)} variant="secondary">
           Sign in
         </LinkButton>
-        <LinkButton href={route(REGISTER_URL)}>Sign up to join</LinkButton>
+        <LinkButton href={route(REGISTER_URL)} className={WRAPPING_LABEL}>
+          {signUpToJoinLabel(community.name)}
+        </LinkButton>
       </div>
     );
   }
