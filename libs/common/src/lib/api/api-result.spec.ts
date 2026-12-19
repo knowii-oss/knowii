@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { afterEach, vi } from 'vitest';
-import { apiPageRequest, apiPageRequestWith, apiPath, apiRequest, readLiveSocketIdWith } from './api-result';
+import { apiPageRequest, apiPageRequestWith, apiPath, apiRequest, apiRequestWith, readLiveSocketIdWith } from './api-result';
 
 function respond(status: number, body?: unknown) {
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(
@@ -52,6 +52,38 @@ describe('apiRequest', () => {
 
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
     expect(await apiRequest('get', '/api', null, 'Failed')).toEqual({ ok: false, status: 0, message: 'Failed', errors: {} });
+  });
+});
+
+describe('apiRequestWith (#1396)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const metadataSchema = z.object({ hidden_from_member_list: z.boolean() });
+
+  it('parses the data and the metadata of a successful response', async () => {
+    respond(201, { message: 'Community joined', data: { name: 'A' }, metadata: { hidden_from_member_list: true } });
+    const result = await apiRequestWith('post', '/api', z.object({ name: z.string() }), metadataSchema, 'Failed');
+    expect(result).toEqual({
+      ok: true,
+      message: 'Community joined',
+      data: { data: { name: 'A' }, metadata: { hidden_from_member_list: true } },
+    });
+  });
+
+  it('fails when the metadata is missing or has another shape, and keeps the refusal of the server', async () => {
+    respond(201, { message: 'Community joined', data: { name: 'A' } });
+    expect(await apiRequestWith('post', '/api', z.object({ name: z.string() }), metadataSchema, 'Failed')).toMatchObject({
+      ok: false,
+      message: 'Failed',
+    });
+
+    respond(422, { message: 'This community is by invitation only', errors: {} });
+    expect(await apiRequestWith('post', '/api', z.object({}), metadataSchema, 'Failed')).toEqual({
+      ok: false,
+      status: 422,
+      message: 'This community is by invitation only',
+      errors: {},
+    });
   });
 });
 

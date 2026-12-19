@@ -95,15 +95,20 @@ class MemberApiController extends Controller
      * Join an open community by yourself, as a member (#1486, ADR 0044). The community must be open (`join_policy`), and
      * your email address verified. You must not be a member yet, and no manager must have removed you: ask the managers for
      * an invitation then. Joining gives no access group. Every refusal is a 422 with a message. Returns the community as a
-     * member sees it. Limited per minute.
+     * member sees it, and `metadata.hidden_from_member_list`: whether the join hid you from the member lists, because an
+     * invitation of your address carried that choice (#1396). Limited per minute.
      *
      * @throws AuthenticationException
      */
     final public function join(Request $request, Community $community): JsonResponse
     {
-        $joined = app(JoinsCommunities::class)->join($request->user() ?? throw new AuthenticationException, $community);
+        $user = $request->user() ?? throw new AuthenticationException;
+        $wasShown = $user->showsInMemberList();
+        $joined = app(JoinsCommunities::class)->join($user, $community);
 
-        return self::created($joined->loadCount('users')->toResource()->withLargeFields(), 'Community joined');
+        return self::created($joined->loadCount('users')->toResource()->withLargeFields(), 'Community joined', [
+            'hidden_from_member_list' => $wasShown && ! $user->showsInMemberList(),
+        ]);
     }
 
     /**

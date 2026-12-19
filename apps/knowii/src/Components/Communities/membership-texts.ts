@@ -30,6 +30,13 @@ export const JOIN_NOTE = 'Members see your name and profile. You can leave at an
 export const joinedMessage = (communityName: string): string => `You joined ${communityName}`;
 
 /**
+ * The sentence after a join that hid the person (#1396), the same as the banner of the link of an invitation mail.
+ * WARNING: aligned with CommunityInvitationController::HIDDEN_FROM_MEMBER_LIST
+ */
+export const HIDDEN_FROM_MEMBER_LIST =
+  'In the tool that this community used before, you chose to be hidden from its member list. So you are hidden from the member lists of all your communities here. You can change this in your profile.';
+
+/**
  * What a leave also does, for every join policy: the person leaves the group conversations of the community (ADR 0028
  * point 6)
  */

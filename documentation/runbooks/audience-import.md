@@ -49,7 +49,7 @@ JSON. Every column name and every value comes from the export: the command knows
 1. Check the month first: `docker compose -f compose.production.yaml exec -T app php artisan mail:check-budget` prints the mail of the month and the quota. On a small plan of the mail provider, the month quota is the limit that stops the import first: the import stops before the hold of the budget.
 2. Every invitation mail counts in three daily caps, over the last 24 hours: the community, the account of `--as`, and the whole instance (`MAIL_INVITATIONS_PER_COMMUNITY_PER_DAY`, `MAIL_INVITATIONS_PER_ACCOUNT_PER_DAY`, `MAIL_INVITATIONS_PER_INSTANCE_PER_DAY`, 1000 each by default). The command never goes around a cap.
 3. One run invites at most what the caps leave now, then stops cleanly and says how many rows are left and from when the caps have room. With the default caps, 3000 people take three runs, one a day. The other communities of the instance share the cap of the instance: plan the move on quiet days.
-4. A run skips every address that has an invitation in the community, valid or expired: nobody gets a second mail from a later run, also after the 7 days of the first invitation. To remind the people who did not join, use "Invite again the people who did not join" in the import log of the page "Invite from a file" (one time per import, 3 days after its send at the earliest). After the records of the expired invitations are pruned, a run would invite those addresses again: finish the runs within about a month.
+4. A run skips every address that has an invitation in the community, valid or expired: nobody gets a second mail from a later run, also after the 7 days of the first invitation. It also skips an address that an earlier import of the community sent an invitation to, when a manager cancelled that invitation since: a later run does not undo a cancel. To remind the people who did not join, use "Invite again the people who did not join" in the import log of the page "Invite from a file" (one time per import, 3 days after its send at the earliest). After the records of the expired invitations are pruned, a run would invite those addresses again: finish the runs within about a month.
 5. Tell the owner the plan: the people of the first day get their mail first.
 
 ## The day of the move
@@ -84,7 +84,7 @@ The commands below run from the folder of the Compose file on the server. The fi
 
 1. Each invited row gets the invitation mail of the community, in the name of the account of `--as`, on the mail queue at the pace of the provider. Its link is valid 7 days.
 2. A member already, a person who has an invitation already (valid or expired), a row that the mapping leaves out and a refused row get no mail.
-3. A person whose row carries the choice to be hidden is hidden from the member lists of all their communities when they join the community, by the mail link, an invite link or an open join. The banner of the mail link says it. A new invitation for the same address keeps the choice. A person who is a member already keeps their own choice.
+3. A person whose row carries the choice to be hidden is hidden from the member lists of all their communities when they join the community, by the mail link, an invite link or an open join, and the join tells them (a banner, or the message after an open join). The choice applies once, at the first join. A new invitation for the same address keeps the choice. A person who is a member already keeps their own choice.
 
 ## Check
 

@@ -4,7 +4,7 @@ import type { Community } from '@knowii/common';
 import { knowiiApiClient, LOGIN_URL, REGISTER_URL, useAppData, useTypedPage } from '@knowii/common';
 import { FaDoorOpen } from 'react-icons/fa6';
 import { Button, focusInView, LinkButton, Spinner } from '@/Components/ui';
-import { JOIN_NOTE, joinedMessage, joinLabel, signUpToJoinLabel } from './membership-texts';
+import { HIDDEN_FROM_MEMBER_LIST, JOIN_NOTE, joinedMessage, joinLabel, signUpToJoinLabel } from './membership-texts';
 import { NO_ACCESS_BY_INVITATION } from './no-access-texts';
 
 // A label with the name of the community wraps at a phone width
@@ -66,7 +66,12 @@ function JoinButton({ community, label, focusAfterJoin }: JoinCommunityProps) {
       setError(result.message);
       return;
     }
-    showToast({ severity: 'success', summary: joinedMessage(community.name) });
+    // A join that hid the person says so (#1396): the toast stays until it is dismissed, so that the person can read it
+    showToast(
+      result.data.metadata.hidden_from_member_list
+        ? { severity: 'success', summary: joinedMessage(community.name), detail: HIDDEN_FROM_MEMBER_LIST, sticky: true }
+        : { severity: 'success', summary: joinedMessage(community.name) },
+    );
     // The server answers the member view of the same address: the page loads again, with the spaces of the members.
     // Inertia shows the new page before onSuccess, so the element to focus is there.
     router.reload({

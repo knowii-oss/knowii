@@ -93,7 +93,11 @@ describe('the way to comment of a person who is not a member (#1578)', () => {
   });
 
   it('after the join, the focus goes to the comment field of the page that loads again', async () => {
-    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({ ok: true, message: '', data: community() });
+    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { community: community(), metadata: { hidden_from_member_list: false } },
+    });
     const view = renderSection({ visitor: false, community: community() });
 
     await userEvent.click(screen.getByRole('button', { name: 'Join to comment' }));

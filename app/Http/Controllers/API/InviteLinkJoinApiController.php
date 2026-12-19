@@ -52,18 +52,23 @@ class InviteLinkJoinApiController extends Controller
      * Join the community of an invite link, as a member, with the access groups and the member tags of the link. The email
      * address of the caller must be verified. A member gets a 422 "You are already a member of this community" and a
      * person whom a manager removed a 422 with the text of the block: nothing changes for them. Returns the community as a
-     * member sees it. Limited per minute.
+     * member sees it, and `metadata.hidden_from_member_list`: whether the join hid the caller from the member lists,
+     * because an invitation of their address carried that choice (#1396). Limited per minute.
      *
      * @throws AuthenticationException
      */
     final public function join(Request $request, string $inviteLinkToken): JsonResponse
     {
+        $user = $request->user() ?? throw new AuthenticationException;
+        $wasShown = $user->showsInMemberList();
         try {
-            $community = app(JoinsCommunitiesThroughInviteLinks::class)->join($request->user() ?? throw new AuthenticationException, $inviteLinkToken);
+            $community = app(JoinsCommunitiesThroughInviteLinks::class)->join($user, $inviteLinkToken);
         } catch (InviteLinkUnusableException) {
             return self::notFoundIssue(InviteLinkTexts::UNUSABLE);
         }
 
-        return self::created($community->loadCount('users')->toResource()->withLargeFields(), 'Community joined');
+        return self::created($community->loadCount('users')->toResource()->withLargeFields(), 'Community joined', [
+            'hidden_from_member_list' => $wasShown && ! $user->showsInMemberList(),
+        ]);
     }
 }
