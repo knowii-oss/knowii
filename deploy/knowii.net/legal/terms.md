@@ -1,12 +1,12 @@
 ---
 title: Terms of service
-updated: 2026-11-10
+updated: 2026-12-19
 draft: false
 ---
 
 # Terms of service
 
-These terms apply when you use Knowii on knowii.net: the website, the platform and the API. Please read them before you create an account.
+These terms apply when you use Knowii on app.knowii.net: the website, the platform and the API. Please read them before you create an account.
 
 ## 1. Who we are
 
@@ -53,7 +53,7 @@ Knowii is free for now. If paid plans come later, we will show the price and the
 
 1. We work to keep Knowii available and to protect your data, but we cannot promise that the service never stops or has no errors.
 2. We can change, add or remove features. If a change removes a feature that you use, we tell you before, when we can.
-3. Knowii is open source (AGPL-3.0). These terms apply to the knowii.net instance only. A self-hosted instance has its own operator and terms.
+3. Knowii is open source (AGPL-3.0). These terms apply to the app.knowii.net instance only. A self-hosted instance has its own operator and terms.
 
 ## 8. Suspension and termination
 

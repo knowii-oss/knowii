@@ -1,6 +1,6 @@
 # The values of the hosted instance (knowii.net)
 
-This folder holds what belongs to one instance of Knowii: the one that the project hosts at knowii.net. The code of the platform holds no value of one instance (#1653, [ADR 0055](../../documentation/adr/0055-instance-values-come-from-configuration.md)), and the test `tests/Unit/InstanceNeutralNamesTest.php` never reads `deploy/`.
+This folder holds what belongs to one instance of Knowii: the one that the project hosts at app.knowii.net. The code of the platform holds no value of one instance (#1653, [ADR 0055](../../documentation/adr/0055-instance-values-come-from-configuration.md)), and the test `tests/Unit/InstanceNeutralNamesTest.php` never reads `deploy/`.
 
 Another instance does not use these files. They describe one operator: never serve them on another instance. An operator starts from the neutral templates of `resources/legal-templates/` ([`SELF_HOSTING.md`](../../SELF_HOSTING.md), "Legal pages").
 
