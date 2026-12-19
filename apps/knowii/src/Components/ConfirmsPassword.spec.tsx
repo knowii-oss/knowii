@@ -209,6 +209,33 @@ describe('ConfirmsPassword', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  it('goes on with "Continue" and sends nothing else: the button does not become the button of the password (#1775)', async () => {
+    const proof: ActionProofState = { kind: 'sign_in_link', label: null, proved_until: null, error: null, status: null };
+    axiosGet.mockResolvedValue({ data: { kind: 'sign_in_link', proved_until: null } });
+    axiosPost.mockRejectedValue({ response: { status: 400, data: { errors: { password: ['The password is not correct.'] } } } });
+    render(
+      <ConfirmsPassword proof={proof} onConfirm={onConfirm}>
+        {(start) => <button onClick={start}>Create</button>}
+      </ConfirmsPassword>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(await screen.findByRole('button', { name: 'Send me a link' })).toBeInTheDocument();
+    axiosGet.mockResolvedValue({ data: { kind: 'sign_in_link', proved_until: new Date(Date.now() + 60_000).toISOString() } });
+    window.dispatchEvent(new Event('focus'));
+    const goOn = await screen.findByRole('button', { name: 'Continue' });
+
+    await userEvent.click(goOn);
+    // A browser runs the default action of a clicked button after the page has drawn the result of the click: here, the
+    // dialog closing. As a browser, submit the form of the button when it has become a submit button by then
+    if (goOn.isConnected && goOn instanceof HTMLButtonElement && goOn.type === 'submit') {
+      goOn.form?.requestSubmit(goOn);
+    }
+
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(axiosPost).not.toHaveBeenCalled();
+  });
+
   it('shows the reason of a refused sign-in at the provider, with the way out', async () => {
     const proof: ActionProofState = {
       kind: 'sign_in',

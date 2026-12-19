@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { router } from '@inertiajs/react';
 import { useRoute } from 'ziggy-js';
@@ -251,8 +251,11 @@ export function useConfirmsPassword({
             : content
       }
       footer={
+        // Each step has its own buttons (the keys). "Continue" closes the dialog, which then shows the buttons of the password:
+        // without the keys, the button that was clicked would become the submit button of the password form, and the browser
+        // would submit that form right after the click (#1775)
         step === 'sign-in' ? (
-          <>
+          <Fragment key="sign-in">
             <Button variant="secondary" onClick={close}>
               {linkSent || provedMeanwhile ? 'Close' : 'Cancel'}
             </Button>
@@ -265,16 +268,16 @@ export function useConfirmsPassword({
                 </Button>
               )
             )}
-          </>
+          </Fragment>
         ) : (
-          <>
+          <Fragment key="password">
             <Button variant="secondary" onClick={close}>
               Cancel
             </Button>
             <Button type="submit" form="confirm-password-form" loading={processing}>
               {step === 'code' ? 'Confirm' : button}
             </Button>
-          </>
+          </Fragment>
         )
       }
     >
