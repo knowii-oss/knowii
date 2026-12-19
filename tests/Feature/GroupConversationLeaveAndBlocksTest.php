@@ -79,6 +79,8 @@ function gclSteps(Closure $call): array
         $sql = strtolower($query->sql);
         if (preg_match('/from "users" where .* for key share$/', $sql) === 1) {
             $steps[] = 'account';
+        } elseif (preg_match('/from "community_members" where .* for share$/', $sql) === 1) {
+            $steps[] = 'memberships';
         } elseif (preg_match('/from "conversations" where .* for update$/', $sql) === 1) {
             $steps[] = 'lock at level '.DB::transactionLevel();
         } elseif (str_starts_with($sql, 'delete from "conversation_participants"')) {
@@ -388,6 +390,12 @@ test('a group conversation starts only between people who are members of the com
     expect($done)->toBeTrue()
         ->and(Conversation::query()->count())->toBe(0)
         ->and(ChatMessage::query()->whereNotNull('conversation_id')->count())->toBe(0);
+});
+
+test('the start of a conversation locks the account rows of its people first, then reads their membership rows with a shared lock', function () {
+    $steps = gclSteps(fn () => gclStart($this->c['admin'], [$this->c['member'], $this->c['moderator']]));
+
+    expect(array_values(array_filter($steps, static fn (string $step): bool => in_array($step, ['account', 'memberships'], true))))->toBe(['account', 'memberships']);
 });
 
 test('the owner, who has no membership row, starts a group and is in it', function () {
