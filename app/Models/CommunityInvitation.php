@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property KnowiiCommunityMemberRole $role
  * @property ?Carbon $bounced_at When the mail provider reported that the invitation email did not arrive (#1478)
  * @property ?KnowiiInvitationBounceType $bounce_type `hard` or `soft` (#1478)
+ * @property bool $hidden_from_member_list The join hides the person from the member lists (#1396, ADR 0079): only the import of an audience file sets it
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Community $community
@@ -63,6 +64,14 @@ class CommunityInvitation extends KnowiiCommunityInvitation
     ];
 
     /**
+     * A new invitation does not hide the person, as the default of the column: the model knows it from its first write
+     * (#1396). Only the confirm of an import writes another value, with its own insert
+     */
+    protected $attributes = [
+        'hidden_from_member_list' => false,
+    ];
+
+    /**
      * The attributes that should be hidden for serialization.
      *
      * @var list<string>
@@ -83,6 +92,7 @@ class CommunityInvitation extends KnowiiCommunityInvitation
             'role' => KnowiiCommunityMemberRole::class,
             'bounced_at' => 'datetime',
             'bounce_type' => KnowiiInvitationBounceType::class,
+            'hidden_from_member_list' => 'boolean',
         ];
     }
 

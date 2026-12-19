@@ -57,6 +57,7 @@ final class InvitationImportChecks
             $full = mb_strtolower(trim($input->email));
             $email = mb_substr($full, 0, 255);
             $row = new InvitationImportCheckedRow($input->rowNumber, $email);
+            $row->hiddenFromMemberList = $input->hiddenFromMemberList;
 
             $roleCell = mb_strtolower(trim($input->role));
             $role = $roleCell === '' ? $defaultRole : KnowiiCommunityMemberRole::tryFrom($roleCell);

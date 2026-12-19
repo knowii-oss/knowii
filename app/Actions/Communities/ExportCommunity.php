@@ -206,6 +206,9 @@ final class ExportCommunity implements ExportsCommunities
                 // What the person gets at the join (#1390): the cuids of the groups and the tags of this export
                 'access_groups' => $invitation->accessGroups->map(static fn (AccessGroup $group): string => $group->cuid)->values()->all(),
                 'member_tags' => $invitation->memberTags->map(static fn (MemberTag $tag): string => $tag->cuid)->values()->all(),
+                // The choice that the import of an audience file carried (#1396, ADR 0079): data of the community, not the
+                // switch of the account (ADR 0063 decision 19)
+                'hidden_from_member_list' => $invitation->hidden_from_member_list,
                 'created_at' => $this->date($invitation->created_at),
             ];
         }
@@ -236,6 +239,7 @@ final class ExportCommunity implements ExportsCommunities
                     'role' => $row->role?->value,
                     'access_groups' => $row->access_group_names,
                     'member_tags' => $row->member_tag_names,
+                    'hidden_from_member_list' => $row->hidden_from_member_list,
                     'outcome' => $row->outcome->value,
                     'reason' => $row->reason?->value,
                 ])->values()->all(),
@@ -801,7 +805,7 @@ final class ExportCommunity implements ExportsCommunities
             '',
         ];
         $descriptions = [
-            'community.json' => 'the community, who can join it, its members, invitations (with the access groups and the member tags that each gives at the join), the imports of invitations from a file with their rows (the address, the role, the names of the groups and the tags, the result and the reason), the people removed who cannot join again by themselves, access groups, member tags (the name, the color, who sees it and the members who have it), invite links (the name, the state, the end, the maximum and the count of the joins, the access groups and the member tags that each gives, and who joined through it and when; never the address of a link), space groups and spaces',
+            'community.json' => 'the community, who can join it, its members, invitations (with the access groups and the member tags that each gives at the join, and whether it hides the person from the member lists at the join), the imports of invitations from a file with their rows (the address, the role, the names of the groups and the tags, whether the invitation hides the person, the result and the reason), the people removed who cannot join again by themselves, access groups, member tags (the name, the color, who sees it and the members who have it), invite links (the name, the state, the end, the maximum and the count of the joins, the access groups and the member tags that each gives, and who joined through it and when; never the address of a link), space groups and spaces',
             'posts.json' => 'the posts (Markdown)',
             'comments.json' => 'the comments on posts, on resources and on events (Markdown)',
             'pages.json' => 'the pages and the lessons (Markdown)',

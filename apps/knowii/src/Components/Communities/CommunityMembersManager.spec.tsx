@@ -71,6 +71,7 @@ const invitation: CommunityInvitation = {
   is_expired: false,
   bounced_at: null,
   bounce_type: null,
+  hidden_from_member_list: false,
   access_groups: [],
   member_tags: [],
 };

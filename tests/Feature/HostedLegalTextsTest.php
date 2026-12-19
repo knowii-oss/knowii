@@ -428,6 +428,13 @@ test('the privacy policy tells that an invitation can carry access groups and ta
     );
 });
 
+test('the privacy policy tells that the move of a community can carry the choice to be hidden from its member list (#1396)', function () {
+    $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
+        ->where('updated', '2026-12-19')
+        ->where('html', fn (string $html) => str_contains($html, 'When a community moves to Knowii from another tool, its owner can also give us your choice in that tool to be hidden from its member list: the invitation keeps it, and when you join, you are hidden from the member lists of your communities. You can change this in your profile.'))
+    );
+});
+
 test('the privacy policy tells about the joins through an invite link, who sees them and how long they stay (#1391, approved 2026-11-22)', function () {
     config(['retention.invite_link_uses_days' => 365]);
 

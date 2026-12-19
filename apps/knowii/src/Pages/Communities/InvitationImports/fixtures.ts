@@ -42,6 +42,7 @@ export const rowOf = (changes: Partial<InvitationImportRow> = {}): InvitationImp
   role: 'member',
   access_groups: [],
   member_tags: [],
+  hidden_from_member_list: false,
   outcome: 'valid',
   reason: null,
   reason_text: null,

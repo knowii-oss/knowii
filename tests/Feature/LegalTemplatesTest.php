@@ -110,6 +110,11 @@ test('the template of the privacy policy tells that an invitation can carry acce
         ->toContain('when a manager of a community invites you, they give us your email address, and they can choose the access groups and the tags that you get when you join.');
 });
 
+test('the template of the privacy policy tells that the move of a community can carry the choice to be hidden from its member list (#1396)', function () {
+    expect(File::get(legalTemplatesFolder().'/policy.md'))
+        ->toContain('When a community moves to Knowii from another tool, its owner can also give us your choice in that tool to be hidden from its member list: the invitation keeps it, and when you join, you are hidden from the member lists of your communities. You can change this in your profile.');
+});
+
 test('the template of the privacy policy tells about the joins through an invite link (#1391)', function () {
     $policy = File::get(legalTemplatesFolder().'/policy.md');
 

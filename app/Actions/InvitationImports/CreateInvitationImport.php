@@ -115,6 +115,7 @@ class CreateInvitationImport implements CreatesInvitationImports
                         'role' => $row->role?->value,
                         'access_group_names' => json_encode($row->groupNames, JSON_THROW_ON_ERROR),
                         'member_tag_names' => json_encode($row->tagNames, JSON_THROW_ON_ERROR),
+                        'hidden_from_member_list' => $row->hiddenFromMemberList,
                         'outcome' => ($row->reason === null ? KnowiiInvitationImportOutcome::Valid : KnowiiInvitationImportOutcome::Refused)->value,
                         'reason' => $row->reason?->value,
                         'detail' => $row->detail === null ? null : mb_substr($row->detail, 0, 64),

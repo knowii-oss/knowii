@@ -26,6 +26,7 @@ const row = {
   role: 'member',
   access_groups: [],
   member_tags: [],
+  hidden_from_member_list: false,
   outcome: 'refused',
   reason: 'invalid_email',
   reason_text: 'This is not a valid email address',

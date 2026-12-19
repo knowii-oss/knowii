@@ -22,6 +22,7 @@ final readonly class InvitationImportCheckInput
         public array $accessGroupNames,
         public array $memberTagNames,
         public ?KnowiiInvitationImportRefusal $problem = null,
+        public bool $hiddenFromMemberList = false,
     ) {}
 
     public static function fromRecord(InvitationCsvRecord $record): self
@@ -33,6 +34,7 @@ final readonly class InvitationImportCheckInput
             InvitationImportChecks::splitNames($record->accessGroups),
             InvitationImportChecks::splitNames($record->tags),
             $record->problem,
+            $record->hiddenFromMemberList,
         );
     }
 
@@ -41,6 +43,6 @@ final readonly class InvitationImportCheckInput
      */
     public static function fromRow(InvitationImportRow $row): self
     {
-        return new self($row->row_number, $row->email, $row->role->value ?? '', $row->access_group_names, $row->member_tag_names);
+        return new self($row->row_number, $row->email, $row->role->value ?? '', $row->access_group_names, $row->member_tag_names, null, $row->hidden_from_member_list);
     }
 }
