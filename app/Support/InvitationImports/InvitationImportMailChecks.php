@@ -47,6 +47,22 @@ final class InvitationImportMailChecks
     }
 
     /**
+     * How many invitation mails a set can hold now for this account in this community: 0 while the budget holds mail,
+     * else the fewest of the month (when a quota is known) and of the daily caps (InvitationMailCaps::room()). A read
+     * only, without the locks: it sizes a set before its confirm (#1396), and assertCanSend() still decides
+     */
+    public static function room(User $user, Community $community): int
+    {
+        if (app(ChecksMailBudgets::class)->heldUntil() !== null) {
+            return 0;
+        }
+        $room = InvitationMailCaps::room($user, $community);
+        $left = self::monthLeft();
+
+        return max(0, $left === null ? $room : min($room, $left));
+    }
+
+    /**
      * The mails that the instance can still send this month before the hold, null without a known quota
      */
     private static function monthLeft(): ?int

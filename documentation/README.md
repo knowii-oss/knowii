@@ -17,6 +17,7 @@ This folder is the technical reference of the Knowii Platform. It describes how 
 | [Architecture decision records](adr/README.md)                       | The decisions that shape the code, one file per decision                                    |
 | [Designs](design/README.md)                                          | What a feature does for the people who use it, as the owner approved it, one folder each    |
 | [Reviews](reviews/README.md)                                         | The reports of the reviews of the whole application, one folder per review                  |
+| [Audience import runbook](runbooks/audience-import.md)               | The steps for the operator to invite the people of a community that moves from another tool |
 | [Community export runbook](runbooks/community-export.md)             | The steps for the operator to export the data of a community on the request of its owner    |
 | [Member data export runbook](runbooks/member-data-export.md)         | The steps for the operator to answer a member who asks for a copy of their data             |
 | [Vulnerability report runbook](runbooks/vulnerability-report.md)     | The steps for a maintainer from a security report to the published fix and its advisory     |

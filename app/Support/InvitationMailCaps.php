@@ -109,6 +109,23 @@ final class InvitationMailCaps
     }
 
     /**
+     * How many more invitation mails the three caps let go now for this account in this community: the fewest of them,
+     * at least 0. A read only, without the locks: it sizes a set before its confirm (the import of an audience file,
+     * #1396), and the confirm still checks every cap with assertRoom() under the locks
+     */
+    public static function room(User $user, Community $community): int
+    {
+        $since = CarbonImmutable::now()->subHours(self::WINDOW_HOURS);
+        $window = static fn () => DB::table('invitation_mails')->where('created_at', '>', $since);
+
+        return max(0, min(
+            MailSettings::invitationsPerCommunityPerDay() - $window()->where('community_id', $community->id)->count(),
+            MailSettings::invitationsPerAccountPerDay() - $window()->where('user_id', $user->id)->count(),
+            MailSettings::invitationsPerInstancePerDay() - $window()->count(),
+        ));
+    }
+
+    /**
      * Count $count mails that go to the queue now. In the transaction of assertRoom()
      */
     public static function record(User $user, Community $community, int $count): void
