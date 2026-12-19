@@ -67,6 +67,7 @@ use App\Actions\Events\UpdateEvent;
 use App\Actions\InvitationImports\ConfirmInvitationImport;
 use App\Actions\InvitationImports\CreateInvitationImport;
 use App\Actions\InvitationImports\DeleteInvitationImport;
+use App\Actions\InvitationImports\ImportAudience;
 use App\Actions\InvitationImports\ResendInvitationImport;
 use App\Actions\InvitationImports\SendInvitationImportMails;
 use App\Actions\InviteLinks\CreateInviteLink;
@@ -202,6 +203,7 @@ use App\Contracts\Events\UpdatesEvents;
 use App\Contracts\InvitationImports\ConfirmsInvitationImports;
 use App\Contracts\InvitationImports\CreatesInvitationImports;
 use App\Contracts\InvitationImports\DeletesInvitationImports;
+use App\Contracts\InvitationImports\ImportsAudiences;
 use App\Contracts\InvitationImports\ResendsInvitationImports;
 use App\Contracts\InvitationImports\SendsInvitationImportMails;
 use App\Contracts\InviteLinks\CreatesInviteLinks;
@@ -420,6 +422,8 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(ResendsInvitationImports::class, ResendInvitationImport::class);
         app()->singleton(DeletesInvitationImports::class, DeleteInvitationImport::class);
         app()->singleton(SendsInvitationImportMails::class, SendInvitationImportMails::class);
+        // The import of an audience file (#1396, ADR 0079)
+        app()->singleton(ImportsAudiences::class, ImportAudience::class);
         // Invite links (#1391, ADR 0062)
         app()->singleton(CreatesInviteLinks::class, CreateInviteLink::class);
         app()->singleton(UpdatesInviteLinks::class, UpdateInviteLink::class);
