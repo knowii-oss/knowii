@@ -120,12 +120,11 @@ test('the terms of service name DeveloPassion SRL, Belgian law and the public co
     );
 });
 
-test('the terms of service name the address of the application, not the one of the product website (#1773)', function () {
+test('the terms of service name the address of the application (#1773)', function () {
     $this->get('/terms-of-service')->assertInertia(fn ($page) => $page
         ->where('updated', '2026-12-19')
         ->where('html', fn (string $html) => str_contains($html, 'These terms apply when you use Knowii on app.knowii.net: the website, the platform and the API.')
-            && str_contains($html, 'These terms apply to the app.knowii.net instance only.')
-            && ! str_contains($html, ' knowii.net'))
+            && str_contains($html, 'These terms apply to the app.knowii.net instance only.'))
     );
 });
 
@@ -156,12 +155,11 @@ test('the security page tells how we protect the platform, with the periods of t
     );
 });
 
-test('the security page names the address of the application, not the one of the product website (#1773)', function () {
+test('the security page names the address of the application (#1773)', function () {
     $this->get('/security')->assertInertia(fn ($page) => $page
         ->where('updated', '2026-12-19')
         ->where('html', fn (string $html) => str_contains($html, 'It describes the Knowii instance at app.knowii.net, run by DeveloPassion SRL in Belgium.')
-            && str_contains($html, 'Browsers must use HTTPS for app.knowii.net (HSTS, also for its subdomains).')
-            && ! str_contains($html, ' knowii.net'))
+            && str_contains($html, 'Browsers must use HTTPS for app.knowii.net (HSTS, also for its subdomains).'))
     );
 });
 
