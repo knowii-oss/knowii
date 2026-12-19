@@ -43,7 +43,7 @@ class NotificationApiController extends Controller
      * the member follows (`wrote`, `replied`, `manual`), `items_count`, the live posts, comments, replies or lessons that a
      * bundled notification holds, `event_starts_at` and `event_ends_at` (the times of the event of a line about an event),
      * `event_change` (`moved`, `details`, `cancelled`, `restored` for `event_changed`, else null) and `can_join` (true for
-     * the 1-hour reminder of an event with a meeting address).
+     * the 1-hour reminder of an event with a meeting address, until the event ends).
      *
      * @throws AuthenticationException
      */
