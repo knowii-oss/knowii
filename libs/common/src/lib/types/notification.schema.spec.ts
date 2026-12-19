@@ -16,7 +16,7 @@ import {
   tabTitleBadge,
 } from './notification.schema';
 import { SPACE_NOTIFICATION_LEVEL_LABELS, spaceNotificationLevelsFor, threadFollowLabel } from './notification-follow.schema';
-import { formatEventStart } from '../utils/time-zone.fn';
+import { formatEventSoon, formatEventStart } from '../utils/time-zone.fn';
 
 const person = (name: string) => ({ cuid: name.toLowerCase(), name, username: name.toLowerCase(), avatar_url: null });
 
@@ -220,6 +220,114 @@ describe('the "Following" kinds (#1497)', () => {
     ).toBe('2026-11-18T16:00:00.000Z');
   });
 
+  describe('the lines of an event that the member answered (#1482)', () => {
+    const start = new Date('2026-11-18T16:00:00Z');
+    const eventLine = (changes: Partial<Notification>) =>
+      notification({
+        level: 1,
+        reason: 'answered_event',
+        actor: null,
+        actors: [],
+        title: 'Weekly review office hour',
+        excerpt: 'Bring your questions',
+        event_starts_at: start,
+        space: { cuid: 's3', slug: 'office-hours', name: 'Office hours' },
+        target: { ...resource.target, post_slug: null, post_cuid: null, comment_cuid: null, event_cuid: 'e1', event_slug: 'weekly-review' },
+        ...changes,
+      });
+
+    it('parses the five kinds, the three reasons and the change', () => {
+      for (const kind of ['event_changed', 'event_reminder_24h', 'event_reminder_1h', 'event_replay', 'event_replay_yes'] as const) {
+        expect(notificationSchema.parse({ ...resource, kind, reason: 'said_yes', actor: null, actors: [] }).kind).toBe(kind);
+      }
+      for (const reason of ['answered_event', 'said_yes', 'asked_replay'] as const) {
+        expect(notificationSchema.parse({ ...resource, reason }).reason).toBe(reason);
+      }
+      for (const change of ['moved', 'details', 'cancelled', 'restored'] as const) {
+        expect(notificationSchema.parse({ ...resource, kind: 'event_changed', event_change: change }).event_change).toBe(change);
+      }
+      expect(notificationSchema.parse({ ...resource, event_change: null }).event_change).toBeNull();
+      expect(() => notificationSchema.parse({ ...resource, event_change: 'renamed' })).toThrow();
+    });
+
+    it('writes the change with the new time in the zone of the reader', () => {
+      const zone = 'Europe/Brussels';
+      const at = formatEventStart(start, zone);
+
+      expect(notificationSentence(eventLine({ kind: 'event_changed', event_change: 'moved' }), zone)).toBe(
+        `Moved: Weekly review office hour. New time: ${at}`,
+      );
+      expect(notificationSentence(eventLine({ kind: 'event_changed', event_change: 'details' }), zone)).toBe(
+        'New place or meeting address: Weekly review office hour',
+      );
+      expect(notificationSentence(eventLine({ kind: 'event_changed', event_change: 'cancelled' }), zone)).toBe(
+        'Cancelled: Weekly review office hour',
+      );
+      expect(notificationSentence(eventLine({ kind: 'event_changed', event_change: 'restored' }), zone)).toBe(
+        `Back on: Weekly review office hour, ${at}`,
+      );
+      expect(notificationSentence(eventLine({ kind: 'event_changed', event_change: 'moved' }), 'Asia/Singapore')).toContain(
+        '19 Nov, 00:00',
+      );
+    });
+
+    it('writes a reminder with the day in words, and the replay', () => {
+      const zone = 'Asia/Singapore';
+
+      expect(notificationSentence(eventLine({ kind: 'event_reminder_24h', reason: 'said_yes' }), zone)).toBe(
+        `${formatEventSoon(start, zone)}: Weekly review office hour`,
+      );
+      expect(notificationSentence(eventLine({ kind: 'event_reminder_1h', reason: 'said_yes' }), zone)).toBe(
+        `${formatEventSoon(start, zone)}: Weekly review office hour`,
+      );
+      expect(notificationSentence(eventLine({ kind: 'event_replay', reason: 'asked_replay' }), zone)).toBe(
+        'The replay of Weekly review office hour is ready',
+      );
+      expect(notificationSentence(eventLine({ kind: 'event_replay_yes', level: 2, reason: 'said_yes' }), zone)).toBe(
+        'The replay of Weekly review office hour is ready',
+      );
+    });
+
+    it('names nobody, counts nobody, and holds the title in the sentence', () => {
+      const kinds = ['event_changed', 'event_reminder_24h', 'event_reminder_1h', 'event_replay', 'event_replay_yes'] as const;
+      for (const kind of kinds) {
+        const line = eventLine({ kind, event_change: kind === 'event_changed' ? 'cancelled' : null });
+        const sentence = notificationSentence(line, 'Europe/Brussels');
+        expect(sentence).not.toContain('Deleted member');
+        expect(sentence).not.toMatch(/members?\b|people|going/);
+        expect(notificationSentenceHasTitle(line)).toBe(true);
+      }
+    });
+
+    it('writes a sentence without the title when the event is gone', () => {
+      const gone = { title: null, event_starts_at: null };
+      expect(notificationSentence(eventLine({ kind: 'event_changed', event_change: 'moved', ...gone }))).toBe(
+        'An event that you answered changed',
+      );
+      expect(notificationSentence(eventLine({ kind: 'event_reminder_1h', ...gone }))).toBe('An event that you answered starts soon');
+      expect(notificationSentence(eventLine({ kind: 'event_replay', ...gone }))).toBe('The replay of an event that you answered is ready');
+      expect(notificationSentenceHasTitle(eventLine({ kind: 'event_replay', ...gone }))).toBe(false);
+    });
+
+    it('puts the replay of a Yes in "Following", the other lines in "Needs you"', () => {
+      expect(FOLLOWING_KINDS).toContain('event_replay_yes');
+      for (const kind of ['event_changed', 'event_reminder_24h', 'event_reminder_1h', 'event_replay'] as const) {
+        expect(FOLLOWING_KINDS).not.toContain(kind);
+      }
+    });
+
+    it('says why: the answer of the member', () => {
+      const space = { cuid: 's3', slug: 'office-hours', name: 'Office hours' };
+      expect(notificationReasonSentence({ reason: 'answered_event', follow_reason: null, space })).toBe(
+        'You said Yes or Replay only to this event.',
+      );
+      expect(notificationReasonSentence({ reason: 'said_yes', follow_reason: null, space })).toBe('You said Yes to this event.');
+      expect(notificationReasonSentence({ reason: 'asked_replay', follow_reason: null, space })).toBe(
+        'You said Replay only to this event, so you are told when its replay is ready.',
+      );
+    });
+  });
+
   it('shows the title once: in the sentence, or under it', () => {
     expect(notificationSentenceHasTitle(level2({ kind: 'thread_comment' }))).toBe(true);
     expect(notificationSentenceHasTitle(level2({ kind: 'space_post', items_count: 1 }))).toBe(true);
@@ -275,7 +383,9 @@ describe('the words of a thread and of a space level (#1497)', () => {
     expect(spaceNotificationLevelsFor('events')).toEqual(['all', 'mine', 'none']);
     expect(spaceNotificationLevelsFor('course')).toEqual(['mine', 'none']);
     expect(spaceNotificationLevelsFor('link')).toEqual([]);
-    expect(SPACE_NOTIFICATION_LEVEL_LABELS.none.description).toBe('You will get nothing from this space, also when someone mentions you.');
+    expect(SPACE_NOTIFICATION_LEVEL_LABELS.none.description).toBe(
+      'You will get nothing from this space, also when someone mentions you, and no reminder of the events that you answered.',
+    );
     expect(SPACE_NOTIFICATION_LEVEL_LABELS.all.name).toBe('Everything');
     expect(SPACE_NOTIFICATION_LEVEL_LABELS.mine.name).toBe('Only what is for me');
   });

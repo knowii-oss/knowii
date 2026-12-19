@@ -56,9 +56,13 @@ export const SPACE_NOTIFICATION_LEVEL_LABELS: Record<SpaceNotificationLevel, { n
   },
   mine: {
     name: 'Only what is for me',
-    description: 'You are told when someone replies to you, mentions you, or writes in a thread that you follow.',
+    description:
+      'You are told when someone replies to you, mentions you, or writes in a thread that you follow, and about the events that you answered.',
   },
-  none: { name: 'Muted', description: 'You will get nothing from this space, also when someone mentions you.' },
+  none: {
+    name: 'Muted',
+    description: 'You will get nothing from this space, also when someone mentions you, and no reminder of the events that you answered.',
+  },
 };
 
 /**
