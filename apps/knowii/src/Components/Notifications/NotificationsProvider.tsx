@@ -11,6 +11,7 @@ import {
   useTypedPage,
 } from '@knowii/common';
 import { useRoute } from 'ziggy-js';
+import { useAccountTimeZone } from '@/Components/ui';
 import { NotificationPopup } from './NotificationPopup';
 import { notificationHref } from './notification-link';
 import { isOpenThread } from './notification-open-thread';
@@ -109,9 +110,13 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
   const panelOpener = useRef<(() => void) | null>(null);
   const popupsOnRef = useRef(popupsOn);
   const routeRef = useRef(route);
+  // The times of a line (a moved event, a reminder, #1482) are written in the zone of the account, as in the panel
+  const zone = useAccountTimeZone();
+  const zoneRef = useRef(zone);
   useEffect(() => {
     popupsOnRef.current = popupsOn;
     routeRef.current = route;
+    zoneRef.current = zone;
   });
 
   const listeners = useRef(new Set<(change: NotificationsChange) => void>());
@@ -137,7 +142,7 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
 
   const say = useCallback((items: Notification[]) => {
     const first = items[0];
-    const text = items.length === 1 && first ? notificationSentence(first) : `${items.length} new for you`;
+    const text = items.length === 1 && first ? notificationSentence(first, zoneRef.current) : `${items.length} new for you`;
     messageId.current += 1;
     setMessage({ id: messageId.current, text });
   }, []);
@@ -199,7 +204,7 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
       next = {
         id,
         lines: candidates,
-        text: candidates.length === 1 ? notificationSentence(first) : `${candidates.length} new for you`,
+        text: candidates.length === 1 ? notificationSentence(first, zoneRef.current) : `${candidates.length} new for you`,
         href: candidates.length === 1 ? notificationHref(first, routeRef.current) : listHref,
       };
     }

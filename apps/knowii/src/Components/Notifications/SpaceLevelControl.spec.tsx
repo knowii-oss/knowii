@@ -32,10 +32,22 @@ describe('the level of a space for the member (#1497)', () => {
         .map((radio) => radio.closest('label')?.textContent),
     ).toEqual([
       'EverythingYou get a line for every new post or event here. In a chat space the lines are bundled, one per space.',
-      'Only what is for meYou are told when someone replies to you, mentions you, or writes in a thread that you follow, and about the events that you answered.',
-      'MutedYou will get nothing from this space, also when someone mentions you, and no reminder of the events that you answered.',
+      'Only what is for meYou are told when someone replies to you, mentions you, or writes in a thread that you follow.',
+      'MutedYou will get nothing from this space, also when someone mentions you.',
     ]);
     expect(within(group).getByRole('radio', { name: /^Only what is for me/ })).toBeChecked();
+  });
+
+  it('names the events that the member answered in an events space only (#1482)', async () => {
+    renderControl('events');
+    await userEvent.click(await screen.findByRole('button', { name: /^Notifications:/ }));
+
+    expect(screen.getByRole('radio', { name: /^Only what is for me/ }).closest('label')).toHaveTextContent(
+      'You are told when someone replies to you, mentions you, or writes in a thread that you follow, and about the events that you answered.',
+    );
+    expect(screen.getByRole('radio', { name: /^Muted/ }).closest('label')).toHaveTextContent(
+      'You will get nothing from this space, also when someone mentions you or an event that you answered is cancelled.',
+    );
   });
 
   it('offers Everything in a chat space too', async () => {

@@ -56,14 +56,27 @@ export const SPACE_NOTIFICATION_LEVEL_LABELS: Record<SpaceNotificationLevel, { n
   },
   mine: {
     name: 'Only what is for me',
-    description:
-      'You are told when someone replies to you, mentions you, or writes in a thread that you follow, and about the events that you answered.',
+    description: 'You are told when someone replies to you, mentions you, or writes in a thread that you follow.',
   },
-  none: {
-    name: 'Muted',
-    description: 'You will get nothing from this space, also when someone mentions you, and no reminder of the events that you answered.',
-  },
+  none: { name: 'Muted', description: 'You will get nothing from this space, also when someone mentions you.' },
 };
+
+/**
+ * The sentence of a level for a space type (#1482): an events space names the events that the member answered, which reach
+ * the member at "Only what is for me" and never when the space is muted. Every other space type keeps the words of
+ * SPACE_NOTIFICATION_LEVEL_LABELS. [W]
+ */
+export function spaceNotificationLevelDescription(level: SpaceNotificationLevel, spaceType: string): string {
+  if (spaceType === 'events') {
+    if (level === 'mine') {
+      return 'You are told when someone replies to you, mentions you, or writes in a thread that you follow, and about the events that you answered.';
+    }
+    if (level === 'none') {
+      return 'You will get nothing from this space, also when someone mentions you or an event that you answered is cancelled.';
+    }
+  }
+  return SPACE_NOTIFICATION_LEVEL_LABELS[level].description;
+}
 
 /**
  * The levels that a member can choose for a space type. "Everything" exists for discussion spaces, chat spaces and events

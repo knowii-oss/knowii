@@ -77,6 +77,31 @@ describe('the "Catch up" card (#1476, design 5.5 and 9.7)', () => {
     expect(catchUp).toHaveBeenCalledWith('c1', '2026-11-01', expect.anything());
   });
 
+  it('says what happened on a line of an event that the member answered, with no author (#1482)', async () => {
+    catchUp.mockResolvedValue(
+      answer([
+        line('needs_you', 'Weekly review office hour', 'Bring your questions', {
+          author: null,
+          notification_kind: 'event_changed',
+          event_change: 'cancelled',
+          event_starts_at: new Date('2026-11-18T16:00:00Z'),
+          event_ends_at: new Date('2026-11-18T17:00:00Z'),
+          target: {
+            ...line('needs_you', null, '').target,
+            post_slug: null,
+            post_cuid: null,
+            event_cuid: 'e1',
+            event_slug: 'weekly-review',
+          },
+        }),
+      ]),
+    );
+    render(<CatchUpCard community={community} />);
+
+    const link = await screen.findByRole('link', { name: /Cancelled: Weekly review office hour/ });
+    expect(link).toHaveAttribute('href', '/events.show/knowii/news/weekly-review');
+  });
+
   it('shows each line as one link of 2 lines of text, with the title then the excerpt', async () => {
     catchUp.mockResolvedValue(
       answer([

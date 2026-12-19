@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { formatEventSoon, formatEventStart } from '../utils/time-zone.fn';
+import type { DateInput } from '../utils/time-zone.fn';
+import { formatEventRange, formatEventSoon, formatEventStart } from '../utils/time-zone.fn';
 import { followReasonSchema } from './notification-follow.schema';
 import { authorSchema } from './post.schema';
 
@@ -108,8 +109,12 @@ export const notificationSchema = z.object({
   target: notificationTargetSchema,
   // The start of the event of a line about an event (#1513, #1482); null for the other kinds
   event_starts_at: z.coerce.date().nullable(),
+  // The end of the event of a line about an event (#1482): a move shows the new range; null for the other kinds
+  event_ends_at: z.coerce.date().nullable().optional(),
   // What a line `event_changed` says (#1482); null for the other kinds
   event_change: eventChangeSchema.nullable().optional(),
+  // The 1-hour reminder of an event with a meeting address says "Join" (#1482); false for the other kinds
+  can_join: z.boolean().optional(),
   seen_at: z.coerce.date().nullable(),
   read_at: z.coerce.date().nullable(),
   created_at: z.coerce.date(),
@@ -232,41 +237,79 @@ export function notificationSentence(notification: Notification, zone?: string |
       }
       return `New event in ${space}`;
     case 'event_changed':
-      return eventChangeSentence(notification, zone);
     case 'event_reminder_24h':
     case 'event_reminder_1h':
-      // [W] #1482
-      if (notification.event_starts_at && title) {
-        return `${formatEventSoon(notification.event_starts_at, zone)}: ${title}`;
-      }
-      return 'An event that you answered starts soon';
     case 'event_replay':
     case 'event_replay_yes':
-      // [W] #1482
-      return title ? `The replay of ${title} is ready` : 'The replay of an event that you answered is ready';
+      return eventAnswerSentence({ ...notification, kind: notification.kind }, zone) ?? '';
   }
 }
 
 /**
- * The sentence of a change of an event that the member answered (#1482), from the code of the last change [W]
+ * What the sentence of a line about an event that the member answered needs (#1482): a notification, or a line of the
+ * "Catch up" card
  */
-function eventChangeSentence(notification: Notification, zone?: string | null): string {
-  const title = notification.title;
-  if (!title) {
-    return 'An event that you answered changed';
-  }
-  const start = notification.event_starts_at ? formatEventStart(notification.event_starts_at, zone) : null;
-  switch (notification.event_change) {
-    case 'moved':
-      return start ? `Moved: ${title}. New time: ${start}` : `Moved: ${title}`;
-    case 'details':
-      return `New place or meeting address: ${title}`;
-    case 'cancelled':
-      return `Cancelled: ${title}`;
-    case 'restored':
-      return start ? `Back on: ${title}, ${start}` : `Back on: ${title}`;
+export interface EventAnswerLine {
+  kind: NotificationKind;
+  title: string | null;
+  event_change?: EventChange | null | undefined;
+  event_starts_at?: DateInput | null | undefined;
+  event_ends_at?: DateInput | null | undefined;
+  can_join?: boolean | undefined;
+}
+
+/**
+ * The sentence of a line about an event that the member answered (#1482), in the zone of the reader, or null for another
+ * kind [W]:
+ *
+ * - a change: "Moved: <title>. New time: <start> to <end>", "New place or meeting address: <title>", "Cancelled: <title>",
+ *   "Back on: <title>, <start> to <end>" (the range, so that a new end alone never shows the old start as the new time);
+ * - a reminder: "Tomorrow, 17:00 Central European Standard Time: <title>" (an absolute time: "In 1 hour" goes stale in a
+ *   list), and ". Join" after the 1-hour reminder of an event with a meeting address that the member sees;
+ * - the replay: "The replay of <title> is ready".
+ */
+export function eventAnswerSentence(line: EventAnswerLine, zone?: string | null): string | null {
+  const title = line.title;
+  const when = () => {
+    if (!line.event_starts_at) {
+      return null;
+    }
+    return line.event_ends_at
+      ? formatEventRange(line.event_starts_at, line.event_ends_at, zone)
+      : formatEventStart(line.event_starts_at, zone);
+  };
+  switch (line.kind) {
+    case 'event_changed': {
+      if (!title) {
+        return 'An event that you answered changed';
+      }
+      const time = when();
+      switch (line.event_change) {
+        case 'moved':
+          return time ? `Moved: ${title}. New time: ${time}` : `Moved: ${title}`;
+        case 'details':
+          return `New place or meeting address: ${title}`;
+        case 'cancelled':
+          return `Cancelled: ${title}`;
+        case 'restored':
+          return time ? `Back on: ${title}, ${time}` : `Back on: ${title}`;
+        default:
+          return `Changed: ${title}`;
+      }
+    }
+    case 'event_reminder_24h':
+    case 'event_reminder_1h': {
+      if (!line.event_starts_at || !title) {
+        return 'An event that you answered starts soon';
+      }
+      const join = line.kind === 'event_reminder_1h' && line.can_join === true ? '. Join' : '';
+      return `${formatEventSoon(line.event_starts_at, zone)}: ${title}${join}`;
+    }
+    case 'event_replay':
+    case 'event_replay_yes':
+      return title ? `The replay of ${title} is ready` : 'The replay of an event that you answered is ready';
     default:
-      return `Changed: ${title}`;
+      return null;
   }
 }
 
@@ -354,6 +397,11 @@ export const catchUpLineSchema = z.object({
   author: authorSchema.nullable(),
   date: z.coerce.date(),
   target: notificationTargetSchema,
+  // A line about an event that the member answered (#1482): what happened. Null for the other lines
+  notification_kind: notificationKindSchema.nullable().optional(),
+  event_change: eventChangeSchema.nullable().optional(),
+  event_starts_at: z.coerce.date().nullable().optional(),
+  event_ends_at: z.coerce.date().nullable().optional(),
 });
 export type CatchUpLine = z.infer<typeof catchUpLineSchema>;
 
@@ -370,9 +418,22 @@ export const catchUpPropSchema = z.object({ since: z.string() }).nullable();
 export type CatchUpProp = z.infer<typeof catchUpPropSchema>;
 
 /**
- * The first line of a line of the card: the title, else the excerpt
+ * The first line of a line of the card: the title, else the excerpt. A line about an event that the member answered gives
+ * the sentence of what happened, in the zone of the reader (#1482)
  */
-export function catchUpLineHeadline(line: Pick<CatchUpLine, 'title' | 'excerpt'>): string {
+export function catchUpLineHeadline(
+  line: Pick<CatchUpLine, 'title' | 'excerpt'> &
+    Partial<Pick<CatchUpLine, 'notification_kind' | 'event_change' | 'event_starts_at' | 'event_ends_at'>>,
+  zone?: string | null,
+): string {
+  // A line about an event that the member answered says what happened (#1482): "Cancelled: <title>"
+  const kind = line.notification_kind;
+  if (kind && EVENT_ANSWER_KINDS.includes(kind)) {
+    const sentence = eventAnswerSentence({ ...line, kind }, zone);
+    if (sentence) {
+      return sentence;
+    }
+  }
   return line.title !== null && line.title !== '' ? line.title : line.excerpt;
 }
 
