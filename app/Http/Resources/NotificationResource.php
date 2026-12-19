@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Constants;
+use App\Enums\KnowiiNotificationKind;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Event;
@@ -56,8 +57,13 @@ class NotificationResource extends AbstractKnowiiJsonResource
             // The start of the event of a row about an event (`event_new`, #1513, and the rows of the members who answered
             // it, #1482): the client writes it in the zone of the reader. Null for the other kinds
             'event_starts_at' => $notification->event?->starts_at,
+            // The end of the event of a row about an event (#1482): a move shows the new range. Null for the other kinds
+            'event_ends_at' => $notification->event?->ends_at,
             // What an `event_changed` row says (#1482): moved, details, cancelled, restored. Null for the other kinds
             'event_change' => $notification->event_change,
+            // The 1-hour reminder of an event with a meeting address says "Join" (#1482, ADR 0080). The row exists only for
+            // a Yes, which sees the address (ADR 0053 point 6, `viewLocation`): a new answer deletes it. False otherwise
+            'can_join' => $notification->kind === KnowiiNotificationKind::EventReminder1h && $notification->event?->meeting_url !== null,
             'seen_at' => $notification->seen_at,
             'read_at' => $notification->read_at,
             'created_at' => $notification->created_at,

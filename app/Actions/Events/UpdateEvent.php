@@ -136,9 +136,14 @@ class UpdateEvent implements UpdatesEvents
         [$change, $startMoved, $replayAdded] = DB::transaction(function () use ($event, $changes, $newEndsAt, $replay, $notes): array {
             // A change of the limit waits for the answers that are being written, and they wait for it (#1515): the lock
             // of the row of the event, as in AnswerEvent. The times, the replay link and the notes (#1516) are decided
-            // from the locked row: a change of state that runs at the same moment comes before or after, never between
-            if (array_intersect(['capacity', 'starts_at', 'replay_url', 'notes'], array_keys($changes)) !== []) {
-                self::assertAfterTheEvent(Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail(), $newEndsAt, $replay, $notes);
+            // from the locked row: a change of state that runs at the same moment comes before or after, never between.
+            // A change of the time, the meeting address or the place takes the lock too (#1482): the reminder guards and
+            // the lines of the members are decided from the row as it is now, and the model takes its values, so that a
+            // guard that the reminders command claimed after the load is opened again by a move
+            if (array_intersect(['capacity', 'replay_url', 'notes', ...self::SEQUENCE_FIELDS], array_keys($changes)) !== []) {
+                $locked = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
+                self::assertAfterTheEvent($locked, $newEndsAt, $replay, $notes);
+                $event->setRawAttributes($locked->getAttributes(), true);
             }
             $event->fill($changes);
             if ($event->isDirty(self::SEQUENCE_FIELDS)) {

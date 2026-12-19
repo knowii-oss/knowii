@@ -5,6 +5,7 @@ namespace App\Actions\Notifications;
 use App\Constants;
 use App\Contracts\Notifications\BuildsCatchUp;
 use App\Enums\KnowiiFollowState;
+use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiSpaceNotificationLevel;
 use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
@@ -44,6 +45,11 @@ final class BuildCatchUp implements BuildsCatchUp
     private const int NEEDS_YOU_LINES = 2;
 
     private const int ANNOUNCEMENT_LINES = 2;
+
+    /**
+     * The fields of a line about an event that the member answered (#1482), for every other line
+     */
+    private const array NO_EVENT = ['notification_kind' => null, 'event_change' => null, 'event_starts_at' => null, 'event_ends_at' => null];
 
     final public function build(User $user, Community $community, array $input): array
     {
@@ -114,6 +120,13 @@ final class BuildCatchUp implements BuildsCatchUp
                 'author' => $this->author($row->actor),
                 'date' => $row->updated_at,
                 'target' => NotificationResource::targetOf($row),
+                // A line about an event that the member answered says what happened (#1482): the client writes the sentence
+                ...(in_array($row->kind, KnowiiNotificationKind::ofEventAnswers(), true) ? [
+                    'notification_kind' => $row->kind->value,
+                    'event_change' => $row->event_change?->value,
+                    'event_starts_at' => $row->event?->starts_at,
+                    'event_ends_at' => $row->event?->ends_at,
+                ] : self::NO_EVENT),
             ];
         }
 
@@ -162,6 +175,7 @@ final class BuildCatchUp implements BuildsCatchUp
                 'author' => $this->author($post->author),
                 'date' => $post->created_at,
                 'target' => $this->target($post, null),
+                ...self::NO_EVENT,
             ];
         }
 
@@ -240,6 +254,7 @@ final class BuildCatchUp implements BuildsCatchUp
             'author' => $this->author($comment->author),
             'date' => $comment->created_at,
             'target' => $this->target($post, $comment),
+            ...self::NO_EVENT,
         ]], $top->count() > 1];
     }
 

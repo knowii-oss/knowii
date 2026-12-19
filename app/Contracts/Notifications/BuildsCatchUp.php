@@ -17,11 +17,15 @@ use Illuminate\Validation\ValidationException;
  * - `thread`: 1 line for the thread with the most new comments since the date, among the posts that the member follows and
  *   the posts of the spaces at "Everything"
  *
+ * A `needs_you` line about an event that the member answered (#1482) also gives `notification_kind`, `event_change`,
+ * `event_starts_at` and `event_ends_at`, so that the card writes what happened ("Cancelled: <title>"); they are null for
+ * every other line.
+ *
  * `has_more` is true when a source holds more than what is shown. The answer never holds a count of missed things. Every
  * line passes the reading rule of the member, and nothing of an author whom the member blocked shows. No text is stored.
  *
  * @phpstan-type Target array{post_slug: ?string, post_cuid: ?string, comment_cuid: ?string, chat_message_cuid: ?string, thread_cuid: ?string, resource_cuid: ?string, resource_slug: ?string, page_slug: ?string, event_cuid: ?string, event_slug: ?string}
- * @phpstan-type Line array{kind: 'needs_you'|'announcement'|'thread', title: ?string, excerpt: string, space: array{cuid: string, slug: string, name: string}|null, author: array{cuid: string, name: string, username: string, avatar_url: string|null}|null, date: CarbonInterface, target: Target}
+ * @phpstan-type Line array{kind: 'needs_you'|'announcement'|'thread', title: ?string, excerpt: string, space: array{cuid: string, slug: string, name: string}|null, author: array{cuid: string, name: string, username: string, avatar_url: string|null}|null, date: CarbonInterface, target: Target, notification_kind: ?string, event_change: ?string, event_starts_at: ?CarbonInterface, event_ends_at: ?CarbonInterface}
  */
 interface BuildsCatchUp
 {
