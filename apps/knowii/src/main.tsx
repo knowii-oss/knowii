@@ -1,3 +1,5 @@
+// First: Zod reads this setting when it creates a schema (#1777)
+import './zod-setup';
 import './bootstrap';
 // Noto Sans is served by Knowii, never by a font service (#1341): Vite bundles the WOFF2 files of the package
 import '@fontsource-variable/noto-sans/wght.css';

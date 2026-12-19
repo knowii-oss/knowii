@@ -79,6 +79,7 @@ The policy has no `'unsafe-inline'` for scripts or styles ([ADR 0007](../adr/000
 1. Zod schemas in `libs/common/src/lib/types` describe the entities (`community.schema.ts`) and in `libs/common/src/lib/api` the requests and responses (`create-space-request.schema.ts`).
 2. Forms use react-hook-form with the Zod resolver. The limits come from `libs/common/src/lib/constants.ts`, aligned with `App\Constants`.
 3. The Knowii API client (`libs/common/src/lib/api/knowii-api-client.ts`) is the only place that calls `fetch` for the API. API paths are constants in `constants.ts`. New methods use `apiRequest()` (`api-result.ts`): it parses `data` with a Zod schema and returns an `ApiResult` (`ok`, `data` or `message` and field `errors`), never throws.
+4. Zod parses without compiled code (`z.config({ jitless: true })` in `apps/knowii/src/zod-setup.ts`), so a page load gives no report of the Content Security Policy (#1777). Zod reads the setting when it creates a schema: `zod-setup.ts` is the first import of `main.tsx` (and of any other entry point), checked by `zod-setup.spec.ts`.
 
 ## Real time
 
