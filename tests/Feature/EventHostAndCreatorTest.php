@@ -19,6 +19,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 /*
@@ -202,4 +203,17 @@ test('the export of a member holds the events they host and the events they crea
     expect($events->keys()->sort()->values()->all())->toBe(collect([$created->cuid, $own->cuid])->sort()->values()->all())
         ->and($events[$created->cuid])->toMatchArray(['hosted_by_you' => false, 'created_by_you' => true])
         ->and($events[$own->cuid])->toMatchArray(['hosted_by_you' => true, 'created_by_you' => true]);
+});
+
+test('the host and the creator of an event have an index each, and their migration goes down and up again', function () {
+    $migration = require database_path('migrations/2026_12_19_100000_add_host_and_creator_indexes_to_events.php');
+    $indexed = fn (): array => array_column(Schema::getIndexes('events'), 'columns');
+    // The member export, the prune of the "new event" lines after a block and the deletion of an account read them
+    expect($indexed())->toContain(['host_id'], ['created_by']);
+
+    $migration->down();
+    expect($indexed())->not->toContain(['host_id'])->not->toContain(['created_by']);
+
+    $migration->up();
+    expect($indexed())->toContain(['host_id'], ['created_by']);
 });
