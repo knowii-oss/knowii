@@ -45,6 +45,7 @@ describe('the schemas of the invitations from a file (#1390)', () => {
       role: null,
       access_groups: [],
       member_tags: [],
+      hidden_from_member_list: false,
       outcome: 'refused',
       reason: 'unknown_role',
       reason_text: 'Use member, moderator or admin',
@@ -54,5 +55,27 @@ describe('the schemas of the invitations from a file (#1390)', () => {
     };
     expect(invitationImportRowSchema.parse(row)).toEqual(row);
     expect(invitationImportRowSchema.safeParse({ ...row, reason: 'other' }).success).toBe(false);
+  });
+
+  it('reads whether the invitation of a row hides the person, and refuses a row without it (#1396)', () => {
+    const row = {
+      cuid: 'r2',
+      row_number: 2,
+      email: 'ada@example.com',
+      role: 'member',
+      access_groups: [],
+      member_tags: [],
+      hidden_from_member_list: true,
+      outcome: 'queued',
+      reason: null,
+      reason_text: null,
+      detail: null,
+      still_invited: true,
+      sent_at: null,
+    };
+    expect(invitationImportRowSchema.parse(row).hidden_from_member_list).toBe(true);
+    const without: Record<string, unknown> = { ...row };
+    delete without['hidden_from_member_list'];
+    expect(invitationImportRowSchema.safeParse(without).success).toBe(false);
   });
 });

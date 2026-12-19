@@ -35,6 +35,11 @@ final class InvitationImportCheckedRow
      */
     public array $tagNames = [];
 
+    /**
+     * The invitation hides the person at the join (#1396, ADR 0079)
+     */
+    public bool $hiddenFromMemberList = false;
+
     public ?KnowiiInvitationImportRefusal $reason = null;
 
     public ?string $detail = null;

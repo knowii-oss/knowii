@@ -87,6 +87,8 @@ export const invitationImportRowSchema = z.object({
   role: assignableCommunityRoleSchema.nullable(),
   access_groups: z.array(z.string()),
   member_tags: z.array(z.string()),
+  // The invitation of the row hides the person at the join (#1396): only the import of an audience file sets it
+  hidden_from_member_list: z.boolean(),
   outcome: invitationImportOutcomeSchema,
   reason: invitationImportRefusalSchema.nullable(),
   reason_text: z.string().nullable(),

@@ -133,6 +133,8 @@ export const communityInvitationSchema = z.object({
   // arrive yet), and when. Null without a report
   bounced_at: z.string().nullable(),
   bounce_type: z.enum(['hard', 'soft']).nullable(),
+  // The join hides the person from the member lists (#1396): only the import of an audience file sets it
+  hidden_from_member_list: z.boolean(),
   access_groups: z.array(invitationAccessGroupSchema),
   member_tags: z.array(memberTagSchema),
 });

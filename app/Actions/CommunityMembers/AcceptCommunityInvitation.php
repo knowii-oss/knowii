@@ -3,6 +3,7 @@
 namespace App\Actions\CommunityMembers;
 
 use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
+use App\Contracts\Users\UpdatesMemberListVisibility;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Exceptions\BusinessException;
@@ -26,7 +27,9 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
      * community has no other member: its invitation does not work.
      *
      * The access groups and the member tags of the invitation are given in the transaction of the join (#1390,
-     * ADR 0061), also to a person who is a member already, who keeps their role (JoinGrants). The transaction locks the
+     * ADR 0061), also to a person who is a member already, who keeps their role (JoinGrants). An invitation that carries
+     * the choice "hidden from the member list" (#1396, ADR 0079) hides a person who becomes a member now, through the one
+     * writer of the switch, and never shows anyone. The transaction locks the
      * community, then reads the invitation again and locks it: the role, the groups and the tags are the ones stored at
      * the join. An invitation that is gone meanwhile (cancelled, or replaced by a new one) gives the answer of a link
      * of an invitation that is gone (404); one that expired meanwhile gives the answer of an expired invitation.
@@ -73,10 +76,17 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
 
             // The memberships as they are stored now (a join that committed meanwhile, or a new attempt)
             $user->unsetRelation('communities');
-            if (! $user->belongsToCommunity($community)) {
+            $joins = ! $user->belongsToCommunity($community);
+            if ($joins) {
                 $community->users()->attach($user, ['role' => $locked->role]);
             }
             JoinGrants::apply($community, $user, $groups, $tags);
+            // The choice that the import of an audience file carried (#1396, ADR 0079): it only hides, and only a person
+            // who joins now gets it. A member already chose here. Written in every attempt of the transaction: a new
+            // attempt does not trust the model of a rolled back one
+            if ($joins && $locked->hidden_from_member_list) {
+                app(UpdatesMemberListVisibility::class)->update($user, ['show_in_member_list' => false]);
+            }
             // A person whom a manager removed joins again with an invitation: the block ends (#1486)
             CommunityJoinBlock::query()->where('community_id', $community->id)->where('user_id', $user->id)->delete();
             $locked->delete();

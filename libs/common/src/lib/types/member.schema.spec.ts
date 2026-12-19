@@ -11,6 +11,7 @@ const invitation = {
   is_expired: false,
   bounced_at: null,
   bounce_type: null,
+  hidden_from_member_list: false,
   access_groups: [{ cuid: 'g1', name: 'Paid' }],
   member_tags: [
     {
@@ -49,6 +50,15 @@ describe('the report of the mail provider on an invitation (#1478)', () => {
       communityInvitationSchema.parse({ ...invitation, bounced_at: '2026-11-23T10:00:00.000000Z', bounce_type: 'soft' }).bounce_type,
     ).toBe('soft');
     expect(communityInvitationSchema.safeParse({ ...invitation, bounce_type: 'other' }).success).toBe(false);
+  });
+});
+
+describe('the choice that an invitation carries (#1396)', () => {
+  it('reads whether the join hides the person, and refuses an invitation without it', () => {
+    expect(communityInvitationSchema.parse({ ...invitation, hidden_from_member_list: true }).hidden_from_member_list).toBe(true);
+    const without: Record<string, unknown> = { ...invitation };
+    delete without['hidden_from_member_list'];
+    expect(communityInvitationSchema.safeParse(without).success).toBe(false);
   });
 });
 

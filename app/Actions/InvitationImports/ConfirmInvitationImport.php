@@ -168,12 +168,12 @@ class ConfirmInvitationImport implements ConfirmsInvitationImports
         $values = [];
         $bindings = [];
         foreach ($chunk as [$row]) {
-            $values[] = '(?, ?, ?, ?, ?, ?)';
-            array_push($bindings, (new Cuid2)->toString(), $community->id, $row->email, $row->role->value ?? KnowiiCommunityMemberRole::Member->value, $now, $now);
+            $values[] = '(?, ?, ?, ?, ?, ?, ?)';
+            array_push($bindings, (new Cuid2)->toString(), $community->id, $row->email, $row->role->value ?? KnowiiCommunityMemberRole::Member->value, $row->hidden_from_member_list, $now, $now);
         }
         // Every value is a binding
         $inserted = DB::select(
-            'insert into community_invitations (cuid, community_id, email, role, created_at, updated_at) values '.implode(', ', $values)
+            'insert into community_invitations (cuid, community_id, email, role, hidden_from_member_list, created_at, updated_at) values '.implode(', ', $values)
             .' on conflict (community_id, email) do nothing returning id, email',
             $bindings,
         );

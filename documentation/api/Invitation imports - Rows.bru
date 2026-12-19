@@ -21,5 +21,5 @@ headers {
 }
 
 docs {
-  The rows of an import by their number in the file (#1390): email, role, access_groups and member_tags (the names), outcome, reason, reason_text, detail, still_invited, sent_at. outcome keeps one result or several, comma separated (valid, refused, queued, sent, held, failed, skipped). limit 10 by default, 1000 at most. The rows hold the email addresses of people who are not members. Token ability: invitations:read.
+  The rows of an import by their number in the file (#1390): email, role, access_groups and member_tags (the names), hidden_from_member_list (the invitation hides the person at the join, #1396), outcome, reason, reason_text, detail, still_invited, sent_at. outcome keeps one result or several, comma separated (valid, refused, queued, sent, held, failed, skipped). limit 10 by default, 1000 at most. The rows hold the email addresses of people who are not members. Token ability: invitations:read.
 }

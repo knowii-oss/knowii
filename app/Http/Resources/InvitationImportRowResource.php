@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 
 /**
  * One row of an import of invitations (#1390, ADR 0061): the address, the role, the names of the groups and the tags,
- * the result and the reason in words. For the people who manage the members only: an address of a row is personal data
+ * whether its invitation hides the person (#1396), the result and the reason in words. For the people who manage the members only: an address of a row is personal data
  * of a person who is not a member.
  *
  * @mixin InvitationImportRow
@@ -31,6 +31,8 @@ class InvitationImportRowResource extends AbstractKnowiiJsonResource
             'role' => $row->role?->value,
             'access_groups' => $row->access_group_names,
             'member_tags' => $row->member_tag_names,
+            // The invitation of the row hides the person at the join (#1396, ADR 0079)
+            'hidden_from_member_list' => $row->hidden_from_member_list,
             'outcome' => $row->outcome->value,
             'reason' => $row->reason?->value,
             'reason_text' => $row->reason?->text($row->detail),

@@ -403,7 +403,20 @@ test('the export lists the invitations sent to the address, with their groups an
         ->and($invitations[0]['email'])->toBe('member@example.com')
         ->and($invitations[0]['access_groups'])->toBe([['cuid' => $group->cuid, 'name' => 'Qxexport Paid']])
         ->and($invitations[0]['member_tags'])->toBe([['cuid' => $hidden->cuid, 'name' => 'Qxexport Onboarded']])
-        ->and($files['README.txt'])->toContain('the invitations sent to your email address (with the access groups and the member tags that each gives when you join, and whether our mail provider reported that the invitation email could not be delivered)');
+        ->and($invitations[0]['hidden_from_member_list'])->toBeFalse()
+        ->and($files['README.txt'])->toContain('the invitations sent to your email address (with the access groups and the member tags that each gives when you join, whether it hides you from the member lists when you join, and whether our mail provider reported that the invitation email could not be delivered)');
+});
+
+test('the export says when an invitation or a row of an import carries the choice to hide the member (#1396)', function () {
+    $f = userExportFixture();
+    $f['community']->communityInvitations()->sole()->forceFill(['hidden_from_member_list' => true])->save();
+    $import = InvitationImport::factory()->done()->create(['community_id' => $f['community']->id, 'user_id' => $f['other']->id]);
+    InvitationImportRow::factory()->outcome(KnowiiInvitationImportOutcome::Sent)->create(['invitation_import_id' => $import->id, 'row_number' => 2, 'email' => 'member@example.com', 'hidden_from_member_list' => true]);
+
+    $memberships = json_decode(runUserExport($f['member'])['memberships.json'], true);
+
+    expect($memberships['invitations'][0]['hidden_from_member_list'])->toBeTrue()
+        ->and($memberships['invitation_import_rows'][0]['hidden_from_member_list'])->toBeTrue();
 });
 
 test('the export lists the rows of the imports of invitations with the address of the member, in any case, and nothing of another person (#1390)', function () {
@@ -423,7 +436,7 @@ test('the export lists the rows of the imports of invitations with the address o
         ->and($rows[0]['email'])->toBe('member@example.com')
         ->and($rows[0]['outcome'])->toBe('sent')
         ->and($rows[0]['community'])->toBe($f['community']->cuid)
-        ->and(array_keys($rows[0]))->toBe(['community', 'community_slug', 'email', 'outcome', 'reason', 'created_at', 'sent_at'])
+        ->and(array_keys($rows[0]))->toBe(['community', 'community_slug', 'email', 'hidden_from_member_list', 'outcome', 'reason', 'created_at', 'sent_at'])
         ->and(json_encode($rows))->not->toContain('someone-else')->not->toContain($f['other']->cuid)
         ->and($files['README.txt'])->toContain('the rows of the imports of invitations from a file with your address');
 });

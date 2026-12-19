@@ -338,7 +338,20 @@ test('each invitation of the export holds the cuids of the access groups and the
 
     expect($community['invitations'][0]['access_groups'])->toBe([$group->cuid])
         ->and($community['invitations'][0]['member_tags'])->toBe([$tag->cuid])
-        ->and($files['README.txt'])->toContain('invitations (with the access groups and the member tags that each gives at the join)');
+        ->and($community['invitations'][0]['hidden_from_member_list'])->toBeFalse()
+        ->and($files['README.txt'])->toContain('invitations (with the access groups and the member tags that each gives at the join, and whether it hides the person from the member lists at the join)');
+});
+
+test('an invitation and a row of an import of the export say when they carry the choice to hide the person (#1396)', function () {
+    $f = communityExportFixture();
+    $f['community']->communityInvitations()->sole()->forceFill(['hidden_from_member_list' => true])->save();
+    $import = InvitationImport::factory()->done()->create(['community_id' => $f['community']->id, 'user_id' => $f['owner']->id]);
+    InvitationImportRow::factory()->outcome(KnowiiInvitationImportOutcome::Sent)->create(['invitation_import_id' => $import->id, 'row_number' => 2, 'email' => 'qx-hidden@example.com', 'hidden_from_member_list' => true]);
+
+    $community = json_decode(runCommunityExport($f['community'])['community.json'], true);
+
+    expect($community['invitations'][0]['hidden_from_member_list'])->toBeTrue()
+        ->and($community['invitation_imports'][0]['rows'][0]['hidden_from_member_list'])->toBeTrue();
 });
 
 test('the export holds the imports of invitations with their rows, after the invitations (#1390)', function () {
@@ -358,8 +371,8 @@ test('the export holds the imports of invitations with their rows, after the inv
         ->and($community['invitation_imports'][0]['state'])->toBe('done')
         ->and($community['invitation_imports'][0]['started_by'])->toBe($f['owner']->cuid)
         ->and($community['invitation_imports'][0]['rows'])->toBe([
-            ['row_number' => 2, 'email' => 'qx-sent@example.com', 'role' => 'member', 'access_groups' => [], 'member_tags' => [], 'outcome' => 'sent', 'reason' => null],
-            ['row_number' => 3, 'email' => 'qx-row@example.com', 'role' => 'member', 'access_groups' => [], 'member_tags' => ['Nope'], 'outcome' => 'refused', 'reason' => 'unknown_tag'],
+            ['row_number' => 2, 'email' => 'qx-sent@example.com', 'role' => 'member', 'access_groups' => [], 'member_tags' => [], 'hidden_from_member_list' => false, 'outcome' => 'sent', 'reason' => null],
+            ['row_number' => 3, 'email' => 'qx-row@example.com', 'role' => 'member', 'access_groups' => [], 'member_tags' => ['Nope'], 'hidden_from_member_list' => false, 'outcome' => 'refused', 'reason' => 'unknown_tag'],
         ])
         ->and($files['README.txt'])->toContain('the imports of invitations from a file with their rows');
 });

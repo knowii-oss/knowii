@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?KnowiiCommunityMemberRole $role
  * @property list<string> $access_group_names
  * @property list<string> $member_tag_names
+ * @property bool $hidden_from_member_list The invitation of the row hides the person at the join (#1396, ADR 0079)
  * @property KnowiiInvitationImportOutcome $outcome
  * @property ?KnowiiInvitationImportRefusal $reason
  * @property ?string $detail
@@ -65,6 +66,7 @@ class InvitationImportRow extends Model
         'role',
         'access_group_names',
         'member_tag_names',
+        'hidden_from_member_list',
         'outcome',
         'reason',
         'detail',
@@ -80,6 +82,13 @@ class InvitationImportRow extends Model
     protected $hidden = ['id', 'invitation_import_id', 'community_invitation_id'];
 
     /**
+     * As the default of the column (#1396)
+     */
+    protected $attributes = [
+        'hidden_from_member_list' => false,
+    ];
+
+    /**
      * @return array<string, string>
      */
     final public function casts(): array
@@ -88,6 +97,7 @@ class InvitationImportRow extends Model
             'role' => KnowiiCommunityMemberRole::class,
             'access_group_names' => 'array',
             'member_tag_names' => 'array',
+            'hidden_from_member_list' => 'boolean',
             'outcome' => KnowiiInvitationImportOutcome::class,
             'reason' => KnowiiInvitationImportRefusal::class,
             'queued_at' => 'datetime',
