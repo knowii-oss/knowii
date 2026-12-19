@@ -15,8 +15,13 @@ import {
   tabTitle,
   tabTitleBadge,
 } from './notification.schema';
-import { SPACE_NOTIFICATION_LEVEL_LABELS, spaceNotificationLevelsFor, threadFollowLabel } from './notification-follow.schema';
-import { formatEventSoon, formatEventStart } from '../utils/time-zone.fn';
+import {
+  SPACE_NOTIFICATION_LEVEL_LABELS,
+  spaceNotificationLevelDescription,
+  spaceNotificationLevelsFor,
+  threadFollowLabel,
+} from './notification-follow.schema';
+import { formatEventRange, formatEventSoon, formatEventStart } from '../utils/time-zone.fn';
 
 const person = (name: string) => ({ cuid: name.toLowerCase(), name, username: name.toLowerCase(), avatar_url: null });
 
@@ -222,6 +227,7 @@ describe('the "Following" kinds (#1497)', () => {
 
   describe('the lines of an event that the member answered (#1482)', () => {
     const start = new Date('2026-11-18T16:00:00Z');
+    const end = new Date('2026-11-18T17:00:00Z');
     const eventLine = (changes: Partial<Notification>) =>
       notification({
         level: 1,
@@ -231,6 +237,7 @@ describe('the "Following" kinds (#1497)', () => {
         title: 'Weekly review office hour',
         excerpt: 'Bring your questions',
         event_starts_at: start,
+        event_ends_at: end,
         space: { cuid: 's3', slug: 'office-hours', name: 'Office hours' },
         target: { ...resource.target, post_slug: null, post_cuid: null, comment_cuid: null, event_cuid: 'e1', event_slug: 'weekly-review' },
         ...changes,
@@ -250,9 +257,10 @@ describe('the "Following" kinds (#1497)', () => {
       expect(() => notificationSchema.parse({ ...resource, event_change: 'renamed' })).toThrow();
     });
 
-    it('writes the change with the new time in the zone of the reader', () => {
+    it('writes the change with the new time in the zone of the reader, start and end', () => {
       const zone = 'Europe/Brussels';
-      const at = formatEventStart(start, zone);
+      const at = formatEventRange(start, end, zone);
+      expect(at).toContain('17:00 to 18:00');
 
       expect(notificationSentence(eventLine({ kind: 'event_changed', event_change: 'moved' }), zone)).toBe(
         `Moved: Weekly review office hour. New time: ${at}`,
@@ -267,7 +275,18 @@ describe('the "Following" kinds (#1497)', () => {
         `Back on: Weekly review office hour, ${at}`,
       );
       expect(notificationSentence(eventLine({ kind: 'event_changed', event_change: 'moved' }), 'Asia/Singapore')).toContain(
-        '19 Nov, 00:00',
+        '19 November, 00:00',
+      );
+      // A new end alone: the line shows the new range, not only the start that did not change
+      expect(
+        notificationSentence(
+          eventLine({ kind: 'event_changed', event_change: 'moved', event_ends_at: new Date('2026-11-18T17:30:00Z') }),
+          zone,
+        ),
+      ).toContain('17:00 to 18:30');
+      // Without the end (an older answer of the server): the start alone
+      expect(notificationSentence(eventLine({ kind: 'event_changed', event_change: 'moved', event_ends_at: null }), zone)).toBe(
+        `Moved: Weekly review office hour. New time: ${formatEventStart(start, zone)}`,
       );
     });
 
@@ -279,6 +298,13 @@ describe('the "Following" kinds (#1497)', () => {
       );
       expect(notificationSentence(eventLine({ kind: 'event_reminder_1h', reason: 'said_yes' }), zone)).toBe(
         `${formatEventSoon(start, zone)}: Weekly review office hour`,
+      );
+      // The 1-hour line of an event with a meeting address says "Join"
+      expect(notificationSentence(eventLine({ kind: 'event_reminder_1h', reason: 'said_yes', can_join: true }), zone)).toBe(
+        `${formatEventSoon(start, zone)}: Weekly review office hour. Join`,
+      );
+      expect(notificationSentence(eventLine({ kind: 'event_reminder_24h', reason: 'said_yes', can_join: true }), zone)).not.toContain(
+        'Join',
       );
       expect(notificationSentence(eventLine({ kind: 'event_replay', reason: 'asked_replay' }), zone)).toBe(
         'The replay of Weekly review office hour is ready',
@@ -383,9 +409,24 @@ describe('the words of a thread and of a space level (#1497)', () => {
     expect(spaceNotificationLevelsFor('events')).toEqual(['all', 'mine', 'none']);
     expect(spaceNotificationLevelsFor('course')).toEqual(['mine', 'none']);
     expect(spaceNotificationLevelsFor('link')).toEqual([]);
-    expect(SPACE_NOTIFICATION_LEVEL_LABELS.none.description).toBe(
-      'You will get nothing from this space, also when someone mentions you, and no reminder of the events that you answered.',
+    expect(SPACE_NOTIFICATION_LEVEL_LABELS.none.description).toBe('You will get nothing from this space, also when someone mentions you.');
+    expect(SPACE_NOTIFICATION_LEVEL_LABELS.mine.description).toBe(
+      'You are told when someone replies to you, mentions you, or writes in a thread that you follow.',
     );
+    // An events space names the events that the member answered (#1482); the other spaces keep their words
+    expect(spaceNotificationLevelDescription('mine', 'events')).toBe(
+      'You are told when someone replies to you, mentions you, or writes in a thread that you follow, and about the events that you answered.',
+    );
+    expect(spaceNotificationLevelDescription('none', 'events')).toBe(
+      'You will get nothing from this space, also when someone mentions you or an event that you answered is cancelled.',
+    );
+    expect(spaceNotificationLevelDescription('all', 'events')).toBe(SPACE_NOTIFICATION_LEVEL_LABELS.all.description);
+    for (const type of ['discussion', 'chat', 'course', 'pages', 'resources']) {
+      expect(spaceNotificationLevelDescription('mine', type)).toBe(
+        'You are told when someone replies to you, mentions you, or writes in a thread that you follow.',
+      );
+      expect(spaceNotificationLevelDescription('none', type)).toBe('You will get nothing from this space, also when someone mentions you.');
+    }
     expect(SPACE_NOTIFICATION_LEVEL_LABELS.all.name).toBe('Everything');
     expect(SPACE_NOTIFICATION_LEVEL_LABELS.mine.name).toBe('Only what is for me');
   });
@@ -400,6 +441,39 @@ describe('the catch-up and the tab title (#1476)', () => {
     expect(catchUpLineHeadline({ title: null, excerpt: 'Only text' })).toBe('Only text');
     expect(catchUpLineDetail({ title: null, excerpt: 'Only text' })).toBeNull();
     expect(catchUpLineDetail({ title: 'A title', excerpt: '' })).toBeNull();
+  });
+
+  it('says what happened on a line of an event that the member answered (#1482)', () => {
+    const event = {
+      title: 'Weekly review office hour',
+      excerpt: 'Bring your questions',
+      notification_kind: 'event_changed' as const,
+      event_change: 'cancelled' as const,
+      event_starts_at: new Date('2026-11-18T16:00:00Z'),
+      event_ends_at: new Date('2026-11-18T17:00:00Z'),
+    };
+    expect(catchUpLineHeadline(event, 'Europe/Brussels')).toBe('Cancelled: Weekly review office hour');
+    expect(catchUpLineHeadline({ ...event, notification_kind: 'event_replay', event_change: null })).toBe(
+      'The replay of Weekly review office hour is ready',
+    );
+    // The other lines keep the title
+    expect(catchUpLineHeadline({ ...event, notification_kind: null, event_change: null })).toBe('Weekly review office hour');
+    expect(
+      catchUpSchema.parse({
+        lines: [
+          {
+            ...resource,
+            author: null,
+            kind: 'needs_you',
+            date: '2026-11-15T10:00:00Z',
+            ...event,
+            event_starts_at: '2026-11-18T16:00:00Z',
+            event_ends_at: null,
+          },
+        ],
+        has_more: false,
+      }).lines[0]?.event_change,
+    ).toBe('cancelled');
   });
 
   it('adds the bell number and the messages in the tab title, with "9+" above 9 and nothing at zero', () => {

@@ -1,7 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { FaChevronDown, FaChevronRight } from 'react-icons/fa6';
 import type { SpaceLevel, SpaceNotificationLevel } from '@knowii/common';
-import { knowiiApiClient, SPACE_NOTIFICATION_LEVEL_LABELS, spaceNotificationLevelsFor } from '@knowii/common';
+import {
+  knowiiApiClient,
+  SPACE_NOTIFICATION_LEVEL_LABELS,
+  spaceNotificationLevelDescription,
+  spaceNotificationLevelsFor,
+} from '@knowii/common';
 import { Radio } from '@/Components/ui';
 
 export interface SpaceLevelControlProps {
@@ -94,7 +99,7 @@ export function SpaceLevelControl({ communityCuid, spaceCuid, spaceType }: Space
                 <span>
                   <span className="block text-sm font-bold">{SPACE_NOTIFICATION_LEVEL_LABELS[level].name}</span>
                   <span id={`${id}-${level}`} className="block text-sm text-muted">
-                    {SPACE_NOTIFICATION_LEVEL_LABELS[level].description}
+                    {spaceNotificationLevelDescription(level, spaceType)}
                   </span>
                 </span>
               </label>

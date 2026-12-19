@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import axe from 'axe-core';
+import { formatEventRange, formatEventSoon } from '@knowii/common';
+import { AccountTimeZoneProvider } from '@/Components/ui';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
 import { makeNotification, page, person, spyOnNotificationApi } from '@/test-utils/notifications';
 import { NotificationBell } from './NotificationBell';
@@ -346,5 +348,87 @@ describe('when a pop-up shows (#1476, design 5.3.1 and 5.3.2)', () => {
 
     expect(api.read).toHaveBeenCalledWith('n1');
     expect(popup()).toBeNull();
+  });
+});
+
+describe('the pop-up of a line of an event that the member answered (#1482)', () => {
+  const zone = 'Asia/Singapore';
+  const start = new Date('2026-11-18T16:00:00Z');
+  const end = new Date('2026-11-18T17:00:00Z');
+  let api: ReturnType<typeof spyOnNotificationApi>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    setVisibility('visible');
+    shared.props = { communityCount: 1, auth: { user: { cuid: 'u1', notification_popups: true } } };
+    window.history.pushState({}, '', '/');
+    api = spyOnNotificationApi();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const eventLine = (cuid: string, changes: Parameters<typeof makeNotification>[1]) =>
+    makeNotification(cuid, {
+      kind: 'event_changed',
+      reason: 'answered_event',
+      event_change: 'moved',
+      actor: null,
+      actors: [],
+      title: 'Weekly review office hour',
+      event_starts_at: start,
+      event_ends_at: end,
+      target: {
+        ...makeNotification(cuid).target,
+        post_slug: null,
+        post_cuid: null,
+        comment_cuid: null,
+        event_cuid: 'e1',
+        event_slug: 'weekly-review',
+      },
+      ...changes,
+    });
+
+  const arrive = async (line: ReturnType<typeof makeNotification>) => {
+    api.list.mockResolvedValue(page([line]));
+    emitSocketEvent(channel, 'notifications.changed', { notification_cuid: line.cuid, community_cuid: 'c1' });
+    await settle(NOTIFICATION_DEBOUNCE_MS);
+  };
+
+  const renderApp = () =>
+    render(
+      <AccountTimeZoneProvider value={zone}>
+        <NotificationsProvider userCuid="u1">
+          <NotificationBell />
+        </NotificationsProvider>
+      </AccountTimeZoneProvider>,
+    );
+
+  it('writes the new time in the zone of the account, in the pop-up and in the live region', async () => {
+    renderApp();
+    await settle();
+
+    await arrive(eventLine('n1', {}));
+
+    const text = `Moved: Weekly review office hour. New time: ${formatEventRange(start, end, zone)}`;
+    expect(text).toContain('Singapore Standard Time');
+    expect(screen.getByRole('link', { name: text })).toHaveAttribute('href', '/events.show/knowii/open/weekly-review');
+    expect(screen.getByRole('status')).toHaveTextContent(text);
+  });
+
+  it('writes a reminder in the zone of the account, with "Join" for an event with a meeting address, and has no violation (axe)', async () => {
+    const { container } = renderApp();
+    await settle();
+
+    await arrive(eventLine('n2', { kind: 'event_reminder_1h', reason: 'said_yes', event_change: null, can_join: true }));
+
+    const text = `${formatEventSoon(start, zone)}: Weekly review office hour. Join`;
+    expect(screen.getByRole('link', { name: text })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(text);
+
+    vi.useRealTimers();
+    const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
+    expect(results.violations.map((violation) => violation.id)).toEqual([]);
   });
 });

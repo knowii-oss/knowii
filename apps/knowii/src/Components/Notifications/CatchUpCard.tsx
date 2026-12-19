@@ -4,7 +4,7 @@ import { Link } from '@inertiajs/react';
 import type { CatchUp, CatchUpLine, Community } from '@knowii/common';
 import { catchUpLineDetail, catchUpLineHeadline, knowiiApiClient, NOTIFICATIONS_URL, useTypedPage } from '@knowii/common';
 import { useRoute } from 'ziggy-js';
-import { Button, RelativeTime } from '@/Components/ui';
+import { Button, RelativeTime, useAccountTimeZone } from '@/Components/ui';
 import { clearCatchUp, useActiveCatchUp } from './catch-up-state';
 import { notificationHref } from './notification-link';
 import { useNotificationsOptional } from './NotificationsProvider';
@@ -35,7 +35,7 @@ const STATUS_MS = 4000;
 type CardState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: CatchUp };
 
 function lineKey(line: CatchUpLine, index: number): string {
-  return `${line.kind}-${line.target.post_cuid ?? line.target.chat_message_cuid ?? line.target.resource_cuid ?? line.target.page_slug ?? ''}-${index}`;
+  return `${line.kind}-${line.target.post_cuid ?? line.target.chat_message_cuid ?? line.target.resource_cuid ?? line.target.page_slug ?? line.target.event_cuid ?? ''}-${index}`;
 }
 
 /**
@@ -47,6 +47,8 @@ function lineKey(line: CatchUpLine, index: number): string {
 export function CatchUpCard({ community, headingLevel = 2, showCommunity = false, onShowAll, onCaughtUp }: CatchUpCardProps) {
   const page = useTypedPage();
   const route = useRoute();
+  // A line about an event that the member answered gives its times in the zone of the account (#1482)
+  const zone = useAccountTimeZone();
   const notifications = useNotificationsOptional();
   const since = useActiveCatchUp(page.props.catchUp?.since);
   const [state, setState] = useState<{ key: string; value: CardState }>({ key: '', value: { status: 'loading' } });
@@ -165,7 +167,7 @@ export function CatchUpCard({ community, headingLevel = 2, showCommunity = false
               const detail = catchUpLineDetail(line);
               const body = (
                 <>
-                  <span className="block truncate text-sm font-bold text-primary">{catchUpLineHeadline(line)}</span>
+                  <span className="block truncate text-sm font-bold text-primary">{catchUpLineHeadline(line, zone)}</span>
                   <span className="block truncate text-sm text-muted">
                     {detail ?? (
                       <>
