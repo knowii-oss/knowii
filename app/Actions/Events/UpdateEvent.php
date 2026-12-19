@@ -4,14 +4,18 @@ namespace App\Actions\Events;
 
 use App\Constants;
 use App\Contracts\Events\UpdatesEvents;
+use App\Contracts\Notifications\Notifies;
 use App\Contracts\Notifications\PrunesNotifications;
+use App\Enums\KnowiiEventChange;
 use App\Enums\KnowiiEventLocationVisibility;
+use App\Enums\KnowiiEventNotice;
 use App\Enums\KnowiiEventState;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\BusinessException;
 use App\Models\Event;
 use App\Models\User;
 use App\Rules\MaxMarkdownImages;
+use App\Support\EventReminders;
 use App\Support\Markdown;
 use App\Support\PlainText;
 use Carbon\CarbonImmutable;
@@ -25,12 +29,16 @@ use Illuminate\Validation\ValidationException;
  * Change an event (#1513, ADR 0053): the owner, the admins and the host. Only the owner and the admins name another
  * member as the host (ADR 0053 point 5): a host who is neither keeps the event. Every field of a create but the state, each
  * optional; the times are checked with the stored values of the fields that are absent. The slug stays. `sequence` goes
- * up when the start, the end, the meeting address or the place changes. An update tells nobody in this slice. The limit
- * of places and "a replay will exist" change here too (#1515): no answer is removed by a change.
+ * up when the start, the end, the meeting address or the place changes. The limit of places and "a replay will exist"
+ * change here too (#1515): no answer is removed by a change.
  *
  * After the event (#1516): the replay link and the notes. A value that is not empty is accepted only when the event,
  * after the change, is published and its end is before now; an empty value (null or '') clears the field at any time.
  * They do not move `sequence`, and the server never opens the replay link.
+ *
+ * The members who answered Yes or Replay only are told (#1482, ADR 0080) when a published event that is not over moves
+ * or gets another place or meeting address, and when the replay link is added the first time (once,
+ * `replay_notified_at`). A new start opens the reminders again. Another title, description, limit or cover tells nobody.
  */
 class UpdateEvent implements UpdatesEvents
 {
@@ -125,7 +133,7 @@ class UpdateEvent implements UpdatesEvents
         $replay = array_key_exists('replay_url', $changes) ? [$changes['replay_url']] : null;
         $notes = array_key_exists('notes', $changes) ? [$changes['notes']] : null;
 
-        DB::transaction(function () use ($event, $changes, $newEndsAt, $replay, $notes) {
+        [$change, $startMoved, $replayAdded] = DB::transaction(function () use ($event, $changes, $newEndsAt, $replay, $notes): array {
             // A change of the limit waits for the answers that are being written, and they wait for it (#1515): the lock
             // of the row of the event, as in AnswerEvent. The times, the replay link and the notes (#1516) are decided
             // from the locked row: a change of state that runs at the same moment comes before or after, never between
@@ -136,12 +144,30 @@ class UpdateEvent implements UpdatesEvents
             if ($event->isDirty(self::SEQUENCE_FIELDS)) {
                 $event->sequence++;
             }
+            // What the members who answered are told (#1482): a new time first, else a new place or meeting address
+            $change = match (true) {
+                $event->isDirty(['starts_at', 'ends_at']) => KnowiiEventChange::Moved,
+                $event->isDirty(['meeting_url', 'place']) => KnowiiEventChange::Details,
+                default => null,
+            };
+            // A new start opens both reminders again, and skips the ones whose new time passed
+            $startMoved = $event->isDirty('starts_at');
+            if ($startMoved) {
+                EventReminders::arm($event, true);
+            }
+            // The replay is told once, when the link is added the first time
+            $replayAdded = $event->isDirty('replay_url') && $event->getOriginal('replay_url') === null && $event->replay_url !== null && $event->replay_notified_at === null;
+            if ($replayAdded) {
+                $event->replay_notified_at = now();
+            }
             $syncUploads = $event->isDirty(['body', 'notes', 'cover_upload_id']);
             $event->save();
 
             if ($syncUploads) {
                 $event->syncUploads();
             }
+
+            return [$change, $startMoved, $replayAdded];
         });
 
         Log::info('Event updated', ['event' => $event->cuid, 'fields' => array_keys($validated)]);
@@ -151,8 +177,26 @@ class UpdateEvent implements UpdatesEvents
         if ($formerHostId !== null && $formerHostId !== $event->host_id) {
             app(PrunesNotifications::class)->forFormerHost($event, $formerHostId);
         }
+        self::tellAnswers($user, $event, $change, $startMoved, $replayAdded);
 
         return $event;
+    }
+
+    /**
+     * The lines of the members who answered (#1482, ADR 0080): a change of a published event that is not over (kind 26,
+     * at once), and the first replay link (kind 29). A new start takes the reminders of the old start away
+     */
+    private static function tellAnswers(User $user, Event $event, ?KnowiiEventChange $change, bool $startMoved, bool $replayAdded): void
+    {
+        if ($startMoved) {
+            app(PrunesNotifications::class)->forEventReminders($event);
+        }
+        if ($change !== null && $event->state === KnowiiEventState::Published && ! $event->isPast()) {
+            app(Notifies::class)->notifyAnswers($event, KnowiiEventNotice::Changed, $user->id, $change);
+        }
+        if ($replayAdded) {
+            app(Notifies::class)->notifyAnswers($event, KnowiiEventNotice::Replay, $user->id);
+        }
     }
 
     /**

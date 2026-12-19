@@ -22,4 +22,10 @@ enum KnowiiNotificationReason: string
     case StartedCourse = 'started_course';
     // You host the event (#1516)
     case HostsEvent = 'hosts_event';
+    // You answered Yes or Replay only to the event (#1482)
+    case AnsweredEvent = 'answered_event';
+    // You answered Yes to the event (#1482)
+    case SaidYes = 'said_yes';
+    // You answered Replay only to the event (#1482)
+    case AskedReplay = 'asked_replay';
 }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\KnowiiEventChange;
 use App\Enums\KnowiiFollowReason;
 use App\Enums\KnowiiNotificationKind;
 use App\Http\Resources\NotificationResource;
@@ -34,6 +35,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?int $chat_message_id
  * @property ?int $page_id
  * @property ?int $event_id
+ * @property ?KnowiiEventChange $event_change What a line of the kind `event_changed` says (#1482); null for the other kinds
  * @property string $dedupe_key
  * @property ?Carbon $seen_at
  * @property ?Carbon $read_at
@@ -67,6 +69,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @method static Builder<static>|Notification whereCreatedAt($value)
  * @method static Builder<static>|Notification whereCuid($value)
  * @method static Builder<static>|Notification whereDedupeKey($value)
+ * @method static Builder<static>|Notification whereEventChange($value)
  * @method static Builder<static>|Notification whereEventId($value)
  * @method static Builder<static>|Notification whereId($value)
  * @method static Builder<static>|Notification whereKind($value)
@@ -104,6 +107,7 @@ class Notification extends Model
         'chat_message_id',
         'page_id',
         'event_id',
+        'event_change',
         'dedupe_key',
         'seen_at',
         'read_at',
@@ -133,6 +137,7 @@ class Notification extends Model
     {
         return [
             'kind' => KnowiiNotificationKind::class,
+            'event_change' => KnowiiEventChange::class,
             'seen_at' => 'datetime',
             'read_at' => 'datetime',
         ];
@@ -207,7 +212,7 @@ class Notification extends Model
     }
 
     /**
-     * The item of an `event_new` row (#1513)
+     * The item of an `event_new` row (#1513), and of the rows of the members who answered the event (#1482)
      *
      * @return BelongsTo<Event, covariant $this>
      */

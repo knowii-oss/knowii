@@ -28,6 +28,17 @@ enum KnowiiNotificationKind: string
     case EventNew = 'event_new';
     // A first-level comment on an event that the member hosts (#1516, ADR 0053)
     case EventComment = 'event_comment';
+    // An event that the member answered Yes or Replay only moved, changed its place or meeting address, was cancelled or
+    // is back on (#1482, ADR 0080, kind 26)
+    case EventChanged = 'event_changed';
+    // An event that the member answered Yes starts in 24 hours (kind 27)
+    case EventReminder24h = 'event_reminder_24h';
+    // An event that the member answered Yes starts in 1 hour (kind 28)
+    case EventReminder1h = 'event_reminder_1h';
+    // The replay of an event that the member answered Replay only is ready (kind 29, level 1)
+    case EventReplay = 'event_replay';
+    // The replay of an event that the member answered Yes is ready (kind 29, level 2)
+    case EventReplayYes = 'event_replay_yes';
 
     /**
      * 0 Account, 1 Needs you, 2 Following, 3 Around you (design 2.1).
@@ -35,9 +46,19 @@ enum KnowiiNotificationKind: string
     final public function level(): int
     {
         return match ($this) {
-            self::PostComment, self::CommentReply, self::Mention, self::EventComment => 1,
-            self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat, self::LessonNew, self::EventNew => 2,
+            self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay => 1,
+            self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat, self::LessonNew, self::EventNew, self::EventReplayYes => 2,
         };
+    }
+
+    /**
+     * The kinds that tell the members who answered an event (#1482, ADR 0080): about their own answer
+     *
+     * @return list<self>
+     */
+    final public static function ofEventAnswers(): array
+    {
+        return [self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay, self::EventReplayYes];
     }
 
     /**
@@ -53,6 +74,9 @@ enum KnowiiNotificationKind: string
             self::SpacePost, self::SpaceChat, self::EventNew => KnowiiNotificationReason::SpaceEverything,
             self::LessonNew => KnowiiNotificationReason::StartedCourse,
             self::EventComment => KnowiiNotificationReason::HostsEvent,
+            self::EventChanged => KnowiiNotificationReason::AnsweredEvent,
+            self::EventReminder24h, self::EventReminder1h, self::EventReplayYes => KnowiiNotificationReason::SaidYes,
+            self::EventReplay => KnowiiNotificationReason::AskedReplay,
         };
     }
 

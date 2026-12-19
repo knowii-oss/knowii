@@ -297,11 +297,11 @@ test('the version of a legal page is its updated date (#1353)', function () {
     expect(LegalPages::updated('dpa'))->toMatch('/^\d{4}-\d{2}-\d{2}$/');
 });
 
-test('the privacy policy tells about notifications and how long they stay (#1474)', function () {
+test('the privacy policy tells about notifications and how long they stay (#1474, #1482)', function () {
     config(['retention.notifications_read_days' => 60, 'retention.notifications_unread_days' => 90]);
 
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('html', fn (string $html) => str_contains($html, 'and the notifications that tell you when a member replies to you or mentions you, or when something new happens in a thread that you follow, in a space where you chose Everything, or in a course that you started (who wrote, about which post, comment, message or lesson, and when you saw it)')
+        ->where('html', fn (string $html) => str_contains($html, 'and the notifications that tell you when a member replies to you or mentions you, or when something new happens in a thread that you follow, in a space where you chose Everything, or in a course that you started, or when an event that you answered Yes or Replay only moves, is cancelled, starts soon or has its replay (who wrote, about which post, comment, message, lesson or event, and when you saw it)')
             && str_contains($html, 'Notifications: 60 days after you read them, 90 days when you never read them.'))
     );
 });

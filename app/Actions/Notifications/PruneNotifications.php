@@ -3,6 +3,8 @@
 namespace App\Actions\Notifications;
 
 use App\Contracts\Notifications\PrunesNotifications;
+use App\Enums\KnowiiEventAnswer;
+use App\Enums\KnowiiEventNotice;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\ChatMessage;
@@ -61,11 +63,11 @@ final class PruneNotifications implements PrunesNotifications
                 ->orWhereIn('comment_id', Comment::query()->where('author_id', $blocked->id)->select('id'))
                 ->orWhereIn('chat_message_id', ChatMessage::query()->where('author_id', $blocked->id)->select('id'))
                 ->orWhereIn('page_id', Page::query()->where('author_id', $blocked->id)->select('id'))
-                // The events that the blocked member hosts (#1513)
-                ->orWhereIn('event_id', Event::query()->where('host_id', $blocked->id)->select('id'))
-                // The "new event" rows of the events that the blocked member created for another host (ADR 0053 point 5)
+                // The "new event" rows of the events that the blocked member hosts (#1513) or created for another host (ADR
+                // 0053 point 5). The rows of the own answer of the blocker stay (#1482, events design 7.7): they never
+                // name the host
                 ->orWhere(static fn (Builder $inner) => $inner->where('kind', KnowiiNotificationKind::EventNew->value)
-                    ->whereIn('event_id', Event::query()->where('created_by', $blocked->id)->select('id')));
+                    ->whereIn('event_id', Event::query()->where(static fn (Builder $events) => $events->where('host_id', $blocked->id)->orWhere('created_by', $blocked->id))->select('id')));
         }));
     }
 
@@ -106,7 +108,24 @@ final class PruneNotifications implements PrunesNotifications
 
     final public function forDraftEvent(Event $event): int
     {
-        return $this->delete(Notification::query()->where('event_id', $event->id)->where('kind', KnowiiNotificationKind::EventNew->value));
+        // Every row of the event: "new event" and the rows of the members who answered (#1482)
+        return $this->delete(Notification::query()->where('event_id', $event->id));
+    }
+
+    final public function forEventReminders(Event $event): int
+    {
+        return $this->delete(Notification::query()->where('event_id', $event->id)->whereIn('kind', [KnowiiNotificationKind::EventReminder24h->value, KnowiiNotificationKind::EventReminder1h->value]));
+    }
+
+    final public function forAnswer(User $member, Event $event, ?KnowiiEventAnswer $answer): int
+    {
+        $kept = $answer === null ? [] : array_values(array_filter(array_map(static fn (KnowiiEventNotice $notice): ?KnowiiNotificationKind => $notice->kindFor($answer), KnowiiEventNotice::cases())));
+        $gone = array_values(array_map(
+            static fn (KnowiiNotificationKind $kind): string => $kind->value,
+            array_filter(KnowiiNotificationKind::ofEventAnswers(), static fn (KnowiiNotificationKind $kind): bool => ! in_array($kind, $kept, true)),
+        ));
+
+        return $gone === [] ? 0 : $this->delete(Notification::query()->where('user_id', $member->id)->where('event_id', $event->id)->whereIn('kind', $gone));
     }
 
     final public function forFormerHost(Event $event, int $formerHostId): int

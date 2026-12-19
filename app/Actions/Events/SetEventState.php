@@ -3,12 +3,16 @@
 namespace App\Actions\Events;
 
 use App\Contracts\Events\SetsEventStates;
+use App\Contracts\Notifications\Notifies;
 use App\Contracts\Notifications\PrunesNotifications;
+use App\Enums\KnowiiEventChange;
+use App\Enums\KnowiiEventNotice;
 use App\Enums\KnowiiEventState;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\BusinessException;
 use App\Models\Event;
 use App\Models\User;
+use App\Support\EventReminders;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -24,6 +28,9 @@ use Illuminate\Validation\Rule;
  *
  * The change is decided inside the lock of the row of the event, from the state and the start of that row: two changes
  * of one event run one after the other, and the second one sees what the first one wrote.
+ *
+ * A cancel and a restore tell the members who said Yes or Replay only (#1482, ADR 0080), and a publication skips the
+ * reminders whose time already passed.
  */
 class SetEventState implements SetsEventStates
 {
@@ -84,6 +91,10 @@ class SetEventState implements SetsEventStates
             }
             $event->state = $target;
             $event->sequence++;
+            // A reminder whose time passed while the event was a draft or cancelled is skipped (#1482)
+            if ($target === KnowiiEventState::Published) {
+                EventReminders::arm($event, false);
+            }
             $event->save();
 
             return $from;
@@ -102,8 +113,28 @@ class SetEventState implements SetsEventStates
             KnowiiEventState::Published => EventPublication::published($user, $event, $from === KnowiiEventState::Draft, $notifyNow),
             KnowiiEventState::Cancelled => event(SpaceContentChanged::forEvent(SpaceContentChanged::EVENT_UPDATED, $event)),
         };
+        self::tellAnswers($user, $event, $from, $target);
 
         return $event;
+    }
+
+    /**
+     * A cancel and a restore tell the members who said Yes or Replay only (#1482, kind 26), at once, unless the event is
+     * over. A cancel takes the reminders away: no reminder goes for a cancelled event
+     */
+    private static function tellAnswers(User $user, Event $event, KnowiiEventState $from, KnowiiEventState $target): void
+    {
+        $change = match (true) {
+            $target === KnowiiEventState::Cancelled => KnowiiEventChange::Cancelled,
+            $from === KnowiiEventState::Cancelled && $target === KnowiiEventState::Published => KnowiiEventChange::Restored,
+            default => null,
+        };
+        if ($change === KnowiiEventChange::Cancelled) {
+            app(PrunesNotifications::class)->forEventReminders($event);
+        }
+        if ($change !== null && ! $event->isPast()) {
+            app(Notifies::class)->notifyAnswers($event, KnowiiEventNotice::Changed, $user->id, $change);
+        }
     }
 
     /**

@@ -53,9 +53,11 @@ class NotificationResource extends AbstractKnowiiJsonResource
             'excerpt' => self::excerptOf($notification),
             // What the client needs to open the exact item
             'target' => self::targetOf($notification),
-            // The start of the event of an `event_new` row (#1513): the client writes it in the zone of the reader. Null
-            // for the other kinds
+            // The start of the event of a row about an event (`event_new`, #1513, and the rows of the members who answered
+            // it, #1482): the client writes it in the zone of the reader. Null for the other kinds
             'event_starts_at' => $notification->event?->starts_at,
+            // What an `event_changed` row says (#1482): moved, details, cancelled, restored. Null for the other kinds
+            'event_change' => $notification->event_change,
             'seen_at' => $notification->seen_at,
             'read_at' => $notification->read_at,
             'created_at' => $notification->created_at,

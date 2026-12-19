@@ -555,6 +555,11 @@ class Constants
     // The fan-out reads its recipients in chunks of this size, one queued job per chunk (#1475, design 6.14)
     public const int NOTIFICATIONS_FANOUT_CHUNK = 500;
 
+    // The reminders of an event for the members who said Yes, before its start (#1482, ADR 0080, events design 8.3)
+    public const int EVENT_REMINDER_LONG_MINUTES = 24 * 60;
+
+    public const int EVENT_REMINDER_SHORT_MINUTES = 60;
+
     /**
      * @var list<string>
      */

@@ -27,3 +27,8 @@ Schedule::command('entitlements:sync')->dailyAt('02:30')->withoutOverlapping()->
 // mail at MAIL_NOTIFICATION_HOLD_PERCENT, and the end of the hold when the numbers are below it again. The run is short
 // (the read of the provider has a timeout), so its lock ends after 10 minutes: a killed run never stops the check for a day
 Schedule::command('mail:check-budget')->hourly()->withoutOverlapping(10)->onOneServer();
+
+// The reminders of the events (#1482, ADR 0080): 24 hours and 1 hour before the start, for the members who said Yes. Each
+// reminder goes once (a guard on the event); a run that comes late skips a reminder whose moment passed. The lock ends after
+// 5 minutes, so a killed run does not stop the reminders for long
+Schedule::command('events:remind')->everyMinute()->withoutOverlapping(5)->onOneServer();

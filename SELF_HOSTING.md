@@ -410,6 +410,7 @@ The scheduled tasks:
 3. `mailing-lists:prune`, every day at 03:50: deletes the waitlist contacts 12 months after the signup, and the unconfirmed or unsubscribed contacts of the waitlist and the newsletter 30 days after their last change (EmailOctopus API). It does nothing while `EMAILOCTOPUS_API_KEY` is empty.
 4. `entitlements:sync`, every day at 02:30 (#1386): queues a read of the entitlements for every connected account of the sign-in provider, one a second, and clears the access group memberships that rules gave in a community that is not listed in `OIDC_ENTITLEMENT_COMMUNITIES` any more (or everywhere, and deletes the stored keys, when `OIDC_ENTITLEMENTS_URL` is empty). The ids of the change calls of the provider are kept 24 hours in the cache and forgotten with it.
 5. `mail:check-budget`, every hour (#1477): compares the emails of the month with the quota, sends the alert at 80% to `MAIL_ALERT_TO`, and holds or releases the notification emails (see "Mail volume" in step 4). It does nothing without a quota. Run `php artisan mail:check-budget` to see the numbers.
+6. `events:remind`, every minute (#1482): the reminders of the events, 24 hours and 1 hour before the start, for the members who said Yes. Each reminder goes once; a run that comes late skips a reminder whose moment passed (a 24-hour reminder inside the last hour, any reminder of an event that started). It needs the worker of the queue `notifications`, which writes the lines.
 
 The periods come from `config/retention.php` (see step 4).
 

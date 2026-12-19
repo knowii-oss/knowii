@@ -61,6 +61,7 @@ use App\Actions\Events\AnswerEvent;
 use App\Actions\Events\CreateEvent;
 use App\Actions\Events\DeleteEvent;
 use App\Actions\Events\DuplicateEvent;
+use App\Actions\Events\RemindEvents;
 use App\Actions\Events\SetEventState;
 use App\Actions\Events\UpdateEvent;
 use App\Actions\InvitationImports\ConfirmInvitationImport;
@@ -195,6 +196,7 @@ use App\Contracts\Events\AnswersEvents;
 use App\Contracts\Events\CreatesEvents;
 use App\Contracts\Events\DeletesEvents;
 use App\Contracts\Events\DuplicatesEvents;
+use App\Contracts\Events\RemindsEvents;
 use App\Contracts\Events\SetsEventStates;
 use App\Contracts\Events\UpdatesEvents;
 use App\Contracts\InvitationImports\ConfirmsInvitationImports;
@@ -465,6 +467,8 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(DuplicatesEvents::class, DuplicateEvent::class);
         // The answers of members to events (#1515, ADR 0053)
         app()->singleton(AnswersEvents::class, AnswerEvent::class);
+        // The reminders of the events for the members who said Yes (#1482, ADR 0080)
+        app()->singleton(RemindsEvents::class, RemindEvents::class);
         app()->singleton(UpdatesPosts::class, UpdatePost::class);
         app()->singleton(DeletesPosts::class, DeletePost::class);
         app()->singleton(PinsPosts::class, PinPost::class);

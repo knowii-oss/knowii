@@ -58,6 +58,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property KnowiiEventState $state
  * @property int $sequence Goes up when the time, the address, the place or the state changes
  * @property ?Carbon $published_notified_at When the "new event" lines were queued
+ * @property ?Carbon $reminded_24h_at The 24-hour reminder was sent or skipped (#1482); null again when the start moves
+ * @property ?Carbon $reminded_1h_at The 1-hour reminder was sent or skipped (#1482); null again when the start moves
+ * @property ?Carbon $replay_notified_at When the replay was told, once (#1482)
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Community $community
@@ -100,7 +103,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @method static Builder<static>|Event whereNotesHtml($value)
  * @method static Builder<static>|Event wherePlace($value)
  * @method static Builder<static>|Event wherePublishedNotifiedAt($value)
+ * @method static Builder<static>|Event whereReminded1hAt($value)
+ * @method static Builder<static>|Event whereReminded24hAt($value)
  * @method static Builder<static>|Event whereReplayExpected($value)
+ * @method static Builder<static>|Event whereReplayNotifiedAt($value)
  * @method static Builder<static>|Event whereReplayUrl($value)
  * @method static Builder<static>|Event whereSequence($value)
  * @method static Builder<static>|Event whereSlug($value)
@@ -155,6 +161,9 @@ class Event extends Model
         'state',
         'sequence',
         'published_notified_at',
+        'reminded_24h_at',
+        'reminded_1h_at',
+        'replay_notified_at',
     ];
 
     /**
@@ -194,6 +203,9 @@ class Event extends Model
             'state' => KnowiiEventState::class,
             'sequence' => 'integer',
             'published_notified_at' => 'datetime',
+            'reminded_24h_at' => 'datetime',
+            'reminded_1h_at' => 'datetime',
+            'replay_notified_at' => 'datetime',
         ];
     }
 
