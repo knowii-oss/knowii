@@ -120,6 +120,15 @@ test('the terms of service name DeveloPassion SRL, Belgian law and the public co
     );
 });
 
+test('the terms of service name the address of the application, not the one of the product website (#1773)', function () {
+    $this->get('/terms-of-service')->assertInertia(fn ($page) => $page
+        ->where('updated', '2026-12-19')
+        ->where('html', fn (string $html) => str_contains($html, 'These terms apply when you use Knowii on app.knowii.net: the website, the platform and the API.')
+            && str_contains($html, 'These terms apply to the app.knowii.net instance only.')
+            && ! str_contains($html, ' knowii.net'))
+    );
+});
+
 test('every legal page shows the same public contact address (#1309)', function (string $url) {
     $this->get($url)->assertInertia(fn ($page) => $page->where('html', fn (string $html) => ! str_contains($html, '@knowii.net')));
 })->with('hosted legal pages');
