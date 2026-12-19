@@ -68,11 +68,11 @@ describe('SpacePage, the way in of an open community (#1486)', () => {
       </AppDataProvider>,
     );
 
-  it('shows "Sign up to join" and "Sign in" in the header to a visitor', () => {
+  it('shows "Sign up to join Tests" and "Sign in" in the header to a visitor (#1578)', () => {
     renderPage({ ...props.community, join_policy: 'open', is_member: false } as Community);
 
     const header = screen.getByRole('banner');
-    expect(within(header).getByRole('link', { name: 'Sign up to join' })).toBeInTheDocument();
+    expect(within(header).getByRole('link', { name: 'Sign up to join Tests' })).toBeInTheDocument();
     expect(within(header).getByRole('link', { name: 'Sign in' })).toBeInTheDocument();
   });
 

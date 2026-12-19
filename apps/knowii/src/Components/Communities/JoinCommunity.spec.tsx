@@ -69,11 +69,11 @@ function reloadOptions(): { onSuccess?: () => void } {
 }
 
 describe('JoinCommunity (#1486)', () => {
-  it('offers "Sign up to join" and "Sign in" to a visitor of an open community', () => {
+  it('offers "Sign up to join Atlas Garden" and "Sign in" to a visitor of an open community (#1578)', () => {
     page.user = null;
     renderJoin();
 
-    expect(screen.getByRole('link', { name: 'Sign up to join' })).toHaveAttribute('href', '/register');
+    expect(screen.getByRole('link', { name: 'Sign up to join Atlas Garden' })).toHaveAttribute('href', '/register');
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
     expect(screen.queryByRole('button', { name: /^Join/ })).toBeNull();
   });

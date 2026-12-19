@@ -10,6 +10,11 @@ import type { CommunityJoinPolicy } from '@knowii/common';
 export const joinLabel = (communityName: string): string => `Join ${communityName}`;
 
 /**
+ * The sign-up link of a visitor of an open community: it names the community, like the "Join" button
+ */
+export const signUpToJoinLabel = (communityName: string): string => `Sign up to join ${communityName}`;
+
+/**
  * The label of the "Join" button under the comments of a person who is not a member
  */
 export const JOIN_TO_COMMENT = 'Join to comment';

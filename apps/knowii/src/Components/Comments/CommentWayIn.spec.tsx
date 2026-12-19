@@ -50,7 +50,7 @@ const community = (changes: Partial<Community> = {}) =>
 
 const BY_INVITATION = 'This community is by invitation. Ask a member for an invitation.';
 
-function renderSection(options: { visitor: boolean; community: Community; canComment?: boolean; comments?: Comment[] }) {
+function renderSection(options: { visitor: boolean; community: Community; canComment?: boolean; closed?: boolean; comments?: Comment[] }) {
   page.user = options.visitor ? null : { cuid: 'u9' };
   return render(
     <AppDataProvider>
@@ -62,6 +62,7 @@ function renderSection(options: { visitor: boolean; community: Community; canCom
           currentUserCuid={options.visitor ? null : 'u9'}
           canComment={options.canComment ?? false}
           canModerate={false}
+          closed={options.closed ?? false}
         />
       </VisitorProvider>
     </AppDataProvider>,
@@ -141,6 +142,35 @@ describe('the way to comment of a person who is not a member (#1578)', () => {
     expect(screen.getByRole('form', { name: 'Write a comment' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Join/ })).toBeNull();
     expect(screen.queryByText(BY_INVITATION)).toBeNull();
+  });
+
+  it.each([
+    ['a signed-in person who is not a member of an open community', false, 'open'],
+    ['a signed-in person who is not a member of a community by invitation', false, 'invitation'],
+    ['a visitor of an open community', true, 'open'],
+    ['a visitor of a community by invitation', true, 'invitation'],
+  ] as const)('comments that take no new comment (a post marker): %s gets no way in', (_who, visitor, joinPolicy) => {
+    const comments = [
+      {
+        cuid: 'k1',
+        body: 'Kept',
+        body_html: '<p>Kept</p>',
+        edited_at: null,
+        deleted_at: null,
+        author: { cuid: 'ada', name: 'Ada', username: 'ada' },
+        parent_cuid: null,
+        replies: [],
+        created_at: new Date(),
+        updated_at: new Date(),
+      },
+    ] as Comment[];
+    renderSection({ visitor, community: community({ join_policy: joinPolicy }), closed: true, comments });
+
+    expect(screen.getByText('Kept')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Join/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /sign/i })).toBeNull();
+    expect(screen.queryByText(BY_INVITATION)).toBeNull();
+    expect(screen.queryByText('Members see your name and profile. You can leave at any time.')).toBeNull();
   });
 
   it('a member who cannot comment here (a deleted post): no way in either', () => {

@@ -97,7 +97,7 @@ describe('The public community page (#1485)', () => {
     expect(screen.queryByRole('link', { name: /Sign up/ })).toBeNull();
   });
 
-  it('shows "Sign up to join" and "Sign in" to a visitor when the community is open (#1486)', () => {
+  it('shows "Sign up to join Tests" and "Sign in" to a visitor when the community is open (#1486, #1578)', () => {
     page.user = null;
     render(
       <PublicCommunityPage
@@ -109,7 +109,7 @@ describe('The public community page (#1485)', () => {
     );
 
     const slot = document.querySelector('[data-slot="join"]') as HTMLElement;
-    expect(within(slot).getByRole('link', { name: 'Sign up to join' })).toHaveAttribute('href', '/register');
+    expect(within(slot).getByRole('link', { name: 'Sign up to join Tests' })).toHaveAttribute('href', '/register');
     expect(within(slot).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
     expect(screen.queryByRole('link', { name: 'Sign up' })).toBeNull();
   });
