@@ -704,6 +704,12 @@ test('the lines carry the end of the event and, for the 1-hour reminder, whether
     expect($line['event_ends_at'])->toBe('2026-11-17T10:00:00.000000Z')
         ->and($line['can_join'])->toBeTrue();
 
+    // An event that ended has nothing to join
+    $this->travelTo(CarbonImmutable::parse('2026-11-17T10:01:00Z'));
+    $line = collect($this->actingAs($this->c['member'])->getJson(ApiRoutes::path(ApiRoutes::NOTIFICATIONS))->assertOk()->json('data'))->firstWhere('kind', 'event_reminder_1h');
+    expect($line['can_join'])->toBeFalse();
+    $this->travelTo(CarbonImmutable::parse('2026-11-17T08:00:00Z'));
+
     // Without a meeting address there is nothing to join
     $this->event->update(['meeting_url' => null]);
     $line = collect($this->actingAs($this->c['member'])->getJson(ApiRoutes::path(ApiRoutes::NOTIFICATIONS))->assertOk()->json('data'))->firstWhere('kind', 'event_reminder_1h');
@@ -712,11 +718,10 @@ test('the lines carry the end of the event and, for the 1-hour reminder, whether
     expect(Notification::factory()->make(['kind' => KnowiiNotificationKind::CommentReply])->toResource()->resolve()['can_join'])->toBeFalse();
 });
 
-test('no kind of an event is mailed until the email part opts it in', function () {
-    foreach ([KnowiiNotificationKind::EventNew, ...KnowiiNotificationKind::ofEventAnswers()] as $kind) {
+test('no kind is mailed until the email slice (#1393) opts it in', function () {
+    foreach (KnowiiNotificationKind::cases() as $kind) {
         expect($kind->emailGroup())->toBeNull();
     }
-    expect(KnowiiNotificationKind::ThreadComment->emailGroup())->toBeNull();
 });
 
 test('the "Catch up" card gives the kind, the change and the times of a line of an event', function () {

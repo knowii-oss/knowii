@@ -61,9 +61,10 @@ class NotificationResource extends AbstractKnowiiJsonResource
             'event_ends_at' => $notification->event?->ends_at,
             // What an `event_changed` row says (#1482): moved, details, cancelled, restored. Null for the other kinds
             'event_change' => $notification->event_change,
-            // The 1-hour reminder of an event with a meeting address says "Join" (#1482, ADR 0080). The row exists only for
-            // a Yes, which sees the address (ADR 0053 point 6, `viewLocation`): a new answer deletes it. False otherwise
-            'can_join' => $notification->kind === KnowiiNotificationKind::EventReminder1h && $notification->event?->meeting_url !== null,
+            // The 1-hour reminder of an event with a meeting address says "Join" (#1482, ADR 0080), until the event ends.
+            // The row exists only for a Yes, which sees the address (ADR 0053 point 6, `viewLocation`): a new answer deletes
+            // it. False otherwise
+            'can_join' => $notification->kind === KnowiiNotificationKind::EventReminder1h && $notification->event !== null && $notification->event->meeting_url !== null && ! $notification->event->isPast(),
             'seen_at' => $notification->seen_at,
             'read_at' => $notification->read_at,
             'created_at' => $notification->created_at,
