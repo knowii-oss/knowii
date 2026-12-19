@@ -1,3 +1,4 @@
+import './zod-setup'; // First, as in main.tsx: the tests parse with the same Zod setting as the application (#1777)
 import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
 import { afterEach } from 'vitest';
