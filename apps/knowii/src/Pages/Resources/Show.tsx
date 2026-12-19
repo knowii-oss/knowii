@@ -151,6 +151,7 @@ export default function ResourcePage(props: Props) {
         <CapturedArticle article={props.article} excerpt={resource.resource.excerpt} />
 
         <CommentSection
+          community={community}
           subject={{ communityCuid: community.cuid, spaceCuid: space.cuid, resourceCuid: resource.cuid }}
           initialComments={props.comments}
           initialPagination={props.commentsPagination}

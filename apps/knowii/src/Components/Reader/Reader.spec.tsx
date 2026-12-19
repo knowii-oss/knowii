@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import type { Comment, CourseMaterial } from '@knowii/common';
+import type { Comment, Community, CourseMaterial } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { CommentSection } from '@/Components/Comments/CommentSection';
 import { PostComposer } from '@/Components/Posts/PostComposer';
@@ -41,6 +41,17 @@ const comments: Comment[] = [
   },
 ];
 const subject = { communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' };
+// A community by invitation: a visitor gets "Sign in to reply" (#1578)
+const community = {
+  cuid: 'community',
+  name: 'Tests',
+  slug: 'tests',
+  description: '',
+  visibility: 'public',
+  join_policy: 'invitation',
+  is_member: false,
+} as Community;
+const memberView = { ...community, is_member: true } as Community;
 
 function asVisitor(children: React.ReactNode) {
   return render(
@@ -53,7 +64,14 @@ function asVisitor(children: React.ReactNode) {
 describe('the pages of a visitor (#1387)', () => {
   it('shows a link to the sign-in page in place of the comment composer', () => {
     asVisitor(
-      <CommentSection subject={subject} initialComments={comments} currentUserCuid={null} canComment={false} canModerate={false} />,
+      <CommentSection
+        community={community}
+        subject={subject}
+        initialComments={comments}
+        currentUserCuid={null}
+        canComment={false}
+        canModerate={false}
+      />,
     );
 
     expect(screen.getByRole('link', { name: 'Sign in to reply' })).toHaveAttribute('href', '/login');
@@ -64,7 +82,14 @@ describe('the pages of a visitor (#1387)', () => {
   it('keeps the composer, and no link, for a member', () => {
     render(
       <AppDataProvider>
-        <CommentSection subject={subject} initialComments={comments} currentUserCuid="bob" canComment={true} canModerate={false} />
+        <CommentSection
+          community={memberView}
+          subject={subject}
+          initialComments={comments}
+          currentUserCuid="bob"
+          canComment={true}
+          canModerate={false}
+        />
       </AppDataProvider>,
     );
 
@@ -75,7 +100,14 @@ describe('the pages of a visitor (#1387)', () => {
   it('listens to no channel: a comment that arrives does not load anything', () => {
     const list = vi.spyOn(knowiiApiClient.communities.comments, 'list');
     asVisitor(
-      <CommentSection subject={subject} initialComments={comments} currentUserCuid={null} canComment={false} canModerate={false} />,
+      <CommentSection
+        community={community}
+        subject={subject}
+        initialComments={comments}
+        currentUserCuid={null}
+        canComment={false}
+        canModerate={false}
+      />,
     );
 
     emitSocketEvent('community.community.space.space', 'space.comment.created', { space_cuid: 'space', post_cuid: 'post' });
@@ -152,7 +184,14 @@ describe('the composers of a public space (#1493)', () => {
     render(
       <AppDataProvider>
         <PostComposer open={true} communityCuid="c" spaceCuid="s" spaceName="News" onClose={() => undefined} onSaved={() => undefined} />
-        <CommentSection subject={subject} initialComments={comments} currentUserCuid="bob" canComment={true} canModerate={false} />
+        <CommentSection
+          community={memberView}
+          subject={subject}
+          initialComments={comments}
+          currentUserCuid="bob"
+          canComment={true}
+          canModerate={false}
+        />
       </AppDataProvider>,
     );
 

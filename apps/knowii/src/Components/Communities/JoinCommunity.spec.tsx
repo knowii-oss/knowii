@@ -1,8 +1,9 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Community } from '@knowii/common';
-import { knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
 import { JoinCommunity } from './JoinCommunity';
 
 const page = vi.hoisted(() => ({ user: null as { cuid: string } | null }));
@@ -29,13 +30,14 @@ beforeAll(() => {
 beforeEach(() => {
   vi.restoreAllMocks();
   router.reload.mockClear();
+  Element.prototype.scrollIntoView = vi.fn();
 });
 
 const community = (changes: Partial<Community> = {}) =>
   ({
     cuid: 'c1',
-    name: 'Tests',
-    slug: 'tests',
+    name: 'Atlas Garden',
+    slug: 'atlas-garden',
     description: '',
     visibility: 'private',
     join_policy: 'open',
@@ -43,43 +45,64 @@ const community = (changes: Partial<Community> = {}) =>
     ...changes,
   }) as Community;
 
+const JOIN_NOTE = 'Members see your name and profile. You can leave at any time.';
+const BY_INVITATION = 'This community is by invitation. Ask a member for an invitation.';
+
+function renderJoin(props: Partial<Parameters<typeof JoinCommunity>[0]> = {}) {
+  return render(
+    <AppDataProvider>
+      <main>
+        <h1>The page</h1>
+        <JoinCommunity community={community()} {...props} />
+      </main>
+      <Toaster />
+    </AppDataProvider>,
+  );
+}
+
+/**
+ * The options of the last reload of the page: the test plays the answer of the server
+ */
+function reloadOptions(): { onSuccess?: () => void } {
+  const call = router.reload.mock.calls.at(-1) as [{ onSuccess?: () => void }] | undefined;
+  return call?.[0] ?? {};
+}
+
 describe('JoinCommunity (#1486)', () => {
   it('offers "Sign up to join" and "Sign in" to a visitor of an open community', () => {
     page.user = null;
-    render(<JoinCommunity community={community()} />);
+    renderJoin();
 
     expect(screen.getByRole('link', { name: 'Sign up to join' })).toHaveAttribute('href', '/register');
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
-    expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Join/ })).toBeNull();
   });
 
   it('offers "Join" to a signed-in person who is not a member', () => {
     page.user = { cuid: 'u9' };
-    render(<JoinCommunity community={community()} />);
+    renderJoin();
 
-    expect(screen.getByRole('button', { name: 'Join' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Join Atlas Garden' })).toBeEnabled();
     expect(screen.queryByRole('link', { name: /Sign/ })).toBeNull();
   });
 
-  it('shows nothing for a community by invitation, nor for a member', () => {
+  it('shows nothing to a member', () => {
     page.user = { cuid: 'u9' };
-    const { container, rerender } = render(<JoinCommunity community={community({ join_policy: 'invitation' })} />);
-    expect(container).toBeEmptyDOMElement();
+    const { container } = render(
+      <AppDataProvider>
+        <JoinCommunity community={community({ is_member: true })} />
+      </AppDataProvider>,
+    );
 
-    rerender(<JoinCommunity community={community({ is_member: true })} />);
-    expect(container).toBeEmptyDOMElement();
-
-    page.user = null;
-    rerender(<JoinCommunity community={community({ join_policy: 'invitation' })} />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it('joins with the keyboard and loads the page again as a member', async () => {
     page.user = { cuid: 'u9' };
     const join = vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({ ok: true, message: '', data: community() });
-    render(<JoinCommunity community={community()} />);
+    renderJoin();
 
-    screen.getByRole('button', { name: 'Join' }).focus();
+    screen.getByRole('button', { name: 'Join Atlas Garden' }).focus();
     await userEvent.keyboard('{Enter}');
 
     await waitFor(() => expect(join).toHaveBeenCalledWith('c1'));
@@ -90,9 +113,9 @@ describe('JoinCommunity (#1486)', () => {
     page.user = { cuid: 'u9' };
     let finish: (value: Awaited<ReturnType<typeof knowiiApiClient.communities.members.join>>) => void = () => undefined;
     const join = vi.spyOn(knowiiApiClient.communities.members, 'join').mockReturnValue(new Promise((resolve) => (finish = resolve)));
-    render(<JoinCommunity community={community()} />);
+    renderJoin();
 
-    const button = screen.getByRole('button', { name: 'Join' });
+    const button = screen.getByRole('button', { name: 'Join Atlas Garden' });
     button.focus();
     await userEvent.keyboard('{Enter}');
 
@@ -106,7 +129,7 @@ describe('JoinCommunity (#1486)', () => {
     await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'false'));
   });
 
-  it('shows the message of the refusal, and stays', async () => {
+  it('shows the message of the refusal, tied to the button, and stays', async () => {
     page.user = { cuid: 'u9' };
     vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
       ok: false,
@@ -114,13 +137,99 @@ describe('JoinCommunity (#1486)', () => {
       message: 'You cannot join this community by yourself. Ask its managers for an invitation.',
       errors: {},
     });
-    render(<JoinCommunity community={community()} />);
+    renderJoin();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Join' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('You cannot join this community by yourself. Ask its managers for an invitation.');
-    expect(screen.getByRole('button', { name: 'Join' })).toHaveAccessibleDescription(alert.textContent ?? '');
+    expect(screen.getByRole('button', { name: 'Join Atlas Garden' })).toHaveAccessibleDescription(
+      `${JOIN_NOTE} You cannot join this community by yourself. Ask its managers for an invitation.`,
+    );
     expect(router.reload).not.toHaveBeenCalled();
+  });
+});
+
+describe('JoinCommunity says what joining does (#1578)', () => {
+  it('names the community on the button, with one line under it that describes the button', () => {
+    page.user = { cuid: 'u9' };
+    renderJoin();
+
+    const button = screen.getByRole('button', { name: 'Join Atlas Garden' });
+    expect(screen.getByText(JOIN_NOTE)).toBeInTheDocument();
+    expect(button).toHaveAccessibleDescription(JOIN_NOTE);
+  });
+
+  it('takes another label, with the same line ("Join to comment")', () => {
+    page.user = { cuid: 'u9' };
+    renderJoin({ label: 'Join to comment' });
+
+    expect(screen.getByRole('button', { name: 'Join to comment' })).toHaveAccessibleDescription(JOIN_NOTE);
+    expect(screen.queryByRole('button', { name: 'Join Atlas Garden' })).toBeNull();
+  });
+
+  it('confirms the join in a status message, and gives the focus to the title of the page that loads again', async () => {
+    page.user = { cuid: 'u9' };
+    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({ ok: true, message: '', data: community() });
+    renderJoin();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
+
+    await waitFor(() => expect(router.reload).toHaveBeenCalled());
+    const toast = await screen.findByRole('status');
+    await waitFor(() => expect(toast).toHaveTextContent('You joined Atlas Garden'));
+
+    act(() => reloadOptions().onSuccess?.());
+    expect(screen.getByRole('heading', { level: 1, name: 'The page' })).toHaveFocus();
+  });
+
+  it('gives the focus to the element that the page chooses after the join', async () => {
+    page.user = { cuid: 'u9' };
+    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({ ok: true, message: '', data: community() });
+    render(
+      <AppDataProvider>
+        <label htmlFor="field">Write a comment</label>
+        <textarea id="field" />
+        <JoinCommunity community={community()} label="Join to comment" focusAfterJoin={() => document.getElementById('field')} />
+      </AppDataProvider>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Join to comment' }));
+    await waitFor(() => expect(router.reload).toHaveBeenCalled());
+
+    act(() => reloadOptions().onSuccess?.());
+    expect(screen.getByRole('textbox', { name: 'Write a comment' })).toHaveFocus();
+  });
+});
+
+describe('JoinCommunity in a community by invitation (#1578)', () => {
+  it('tells a signed-in person who is not a member to ask for an invitation, with no button', () => {
+    page.user = { cuid: 'u9' };
+    renderJoin({ community: community({ join_policy: 'invitation' }) });
+
+    expect(screen.getByText(BY_INVITATION)).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('tells a visitor the same, with "Sign in" for the members and no "Sign up"', () => {
+    page.user = null;
+    renderJoin({ community: community({ join_policy: 'invitation' }) });
+
+    expect(screen.getByText(BY_INVITATION)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    expect(screen.queryByRole('link', { name: /Sign up/ })).toBeNull();
+    expect(within(document.body).queryByRole('button')).toBeNull();
+  });
+
+  it('shows nothing to a member of a community by invitation', () => {
+    page.user = { cuid: 'u9' };
+    const { container } = render(
+      <AppDataProvider>
+        <JoinCommunity community={community({ join_policy: 'invitation', is_member: true })} />
+      </AppDataProvider>,
+    );
+
+    expect(container).toBeEmptyDOMElement();
   });
 });

@@ -265,6 +265,7 @@ export default function PostPage(props: Props) {
         </article>
 
         <CommentSection
+          community={community}
           subject={{ communityCuid: community.cuid, spaceCuid: space.cuid, postCuid: post.cuid }}
           initialComments={props.comments}
           initialPagination={props.commentsPagination}

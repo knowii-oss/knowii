@@ -1,6 +1,7 @@
 <?php
 
 use App\ApiRoutes;
+use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Models\Community;
 
 beforeEach(function () {
@@ -44,6 +45,15 @@ test('the details page gives each role its controls (#1135)', function () {
         ->assertInertia(fn ($page) => $page->where('permissions.canUpdateCommunity', true)
             ->where('permissions.canDeleteCommunity', true));
 });
+
+test('the details page says who can join: the leave texts depend on it (#1578)', function (KnowiiCommunityJoinPolicy $policy) {
+    $this->c['community']->update(['join_policy' => $policy]);
+
+    $this->actingAs($this->c['member'])->get(aboutUrl($this->c['community']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('Communities/About')
+            ->where('community.join_policy', $policy->value));
+})->with([KnowiiCommunityJoinPolicy::Open, KnowiiCommunityJoinPolicy::Invitation]);
 
 test('outsiders cannot see the details page (#1135)', function () {
     $this->actingAs($this->c['outsider'])->get(aboutUrl($this->c['community']))->assertForbidden();
