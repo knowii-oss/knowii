@@ -3,6 +3,7 @@ import {
   browserTimeZone,
   currentTimeZoneName,
   formatEventRange,
+  formatEventSoon,
   formatEventStart,
   formatFullDateTime,
   instantToZonedDateTime,
@@ -134,6 +135,30 @@ describe('the time zones (#1476)', () => {
     );
     // Without a present, the clock decides
     expect(formatEventStart(new Date(), 'Europe/Brussels')).not.toContain(String(new Date().getUTCFullYear()));
+  });
+
+  it('writes the start of a reminder with "Today" or "Tomorrow" in the zone given, else the short line (#1482)', () => {
+    // 16:00 UTC: 17:00 in Brussels, 00:00 the next day in Singapore
+    const start = new Date('2026-11-18T16:00:00Z');
+    const dayBefore = new Date('2026-11-17T16:00:00Z');
+    const hourBefore = new Date('2026-11-18T15:00:00Z');
+
+    expect(formatEventSoon(start, 'Europe/Brussels', dayBefore)).toBe('Tomorrow, 17:00 Central European Standard Time');
+    expect(formatEventSoon(start, 'Europe/Brussels', hourBefore)).toBe('Today, 17:00 Central European Standard Time');
+    // At 23:00 in Singapore the start is at 00:00 the next day
+    expect(formatEventSoon(start, 'Asia/Singapore', hourBefore)).toBe('Tomorrow, 00:00 Singapore Standard Time');
+    // 24 hours before is 00:00 the day before in Singapore: tomorrow too
+    expect(formatEventSoon(start, 'Asia/Singapore', dayBefore)).toBe('Tomorrow, 00:00 Singapore Standard Time');
+    expect(formatEventSoon(start, 'Asia/Singapore', new Date('2026-11-17T15:59:00Z'))).toBe(
+      formatEventStart(start, 'Asia/Singapore', new Date('2026-11-17T15:59:00Z')),
+    );
+    // A line read days before or after: the short line, with the weekday and the date
+    const weekBefore = new Date('2026-11-10T09:00:00Z');
+    const after = new Date('2026-11-20T09:00:00Z');
+    expect(formatEventSoon(start, 'Europe/Brussels', weekBefore)).toBe(formatEventStart(start, 'Europe/Brussels', weekBefore));
+    expect(formatEventSoon(start, 'Europe/Brussels', after)).toBe(formatEventStart(start, 'Europe/Brussels', after));
+    // Without a known zone: the zone of the browser
+    expect(formatEventSoon(start, 'Not/AZone', hourBefore)).toBe(formatEventSoon(start, undefined, hourBefore));
   });
 
   it('writes the start of an event in the zone of the browser without a known zone', () => {

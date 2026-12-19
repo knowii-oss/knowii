@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { formatEventStart } from '../utils/time-zone.fn';
+import { formatEventSoon, formatEventStart } from '../utils/time-zone.fn';
 import { followReasonSchema } from './notification-follow.schema';
 import { authorSchema } from './post.schema';
 
@@ -20,6 +20,14 @@ export const notificationKindSchema = z.enum([
   'event_new',
   // A first-level comment on an event that the member hosts (#1516)
   'event_comment',
+  // An event that the member answered Yes or Replay only changed (#1482, kind 26)
+  'event_changed',
+  // An event that the member answered Yes starts in 24 hours, in 1 hour (#1482, kinds 27 and 28)
+  'event_reminder_24h',
+  'event_reminder_1h',
+  // The replay of an event that the member answered: Replay only (level 1), Yes (level 2) (#1482, kind 29)
+  'event_replay',
+  'event_replay_yes',
 ]);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
 
@@ -35,8 +43,18 @@ export const notificationReasonSchema = z.enum([
   'started_course',
   // The member hosts the event (#1516)
   'hosts_event',
+  // The answer of the member to the event (#1482): Yes or Replay only, Yes, Replay only
+  'answered_event',
+  'said_yes',
+  'asked_replay',
 ]);
 export type NotificationReason = z.infer<typeof notificationReasonSchema>;
+
+/**
+ * What a line `event_changed` says (#1482). WARNING: aligned with KnowiiEventChange.php
+ */
+export const eventChangeSchema = z.enum(['moved', 'details', 'cancelled', 'restored']);
+export type EventChange = z.infer<typeof eventChangeSchema>;
 
 const namedSchema = z.object({ cuid: z.string(), slug: z.string(), name: z.string() });
 
@@ -88,8 +106,10 @@ export const notificationSchema = z.object({
   excerpt: z.string(),
   // What the client needs to open the exact item
   target: notificationTargetSchema,
-  // The start of the event of an `event_new` row (#1513); null for the other kinds
+  // The start of the event of a line about an event (#1513, #1482); null for the other kinds
   event_starts_at: z.coerce.date().nullable(),
+  // What a line `event_changed` says (#1482); null for the other kinds
+  event_change: eventChangeSchema.nullable().optional(),
   seen_at: z.coerce.date().nullable(),
   read_at: z.coerce.date().nullable(),
   created_at: z.coerce.date(),
@@ -147,6 +167,20 @@ export const FOLLOWING_KINDS: readonly NotificationKind[] = [
   'space_chat',
   'lesson_new',
   'event_new',
+  // The replay of an event that the member answered Yes (#1482)
+  'event_replay_yes',
+];
+
+/**
+ * The lines about an event that the member answered (#1482): they name nobody (no author), and the line shows a calendar
+ * mark in place of a picture
+ */
+export const EVENT_ANSWER_KINDS: readonly NotificationKind[] = [
+  'event_changed',
+  'event_reminder_24h',
+  'event_reminder_1h',
+  'event_replay',
+  'event_replay_yes',
 ];
 
 /**
@@ -157,6 +191,9 @@ export const FOLLOWING_KINDS: readonly NotificationKind[] = [
  *    "Lesson <title> of <course> is out"
  * 3. "Tue 18 Nov, 17:00 Central European Standard Time: <title>" for a new event (#1513), in the zone of the account (else
  *    of the browser)
+ * 4. For an event that the member answered (#1482): "Moved: <title>. New time: <start>", "New place or meeting address:
+ *    <title>", "Cancelled: <title>", "Back on: <title>, <start>"; "Tomorrow, 17:00 Central European Standard Time: <title>"
+ *    for a reminder (the day in words when it is today or tomorrow); "The replay of <title> is ready". No name, no count.
  */
 export function notificationSentence(notification: Notification, zone?: string | null): string {
   const who = notificationActorNames(notification);
@@ -194,6 +231,42 @@ export function notificationSentence(notification: Notification, zone?: string |
         return `${formatEventStart(notification.event_starts_at, zone)}: ${title}`;
       }
       return `New event in ${space}`;
+    case 'event_changed':
+      return eventChangeSentence(notification, zone);
+    case 'event_reminder_24h':
+    case 'event_reminder_1h':
+      // [W] #1482
+      if (notification.event_starts_at && title) {
+        return `${formatEventSoon(notification.event_starts_at, zone)}: ${title}`;
+      }
+      return 'An event that you answered starts soon';
+    case 'event_replay':
+    case 'event_replay_yes':
+      // [W] #1482
+      return title ? `The replay of ${title} is ready` : 'The replay of an event that you answered is ready';
+  }
+}
+
+/**
+ * The sentence of a change of an event that the member answered (#1482), from the code of the last change [W]
+ */
+function eventChangeSentence(notification: Notification, zone?: string | null): string {
+  const title = notification.title;
+  if (!title) {
+    return 'An event that you answered changed';
+  }
+  const start = notification.event_starts_at ? formatEventStart(notification.event_starts_at, zone) : null;
+  switch (notification.event_change) {
+    case 'moved':
+      return start ? `Moved: ${title}. New time: ${start}` : `Moved: ${title}`;
+    case 'details':
+      return `New place or meeting address: ${title}`;
+    case 'cancelled':
+      return `Cancelled: ${title}`;
+    case 'restored':
+      return start ? `Back on: ${title}, ${start}` : `Back on: ${title}`;
+    default:
+      return `Changed: ${title}`;
   }
 }
 
@@ -208,6 +281,7 @@ export function notificationSentenceHasTitle(notification: Notification): boolea
   return (
     notification.kind === 'thread_comment' ||
     (notification.kind === 'event_new' && notification.event_starts_at !== null) ||
+    EVENT_ANSWER_KINDS.includes(notification.kind) ||
     ((notification.kind === 'space_post' || notification.kind === 'lesson_new') && single)
   );
 }
@@ -246,6 +320,13 @@ export function notificationReasonSentence(notification: Pick<Notification, 'rea
     case 'hosts_event':
       // [W] #1516
       return 'You host this event, and someone commented on it.';
+    // [W] #1482
+    case 'answered_event':
+      return 'You said Yes or Replay only to this event.';
+    case 'said_yes':
+      return 'You said Yes to this event.';
+    case 'asked_replay':
+      return 'You said Replay only to this event, so you are told when its replay is ready.';
   }
 }
 

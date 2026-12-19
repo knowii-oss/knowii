@@ -242,6 +242,42 @@ export function formatEventStart(value: DateInput, zone: string | null | undefin
 }
 
 /**
+ * The start of an event in a reminder (#1482): "Today, 17:00 Central European Standard Time" or "Tomorrow, 00:00 Singapore
+ * Standard Time" when the start is today or tomorrow in the zone (the calendar day of that zone, not 24 hours), else the
+ * short line of formatEventStart. `now` is the present (the tests give it).
+ */
+export function formatEventSoon(value: DateInput, zone: string | null | undefined, now: Date = new Date()): string {
+  const date = toDate(value);
+  const timeZone = isKnownTimeZone(zone) ? zone : undefined;
+  try {
+    const format = new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      month: 'numeric',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZoneName: 'long',
+      ...(timeZone ? { timeZone } : {}),
+    });
+    const partsOf = (at: Date) => format.formatToParts(at);
+    const numberOf = (parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTypes) =>
+      Number(parts.find((item) => item.type === type)?.value ?? Number.NaN);
+    const dayOf = (parts: Intl.DateTimeFormatPart[]) =>
+      Date.UTC(numberOf(parts, 'year'), numberOf(parts, 'month') - 1, numberOf(parts, 'day')) / 86_400_000;
+    const start = partsOf(date);
+    const days = dayOf(start) - dayOf(partsOf(now));
+    if (days !== 0 && days !== 1) {
+      return formatEventStart(date, zone, now);
+    }
+    const text = (type: Intl.DateTimeFormatPartTypes) => start.find((item) => item.type === type)?.value ?? '';
+    return `${days === 0 ? 'Today' : 'Tomorrow'}, ${text('hour')}:${text('minute')} ${text('timeZoneName')}`;
+  } catch {
+    return isoOrNothing(date);
+  }
+}
+
+/**
  * A date and an hour in full, in the zone of the account when there is one (else in the zone of the browser), with the name
  * of the zone: "Nov 15, 2026, 10:00:00 AM CET"
  */
