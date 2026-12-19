@@ -100,3 +100,4 @@ Do not write an ADR for a bug fix, a refactor that keeps the structure, or a fea
 | [0076](0076-each-lock-of-the-second-step-in-a-row-lasts-twice-as-long.md)                      | Each lock of the second step in a row lasts twice as long                               | Accepted |
 | [0077](0077-one-account-owns-at-most-ten-shared-communities.md)                                | One account owns at most ten shared communities                                         | Accepted |
 | [0078](0078-a-sensitive-action-asks-for-a-proof-and-a-new-password-has-12-characters.md)       | A sensitive action of an account asks for a proof, and a new password has 12 characters | Accepted |
+| [0080](0080-events-tell-the-members-who-answered.md)                                           | Events tell the members who answered: a change, two reminders and the replay            | Accepted |

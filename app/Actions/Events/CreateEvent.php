@@ -17,6 +17,7 @@ use App\Rules\KnownTimeZone;
 use App\Rules\MaxMarkdownImages;
 use App\Rules\WholeNumber;
 use App\Support\CommunityRoles;
+use App\Support\EventReminders;
 use App\Support\EventTimes;
 use App\Support\Markdown;
 use App\Support\PlainText;
@@ -105,6 +106,12 @@ class CreateEvent implements CreatesEvents
             ]);
             // The cover and the images of the description stay while the event shows them (#1201)
             $event->syncUploads();
+            // A reminder whose time already passed is skipped (#1482): an event published less than 24 hours before its
+            // start has no 24-hour reminder
+            if ($state === KnowiiEventState::Published) {
+                EventReminders::arm($event, false);
+                $event->save();
+            }
 
             return $event;
         });

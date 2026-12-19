@@ -2,6 +2,7 @@
 
 namespace App\Contracts\Notifications;
 
+use App\Enums\KnowiiEventAnswer;
 use App\Models\ChatMessage;
 use App\Models\Community;
 use App\Models\Event;
@@ -53,10 +54,22 @@ interface PrunesNotifications
     public function forChatMessages(array $chatMessageIds): int;
 
     /**
-     * An event went back to draft (#1513): its "new event" lines go, for every member. A draft is for its host, the
-     * owner and the admins.
+     * An event went back to draft (#1513): its lines go, for every member ("new event", and the lines of the members who
+     * answered it, #1482). A draft is for its host, the owner and the admins.
      */
     public function forDraftEvent(Event $event): int;
+
+    /**
+     * The event moved or was cancelled (#1482): its reminders go, for every member. The line of the change replaces them,
+     * and a reminder for the new start comes at its time.
+     */
+    public function forEventReminders(Event $event): int;
+
+    /**
+     * The member changed or cleared their answer to the event (#1482): their lines of the event that the new answer does
+     * not give go (Replay only keeps the change and the replay, No and no answer keep nothing).
+     */
+    public function forAnswer(User $member, Event $event, ?KnowiiEventAnswer $answer): int;
 
     /**
      * The event has another host (#1516): the rows "commented on your event" of the former host for this event go. They

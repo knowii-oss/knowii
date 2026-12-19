@@ -2,6 +2,8 @@
 
 namespace App\Contracts\Notifications;
 
+use App\Enums\KnowiiEventChange;
+use App\Enums\KnowiiEventNotice;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Event;
@@ -38,4 +40,21 @@ interface Notifies
      * @param  ?int  $size  the members of a chunk (default 500)
      */
     public function fanOut(Post|Comment|ChatMessage|Page|Event $item, ?array $excluded = null, int $after = 0, ?int $size = null): void;
+
+    /**
+     * Queue the lines of a moment of an event for the members who answered it (#1482, ADR 0080): a change (`$change`
+     * says which), a reminder, the replay. At once, on the queue `notifications`, after the commit of the caller. Never
+     * for `$actorId`, the person who made the change. It does nothing inside Notify::silenced().
+     */
+    public function notifyAnswers(Event $event, KnowiiEventNotice $notice, ?int $actorId = null, ?KnowiiEventChange $change = null): void;
+
+    /**
+     * Write the lines of one chunk of the answers now, and queue the next chunk when this one was full. The queued job
+     * calls this: callers use notifyAnswers().
+     *
+     * @param  string  $startsAt  the start of the event when the moment happened (ISO 8601)
+     * @param  int  $after  the id of the last member of the chunk before
+     * @param  ?int  $size  the answers of a chunk (default 500)
+     */
+    public function deliverAnswers(Event $event, KnowiiEventNotice $notice, ?KnowiiEventChange $change, ?int $actorId, string $startsAt, int $after = 0, ?int $size = null): void;
 }

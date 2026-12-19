@@ -167,9 +167,9 @@ function flwList(User $user, string $query = 'level=2'): array
 
 // The kinds
 
-test('the level 2 kinds are the six of "Following", with the reason that the client turns into a sentence', function () {
-    expect(KnowiiNotificationKind::valuesOfLevel(2))->toBe(['thread_comment', 'thread_reply', 'space_post', 'space_chat', 'lesson_new', 'event_new'])
-        ->and(KnowiiNotificationKind::valuesOfLevel(1))->toBe(['post_comment', 'comment_reply', 'mention', 'event_comment'])
+test('the level 2 kinds are the seven of "Following", with the reason that the client turns into a sentence', function () {
+    expect(KnowiiNotificationKind::valuesOfLevel(2))->toBe(['thread_comment', 'thread_reply', 'space_post', 'space_chat', 'lesson_new', 'event_new', 'event_replay_yes'])
+        ->and(KnowiiNotificationKind::valuesOfLevel(1))->toBe(['post_comment', 'comment_reply', 'mention', 'event_comment', 'event_changed', 'event_reminder_24h', 'event_reminder_1h', 'event_replay'])
         ->and(KnowiiNotificationKind::PostComment->reason())->toBe(KnowiiNotificationReason::WrotePost)
         ->and(KnowiiNotificationKind::CommentReply->reason())->toBe(KnowiiNotificationReason::WroteComment)
         ->and(KnowiiNotificationKind::Mention->reason())->toBe(KnowiiNotificationReason::Mentioned)

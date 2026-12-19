@@ -476,8 +476,9 @@ test('an answer, a clear, a change of the limit and a change of state lock the r
         // A return to draft: the lock, then "did a member answer": refused here, a "No" is an answer
         ->and($stepsOf(fn () => app(SetsEventStates::class)->setState($this->c['host'], $this->event, ['state' => 'draft'])))->toBe([$lock, 'count'])
         ->and($this->event->fresh()->state)->toBe(KnowiiEventState::Published)
-        ->and($stepsOf(fn () => app(SetsEventStates::class)->setState($this->c['host'], $this->event, ['state' => 'cancelled'])))->toBe([$lock])
-        ->and($stepsOf(fn () => app(SetsEventStates::class)->setState($this->c['host'], $this->event, ['state' => 'published'])))->toBe([$lock])
+        // A cancel and a restore: the lock; after the commit, the lines of the members who answered read the answers (#1482)
+        ->and($stepsOf(fn () => app(SetsEventStates::class)->setState($this->c['host'], $this->event, ['state' => 'cancelled'])))->toBe([$lock, 'read'])
+        ->and($stepsOf(fn () => app(SetsEventStates::class)->setState($this->c['host'], $this->event, ['state' => 'published'])))->toBe([$lock, 'read'])
         ->and($this->event->fresh()->state)->toBe(KnowiiEventState::Published);
 });
 

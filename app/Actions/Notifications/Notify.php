@@ -4,9 +4,12 @@ namespace App\Actions\Notifications;
 
 use App\Constants;
 use App\Contracts\Notifications\Notifies;
+use App\Enums\KnowiiEventChange;
+use App\Enums\KnowiiEventNotice;
 use App\Enums\KnowiiNotificationKind;
 use App\Events\Notifications\NotificationsChanged;
 use App\Jobs\FanOutNotifications;
+use App\Jobs\NotifyEventAnswers;
 use App\Jobs\WriteNotifications;
 use App\Models\ChatMessage;
 use App\Models\Comment;
@@ -52,6 +55,10 @@ use LogicException;
  *
  * A member who gets a level 1 row for the item gets no level 2 row for it. A muted space or thread gives the member nothing
  * at any level: the level 1 kinds respect it too. Reactions give nothing.
+ *
+ * The members who answered an event (#1482, ADR 0080) are told by notifyAnswers(), with the job NotifyEventAnswers and
+ * EventAnswerFanOut: `event_changed` (Yes and Replay only), `event_reminder_24h` and `event_reminder_1h` (Yes),
+ * `event_replay` (Replay only, level 1) and `event_replay_yes` (Yes, level 2). These lines have no author.
  *
  * Callers use notify(): it queues the jobs on the queue `notifications`, after the commit of the caller. The jobs call
  * deliver() and fanOut(). Imports and seeders wrap their work in Notify::silenced().
@@ -142,6 +149,25 @@ final class Notify implements Notifies
         $next = $fanOut->chunk($item, $kind, $excluded, $after, $size);
         if ($next !== null) {
             FanOutNotifications::dispatch($item, $excluded, $next, $size);
+        }
+    }
+
+    final public function notifyAnswers(Event $event, KnowiiEventNotice $notice, ?int $actorId = null, ?KnowiiEventChange $change = null): void
+    {
+        if (self::isSilenced()) {
+            return;
+        }
+
+        NotifyEventAnswers::dispatch($event, $notice, $notice === KnowiiEventNotice::Changed ? $change : null, $actorId, $event->starts_at->toIso8601String());
+    }
+
+    final public function deliverAnswers(Event $event, KnowiiEventNotice $notice, ?KnowiiEventChange $change, ?int $actorId, string $startsAt, int $after = 0, ?int $size = null): void
+    {
+        $size ??= Constants::NOTIFICATIONS_FANOUT_CHUNK;
+
+        $next = app(EventAnswerFanOut::class)->chunk($event, $notice, $change, $actorId, $startsAt, $after, $size);
+        if ($next !== null) {
+            NotifyEventAnswers::dispatch($event, $notice, $change, $actorId, $startsAt, $next, $size);
         }
     }
 

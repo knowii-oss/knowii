@@ -31,6 +31,8 @@ use Illuminate\Support\Facades\DB;
  * - `space_chat`: the first-level messages of its chat space since its subject.
  * - `lesson_new`: the lessons of its course since its subject.
  * - `event_new`: one event, never bundled (#1513): its host, unless blocked, and a count of 1 while the event exists.
+ * - `event_changed`, `event_reminder_24h`, `event_reminder_1h`, `event_replay`, `event_replay_yes` (#1482): one event, no
+ *   author, and a count of 1 while the event exists.
  * - `mention`: one author, one item.
  *
  * The rows of a thread also get the reason why the member follows it.
@@ -113,11 +115,14 @@ final class NotificationBundles
 
         $bundles = [];
 
-        // An event is one item: its host, unless the host is blocked or the member (#1513)
+        // An event is one item: its host, unless the host is blocked or the member (#1513). The lines of an event that the
+        // member answered name nobody (#1482)
         foreach ($rows as $row) {
             $host = $row->event?->host_id;
             if ($row->kind === KnowiiNotificationKind::EventNew && $row->event !== null) {
                 $bundles[$row->id] = ['authors' => $host === null || $host === $user->id || in_array($host, $blocked, true) ? [] : [$host], 'count' => 1];
+            } elseif ($row->event !== null && in_array($row->kind, KnowiiNotificationKind::ofEventAnswers(), true)) {
+                $bundles[$row->id] = ['authors' => [], 'count' => 1];
             }
         }
 
