@@ -100,11 +100,24 @@ export function useConfirmsPassword({
   const [linkStatus, setLinkStatus] = useState<string | null>(null);
   const [provedMeanwhile, setProvedMeanwhile] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  // The step on screen: the last open one, also while the dialog fades out. A closing dialog never draws the password
+  // step in place of the step that it closes from (#1775)
+  const [shown, setShown] = useState<Step>('password');
+  if (step !== null && step !== shown) {
+    setShown(step);
+  }
+  const view = step ?? shown;
 
+  // The password and the error go at once: the password step closes before the code step opens
   const close = () => {
     setStep(null);
     setValue('');
     setError(undefined);
+  };
+
+  // The state of a link stays while the dialog fades out, and goes when an action starts again: every opening of the dialog
+  // comes from start()
+  const reset = () => {
     setLinkSent(false);
     setLinkStatus(null);
     setProvedMeanwhile(false);
@@ -151,6 +164,7 @@ export function useConfirmsPassword({
 
   const start = (action: () => void) => {
     pending.current = action;
+    reset();
     if (proof && proof.kind !== 'password') {
       void askProof().then((proved) => {
         if (proved) {
@@ -242,19 +256,19 @@ export function useConfirmsPassword({
       open={step !== null}
       onClose={close}
       size="sm"
-      title={step === 'code' ? 'Enter a code' : step === 'sign-in' ? 'Confirm it is you' : title}
+      title={view === 'code' ? 'Enter a code' : view === 'sign-in' ? 'Confirm it is you' : title}
       description={
-        step === 'code'
+        view === 'code'
           ? 'For your security, enter a code of your authenticator app or a recovery code.'
-          : step === 'sign-in'
+          : view === 'sign-in'
             ? signInDescription
             : content
       }
       footer={
-        // Each step has its own buttons (the keys). "Continue" closes the dialog, which then shows the buttons of the password:
-        // without the keys, the button that was clicked would become the submit button of the password form, and the browser
-        // would submit that form right after the click (#1775)
-        step === 'sign-in' ? (
+        // Each step has its own buttons (the keys): a button of one step never becomes a button of another step. So the
+        // button that was clicked never becomes the submit button of the password form, which the browser would submit right
+        // after the click (#1775)
+        view === 'sign-in' ? (
           <Fragment key="sign-in">
             <Button variant="secondary" onClick={close}>
               {linkSent || provedMeanwhile ? 'Close' : 'Cancel'}
@@ -275,13 +289,13 @@ export function useConfirmsPassword({
               Cancel
             </Button>
             <Button type="submit" form="confirm-password-form" loading={processing}>
-              {step === 'code' ? 'Confirm' : button}
+              {view === 'code' ? 'Confirm' : button}
             </Button>
           </Fragment>
         )
       }
     >
-      {step === 'sign-in' ? (
+      {view === 'sign-in' ? (
         <>
           {provedMeanwhile ? (
             <p role="status" className="text-sm font-medium text-success">
@@ -305,7 +319,7 @@ export function useConfirmsPassword({
             confirm();
           }}
         >
-          {step === 'code' ? (
+          {view === 'code' ? (
             <>
               <InputLabel htmlFor="confirm-code">Code</InputLabel>
               <TextInput
