@@ -148,18 +148,12 @@ trait ApiResponses
             default => [KnowiiApiResponseCategory::Technical, KnowiiApiResponseType::HttpIssue],
         };
 
-        $knowiiResponse = new KnowiiApiResponse($category, $type, self::httpIssueMessage($statusCode), null, null, null);
+        // WARNING: never use the exception message: it can expose internal details
+        $message = Response::$statusTexts[$statusCode] ?? 'HTTP error';
+
+        $knowiiResponse = new KnowiiApiResponse($category, $type, $message, null, null, null);
 
         return response()->json($knowiiResponse->jsonSerialize(), $statusCode, $headers);
-    }
-
-    /**
-     * The message of httpIssue() for a status code: its standard text (e.g., "Too Many Requests")
-     */
-    final public static function httpIssueMessage(int $statusCode): string
-    {
-        // WARNING: never use the exception message: it can expose internal details
-        return Response::$statusTexts[$statusCode] ?? 'HTTP error';
     }
 
     /**

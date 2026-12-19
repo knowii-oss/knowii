@@ -28,7 +28,7 @@ class LoginApiController extends Controller
      * with `Retry-After` until the time is over, also for a right code. The 10th wrong code of an hour closes the second
      * step until the end of that hour, and 20 wrong codes in a day also close it; each next lock in a row lasts twice as
      * long, at most 24 hours, and a change or a reset of the password ends it (ADR 0076). The answer to the wrong code
-     * that closes it (a 401) already has the message and the `Retry-After` of the next answer. Only a request with the
+     * that closes it (a 401) already says so ("Too many tries" with the wait), with the `Retry-After` of the next answer. Only a request with the
      * right password counts.
      *
      * @throws ThrottleRequestsException
@@ -85,11 +85,11 @@ class LoginApiController extends Controller
             if (! SecondFactorTries::check($user, static fn (): bool => SecondFactor::passes($user, $code, $recoveryCode))) {
                 Log::warning('API login: wrong two-factor code', ['user' => $user->cuid]);
 
-                // The wrong code that closed the second step says what the answer of the next code says: its message and its
-                // wait (`Retry-After`), with the status of a wrong code
+                // The wrong code that closed the second step says so, with the words of the pages ("Too many tries" with the
+                // wait) and the `Retry-After` of the next answer, with the status of a wrong code
                 $closed = SecondFactorTries::closedRefusal($user);
                 if ($closed !== null) {
-                    return self::authenticationIssue(self::httpIssueMessage($closed->getStatusCode()), ['two_factor_required' => true])
+                    return self::authenticationIssue(SecondFactorTries::waitWords($closed), ['two_factor_required' => true])
                         ->withHeaders($closed->getHeaders());
                 }
 

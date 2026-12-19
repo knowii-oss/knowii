@@ -3,7 +3,9 @@
 use App\ApiRoutes;
 use App\Constants;
 use App\Mail\SecondFactorLocked;
+use App\Models\Community;
 use App\Models\User;
+use App\Support\SecondFactorSettingsCode;
 use App\Support\SecondFactorTries;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
@@ -12,13 +14,14 @@ use Illuminate\Support\ViewErrorBag;
 use Illuminate\Testing\TestResponse;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Laravel\Sanctum\Sanctum;
+use PragmaRX\Google2FA\Google2FA;
 use Symfony\Component\HttpFoundation\Response;
 
 /*
  * The wrong code that closes the second step of an account (the 10th of an hour, the 20th of a day, the next lock of a
- * series) gets the answer of the next code at once: the second step is closed, and for how long (#1776). On every place that
- * checks a code, with the status of a wrong code of that place. The API sign-in says what its next answer says: `Too Many
- * Requests`, with `Retry-After`.
+ * series) gets the words and the wait of the next code at once: the second step is closed, and for how long (#1776). On
+ * every place that checks a code, with the status of a wrong code of that place. The API sign-in answers it with a 401 that
+ * has the words of the pages and the `Retry-After` of its next answer.
  */
 
 /**
@@ -46,43 +49,70 @@ function closingCodeSessionError(string $field): ?string
     return is_string($first) ? $first : null;
 }
 
-function closingCodeTurnOn(User $user): User
+/**
+ * Turns the second factor of the account on
+ *
+ * @return array{0: User, 1: string} The account, and its secret
+ */
+function closingCodeTurnOn(User $user): array
 {
+    $secret = app(TwoFactorAuthenticationProvider::class)->generateSecretKey();
     $user->forceFill([
-        'two_factor_secret' => encrypt(app(TwoFactorAuthenticationProvider::class)->generateSecretKey()),
+        'two_factor_secret' => encrypt($secret),
         'two_factor_recovery_codes' => encrypt(json_encode(['recovery-one', 'recovery-two'])),
         'two_factor_confirmed_at' => now(),
     ])->save();
 
-    return $user->fresh() ?? $user;
+    return [$user->fresh() ?? $user, $secret];
+}
+
+function closingCodeSignedIn(): bool
+{
+    return app('auth')->guard('web')->check();
 }
 
 /**
- * A place that checks a code: its account, the request that sends a code, the status of a wrong code there, and the status
- * of a code while the second step is closed
+ * A place that checks a code: its account, the request that sends a code, a right code, the status and the words of a wrong
+ * code there, the status of a code while the second step is closed, and the check that the action was not done
  *
- * @return array{user: User, send: Closure(string): array{status: int, words: string|null, retryAfter: string|null}, wrongStatus: int, closedStatus: int}
+ * @return array{user: User, send: Closure(string): array{status: int, words: string|null, retryAfter: string|null}, right: Closure(): string, wrongStatus: int, wrongWords: string, closedStatus: int, notDone: Closure(): void}
  */
 function closingCodePlace(string $place): array
 {
     $passwordConfirmed = static fn (): array => ['auth.password_confirmed_at' => now()->getTimestamp()];
+    $invalid = 'The provided two factor authentication code was invalid.';
 
     switch ($place) {
         case 'web sign-in':
-            $user = closingCodeTurnOn(User::factory()->withUserProfile()->create());
-            $send = static function (string $code) use ($user): array {
+        case 'web sign-in with a recovery code':
+            [$user, $secret] = closingCodeTurnOn(User::factory()->withUserProfile()->create());
+            $recovery = $place === 'web sign-in with a recovery code';
+            $field = $recovery ? 'recovery_code' : 'code';
+            $send = static function (string $code) use ($user, $field): array {
                 newBrowser();
                 test()->post('/login', ['email' => $user->email, 'password' => 'password'])->assertRedirect('/two-factor-challenge');
                 app('auth')->forgetGuards();
-                $response = test()->from('/two-factor-challenge')->post('/two-factor-challenge', ['code' => $code]);
+                $response = test()->from('/two-factor-challenge')->post('/two-factor-challenge', [$field => $code]);
 
-                return closingCodeAnswer($response, closingCodeSessionError('code'));
+                return closingCodeAnswer($response, closingCodeSessionError($field));
+            };
+            $notDone = static function () use ($user): void {
+                expect(closingCodeSignedIn())->toBeFalse()
+                    ->and($user->fresh()?->recoveryCodes())->toBe(['recovery-one', 'recovery-two']);
             };
 
-            return ['user' => $user, 'send' => $send, 'wrongStatus' => Response::HTTP_FOUND, 'closedStatus' => Response::HTTP_FOUND];
+            return [
+                'user' => $user,
+                'send' => $send,
+                'right' => $recovery ? static fn (): string => 'recovery-one' : static fn (): string => app(Google2FA::class)->getCurrentOtp($secret),
+                'wrongStatus' => Response::HTTP_FOUND,
+                'wrongWords' => $recovery ? 'The provided two factor recovery code was invalid.' : $invalid,
+                'closedStatus' => Response::HTTP_FOUND,
+                'notDone' => $notDone,
+            ];
 
         case 'API sign-in':
-            $user = closingCodeTurnOn(User::factory()->withUserProfile()->create());
+            [$user, $secret] = closingCodeTurnOn(User::factory()->withUserProfile()->create());
             $send = static function (string $code) use ($user): array {
                 newBrowser();
                 $response = test()->postJson(ApiRoutes::path(ApiRoutes::AUTH_LOGIN), ['email' => $user->email, 'password' => 'password', 'code' => $code]);
@@ -91,10 +121,18 @@ function closingCodePlace(string $place): array
                 return closingCodeAnswer($response, is_string($message) ? $message : null);
             };
 
-            return ['user' => $user, 'send' => $send, 'wrongStatus' => Response::HTTP_UNAUTHORIZED, 'closedStatus' => Response::HTTP_TOO_MANY_REQUESTS];
+            return [
+                'user' => $user,
+                'send' => $send,
+                'right' => static fn (): string => app(Google2FA::class)->getCurrentOtp($secret),
+                'wrongStatus' => Response::HTTP_UNAUTHORIZED,
+                'wrongWords' => 'The two-factor code is not valid.',
+                'closedStatus' => Response::HTTP_TOO_MANY_REQUESTS,
+                'notDone' => static fn () => expect(closingCodeSignedIn())->toBeFalse(),
+            ];
 
         case 'code of a sensitive action':
-            $user = closingCodeTurnOn(User::factory()->withUserProfile()->create());
+            [$user, $secret] = closingCodeTurnOn(User::factory()->withUserProfile()->create());
             $send = static function (string $code) use ($user, $passwordConfirmed): array {
                 newBrowser();
                 $response = test()->actingAs($user)->withSession($passwordConfirmed())->postJson('/user/confirm-two-factor-code', ['code' => $code]);
@@ -102,11 +140,20 @@ function closingCodePlace(string $place): array
                 return closingCodeAnswer($response, $response->json('errors.code.0'));
             };
 
-            return ['user' => $user, 'send' => $send, 'wrongStatus' => Response::HTTP_BAD_REQUEST, 'closedStatus' => Response::HTTP_BAD_REQUEST];
+            return [
+                'user' => $user,
+                'send' => $send,
+                'right' => static fn (): string => app(Google2FA::class)->getCurrentOtp($secret),
+                'wrongStatus' => Response::HTTP_BAD_REQUEST,
+                'wrongWords' => $invalid,
+                'closedStatus' => Response::HTTP_BAD_REQUEST,
+                'notDone' => static fn () => expect(app('session.store')->get(SecondFactorSettingsCode::SESSION_KEY))->toBeNull(),
+            ];
 
         case 'first set-up':
             $user = User::factory()->withUserProfile()->create()->fresh() ?? throw new RuntimeException('No account');
             test()->actingAs($user)->withSession($passwordConfirmed())->post('/user/two-factor-authentication')->assertSessionHasNoErrors();
+            $secret = decrypt((string) $user->fresh()?->two_factor_secret);
             $send = static function (string $code) use ($user, $passwordConfirmed): array {
                 newBrowser();
                 $response = test()->actingAs($user)->withSession($passwordConfirmed())->postJson('/user/confirmed-two-factor-authentication', ['code' => $code]);
@@ -114,10 +161,18 @@ function closingCodePlace(string $place): array
                 return closingCodeAnswer($response, $response->json('errors.code.0'));
             };
 
-            return ['user' => $user, 'send' => $send, 'wrongStatus' => Response::HTTP_BAD_REQUEST, 'closedStatus' => Response::HTTP_BAD_REQUEST];
+            return [
+                'user' => $user,
+                'send' => $send,
+                'right' => static fn (): string => app(Google2FA::class)->getCurrentOtp($secret),
+                'wrongStatus' => Response::HTTP_BAD_REQUEST,
+                'wrongWords' => $invalid,
+                'closedStatus' => Response::HTTP_BAD_REQUEST,
+                'notDone' => static fn () => expect($user->fresh()?->two_factor_confirmed_at)->toBeNull(),
+            ];
 
         case 'deletion on the page':
-            $user = closingCodeTurnOn(User::factory()->withUserProfile()->create());
+            [$user, $secret] = closingCodeTurnOn(User::factory()->withUserProfile()->create());
             $send = static function (string $code) use ($user): array {
                 newBrowser();
                 $response = test()->actingAs($user)->from('/user/profile')->delete('/user', ['password' => 'password', 'code' => $code]);
@@ -125,10 +180,18 @@ function closingCodePlace(string $place): array
                 return closingCodeAnswer($response, closingCodeSessionError('code'));
             };
 
-            return ['user' => $user, 'send' => $send, 'wrongStatus' => Response::HTTP_FOUND, 'closedStatus' => Response::HTTP_FOUND];
+            return [
+                'user' => $user,
+                'send' => $send,
+                'right' => static fn (): string => app(Google2FA::class)->getCurrentOtp($secret),
+                'wrongStatus' => Response::HTTP_FOUND,
+                'wrongWords' => $invalid,
+                'closedStatus' => Response::HTTP_FOUND,
+                'notDone' => static fn () => expect(User::query()->whereKey($user->id)->exists())->toBeTrue(),
+            ];
 
         case 'deletion through the API':
-            $user = closingCodeTurnOn(User::factory()->withUserProfile()->create());
+            [$user, $secret] = closingCodeTurnOn(User::factory()->withUserProfile()->create());
             $send = static function (string $code) use ($user): array {
                 newBrowser();
                 Sanctum::actingAs($user, ['account:delete']);
@@ -137,11 +200,19 @@ function closingCodePlace(string $place): array
                 return closingCodeAnswer($response, $response->json('errors.code.0'));
             };
 
-            return ['user' => $user, 'send' => $send, 'wrongStatus' => Response::HTTP_BAD_REQUEST, 'closedStatus' => Response::HTTP_BAD_REQUEST];
+            return [
+                'user' => $user,
+                'send' => $send,
+                'right' => static fn (): string => app(Google2FA::class)->getCurrentOtp($secret),
+                'wrongStatus' => Response::HTTP_BAD_REQUEST,
+                'wrongWords' => $invalid,
+                'closedStatus' => Response::HTTP_BAD_REQUEST,
+                'notDone' => static fn () => expect(User::query()->whereKey($user->id)->exists())->toBeTrue(),
+            ];
 
         case 'transfer of a community':
             $c = communityWithMembers();
-            $user = closingCodeTurnOn($c['owner']);
+            [$user, $secret] = closingCodeTurnOn($c['owner']);
             $send = static function (string $code) use ($user, $c): array {
                 newBrowser();
                 $response = test()->actingAs($user)->postJson(
@@ -152,7 +223,15 @@ function closingCodePlace(string $place): array
                 return closingCodeAnswer($response, $response->json('errors.code.0'));
             };
 
-            return ['user' => $user, 'send' => $send, 'wrongStatus' => Response::HTTP_BAD_REQUEST, 'closedStatus' => Response::HTTP_BAD_REQUEST];
+            return [
+                'user' => $user,
+                'send' => $send,
+                'right' => static fn (): string => app(Google2FA::class)->getCurrentOtp($secret),
+                'wrongStatus' => Response::HTTP_BAD_REQUEST,
+                'wrongWords' => $invalid,
+                'closedStatus' => Response::HTTP_BAD_REQUEST,
+                'notDone' => static fn () => expect(Community::query()->whereKey($c['community']->id)->value('owner_id'))->toBe($user->id),
+            ];
     }
 
     throw new InvalidArgumentException($place);
@@ -183,6 +262,7 @@ function closingCodeBefore(User $user, string $count): void
 
 dataset('places that check a code', [
     'the challenge of the web sign-in' => ['web sign-in'],
+    'the challenge of the web sign-in with a recovery code' => ['web sign-in with a recovery code'],
     'the API sign-in' => ['API sign-in'],
     'the code of a sensitive action' => ['code of a sensitive action'],
     'the confirmation of a first set-up' => ['first set-up'],
@@ -203,21 +283,22 @@ beforeEach(function () {
 });
 
 test('the wrong code that closes the second step says that it is closed and for how long, as the next code', function (string $place, string $count, string $words, string $seconds, int $mails) {
-    ['user' => $user, 'send' => $send, 'wrongStatus' => $wrongStatus, 'closedStatus' => $closedStatus] = closingCodePlace($place);
+    ['user' => $user, 'send' => $send, 'right' => $right, 'wrongStatus' => $wrongStatus, 'closedStatus' => $closedStatus, 'notDone' => $notDone] = closingCodePlace($place);
     closingCodeBefore($user, $count);
     $api = $place === 'API sign-in';
 
-    $closing = $send('000000');
-    $next = $send('000000');
+    $closing = $send($place === 'web sign-in with a recovery code' ? 'not-a-recovery-code' : '000000');
 
-    // The next code: the answer of a closed second step, as before
+    // The next code, a right one: the refusal of a closed second step, as before, and nothing is done
+    $next = $send($right());
     expect($next['status'])->toBe($closedStatus)
         ->and($next['words'])->toBe($api ? 'Too Many Requests' : $words)
         ->and($next['retryAfter'])->toBe($api ? $seconds : null);
+    $notDone();
 
-    // The code that closed it: the status of a wrong code, and the words and the wait of the next answer
+    // The code that closed it: the status of a wrong code, with the words and the wait of a closed second step
     expect($closing['status'])->toBe($wrongStatus)
-        ->and($closing['words'])->toBe($next['words'])
+        ->and($closing['words'])->toBe($words)
         ->and($closing['retryAfter'])->toBe($next['retryAfter']);
 
     // One mail for the lock, as before
@@ -232,19 +313,35 @@ test('the API sign-in keeps the second step in its answer to the code that close
     $this->postJson(ApiRoutes::path(ApiRoutes::AUTH_LOGIN), ['email' => $user->email, 'password' => 'password', 'code' => '000000'])
         ->assertUnauthorized()
         ->assertJsonPath('metadata.two_factor_required', true)
+        ->assertJsonPath('message', 'Too many tries. Please wait 59 minutes, then try again.')
         ->assertHeader('Retry-After', '3540');
     $this->assertGuest();
 });
 
 test('a wrong code that does not close the second step keeps the words of a wrong code', function (string $place) {
-    ['user' => $user, 'send' => $send, 'wrongStatus' => $wrongStatus] = closingCodePlace($place);
+    ['user' => $user, 'send' => $send, 'wrongStatus' => $wrongStatus, 'wrongWords' => $wrongWords] = closingCodePlace($place);
     RateLimiter::increment('second-factor-tries:hour:'.$user->cuid, 3600, Constants::SECOND_FACTOR_TRIES_PER_HOUR - 2);
     $this->travel(60)->seconds();
 
-    $answer = $send('000000');
+    $answer = $send($place === 'web sign-in with a recovery code' ? 'not-a-recovery-code' : '000000');
 
     expect($answer['status'])->toBe($wrongStatus)
-        ->and($answer['words'])->toBe($place === 'API sign-in' ? 'The two-factor code is not valid.' : 'The provided two factor authentication code was invalid.')
+        ->and($answer['words'])->toBe($wrongWords)
         ->and($answer['retryAfter'])->toBeNull();
     Mail::assertNothingQueued();
 })->with('places that check a code');
+
+test('A failed form keeps no code of the second factor in the session.', function (string $place, string $field) {
+    ['user' => $user, 'send' => $send, 'right' => $right] = closingCodePlace($place);
+    closingCodeBefore($user, 'hour');
+
+    foreach ([$place === 'web sign-in' ? '000000' : 'not-a-recovery-code', $right()] as $code) {
+        $answer = $send($code);
+
+        expect($answer['words'])->toBe('Too many tries. Please wait 59 minutes, then try again.')
+            ->and(app('session.store')->getOldInput())->not->toHaveKey($field);
+    }
+})->with([
+    'a code' => ['web sign-in', 'code'],
+    'a recovery code' => ['web sign-in with a recovery code', 'recovery_code'],
+]);

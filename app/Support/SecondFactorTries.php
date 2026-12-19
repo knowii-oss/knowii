@@ -17,8 +17,9 @@ use Throwable;
 
 /**
  * The tries of the code of two-factor authentication (a code of the authenticator app or a recovery code). Every place that
- * checks a code checks it here: the challenge of the web sign-in, the API sign-in, the deletion of the account (the page
- * and the API) and the transfer of the ownership of a community.
+ * checks a code checks it here: the challenge of the web sign-in, the API sign-in, the code of a sensitive action (the
+ * settings of the second factor), the confirmation of a first set-up of the second factor, the deletion of the account
+ * (the page and the API) and the transfer of the ownership of a community.
  *
  * The count is the account, whatever the IP address, the session or the token of the request: at most
  * Constants::SECOND_FACTOR_TRIES_PER_MINUTE wrong codes a minute AND Constants::SECOND_FACTOR_TRIES_PER_HOUR wrong codes an
@@ -40,8 +41,8 @@ use Throwable;
  * (endLock(), which also ends the lock that runs). A right code ends neither. Each lock queues one mail to the member
  * (App\Mail\SecondFactorLocked): the second step is closed until a given time, and a member who did not send the codes
  * changes the password. The answer to the wrong code that closes the second step already says that it is closed, and for
- * how long, with the words and the wait of the answer to the next code (closedRefusal(), closedWords()), and keeps the
- * status of a wrong code of its place.
+ * how long ("Too many tries" with the wait of the next code: closedRefusal(), closedWords()), and keeps the status of a
+ * wrong code of its place.
  */
 final class SecondFactorTries
 {
