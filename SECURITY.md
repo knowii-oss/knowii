@@ -34,7 +34,7 @@ There is no paid reward (no bug bounty).
 In scope:
 
 1. The code of this repository.
-2. The instance that the project runs at app.knowii.net and its subdomains.
+2. The instance that the project runs at app.knowii.net, and the other hosts of the project under knowii.net (for example its acceptance environment and its website).
 
 Not in scope:
 
