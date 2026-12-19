@@ -14,6 +14,7 @@ use App\Models\CommunityInvitation;
 use App\Models\InvitationImport;
 use App\Models\InvitationImportRow;
 use App\Models\User;
+use App\Support\CarriedMemberListChoice;
 use App\Support\InvitationImports\InvitationImportCheckedRow;
 use App\Support\InvitationImports\InvitationImportCheckInput;
 use App\Support\InvitationImports\InvitationImportChecks;
@@ -159,6 +160,8 @@ class ConfirmInvitationImport implements ConfirmsInvitationImports
     private static function insertInvitations(Community $community, array $chunk, CarbonImmutable $now): array
     {
         $emails = array_map(static fn (array $pair): string => $pair[0]->email, $chunk);
+        // A new invitation for the same address keeps the choice that the expired one carries (#1396, ADR 0079)
+        $carried = array_flip(CarriedMemberListChoice::carriedBy($community, $emails));
         CommunityInvitation::query()
             ->where('community_id', $community->id)
             ->whereIn(DB::raw('lower(email)'), $emails)
@@ -169,7 +172,7 @@ class ConfirmInvitationImport implements ConfirmsInvitationImports
         $bindings = [];
         foreach ($chunk as [$row]) {
             $values[] = '(?, ?, ?, ?, ?, ?, ?)';
-            array_push($bindings, (new Cuid2)->toString(), $community->id, $row->email, $row->role->value ?? KnowiiCommunityMemberRole::Member->value, $row->hidden_from_member_list, $now, $now);
+            array_push($bindings, (new Cuid2)->toString(), $community->id, $row->email, $row->role->value ?? KnowiiCommunityMemberRole::Member->value, $row->hidden_from_member_list || isset($carried[$row->email]), $now, $now);
         }
         // Every value is a binding
         $inserted = DB::select(

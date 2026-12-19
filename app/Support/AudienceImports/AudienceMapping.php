@@ -235,9 +235,30 @@ final readonly class AudienceMapping
     }
 
     /**
+     * The columns of the file that the mapping reads: the reader keeps only their cells
+     *
+     * @return list<string>
+     */
+    public function columnNames(): array
+    {
+        $names = [$this->emailColumn];
+        if ($this->invite !== null) {
+            $names[] = $this->invite['column'];
+        }
+        if ($this->hidden !== null) {
+            $names[] = $this->hidden['column'];
+        }
+        foreach ($this->labels as $label) {
+            $names[] = $label['column'];
+        }
+
+        return array_values(array_unique($names));
+    }
+
+    /**
      * The cell of a column in a row, empty when the row is shorter
      *
-     * @param  list<string>  $cells
+     * @param  array<int, string>  $cells
      * @param  array<string, int>  $columns
      */
     private static function cell(array $cells, array $columns, string $column): string
@@ -253,19 +274,8 @@ final readonly class AudienceMapping
      */
     private function columns(AudienceFile $file, array &$problems): array
     {
-        $names = [$this->emailColumn];
-        if ($this->invite !== null) {
-            $names[] = $this->invite['column'];
-        }
-        if ($this->hidden !== null) {
-            $names[] = $this->hidden['column'];
-        }
-        foreach ($this->labels as $label) {
-            $names[] = $label['column'];
-        }
-
         $columns = [];
-        foreach (array_unique($names) as $name) {
+        foreach ($this->columnNames() as $name) {
             $found = array_keys($file->header, $name, true);
             if ($found === []) {
                 $problems[] = 'The file has no column '.self::quote($name);
@@ -281,13 +291,17 @@ final readonly class AudienceMapping
 
     /**
      * Every group and tag of the mapping exists in the community: a group by its exact name, else by the one name equal
-     * without the case; a tag by its name without the case (the rules of InvitationImportChecks). Never a new one
+     * without the case; a tag by its name without the case (the rules of InvitationImportChecks). Never a new one. An
+     * access group that an entitlement rule gives is not given by hand through an import (ADR 0079): a membership by hand
+     * stays when the rule stops giving it (ADR 0047), and the rule gives the group at the join anyway
      *
      * @param  list<string>  $problems
      */
     private function checkNames(Community $community, array &$problems): void
     {
-        $groups = AccessGroup::query()->where('community_id', $community->id)->get(['name'])->map(static fn (AccessGroup $group): string => $group->name)->all();
+        $all = AccessGroup::query()->where('community_id', $community->id)->withExists('rules')->get(['id', 'name']);
+        $groups = $all->map(static fn (AccessGroup $group): string => $group->name)->all();
+        $ruled = $all->filter(static fn (AccessGroup $group): bool => (bool) $group->getAttribute('rules_exists'))->map(static fn (AccessGroup $group): string => $group->name)->values()->all();
         $tags = MemberTag::query()->where('community_id', $community->id)->get(['name'])->map(static fn (MemberTag $tag): string => mb_strtolower($tag->name))->all();
 
         $wantedGroups = [];
@@ -300,14 +314,20 @@ final readonly class AudienceMapping
         }
 
         foreach (array_unique($wantedGroups) as $name) {
-            if (in_array($name, $groups, true)) {
-                continue;
+            $found = $name;
+            if (! in_array($name, $groups, true)) {
+                $matches = array_values(array_filter($groups, static fn (string $group): bool => mb_strtolower($group) === mb_strtolower($name)));
+                if (count($matches) !== 1) {
+                    $problems[] = $matches === []
+                        ? 'The community has no access group '.self::quote($name)
+                        : 'Two access groups of the community have the name '.self::quote($name).' in another case: write it exactly';
+
+                    continue;
+                }
+                $found = $matches[0];
             }
-            $matches = array_filter($groups, static fn (string $group): bool => mb_strtolower($group) === mb_strtolower($name));
-            if (count($matches) !== 1) {
-                $problems[] = $matches === []
-                    ? 'The community has no access group '.self::quote($name)
-                    : 'Two access groups of the community have the name '.self::quote($name).' in another case: write it exactly';
+            if (in_array($found, $ruled, true)) {
+                $problems[] = 'The access group '.self::quote($found).' comes from an entitlement rule: leave it out, the rule gives it at the join';
             }
         }
         foreach (array_unique($wantedTags) as $name) {
@@ -463,9 +483,13 @@ final readonly class AudienceMapping
         return $read;
     }
 
+    /**
+     * A name or a value in a problem: without its control characters (a line break, an escape sequence of a terminal),
+     * cut. The command escapes the tags of the console when it prints it
+     */
     private static function quote(string $text): string
     {
-        return '"'.mb_substr($text, 0, self::SHOWN_LENGTH).'"';
+        return '"'.mb_substr((string) preg_replace('/\p{Cc}/u', '', $text), 0, self::SHOWN_LENGTH).'"';
     }
 
     /**

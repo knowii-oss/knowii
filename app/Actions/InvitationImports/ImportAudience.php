@@ -9,6 +9,7 @@ use App\Contracts\InvitationImports\DeletesInvitationImports;
 use App\Contracts\InvitationImports\ImportsAudiences;
 use App\Enums\KnowiiInvitationImportOutcome;
 use App\Enums\KnowiiInvitationImportRefusal;
+use App\Enums\KnowiiInvitationImportState;
 use App\Exceptions\BusinessException;
 use App\Models\Community;
 use App\Models\InvitationImport;
@@ -20,12 +21,25 @@ use App\Support\AudienceImports\AudienceMapping;
 use App\Support\InvitationImports\InvitationCsvRecord;
 use App\Support\InvitationImports\InvitationImportMailChecks;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
 class ImportAudience implements ImportsAudiences
 {
+    /**
+     * The namespace of the session advisory lock of a run (the first key of `pg_try_advisory_lock`; the second is the id
+     * of the community)
+     */
+    public const int LOCK_RUN = 1396_01;
+
+    public const string ANOTHER_RUN = 'Another import runs for this community now.';
+
+    public const string NO_RIGHT_ANY_MORE = 'The account that invites cannot invite people to this community any more. Nothing more was sent.';
+
+    public const string PREVIEW_GONE = 'A set of this run was deleted before its confirm: another upload of the same account replaced it. Nothing more was sent.';
+
     public function __construct(
         private readonly CreatesInvitationImports $creates,
         private readonly ConfirmsInvitationImports $confirms,
@@ -39,13 +53,18 @@ class ImportAudience implements ImportsAudiences
      * hold, the mail queue). It never creates an account.
      *
      * 1. The gate `addCommunityMember` of the account, then the mapping against the file and the community
-     *    (AudienceMapping::records()): any problem refuses the run before anything changes.
-     * 2. Before each confirm, the room of the caps (InvitationImportMailChecks::room()). A set with more valid rows than
+     *    (AudienceMapping::records()): any problem refuses the run before anything changes. One run at a time per
+     *    community (a session advisory lock), the dry run too.
+     * 2. Before each set, the records whose address has an invitation in the community, valid or expired, are skipped
+     *    ("invited already", one query per set): a reminder goes only through the send again of the import log.
+     * 3. Before each confirm, the room of the caps (InvitationImportMailChecks::room()). A set with more valid rows than
      *    the room is made again with the records up to the last valid row that fits. A set with no valid row is not
-     *    sent: its preview is deleted, and the run goes on. A set with valid rows and no room stops the run, as a confirm
-     *    that a cap refuses: the preview is deleted, and the report holds the words of the cap and the rows left. A
-     *    second run continues: the rows of the first one have a pending invitation and are skipped.
-     * 3. A dry run makes every preview in a transaction that it rolls back, and counts what the caps of now let go.
+     *    sent. A set with valid rows and no room stops the run, as a confirm that a cap refuses. The preview of a set is
+     *    deleted whenever it is not confirmed. A second run continues where the first stopped.
+     * 4. The account that loses its right, or a preview that another upload of the same account replaced, ends the run
+     *    with a fixed sentence: the report still counts what was sent.
+     * 5. A dry run makes every preview in a transaction that it rolls back, and counts what the caps of now let go. Its
+     *    log lines carry `audience_dry_run`.
      *
      * @throws AuthorizationException
      * @throws BusinessException
@@ -64,10 +83,17 @@ class ImportAudience implements ImportsAudiences
             $report->refuse($duplicate['row'], $duplicate['reason'], $duplicate['detail']);
         }
 
-        if ($dryRun) {
-            $this->dryRun($user, $community, $plan['records'], $report);
-        } else {
-            $this->run($user, $community, $plan['records'], $report);
+        if (! self::lockRun($community)) {
+            throw new AudienceImportRefused(self::ANOTHER_RUN);
+        }
+        try {
+            if ($dryRun) {
+                $this->dryRun($user, $community, $plan['records'], $report);
+            } else {
+                $this->run($user, $community, $plan['records'], $report);
+            }
+        } finally {
+            DB::select('select pg_advisory_unlock(?, ?)', [self::LOCK_RUN, $community->id % 2147483647]);
         }
 
         Log::info('Audience import run', [
@@ -78,6 +104,7 @@ class ImportAudience implements ImportsAudiences
             'invited' => $report->invited,
             'refused' => count($report->refused),
             'left' => $report->left,
+            'stopped' => $report->stoppedBy !== null,
         ]);
 
         return $report;
@@ -91,57 +118,74 @@ class ImportAudience implements ImportsAudiences
         $count = count($records);
         $at = 0;
         while ($at < $count) {
-            $set = array_slice($records, $at, Constants::MAX_INVITATION_IMPORT_ROWS);
-            $import = $this->creates->create($user, $community, $set, []);
-            $valid = self::validRows($import);
-
-            if ($valid === []) {
-                self::tally($report, $import);
-                $this->deletes->delete($user, $import);
-                $at += count($set);
-
-                continue;
-            }
-
-            $room = InvitationImportMailChecks::room($user, $community);
-            if ($room < 1) {
-                $this->deletes->delete($user, $import);
-                $report->stoppedBy = self::capWords($user, $community, 1);
-                break;
-            }
-            if (count($valid) > $room) {
-                // The records up to the last valid row that fits, in the order of the file
-                $last = $valid[$room - 1];
-                $set = array_values(array_filter($set, static fn (InvitationCsvRecord $record): bool => $record->rowNumber <= $last));
-                $import = $this->creates->create($user, $community, $set, []);
-            }
-
+            $slice = array_slice($records, $at, Constants::MAX_INVITATION_IMPORT_ROWS);
+            [$set, $invited] = self::withoutInvited($community, $slice);
+            $import = null;
             try {
-                $import = $this->confirms->confirm($user, $import);
-            } catch (BusinessException $e) {
-                // A cap that another request filled meanwhile: the confirm changed nothing
-                $this->deletes->delete($user, $import);
-                $report->stoppedBy = $e->getMessage();
+                $last = null;
+                if ($set !== []) {
+                    $import = $this->creates->create($user, $community, $set, []);
+                    $valid = self::validRows($import);
+                    if ($valid !== []) {
+                        $room = InvitationImportMailChecks::room($user, $community);
+                        if ($room < 1) {
+                            $report->stoppedBy = self::capWords($user, $community, 1);
+                            break;
+                        }
+                        if (count($valid) > $room) {
+                            // The records up to the last valid row that fits, in the order of the file
+                            $last = $valid[$room - 1];
+                            $set = array_values(array_filter($set, static fn (InvitationCsvRecord $record): bool => $record->rowNumber <= $last));
+                            // The new preview of the same account replaces the older one
+                            $import = $this->creates->create($user, $community, $set, []);
+                        }
+                        try {
+                            $import = $this->confirms->confirm($user, $import);
+                        } catch (BusinessException $e) {
+                            // A cap that another request filled meanwhile: the confirm changed nothing
+                            $report->stoppedBy = $e->getMessage();
+                            break;
+                        }
+                        $report->imports[] = $import->cuid;
+                    }
+                    self::tally($report, $import);
+                }
+                self::skipInvited($report, $invited, $last);
+                $at += $last === null ? count($slice) : count(array_filter($slice, static fn (InvitationCsvRecord $record): bool => $record->rowNumber <= $last));
+            } catch (AuthorizationException) {
+                $report->stoppedBy = self::NO_RIGHT_ANY_MORE;
+                $report->failed = true;
                 break;
+            } catch (ModelNotFoundException) {
+                $report->stoppedBy = self::PREVIEW_GONE;
+                $report->failed = true;
+                break;
+            } finally {
+                if ($import !== null) {
+                    $this->discard($user, $community, $import);
+                }
             }
-            self::tally($report, $import);
-            $report->imports[] = $import->cuid;
-            $at += count($set);
         }
         $report->left = $count - $at;
     }
 
     /**
-     * Every set checked as a preview in a transaction that is rolled back: no preview, no invitation, no mail stays
+     * Every set checked as a preview in a transaction that is rolled back: no preview, no invitation, no mail stays. The
+     * log lines of the previews carry `audience_dry_run`: they point to nothing
      *
      * @param  list<InvitationCsvRecord>  $records
      */
     private function dryRun(User $user, Community $community, array $records, AudienceImportReport $report): void
     {
+        Log::withContext(['audience_dry_run' => true]);
         DB::beginTransaction();
         try {
-            foreach (array_chunk($records, Constants::MAX_INVITATION_IMPORT_ROWS) as $set) {
-                self::tally($report, $this->creates->create($user, $community, $set, []));
+            foreach (array_chunk($records, Constants::MAX_INVITATION_IMPORT_ROWS) as $slice) {
+                [$set, $invited] = self::withoutInvited($community, $slice);
+                if ($set !== []) {
+                    self::tally($report, $this->creates->create($user, $community, $set, []));
+                }
+                self::skipInvited($report, $invited, null);
             }
             $valid = $report->invited;
             $report->invited = min($valid, InvitationImportMailChecks::room($user, $community));
@@ -151,6 +195,82 @@ class ImportAudience implements ImportsAudiences
             }
         } finally {
             DB::rollBack();
+            Log::withoutContext(['audience_dry_run']);
+        }
+    }
+
+    /**
+     * The records of a set whose address has no invitation in the community, valid or expired, and the others with
+     * whether their invitation carries the choice to be hidden. One query for the set
+     *
+     * @param  list<InvitationCsvRecord>  $slice
+     * @return array{0: list<InvitationCsvRecord>, 1: list<array{record: InvitationCsvRecord, carries: bool}>}
+     */
+    private static function withoutInvited(Community $community, array $slice): array
+    {
+        $emails = array_values(array_unique(array_map(static fn (InvitationCsvRecord $record): string => mb_strtolower(trim($record->email)), $slice)));
+        /** @var array<string, bool> $existing */
+        $existing = [];
+        foreach (DB::table('community_invitations')
+            ->where('community_id', $community->id)
+            ->whereIn(DB::raw('lower(email)'), $emails)
+            ->get([DB::raw('lower(email) as address'), 'hidden_from_member_list']) as $invitation) {
+            if (is_string($invitation->address ?? null)) {
+                $existing[$invitation->address] = (bool) ($invitation->hidden_from_member_list ?? false);
+            }
+        }
+
+        $set = [];
+        $invited = [];
+        foreach ($slice as $record) {
+            $address = mb_strtolower(trim($record->email));
+            if (array_key_exists($address, $existing)) {
+                $invited[] = ['record' => $record, 'carries' => $existing[$address]];
+            } else {
+                $set[] = $record;
+            }
+        }
+
+        return [$set, $invited];
+    }
+
+    /**
+     * Count the records skipped for an invitation that is there already, up to the last row of the set that was sent
+     *
+     * @param  list<array{record: InvitationCsvRecord, carries: bool}>  $invited
+     */
+    private static function skipInvited(AudienceImportReport $report, array $invited, ?int $last): void
+    {
+        foreach ($invited as ['record' => $record, 'carries' => $carries]) {
+            if ($last !== null && $record->rowNumber > $last) {
+                continue;
+            }
+            $report->invitedAlready++;
+            if ($record->hiddenFromMemberList && ! $carries) {
+                $report->notCarried++;
+            }
+        }
+    }
+
+    /**
+     * Delete the preview of a set that was not confirmed, through the action: the account of the run, else the owner of
+     * the community (an account that lost its right cannot). A preview that cannot go is pruned after 24 hours
+     */
+    private function discard(User $user, Community $community, InvitationImport $import): void
+    {
+        $fresh = InvitationImport::query()->find($import->id);
+        if ($fresh === null || $fresh->state !== KnowiiInvitationImportState::Preview) {
+            return;
+        }
+        $owner = $community->owner;
+        foreach ([$user, $owner] as $account) {
+            try {
+                $this->deletes->delete($account, $fresh);
+
+                return;
+            } catch (AuthorizationException|BusinessException) {
+                continue;
+            }
         }
     }
 
@@ -173,17 +293,34 @@ class ImportAudience implements ImportsAudiences
      */
     private static function tally(AudienceImportReport $report, InvitationImport $import): void
     {
-        foreach ($import->rows()->orderBy('row_number')->get(['row_number', 'outcome', 'reason', 'detail']) as $row) {
+        foreach ($import->rows()->orderBy('row_number')->get(['row_number', 'outcome', 'reason', 'detail', 'hidden_from_member_list']) as $row) {
             if ($row->outcome !== KnowiiInvitationImportOutcome::Refused) {
                 $report->invited++;
+                if ($row->hidden_from_member_list) {
+                    $report->hidden++;
+                }
             } elseif ($row->reason === KnowiiInvitationImportRefusal::AlreadyMember) {
                 $report->alreadyMember++;
             } elseif ($row->reason === KnowiiInvitationImportRefusal::PendingInvitation) {
+                // An invitation that came between the read of the set and its checks
                 $report->invitedAlready++;
+                if ($row->hidden_from_member_list) {
+                    $report->notCarried++;
+                }
             } elseif ($row->reason !== null) {
                 $report->refuse($row->row_number, $row->reason, $row->detail);
             }
         }
+    }
+
+    /**
+     * One run at a time per community, until the end of the run: a session advisory lock, not one of a transaction
+     */
+    private static function lockRun(Community $community): bool
+    {
+        $result = DB::selectOne('select pg_try_advisory_lock(?, ?) as locked', [self::LOCK_RUN, $community->id % 2147483647]);
+
+        return is_object($result) && ($result->locked ?? false) === true;
     }
 
     /**

@@ -34,7 +34,8 @@ class InviteCommunityMember implements InvitesCommunityMembers
      * Invite an email address with a role lower than one's own (#1242). Inviting the same address again replaces the
      * invitation and sends a new email. A manager replaces an invitation that has not expired only when they may give its
      * role, as for a cancel. The invitation can carry access groups and member tags, given at the join (#1390, ADR
-     * 0061): the new invitation has the lists of this request only, less a group or a tag deleted meanwhile. A personal
+     * 0061): the new invitation has the lists of this request only, less a group or a tag deleted meanwhile. It keeps the
+     * choice "hidden from the member list" of the invitation that it replaces (#1396, ADR 0079). A personal
      * community has no other member: it invites nobody.
      *
      * The order of the refusals: the email and the role (400), the role hierarchy (403), a personal community (422), a
@@ -99,8 +100,12 @@ class InviteCommunityMember implements InvitesCommunityMembers
             // A group or a tag deleted since the read of the lists is skipped
             ['access_groups' => $groups, 'member_tags' => $tags] = InvitationGrants::lockPresent($groups, $tags);
 
+            // A new invitation for the same address keeps the choice that the old one carries, also an expired one (#1396,
+            // ADR 0079): it only ever hides
             /** @var CommunityInvitation $invitation */
-            $invitation = $community->communityInvitations()->create(['email' => $email, 'role' => $role]);
+            $invitation = $community->communityInvitations()->make(['email' => $email, 'role' => $role]);
+            $invitation->hidden_from_member_list = $previous->contains('hidden_from_member_list', true);
+            $invitation->save();
             InvitationGrants::attach($invitation, $groups, $tags);
             InvitationMailCaps::record($user, $community, 1);
 

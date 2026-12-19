@@ -1,16 +1,28 @@
 <?php
 
+use App\Actions\InvitationImports\ImportAudience;
+use App\Constants;
+use App\Contracts\InvitationImports\ConfirmsInvitationImports;
+use App\Contracts\InvitationImports\CreatesInvitationImports;
+use App\Contracts\InvitationImports\ImportsAudiences;
 use App\Enums\KnowiiInvitationImportState;
 use App\Jobs\SendInvitationImportMail;
 use App\Models\AccessGroup;
+use App\Models\AccessGroupRule;
+use App\Models\Community;
 use App\Models\CommunityInvitation;
 use App\Models\InvitationImport;
 use App\Models\MemberTag;
+use App\Models\User;
 use App\Support\AudienceImports\AudienceFile;
 use App\Support\AudienceImports\AudienceImportRefused;
+use App\Support\InvitationImports\InvitationCsv;
 use Carbon\CarbonImmutable;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 
 /*
@@ -146,6 +158,7 @@ test('the import invites the selected rows with the access groups, the tags and 
 
     expect($code)->toBe(0)
         ->and($output)->toContain('Invited: 2')->toContain('Skipped, a member already: 1')->toContain('Not selected by the mapping: 1')
+        ->toContain('With the choice to be hidden: 1')
         ->and(CommunityInvitation::query()->count())->toBe(2)
         ->and($ada->accessGroups()->pluck('name')->all())->toBe(['Paid'])
         ->and($ada->memberTags()->pluck('name')->all())->toBe(['Founder'])
@@ -211,6 +224,7 @@ test('a mapping that is not JSON, or a file that cannot be read, refuses the run
     [$code, $output] = audienceRun($this->folder, audienceCsv(), '{not json', ['--dry-run' => true]);
     expect($code)->toBe(1)->and($output)->toContain('The mapping file is not valid JSON');
 
+    file_put_contents($this->folder.'/mapping.json', json_encode(audienceMapping(), JSON_THROW_ON_ERROR));
     $code = Artisan::call('communities:import-audience', [
         'community' => 'qxaudience-example',
         'file' => $this->folder.'/nothing.csv',
@@ -258,7 +272,7 @@ test('the import stops cleanly at a daily cap, says how many rows are left, and 
     [$code, $output] = audienceRun($this->folder, audienceCsv(), null, ['--force' => true]);
     $ada = CommunityInvitation::query()->where('email', 'qx-ada@example.com')->sole();
 
-    expect($code)->toBe(0)
+    expect($code)->toBe(2)
         ->and($output)->toContain('Invited: 1')
         ->toContain('Stopped: '.$words)
         ->toContain('Left for a later run: 3')
@@ -296,7 +310,7 @@ test('a cap that is full already stops the run before any import, and the dry ru
     [$code, $output] = audienceRun($this->folder, audienceCsv(), null, ['--force' => true]);
 
     expect($dry)->toContain('Can be invited now: 0')->toContain('Can be invited on a later run: 2')
-        ->and($code)->toBe(0)
+        ->and($code)->toBe(2)
         ->and($output)->toContain('Invited: 0')
         ->toContain('Stopped: A community sends at most 2 invitation emails in 24 hours.')
         ->toContain('2026-12-20 09:00 UTC')
@@ -310,7 +324,7 @@ test('the import stops while the mail budget holds mail (#1396)', function () {
 
     [$code, $output] = audienceRun($this->folder, audienceCsv(), null, ['--force' => true]);
 
-    expect($code)->toBe(0)
+    expect($code)->toBe(2)
         ->and($output)->toContain('Stopped: This instance holds its mail now.')
         ->and(CommunityInvitation::query()->count())->toBe(0);
 });
@@ -321,7 +335,7 @@ test('the import stops at the mail that the month quota leaves before the hold (
 
     [$code, $output] = audienceRun($this->folder, audienceCsv(), null, ['--force' => true]);
 
-    expect($code)->toBe(0)
+    expect($code)->toBe(2)
         ->and($output)->toContain('Invited: 1')
         ->toContain('Stopped: This import needs 1 emails. This instance cannot send so many this month.')
         ->and(CommunityInvitation::query()->pluck('email')->all())->toBe(['qx-ada@example.com']);
@@ -367,4 +381,144 @@ test('a file of more than 1000 selected rows goes in several imports, and a dupl
         ->toContain('Left for a later run: 0')
         ->and(InvitationImport::query()->count())->toBe(2)
         ->and(CommunityInvitation::query()->count())->toBe(1001);
+});
+
+test('a run after the 7 days of an invitation skips the people invited before, expired or not, and invites the next rows (#1396)', function () {
+    config(['mail.invitations.per_community_per_day' => 2]);
+    $csv = "Email\nqx-a@example.com\nqx-b@example.com\nqx-c@example.com\n";
+    $mapping = ['email_column' => 'Email'];
+
+    [$code] = audienceRun($this->folder, $csv, $mapping, ['--force' => true]);
+    $first = CommunityInvitation::query()->orderBy('email')->pluck('cuid', 'email')->all();
+    expect($code)->toBe(2)->and(array_keys($first))->toBe(['qx-a@example.com', 'qx-b@example.com']);
+
+    $this->travel(9)->days();
+    [$code, $output] = audienceRun($this->folder, $csv, $mapping, ['--force' => true]);
+
+    expect($code)->toBe(0)
+        ->and($output)->toContain('Invited: 1')
+        ->toContain('Skipped, invited already: 2')
+        ->toContain('Left for a later run: 0')
+        ->and(CommunityInvitation::query()->orderBy('email')->pluck('cuid', 'email')->all())->toBe([...$first, 'qx-c@example.com' => CommunityInvitation::query()->where('email', 'qx-c@example.com')->value('cuid')])
+        ->and(DB::table('invitation_mails')->count())->toBe(3);
+    Queue::assertPushed(SendInvitationImportMail::class, 3);
+});
+
+test('a row whose address has another invitation is skipped, and the report says when its choice to be hidden is not carried (#1396)', function () {
+    $this->community->communityInvitations()->create(['email' => 'qx-grace@example.com', 'role' => 'member']);
+
+    [$code, $output] = audienceRun($this->folder, audienceCsv(), null, ['--force' => true]);
+
+    expect($code)->toBe(0)
+        ->and($output)->toContain('Invited: 1')
+        ->toContain('Skipped, invited already: 1')
+        ->toContain('With the choice to be hidden: 0')
+        ->toContain('The choice to be hidden not carried, another invitation is there: 1')
+        ->and(CommunityInvitation::query()->where('email', 'qx-grace@example.com')->sole()->hidden_from_member_list)->toBeFalse();
+});
+
+test('an access group that an entitlement rule gives is not given by hand through an import (#1396)', function () {
+    AccessGroupRule::query()->create(['access_group_id' => $this->paid->id, 'entitlement_key' => 'qx-paid-plan']);
+
+    [$code, $output] = audienceRun($this->folder, audienceCsv(), null, ['--dry-run' => true]);
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain('The access group "Paid" comes from an entitlement rule: leave it out, the rule gives it at the join');
+});
+
+test('the account that loses its right during a run ends it: the report still prints, and no preview stays (#1396)', function () {
+    $admin = $this->c['admin'];
+    $admin->forceFill(['email' => 'qx-admin@example.com'])->save();
+    $real = app(ConfirmsInvitationImports::class);
+    $community = $this->community;
+    // The admin becomes a plain member just before the confirm of the first set
+    app()->instance(ConfirmsInvitationImports::class, new readonly class($real, $community, $admin) implements ConfirmsInvitationImports
+    {
+        public function __construct(private ConfirmsInvitationImports $real, private Community $community, private User $admin) {}
+
+        public function confirm(User $user, InvitationImport $import): InvitationImport
+        {
+            $this->community->users()->updateExistingPivot($this->admin->id, ['role' => 'member']);
+
+            return $this->real->confirm($user, $import);
+        }
+    });
+    app()->forgetInstance(ImportsAudiences::class);
+
+    [$code, $output] = audienceRun($this->folder, audienceCsv(), null, ['--force' => true, '--as' => 'qx-admin@example.com']);
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain('Invited: 0')
+        ->toContain('Left for a later run: 4')
+        ->toContain('Stopped: '.ImportAudience::NO_RIGHT_ANY_MORE)
+        ->toContain('Fix the cause, then run the same command again')
+        ->and(InvitationImport::query()->count())->toBe(0)
+        ->and(CommunityInvitation::query()->count())->toBe(0);
+});
+
+test('a second run for the same community at the same time is refused (#1396)', function () {
+    config(['database.connections.audience_second' => config('database.connections.'.config('database.default'))]);
+    $other = DB::connection('audience_second');
+    $other->select('select pg_advisory_lock(?, ?)', [ImportAudience::LOCK_RUN, $this->community->id]);
+    try {
+        [$code, $output] = audienceRun($this->folder, audienceCsv(), null, ['--force' => true]);
+        [$dryCode] = audienceRun($this->folder, audienceCsv(), null, ['--dry-run' => true]);
+    } finally {
+        $other->select('select pg_advisory_unlock(?, ?)', [ImportAudience::LOCK_RUN, $this->community->id]);
+        DB::purge('audience_second');
+    }
+
+    expect($code)->toBe(1)->and($dryCode)->toBe(1)
+        ->and($output)->toContain(ImportAudience::ANOTHER_RUN)
+        ->and(CommunityInvitation::query()->count())->toBe(0);
+
+    [$code] = audienceRun($this->folder, audienceCsv(), null, ['--force' => true]);
+    expect($code)->toBe(0);
+});
+
+test('a dry run keeps the preview that the account made on the page, a real run replaces it (#1396)', function () {
+    $page = app(CreatesInvitationImports::class)->create($this->owner, $this->community, InvitationCsv::parse("email\nqx-page@example.com\n")->records, []);
+
+    audienceRun($this->folder, audienceCsv(), null, ['--dry-run' => true]);
+    expect(InvitationImport::query()->whereKey($page->id)->exists())->toBeTrue();
+
+    audienceRun($this->folder, audienceCsv(), null, ['--force' => true]);
+    expect(InvitationImport::query()->whereKey($page->id)->exists())->toBeFalse();
+});
+
+test('the log lines of a dry run say that it is one (#1396)', function () {
+    $lines = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$lines) {
+        $lines[] = [$event->message, $event->context];
+    });
+
+    audienceRun($this->folder, audienceCsv(), null, ['--dry-run' => true]);
+    Log::info('Qx after the dry run');
+
+    $byMessage = collect($lines)->groupBy(fn (array $line) => $line[0]);
+    expect($byMessage['Invitation import checked']->every(fn (array $line) => ($line[1]['audience_dry_run'] ?? false) === true))->toBeTrue()
+        ->and($byMessage['Audience import run'][0][1]['dry_run'])->toBeTrue()
+        ->and($byMessage['Qx after the dry run'][0][1])->not->toHaveKey('audience_dry_run');
+});
+
+test('values of the file reach the console escaped and without control characters (#1396)', function () {
+    [$code, $output] = audienceRun($this->folder, audienceCsv("Zed Example,qx-zed@example.com,Member,\"Bad<fg=red>x</>, Ring\x07Bell\",,Yes"), null, ['--dry-run' => true]);
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain('"Bad<fg=red>x</>"')
+        ->toContain('"RingBell"')
+        ->not->toContain("\x07");
+});
+
+test('the audience file: CRLF, line ends that are all a lone CR, empty lines before the header, a column twice, too many cells (#1396)', function () {
+    expect(AudienceFile::parse("Email\r\nqx-a@example.com\r\n")->rows)->toBe([2 => ['qx-a@example.com']])
+        ->and(AudienceFile::parse("Email\rqx-a@example.com\rqx-b@example.com\r")->rows)->toBe([2 => ['qx-a@example.com'], 3 => ['qx-b@example.com']])
+        // The rows are numbered by their place in the file
+        ->and(AudienceFile::parse("\n\nEmail\nqx-a@example.com\n")->rows)->toBe([4 => ['qx-a@example.com']])
+        ->and(AudienceFile::parse("Email,Tags,Name\nqx-a@example.com,VIP,Ada\n", ['Email'])->rows)->toBe([2 => [0 => 'qx-a@example.com']])
+        ->and(fn () => AudienceFile::parse(implode(',', range(1, Constants::MAX_AUDIENCE_FILE_COLUMNS + 1))."\n"))
+        ->toThrow(AudienceImportRefused::class, 'Row 1 of the audience file holds more than '.Constants::MAX_AUDIENCE_FILE_COLUMNS.' cells.');
+
+    [$code, $output] = audienceRun($this->folder, "Email,Email\nqx-a@example.com,qx-b@example.com\n", ['email_column' => 'Email'], ['--dry-run' => true]);
+    expect($code)->toBe(1)->and($output)->toContain('The file has the column "Email" twice');
 });

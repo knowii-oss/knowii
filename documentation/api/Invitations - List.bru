@@ -20,5 +20,5 @@ headers {
 }
 
 docs {
-  The pending invitations of the community, newest first (#1242): email, role, created_at, expires_at, is_expired, and the access_groups (cuid, name) and member_tags (the tag) that each gives at the join, by name (#1390), and hidden_from_member_list: the join hides the person from the member lists (#1396; only the import of an audience file sets it). Offset pagination (limit 10 by default, 1000 at most, offset; metadata.pagination). Owner, admins, and moderators with the manage_members right.
+  The pending invitations of the community, newest first (#1242): email, role, created_at, expires_at, is_expired, and the access_groups (cuid, name) and member_tags (the tag) that each gives at the join, by name (#1390), and hidden_from_member_list: the join hides the person from the member lists (#1396; only the import of an audience file sets it first, and a new invitation for the same address keeps it). Offset pagination (limit 10 by default, 1000 at most, offset; metadata.pagination). Owner, admins, and moderators with the manage_members right.
 }
