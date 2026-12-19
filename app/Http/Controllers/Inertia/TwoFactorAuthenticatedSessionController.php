@@ -18,8 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
  * The challenge of the second factor of the web sign-in (Fortify). The step of Fortify, with the tries of the account: a
  * code or a recovery code counts with every other place that checks a code (App\Support\SecondFactorTries), whatever the
  * IP address and the session of the request. When the account has no try left, the code is refused, also a right one, and
- * the page says how long to wait. The tries of the account are the only limit of the challenge: a request without a code
- * is an error of the form, and counts nothing.
+ * the page says how long to wait, also for the wrong code that closes the second step. The tries of the account are the
+ * only limit of the challenge: a request without a code is an error of the form, and counts nothing.
  */
 class TwoFactorAuthenticatedSessionController extends FortifyTwoFactorAuthenticatedSessionController
 {
@@ -48,13 +48,17 @@ class TwoFactorAuthenticatedSessionController extends FortifyTwoFactorAuthentica
                 return $recoveryCode !== null || $request->hasValidCode();
             });
         } catch (ThrottleRequestsException $e) {
-            throw ValidationException::withMessages([
-                $request->filled('recovery_code') ? 'recovery_code' : 'code' => SecondFactorTries::waitWords($e),
-            ])->redirectTo(route('two-factor.login'));
+            throw self::refusal($request, $e);
         }
 
         if (! $right) {
             event(new TwoFactorAuthenticationFailed($user));
+
+            // The wrong code that closed the second step gets the answer of the next code: "Too many tries" with the wait
+            $closed = SecondFactorTries::closedRefusal($user);
+            if ($closed !== null) {
+                throw self::refusal($request, $closed);
+            }
 
             return app(FailedTwoFactorLoginResponse::class)->toResponse($request);
         }
@@ -70,5 +74,15 @@ class TwoFactorAuthenticatedSessionController extends FortifyTwoFactorAuthentica
         $request->session()->regenerate();
 
         return app(TwoFactorLoginResponse::class);
+    }
+
+    /**
+     * The error of the field of the code: "Too many tries", with the wait
+     */
+    private static function refusal(TwoFactorLoginRequest $request, ThrottleRequestsException $e): ValidationException
+    {
+        return ValidationException::withMessages([
+            $request->filled('recovery_code') ? 'recovery_code' : 'code' => SecondFactorTries::waitWords($e),
+        ])->redirectTo(route('two-factor.login'));
     }
 }

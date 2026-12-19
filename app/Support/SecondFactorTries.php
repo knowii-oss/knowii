@@ -39,7 +39,9 @@ use Throwable;
  * Constants::SECOND_FACTOR_LOCK_SERIES_END_HOURS without a lock, and at once with a change or a reset of the password
  * (endLock(), which also ends the lock that runs). A right code ends neither. Each lock queues one mail to the member
  * (App\Mail\SecondFactorLocked): the second step is closed until a given time, and a member who did not send the codes
- * changes the password.
+ * changes the password. The answer to the wrong code that closes the second step already says that it is closed, and for
+ * how long, with the words and the wait of the answer to the next code (closedRefusal(), closedWords()), and keeps the
+ * status of a wrong code of its place.
  */
 final class SecondFactorTries
 {
@@ -53,9 +55,9 @@ final class SecondFactorTries
     public static function check(User $user, Closure $isRight): bool
     {
         // A lock that runs refuses every code, also a right one, and counts nothing
-        $locked = self::lockedFor($user);
-        if ($locked > 0) {
-            throw self::refusal($locked);
+        $closed = self::closedRefusal($user);
+        if ($closed !== null) {
+            throw $closed;
         }
 
         $hourKey = self::key($user, 'hour');
@@ -134,8 +136,31 @@ final class SecondFactorTries
                 $onWrongCode();
             }
 
-            throw ValidationException::withMessages([$field => __('The provided two factor authentication code was invalid.')]);
+            throw ValidationException::withMessages([$field => self::closedWords($user) ?? __('The provided two factor authentication code was invalid.')]);
         }
+    }
+
+    /**
+     * The refusal of every code of the account while its second step is closed (a lock), with the seconds to wait
+     * (`Retry-After`). The wrong code that closes the second step gets it too, so that its answer already says that the
+     * second step is closed, and for how long, as the answer of the next code. Null when the second step is open
+     */
+    public static function closedRefusal(User $user): ?ThrottleRequestsException
+    {
+        $locked = self::lockedFor($user);
+
+        return $locked > 0 ? self::refusal($locked) : null;
+    }
+
+    /**
+     * The words of a refusal of a closed second step (closedRefusal()): "Too many tries", with the time to wait. Null when
+     * the second step is open
+     */
+    public static function closedWords(User $user): ?string
+    {
+        $closed = self::closedRefusal($user);
+
+        return $closed !== null ? self::waitWords($closed) : null;
     }
 
     /**

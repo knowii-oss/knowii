@@ -79,9 +79,10 @@ class ConfirmTwoFactorAuthentication extends FortifyConfirmTwoFactorAuthenticati
         } catch (ThrottleRequestsException $e) {
             throw ValidationException::withMessages(['code' => [SecondFactorTries::waitWords($e)]])->errorBag('confirmTwoFactorAuthentication');
         }
+        // The wrong code that closed the step gets the words of the next code: "Too many tries" with the wait
         if (! $right) {
             throw ValidationException::withMessages([
-                'code' => [__('The provided two factor authentication code was invalid.')],
+                'code' => [SecondFactorTries::closedWords($user) ?? __('The provided two factor authentication code was invalid.')],
             ])->errorBag('confirmTwoFactorAuthentication');
         }
 
