@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { Community } from '@knowii/common';
+import { AppDataProvider } from '@knowii/common';
 import NoAccessPage from './NoAccess';
 
 const layout = vi.hoisted(() => ({ title: '', breadcrumb: [] as Array<{ label: string; href?: string }> }));
@@ -54,13 +55,17 @@ const community = {
 } as Community;
 
 describe('The page without access (#1561)', () => {
-  it('open community: the heading, the reason with the name of the community, and "Join"', () => {
-    render(<NoAccessPage kind="space" community={{ ...community, join_policy: 'open' }} />);
+  it('open community: the heading, the reason with the name of the community, and "Join Atlas Garden"', () => {
+    render(
+      <AppDataProvider>
+        <NoAccessPage kind="space" community={{ ...community, join_policy: 'open' }} />
+      </AppDataProvider>,
+    );
 
     expect(screen.getByRole('heading', { level: 1, name: 'You do not have access to this page' })).toBeInTheDocument();
     expect(screen.getAllByRole('heading')).toHaveLength(1);
     expect(screen.getByText('This space is for the members of Atlas Garden.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Join' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Join Atlas Garden' })).toBeInTheDocument();
     expect(screen.queryByText('This community is by invitation. Ask a member for an invitation.')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Go to your communities' })).toBeNull();
     expect(layout.title).toBe('You do not have access to this page');
@@ -68,10 +73,14 @@ describe('The page without access (#1561)', () => {
   });
 
   it('a page of the community itself: "This page is for the members of"', () => {
-    render(<NoAccessPage kind="community" community={{ ...community, join_policy: 'open' }} />);
+    render(
+      <AppDataProvider>
+        <NoAccessPage kind="community" community={{ ...community, join_policy: 'open' }} />
+      </AppDataProvider>,
+    );
 
     expect(screen.getByText('This page is for the members of Atlas Garden.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Join' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Join Atlas Garden' })).toBeInTheDocument();
   });
 
   it('community by invitation: the reason, the invitation text, and a link to the public page, no "Join"', () => {
@@ -81,7 +90,9 @@ describe('The page without access (#1561)', () => {
     expect(screen.getByText('This space is for the members of Atlas Garden.')).toBeInTheDocument();
     expect(screen.getByText('This community is by invitation. Ask a member for an invitation.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to the community page' })).toHaveAttribute('href', '/communities.show/atlas-garden');
-    expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
+    // The text says it once: the page does not show it a second time
+    expect(screen.getAllByText('This community is by invitation. Ask a member for an invitation.')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /^Join/ })).toBeNull();
   });
 
   it('community that cannot be shown: the general text and a link to the communities of the person, nothing of a community', () => {

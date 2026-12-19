@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import type { Community, NewestPost, SpaceEvent, SpaceGroup } from '@knowii/common';
-import { LOGIN_URL, POST_URL, REGISTER_URL, useTypedPage } from '@knowii/common';
+import { POST_URL } from '@knowii/common';
 import { FaRegNewspaper } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
@@ -9,7 +9,7 @@ import { JoinCommunity } from '@/Components/Communities/JoinCommunity';
 import { NextEvents } from '@/Components/Events/NextEvents';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Avatar, Card, CardBody, CardHeader, LinkButton, RelativeTime } from '@/Components/ui';
+import { Avatar, Card, CardBody, CardHeader, RelativeTime } from '@/Components/ui';
 
 interface Props {
   // The public shape: no member count, no rights, no settings (#1485)
@@ -28,8 +28,6 @@ interface Props {
  * public posts. No team, no member count and no member list: the server sends none of it.
  */
 export default function PublicCommunityPage({ community, spaceGroups, newestPosts, nextEvents }: Props) {
-  const isVisitor = !useTypedPage().props.auth.user;
-
   const breadcrumbItems: BreadcrumbItem[] = [{ label: community.name, icon: <CommunityIcon visibility={community.visibility} /> }];
 
   return (
@@ -41,19 +39,10 @@ export default function PublicCommunityPage({ community, spaceGroups, newestPost
               {community.name}
             </h1>
             {community.description && <p className="text-base text-muted">{community.description}</p>}
-            <div className="flex flex-wrap items-center gap-3">
-              {isVisitor && community.join_policy !== 'open' && (
-                <>
-                  <LinkButton href={route(LOGIN_URL)} variant="secondary">
-                    Sign in
-                  </LinkButton>
-                  <LinkButton href={route(REGISTER_URL)}>Sign up</LinkButton>
-                </>
-              )}
-              {/* The way in of an open community (#1486): "Join" for a signed-in outsider, "Sign up to join" and "Sign in" for a visitor */}
-              <div id="community-join-slot" data-slot="join">
-                <JoinCommunity community={community} />
-              </div>
+            {/* The way in (#1486, #1578): "Join <community>" for a signed-in outsider of an open community, "Sign up to join"
+                and "Sign in" for a visitor; in a community by invitation, the invitation text, and "Sign in" for a visitor */}
+            <div id="community-join-slot" data-slot="join">
+              <JoinCommunity community={community} />
             </div>
           </section>
 

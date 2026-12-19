@@ -1,0 +1,153 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { Comment, Community } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { VisitorProvider } from '@/Components/Reader/Reader';
+import { CommentSection } from './CommentSection';
+
+const page = vi.hoisted(() => ({ user: null as { cuid: string } | null }));
+const router = vi.hoisted(() => ({ reload: vi.fn(), visit: vi.fn() }));
+
+vi.mock('@inertiajs/react', () => ({
+  Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+  // The editors keep no text in the browser without an account (#1622)
+  usePage: () => ({ props: { auth: { user: page.user } } }),
+  router,
+}));
+
+vi.mock('@knowii/common', async () => ({
+  ...(await vi.importActual<Record<string, unknown>>('@knowii/common')),
+  useTypedPage: () => ({ props: { auth: { user: page.user } } }),
+}));
+
+beforeAll(() => {
+  Object.defineProperty(globalThis, 'route', { value: (name: string) => `/${name}`, writable: true });
+});
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  router.reload.mockClear();
+  Element.prototype.scrollIntoView = vi.fn();
+});
+
+const subject = { communityCuid: 'c1', spaceCuid: 'space', postCuid: 'post' };
+const community = (changes: Partial<Community> = {}) =>
+  ({
+    cuid: 'c1',
+    name: 'Atlas Garden',
+    slug: 'atlas-garden',
+    description: '',
+    visibility: 'public',
+    join_policy: 'open',
+    is_member: false,
+    ...changes,
+  }) as Community;
+
+const BY_INVITATION = 'This community is by invitation. Ask a member for an invitation.';
+
+function renderSection(options: { visitor: boolean; community: Community; canComment?: boolean; comments?: Comment[] }) {
+  page.user = options.visitor ? null : { cuid: 'u9' };
+  return render(
+    <AppDataProvider>
+      <VisitorProvider value={options.visitor}>
+        <CommentSection
+          community={options.community}
+          subject={subject}
+          initialComments={options.comments ?? []}
+          currentUserCuid={options.visitor ? null : 'u9'}
+          canComment={options.canComment ?? false}
+          canModerate={false}
+        />
+      </VisitorProvider>
+    </AppDataProvider>,
+  );
+}
+
+describe('the way to comment of a person who is not a member (#1578)', () => {
+  it('a visitor of an open community: "Sign in or sign up to reply", with a link to each page', () => {
+    renderSection({ visitor: true, community: community() });
+
+    const signIn = screen.getByRole('link', { name: 'Sign in' });
+    expect(signIn).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: 'sign up' })).toHaveAttribute('href', '/register');
+    expect(signIn.closest('p')).toHaveTextContent(/^Sign in or sign up to reply$/);
+    expect(screen.queryByRole('link', { name: 'Sign in to reply' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Join/ })).toBeNull();
+  });
+
+  it('a signed-in person who is not a member of an open community: "Join to comment", with what joining does', () => {
+    renderSection({ visitor: false, community: community() });
+
+    expect(screen.getByText('No comments yet.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Join to comment' })).toHaveAccessibleDescription(
+      'Members see your name and profile. You can leave at any time.',
+    );
+    expect(screen.queryByRole('form', { name: 'Write a comment' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Sign/ })).toBeNull();
+  });
+
+  it('after the join, the focus goes to the comment field of the page that loads again', async () => {
+    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({ ok: true, message: '', data: community() });
+    const view = renderSection({ visitor: false, community: community() });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Join to comment' }));
+    await waitFor(() => expect(router.reload).toHaveBeenCalled());
+
+    // The server answers the page of a member: the comment form takes the place of the button
+    view.rerender(
+      <AppDataProvider>
+        <VisitorProvider value={false}>
+          <CommentSection
+            community={community({ is_member: true })}
+            subject={subject}
+            initialComments={[]}
+            currentUserCuid="u9"
+            canComment={true}
+            canModerate={false}
+          />
+        </VisitorProvider>
+      </AppDataProvider>,
+    );
+    const options = (router.reload.mock.calls.at(-1) as [{ onSuccess?: () => void }])[0];
+    act(() => options.onSuccess?.());
+
+    expect(screen.getByRole('textbox', { name: 'Write a comment' })).toHaveFocus();
+  });
+
+  it('a visitor of a community by invitation: the invitation text and "Sign in to reply", no sign-up link', () => {
+    renderSection({ visitor: true, community: community({ join_policy: 'invitation' }) });
+
+    expect(screen.getByText(BY_INVITATION)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in to reply' })).toHaveAttribute('href', '/login');
+    expect(screen.queryByRole('link', { name: /sign up/i })).toBeNull();
+  });
+
+  it('a signed-in person who is not a member of a community by invitation: the invitation text, no button', () => {
+    renderSection({ visitor: false, community: community({ join_policy: 'invitation' }) });
+
+    expect(screen.getByText(BY_INVITATION)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Join/ })).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('a member: the comment form, and no way in', () => {
+    renderSection({ visitor: false, community: community({ is_member: true }), canComment: true });
+
+    expect(screen.getByRole('form', { name: 'Write a comment' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Join/ })).toBeNull();
+    expect(screen.queryByText(BY_INVITATION)).toBeNull();
+  });
+
+  it('a member who cannot comment here (a deleted post): no way in either', () => {
+    renderSection({ visitor: false, community: community({ is_member: true }), canComment: false });
+
+    expect(screen.queryByRole('form', { name: 'Write a comment' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Join/ })).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+});

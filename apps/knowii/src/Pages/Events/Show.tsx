@@ -230,6 +230,7 @@ export default function EventPage({ community, space, spaceGroups, event, commen
             no comments and never holds one: no section */}
         {event.state !== 'draft' && (
           <CommentSection
+            community={community}
             subject={{ communityCuid: community.cuid, spaceCuid: space.cuid, eventCuid: event.cuid }}
             initialComments={comments}
             initialPagination={commentsPagination}

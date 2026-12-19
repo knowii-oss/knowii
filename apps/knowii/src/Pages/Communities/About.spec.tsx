@@ -92,11 +92,11 @@ const none: CommunityPermissions = {
   canViewMemberTags: false,
 };
 
-function renderPage(currentRole: CommunityRole, permissions: Partial<CommunityPermissions> = {}) {
+function renderPage(currentRole: CommunityRole, permissions: Partial<CommunityPermissions> = {}, changes: Partial<Community> = {}) {
   render(
     <AppDataProvider>
       <CommunityAboutPage
-        community={community}
+        community={{ ...community, ...changes }}
         spaceGroups={[]}
         team={team}
         permissions={{ ...none, ...permissions }}
@@ -190,6 +190,34 @@ describe('CommunityAboutPage', () => {
 
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Leave' })).toBeEnabled());
     expect(router.visit).not.toHaveBeenCalled();
+  });
+
+  it('says that a member of an open community can join again, in the card and in the dialog (#1578)', async () => {
+    renderPage('member', {}, { join_policy: 'open' });
+
+    const card = screen.getByRole('region', { name: 'Leave the community' });
+    expect(within(card).getByText(/You can join again at any time\./)).toBeInTheDocument();
+    expect(within(card).queryByText(/new invitation/)).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Leave this community' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Leave Tests?' });
+    expect(dialog).toHaveAccessibleDescription(
+      'You lose access to the community, to its access groups and to your course progress. What you wrote stays. You can join again at any time.',
+    );
+  });
+
+  it('says that a member of a community by invitation needs a new invitation to come back (#1578)', async () => {
+    renderPage('member', {}, { join_policy: 'invitation' });
+
+    const card = screen.getByRole('region', { name: 'Leave the community' });
+    expect(within(card).getByText(/To come back, you need a new invitation\./)).toBeInTheDocument();
+    expect(within(card).queryByText(/join again/)).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Leave this community' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Leave Tests?' });
+    expect(dialog).toHaveAccessibleDescription(
+      'You lose access to the community, to its access groups and to your course progress. What you wrote stays. To come back, you need a new invitation.',
+    );
   });
 
   it('gives the owner no way to leave (#1338)', () => {

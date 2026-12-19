@@ -2,7 +2,7 @@ import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import axe from 'axe-core';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Comment, Paginated } from '@knowii/common';
+import type { Comment, Community, Paginated } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { CommentSection } from './CommentSection';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
@@ -45,6 +45,16 @@ function onePage(items: Comment[], nextOffset: number | null = null, totalCount?
   };
 }
 
+// The reader is a member (#1578: the way in of a person who is not a member is in CommentWayIn.spec.tsx)
+const memberView = {
+  cuid: 'community',
+  name: 'Tests',
+  slug: 'tests',
+  visibility: 'private',
+  join_policy: 'open',
+  is_member: true,
+} as Community;
+
 const initial = [comment('c1', ada, 'First', null, [comment('r1', bob, 'A reply', 'c1')]), comment('c2', bob, 'Second')];
 
 function renderSection(overrides: Partial<Parameters<typeof CommentSection>[0]> = {}) {
@@ -52,6 +62,7 @@ function renderSection(overrides: Partial<Parameters<typeof CommentSection>[0]> 
   render(
     <AppDataProvider>
       <CommentSection
+        community={memberView}
         subject={{ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }}
         initialComments={initial}
         currentUserCuid="ada"
@@ -609,6 +620,7 @@ function renderSectionWithUnmount() {
   return render(
     <AppDataProvider>
       <CommentSection
+        community={memberView}
         subject={{ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }}
         initialComments={initial}
         currentUserCuid="ada"

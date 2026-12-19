@@ -137,7 +137,8 @@ export default function SpacePage(props: Props) {
             {space.name}
           </h1>
           {space.description && <p className="text-muted">{space.description}</p>}
-          {/* "Join" for a signed-in outsider, "Sign up to join" for a visitor, when the community is open (#1486) */}
+          {/* "Join <community>" for a signed-in outsider, "Sign up to join" for a visitor, when the community is open (#1486);
+              the invitation text when it is by invitation (#1578) */}
           <JoinCommunity community={community} />
           {/* The level of the space for the member: Everything, Only what is for me, Muted (#1497). Members only, no link space */}
           {community.is_member === true && space.type !== 'link' && (

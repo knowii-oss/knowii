@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import type { Comment, CommentSubject, Pagination, SpaceContentPayload } from '@knowii/common';
+import type { Comment, CommentSubject, Community, Pagination, SpaceContentPayload } from '@knowii/common';
 import { knowiiApiClient, useAppData, useSocket } from '@knowii/common';
 import { FaChevronDown, FaChevronRight, FaLink, FaPen, FaReply, FaTrash } from 'react-icons/fa6';
 import {
@@ -16,9 +16,14 @@ import {
 import { CommentForm } from './CommentForm';
 import { commentBecomesMarker, commentDeletionLine, commentsAfterDeletion } from './delete-rules';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
-import { SignInPrompt, useIsVisitor } from '@/Components/Reader/Reader';
+import { useIsVisitor } from '@/Components/Reader/Reader';
+import { CommentWayIn } from './CommentWayIn';
 
 export interface CommentSectionProps {
+  /**
+   * The community of the item, as the reader sees it: a person who is not a member gets the way to comment (#1578)
+   */
+  community: Community;
   // The post, the resource (#1034) or the event (#1516) that the comments are about
   subject: CommentSubject;
   initialComments: Comment[];
@@ -175,7 +180,7 @@ function showComment(cuid: string) {
  * delete them. A comment with replies of other people stays as a marker; a moderator can delete the replies too (#1565).
  */
 export function CommentSection(props: CommentSectionProps) {
-  const { subject, currentUserCuid, canComment, canModerate, onCountChange, onCommentsChange } = props;
+  const { community, subject, currentUserCuid, canComment, canModerate, onCountChange, onCommentsChange } = props;
   const { showToast } = useAppData();
   const isVisitor = useIsVisitor();
   const [comments, setComments] = useState<Comment[]>(props.initialComments);
@@ -202,6 +207,8 @@ export function CommentSection(props: CommentSectionProps) {
   const focusAfterClose = useRef<(() => HTMLElement | null) | null>(null);
 
   const focusAfterRender = useFocusAfterRender();
+  // The top-level comment form: a person who joins from "Join to comment" lands in its field (#1578)
+  const composer = useRef<HTMLDivElement>(null);
 
   const totalOf = (next: Comment[], count: { total: number; loaded: number }) => count.total + countAll(next) - count.loaded;
 
@@ -693,15 +700,22 @@ export function CommentSection(props: CommentSectionProps) {
         </LoadMoreButton>
       )}
 
-      {canComment && (
-        <CommentForm
-          communityCuid={subject.communityCuid}
-          label="Write a comment"
-          submitLabel="Comment"
-          onSubmit={(values) => create(values.body, null)}
+      {canComment ? (
+        <div ref={composer}>
+          <CommentForm
+            communityCuid={subject.communityCuid}
+            label="Write a comment"
+            submitLabel="Comment"
+            onSubmit={(values) => create(values.body, null)}
+          />
+        </div>
+      ) : (
+        // A person who is not a member: the way to comment (#1578). After a join, the comment field gets the focus
+        <CommentWayIn
+          community={community}
+          focusAfterJoin={() => composer.current?.querySelector('textarea') ?? document.getElementById(COMMENTS_TITLE_ID)}
         />
       )}
-      {isVisitor && <SignInPrompt>Sign in to reply</SignInPrompt>}
 
       <Dialog
         open={pendingDeletion !== null}

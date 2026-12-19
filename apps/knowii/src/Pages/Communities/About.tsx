@@ -17,6 +17,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import LeaveCommunityButton from '@/Components/Communities/LeaveCommunityButton';
+import { comeBackSentence } from '@/Components/Communities/membership-texts';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { Avatar, buttonClasses, Card, CardBody, CardHeader, RelativeTime } from '@/Components/ui';
@@ -218,10 +219,16 @@ export default function CommunityAboutPage(props: Props) {
                   <CardHeader title={<span id="leave-title">Leave the community</span>} />
                   <CardBody>
                     <p className="text-sm text-muted">
-                      You lose access to the community and to your course progress. What you wrote stays. To come back, you need a new
-                      invitation.
+                      You lose access to the community and to your course progress. What you wrote stays.{' '}
+                      {/* Whether the member can come back by themselves depends on who can join (#1578) */}
+                      {comeBackSentence(community.join_policy)}
                     </p>
-                    <LeaveCommunityButton communityCuid={community.cuid} communityName={community.name} className="mt-4" />
+                    <LeaveCommunityButton
+                      communityCuid={community.cuid}
+                      communityName={community.name}
+                      joinPolicy={community.join_policy}
+                      className="mt-4"
+                    />
                   </CardBody>
                 </Card>
               )}

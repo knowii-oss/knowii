@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import type { Community, NewestPost, SpaceEvent, SpaceGroup } from '@knowii/common';
+import { AppDataProvider } from '@knowii/common';
 import { eventFixture } from '@/test-utils/events';
 import PublicCommunityPage from './Public';
 
@@ -70,25 +71,30 @@ function renderPage(posts: NewestPost[] = newestPosts) {
   render(<PublicCommunityPage community={community} spaceGroups={[] as SpaceGroup[]} newestPosts={posts} nextEvents={[]} />);
 }
 
+const BY_INVITATION = 'This community is by invitation. Ask a member for an invitation.';
+
 describe('The public community page (#1485)', () => {
-  it('shows the name, the description and "Sign in" and "Sign up" to a visitor, and a place for "Join"', () => {
+  it('shows the name, the description, and to a visitor of a community by invitation the invitation text and "Sign in", no "Sign up" (#1578)', () => {
     page.user = null;
     renderPage();
 
     expect(screen.getByRole('heading', { level: 1, name: 'Tests' })).toBeInTheDocument();
     expect(screen.getByText('A place to learn')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
-    expect(screen.getByRole('link', { name: 'Sign up' })).toHaveAttribute('href', '/register');
-    expect(document.querySelector('[data-slot="join"]')).not.toBeNull();
+    const slot = document.querySelector('[data-slot="join"]') as HTMLElement;
+    expect(within(slot).getByText(BY_INVITATION)).toBeInTheDocument();
+    expect(within(slot).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    expect(screen.getAllByRole('link', { name: 'Sign in' })).toHaveLength(1);
+    expect(screen.queryByRole('link', { name: /Sign up/ })).toBeNull();
   });
 
-  it('shows no "Sign in" and no "Sign up" to a signed-in person who is not a member', () => {
+  it('shows the invitation text, no "Sign in" and no "Sign up" to a signed-in person who is not a member of a community by invitation (#1578)', () => {
     page.user = { cuid: 'u9' };
     renderPage();
 
     expect(screen.getByRole('heading', { level: 1, name: 'Tests' })).toBeInTheDocument();
+    expect(screen.getByText(BY_INVITATION)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Sign up' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Sign up/ })).toBeNull();
   });
 
   it('shows "Sign up to join" and "Sign in" to a visitor when the community is open (#1486)', () => {
@@ -108,19 +114,23 @@ describe('The public community page (#1485)', () => {
     expect(screen.queryByRole('link', { name: 'Sign up' })).toBeNull();
   });
 
-  it('shows "Join" to a signed-in person who is not a member when the community is open (#1486)', () => {
+  it('shows "Join Tests" to a signed-in person who is not a member when the community is open (#1486, #1578)', () => {
     page.user = { cuid: 'u9' };
     render(
-      <PublicCommunityPage
-        community={{ ...community, join_policy: 'open' }}
-        spaceGroups={[] as SpaceGroup[]}
-        newestPosts={newestPosts}
-        nextEvents={[]}
-      />,
+      <AppDataProvider>
+        <PublicCommunityPage
+          community={{ ...community, join_policy: 'open' }}
+          spaceGroups={[] as SpaceGroup[]}
+          newestPosts={newestPosts}
+          nextEvents={[]}
+        />
+      </AppDataProvider>,
     );
 
     const slot = document.querySelector('[data-slot="join"]') as HTMLElement;
-    expect(within(slot).getByRole('button', { name: 'Join' })).toBeInTheDocument();
+    expect(within(slot).getByRole('button', { name: 'Join Tests' })).toHaveAccessibleDescription(
+      'Members see your name and profile. You can leave at any time.',
+    );
   });
 
   it('shows no "Join" when the community is by invitation (#1486)', () => {
