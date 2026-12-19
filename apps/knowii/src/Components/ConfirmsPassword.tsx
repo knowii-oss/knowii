@@ -123,7 +123,12 @@ export function useConfirmsPassword({
     setProvedMeanwhile(false);
   };
 
+  // The buttons of the dialog still answer while it fades out. A click there does nothing: the render after the close has no
+  // step, and its buttons call the functions of that render
   const goOn = () => {
+    if (step === null) {
+      return;
+    }
     close();
     onConfirm();
   };
@@ -197,6 +202,10 @@ export function useConfirmsPassword({
   };
 
   const confirm = () => {
+    // A click while the dialog fades out (see goOn)
+    if (step === null) {
+      return;
+    }
     setProcessing(true);
     if (step === 'code') {
       axios
@@ -220,6 +229,10 @@ export function useConfirmsPassword({
   };
 
   const signInAgain = () => {
+    // A click while the dialog fades out (see goOn)
+    if (step === null) {
+      return;
+    }
     if (proof?.kind === 'sign_in') {
       setProcessing(true);
       // The server answers with the address of the provider, as a full page visit
