@@ -233,8 +233,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions) {
 
         // A failed form keeps its input in the session for the next page, never the token of a link (ADR 0064): the reset
-        // page of the password reads its token from its props, not from the old input
-        $exceptions->dontFlash(['token']);
+        // page of the password reads its token from its props, not from the old input. A failed form keeps no code of the
+        // second factor in the session.
+        $exceptions->dontFlash(['token', 'code', 'recovery_code']);
 
         // Every error of an address of the API is the JSON of ADR 0011, whatever the `Accept` header says (#1716): a client
         // such as curl sends `*/*`. The render callbacks below and the response hook read `expectsJson()`, so the request of
