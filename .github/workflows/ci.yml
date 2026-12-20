@@ -96,6 +96,9 @@ jobs:
           fi
       - name: Static analysis of the back-end (PHPStan)
         run: composer lint
+      # The script that runs on a server (deploy/server, #1172) and the fakes of its test. ShellCheck is on the runner
+      - name: Check the shell scripts of the server (ShellCheck)
+        run: shellcheck deploy/server/knowii-update.sh tests/Fixtures/server-update/docker tests/Fixtures/server-update/curl
 
   frontend:
     name: Front-end
