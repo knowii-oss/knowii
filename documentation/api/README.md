@@ -24,7 +24,7 @@ A personal API token (created on the "API tokens" page of the user menu) has abi
 | `user:write`        | Change the avatar, the online status, the choice to be in the member lists and the time zone; send the link of a change of the email address again, or cancel the change |
 | `account:delete`    | Delete your own account for good, with your password (and your two-factor code), `DELETE /v1/user`. Never in the default set of a new token |
 | `communities:read`  | Read communities, space groups, spaces, members and invitations       |
-| `communities:write` | Create and change communities; create, change and delete spaces, members, invitations; join an open community, leave a community, let a removed member join again, change who can join, let search engines index the public spaces, transfer its ownership. It does not delete a community |
+| `communities:write` | Create and change communities; create, change and delete spaces, members, invitations; join an open community, leave a community, let a removed member join again, change who can join, choose the access groups of every new member (with `groups:write`) and the landing space, let search engines index the public spaces, transfer its ownership. It does not delete a community |
 | `communities:delete` | Delete a community that you own for good, with its name in the body, `DELETE /v1/communities/{community}`. Never in the default set of a new token |
 | `posts:read`        | Read posts, comments and reactions, preview Markdown                  |
 | `posts:write`       | Write posts and comments, pin, react, upload images                   |
@@ -242,6 +242,19 @@ A shared community is by invitation (`join_policy` `invitation`, the default) or
 | `DELETE /v1/communities/{community}/join-blocks/{member}` | "May join again": the person can join by themselves again (same managers). 204, or 404 without a block |
 
 All four need an account and the ability `communities:write` (`communities:read` for the list).
+
+## New members
+
+A shared community chooses the access groups that every new member gets and the space where a new member lands after a join, the setting "New members" ([ADR 0083](../adr/0083-new-members-get-marked-access-groups-and-a-landing-space.md), #1398). It applies to the joins from now on and never changes the members who are already here. The owner and the admins read and replace it; the routes answer as the other settings of a community.
+
+| Route | What it does |
+| ----- | ------------ |
+| `GET /v1/communities/{community}/onboarding` | The setting: `access_groups` (the marked groups, by name: `cuid`, `name`, `fed_by_rule`, always false) and `landing_space` (`cuid`, `name`, `slug`, `type`, `visibility`, or null for the community home). Ability `communities:read` |
+| `PUT /v1/communities/{community}/onboarding` | Replace the setting. Body: `access_groups` (cuids of access groups of the community, a duplicate counts once) and `landing_space` (a cuid, or null), both required. Ability `communities:write`, and `groups:write` for a token when the list of groups differs from the stored one |
+
+The refusals of the `PUT` come in this order: 403 without the right; 400 for the shape of the body; 403 for a token without `groups:write` whose list of groups changes ("You cannot give access groups"); 400 for a personal community (on `community`), for a group that is not of the community or that an entitlement rule feeds (on its place in the list, `access_groups.0`), and for a space that is not of the community or is a link space (on `landing_space`). A deleted space empties the landing space; a deleted group leaves the list.
+
+Each access group carries `for_new_members` on the list, the create and the update of the access groups; `PATCH` of a group does not take it. A group that an entitlement rule feeds is never marked: the first rule of a marked group (`PUT .../access-groups/{group}/rules`) clears its mark, and the mark does not come back when the last rule goes.
 
 ## Indexing
 
