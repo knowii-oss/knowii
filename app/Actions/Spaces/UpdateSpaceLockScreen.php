@@ -119,13 +119,22 @@ class UpdateSpaceLockScreen implements UpdatesSpaceLockScreens
     }
 
     /**
+     * Whether the space may show locked: a space for access groups of a shared community. The editor offers the switch only
+     * then (design 6.5, point 4)
+     */
+    public static function switchAllowed(Space $space): bool
+    {
+        return $space->visibility === KnowiiSpaceVisibility::Groups && $space->community->visibility !== KnowiiCommunityVisibility::Personal;
+    }
+
+    /**
      * The switch is accepted on a space for access groups of a shared community only
      *
      * @throws ValidationException
      */
     private static function ensureSwitchAllowed(Space $space, bool $showLocked): void
     {
-        if ($showLocked && ($space->visibility !== KnowiiSpaceVisibility::Groups || $space->community->visibility === KnowiiCommunityVisibility::Personal)) {
+        if ($showLocked && ! self::switchAllowed($space)) {
             throw ValidationException::withMessages(['show_locked' => self::SHOW_LOCKED_MESSAGE]);
         }
     }

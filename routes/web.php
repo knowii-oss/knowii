@@ -21,6 +21,7 @@ use App\Http\Controllers\Inertia\PageController;
 use App\Http\Controllers\Inertia\PostController;
 use App\Http\Controllers\Inertia\SignUpLinkController;
 use App\Http\Controllers\Inertia\SpaceController;
+use App\Http\Controllers\Inertia\SpaceLockScreenController;
 use App\Http\Controllers\LegalPageController;
 use App\Http\Controllers\Mail\MailStopController;
 use App\Http\Controllers\RobotsController;
@@ -101,6 +102,9 @@ Route::middleware([
     // collides with it
     Route::get('/community/{communitySlug}/space/{spaceSlug}/events/new', [EventController::class, 'create'])->name('events.create');
     Route::get('/community/{communitySlug}/space/{spaceSlug}/event/{eventSlug}/edit', [EventController::class, 'edit'])->name('events.edit');
+
+    // The lock screen editor of a space (#1421, ADR 0082, design 6.4), for the people who write it. The save is the API
+    Route::get('/community/{communitySlug}/space/{spaceSlug}/lock-screen', [SpaceLockScreenController::class, 'edit'])->name('lock-screens.edit');
 });
 
 // The pages of the spaces that visitors may read (#1387, ADR 0044). Without an account the policies decide: a public

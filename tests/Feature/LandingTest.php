@@ -323,6 +323,7 @@ dataset('texts that are not a plain page for visitors', [
     'the messages of a member' => ['/community/x/messages', null],
     'the form of an event' => ['/community/x/space/y/events/new', null],
     'the edit form of an event' => ['/community/x/space/y/event/z/edit', null],
+    'the lock screen editor' => ['/community/x/space/y/lock-screen', null],
     'the home page' => ['/', null],
     'an address that only the fallback route answers' => ['/no-such-page', null],
     'an address under a page that only the fallback route answers' => ['/community/x/space/y/post/z/more', null],

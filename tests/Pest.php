@@ -816,6 +816,8 @@ function hiddenKinds(): array
         'web: an event' => $web('events', '/event/'.$t->event->slug, '/event/'.HIDDEN_MISSING_SLUG, '/event/'.$t->event->slug, hiddenWeb($s['resources']->slug, '/event/'.$t->event->slug)),
         'web: the form of a new event' => $web('events', '/events/new', null, '/events/new', hiddenWeb($s['discussion']->slug, '/events/new')),
         'web: the form of an event' => $web('events', '/event/'.$t->event->slug.'/edit', '/event/'.HIDDEN_MISSING_SLUG.'/edit', '/event/'.$t->event->slug.'/edit'),
+        // The lock screen editor (#1421, ADR 0082): a page of every type of space
+        'web: the form of the lock screen' => $web('discussion', '/lock-screen', null, '/lock-screen', hiddenWeb($s['course']->slug, '/lock-screen')),
     ];
 }
 
@@ -827,7 +829,7 @@ const HIDDEN_KIND_NAMES = [
     'api: list the comments of a resource', 'api: delete a comment of a resource', 'api: read an event',
     'api: list the comments of an event', 'api: answer an event', 'api: delete a comment of an event', 'web: the space',
     'web: a post', 'web: a page', 'web: a lesson', 'web: a resource', 'web: an event', 'web: the form of a new event',
-    'web: the form of an event',
+    'web: the form of an event', 'web: the form of the lock screen',
 ];
 
 /**
