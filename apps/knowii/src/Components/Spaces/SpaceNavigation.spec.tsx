@@ -176,6 +176,29 @@ describe('the dots of the navigation (#1476, design 5.2 and 9.5)', () => {
     expect(link.querySelector('[title]')).toHaveAttribute('title', 'New since your last visit');
   });
 
+  it('gives the ring of the dot the color of a raised surface when the navigation sits on one (the drawer)', () => {
+    render(
+      <SpaceNavigation
+        spaceGroups={[
+          {
+            cuid: 'g',
+            name: 'Group',
+            position: 0,
+            created_at: now,
+            updated_at: now,
+            spaces: [space({ cuid: 'a', name: 'News', slug: 'news', has_new: true, notification_level: 'mine' })],
+          },
+        ]}
+        getSpaceHref={(item) => `/spaces/${item.slug}`}
+        surface="surface"
+      />,
+    );
+
+    const dot = screen.getByRole('link', { name: 'News, New content' }).querySelector('span[aria-hidden="true"].rounded-full');
+    expect(dot).toHaveClass('ring-surface');
+    expect(dot).not.toHaveClass('ring-background');
+  });
+
   it('shows no dot for a visitor or an outsider (the fields are absent)', () => {
     renderSpaces([space({ cuid: 'a', name: 'News', slug: 'news' })]);
 

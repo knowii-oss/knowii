@@ -279,6 +279,28 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     }
   });
 
+  it('gives the ring of the new content dot the color of the surface under it: the page in the sidebar, the surface in the drawer', async () => {
+    const withNews: NavigationSpaceGroup[] = publicGroups.map((group) => ({
+      ...group,
+      spaces: (group.spaces ?? []).map((item) => ({
+        ...item,
+        visibility: 'members' as const,
+        has_new: true,
+        notification_level: 'mine' as const,
+      })),
+    }));
+    renderFor({}, withNews);
+
+    const dotIn = (root: HTMLElement) =>
+      within(root).getByRole('link', { name: 'Open talk, New content' }).querySelector('span[aria-hidden="true"].rounded-full');
+    expect(dotIn(sidebar())).toHaveClass('ring-background');
+    expect(dotIn(sidebar())).not.toHaveClass('ring-surface');
+
+    const drawer = await openDrawer();
+    expect(dotIn(drawer)).toHaveClass('ring-surface');
+    expect(dotIn(drawer)).not.toHaveClass('ring-background');
+  });
+
   it('shows the globe of a public space to a member (#1579)', () => {
     renderFor({}, publicGroups);
 

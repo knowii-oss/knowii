@@ -157,6 +157,8 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
             getSpaceHref={getSpaceHref}
             markPublicSpaces={markPublicSpaces}
             onNavigate={() => setDrawerOpen(false)}
+            // The drawer is a raised surface: the ring of the new content dot takes its color
+            surface="surface"
           />
           {isMember && (
             <OnlineMembers

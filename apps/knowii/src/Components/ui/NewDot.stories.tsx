@@ -7,7 +7,7 @@ import { NEW_DOT_FILL_TOKEN, NewDot } from './NewDot';
  * their last visit. Put it in a flex row (`className="shrink-0"`).
  *
  * The look: 8 px, solid accent (`secondary-text`: 3:1 or more against every surface of both themes), with a ring in
- * the color of the page. In forced colors the fill and the ring go: a border that fills the shape keeps the dot, in the
+ * the color of the surface under it (`surface`: the page by default, or a raised surface such as a drawer). In forced colors the fill and the ring go: a border that fills the shape keeps the dot, in the
  * color of the text. The tooltip says "New since your last visit".
  *
  * Never a control, and never the only sign of a state: a color and a shape do not reach every person. Not a count
@@ -94,5 +94,26 @@ export const InTheCurrentRow: Story = {
     const link = within(canvasElement).getByRole('link', { name: 'General, New content' });
     await expect(link).toHaveAttribute('aria-current', 'page');
     await expect(link.querySelector('.rounded-full')).toHaveClass('ring-background');
+  },
+};
+
+/**
+ * On a raised surface, such as the drawer of the navigation on a phone: the ring takes the color of that surface, in
+ * both themes, so that the dot does not get a frame of another color
+ */
+export const InTheDrawer: Story = {
+  args: { label: ', New content', className: 'shrink-0', surface: 'surface' },
+  render: (args) => (
+    <div className="max-w-xs rounded-xl bg-surface p-3">
+      <a href="#general" className={rowClasses}>
+        <span className="min-w-0 grow truncate">General</span>
+        <NewDot {...args} />
+      </a>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const shape = within(canvasElement).getByRole('link', { name: 'General, New content' }).querySelector('.rounded-full');
+    await expect(shape).toHaveClass('ring-surface');
+    await expect(shape).not.toHaveClass('ring-background');
   },
 };
