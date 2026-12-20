@@ -10,6 +10,7 @@ use App\Models\Community;
 use App\Models\CommunityInvitation;
 use App\Models\CommunityJoinBlock;
 use App\Models\User;
+use App\Support\AcceptedInvitation;
 use App\Support\CarriedMemberListChoice;
 use App\Support\EntitlementReads;
 use App\Support\JoinGrants;
@@ -40,7 +41,7 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
      * @throws BusinessException
      * @throws ModelNotFoundException<CommunityInvitation>
      */
-    final public function accept(User $user, CommunityInvitation $invitation): Community
+    final public function accept(User $user, CommunityInvitation $invitation): AcceptedInvitation
     {
         $community = $invitation->community;
 
@@ -57,8 +58,8 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
         }
 
         // 3 attempts: a deadlock or a serialization failure runs the join again. The closure writes only rows; the
-        // events of the join wait for the commit
-        DB::transaction(static function () use ($user, $community, $invitation) {
+        // events of the join wait for the commit. The closure answers whether the person became a member now
+        $joined = DB::transaction(static function () use ($user, $community, $invitation): bool {
             // The community first, `for key share` as the insert of the membership takes it anyway, then the invitation.
             // A deletion of the community or of an account can still take some rows in another order; the attempts of
             // this transaction cover it
@@ -96,6 +97,8 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
             // A person whom a manager removed joins again with an invitation: the block ends (#1486)
             CommunityJoinBlock::query()->where('community_id', $community->id)->where('user_id', $user->id)->delete();
             $locked->delete();
+
+            return $joins;
         }, 3);
 
         // The memberships and the access groups of this request are loaded again: the person is a member from now on, with
@@ -107,6 +110,6 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
         // A community with entitlement rules gives the person their groups at once (#1386, ADR 0047)
         EntitlementReads::afterJoin($user, $community);
 
-        return $community;
+        return new AcceptedInvitation($community, $joined);
     }
 }

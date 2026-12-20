@@ -8,9 +8,12 @@ use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Events\CommunityMembers\CommunityMembersChanged;
+use App\Http\Controllers\Inertia\CommunityInvitationController;
+use App\Http\Controllers\Inertia\InviteLinkController;
 use App\Models\AccessGroup;
 use App\Models\AccessGroupRule;
 use App\Models\Community;
+use App\Models\CommunityInvitation;
 use App\Models\InviteLink;
 use App\Models\Post;
 use App\Models\Space;
@@ -19,6 +22,8 @@ use App\Models\User;
 use App\Support\AccessGroupMemberships;
 use App\Support\Landing;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Testing\TestResponse;
 
 /*
  * The page after a join (#1398, ADR 0083, design 3.11): the page that the person opened, when the member now reads its
@@ -267,3 +272,102 @@ function afterJoinOtherCommunity(): string
 
     return $other->slug;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The link of an invitation and the page of an invite link
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * An invitation of the person of the test, as a member; with the choice to be hidden that an import carries, or not
+ */
+function afterJoinInvitation(User $person, bool $hidden = false): CommunityInvitation
+{
+    $invitation = test()->community->communityInvitations()->create(['email' => $person->email, 'role' => KnowiiCommunityMemberRole::Member]);
+    $invitation->forceFill(['hidden_from_member_list' => $hidden])->save();
+
+    return $invitation;
+}
+
+function afterJoinAcceptUrl(CommunityInvitation $invitation): string
+{
+    return URL::temporarySignedRoute('community-invitations.accept', $invitation->expiresAt(), ['invitation' => $invitation]);
+}
+
+/**
+ * "Join" on the page of an invite link of the community of the test
+ */
+function afterJoinThroughTheLinkPage(User $person): TestResponse
+{
+    $link = InviteLink::factory()->create(['community_id' => test()->community->id]);
+
+    return test()->actingAs($person)->withSession([InviteLinkController::SESSION_KEY => $link->token_hash])
+        ->post(route('invite-links.join'), ['community' => test()->community->cuid]);
+}
+
+test('accepting an invitation tells whether the person became a member now', function () {
+    $accepted = app(AcceptsCommunityInvitations::class)->accept($this->person, afterJoinInvitation($this->person));
+    $again = app(AcceptsCommunityInvitations::class)->accept($this->person, afterJoinInvitation($this->person));
+
+    expect($accepted->community->id)->toBe($this->community->id)
+        ->and($accepted->joined)->toBeTrue()
+        ->and($again->community->id)->toBe($this->community->id)
+        ->and($again->joined)->toBeFalse();
+});
+
+test('the link of an invitation goes to the landing space with the welcome', function () {
+    afterJoinLandAt(($this->space)('welcome', KnowiiSpaceVisibility::Members));
+
+    $this->actingAs($this->person)->get(afterJoinAcceptUrl(afterJoinInvitation($this->person)))
+        ->assertRedirect(AFTER_JOIN_WELCOME)
+        ->assertSessionHas('flash', ['banner' => 'Welcome to Harbour Of Joins', 'bannerStyle' => 'success']);
+});
+
+test('the link of an invitation that hid the person goes to the landing space with the welcome and the words of the hide', function () {
+    afterJoinLandAt(($this->space)('welcome', KnowiiSpaceVisibility::Members));
+
+    $this->actingAs($this->person)->get(afterJoinAcceptUrl(afterJoinInvitation($this->person, true)))
+        ->assertRedirect(AFTER_JOIN_WELCOME)
+        ->assertSessionHas('flash.banner', 'Welcome to Harbour Of Joins. '.CommunityInvitationController::HIDDEN_FROM_MEMBER_LIST)
+        ->assertSessionHas('flash.bannerSticky', true);
+});
+
+test('the link of an invitation goes to the community home when the member cannot read the landing space', function () {
+    $welcome = ($this->space)('welcome', KnowiiSpaceVisibility::Groups);
+    $welcome->accessGroups()->attach(afterJoinGroup('Staff', false));
+    afterJoinLandAt($welcome);
+
+    $this->actingAs($this->person)->get(afterJoinAcceptUrl(afterJoinInvitation($this->person)))
+        ->assertRedirect(AFTER_JOIN_HOME)
+        ->assertSessionHas('flash', ['banner' => 'Welcome to Harbour Of Joins', 'bannerStyle' => 'success']);
+});
+
+test('a member who accepts an invitation goes to the community home with the welcome, not to the landing space', function () {
+    afterJoinLandAt(($this->space)('welcome', KnowiiSpaceVisibility::Members));
+    $member = $this->c['member'];
+
+    $this->actingAs($member)->get(afterJoinAcceptUrl(afterJoinInvitation($member)))
+        ->assertRedirect(AFTER_JOIN_HOME)
+        ->assertSessionHas('flash', ['banner' => 'Welcome to Harbour Of Joins', 'bannerStyle' => 'success']);
+});
+
+test('the page of an invite link goes to the landing space with the welcome', function () {
+    afterJoinLandAt(($this->space)('welcome', KnowiiSpaceVisibility::Members));
+
+    afterJoinThroughTheLinkPage($this->person)
+        ->assertRedirect(AFTER_JOIN_WELCOME)
+        ->assertSessionHas('flash', ['banner' => 'Welcome to Harbour Of Joins', 'bannerStyle' => 'success']);
+});
+
+test('the page of an invite link, for a person whom an invitation hid, goes to the landing space with the words of the hide', function () {
+    afterJoinLandAt(($this->space)('welcome', KnowiiSpaceVisibility::Members));
+    afterJoinInvitation($this->person, true);
+
+    afterJoinThroughTheLinkPage($this->person)
+        ->assertRedirect(AFTER_JOIN_WELCOME)
+        ->assertSessionHas('flash.banner', 'Welcome to Harbour Of Joins. '.CommunityInvitationController::HIDDEN_FROM_MEMBER_LIST)
+        ->assertSessionHas('flash.bannerSticky', true);
+});
+
+test('the page of an invite link goes to the community home without a landing space', function () {
+    afterJoinThroughTheLinkPage($this->person)->assertRedirect(AFTER_JOIN_HOME);
+});

@@ -10,6 +10,7 @@ use App\Models\InviteLink;
 use App\Models\User;
 use App\Support\InviteLinks;
 use App\Support\InviteLinkTexts;
+use App\Support\Landing;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -80,7 +81,8 @@ class InviteLinkController extends Controller
      * "Join" on the page: the person joins through the link of the session. A link that does not work gives one refusal,
      * whatever the page sends. The page sends the cuid of its community: when
      * this browser opened another link after the page loaded (another tab), the join is refused and the page shows the
-     * newer link. A success forgets the link of the session and goes to the community home; a refusal goes back to the page
+     * newer link. A success forgets the link of the session and goes to the page after a join (Landing::afterJoin(): the
+     * landing space when the member reads it, else the community home); a refusal goes back to the page
      * with its text.
      *
      * @throws AuthenticationException
@@ -109,9 +111,10 @@ class InviteLinkController extends Controller
 
         $request->session()->forget(self::SESSION_KEY);
 
-        // One message per join (#1795), the one of the link of an invitation mail: the welcome, or, when an invitation of
-        // their address hid the person, the welcome with the words of the hide (#1396)
-        return redirect()->route('communities.show', ['communitySlug' => $joined->slug])
+        // The page after a join (#1398, ADR 0083), with one message per join (#1795), the one of the link of an invitation
+        // mail: the welcome, or, when an invitation of their address hid the person, the welcome with the words of the
+        // hide (#1396)
+        return redirect()->to(Landing::afterJoin($user, $joined))
             ->with('flash', CommunityInvitationController::joinFlash($joined->name, $wasShown && ! $user->showsInMemberList()));
     }
 
