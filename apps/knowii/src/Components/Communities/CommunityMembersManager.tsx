@@ -26,7 +26,7 @@ import {
   MEMBER_URL,
   useAppData,
 } from '@knowii/common';
-import { FaMagnifyingGlass, FaTags, FaUserLock, FaUserMinus, FaUserPlus, FaUsers, FaXmark } from 'react-icons/fa6';
+import { FaEyeSlash, FaMagnifyingGlass, FaTags, FaUserLock, FaUserMinus, FaUserPlus, FaUsers, FaXmark } from 'react-icons/fa6';
 import {
   Avatar,
   Button,
@@ -526,6 +526,13 @@ export function CommunityMembersManager({
                         </span>
                       )}
                       <MemberTagList tags={invitation.member_tags} className="mt-1" />
+                      {/* The choice that the invitation carries (ADR 0079, #1795): in words, the icon is a decoration */}
+                      {invitation.hidden_from_member_list && (
+                        <span className="mt-1 inline-flex items-center gap-1.5 text-sm break-words text-muted">
+                          <FaEyeSlash aria-hidden="true" className="shrink-0" />
+                          {INVITATION_WORDS.pendingHidden}
+                        </span>
+                      )}
                       {/* A report of the mail provider on the invitation email (#1478): in words, not only a color */}
                       {invitation.bounce_type !== null && (
                         <span className="mt-1 text-sm font-bold text-danger-text">
