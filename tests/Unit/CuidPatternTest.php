@@ -16,20 +16,21 @@ const CUID_CLASS = '\[(?:a-z0-9|0-9a-z|a-z\\\\{1,2}d|\\\\{1,2}da-z)\]';
 
 /**
  * Whether a text of code defines a constant CUID_PATTERN or writes the pattern of a cuid itself, whatever its bounds: a
- * letter then lower case letters and digits (`[a-z][a-z0-9]{23}`, `[a-z][0-9a-z]+`, ...), or lower case letters and
- * digits with a count (`[a-z0-9]{24}`, `[a-z\d]{20,32}`, `[a-z0-9]{'.self::LENGTH.'}`). A class without a count
- * (`[a-z0-9]+`) reads a part of a path or of a name, not a cuid.
+ * letter, with or without a count, then lower case letters and digits (`[a-z][a-z0-9]{23}`, `[a-z]{1}[0-9a-z]+`, ...),
+ * or lower case letters and digits with a count, also in a group (`[a-z0-9]{24}`, `[a-z\d]{20,32}`,
+ * `(?:[a-z0-9]){24}`, `[a-z0-9]{'.self::LENGTH.'}`). A class without a count (`[a-z0-9]+`) reads a part of a path or of
+ * a name, not a cuid.
  */
 function writesACuidPattern(string $code): bool
 {
     return preg_match('/const\s+(?:string\s+)?CUID_PATTERN\b/', $code) === 1
-        || preg_match('/\[a-z\]'.CUID_CLASS.'/', $code) === 1
-        || preg_match('/'.CUID_CLASS.'\{/', $code) === 1;
+        || preg_match('/\[a-z\](?:\{\d+(?:,\d*)?\})?'.CUID_CLASS.'/', $code) === 1
+        || preg_match('/(?:\(\?:)?'.CUID_CLASS.'\)?\{/', $code) === 1;
 }
 
 /**
- * The PHP files of the application (app/, routes/, bootstrap/ and config/) that define a constant CUID_PATTERN or write
- * the pattern itself
+ * The PHP files of the application (app/, routes/, bootstrap/, config/ and database/) that define a constant
+ * CUID_PATTERN or write the pattern itself
  *
  * @return list<string>
  */
@@ -38,7 +39,7 @@ function cuidPatternDefinitions(): array
     $root = dirname(__DIR__, 2);
     $found = [];
 
-    foreach (['app', 'routes', 'bootstrap', 'config'] as $folder) {
+    foreach (['app', 'routes', 'bootstrap', 'config', 'database'] as $folder) {
         $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/'.$folder, FilesystemIterator::SKIP_DOTS));
         foreach ($files as $file) {
             if (! $file instanceof SplFileInfo || $file->getExtension() !== 'php') {
@@ -88,6 +89,10 @@ test('the search finds the pattern of a cuid in each form that code writes it (#
     'a length from a constant' => ["'[a-z0-9]{'.self::LENGTH.'}'"],
     'a constraint of a route' => ["->where('member', '[a-z0-9]{24}')"],
     'a validation rule' => ["'regex:/^[a-z][a-z0-9]{23}$/'"],
+    'a count on the letter' => ["'/^[a-z]{1}[a-z0-9]+$/'"],
+    'bounds on the letter' => ["'/^[a-z]{1,1}[a-z0-9]{23}$/'"],
+    'a class in a group with a count' => ["'/^(?:[a-z0-9]){24}$/'"],
+    'a check constraint of a migration' => ["DB::statement(\"ALTER TABLE x ADD CONSTRAINT y CHECK (cuid ~ '^[a-z][a-z0-9]{23}$')\");"],
 ]);
 
 test('the search leaves the patterns that are not a cuid (#1398)', function (string $code) {
