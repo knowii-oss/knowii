@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\ApiRoutes;
 use App\Enums\KnowiiNoAccessKind;
+use App\Exceptions\LockedSpaceException;
 use App\Exceptions\NoAccessException;
 use App\Models\Community;
 use App\Models\Space;
@@ -22,7 +23,9 @@ use Illuminate\Support\Facades\Gate;
  *    for a request that expects JSON. On a page, a visitor goes to the sign-in page (ADR 0044 point 4) and a person who is
  *    not a member gets the page without access (#1561), for a space that does not exist too.
  * 2. A member of the community who cannot read the space (outside its access groups) gets the refusal (403): they may know
- *    that the space exists, never what is in it.
+ *    that the space exists, never what is in it. When the managers show the space locked (`SpacePolicy::viewLocked`,
+ *    #1421, ADR 0082), the refusal of a page is the lock page (`LockedSpaceException`), and `{lockedSpace}` lets the member
+ *    read the lock screen. The API under `{space}` and a request that expects JSON keep the refusal.
  */
 final class SpaceAccess
 {
@@ -88,13 +91,13 @@ final class SpaceAccess
     {
         $community = Community::query()->where('slug', $communitySlug)->firstOrFail();
 
-        return [$community, self::readable($request, $community, $community->spaces()->where('slug', $spaceSlug)->first(), $spaceSlug)];
+        return [$community, self::readable($request, $community, $community->spaces()->where('slug', $spaceSlug)->first(), $spaceSlug, page: true)];
     }
 
     /**
      * @throws AuthorizationException
      */
-    private static function readable(Request $request, Community $community, ?Space $space, string $identifier): Space
+    private static function readable(Request $request, Community $community, ?Space $space, string $identifier, bool $page = false): Space
     {
         $reader = $request->user();
 
@@ -107,6 +110,10 @@ final class SpaceAccess
             }
             // A member may learn that the space exists, and nothing of what is in it
             if (PublicCommunity::isMember($reader, $community)) {
+                // A page of a space that its managers show locked: the lock page, the same for every address under the space
+                if ($page && $reader !== null && ! $request->expectsJson() && ! $request->is('api/*') && Gate::forUser($reader)->allows('viewLocked', $space)) {
+                    throw new LockedSpaceException($community, $space);
+                }
                 $response->authorize();
             }
         }
