@@ -3,6 +3,7 @@
 namespace App\Actions\Reports;
 
 use App\Contracts\Reports\WithdrawsReports;
+use App\Events\ModerationCases\ModerationCasesChanged;
 use App\Exceptions\BusinessException;
 use App\Models\Community;
 use App\Models\ModerationCase;
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\Log;
  * leaves no record about another person. The report still counts in the daily limit of the reporter.
  *
  * The row of the case is locked: a report of another person at the same moment either joins the case before the withdraw,
- * or opens a new case after it.
+ * or opens a new case after it. The people who may decide on the case get a live update of their queue.
  */
 class WithdrawReport implements WithdrawsReports
 {
@@ -34,7 +35,7 @@ class WithdrawReport implements WithdrawsReports
             throw (new ModelNotFoundException)->setModel(Report::class, [$report->cuid]);
         }
 
-        DB::transaction(function () use ($user, $report): void {
+        $changed = DB::transaction(function () use ($user, $community, $report): ?ModerationCasesChanged {
             $case = ModerationCase::query()->whereKey($report->moderation_case_id)->lockForUpdate()->first();
             $locked = Report::query()->whereKey($report->id)->first();
             if ($case === null || $locked === null) {
@@ -45,13 +46,20 @@ class WithdrawReport implements WithdrawsReports
             }
             $locked->setRelation('moderationCase', $case);
             Gate::forUser($user)->authorize('delete', $locked);
+            // The people who may decide on the case, read before it can go
+            $changed = ModerationCasesChanged::forCases($community, [$case]);
 
             $locked->delete();
             if (! Report::query()->where('moderation_case_id', $case->id)->exists()) {
                 $case->delete();
             }
+
+            return $changed;
         });
 
         Log::info('Report withdrawn', ['community' => $community->cuid]);
+        if ($changed !== null) {
+            event($changed);
+        }
     }
 }

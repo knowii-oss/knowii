@@ -129,6 +129,15 @@ export interface InvitationImportChangedPayload {
   import_cuid: string;
 }
 
+// The queue of the team of a community changed (#1394): identifiers only, the count and the open list load through the
+// API. WARNING: aligned with ModerationCasesChanged.php
+export const MODERATION_CASE_EVENTS = ['moderation_cases.changed'] as const;
+export type ModerationCaseEvent = (typeof MODERATION_CASE_EVENTS)[number];
+
+export interface ModerationCasesChangedPayload {
+  community_cuid: string;
+}
+
 type CommunityEvent = (typeof CommunityEvents)[keyof typeof CommunityEvents];
 type ResourceEvent = (typeof ResourceEvents)[keyof typeof ResourceEvents];
 
@@ -136,7 +145,8 @@ type CommunityChannelEvent = Exclude<CommunityEvent, typeof CommunityEvents.CREA
 // The resources of a resources space go to the channel of the space only (ADR 0015)
 type SpaceChannelEvent = ResourceEvent | SpaceContentEvent;
 
-type AllEvents = CommunityChannelEvent | SpaceChannelEvent | ConversationEvent | NotificationEvent | InvitationImportEvent;
+type AllEvents =
+  CommunityChannelEvent | SpaceChannelEvent | ConversationEvent | NotificationEvent | InvitationImportEvent | ModerationCaseEvent;
 
 // Map events to their payload types
 type EventPayloadMap = {
@@ -158,6 +168,8 @@ type EventPayloadMap = {
   [K in NotificationEvent]: NotificationsChangedPayload;
 } & {
   [K in InvitationImportEvent]: InvitationImportChangedPayload;
+} & {
+  [K in ModerationCaseEvent]: ModerationCasesChangedPayload;
 };
 
 // Define the hook options with improved type safety
@@ -166,7 +178,7 @@ type ChannelEvent<ChannelType extends Channel> = ChannelType['type'] extends 'co
   : ChannelType['type'] extends 'space'
     ? SpaceChannelEvent
     : ChannelType['type'] extends 'user'
-      ? ConversationEvent | NotificationEvent | InvitationImportEvent
+      ? ConversationEvent | NotificationEvent | InvitationImportEvent | ModerationCaseEvent
       : ConversationEvent;
 
 type UseSocketOptions<ChannelType extends Channel, EventType extends ChannelEvent<ChannelType>> = {
@@ -204,7 +216,7 @@ const getAllEventsForChannelType = (channelType: Channel['type']): AllEvents[] =
   }
 
   if (channelType === 'user') {
-    return [...CONVERSATION_EVENTS, ...NOTIFICATION_EVENTS, ...INVITATION_IMPORT_EVENTS];
+    return [...CONVERSATION_EVENTS, ...NOTIFICATION_EVENTS, ...INVITATION_IMPORT_EVENTS, ...MODERATION_CASE_EVENTS];
   }
 
   if (channelType === 'conversation') {

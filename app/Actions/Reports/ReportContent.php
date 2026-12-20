@@ -8,6 +8,7 @@ use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiReportItemKind;
 use App\Enums\KnowiiReportReason;
+use App\Events\ModerationCases\ModerationCasesChanged;
 use App\Exceptions\BusinessException;
 use App\Mail\IllegalContentReported;
 use App\Models\Community;
@@ -124,6 +125,8 @@ class ReportContent implements ReportsContent
         }
 
         Log::info('Content reported', ['community' => $community->cuid, 'case' => $report->moderationCase->cuid]);
+        // A new case, or a new person on it: the queue of the people who may decide loads again
+        ModerationCasesChanged::dispatchFor($community, [$report->moderationCase]);
 
         if ($reason === KnowiiReportReason::Illegal) {
             self::tellOperator($user, $community, $item, $report);

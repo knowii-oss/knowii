@@ -14,6 +14,7 @@ use App\Events\CommunityResources\CommunityResourceDeleted;
 use App\Events\CommunityResources\CommunityResourceUpdated;
 use App\Events\Conversations\ConversationChanged;
 use App\Events\InvitationImports\InvitationImportChanged;
+use App\Events\ModerationCases\ModerationCasesChanged;
 use App\Events\Notifications\NotificationsChanged;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Events\Spaces\SpaceTreeChanged;
@@ -23,6 +24,7 @@ use App\Models\Comment;
 use App\Models\CommunityResource;
 use App\Models\Conversation;
 use App\Models\Event as SpaceEvent;
+use App\Models\ModerationCase;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\Space;
@@ -114,6 +116,8 @@ function liveUpdatesOfEachClass(): array
             [ConversationChanged::MESSAGE_CREATED, ConversationChanged::MESSAGE_UPDATED, ConversationChanged::MESSAGE_DELETED, ConversationChanged::REACTIONS_CHANGED],
         ),
         InvitationImportChanged::class => [new InvitationImportChanged($c['admin']->cuid, $community->cuid, 'cuidofanimport')],
+        // The queue of the team (#1394): built as a report builds it, for the people who may decide on the case
+        ModerationCasesChanged::class => [ModerationCasesChanged::forCases($community, [ModerationCase::factory()->onPost($post)->create()])],
         NotificationsChanged::class => [new NotificationsChanged($c['member']->cuid, $community->cuid, 'cuidofanotification'), new NotificationsChanged($c['member']->cuid, $community->cuid)],
         SpaceContentChanged::class => [
             SpaceContentChanged::forPost(SpaceContentChanged::POST_DELETED, $post),
@@ -153,7 +157,7 @@ test('every live update carries identifiers only: each key is a cuid, a kind or 
             $seen++;
         }
     }
-    expect($seen)->toBe(29);
+    expect($seen)->toBe(30);
 });
 
 test('the payload is the same for every reader: it never depends on the account of the request', function () {
