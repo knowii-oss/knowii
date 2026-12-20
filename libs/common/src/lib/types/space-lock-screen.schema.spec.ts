@@ -146,7 +146,8 @@ describe('lockScreenFormValues', () => {
   });
 
   it('takes the switch of the space when the answer has none', () => {
-    const { show_locked: _ignored, ...withoutSwitch } = lockScreen;
+    const withoutSwitch: SpaceLockScreen = { ...lockScreen };
+    delete withoutSwitch.show_locked;
     expect(lockScreenFormValues(withoutSwitch, true).show_locked).toBe(true);
     expect(lockScreenFormValues(withoutSwitch, false).show_locked).toBe(false);
   });

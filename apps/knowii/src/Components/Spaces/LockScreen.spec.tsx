@@ -120,6 +120,25 @@ describe('The lock screen (#1421, design 6.2)', () => {
     expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
   });
 
+  it('as a preview inside a page with its own h1: the headings one level down, and ids of their own', () => {
+    const { container } = render(
+      <main>
+        <h1>Lock screen of Advanced course</h1>
+        <LockScreen lockScreen={full} communitySlug="atlas" headingLevel={2} idPrefix="preview" />
+        <LockScreen lockScreen={full} communitySlug="atlas" />
+      </main>,
+    );
+
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(2);
+    const preview = container.querySelector('article[aria-labelledby="preview-title"]') as HTMLElement;
+    expect(within(preview).getByRole('heading', { level: 2, name: 'Join the advanced course' })).toHaveAttribute('id', 'preview-title');
+    expect(within(preview).getByRole('heading', { level: 3, name: 'Ways in' })).toHaveAttribute('id', 'preview-ways-in');
+    expect(within(preview).queryByRole('heading', { level: 1 })).toBeNull();
+    expect(new Set([...container.querySelectorAll('[id]')].map((element) => element.id)).size).toBe(
+      container.querySelectorAll('[id]').length,
+    );
+  });
+
   it('a link space without an emoji: the line of the space has no "opens outside" sign (design 6.1)', () => {
     render(
       <main>

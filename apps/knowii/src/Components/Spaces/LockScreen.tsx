@@ -10,7 +10,18 @@ export interface LockScreenProps {
    * The community of the space: the page "About" lists its team, the general way in
    */
   communitySlug: string;
+  /**
+   * The level of the heading of the title: 1 on the lock page, lower where the page has its own `h1` (the preview of
+   * the editor). "Ways in" is one level below
+   */
+  headingLevel?: 1 | 2 | 3 | undefined;
+  /**
+   * The start of the ids of the headings: two lock screens on one page (the editor and its preview) never share an id
+   */
+  idPrefix?: string | undefined;
 }
+
+const HEADINGS = { 1: 'h1', 2: 'h2', 3: 'h3', 4: 'h4' } as const;
 
 /**
  * The lock screen of a space (#1421, ADR 0082, design 6.2): what a member without access reads about a space that its
@@ -18,17 +29,21 @@ export interface LockScreenProps {
  * its description, a count, a member or an item. An empty lock screen still says what to do (design 3.12). One column at
  * every width: the image takes the full width, the ways in stack.
  */
-export function LockScreen({ lockScreen, communitySlug }: LockScreenProps) {
+export function LockScreen({ lockScreen, communitySlug, headingLevel = 1, idPrefix = 'lock-screen' }: LockScreenProps) {
   const { space } = lockScreen;
   const emoji = lockedSpaceEmoji(space);
   const aboutHref = route(COMMUNITY_ABOUT_URL, { communitySlug });
+  const Title = HEADINGS[headingLevel];
+  const WaysInHeading = HEADINGS[(headingLevel + 1) as 2 | 3 | 4];
+  const titleId = `${idPrefix}-title`;
+  const waysInId = `${idPrefix}-ways-in`;
 
   return (
-    <article aria-labelledby="lock-screen-title" className="flex flex-col gap-5">
+    <article aria-labelledby={titleId} className="flex flex-col gap-5">
       <header className="flex flex-col gap-2 border-b border-border pb-4">
-        <h1 id="lock-screen-title" className="text-2xl font-extrabold break-words">
+        <Title id={titleId} className="text-2xl font-extrabold break-words">
           {lockScreen.title}
-        </h1>
+        </Title>
         {lockScreen.title !== space.name && (
           <p className="flex items-center gap-2 text-muted">
             {emoji !== '' && <span aria-hidden="true">{emoji}</span>}
@@ -56,10 +71,10 @@ export function LockScreen({ lockScreen, communitySlug }: LockScreenProps) {
       {lockScreen.body_html !== '' ? <MarkdownContent html={lockScreen.body_html} /> : <p>This space is open to some members only.</p>}
 
       {lockScreen.ways_in.length > 0 ? (
-        <section aria-labelledby="lock-screen-ways-in" className="flex flex-col gap-3">
-          <h2 id="lock-screen-ways-in" className="text-lg font-bold">
+        <section aria-labelledby={waysInId} className="flex flex-col gap-3">
+          <WaysInHeading id={waysInId} className="text-lg font-bold">
             Ways in
-          </h2>
+          </WaysInHeading>
           <ul className="flex flex-col gap-3">
             {lockScreen.ways_in.map((wayIn, index) => (
               <WayInItem key={`${index}-${wayIn.url}`} name={wayIn.name} text={wayIn.text} url={wayIn.url} />
