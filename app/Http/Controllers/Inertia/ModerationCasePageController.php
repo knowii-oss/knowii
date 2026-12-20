@@ -42,18 +42,22 @@ class ModerationCasePageController extends Controller
         Gate::authorize('viewAny', [ModerationCase::class, $community]);
 
         $status = $request->query(self::STATUS_QUERY_PARAM) === 'closed' ? 'closed' : 'open';
-        $page = (new Pagination(Constants::MODERATION_CASES_PAGE_SIZE, 0))->apply(ModerationCases::queue($user, $community, $status));
+        // Read once, by the props that ask for it: a partial reload of another prop does not read the queue
+        $page = null;
+        $firstPage = static function () use (&$page, $user, $community, $status): array {
+            return $page ??= (new Pagination(Constants::MODERATION_CASES_PAGE_SIZE, 0))->apply(ModerationCases::queue($user, $community, $status));
+        };
 
         JsonResource::withoutWrapping();
 
         // WARNING: aligned with the props of Pages/Moderation/Index.tsx
         return Jetstream::inertia()->render($request, 'Moderation/Index', [
             'community' => $community->toResource()->withLargeFields(),
-            'spaceGroups' => SpaceTree::forNavigation($community, $user, $request),
+            'spaceGroups' => static fn () => SpaceTree::forNavigation($community, $user, $request),
             'status' => $status,
-            'cases' => $page['items']->toResourceCollection(),
+            'cases' => static fn () => $firstPage()['items']->toResourceCollection(),
             // The offset of "Load more", null at the end of the list
-            'nextOffset' => $page['metadata']['pagination']['nextOffset'],
+            'nextOffset' => static fn () => $firstPage()['metadata']['pagination']['nextOffset'],
         ]);
     }
 
@@ -71,16 +75,14 @@ class ModerationCasePageController extends Controller
             throw (new ModelNotFoundException)->setModel(ModerationCase::class, [$moderationCase]);
         }
 
-        $case->load(['author', 'space', 'decider', 'reports.reporter'])->loadCount('reports');
-
         JsonResource::withoutWrapping();
 
         // WARNING: aligned with the props of Pages/Moderation/Show.tsx
         return Jetstream::inertia()->render($request, 'Moderation/Show', [
             'community' => $community->toResource()->withLargeFields(),
-            'spaceGroups' => SpaceTree::forNavigation($community, $user, $request),
+            'spaceGroups' => static fn () => SpaceTree::forNavigation($community, $user, $request),
             // With `can_remove_member` and `next_case_cuid` for the reader, as the API gives them
-            'moderationCase' => $case->toResource()->withLargeFields(),
+            'moderationCase' => static fn () => $case->load(['author', 'space', 'decider', 'reports.reporter'])->loadCount('reports')->toResource()->withLargeFields(),
         ]);
     }
 }
