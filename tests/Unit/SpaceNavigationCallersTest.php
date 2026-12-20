@@ -51,6 +51,8 @@ test('only the navigation reads the spaces shown locked (#1421, ADR 0082)', func
         'app/Http/Controllers/Inertia/PageController.php' => 1,
         'app/Http/Controllers/Inertia/PostController.php' => 1,
         'app/Http/Controllers/Inertia/SpaceController.php' => 1,
+        // The lock screen editor: a page of the space, in the community shell (design 6.4)
+        'app/Http/Controllers/Inertia/SpaceLockScreenController.php' => 1,
         // The lock page
         'app/Exceptions/LockedSpaceException.php' => 1,
         // GET .../space-groups?include=locked
