@@ -298,6 +298,17 @@ test('the routes of the invite links are documented, the create with its require
         ->and(array_keys($paths['/v1/invite-links/{inviteLinkToken}/membership'] ?? []))->toContain('post');
 });
 
+test('the routes of the reports are documented, the report with its required fields, its two answers and the paging of the own list (#1394)', function () {
+    $paths = openApiDocument()['paths'];
+    $create = $paths['/v1/communities/{community}/reports']['post'] ?? [];
+
+    expect($create['requestBody']['content']['application/json']['schema']['required'] ?? [])->toBe(['item_kind', 'item_cuid', 'reason'])
+        ->and(array_keys($create['requestBody']['content']['application/json']['schema']['properties'] ?? []))->toContain('item_kind', 'item_cuid', 'reason', 'text', 'good_faith')
+        ->and(array_keys($create['responses'] ?? []))->toContain(200, 201)
+        ->and(array_keys($paths['/v1/communities/{community}/reports/{report}']['delete']['responses'] ?? []))->toContain(204)
+        ->and(array_column($paths['/v1/user/reports']['get']['parameters'] ?? [], 'name'))->toContain('limit', 'offset');
+});
+
 test('the deletion of a community documents the name that it needs', function () {
     $operation = openApiDocument()['paths']['/v1/communities/{community}']['delete'] ?? [];
 

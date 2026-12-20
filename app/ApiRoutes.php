@@ -64,6 +64,9 @@ final class ApiRoutes
     // The user cuid of a member (#1242)
     public const PARAM_MEMBER = 'member';
 
+    // A report of the current member (#1394, ADR 0081): its cuid
+    public const PARAM_REPORT = 'report';
+
     // Named after Community::communityInvitations() for the scoped binding
     public const PARAM_INVITATION = 'communityInvitation';
 
@@ -128,6 +131,9 @@ final class ApiRoutes
 
     // "My events" (#1515, ADR 0053): the events that the current member answered Yes or Replay only, and the ones they host
     public const USER_EVENTS = 'user/events';
+
+    // The reports that the current member sent, in all their communities (#1394, ADR 0081)
+    public const USER_REPORTS = 'user/reports';
 
     public const AUTH_LOGIN = 'auth/login';
 
@@ -291,6 +297,11 @@ final class ApiRoutes
     public const COMMUNITY_JOIN_BLOCKS = self::COMMUNITY.'/join-blocks';
 
     public const COMMUNITY_JOIN_BLOCK = self::COMMUNITY_JOIN_BLOCKS.'/{'.self::PARAM_MEMBER.'}';
+
+    // A member reports an item of the community, and withdraws their report (#1394, ADR 0081)
+    public const COMMUNITY_REPORTS = self::COMMUNITY.'/reports';
+
+    public const COMMUNITY_REPORT = self::COMMUNITY_REPORTS.'/{'.self::PARAM_REPORT.'}';
 
     public const COMMUNITY_INVITATIONS = self::COMMUNITY.'/invitations';
 

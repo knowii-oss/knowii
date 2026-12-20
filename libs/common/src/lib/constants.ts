@@ -314,6 +314,8 @@ export const USER_IDENTITIES_API_PATH = `${API_BASE_PATH}/user/identities`;
 export const USER_FREQUENT_EMOJI_API_PATH = `${API_BASE_PATH}/user/frequent-emoji`;
 // "My events" of the member, in all their communities (#1515). WARNING: aligned with ApiRoutes::USER_EVENTS
 export const USER_EVENTS_API_PATH = `${API_BASE_PATH}/user/events`;
+// The reports that the member sent, in all their communities (#1394, ADR 0081). WARNING: aligned with ApiRoutes::USER_REPORTS
+export const USER_REPORTS_API_PATH = `${API_BASE_PATH}/user/reports`;
 export const COMMUNITY_API_BASE_PATH = `${API_BASE_PATH}/communities`;
 // Whether a shared community can take a name (#1136). WARNING: aligned with ApiRoutes.php
 export const COMMUNITY_API_IS_NAME_AVAILABLE_PATH = `${COMMUNITY_API_BASE_PATH}/is-name-available`;
@@ -454,6 +456,9 @@ export const COMMUNITY_JOIN_POLICY_API_PATH = `${COMMUNITY_API_PATH}/join-policy
 export const COMMUNITY_INDEXING_API_PATH = `${COMMUNITY_API_PATH}/indexing`;
 export const COMMUNITY_JOIN_BLOCKS_API_PATH = `${COMMUNITY_API_PATH}/join-blocks`;
 export const COMMUNITY_JOIN_BLOCK_API_PATH = `${COMMUNITY_JOIN_BLOCKS_API_PATH}/{memberCuid}`;
+// A member reports an item, and withdraws their report (#1394, ADR 0081). WARNING: aligned with ApiRoutes.php
+export const COMMUNITY_REPORTS_API_PATH = `${COMMUNITY_API_PATH}/reports`;
+export const COMMUNITY_REPORT_API_PATH = `${COMMUNITY_REPORTS_API_PATH}/{reportCuid}`;
 export const COMMUNITY_INVITATIONS_API_PATH = `${COMMUNITY_API_PATH}/invitations`;
 export const COMMUNITY_API_PARAM_INVITATION = '{invitationCuid}';
 export const COMMUNITY_INVITATION_API_PATH = `${COMMUNITY_INVITATIONS_API_PATH}/${COMMUNITY_API_PARAM_INVITATION}`;

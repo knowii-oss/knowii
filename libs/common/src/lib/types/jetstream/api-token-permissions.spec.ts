@@ -16,4 +16,10 @@ describe('the abilities of API tokens (ADR 0022)', () => {
     // It reads the answers of other members: the label of the events does not promise it
     expect(API_TOKEN_PERMISSION_LABELS['events:read']).not.toMatch(/answer/i);
   });
+
+  it('names the abilities of the reports (#1394)', () => {
+    expect(API_TOKEN_PERMISSIONS).toContain('reports:read');
+    expect(API_TOKEN_PERMISSIONS).toContain('reports:write');
+    expect(API_TOKEN_PERMISSION_LABELS['reports:write']).toBe('Report content and withdraw your reports');
+  });
 });
