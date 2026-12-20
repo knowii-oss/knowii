@@ -305,6 +305,27 @@ test('a token needs groups:write only when the marked groups change (#1398, ADR 
     expect(onbStored($community)['groups'])->toBe(['Free tier']);
 });
 
+test('the setting compares access groups by their cuid, and takes only well-formed cuids (#1398)', function () {
+    $community = $this->c['community'];
+    $this->free->update(['for_new_members' => true]);
+    $this->paid->update(['for_new_members' => true]);
+    Sanctum::actingAs($this->c['owner'], ['communities:write']);
+
+    // Anything but a cuid is refused by the shape of the body, before the right of the token
+    foreach ([(string) $this->paid->id, strtoupper($this->paid->cuid), $this->paid->cuid.'-x', '9'.$this->paid->cuid] as $item) {
+        $response = $this->putJson(onbPath($community), onbBody([$this->free->cuid, $this->paid->cuid, $item], null));
+        onbAssertField($response, 'access_groups.2');
+        expect($response->json('errors')['access_groups.2'][0])->toBe(UpdateOnboarding::NOT_A_CUID);
+    }
+    onbAssertField($this->putJson(onbPath($community), onbBody([], 'A-SPACE')), 'landing_space');
+
+    // A well-formed cuid that is not a marked group changes the list: the token needs groups:write
+    $this->putJson(onbPath($community), onbBody([$this->free->cuid, $this->paid->cuid, 'nogrouphasthiscuid000000'], null))->assertForbidden();
+    // The same cuids, in another order and twice: the list does not change
+    $this->putJson(onbPath($community), onbBody([$this->paid->cuid, $this->free->cuid, $this->free->cuid], null))->assertOk();
+    expect(onbStored($community)['groups'])->toBe(['Free tier', 'Paid members']);
+});
+
 test('the stored setting sent back answers 200 (#1398)', function () {
     $community = $this->c['community'];
     $this->actingAs($this->c['owner'])->putJson(onbPath($community), onbBody([$this->free->cuid], $this->welcome->cuid))->assertOk();
