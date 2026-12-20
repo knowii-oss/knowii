@@ -6,8 +6,8 @@ The server fetches each new image itself ([ADR 0046](../adr/0046-production-imag
 
 1. Notes the image that runs now.
 2. Pulls the new image by its digest, and reads its commit from the label `org.opencontainers.image.revision`.
-3. Downloads the archive of that commit from the source repository of its settings (`KNOWII_SOURCE_REPOSITORY`, a public download from GitHub). It takes the Compose file and the folder of the legal texts from it. It never runs a downloaded file.
-4. Keeps the Compose file of the server. When the file of the commit differs, the log says so (see "Update the Compose file").
+3. Downloads the archive of that commit from the source repository of its settings (`KNOWII_SOURCE_REPOSITORY`, a public download from GitHub). It takes the folder of the legal texts and the Compose file of the commit from it. It never runs a downloaded file.
+4. Starts the new image with the Compose file of the server, which only a person changes. It compares that file with the Compose file of the commit, and writes a line at each run while the two differ (see "Update the Compose file").
 5. Copies the legal texts into the volume, starts the new image, waits until every service is healthy, and runs `php artisan app:health`. Only then does it record the new image as deployed.
 6. When a step fails: puts the legal texts and the image of before back, records the digest that failed, and exits with code 3. The next runs skip that digest.
 7. Removes the old images that it pulled itself. It keeps the image that runs and the image before it, and never touches an image that another instance pulled.
@@ -100,7 +100,7 @@ Do these steps once, by hand. The timer starts only an instance that already run
 2. `journalctl -u knowii-update@<name>.service --since today`: every line of the script starts with `knowii-update:`. A run with nothing to do writes no line of the script.
 3. The words to look for:
    1. `deployed <image> (commit <commit>)`: a new image runs and passed its deep check.
-   2. `differs from`: the Compose file of the new commit is not the one of the server. See "Update the Compose file".
+   2. `differs from`: the Compose file of the commit of the image that runs is not the one of the server. The line comes at each run until you update the file. See "Update the Compose file".
    3. `rolled back: <image> runs again`: the new image failed, the image of before runs, exit code 3.
    4. `a run stopped before its end`: a run was cut (a reboot, a stop of Docker, the time limit of the unit). The next run put the image of before back, exit code 3.
    5. `skipped <image>`: the followed tag still points at the image that failed, exit code 2. The line says how to clear the record.
@@ -112,9 +112,9 @@ Do these steps once, by hand. The timer starts only an instance that already run
 
 ## Update the Compose file
 
-By default the script keeps the Compose file of the server. When the log says `differs from`, the new commit changed `compose.production.yaml` (a new service, a new command, a new limit):
+The script never changes the Compose file of the server: you do it. When the log says `differs from`, the commit of the image that runs has another `compose.production.yaml` (a new service, a new command, a new limit). The line names the commit and comes at each run until the two files are the same.
 
-1. Read the change: `curl -fsSL https://raw.githubusercontent.com/knowii-oss/knowii/<commit>/compose.production.yaml | diff <folder>/compose.production.yaml -`.
+1. Read the difference. The script keeps the file of the commit, only to compare, in `<state>/commit-compose`: `diff <folder>/compose.production.yaml <state>/commit-compose`. The same file is at `https://raw.githubusercontent.com/knowii-oss/knowii/<commit>/compose.production.yaml`.
 2. Read the release notes and `.env.production.example` of the commit for new values, and set them in `.env` first.
 3. Replace the file and start the stack with the image that runs:
 
@@ -125,7 +125,7 @@ By default the script keeps the Compose file of the server. When the log says `d
    docker compose -f compose.production.yaml exec -T app php artisan app:health
    ```
 
-To let the script install the Compose file of each commit, set `KNOWII_SYNC_COMPOSE_FILE=true` (it needs `jq` on the server). The repository then decides what the containers may do on this server, within one rule: the script refuses a file that gives a container more than the installed file gives it. The rights that it compares are `privileged`, a host namespace (`network_mode`, `pid`, `ipc`, `userns_mode`, `uts`, `cgroup`), `cap_add`, `devices`, `security_opt`, a bind mount outside `<folder>`, the Docker socket, and a volume with a driver or driver options. It reads them from `docker compose config --format json`, with your override file. A refused file leaves the stack as it is: update it by hand as above when you accept the new right.
+   Read what the new file lets the containers do on the server before you install it. Keep your own values in `.env` or in the override file, not in this file.
 
 ## After a failed image
 
@@ -160,7 +160,7 @@ The script stops in three cases: a roll back failed, the record of a cut run can
    docker compose -f compose.production.yaml exec -T app php artisan app:health
    ```
 
-   Set `KNOWII_IMAGE` on every `docker compose` command that starts a container: without it, Compose uses the value of `.env` or the tag `main`. When the script installed the Compose file of the newer image (`KNOWII_SYNC_COMPOSE_FILE=true`), it kept the file of before in `<state>/compose.previous.yaml`.
+   Set `KNOWII_IMAGE` on every `docker compose` command that starts a container: without it, Compose uses the value of `.env` or the tag `main`. If you updated the Compose file for the newer image, put the file of before back first.
 
 4. When the timer starts again, it records the image that runs, and it deploys the followed tag when that tag points at another image. If the tag still points at the image that you left, write its digest (`sha256:...`) to `<state>/failed` before you start the timer: the script then skips it.
 
