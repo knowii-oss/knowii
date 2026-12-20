@@ -31,6 +31,7 @@ The Controller does not ask its members for special categories of data (GDPR art
 3. The Processor applies the security measures of section 6.
 4. The Processor helps the Controller to answer the requests of data subjects (access, correction, deletion, portability), to secure the data, to notify breaches and to carry out impact assessments, in proportion to the information it has.
 5. The Processor gives the Controller the information needed to show that this DPA is respected. The Controller can audit the Processor once a year, at its own cost, with 30 days of notice, or have an independent auditor do it under confidentiality.
+6. The Processor keeps the reports of content and the moderation decisions of the community, and a copy of the reported content, as the controller, for its duties under Regulation (EU) 2022/2065 and for the periods of the privacy policy; the Controller's team decides on them in the community.
 
 ## 5. Sub-processors
 
