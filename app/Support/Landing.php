@@ -120,8 +120,10 @@ final class Landing
      * The page after a join (#1398, ADR 0083, design 3.11), after the commit of the join: a path, in this order:
      *
      * 1. The page that the person opened (`$from`), when it is a page of ROUTES in a space of this community, other than
-     *    the home, and the member now reads that space (`SpacePolicy::view`).
-     * 2. The landing space of the community, when it is not a link space and the member reads it.
+     *    the home, the space is not a link space, and the member now reads that space (`SpacePolicy::view`). The space is
+     *    checked, not the item: the page answers with its own rules.
+     * 2. The landing space of the community, when it is a space of this community, not a link space, and the member
+     *    reads it.
      * 3. The home of the community.
      *
      * It asks `view` only: a member never lands on a page without access or on a lock page. The memberships and the access
@@ -136,7 +138,7 @@ final class Landing
         $spaceSlug = $page['parameters'][self::SPACE_PARAMETER] ?? null;
         if ($page !== null && $page['name'] !== self::HOME_ROUTE && $spaceSlug !== null && ($page['parameters'][self::COMMUNITY_PARAMETER] ?? null) === $community->slug) {
             $space = Space::query()->where('community_id', $community->id)->where('slug', $spaceSlug)->first();
-            if ($space !== null && $gate->allows('view', $space)) {
+            if ($space !== null && $space->type !== KnowiiSpaceType::Link && $gate->allows('view', $space)) {
                 return route($page['name'], $page['parameters'], false);
             }
         }

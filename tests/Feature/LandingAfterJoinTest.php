@@ -144,6 +144,14 @@ test('a landing space that the member cannot read gives the community home', fun
     'a space that only an entitlement rule opens',
 ]);
 
+test('a landing space of another community, stored by hand, gives the community home', function () {
+    afterJoinOtherCommunity();
+    $this->community->forceFill(['landing_space_id' => Space::query()->where('slug', 'far-talk')->sole()->id])->save();
+    afterJoinBy('an open join', $this->person);
+
+    expect(afterJoinTarget($this->person))->toBe(AFTER_JOIN_HOME);
+});
+
 test('a deleted landing space gives the community home', function () {
     $welcome = ($this->space)('welcome', KnowiiSpaceVisibility::Members);
     afterJoinLandAt($welcome);
@@ -224,6 +232,7 @@ test('a page in a space that only a marked group opens is the target', function 
 test('a page that is not in a space of this community that the member reads gives the landing', function (string $from) {
     $this->paid->accessGroups()->attach(afterJoinGroup('Staff', false));
     afterJoinLandAt(($this->space)('welcome', KnowiiSpaceVisibility::Members));
+    ($this->space)('useful-link', KnowiiSpaceVisibility::Members, ['type' => KnowiiSpaceType::Link, 'url' => 'https://example.com/']);
     $other = afterJoinOtherCommunity();
     afterJoinBy('an open join', $this->person);
 
@@ -238,6 +247,8 @@ test('a page that is not in a space of this community that the member reads give
     'a public post of another community' => ['/community/{other}/space/far-talk/post/far-away'],
     'the home of another community' => ['/community/{other}'],
     'a page of another community with the slug of a space of this one' => ['/community/{other}/space/members-talk/post/hello-members'],
+    'a space of another community under the slug of this one' => ['/community/harbour-of-joins/space/far-talk/post/far-away'],
+    'a link space that the member reads' => ['/community/harbour-of-joins/space/useful-link'],
     'the dashboard' => ['/dashboard'],
     'a slug with an upper case letter' => ['/community/harbour-of-joins/space/Members-talk/post/hello-members'],
     'a path that does not start with a slash' => ['community/harbour-of-joins/space/members-talk'],
@@ -436,8 +447,9 @@ test('the join through an invite link answers the page after the join', function
     }
     $link = InviteLink::factory()->create(['community_id' => $this->community->id]);
 
+    // The join through an invite link starts with no item: it reads no page of the person
     $this->actingAs($this->person)
-        ->postJson(ApiRoutes::path(ApiRoutes::INVITE_LINK_MEMBERSHIP, [ApiRoutes::PARAM_INVITE_LINK_TOKEN => $link->token]))
+        ->postJson(ApiRoutes::path(ApiRoutes::INVITE_LINK_MEMBERSHIP, [ApiRoutes::PARAM_INVITE_LINK_TOKEN => $link->token]), ['from' => AFTER_JOIN_PUBLIC_POST])
         ->assertCreated()
         ->assertJsonPath('metadata.landing', $withLanding ? AFTER_JOIN_WELCOME : AFTER_JOIN_HOME);
 })->with(['with a landing space' => true, 'without a landing space' => false]);

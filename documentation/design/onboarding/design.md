@@ -129,7 +129,7 @@ Each decision has its reason and the option that was refused. Decisions 3.2 (who
 ### 3.11 The target of a join is always a page that the member reads
 
 1. `Landing::afterJoin(User $member, Community $community, ?string $from = null): string`, in `App\Support\Landing`. It runs after the commit of the join. It first loads the `communities` and the `accessGroups` of the account again (fact 25), so the marked groups and the groups of the way in count.
-2. When `$from` is a page of `Landing::ROUTES` in this community, other than the home, and its space exists and `SpacePolicy::view` is true for the member: that page. The checks are the ones of `remember()` today (`pathOf()`, the community slug, the space, fact 8).
+2. When `$from` is a page of `Landing::ROUTES` in this community, other than the home, and its space exists, is not a link space, and `SpacePolicy::view` is true for the member: that page. The checks are the ones of `remember()` today (`pathOf()`, the community slug, the space, fact 8). The space is checked, not the item: the page answers with its own rules.
 3. Else the landing space, when the setting holds a space that is not a link space and `view` is true for the member. Else the community home.
 4. It asks `view` only. Unlike `remember()` after the locked spaces (their slice 2 accepts `viewLocked` for the sign-in, row 28 of that design), it never gives a lock page. A member never lands on the page without access, on a 403 page or on a lock page. Like the rest of the class, it chooses an address and writes nothing.
 5. A space that only an entitlement rule opens is not readable yet at that moment (fact 5): the member lands on the community home. The settings warn about it (6.1.4).

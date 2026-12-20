@@ -23,7 +23,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Validator;
 
 /**
  * Members of a community: the list with roles and the mention autocomplete (#1177), role changes and removals
@@ -100,18 +99,18 @@ class MemberApiController extends Controller
      * other group by itself. Every refusal is a 422 with a message. Returns the community as a
      * member sees it, `metadata.hidden_from_member_list`: whether the join hid you from the member lists, because an
      * invitation of your address carried that choice (#1396), and `metadata.landing`: the path of the page to open after
-     * the join (#1398). That page is `from` when it is a page in a space of this community that you now read, else the
-     * landing space that the managers chose when you read it, else the community home. A `from` that is not a string or
-     * that is longer than 2048 characters gives a 400, and nothing changes. Limited per minute.
+     * the join (#1398). That page is `from` when it is a page in a space of this community (not a link space) that you
+     * now read, else the landing space that the managers chose when you read it, else the community home. A `from` that
+     * is not a string or that is longer than 2048 characters gives a 400, and nothing changes. Limited per minute.
      *
      * @throws AuthenticationException
      */
-    #[BodyParameter('from', description: 'The path of the page where you pressed "Join" (optional). When it is a page in a space of this community that you read after the join, metadata.landing is that page', required: false, type: 'string', example: '/community/my-community/space/general/post/hello')]
+    #[BodyParameter('from', description: 'The path of the page where you pressed "Join" (optional, at most 2048 characters). When it is a page in a space of this community (not a link space) that you read after the join, metadata.landing is that page', required: false, example: '/community/my-community/space/general/post/hello')]
     final public function join(Request $request, Community $community): JsonResponse
     {
         $user = $request->user() ?? throw new AuthenticationException;
         // Read before the join: a refused request writes nothing
-        $input = Validator::make($request->only(['from']), ['from' => ['nullable', 'string', 'max:'.Landing::MAX_LENGTH]])->validate();
+        $input = $request->validate(['from' => ['nullable', 'string', 'max:'.Landing::MAX_LENGTH]]);
         $from = is_string($input['from'] ?? null) ? $input['from'] : null;
 
         $wasShown = $user->showsInMemberList();
