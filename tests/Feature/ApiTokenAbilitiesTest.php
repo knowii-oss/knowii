@@ -217,6 +217,12 @@ function tabHiddenItems(): array
     $forBuyers = EventModel::factory()->inSpace($groups)->hostedBy($c['owner'])->create(['title' => 'For the buyers']);
     $draft = EventModel::factory()->inSpace($public)->hostedBy($c['moderator'])->draft()->create(['title' => 'A draft']);
     $comment = app(CreatesComments::class)->create($c['owner'], $forBuyers, ['body' => 'For the buyers only']);
+    // A moderation case about a post of the admin: the member has no queue (#1394)
+    $members = Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Discussion, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $case = ModerationCase::factory()->onPost(Post::factory()->inSpace($members)->create(['author_id' => $c['admin']->id]))->create();
+    $ofCase = static fn (string $cuid): string => ApiRoutes::path(ApiRoutes::COMMUNITY_MODERATION_CASE, [
+        ApiRoutes::PARAM_COMMUNITY => $c['community']->cuid, ApiRoutes::PARAM_MODERATION_CASE => $cuid,
+    ]);
     $event = static fn (Space $space, string $cuid): string => ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT, [
         ApiRoutes::PARAM_COMMUNITY => $c['community']->cuid, ApiRoutes::PARAM_SPACE => $space->cuid, ApiRoutes::PARAM_EVENT => $cuid,
     ]);
@@ -229,6 +235,7 @@ function tabHiddenItems(): array
         'a draft of another host' => ['method' => 'GET', 'item' => $event($public, $draft->cuid), 'missing' => $event($public, 'nothing-here'), 'body' => []],
         'the reactions of a comment of an event' => ['method' => 'GET', 'item' => $ofComment(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENT_REACTIONS, $comment->cuid), 'missing' => $ofComment(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENT_REACTIONS, 'nothing-here'), 'body' => []],
         'the change of a comment of an event' => ['method' => 'PATCH', 'item' => $ofComment(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENT, $comment->cuid), 'missing' => $ofComment(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENT, 'nothing-here'), 'body' => ['body' => 'Changed']],
+        'a moderation case' => ['method' => 'GET', 'item' => $ofCase($case->cuid), 'missing' => $ofCase('nothing-here'), 'body' => []],
     ];
 }
 
@@ -271,7 +278,7 @@ test('a token with the ability keeps one answer for an item that its owner canno
     }
 });
 
-test('a moderation case that the member may not read: one answer with a token without moderation:read, and one with it, as for a cuid that does not exist (#1394)', function () {
+test('a moderation case that the person may not read: one answer with a token without moderation:read, one with it, and one with a session, as for a cuid that does not exist (#1394)', function () {
     $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $this->c['community']->id]))->create(['visibility' => KnowiiSpaceVisibility::Members]);
     $case = ModerationCase::factory()->onPost(Post::factory()->inSpace($space)->create(['author_id' => $this->c['admin']->id]))->create();
     $path = fn (string $cuid): string => ApiRoutes::path(ApiRoutes::COMMUNITY_MODERATION_CASE, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_MODERATION_CASE => $cuid]);
@@ -283,6 +290,15 @@ test('a moderation case that the member may not read: one answer with a token wi
         expect($ofCase->getStatusCode())->toBe($status)
             ->and($ofMissing->getStatusCode())->toBe($status)
             ->and($ofCase->getContent())->toBe($ofMissing->getContent());
+    }
+
+    // With a session: a moderator below the author, a member and an outsider get one answer for the case and for a missing cuid
+    foreach (['moderator', 'member', 'outsider'] as $name) {
+        app('auth')->forgetGuards();
+        $ofCase = $this->actingAs($this->c[$name])->getJson($path($case->cuid));
+        $ofMissing = $this->actingAs($this->c[$name])->getJson($path('nothing-here'));
+        expect($ofCase->getStatusCode())->toBe($ofMissing->getStatusCode(), $name)
+            ->and($ofCase->getContent())->toBe($ofMissing->getContent(), $name);
     }
 
     // The queue of a community needs the ability too, and the person needs "delete content"

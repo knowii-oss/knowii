@@ -1,19 +1,27 @@
 <?php
 
+use App\Contracts\Reports\ReportsContent;
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
+use App\Events\ModerationCases\ModerationCasesChanged;
 use App\Models\AccessGroup;
+use App\Models\ChatMessage;
+use App\Models\Comment;
 use App\Models\Community;
+use App\Models\CommunityResource;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\ModerationCases;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Mail;
 
 /*
  * Who reads a moderation case (#1394, slice R2a of the reports design, section 5): a person with "delete content" who
@@ -25,6 +33,8 @@ use Illuminate\Support\Facades\Gate;
 const MCA_READERS = ['owner', 'admin', 'moderator', 'member', 'outsider'];
 
 beforeEach(function () {
+    Mail::fake();
+    Event::fake([ModerationCasesChanged::class]);
     $this->c = communityWithMembers();
     $community = $this->c['community'];
     // A second admin and a second moderator: a person of the same rank as the reader
@@ -58,6 +68,8 @@ function mcaReadersOf(ModerationCase $case): array
     $community = Community::query()->findOrFail($case->community_id);
     $case = ModerationCase::query()->findOrFail($case->id);
     $deciders = array_map(static fn (User $user): int => $user->id, ModerationCases::decidersOf($case));
+    // The database form of the deciders, which the live update reads, gives the same people
+    expect(array_map(static fn (User $user): int => $user->id, ModerationCases::decidersOfAny($community, [$case->id])))->toBe($deciders);
     $readers = [];
     foreach (MCA_READERS as $name) {
         $user = User::query()->findOrFail($c[$name]->id);
@@ -138,6 +150,63 @@ test('a case of a groups space goes to the moderators who read the space; the ow
     $accessGroup->members()->attach($this->c['moderator']);
 
     expect(mcaReadersOf($case))->toBe(['owner', 'admin', 'moderator']);
+});
+
+test('each kind of a groups space, opened by a report, goes to the moderators who read the space, through the space or its space group', function (string $kind, bool $throughSpaceGroup) {
+    $community = $this->c['community'];
+    $accessGroup = AccessGroup::query()->create(['community_id' => $community->id, 'name' => 'Buyers']);
+    $author = User::factory()->withUserProfile()->create();
+    $community->users()->attach($author, ['role' => KnowiiCommunityMemberRole::Member]);
+    // The author and the reporter read the space; the moderator does not
+    $accessGroup->members()->attach([$author->id, $this->c['member']->id]);
+    $space = function (KnowiiSpaceType $type) use ($community, $accessGroup, $throughSpaceGroup): Space {
+        $group = $throughSpaceGroup ? SpaceGroup::factory()->create(['community_id' => $community->id]) : $this->group;
+        $space = Space::factory()->inGroup($group)->create(['type' => $type, 'visibility' => KnowiiSpaceVisibility::Groups, 'posting_policy' => KnowiiSpacePostingPolicy::Members]);
+        $throughSpaceGroup ? $group->accessGroups()->attach($accessGroup) : $space->accessGroups()->attach($accessGroup);
+
+        return $space;
+    };
+    $cuid = match ($kind) {
+        'post' => Post::factory()->inSpace($space(KnowiiSpaceType::Discussion))->create(['author_id' => $author->id])->cuid,
+        'comment' => Comment::factory()->onPost(Post::factory()->inSpace($space(KnowiiSpaceType::Discussion))->create(['author_id' => $this->c['admin']->id]))->create(['author_id' => $author->id])->cuid,
+        'chat_message' => ChatMessage::factory()->inSpace($space(KnowiiSpaceType::Chat))->create(['author_id' => $author->id])->cuid,
+        'resource' => CommunityResource::factory()->create(['space_id' => $space(KnowiiSpaceType::Resources)->id, 'curator_id' => $author->profile->id])->cuid,
+    };
+    $case = app(ReportsContent::class)->report($this->c['member'], $community, ['item_kind' => $kind, 'item_cuid' => $cuid, 'reason' => 'spam'])->moderationCase;
+    expect($case->space_id)->not->toBeNull();
+
+    expect(mcaReadersOf($case))->toBe(['owner', 'admin']);
+
+    $accessGroup->members()->attach($this->c['moderator']);
+
+    expect(mcaReadersOf($case))->toBe(['owner', 'admin', 'moderator']);
+})->with(['post', 'comment', 'chat_message', 'resource'])->with(['through the space' => false, 'through its space group' => true]);
+
+test('a resource without a curator has no author: rank 0', function () {
+    $space = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Resources, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $resource = CommunityResource::factory()->create(['space_id' => $space->id, 'curator_id' => null]);
+
+    $case = app(ReportsContent::class)->report($this->c['member'], $this->c['community'], ['item_kind' => 'resource', 'item_cuid' => $resource->cuid, 'reason' => 'spam'])->moderationCase;
+
+    expect($case->author_id)->toBeNull()
+        ->and(mcaReadersOf($case))->toBe(['owner', 'admin', 'moderator']);
+});
+
+test('the owner who also has a row of a member keeps the highest rank, as author and as reader', function () {
+    $this->c['community']->users()->attach($this->c['owner'], ['role' => KnowiiCommunityMemberRole::Member]);
+
+    expect(mcaReadersOf(mcaCaseOn($this->c['owner'])))->toBe([])
+        ->and(mcaReadersOf(mcaCaseOn($this->c['otherAdmin'])))->toBe(['owner']);
+});
+
+test('a public space of a personal community is read by its owner only, in the queue as in the policy', function () {
+    $personal = communityWithMembers(KnowiiCommunityVisibility::Personal);
+    $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $personal['community']->id]))->create(['visibility' => KnowiiSpaceVisibility::Public]);
+    $case = ModerationCase::factory()->onPost(Post::factory()->inSpace($space)->create(['author_id' => $personal['member']->id]))->create();
+    $moderator = User::query()->findOrFail($personal['moderator']->id);
+
+    expect(Gate::forUser($moderator)->allows('view', $case->fresh()))->toBeFalse()
+        ->and(ModerationCase::query()->decidableBy($moderator, $personal['community'])->whereKey($case->id)->exists())->toBeFalse();
 });
 
 test('a case about a profile has no space: the rank decides', function () {
