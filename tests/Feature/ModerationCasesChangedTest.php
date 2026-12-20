@@ -163,3 +163,34 @@ test('the nightly close reads the team of a community once: its queries do not g
     expect($close(20))->toBe($close(2))
         ->and(mccChannels())->toHaveCount(2);
 });
+
+test('the nightly close reads the people who may decide in a fixed number of queries, whatever the number of communities and the size of their teams', function () {
+    $close = function (int $communities, int $extraModerators): int {
+        $expected = [];
+        for ($i = 0; $i < $communities; $i++) {
+            $c = communityWithMembers();
+            for ($m = 0; $m < $extraModerators; $m++) {
+                $c['community']->users()->attach(User::factory()->create(), ['role' => KnowiiCommunityMemberRole::Moderator]);
+            }
+            $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $c['community']->id]))->create(['visibility' => KnowiiSpaceVisibility::Members]);
+            $post = Post::factory()->inSpace($space)->create(['author_id' => $c['member']->id]);
+            ModerationCase::factory()->onPost($post)->create();
+            Post::query()->whereKey($post->id)->delete();
+            $expected[] = 3 + $extraModerators;
+        }
+        Event::fake([ModerationCasesChanged::class]);
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        expect(app(ClosesModerationCases::class)->closeGone())->toBe($communities);
+        $queries = count(DB::getQueryLog());
+        DB::disableQueryLog();
+        expect(collect(mccChannels())->map(static fn (array $channels): int => count($channels))->all())->toEqualCanonicalizing($expected);
+
+        return $queries;
+    };
+
+    $one = $close(1, 0);
+    expect($close(5, 0))->toBe($one)
+        ->and($close(3, 4))->toBe($one)
+        ->and($one)->toBeLessThanOrEqual(4);
+});

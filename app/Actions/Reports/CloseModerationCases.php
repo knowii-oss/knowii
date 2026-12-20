@@ -7,7 +7,6 @@ use App\Contracts\Reports\ClosesModerationCases;
 use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiReportItemKind;
 use App\Events\ModerationCases\ModerationCasesChanged;
-use App\Models\Community;
 use App\Models\ModerationCase;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -101,7 +100,7 @@ class CloseModerationCases implements ClosesModerationCases
             return $query->count();
         }
 
-        // The ids of the closed cases of each community, for the live update after the close
+        // The ids of the closed cases, for the live update after the close
         $closedIds = [];
         $closed = 0;
         $query->select(['moderation_cases.id', 'moderation_cases.community_id'])->chunkById(self::CHUNK, function (Collection $cases) use ($status, &$closedIds, &$closed): void {
@@ -120,18 +119,14 @@ class CloseModerationCases implements ClosesModerationCases
                     'updated_at' => now(),
                 ]);
             foreach ($cases as $case) {
-                $closedIds[$case->community_id][] = $case->id;
+                $closedIds[] = $case->id;
             }
         }, 'moderation_cases.id', 'id');
 
-        // One live update per community, to the people who may decide on at least one of its closed cases: the team of the
-        // community is read once
-        foreach ($closedIds as $communityId => $ids) {
-            $community = Community::query()->find($communityId);
-            $event = $community !== null ? ModerationCasesChanged::forCaseIds($community, $ids) : null;
-            if ($event !== null) {
-                event($event);
-            }
+        // One live update per community, to the people who may decide on at least one of its closed cases, read for all
+        // the communities at once
+        foreach (ModerationCasesChanged::forCasesOfAnyCommunity($closedIds) as $event) {
+            event($event);
         }
 
         return $closed;

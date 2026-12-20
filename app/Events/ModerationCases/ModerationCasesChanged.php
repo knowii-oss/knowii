@@ -5,7 +5,6 @@ namespace App\Events\ModerationCases;
 use App\Constants;
 use App\Models\Community;
 use App\Models\ModerationCase;
-use App\Models\User;
 use App\Support\ModerationCases;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
@@ -60,9 +59,26 @@ class ModerationCasesChanged implements ShouldBroadcast, ShouldDispatchAfterComm
      */
     public static function forCaseIds(Community $community, array $caseIds): ?self
     {
-        $cuids = array_map(static fn (User $decider): string => $decider->cuid, ModerationCases::decidersOfAny($community, $caseIds));
+        $cuids = $caseIds === [] ? [] : ModerationCases::deciderCuidsByCommunity($caseIds)[$community->cuid] ?? [];
 
         return $cuids === [] ? null : new self($cuids, $community->cuid);
+    }
+
+    /**
+     * One event for each community of these cases, to the people who may decide now on at least one of its cases: the
+     * nightly close. The people are read in a fixed number of queries, whatever the number of communities.
+     *
+     * @param  list<int>  $caseIds
+     * @return list<self>
+     */
+    public static function forCasesOfAnyCommunity(array $caseIds): array
+    {
+        $events = [];
+        foreach ($caseIds === [] ? [] : ModerationCases::deciderCuidsByCommunity($caseIds) as $communityCuid => $userCuids) {
+            $events[] = new self($userCuids, $communityCuid);
+        }
+
+        return $events;
     }
 
     /**
