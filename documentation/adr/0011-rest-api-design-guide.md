@@ -1,6 +1,6 @@
 # 0011. The REST API follows the NBB REST API Design Guide
 
-- Status: Accepted
+- Status: Accepted, amended by [0082](0082-a-space-for-access-groups-can-show-locked.md) (point 10: a member who sees a space locked reads its lock screen at its own route)
 - Date: 2026-11-09
 - Pull request: #1191
 
