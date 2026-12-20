@@ -236,6 +236,7 @@ ADR 0014 asks for "exactly one" item column, deleted with its item (`cascadeOnDe
 2. Read when the case is read, as the messages are now: a deleted one shows as "This message was deleted".
 3. A reporter who left the conversation or the community still counts as one of the people of the report; the window does not change.
 4. No message after the reported one. No reaction, no read marker, no name of the conversation.
+5. The window shows while the case is open; a closed case has none.
 
 ## 6. Screens
 
@@ -328,6 +329,7 @@ Routes under `/api/v1` (`app/ApiRoutes.php`; ADR 0011). Constants in `ApiRoutes.
 1. `reports:read` and `reports:write`, not in the default set: a token that reads posts does not send reports in the name of a member.
 2. `moderation:read` and `moderation:write`, not in the default set: they read personal data of reporters and authors.
 3. Listed in `JetstreamServiceProvider`, `API_TOKEN_PERMISSIONS` and `documentation/api/README.md`. Every route has a Bruno request, OpenAPI text and Pest tests.
+4. With a token, the text of a direct message on the case routes and in the decisions about a person needs `messages:read` too (ADR 0028, point 8); without it, these fields are null.
 
 ### 8.3 Real time
 

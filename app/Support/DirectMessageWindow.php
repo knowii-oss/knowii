@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
  * The window of a reported direct message (#1394, slice R2c, section 5.3 and decision 10 of the reports design): the
  * messages of the same conversation that come right before the reported one, read when the team reads the case.
  *
- * Up to Constants::REPORT_MESSAGE_CONTEXT messages count: those of the two people of the report, its author and the people
+ * Up to Constants::REPORT_MESSAGE_CONTEXT messages count: those of the people of the report, its author and the people
  * who reported it (a withdrawn report no longer counts; a reporter who left the conversation or the community still does).
  * A run of messages of other participants between them is one line "A message of another participant", without text,
  * name or date, and does not count. A deleted message shows without its text. The lines "left the conversation" name a
@@ -84,7 +84,7 @@ final class DirectMessageWindow
     }
 
     /**
-     * The two people of the report: the author of the case and each person whose report stands
+     * The people of the report: the author of the case and each person whose report stands
      *
      * @return list<int>
      */

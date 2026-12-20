@@ -83,11 +83,11 @@ class ModerationCaseApiController extends Controller
      * as it is now (`current`, null when it is gone, with `changed` since the copy and the address of its page, null for a
      * direct message), for a direct message the window `context` while the case is open (up to 5 earlier messages of its
      * author and of the people who reported it, oldest first; a line of `kind` `other` for messages of other participants,
-     * without text, name or date; empty for a closed case; null for the other kinds). The text of a direct message (the
-     * excerpt, `content_copy`, `current.copy` and `context`) needs `messages:read` too with a token: without it, these
-     * fields are null. each report with the person who reported, its reason and its text (`is_mine` for
-     * your own report), and the earlier decisions on the same item. A case that you may not read, or of another community, answers 404, as a case that does
-     * not exist.
+     * without text, name or date; empty for a closed case; null for the other kinds), each report with the person who
+     * reported, its reason and its text (`is_mine` for your own report), and the earlier decisions on the same item. The
+     * text of a direct message (the excerpt, `content_copy`, `current.copy` and `context`) needs `messages:read` too with a
+     * token: without it, these fields are null. A case that you may not read, or of another community, answers 404, as a
+     * case that does not exist.
      *
      * @throws AuthenticationException
      */
