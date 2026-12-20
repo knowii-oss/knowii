@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BADGE_COLORS } from './Components/ui/Badge';
+import { NEW_DOT_FILL_TOKEN } from './Components/ui/NewDot';
 
 // Read from the disk: Vitest gives an empty string for a CSS import, also with ?raw
 const styles = readFileSync(`${import.meta.dirname}/styles.css`, 'utf8');
@@ -13,6 +14,7 @@ const styles = readFileSync(`${import.meta.dirname}/styles.css`, 'utf8');
 const TEXT = 4.5;
 const LARGE_TEXT = 3;
 const CONTROL_BORDER = 3;
+const GRAPHIC = 3;
 
 type Theme = 'dark' | 'light';
 type Rgb = readonly [number, number, number];
@@ -160,6 +162,18 @@ describe.each<Theme>(['dark', 'light'])('the contrast of the %s theme', (theme) 
     const overlay = token(theme, 'overlay');
     const fill: Color = { rgb: blendOn({ rgb: overlay.rgb, alpha: percent / 100 }, elevated), alpha: 1 };
     expect(contrast(token(theme, 'muted'), fill)).toBeGreaterThanOrEqual(TEXT);
+  });
+
+  // The fill of the new content dot (NewDot, #1579), a graphical object: on every surface, and on a row of the navigation
+  // under the pointer (the overlay at 10 %) or current (15 %)
+  it.each(ALL_SURFACES)(`gives the fill of the new content dot ${GRAPHIC}:1 on %s and on its rows`, (surface) => {
+    const fill = token(theme, NEW_DOT_FILL_TOKEN);
+    const base = token(theme, surface);
+    expect(contrast(fill, base)).toBeGreaterThanOrEqual(GRAPHIC);
+    [10, 15].forEach((percent) => {
+      const row: Color = { rgb: blendOn({ rgb: token(theme, 'overlay').rgb, alpha: percent / 100 }, base), alpha: 1 };
+      expect(contrast(fill, row), `${surface} with the overlay at ${percent} %`).toBeGreaterThanOrEqual(GRAPHIC);
+    });
   });
 
   it(`gives the gradient word of the home headline ${LARGE_TEXT}:1 on the background at each stop`, () => {
