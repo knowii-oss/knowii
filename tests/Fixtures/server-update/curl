@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# A fake curl for tests/Unit/ServerUpdateScriptTest.php: copies $FAKE/archive.tar.gz to the file of --output and writes
+# the address to $FAKE/calls. No network.
+set -uo pipefail
+output=''
+while [ "$#" -gt 1 ]; do
+    if [ "$1" = --output ]; then
+        output="$2"
+        shift
+    fi
+    shift
+done
+printf 'curl %s\n' "$1" >>"$FAKE/calls"
+[ -f "$FAKE/download-fails" ] && exit 22
+cp "$FAKE/archive.tar.gz" "$output"
