@@ -1,0 +1,44 @@
+import type { Community, LockedSpace, SpaceGroup, SpaceLockScreen } from '@knowii/common';
+import { COMMUNITY_URL, SPACE_TYPE_LABELS } from '@knowii/common';
+import AppLayout from '@/Layouts/AppLayout';
+import { breadcrumbHome } from '@/Components/BreadcrumbHome';
+import CommunityIcon from '@/Components/Communities/CommunityIcon';
+import { CommunityShell } from '@/Components/Spaces/CommunityShell';
+import { LockScreen } from '@/Components/Spaces/LockScreen';
+import type { BreadcrumbItem } from '@/Components/ui';
+
+interface Props {
+  // WARNING: aligned with LockedSpaceException.php
+  community: Community;
+  spaceGroups: SpaceGroup[];
+  // The locked shape of the space: the reload of the navigation reads it again (CommunityShell)
+  space: LockedSpace;
+  lockScreen: SpaceLockScreen;
+}
+
+/**
+ * The lock page (#1421, ADR 0082, design 6.2): the answer (403) of every page under a space that the managers show
+ * locked, for a member of the community who cannot read it. The same page for the space and for any address under it.
+ * No composer, no list, no count, no member, no "Join": the reader is a member already. It joins no channel of the space:
+ * the community channel of `CommunityShell` reloads it, and when the access comes the server answers with the space.
+ */
+export default function LockedSpacePage({ community, spaceGroups, space, lockScreen }: Props) {
+  const emoji = space.emoji || SPACE_TYPE_LABELS[space.type].emoji;
+
+  const breadcrumbItems: BreadcrumbItem[] = [
+    {
+      label: community.name,
+      href: route(COMMUNITY_URL, { communitySlug: community.slug }),
+      icon: <CommunityIcon visibility={community.visibility} />,
+    },
+    { label: space.name, icon: <span aria-hidden="true">{emoji}</span> },
+  ];
+
+  return (
+    <AppLayout browserPageTitle={`${space.name} - ${community.name}`} breadcrumbItems={breadcrumbItems} breadcrumbHome={breadcrumbHome()}>
+      <CommunityShell community={community} spaceGroups={spaceGroups} activeSpaceCuid={space.cuid} contentWidth="readable">
+        <LockScreen lockScreen={lockScreen} communitySlug={community.slug} />
+      </CommunityShell>
+    </AppLayout>
+  );
+}
