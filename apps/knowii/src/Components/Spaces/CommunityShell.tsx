@@ -39,6 +39,9 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
   const [drawerOpen, setDrawerOpen] = useState(false);
   const user = useTypedPage().props.auth.user;
   const isMember = community.is_member === true && !!user;
+  // The globe of the public spaces (#1579): for a member only. A space of a personal community is for its owner only, also
+  // when its row says public
+  const markPublicSpaces = isMember && community.visibility !== 'personal';
   const showsOnlineStatus = user?.show_online_status !== false;
   const pageUrl = usePage().url;
   const messagesHref = route(MESSAGES_URL, { communitySlug: community.slug });
@@ -128,7 +131,7 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
             spaceGroups={spaceGroups}
             activeSpaceCuid={activeSpaceCuid}
             getSpaceHref={getSpaceHref}
-            markPublicSpaces={isMember}
+            markPublicSpaces={markPublicSpaces}
           />
           {isMember && (
             <OnlineMembers
@@ -152,7 +155,7 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
             spaceGroups={spaceGroups}
             activeSpaceCuid={activeSpaceCuid}
             getSpaceHref={getSpaceHref}
-            markPublicSpaces={isMember}
+            markPublicSpaces={markPublicSpaces}
             onNavigate={() => setDrawerOpen(false)}
           />
           {isMember && (
@@ -201,7 +204,9 @@ function MemberAreaLink({ href, active, icon, label, onNavigate, children }: Mem
       onClick={onNavigate}
       {...(active ? { 'aria-current': 'page' as const } : {})}
       className={cn(
-        'flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors',
+        // 44 px of height on small screens, like the entries of the spaces (Front-end rule 9). Not the utility touch-target:
+        // it sets inline-flex, which would fight flex here
+        'flex min-h-11 items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors md:min-h-0',
         'hover:bg-overlay/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
         active ? 'bg-overlay/15 font-bold text-primary' : 'text-primary/90',
       )}
