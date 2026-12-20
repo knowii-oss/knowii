@@ -8,27 +8,30 @@
  */
 
 /**
- * The files of app/ that call SpaceTree::forNavigation(), with the number of calls
+ * The PHP files of the application (app/, routes/ and bootstrap/) that name forNavigation, with the number of times. The
+ * bare word counts: a call, a string callable and a closure route all name it
  *
  * @return array<string, int>
  */
 function spaceNavigationCallers(): array
 {
     $root = dirname(__DIR__, 2);
-    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/app', FilesystemIterator::SKIP_DOTS));
     $callers = [];
 
-    foreach ($files as $file) {
-        if (! $file instanceof SplFileInfo || $file->getExtension() !== 'php') {
-            continue;
-        }
-        $path = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
-        if ($path === 'app/Support/SpaceTree.php') {
-            continue;
-        }
-        $count = preg_match_all('/\bforNavigation\s*\(/', (string) file_get_contents($file->getPathname()));
-        if ($count > 0) {
-            $callers[$path] = (int) $count;
+    foreach (['app', 'routes', 'bootstrap'] as $folder) {
+        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/'.$folder, FilesystemIterator::SKIP_DOTS));
+        foreach ($files as $file) {
+            if (! $file instanceof SplFileInfo || $file->getExtension() !== 'php') {
+                continue;
+            }
+            $path = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
+            if ($path === 'app/Support/SpaceTree.php' || str_starts_with($path, 'bootstrap/cache/')) {
+                continue;
+            }
+            $count = preg_match_all('/\bforNavigation\b/', (string) file_get_contents($file->getPathname()));
+            if ($count > 0) {
+                $callers[$path] = (int) $count;
+            }
         }
     }
 
@@ -60,8 +63,11 @@ test('only the navigation reads the spaces shown locked (#1421, ADR 0082)', func
 
 test('the settings page keeps the spaces that the manager reads', function () {
     $source = (string) file_get_contents(dirname(__DIR__, 2).'/app/Http/Controllers/Inertia/CommunityController.php');
-    $settings = substr($source, (int) strpos($source, 'public function settings('));
+    $start = (int) strpos($source, 'public function settings(');
+    $next = strpos($source, 'function ', $start + strlen('public function settings('));
+    $settings = substr($source, $start, $next === false ? null : $next - $start);
 
-    expect($settings)->toContain("'spaceGroups' => SpaceTree::for(\$community, \$request->user())")
-        ->not->toContain('forNavigation(');
+    expect($start)->toBeGreaterThan(0)
+        ->and($settings)->toContain("'spaceGroups' => SpaceTree::for(\$community, \$request->user())")
+        ->not->toContain('forNavigation');
 });

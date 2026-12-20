@@ -20,5 +20,5 @@ headers {
 
 docs {
   The navigation of a member (#1421, ADR 0082): the space groups with the spaces that the member reads (locked: false) and, in their place in the order of the managers, the spaces that the managers show locked and that the member cannot read, with their locked shape only (cuid, name, slug, emoji, type, space_group_cuid, locked: true). A space group that holds only locked spaces is listed.
-  Without include=locked the route gives the spaces that the member reads. Another value of include is a 400. A visitor and a person who is not a member get the public spaces, as without the parameter. Ability: communities:read.
+  Without include=locked the route gives the spaces that the member reads. For a member, another value of include is a 400. A visitor and a person who is not a member get the public spaces, whatever include holds. Ability: communities:read.
 }

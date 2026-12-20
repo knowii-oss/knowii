@@ -46,11 +46,12 @@ class SpaceGroupApiController extends Controller
      * With `include=locked`, a member gets the navigation (#1421, ADR 0082): the same list plus, in their place, the spaces
      * that the managers show locked and that the member cannot read. Such an entry has only `cuid`, `name`, `slug`,
      * `emoji`, `type`, `space_group_cuid` and `locked: true`; every other entry has `locked: false`. A space group that
-     * holds only locked spaces is listed. The parameter changes nothing for a visitor and a person who is not a member.
+     * holds only locked spaces is listed. For a member, another value of `include` is a 400. The parameter changes nothing
+     * for a visitor and a person who is not a member: they get the public spaces, whatever it holds.
      *
      * @throws ValidationException
      */
-    #[QueryParameter('include', description: 'locked: add the spaces that the managers show locked to the member, with their locked shape only', type: 'string', example: self::INCLUDE_LOCKED)]
+    #[QueryParameter('include', description: 'locked: add the spaces that the managers show locked to the member, with their locked shape only. The one accepted value: another one is a 400 for a member', type: 'string', example: self::INCLUDE_LOCKED)]
     final public function index(Request $request, Community $community): JsonResponse
     {
         if (! PublicCommunity::isMember($request->user(), $community)) {
