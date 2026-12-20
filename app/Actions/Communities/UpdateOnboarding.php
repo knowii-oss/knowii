@@ -1,0 +1,154 @@
+<?php
+
+namespace App\Actions\Communities;
+
+use App\Contracts\Communities\UpdatesOnboarding;
+use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiSpaceType;
+use App\Events\AccessGroups\AccessGroupsChanged;
+use App\Models\AccessGroup;
+use App\Models\AccessGroupRule;
+use App\Models\Community;
+use App\Models\Space;
+use App\Models\User;
+use App\Support\InvitationGrants;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+
+class UpdateOnboarding implements UpdatesOnboarding
+{
+    public const string FIELD_ACCESS_GROUPS = 'access_groups';
+
+    public const string FIELD_LANDING_SPACE = 'landing_space';
+
+    public const string PERSONAL_COMMUNITY = 'Nobody joins a personal community';
+
+    public const string FED_BY_RULE = 'A group that an entitlement rule feeds cannot go to every new member';
+
+    public const string NO_SUCH_SPACE = 'No space of the community matches';
+
+    public const string LINK_SPACE = 'A link space cannot be the landing space';
+
+    /**
+     * Replace the setting "New members" of a shared community (PUT, #1398, ADR 0083): the access groups that every new
+     * member gets (the mark `for_new_members`) and the landing space. The owner and the admins. A change applies to the
+     * joins from now on and never to the members who are already here.
+     *
+     * The order of the refusals: the right (403); the shape of the body (400); a personal API token without `groups:write`
+     * whose list of groups differs from the stored one (403); a personal community (400 on `community`); a group that is
+     * not of the community, then a group that an entitlement rule feeds (400 on its place, `access_groups.2`); a space that
+     * is not of the community or a link space (400 on `landing_space`).
+     *
+     * The locks, in this order, in one transaction: the community row `FOR UPDATE` (the first lock of every join: it waits
+     * for the `FOR KEY SHARE` of an invitation and of an invite link), then every access group of the community
+     * `FOR UPDATE` (the insert of an entitlement rule and the clear of a mark by SetAccessGroupRules wait for it), then the
+     * chosen space `FOR KEY SHARE`. The checks of the groups and of the space run after the locks.
+     *
+     * @throws AuthorizationException
+     * @throws ValidationException
+     */
+    final public function update(User $user, Community $community, array $input): Community
+    {
+        Gate::forUser($user)->authorize('manageOnboarding', $community);
+
+        // The raw list is capped before its items are read: twice the limit of the groups leaves room for duplicates
+        /** @var array{access_groups: list<string>, landing_space: string|null} $validated */
+        $validated = Validator::make($input, [
+            self::FIELD_ACCESS_GROUPS => ['present', 'array', 'list', 'max:'.InvitationGrants::MAX_RAW_ACCESS_GROUPS],
+            self::FIELD_ACCESS_GROUPS.'.*' => ['string', 'max:255'],
+            self::FIELD_LANDING_SPACE => ['present', 'nullable', 'string', 'max:255'],
+        ])->validate();
+        $requested = $validated[self::FIELD_ACCESS_GROUPS];
+        $spaceCuid = $validated[self::FIELD_LANDING_SPACE];
+
+        [$marksChanged, $space] = DB::transaction(static function () use ($user, $community, $requested, $spaceCuid): array {
+            $locked = Community::query()->whereKey($community->id)->lockForUpdate()->firstOrFail(['id', 'landing_space_id']);
+            $groups = AccessGroup::query()->where('community_id', $community->id)->orderBy('id')->lockForUpdate()->get();
+            $byCuid = $groups->keyBy('cuid');
+
+            /** @var list<int> $stored */
+            $stored = $groups->filter(static fn (AccessGroup $group): bool => $group->for_new_members)->modelKeys();
+            $wanted = [];
+            foreach ($requested as $cuid) {
+                $group = $byCuid->get($cuid);
+                $wanted[] = $group instanceof AccessGroup ? $group->id : $cuid;
+            }
+            $wanted = array_values(array_unique($wanted, SORT_REGULAR));
+            $marksChanged = ! self::sameItems($wanted, $stored);
+
+            if ($marksChanged && ! InvitationGrants::tokenAllows($user, InvitationGrants::GROUPS_ABILITY)) {
+                throw new AuthorizationException(InvitationGrants::CANNOT_GIVE_ACCESS_GROUPS);
+            }
+            if ($community->visibility === KnowiiCommunityVisibility::Personal) {
+                throw ValidationException::withMessages(['community' => self::PERSONAL_COMMUNITY]);
+            }
+
+            foreach ($requested as $index => $cuid) {
+                if (! $byCuid->has($cuid)) {
+                    throw ValidationException::withMessages([self::FIELD_ACCESS_GROUPS.'.'.$index => InvitationGrants::NO_SUCH_ACCESS_GROUP]);
+                }
+            }
+            /** @var list<int> $ids */
+            $ids = array_values(array_filter($wanted, is_int(...)));
+            // The rules are read whether the feature of ADR 0047 is on or not
+            $fed = $ids === [] ? [] : AccessGroupRule::query()->whereIn('access_group_id', $ids)->distinct()->pluck('access_group_id')->all();
+            foreach ($requested as $index => $cuid) {
+                if (in_array($byCuid->get($cuid)?->id, $fed, true)) {
+                    throw ValidationException::withMessages([self::FIELD_ACCESS_GROUPS.'.'.$index => self::FED_BY_RULE]);
+                }
+            }
+
+            $space = null;
+            if ($spaceCuid !== null) {
+                $space = Space::query()->where('community_id', $community->id)->where('cuid', $spaceCuid)->lock('for key share')->first();
+                if ($space === null) {
+                    throw ValidationException::withMessages([self::FIELD_LANDING_SPACE => self::NO_SUCH_SPACE]);
+                }
+                if ($space->type === KnowiiSpaceType::Link) {
+                    throw ValidationException::withMessages([self::FIELD_LANDING_SPACE => self::LINK_SPACE]);
+                }
+            }
+
+            if ($marksChanged) {
+                AccessGroup::query()->where('community_id', $community->id)->whereIn('id', $ids)->where('for_new_members', false)->update(['for_new_members' => true]);
+                AccessGroup::query()->where('community_id', $community->id)->whereNotIn('id', $ids)->where('for_new_members', true)->update(['for_new_members' => false]);
+            }
+
+            // The value read under the lock decides whether the column changes
+            $community->setRawAttributes([...$community->getAttributes(), 'landing_space_id' => $locked->landing_space_id], true);
+            $community->landing_space_id = $space?->id;
+            $community->save();
+
+            return [$marksChanged, $space];
+        });
+
+        Log::info('Setting of new members updated', [
+            'community' => $community->cuid,
+            'access_groups' => count(array_unique($requested)),
+            'landing_space' => $space?->cuid,
+        ]);
+        if ($marksChanged) {
+            AccessGroupsChanged::dispatch($community->cuid);
+        }
+
+        return $community;
+    }
+
+    /**
+     * Whether two lists hold the same items, in any order
+     *
+     * @param  list<int|string>  $a
+     * @param  list<int>  $b
+     */
+    private static function sameItems(array $a, array $b): bool
+    {
+        sort($a);
+        sort($b);
+
+        return $a === $b;
+    }
+}

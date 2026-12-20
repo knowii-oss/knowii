@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read int|null $spaces_count
  * @property-read int|null $space_groups_count
  * @property-read int|null $rules_count
+ * @property-read bool|null $rules_exists
  */
 #[UseResource(AccessGroupResource::class)]
 class AccessGroup extends Model

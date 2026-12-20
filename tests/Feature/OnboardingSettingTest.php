@@ -1,12 +1,21 @@
 <?php
 
+use App\Actions\Communities\UpdateOnboarding;
 use App\ApiRoutes;
+use App\Contracts\Communities\UpdatesOnboarding;
+use App\Enums\KnowiiApiResponseType;
+use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
+use App\Events\AccessGroups\AccessGroupsChanged;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\Space;
 use App\Models\SpaceGroup;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Testing\TestResponse;
+use Laravel\Sanctum\Sanctum;
 
 /*
  * The setting "New members" of a community (#1398, ADR 0083): the access groups that every new member gets (the mark
@@ -25,6 +34,39 @@ beforeEach(function () {
 function onbAccessGroupsPath(Community $community): string
 {
     return ApiRoutes::path(ApiRoutes::COMMUNITY_ACCESS_GROUPS, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]);
+}
+
+function onbPath(Community|string $community): string
+{
+    return ApiRoutes::path(ApiRoutes::COMMUNITY_ONBOARDING, [ApiRoutes::PARAM_COMMUNITY => $community instanceof Community ? $community->cuid : $community]);
+}
+
+/**
+ * @param  list<string>  $groups
+ */
+function onbBody(array $groups, ?string $space): array
+{
+    return ['access_groups' => $groups, 'landing_space' => $space];
+}
+
+/**
+ * The marked groups of a community by name, and the cuid of its landing space
+ *
+ * @return array{groups: list<string>, space: string|null}
+ */
+function onbStored(Community $community): array
+{
+    $community = $community->fresh();
+    /** @var list<string> $groups */
+    $groups = AccessGroup::query()->where('community_id', $community->id)->where('for_new_members', true)->orderBy('name')->pluck('name')->all();
+
+    return ['groups' => $groups, 'space' => $community->landingSpace?->cuid];
+}
+
+function onbAssertField(TestResponse $response, string $field): void
+{
+    $response->assertStatus(400)->assertJsonPath('type', KnowiiApiResponseType::ValidationIssue->value);
+    expect(array_keys($response->json('errors')))->toBe([$field]);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -71,4 +113,198 @@ test('a community with a landing space and a marked group can be deleted (#1398)
 
     expect(Community::query()->whereKey($community->id)->exists())->toBeFalse()
         ->and(AccessGroup::query()->whereKey($this->free->id)->exists())->toBeFalse();
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Read and replace the setting
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('the owner and the admins read the empty setting of a community (#1398)', function (string $role) {
+    $this->actingAs($this->c[$role])
+        ->getJson(onbPath($this->c['community']))
+        ->assertOk()
+        ->assertJsonPath('data.access_groups', [])
+        ->assertJsonPath('data.landing_space', null);
+})->with(['owner', 'admin']);
+
+test('nobody else reads or changes the setting, not even a moderator with every right (#1398)', function (string $role) {
+    $community = $this->c['community'];
+    $community->update(['moderator_permissions' => array_map(fn () => true, KnowiiModeratorPermission::defaults())]);
+
+    $this->actingAs($this->c[$role])->getJson(onbPath($community))->assertForbidden();
+    $this->actingAs($this->c[$role])->putJson(onbPath($community), onbBody([$this->free->cuid], $this->welcome->cuid))->assertForbidden();
+
+    expect(onbStored($community))->toBe(['groups' => [], 'space' => null]);
+})->with(['moderator', 'member', 'outsider']);
+
+test('a visitor gets 401 and an unknown community 404 (#1398)', function () {
+    $this->getJson(onbPath($this->c['community']))->assertUnauthorized();
+    $this->putJson(onbPath($this->c['community']), onbBody([], null))->assertUnauthorized();
+
+    $this->actingAs($this->c['owner'])->getJson(onbPath('nocommunityhasthiscuid000'))->assertNotFound();
+    $this->actingAs($this->c['owner'])->putJson(onbPath('nocommunityhasthiscuid000'), onbBody([], null))->assertNotFound();
+});
+
+test('the PUT replaces the marked groups and the landing space, and answers the setting (#1398)', function (string $role) {
+    $community = $this->c['community'];
+    $groupsSpace = Space::factory()->inGroup($this->spaceGroup)->create(['name' => 'Paid lounge', 'type' => KnowiiSpaceType::Chat, 'visibility' => KnowiiSpaceVisibility::Groups]);
+
+    $this->actingAs($this->c[$role])
+        ->putJson(onbPath($community), onbBody([$this->paid->cuid, $this->free->cuid, $this->free->cuid], $groupsSpace->cuid))
+        ->assertOk()
+        ->assertJsonPath('data.access_groups', [
+            ['cuid' => $this->free->cuid, 'name' => 'Free tier', 'fed_by_rule' => false],
+            ['cuid' => $this->paid->cuid, 'name' => 'Paid members', 'fed_by_rule' => false],
+        ])
+        ->assertJsonPath('data.landing_space', ['cuid' => $groupsSpace->cuid, 'name' => 'Paid lounge', 'slug' => $groupsSpace->slug, 'type' => 'chat', 'visibility' => 'groups']);
+    expect(onbStored($community))->toBe(['groups' => ['Free tier', 'Paid members'], 'space' => $groupsSpace->cuid]);
+
+    $this->actingAs($this->c[$role])
+        ->putJson(onbPath($community), onbBody([$this->free->cuid], null))
+        ->assertOk()
+        ->assertJsonPath('data.access_groups.0.cuid', $this->free->cuid)
+        ->assertJsonCount(1, 'data.access_groups')
+        ->assertJsonPath('data.landing_space', null);
+    expect(onbStored($community))->toBe(['groups' => ['Free tier'], 'space' => null]);
+
+    $this->actingAs($this->c[$role])->getJson(onbPath($community))->assertOk()->assertJsonCount(1, 'data.access_groups');
+})->with(['owner', 'admin']);
+
+test('the PUT changes no group of another community (#1398)', function () {
+    $other = communityWithMembers();
+    $otherGroup = AccessGroup::query()->create(['community_id' => $other['community']->id, 'name' => 'Free tier', 'for_new_members' => true]);
+
+    $this->actingAs($this->c['owner'])->putJson(onbPath($this->c['community']), onbBody([], null))->assertOk();
+
+    expect($otherGroup->fresh()->for_new_members)->toBeTrue();
+});
+
+test('the PUT refuses a body of the wrong shape, and writes nothing (#1398)', function (Closure $body) {
+    $response = $this->actingAs($this->c['owner'])->putJson(onbPath($this->c['community']), $body($this));
+
+    $response->assertStatus(400)->assertJsonPath('type', KnowiiApiResponseType::ValidationIssue->value);
+    expect(onbStored($this->c['community']))->toBe(['groups' => [], 'space' => null]);
+})->with([
+    'no field' => [fn () => []],
+    'no landing space' => [fn ($t) => ['access_groups' => [$t->free->cuid]]],
+    'no access groups' => [fn ($t) => ['landing_space' => $t->welcome->cuid]],
+    'groups not a list' => [fn ($t) => ['access_groups' => $t->free->cuid, 'landing_space' => null]],
+    'a group not a string' => [fn ($t) => ['access_groups' => [42], 'landing_space' => null]],
+    'a space not a string' => [fn ($t) => ['access_groups' => [], 'landing_space' => 42]],
+    'more than 100 items' => [fn ($t) => ['access_groups' => array_fill(0, 101, $t->free->cuid), 'landing_space' => null]],
+]);
+
+test('the PUT refuses a personal community, on the field community (#1398)', function () {
+    $personal = Community::factory()->create(['owner_id' => $this->c['owner']->id, 'visibility' => KnowiiCommunityVisibility::Personal]);
+
+    $this->actingAs($this->c['owner'])->getJson(onbPath($personal))->assertOk()->assertJsonPath('data.access_groups', []);
+    onbAssertField($this->actingAs($this->c['owner'])->putJson(onbPath($personal), onbBody([], null)), 'community');
+});
+
+test('the PUT refuses a group that is not of the community, at its place in the list (#1398)', function () {
+    $other = communityWithMembers();
+    $otherGroup = AccessGroup::query()->create(['community_id' => $other['community']->id, 'name' => 'Other']);
+
+    onbAssertField($this->actingAs($this->c['owner'])->putJson(onbPath($this->c['community']), onbBody([$this->free->cuid, 'nogrouphasthiscuid000000'], null)), 'access_groups.1');
+    onbAssertField($this->actingAs($this->c['owner'])->putJson(onbPath($this->c['community']), onbBody([$otherGroup->cuid], null)), 'access_groups.0');
+
+    expect(onbStored($this->c['community']))->toBe(['groups' => [], 'space' => null]);
+});
+
+test('the PUT refuses a group that an entitlement rule feeds, with the feature on or off (#1398)', function (bool $feature) {
+    if ($feature) {
+        entConfigure([$this->c['community']->slug]);
+    }
+    $this->paid->rules()->create(['entitlement_key' => 'example.paid']);
+
+    $response = $this->actingAs($this->c['owner'])->putJson(onbPath($this->c['community']), onbBody([$this->free->cuid, $this->paid->cuid], null));
+
+    onbAssertField($response, 'access_groups.1');
+    expect($response->json('errors')['access_groups.1'][0])->toBe('A group that an entitlement rule feeds cannot go to every new member')
+        ->and(onbStored($this->c['community']))->toBe(['groups' => [], 'space' => null]);
+})->with(['the feature on' => true, 'the feature off' => false]);
+
+test('the PUT refuses a space that is not of the community, or a link space (#1398)', function (string $which) {
+    $other = communityWithMembers();
+    $space = match ($which) {
+        'unknown' => 'nospacehasthiscuid000000',
+        'another community' => Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $other['community']->id]))->create()->cuid,
+        'a link space' => Space::factory()->inGroup($this->spaceGroup)->create(['type' => KnowiiSpaceType::Link, 'url' => 'https://example.com/'])->cuid,
+    };
+
+    onbAssertField($this->actingAs($this->c['owner'])->putJson(onbPath($this->c['community']), onbBody([$this->free->cuid], $space)), 'landing_space');
+    expect(onbStored($this->c['community']))->toBe(['groups' => [], 'space' => null]);
+})->with(['unknown', 'another community', 'a link space']);
+
+test('the refusals come in their order (#1398)', function () {
+    $community = $this->c['community'];
+    $link = Space::factory()->inGroup($this->spaceGroup)->create(['type' => KnowiiSpaceType::Link, 'url' => 'https://example.com/']);
+    $this->paid->rules()->create(['entitlement_key' => 'example.paid']);
+    $personal = Community::factory()->create(['owner_id' => $this->c['owner']->id, 'visibility' => KnowiiCommunityVisibility::Personal]);
+
+    // The right before the shape
+    $this->actingAs($this->c['moderator'])->putJson(onbPath($community), [])->assertForbidden();
+    // The shape before the token
+    Sanctum::actingAs($this->c['owner'], ['communities:write']);
+    $this->putJson(onbPath($community), ['access_groups' => 'not a list', 'landing_space' => null])->assertStatus(400);
+    // The token before the groups
+    $this->putJson(onbPath($community), onbBody(['nogrouphasthiscuid000000'], null))->assertForbidden();
+    // The personal community before the groups and the space
+    Sanctum::actingAs($this->c['owner'], ['communities:write', 'groups:write']);
+    onbAssertField($this->putJson(onbPath($personal), onbBody(['nogrouphasthiscuid000000'], 'nospacehasthiscuid000000')), 'community');
+    // The groups before the space
+    onbAssertField($this->putJson(onbPath($community), onbBody([$this->paid->cuid], $link->cuid)), 'access_groups.0');
+});
+
+test('a token needs groups:write only when the marked groups change (#1398, ADR 0022)', function () {
+    $community = $this->c['community'];
+    $this->free->update(['for_new_members' => true]);
+    $this->paid->update(['for_new_members' => true]);
+
+    Sanctum::actingAs($this->c['owner'], ['communities:read']);
+    $this->getJson(onbPath($community))->assertOk()->assertJsonCount(2, 'data.access_groups');
+    $this->putJson(onbPath($community), onbBody([$this->free->cuid, $this->paid->cuid], null))->assertForbidden();
+
+    // The same groups, in another order and with a duplicate, and another space: no groups:write needed
+    Sanctum::actingAs($this->c['owner'], ['communities:write']);
+    $this->putJson(onbPath($community), onbBody([$this->paid->cuid, $this->free->cuid, $this->paid->cuid], $this->welcome->cuid))->assertOk();
+    expect(onbStored($community))->toBe(['groups' => ['Free tier', 'Paid members'], 'space' => $this->welcome->cuid]);
+
+    $this->putJson(onbPath($community), onbBody([$this->free->cuid], $this->welcome->cuid))
+        ->assertForbidden()
+        ->assertJsonPath('message', 'You cannot give access groups');
+    expect(onbStored($community)['groups'])->toBe(['Free tier', 'Paid members']);
+
+    Sanctum::actingAs($this->c['owner'], ['communities:write', 'groups:write']);
+    $this->putJson(onbPath($community), onbBody([$this->free->cuid], $this->welcome->cuid))->assertOk();
+    expect(onbStored($community)['groups'])->toBe(['Free tier']);
+});
+
+test('the stored setting sent back answers 200 (#1398)', function () {
+    $community = $this->c['community'];
+    $this->actingAs($this->c['owner'])->putJson(onbPath($community), onbBody([$this->free->cuid], $this->welcome->cuid))->assertOk();
+    $stored = $this->actingAs($this->c['owner'])->getJson(onbPath($community))->assertOk()->json('data');
+
+    Sanctum::actingAs($this->c['owner'], ['communities:write']);
+    $this->putJson(onbPath($community), onbBody(array_column($stored['access_groups'], 'cuid'), $stored['landing_space']['cuid']))->assertOk();
+});
+
+test('a PUT that changes a mark tells the open pages that the access groups changed, one that changes the space only does not (#1398)', function () {
+    $community = $this->c['community'];
+    Event::fake([AccessGroupsChanged::class]);
+
+    $this->actingAs($this->c['owner'])->putJson(onbPath($community), onbBody([$this->free->cuid], null))->assertOk();
+    Event::assertDispatchedTimes(AccessGroupsChanged::class, 1);
+
+    $this->actingAs($this->c['owner'])->putJson(onbPath($community), onbBody([$this->free->cuid], $this->welcome->cuid))->assertOk();
+    Event::assertDispatchedTimes(AccessGroupsChanged::class, 1);
+});
+
+test('the action of the setting is behind its contract (#1398)', function () {
+    expect(app(UpdatesOnboarding::class))->toBeInstanceOf(UpdateOnboarding::class);
+
+    $community = app(UpdatesOnboarding::class)->update($this->c['admin'], $this->c['community'], onbBody([$this->free->cuid], $this->welcome->cuid));
+
+    expect($community->landing_space_id)->toBe($this->welcome->id)
+        ->and(onbStored($this->c['community']))->toBe(['groups' => ['Free tier'], 'space' => $this->welcome->cuid]);
 });

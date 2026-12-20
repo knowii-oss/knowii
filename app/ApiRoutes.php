@@ -156,6 +156,9 @@ final class ApiRoutes
     // Who can join the community (#1486): by invitation or open
     public const COMMUNITY_JOIN_POLICY = self::COMMUNITY.'/join-policy';
 
+    // The setting "New members" (#1398, ADR 0083): the access groups of every new member and the landing space
+    public const COMMUNITY_ONBOARDING = self::COMMUNITY.'/onboarding';
+
     // Search engines may index the public spaces of the community (#1487)
     public const COMMUNITY_INDEXING = self::COMMUNITY.'/indexing';
 

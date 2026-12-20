@@ -142,6 +142,13 @@ test('the join routes are documented (#1486)', function () {
         ->and($paths['/v1/communities/{community}/join-blocks/{member}'])->toHaveKey('delete');
 });
 
+test('the setting of new members is documented, with both fields required (#1398)', function () {
+    $onboarding = openApiDocument()['paths']['/v1/communities/{community}/onboarding'] ?? [];
+
+    expect($onboarding)->toHaveKeys(['get', 'put'])
+        ->and($onboarding['put']['requestBody']['content']['application/json']['schema']['required'] ?? [])->toEqualCanonicalizing(['access_groups', 'landing_space']);
+});
+
 test('the indexing route is documented (#1487)', function () {
     $indexing = openApiDocument()['paths']['/v1/communities/{community}/indexing']['patch'] ?? [];
 
