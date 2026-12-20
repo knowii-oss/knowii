@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Landing;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Route as RouteFacade;
 
@@ -147,6 +148,16 @@ test('the setting of new members is documented, with both fields required (#1398
 
     expect($onboarding)->toHaveKeys(['get', 'put'])
         ->and($onboarding['put']['requestBody']['content']['application/json']['schema']['required'] ?? [])->toEqualCanonicalizing(['access_groups', 'landing_space']);
+});
+
+test('the open join documents its optional page, and the join through an invite link takes none (#1398)', function () {
+    $paths = openApiDocument()['paths'];
+    $join = $paths['/v1/communities/{community}/membership']['post']['requestBody']['content']['application/json']['schema'] ?? [];
+
+    expect($join['properties']['from']['type'] ?? null)->toBe(['string', 'null'])
+        ->and($join['properties']['from']['maxLength'] ?? null)->toBe(Landing::MAX_LENGTH)
+        ->and($join['required'] ?? [])->not->toContain('from')
+        ->and($paths['/v1/invite-links/{inviteLinkToken}/membership']['post'])->not->toHaveKey('requestBody');
 });
 
 test('the indexing route is documented (#1487)', function () {
