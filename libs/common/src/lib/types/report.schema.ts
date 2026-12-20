@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { authorSchema } from './post.schema';
 
 /**
  * The kinds of items that a member reports (#1394, ADR 0081). A comment of a post, of a resource and of an event is one
@@ -126,3 +127,79 @@ export const reportSchema = z.object({
   created_at: z.coerce.date(),
 });
 export type Report = z.infer<typeof reportSchema>;
+
+/**
+ * A report as the people who may decide on its case read it: who reported (null for a deleted account), the reason and
+ * the text. `is_mine` is the report of the reader ("You reported this").
+ * WARNING: aligned with ModerationCaseReportResource.php
+ */
+export const moderationCaseReportSchema = z.object({
+  cuid: z.string(),
+  reporter: authorSchema.nullable(),
+  reason: reportReasonSchema,
+  text: z.string().nullable(),
+  good_faith: z.boolean(),
+  created_at: z.coerce.date(),
+  is_mine: z.boolean(),
+});
+export type ModerationCaseReport = z.infer<typeof moderationCaseReportSchema>;
+
+/**
+ * An earlier decision of the team on the same item
+ */
+export const moderationCaseEarlierDecisionSchema = z.object({
+  cuid: z.string(),
+  content_action: moderationContentActionSchema.nullable(),
+  member_removed: z.boolean(),
+  ground: moderationGroundSchema.nullable(),
+  note: z.string().nullable(),
+  decided_by: authorSchema.nullable(),
+  decided_at: z.coerce.date().nullable(),
+});
+export type ModerationCaseEarlierDecision = z.infer<typeof moderationCaseEarlierDecisionSchema>;
+
+/**
+ * A moderation case, for the people who may decide on it only. A line of the queue never holds a reporter; the case alone
+ * (the large fields) adds the whole copy, the item as it is now, the reports and the earlier decisions.
+ * WARNING: aligned with ModerationCaseResource.php
+ */
+export const moderationCaseSchema = z.object({
+  cuid: z.string(),
+  item_kind: reportItemKindSchema,
+  item_cuid: z.string(),
+  source: moderationSourceSchema,
+  status: moderationCaseStatusSchema,
+  // Null for a profile, a direct message, and an item whose space is gone
+  space: z.object({ cuid: z.string(), slug: z.string(), name: z.string() }).nullable(),
+  // Null for a deleted account ("Deleted member")
+  author: authorSchema.nullable(),
+  content_title: z.string().nullable(),
+  // Plain text, MODERATION_CASE_EXCERPT_LENGTH characters at most; null once the copy is cleared
+  excerpt: z.string().nullable(),
+  reports_count: z.number().int(),
+  reasons: z.array(reportReasonSchema),
+  content_action: moderationContentActionSchema.nullable(),
+  member_removed: z.boolean(),
+  ground: moderationGroundSchema.nullable(),
+  note: z.string().nullable(),
+  decided_by: authorSchema.nullable(),
+  decided_at: z.coerce.date().nullable(),
+  closed_at: z.coerce.date().nullable(),
+  created_at: z.coerce.date(),
+  content_copy: z.string().nullable().optional(),
+  content_copied_at: z.coerce.date().nullable().optional(),
+  // The item as it is now: null when it is gone
+  current: z
+    .object({
+      is_marker: z.boolean(),
+      title: z.string().nullable(),
+      copy: z.string().nullable(),
+      changed: z.boolean(),
+      url: z.string(),
+    })
+    .nullable()
+    .optional(),
+  reports: z.array(moderationCaseReportSchema).optional(),
+  earlier_decisions: z.array(moderationCaseEarlierDecisionSchema).optional(),
+});
+export type ModerationCase = z.infer<typeof moderationCaseSchema>;

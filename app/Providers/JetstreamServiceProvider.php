@@ -232,6 +232,10 @@ class JetstreamServiceProvider extends ServiceProvider
             // of the member
             'reports:read',
             'reports:write',
+            // The queue of the team (#1394): never in the default set, a case holds the names of the people who reported and
+            // the content of other members. moderation:write is for the decision on a case
+            'moderation:read',
+            'moderation:write',
         ];
 
         Jetstream::permissions($allPermissions);

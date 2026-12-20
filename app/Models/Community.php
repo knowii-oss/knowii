@@ -300,6 +300,17 @@ class Community extends Model
     }
 
     /**
+     * The moderation cases of the community (#1394, ADR 0081): the scoped binding of the routes of the queue. Who reads
+     * which case is ModerationCasePolicy and ModerationCase::scopeDecidableBy().
+     *
+     * @return HasMany<ModerationCase, covariant $this>
+     */
+    final public function moderationCases(): HasMany
+    {
+        return $this->hasMany(ModerationCase::class);
+    }
+
+    /**
      * Get the space groups of the community, in navigation order.
      *
      * @return HasMany<SpaceGroup, covariant $this>

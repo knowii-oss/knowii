@@ -1,0 +1,19 @@
+meta {
+  name: Moderation cases - List
+  type: http
+  seq: 256
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/moderation-cases?status=open&limit=20&offset=0
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The queue of the team (#1394, slice R2a): the moderation cases of the community that you may decide on. You need the right "delete content", a rank above the author of the case, and the read of the space of the item. status=open (the default): the open cases, oldest first; status=closed: the decided cases and the cases that closed without a decision, the latest close first. itemKind keeps one kind of item. A line holds the item, its author, the excerpt of the copy, reports_count and reasons, and the decision; never who reported. 403 without the right "delete content". Offset pagination. Ability moderation:read.
+}

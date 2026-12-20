@@ -147,6 +147,9 @@ class Constants
     // An open case that waited this many days closes as "Not decided" (slice R2b)
     public const int MODERATION_CASE_MAX_OPEN_DAYS = 365;
 
+    // The characters of the copy that a line of the queue of the team shows, as plain text (slice R2a)
+    public const int MODERATION_CASE_EXCERPT_LENGTH = 200;
+
     // Chat messages (#1185). WARNING: aligned with constants.ts
     public const int MAX_LENGTH_CHAT_MESSAGE = 10000;
 
