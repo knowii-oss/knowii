@@ -39,7 +39,7 @@ class ReportResource extends AbstractKnowiiJsonResource
             'reason' => $report->reason,
             'text' => $report->text,
             'good_faith' => $report->good_faith,
-            // open, removed, kept, gone, not_decided or removed_from_community
+            // open, removed, kept, gone, not_decided, removed_from_community (a profile) or kept_member_removed
             'result' => $case->resultForReporter(),
             'created_at' => $report->created_at,
         ];
