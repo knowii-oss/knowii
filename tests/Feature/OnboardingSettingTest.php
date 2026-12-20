@@ -100,6 +100,14 @@ test('the access groups carry the mark in the list and in the answer of a create
         ->assertJsonPath('data.for_new_members', false);
 });
 
+test('a partial index holds the communities that chose a landing space (#1398)', function () {
+    $definition = DB::selectOne("SELECT indexdef FROM pg_indexes WHERE tablename = 'communities' AND indexname = 'communities_landing_space_id_index'");
+
+    expect($definition)->not->toBeNull()
+        ->and($definition->indexdef)->toContain('(landing_space_id)')
+        ->and($definition->indexdef)->toContain('WHERE (landing_space_id IS NOT NULL)');
+});
+
 test('the delete of the landing space empties the setting (#1398)', function () {
     $this->c['community']->update(['landing_space_id' => $this->welcome->id]);
 
