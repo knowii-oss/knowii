@@ -443,6 +443,8 @@ class AppServiceProvider extends ServiceProvider
         // A space that the reader may not read: the answer of a space that does not exist for a person who is not a member,
         // the refusal for a member, before any item of the space is read (SpaceAccess)
         Route::bind(ApiRoutes::PARAM_SPACE, SpaceAccess::bindRoute(...));
+        // The space of a lock screen (#1421, ADR 0082): the same answers, on the lock screen routes only
+        Route::bind(ApiRoutes::PARAM_LOCKED_SPACE, SpaceAccess::bindLocked(...));
         app()->singleton(SetsAccessGroupSpaceGroups::class, SetAccessGroupSpaceGroups::class);
         app()->singleton(SetsSpaceGroupAccessGroups::class, SetSpaceGroupAccessGroups::class);
         app()->singleton(AcceptsCommunityInvitations::class, AcceptCommunityInvitation::class);

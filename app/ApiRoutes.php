@@ -34,6 +34,9 @@ final class ApiRoutes
 
     public const PARAM_SPACE = 'space';
 
+    // The space of a lock screen (#1421, ADR 0082): only the lock screen routes name it
+    public const PARAM_LOCKED_SPACE = 'lockedSpace';
+
     public const PARAM_POST = 'post';
 
     public const PARAM_PAGE = 'page';
@@ -167,6 +170,10 @@ final class ApiRoutes
     public const COMMUNITY_SPACES = self::COMMUNITY.'/spaces';
 
     public const COMMUNITY_SPACE = self::COMMUNITY_SPACES.'/{'.self::PARAM_SPACE.'}';
+
+    // The lock screen of a space (#1421, ADR 0082): the only routes with {lockedSpace}, whose binding
+    // (SpaceAccess::bindLocked) also lets in a member who sees the space locked
+    public const COMMUNITY_SPACE_LOCK_SCREEN = self::COMMUNITY_SPACES.'/{'.self::PARAM_LOCKED_SPACE.'}/lock-screen';
 
     // Resources of a resources space (ADR 0015)
     public const COMMUNITY_SPACE_RESOURCES = self::COMMUNITY_SPACE.'/resources';

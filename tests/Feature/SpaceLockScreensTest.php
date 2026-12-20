@@ -344,3 +344,126 @@ test('PATCH of a space does not take show_locked: one writer for one setting', f
 
     expect($this->course->fresh()?->show_locked)->toBeFalse();
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The API: GET and PUT communities/{community}/spaces/{lockedSpace}/lock-screen
+// ---------------------------------------------------------------------------------------------------------------------
+
+const LOCK_SCREEN_WRITER_KEYS = ['title', 'body_html', 'image', 'ways_in', 'body', 'image_upload_cuid', 'show_locked', 'updated_at'];
+
+function lockScreenPath(Community $community, string $spaceCuid): string
+{
+    return ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_LOCK_SCREEN, [ApiRoutes::PARAM_COMMUNITY => $community->cuid, ApiRoutes::PARAM_LOCKED_SPACE => $spaceCuid]);
+}
+
+test('the writers read the lock screen with its source, its image, its switch and its date', function () {
+    $image = lockScreenImage($this->c['owner'], $this->c['community']);
+    lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['image_upload_cuid' => $image->cuid, 'image_alt' => 'Three members at work', 'body' => '**Six weeks**']));
+
+    $data = $this->actingAs($this->c['admin'])->getJson(lockScreenPath($this->c['community'], $this->course->cuid))->assertOk()->json('data');
+
+    expect(array_keys($data))->toBe(LOCK_SCREEN_WRITER_KEYS)
+        ->and($data['title'])->toBe('The advanced course')
+        ->and($data['body'])->toBe('**Six weeks**')
+        ->and($data['body_html'])->toBe('<p><strong>Six weeks</strong></p>')
+        ->and($data['image'])->toBe(['url' => $image->url(), 'width' => 40, 'height' => 40, 'srcset' => null, 'alt' => 'Three members at work'])
+        ->and($data['image_upload_cuid'])->toBe($image->cuid)
+        ->and($data['show_locked'])->toBeTrue()
+        ->and($data['updated_at'])->not->toBeNull()
+        ->and($data['ways_in'])->toBe([
+            ['name' => 'Buy the course', 'text' => 'Lifetime access', 'url' => 'https://shop.example.com/course'],
+            ['name' => 'Join the yearly plan', 'text' => '', 'url' => 'http://example.com/yearly'],
+        ]);
+});
+
+test('a space without a lock screen gives the name of the space as the title and nothing else', function () {
+    $this->actingAs($this->c['owner'])->getJson(lockScreenPath($this->c['community'], $this->course->cuid))
+        ->assertOk()
+        ->assertExactJsonStructure(['category', 'type', 'message', 'data' => ['title', 'body_html', 'image', 'ways_in', 'body', 'image_upload_cuid', 'show_locked', 'updated_at']])
+        ->assertJsonPath('data.title', 'Advanced course')
+        ->assertJsonPath('data.body_html', '')
+        ->assertJsonPath('data.body', '')
+        ->assertJsonPath('data.image', null)
+        ->assertJsonPath('data.ways_in', [])
+        ->assertJsonPath('data.show_locked', false)
+        ->assertJsonPath('data.updated_at', null);
+});
+
+test('the lock screen answers each reader as its rule says', function (string $reader, int $status) {
+    $this->c['community']->update(['moderator_permissions' => [...$this->c['community']->moderatorPermissions(), 'manage_spaces' => true]]);
+    lockScreenWrite($this->c['owner'], $this->course, lockScreenInput());
+    $user = match ($reader) {
+        'a moderator with "manage spaces" outside the group' => (function () {
+            $this->paid->members()->detach($this->c['moderator']);
+
+            return $this->c['moderator'];
+        })(),
+        'a member who reads the space and does not write it' => (function () {
+            $this->paid->members()->attach($this->c['member']);
+
+            return $this->c['member'];
+        })(),
+        default => $this->c[$reader],
+    };
+
+    $this->actingAs(User::query()->findOrFail($user->id))->getJson(lockScreenPath($this->c['community'], $this->course->cuid))->assertStatus($status);
+})->with([
+    'the owner' => ['owner', 200],
+    'an admin' => ['admin', 200],
+    'a moderator with "manage spaces" in the group' => ['moderator', 200],
+    'a moderator with "manage spaces" outside the group' => ['a moderator with "manage spaces" outside the group', 403],
+    'a member who reads the space and does not write it' => ['a member who reads the space and does not write it', 404],
+    'a member outside the group' => ['member', 403],
+    'a person who is not a member' => ['outsider', 404],
+]);
+
+test('a space that does not exist, a space of another community and a visitor', function () {
+    lockScreenWrite($this->c['owner'], $this->course, lockScreenInput());
+    $other = communityWithMembers();
+
+    $this->actingAs($this->c['owner'])->getJson(lockScreenPath($this->c['community'], 'nothing-has-this-cuid'))->assertNotFound();
+    // The space under the address of another community
+    $this->actingAs($other['owner'])->getJson(lockScreenPath($other['community'], $this->course->cuid))->assertNotFound();
+    $this->actingAs($other['owner'])->getJson(lockScreenPath($this->c['community'], $this->course->cuid))->assertNotFound();
+    $this->actingAs($other['owner'])->putJson(lockScreenPath($this->c['community'], $this->course->cuid), lockScreenInput())->assertNotFound();
+
+    // A visitor: the routes need an account
+    newBrowser();
+    $this->getJson(lockScreenPath($this->c['community'], $this->course->cuid))->assertUnauthorized();
+    $this->putJson(lockScreenPath($this->c['community'], $this->course->cuid), lockScreenInput())->assertUnauthorized();
+});
+
+test('PUT replaces the lock screen and the switch, and answers as the writers read it', function () {
+    $data = $this->actingAs($this->c['owner'])->putJson(lockScreenPath($this->c['community'], $this->course->cuid), lockScreenInput())
+        ->assertOk()
+        ->json('data');
+
+    expect(array_keys($data))->toBe(LOCK_SCREEN_WRITER_KEYS)
+        ->and($data['show_locked'])->toBeTrue()
+        ->and($data['title'])->toBe('The advanced course')
+        ->and($this->course->fresh()?->show_locked)->toBeTrue();
+
+    // The whole list: a missing field is emptied
+    $this->actingAs($this->c['owner'])->putJson(lockScreenPath($this->c['community'], $this->course->cuid), ['show_locked' => false])
+        ->assertOk()
+        ->assertJsonPath('data.title', 'Advanced course')
+        ->assertJsonPath('data.ways_in', [])
+        ->assertJsonPath('data.show_locked', false);
+});
+
+test('PUT refuses with the name of the field, and the readers who do not write it', function () {
+    $path = lockScreenPath($this->c['community'], $this->course->cuid);
+    $wayIn = ['name' => 'Buy', 'text' => '', 'url' => 'https://example.com'];
+
+    $this->actingAs($this->c['owner'])->putJson($path, lockScreenInput(['ways_in' => [$wayIn, [...$wayIn, 'url' => 'mailto:sales@example.com']]]))
+        ->assertStatus(400)
+        ->assertJsonValidationErrors(['ways_in.1.url'], 'errors');
+    $this->actingAs($this->c['owner'])->putJson(lockScreenPath($this->c['community'], $this->membersSpace->cuid), lockScreenInput())
+        ->assertStatus(400)
+        ->assertJsonValidationErrors(['show_locked'], 'errors');
+
+    // The moderator reads the space and does not manage the spaces; the member does not read it
+    $this->actingAs($this->c['moderator'])->putJson($path, lockScreenInput())->assertForbidden();
+    $this->actingAs($this->c['member'])->putJson($path, lockScreenInput())->assertForbidden();
+    expect(SpaceLockScreen::query()->count())->toBe(0);
+});

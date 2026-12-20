@@ -150,9 +150,16 @@ function spaceRoutesDifference(string $what, array $hidden, array $missing): str
 
 test('every route that names a space names it by the parameter that the access check reads', function () {
     $others = [];
+    $lockScreens = [];
     foreach (Route::getRoutes()->getRoutes() as $route) {
         if (preg_match_all('#/spaces?/\{(\w+)\??\}#', $route->uri(), $m) > 0) {
             foreach ($m[1] as $name) {
+                // The lock screen of a space (#1421, ADR 0082) is the only address of {lockedSpace}
+                if ($name === ApiRoutes::PARAM_LOCKED_SPACE && $route->uri() === ApiRoutes::BASE_PATH.'/'.ApiRoutes::COMMUNITY_SPACE_LOCK_SCREEN) {
+                    $lockScreens[] = implode('|', array_diff($route->methods(), ['HEAD']));
+
+                    continue;
+                }
                 if (! in_array($name, [ApiRoutes::PARAM_SPACE, 'spaceSlug'], true)) {
                     $others[] = $route->uri();
                 }
@@ -160,20 +167,24 @@ test('every route that names a space names it by the parameter that the access c
         }
     }
 
-    expect($others)->toBe([]);
+    sort($lockScreens);
+    expect($others)->toBe([])
+        ->and($lockScreens)->toBe(['GET', 'PUT']);
 });
 
 test('every API route under a space gives the same answer for a space that the reader cannot read and for a space that does not exist', function () {
     $c = $this->c;
-    $pairs = spaceRoutesNaming(ApiRoutes::PARAM_SPACE);
+    // With the lock screen routes (#1421, ADR 0082): the space is not shown locked here, so they answer as the others
+    $pairs = [...spaceRoutesNaming(ApiRoutes::PARAM_SPACE), ...spaceRoutesNaming(ApiRoutes::PARAM_LOCKED_SPACE)];
     $json = ['Accept' => 'application/json'];
     $differences = [];
     $notRefused = [];
 
     foreach ($pairs as [$method, $route]) {
+        $parameter = str_contains($route->uri(), '{'.ApiRoutes::PARAM_LOCKED_SPACE.'}') ? ApiRoutes::PARAM_LOCKED_SPACE : ApiRoutes::PARAM_SPACE;
         $values = [...spaceRoutesChildren($route), ApiRoutes::PARAM_COMMUNITY => $c['community']->cuid];
-        $hiddenUrl = spaceRoutesAddress($route, [...$values, ApiRoutes::PARAM_SPACE => $this->space->cuid]);
-        $missingUrl = spaceRoutesAddress($route, [...$values, ApiRoutes::PARAM_SPACE => (new Cuid2)->toString()]);
+        $hiddenUrl = spaceRoutesAddress($route, [...$values, $parameter => $this->space->cuid]);
+        $missingUrl = spaceRoutesAddress($route, [...$values, $parameter => (new Cuid2)->toString()]);
 
         foreach (['a visitor' => null, 'a person who is not a member' => $c['outsider']] as $reader => $user) {
             $hidden = spaceRoutesAnswer(spaceRoutesAsk($user, $method, $hiddenUrl, $json, true));

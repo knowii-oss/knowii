@@ -34,15 +34,36 @@ final class SpaceAccess
      */
     public static function bindRoute(string $cuid, Route $route): Space
     {
+        $community = self::communityOf($route);
+
+        return self::readable(request(), $community, $community->spaces()->where('cuid', $cuid)->first(), $cuid);
+    }
+
+    /**
+     * The binding of `{lockedSpace}`, the space of the lock screen routes only (#1421, ADR 0082). Today it lets in the
+     * readers of the space only, and gives exactly the answers of bindRoute(); the members who see the space locked come
+     * with the lock page
+     *
+     * @throws AuthorizationException
+     */
+    public static function bindLocked(string $cuid, Route $route): Space
+    {
+        return self::bindRoute($cuid, $route);
+    }
+
+    /**
+     * The community of the route. The community is then known: the implicit binding does not read it again
+     */
+    private static function communityOf(Route $route): Community
+    {
         $parameter = $route->parameter(ApiRoutes::PARAM_COMMUNITY);
         $community = $parameter instanceof Community ? $parameter : (is_string($parameter) ? Community::query()->where('cuid', $parameter)->first() : null);
         if ($community === null) {
             throw (new ModelNotFoundException)->setModel(Community::class, [is_string($parameter) ? $parameter : '']);
         }
-        // The community is known: the implicit binding does not read it again
         $route->setParameter(ApiRoutes::PARAM_COMMUNITY, $community);
 
-        return self::readable(request(), $community, $community->spaces()->where('cuid', $cuid)->first(), $cuid);
+        return $community;
     }
 
     /**
