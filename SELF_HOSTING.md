@@ -170,7 +170,7 @@ Entitlements of the provider feed the access groups (#1386, [ADR 0047](documenta
 
 Crawlers (#104, #1487): two switches work together. `ROBOTS_ALLOW_INDEXING` is the switch of the instance: `false` and nothing is indexed, whatever the communities decide. Each community has its own setting, "Search engines may index the public spaces" (off by default, changed by its owner and admins on the settings page or with `PATCH /v1/communities/{community}/indexing`). A page is indexed only when both are on, the reader is not signed in, and the page is the public community page or a page of a public space; the decision is in the `X-Robots-Tag` header and the meta tag of each page. `/robots.txt` is built from `config/robots.php`. It refuses a list of AI crawlers everywhere and keeps every crawler out of the member areas and the API. Pages of signed-in members and the API always send `X-Robots-Tag: noindex, nofollow`. `robots.txt` is only a request: if Cloudflare is in front of your instance, also turn on its "Block AI bots" setting (Security, Bots), which refuses them at the edge. On a test or private instance, set `ROBOTS_ALLOW_INDEXING=false`.
 
-Retention (ADR 0030): `config/retention.php` holds the retention periods of the data that Knowii keeps only for a time, and the scheduled tasks of step 6 apply them. The privacy policy reads the same numbers, so it always tells what your instance does. If you change a `RETENTION_*` value, the policy changes with it. Logs (`LOG_DAILY_DAYS`), sessions (`SESSION_LIFETIME`) and your backups follow your server configuration: keep them equal to the periods of your privacy policy.
+Retention (ADR 0030): `config/retention.php` holds the retention periods of the data that Knowii keeps only for a time, and the scheduled tasks of step 6 apply them. The privacy policy reads the same numbers, so it always tells what your instance does. If you change a `RETENTION_*` value, the policy changes with it. Logs (`LOG_DAILY_DAYS`), sessions (`SESSION_LIFETIME`) and your backups follow your server configuration: keep them equal to the periods of your privacy policy. With Docker, the logs of the containers keep the 14 days as ["Logs"](#logs) in the Docker section says.
 
 | Key                                                                                | Value                                                                                                                                                                                                                                           |
 | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -670,7 +670,7 @@ server {
 }
 ```
 
-The proxy gives `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Port`, `X-Forwarded-Proto` and `X-Forwarded-Prefix` itself, so a value of a visitor is not passed on. When another proxy or a CDN stands in front of this one, `$remote_addr` is the address of that proxy: set the address of the visitor first with the `real_ip` module of nginx, for the address ranges of that proxy only.
+`deploy/server/nginx-site.conf.template` is this example as a file with placeholders, with the limits of the body of ["Limits of requests and of the body"](#limits-of-requests-and-of-the-body) and an include for the address of the visitor. The proxy gives `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Port`, `X-Forwarded-Proto` and `X-Forwarded-Prefix` itself, so a value of a visitor is not passed on. When another proxy or a CDN stands in front of this one, `$remote_addr` is the address of that proxy: set the address of the visitor first with the `real_ip` module of nginx, for the address ranges of that proxy only.
 
 ### Update
 
@@ -691,6 +691,25 @@ tar -c -C <folder of your texts> . | docker compose -f compose.production.yaml r
 The image that runs now already reads these files before its own, so no page answers 404 at any moment. The Compose file, the image and the entrypoint need no change. Use the same command later to replace a text: the application serves the new file at the next request. To start from the templates, take the files of `resources/legal-templates/` from the repository at the tag of your image, and prepare them as ["Update your instance"](#8-update-your-instance) says.
 
 The `app` service runs the migrations when it starts, and the other services restart on the new image after it is healthy. Read the release notes (`CHANGELOG.md`) first: some releases need the extra commands of step 8, which you run as shown below. To go back, set the previous tag and run `up -d --wait` again: the migrations of the newer version stay in the database, so only go back to a version that tolerates them.
+
+### Update by itself (optional)
+
+The server can fetch each new image by itself, with nothing that connects to it from outside. `deploy/server/` holds a script, a systemd service and a timer, a file of settings, and an nginx site template. Every 5 minutes, the timer asks the registry whether the tag that you follow (`KNOWII_FOLLOW_TAG`: `main`, or a release tag) points at a new image. When it does, the script pulls the image by its digest, takes the Compose file and your legal texts of the same commit, checks the Compose file, starts the new image, waits until every service is healthy, and runs `php artisan app:health`. When a step fails, it puts the Compose file, the legal texts and the image of before back, and does not try that image again. It removes the old images of Knowii, and keeps the one that runs and the one before.
+
+1. Your values stay in `.env` and, if you need one, in an override file that you name in `KNOWII_COMPOSE_OVERRIDE_FILE`. The script replaces the Compose file at each new image (`KNOWII_SYNC_COMPOSE_FILE=true`, the default) and never writes `.env` or the override file.
+2. `KNOWII_LEGAL_DIR` names a folder of the repository with the legal texts of your instance. Leave it empty when your texts are not in the repository: the script then copies none, and you copy them as the section above says.
+3. The first start is by hand. The script starts only a project that already runs.
+
+Install it, read its log, stop it and roll back by hand: [the runbook "Deploy and roll back acceptance"](documentation/runbooks/deploy-and-roll-back-acceptance.md). The steps work for any instance.
+
+### Logs
+
+Every service of `compose.production.yaml` writes its log with the `local` driver of Docker, at most 3 files of 10 MB a container, whatever the Docker settings of your server. No Docker log driver limits the age of a log, and the log of a container goes with the container. To keep a log line at most 14 days (the period of the privacy policy, [ADR 0030](documentation/adr/0030-retention-periods-enforced-by-scheduled-tasks.md)), recreate the containers at least every 13 days:
+
+1. With the timer of "Update by itself", this is on by default (`KNOWII_RENEW_CONTAINERS=true`). Once a day, at `KNOWII_RENEW_HOUR` (the time of the server, `04` by default), the script recreates every container of the project, the database too, when the oldest one is older than `KNOWII_LOG_DAYS` minus 1 days (`14` by default). It keeps the image and the volumes. **The application stops for some seconds at that hour.** A new image recreates the containers too.
+2. Without the timer, or with `KNOWII_RENEW_CONTAINERS=false`, you must hold the 14 days yourself, for example with `docker compose -f compose.production.yaml up -d --force-recreate --wait` at least every 13 days.
+
+`docker compose -f compose.production.yaml logs -f app` reads the log of a service.
 
 ### Health checks
 
@@ -722,7 +741,7 @@ To restore, start an empty stack, then load the dump with `psql` in the `postgre
 1. The environment lives in the container, not in a `.env` file inside the image. The caches (`config`, `route`, `view`, `event`) are built at every start.
 2. The `VITE_*` values are not read: the container takes the Reverb settings and the app name of the browser build from `REVERB_*` and `APP_NAME` at start.
 3. PHP uses FrankenPHP in classic mode. The upload limits are in `docker/production/php.ini` (50 MB by default, like `COURSE_MATERIALS_MAX_MB`): raise them together with that value.
-4. Logs go to stderr: `docker compose -f compose.production.yaml logs -f app`.
+4. Logs go to stderr: `docker compose -f compose.production.yaml logs -f app`. Their size and their age: see ["Logs"](#logs).
 
 ## Laravel Forge (optional)
 

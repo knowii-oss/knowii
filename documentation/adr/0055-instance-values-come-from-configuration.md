@@ -1,6 +1,6 @@
 # 0055. The values of one instance come from configuration
 
-- Status: Accepted
+- Status: Accepted, amended in place on 2026-12-20 (#1172: decision 46, the copy of the legal texts by the update script of the server)
 - Date: 2026-11-19
 - Issue: #1653
 - Pull request: #1683
@@ -124,7 +124,7 @@ The deploy:
     1. Host-based, the hosted instance, once, before the update: `git fetch`, then `mkdir -p storage/app/legal && git archive <new ref> deploy/knowii.net/legal | tar -x --strip-components=3 -C storage/app/legal`. Then, for every later update, directly after the line of its deploy script that gets the new code: `mkdir -p storage/app/legal && cp deploy/knowii.net/legal/*.md deploy/knowii.net/legal/subprocessors.json storage/app/legal/`.
     2. Host-based, another operator, before the update: each legal page that it wants is a file in `storage/app/legal/`, with its own `subprocessors.json`. To start from the templates: `git archive <new ref> resources/legal-templates | tar -x --strip-components=2 -C storage/app/legal`, then it renames the example file, replaces every mark, adds `updated`, and sets `draft: false`. Then the commands of step 8.
     3. Docker: `storage/app` is the volume `storage`, and the image holds no `deploy/` folder. Before `pull`, from the folder of the Compose file: `tar -c -C <folder of your texts> . | docker compose -f compose.production.yaml run --rm --no-deps -T --entrypoint sh app -c 'mkdir -p /app/storage/app/legal && tar -x -C /app/storage/app/legal'`. Then "Update". The Compose file, the image and the entrypoint need no change.
-46. `.github/workflows/deploy-acceptance.yml` (a skeleton: its connection step still fails on purpose) checks the repository out and runs the command of decision 45.3 between `pull` and `up`, through `remote.sh`, which must pass its standard input. The folder comes from the environment variable `LEGAL_TEXTS_DIR` (for example `deploy/knowii.net/legal`; empty: no copy). A value with a character outside `A-Za-z0-9._/-` or with `..` is refused, like a wrong tag.
+46. The update script of a Docker server (`deploy/server/knowii-update.sh`, amended in place on 2026-12-20, #1172, ADR 0046 point 18) runs the command of decision 45.3 between `pull` and `up`, with the texts of the commit of the new image. The folder comes from its setting `KNOWII_LEGAL_DIR` (for example `deploy/knowii.net/legal`; empty: no copy). A value with a character outside `A-Za-z0-9._/-` or with `..` is refused. A roll back puts the texts of before back. The skeleton workflow that was planned to do it is removed.
 
 The guard:
 
