@@ -232,33 +232,78 @@ export const moderationDecisionSchema = z.object({
 export type ModerationDecision = z.infer<typeof moderationDecisionSchema>;
 
 /**
- * The decision of the team on one case. A profile is kept: the action on it is `remove_member`. A removal needs `ground`;
- * `note` is required with `policy_illegal` and `community_rules`; a "keep" without the removal of the member carries
- * neither. WARNING: aligned with DecideModerationCase.php
+ * The kinds whose removal can take the replies with it: the comments of a post, the replies of a comment (ADR 0050)
  */
-export const moderationCaseDecisionInputSchema = z
-  .object({
-    content_action: z.enum(['kept', 'removed']),
-    delete_replies: z.boolean().optional(),
-    remove_member: z.boolean().optional(),
-    ground: moderationGroundSchema.nullable().optional(),
-    note: z.string().max(MODERATION_NOTE_MAX_LENGTH).nullable().optional(),
-  })
-  .superRefine((input, context) => {
-    const removes = input.content_action === 'removed' || input.remove_member === true;
-    if (!removes) {
-      if (input.ground) {
-        context.addIssue({ code: 'custom', path: ['ground'], message: 'A rule goes with a removal only.' });
+export const MODERATION_KINDS_WITH_REPLIES: readonly ReportItemKind[] = ['post', 'comment'];
+
+/**
+ * The decision of the team on one case of the given kind. A profile is kept: the action on it is `remove_member`.
+ * `delete_replies` goes only with the removal of a post or a comment. A removal needs `ground`; `note` is required with
+ * `policy_illegal` and `community_rules`; a "keep" without the removal of the member carries neither.
+ * WARNING: aligned with DecideModerationCase.php
+ */
+export const moderationCaseDecisionInputSchemaFor = (itemKind: ReportItemKind) =>
+  z
+    .object({
+      content_action: z.enum(['kept', 'removed']),
+      delete_replies: z.boolean().optional(),
+      remove_member: z.boolean().optional(),
+      ground: moderationGroundSchema.nullable().optional(),
+      note: z.string().max(MODERATION_NOTE_MAX_LENGTH).nullable().optional(),
+    })
+    .superRefine((input, context) => {
+      const removesContent = input.content_action === 'removed';
+      if (removesContent && itemKind === 'profile') {
+        context.addIssue({
+          code: 'custom',
+          path: ['content_action'],
+          message: 'A profile is kept. To act on it, remove the member from the community.',
+        });
       }
-      if (input.note) {
-        context.addIssue({ code: 'custom', path: ['note'], message: 'A note to the author goes with a removal only.' });
+      if (input.delete_replies === true && (!removesContent || !MODERATION_KINDS_WITH_REPLIES.includes(itemKind))) {
+        context.addIssue({
+          code: 'custom',
+          path: ['delete_replies'],
+          message: 'Only the removal of a post or a comment also deletes its replies.',
+        });
       }
-      return;
+      refineRuleAndNote(input, context);
+    });
+
+/**
+ * The rule and the note of a decision: a removal names its rule, two rules need a note, a "keep" carries neither
+ */
+function refineRuleAndNote(input: DecisionFields, context: z.RefinementCtx): void {
+  const removes = input.content_action === 'removed' || input.remove_member === true;
+  if (!removes) {
+    if (input.ground) {
+      context.addIssue({ code: 'custom', path: ['ground'], message: 'A rule goes with a removal only.' });
     }
-    if (!input.ground) {
-      context.addIssue({ code: 'custom', path: ['ground'], message: 'Choose the rule that it breaks.' });
-    } else if ((input.ground === 'policy_illegal' || input.ground === 'community_rules') && !input.note?.trim()) {
-      context.addIssue({ code: 'custom', path: ['note'], message: 'Name the law or the rule, and say why.' });
+    if (input.note) {
+      context.addIssue({ code: 'custom', path: ['note'], message: 'A note to the author goes with a removal only.' });
     }
-  });
-export type ModerationCaseDecisionInput = z.infer<typeof moderationCaseDecisionInputSchema>;
+    return;
+  }
+  if (!input.ground) {
+    context.addIssue({ code: 'custom', path: ['ground'], message: 'Choose the rule that it breaks.' });
+  } else if (moderationGroundNeedsNote(input.ground) && !input.note?.trim()) {
+    context.addIssue({ code: 'custom', path: ['note'], message: 'Name the law or the rule, and say why.' });
+  }
+}
+
+interface DecisionFields {
+  content_action: 'kept' | 'removed';
+  remove_member?: boolean | undefined;
+  ground?: ModerationGround | null | undefined;
+  note?: string | null | undefined;
+}
+
+/**
+ * The rules whose removal needs a note to the author: it names the law or the rule. WARNING: aligned with
+ * KnowiiModerationGround::needsNote()
+ */
+export function moderationGroundNeedsNote(ground: ModerationGround): boolean {
+  return ground === 'policy_illegal' || ground === 'community_rules';
+}
+
+export type ModerationCaseDecisionInput = z.infer<ReturnType<typeof moderationCaseDecisionInputSchemaFor>>;
