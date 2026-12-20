@@ -1,0 +1,14 @@
+# Runs knowii-update@<name>.service every 5 minutes (#1172). Enable it with: systemctl enable --now knowii-update@<name>.timer
+
+[Unit]
+Description=Knowii: look for a new image every 5 minutes (%i)
+Documentation=https://github.com/knowii-oss/knowii/blob/main/documentation/runbooks/deploy-and-roll-back-acceptance.md
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=5min
+RandomizedDelaySec=30s
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

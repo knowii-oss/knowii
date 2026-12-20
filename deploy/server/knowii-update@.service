@@ -1,0 +1,40 @@
+# Fetches a new image of Knowii and starts it, with a roll back when a check fails (#1172, ADR 0046).
+# One instance per Compose project: knowii-update@<name>.service reads /etc/knowii-update/<name>.env.
+# The timer knowii-update@<name>.timer starts it. See documentation/runbooks/deploy-and-roll-back-acceptance.md.
+
+[Unit]
+Description=Knowii: fetch and start a new image (%i)
+Documentation=https://github.com/knowii-oss/knowii/blob/main/documentation/runbooks/deploy-and-roll-back-acceptance.md
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/knowii-update/%i.env
+ExecStart=/usr/local/bin/knowii-update
+# The state of this instance: the image that runs, the digest that failed, the files of before, the lock
+StateDirectory=knowii-update/%i
+StateDirectoryMode=0700
+# A pull, a start with its migrations, and a roll back
+TimeoutStartSec=30min
+
+# The script calls the Docker command line, which talks to the Docker daemon through its socket. That access is the
+# same as root, so the service runs as root. These lines limit what the script itself can do.
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
