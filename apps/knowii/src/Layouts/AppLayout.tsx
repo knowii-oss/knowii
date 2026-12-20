@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import {
   API_TOKENS_URL,
   DASHBOARD_URL,
@@ -76,6 +76,23 @@ export default function AppLayout(props: Props) {
   const [mainMenuVisible, setMainMenuVisible] = useState(false);
   // The "Catch up" entry of the user menu shows while the card has a date, until the member clears it (#1476)
   const catchUpSince = useActiveCatchUp(page.props.catchUp?.since);
+
+  // The texts that the account did not send leave the browser with it (#1622), when the log out starts: a log out that a
+  // page stops before it starts (the question of LeaveGuard, #1421) keeps them, and the same log out sent again after
+  // "Discard" removes them
+  const userCuid = user?.cuid;
+  const logoutPath = new URL(route(LOGOUT_URL), window.location.origin).pathname;
+  useEffect(() => {
+    if (!userCuid) {
+      return;
+    }
+    return router.on('start', (event) => {
+      const { visit } = event.detail;
+      if (visit.method === 'post' && visit.url.pathname === logoutPath) {
+        removeKeptTextsOfAccount(userCuid);
+      }
+    });
+  }, [userCuid, logoutPath]);
 
   // A message flashed by a redirect of the server (for example the link of an invitation, #1242) shows as a toast
   const { showToast } = useAppData();
@@ -227,18 +244,7 @@ export default function AppLayout(props: Props) {
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem>
-                  <Link
-                    href={route(LOGOUT_URL)}
-                    method="post"
-                    as="button"
-                    className={dropdownMenuItemClasses}
-                    // The texts that the account did not send leave the browser with it (#1622)
-                    onClick={() => {
-                      if (user) {
-                        removeKeptTextsOfAccount(user.cuid);
-                      }
-                    }}
-                  >
+                  <Link href={route(LOGOUT_URL)} method="post" as="button" className={dropdownMenuItemClasses}>
                     <FaSignOutAlt aria-hidden="true" className="text-muted" />
                     Log out
                   </Link>
