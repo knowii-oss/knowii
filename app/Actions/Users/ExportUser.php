@@ -962,16 +962,17 @@ final class ExportUser implements ExportsUsers
     /**
      * The reports about the content and the profile of the member (#1394, section 10.3 of the reports design): the item,
      * the reason, the date and the result. Never the reporter, their text or their statement. A report on a case that is
-     * still open, and a report on a direct message whose conversation holds two people or less, are left out while they
-     * would show who reported (GDPR art. 15(4)).
+     * still open, and a report on a direct message whose reporters are all the other people of its conversation, are left
+     * out while they would show who reported (GDPR art. 15(4)).
      *
      * @return Generator<int, Row>
      */
     private function reportsAboutYou(User $user): Generator
     {
         $cases = ModerationCase::query()->where('author_id', $user->id)->where('status', '!=', KnowiiModerationCaseStatus::Open)->select('id');
+        $reports = Report::query()->whereIn('moderation_case_id', $cases)->with(['moderationCase' => static fn ($query) => $query->withCount('reports')]);
         $hidden = [];
-        foreach (Report::query()->whereIn('moderation_case_id', $cases)->with('moderationCase')->lazyById(self::CHUNK) as $report) {
+        foreach ($reports->lazyById(self::CHUNK) as $report) {
             $case = $report->moderationCase;
             $hidden[$case->id] ??= $this->tellingShowsReporter($case);
             if ($hidden[$case->id]) {
@@ -990,9 +991,11 @@ final class ExportUser implements ExportsUsers
     }
 
     /**
-     * Whether a report on the item of the case names its reporter to the author: a direct message in a conversation of
-     * two people (or one that is gone, whose people nobody can count any more). A participant only leaves a
-     * conversation, so a conversation of two people now had two people or more at the time of the report.
+     * Whether the reports on the item of the case name their reporters to the author: a direct message whose other
+     * participants are not more than the reports of the case (a conversation of two people is the smallest form), or
+     * whose conversation is gone, so that nobody can count its people any more. A participant only leaves a
+     * conversation, so the count of today is never above the count at the time of the report. The case comes with its
+     * count of reports, deleted reporters included.
      */
     private function tellingShowsReporter(ModerationCase $case): bool
     {
@@ -1001,8 +1004,13 @@ final class ExportUser implements ExportsUsers
         }
 
         $conversation = $case->conversation_id === null ? null : Conversation::query()->find($case->conversation_id);
+        if ($conversation === null || $conversation->isDirect()) {
+            return true;
+        }
 
-        return $conversation === null || $conversation->isDirect() || $conversation->participants()->count() <= 2;
+        $others = $conversation->participants()->whereKeyNot((int) $case->author_id)->count();
+
+        return $others <= (int) $case->reports_count;
     }
 
     /**
@@ -1245,7 +1253,7 @@ final class ExportUser implements ExportsUsers
         $lines[] = '3. The internal numeric identifiers and the HTML that Knowii derives from the Markdown.';
         // The instance can have no privacy policy (#1653): then the sentence does not point to one
         $lines[] = '4. Logs and backups. They hold the identifier of your account at most, and they expire'.(LegalPages::exists('privacy-policy') ? ' as the privacy policy says.' : ' after a time.');
-        $lines[] = '5. Who reported your content or your profile, and what they wrote. A report about your content that the team has not decided yet, and a report on a direct message in a conversation of two people, are left out: telling it would show who reported.';
+        $lines[] = '5. Who reported your content or your profile, and what they wrote. A report on a case that is still open, and a report on a direct message whose reporters are all the other people of its conversation, or whose conversation is gone, are left out: telling it would show who reported.';
 
         return implode("\n", $lines)."\n";
     }
