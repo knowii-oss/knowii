@@ -45,8 +45,10 @@ class UpdateOnboarding implements UpdatesOnboarding
      *
      * The locks, in this order, in one transaction: the community row `FOR UPDATE` (the first lock of every join: it waits
      * for the `FOR KEY SHARE` of an invitation and of an invite link), then every access group of the community
-     * `FOR UPDATE` (the insert of an entitlement rule and the clear of a mark by SetAccessGroupRules wait for it), then the
-     * chosen space `FOR KEY SHARE`. The checks of the groups and of the space run after the locks.
+     * `FOR UPDATE`, then the chosen space `FOR KEY SHARE`. The checks of the groups and of the space run after the locks.
+     * SetAccessGroupRules takes the same lock on the row of a group first in its transaction, so the mark and the rules
+     * of a group change under one lock: a rule that commits first is read here, and a rule that comes later clears the
+     * mark that this transaction wrote.
      *
      * @throws AuthorizationException
      * @throws ValidationException

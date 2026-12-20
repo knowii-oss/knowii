@@ -46,9 +46,13 @@ class SetAccessGroupRules implements SetsAccessGroupRules
         }
 
         DB::transaction(function () use ($group, $added, $removed): void {
+            // The mark and the rules of a group change under one lock: the row of the group, first, marked or not. It is
+            // the lock that UpdateOnboarding takes on the groups after the community (design 4.7), so one of the two
+            // transactions waits for the other, and each reads what the other committed.
+            AccessGroup::query()->whereKey($group->id)->lockForUpdate()->first(['id']);
+
             // A rule wins over the setting "New members" (#1398, ADR 0083): a group that a rule feeds is never marked. The
-            // update comes first, so a change of the setting at the same moment waits for this transaction, or this one for
-            // it (the locks of UpdateOnboarding). The mark does not come back when the last rule goes
+            // mark does not come back when the last rule goes.
             if ($added !== []) {
                 AccessGroup::query()->whereKey($group->id)->where('for_new_members', true)->update(['for_new_members' => false]);
                 $group->for_new_members = false;
