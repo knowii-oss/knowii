@@ -62,6 +62,49 @@ export type SpaceLockScreen = z.infer<typeof spaceLockScreenSchema>;
 export const WAY_IN_URL_MESSAGE = 'Use an address that starts with http:// or https://';
 
 /**
+ * The rule of the server for a link (`url:http,https`, the pattern of `Str::isUrl()`), for http and https only: the editor
+ * refuses what the server refuses, with the same words. An IPv6 host is checked loosely. WARNING: aligned with
+ * Str::isUrl() of the framework; way-in-urls.json holds the cases that the client and the server tests both read
+ */
+const SERVER_URL_PATTERN = new RegExp(
+  [
+    '^https?://',
+    // Basic auth (optional)
+    '(?:(?:(?:[_.\\p{L}\\p{N}-]|%[0-9A-Fa-f]{2})+:)?(?:(?:[_.\\p{L}\\p{N}-]|%[0-9A-Fa-f]{2})+)@)?',
+    // A domain name with its levels, a single-level name, an IPv4 address or an IPv6 address
+    '(?:(?:(?:[\\p{L}\\p{N}\\p{S}\\p{M}\\-_]+\\.)+(?:xn--[a-z0-9-]+|[\\p{L}\\p{N}\\p{M}]+)|[a-z0-9\\-_]+)\\.?|\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|\\[[0-9a-f:.]+\\])',
+    // A port (optional)
+    '(?::[0-9]+)?',
+    // A path
+    "(?:/(?:[\\p{L}\\p{N}\\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2})*)*",
+    // A query (optional)
+    "(?:\\?(?:[\\p{L}\\p{N}\\-._~!$&'\\[\\]()*+,;=:@/?]|%[0-9A-Fa-f]{2})*)?",
+    // A fragment (optional)
+    "(?:#(?:[\\p{L}\\p{N}\\-._~!$&'()*+,;=:@/?]|%[0-9A-Fa-f]{2})*)?$",
+  ].join(''),
+  'iu',
+);
+
+/**
+ * Whether the server takes this text as the link of a way in: a full http or https address
+ */
+export function wayInUrlAccepted(value: string): boolean {
+  return safeHttpUrl(value) !== null && SERVER_URL_PATTERN.test(value);
+}
+
+/**
+ * The number of characters of a text as the server counts them (a character, not a UTF-16 unit: an emoji counts one)
+ */
+export function characterCount(value: string): number {
+  return [...value].length;
+}
+
+/**
+ * A text of `max` characters at most, counted as the server counts them
+ */
+const textOf = (max: number, error: string) => z.string().refine((value) => characterCount(value) <= max, { error });
+
+/**
  * One way in of the form of the editor. WARNING: aligned with UpdateSpaceLockScreen.php
  */
 export const wayInFormSchema = z.object({
@@ -69,16 +112,16 @@ export const wayInFormSchema = z.object({
     .string()
     .trim()
     .min(1, { error: 'Enter the name of the way in' })
-    .max(MAX_LENGTH_WAY_IN_NAME, { error: `The name is too long (maximum ${MAX_LENGTH_WAY_IN_NAME} characters)` }),
+    .pipe(textOf(MAX_LENGTH_WAY_IN_NAME, `The name is too long (maximum ${MAX_LENGTH_WAY_IN_NAME} characters)`)),
   text: z
     .string()
     .trim()
-    .max(MAX_LENGTH_WAY_IN_TEXT, { error: `The short text is too long (maximum ${MAX_LENGTH_WAY_IN_TEXT} characters)` }),
+    .pipe(textOf(MAX_LENGTH_WAY_IN_TEXT, `The short text is too long (maximum ${MAX_LENGTH_WAY_IN_TEXT} characters)`)),
   url: z
     .string()
     .trim()
     .max(MAX_LENGTH_SPACE_URL, { error: `The link is too long (maximum ${MAX_LENGTH_SPACE_URL} characters)` })
-    .refine((value) => safeHttpUrl(value) !== null, { error: WAY_IN_URL_MESSAGE }),
+    .refine(wayInUrlAccepted, { error: WAY_IN_URL_MESSAGE }),
 });
 export type WayInForm = z.infer<typeof wayInFormSchema>;
 
@@ -91,15 +134,18 @@ export const lockScreenFormSchema = z.object({
   title: z
     .string()
     .trim()
-    .max(MAX_LENGTH_LOCK_SCREEN_TITLE, { error: `The title is too long (maximum ${MAX_LENGTH_LOCK_SCREEN_TITLE} characters)` }),
-  body: z.string().max(MAX_LENGTH_LOCK_SCREEN_BODY, { error: `The text is too long (maximum ${MAX_LENGTH_LOCK_SCREEN_BODY} characters)` }),
+    .pipe(textOf(MAX_LENGTH_LOCK_SCREEN_TITLE, `The title is too long (maximum ${MAX_LENGTH_LOCK_SCREEN_TITLE} characters)`)),
+  body: textOf(MAX_LENGTH_LOCK_SCREEN_BODY, `The text is too long (maximum ${MAX_LENGTH_LOCK_SCREEN_BODY} characters)`),
   image_upload_cuid: z.string().nullable(),
   image_alt: z
     .string()
     .trim()
-    .max(MAX_LENGTH_LOCK_SCREEN_IMAGE_ALT, {
-      error: `The image description is too long (maximum ${MAX_LENGTH_LOCK_SCREEN_IMAGE_ALT} characters)`,
-    }),
+    .pipe(
+      textOf(
+        MAX_LENGTH_LOCK_SCREEN_IMAGE_ALT,
+        `The image description is too long (maximum ${MAX_LENGTH_LOCK_SCREEN_IMAGE_ALT} characters)`,
+      ),
+    ),
   ways_in: z.array(wayInFormSchema).max(MAX_LOCK_SCREEN_WAYS_IN, { error: `Add ${MAX_LOCK_SCREEN_WAYS_IN} ways in at most` }),
 });
 export type LockScreenForm = z.infer<typeof lockScreenFormSchema>;

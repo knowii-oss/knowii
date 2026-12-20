@@ -8,7 +8,15 @@ import {
   MAX_LOCK_SCREEN_WAYS_IN,
 } from '../constants';
 import type { LockScreenForm, SpaceLockScreen } from './space-lock-screen.schema';
-import { lockScreenFormSchema, lockScreenFormValues, lockScreenUpdateInput, WAY_IN_URL_MESSAGE } from './space-lock-screen.schema';
+import {
+  characterCount,
+  lockScreenFormSchema,
+  lockScreenFormValues,
+  lockScreenUpdateInput,
+  WAY_IN_URL_MESSAGE,
+  wayInUrlAccepted,
+} from './space-lock-screen.schema';
+import wayInUrls from './way-in-urls.json';
 
 const valid: LockScreenForm = {
   show_locked: true,
@@ -150,5 +158,31 @@ describe('lockScreenFormValues', () => {
     delete withoutSwitch.show_locked;
     expect(lockScreenFormValues(withoutSwitch, true).show_locked).toBe(true);
     expect(lockScreenFormValues(withoutSwitch, false).show_locked).toBe(false);
+  });
+});
+
+describe('the links of a way in: the editor takes the ones that the server takes (#1421)', () => {
+  // The same list is read by SpaceLockScreensTest.php, against the rule of the server
+  it.each(wayInUrls.accepted)('takes %s', (url) => {
+    expect(wayInUrlAccepted(url)).toBe(true);
+    expect(problems(wayIn({ url }))).toEqual([]);
+  });
+
+  it.each(wayInUrls.refused)('refuses %s, with the words of the design', (url) => {
+    expect(wayInUrlAccepted(url)).toBe(false);
+    expect(problems(wayIn({ url }))).toEqual([{ path: 'ways_in.0.url', message: WAY_IN_URL_MESSAGE }]);
+  });
+});
+
+describe('the limits count characters as the server does: an emoji is one (#1421)', () => {
+  it('counts an emoji once', () => {
+    expect(characterCount('🎓')).toBe(1);
+    expect('🎓'.length).toBe(2);
+  });
+
+  it('takes a name of 80 emoji and refuses 81', () => {
+    expect(problems(wayIn({ name: '🎓'.repeat(MAX_LENGTH_WAY_IN_NAME) }))).toEqual([]);
+    expect(problems(wayIn({ name: '🎓'.repeat(MAX_LENGTH_WAY_IN_NAME + 1) })).map((problem) => problem.path)).toEqual(['ways_in.0.name']);
+    expect(problems({ ...valid, title: '🎓'.repeat(MAX_LENGTH_LOCK_SCREEN_TITLE) })).toEqual([]);
   });
 });

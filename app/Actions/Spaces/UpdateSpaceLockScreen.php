@@ -28,9 +28,51 @@ use Illuminate\Validation\ValidationException;
  */
 class UpdateSpaceLockScreen implements UpdatesSpaceLockScreens
 {
-    public const string SHOW_LOCKED_MESSAGE = 'Only a space for access groups can show locked';
+    public const string SHOW_LOCKED_MESSAGE = 'Only a space for access groups can be shown with a lock';
 
     public const string IMAGE_MESSAGE = 'Choose an image uploaded in this community';
+
+    /**
+     * The message of a link of a way in that is not a full http or https address (design 6.5, point 4). WARNING: the same
+     * words as WAY_IN_URL_MESSAGE (space-lock-screen.schema.ts)
+     */
+    public const string WAY_IN_URL_MESSAGE = 'Use an address that starts with http:// or https://';
+
+    /**
+     * The names of the fields as the editor shows them, for the messages that have no words of their own
+     */
+    private const array ATTRIBUTES = [
+        'title' => 'title',
+        'body' => 'text',
+        'image_alt' => 'image description',
+        'ways_in' => 'ways in',
+        'ways_in.*' => 'way in',
+        'ways_in.*.name' => 'name',
+        'ways_in.*.text' => 'short text',
+        'ways_in.*.url' => 'link',
+    ];
+
+    /**
+     * The messages of the rules that a person meets in the editor, in the words of the editor (design 6.5, point 4).
+     * WARNING: the same words as lockScreenFormSchema (space-lock-screen.schema.ts)
+     *
+     * @return array<string, string>
+     */
+    private static function messages(): array
+    {
+        return [
+            'title.max' => 'The title is too long (maximum '.Constants::MAX_LENGTH_LOCK_SCREEN_TITLE.' characters)',
+            'body.max' => 'The text is too long (maximum '.Constants::MAX_LENGTH_LOCK_SCREEN_BODY.' characters)',
+            'image_alt.max' => 'The image description is too long (maximum '.Constants::MAX_LENGTH_LOCK_SCREEN_IMAGE_ALT.' characters)',
+            'ways_in.max' => 'Add '.Constants::MAX_LOCK_SCREEN_WAYS_IN.' ways in at most',
+            'ways_in.*.name.required' => 'Enter the name of the way in',
+            'ways_in.*.name.max' => 'The name is too long (maximum '.Constants::MAX_LENGTH_WAY_IN_NAME.' characters)',
+            'ways_in.*.text.max' => 'The short text is too long (maximum '.Constants::MAX_LENGTH_WAY_IN_TEXT.' characters)',
+            'ways_in.*.url.required' => self::WAY_IN_URL_MESSAGE,
+            'ways_in.*.url.url' => self::WAY_IN_URL_MESSAGE,
+            'ways_in.*.url.max' => 'The link is too long (maximum '.Constants::MAX_LENGTH_SPACE_URL.' characters)',
+        ];
+    }
 
     final public function update(User $user, Space $space, array $input): SpaceLockScreen
     {
@@ -66,7 +108,7 @@ class UpdateSpaceLockScreen implements UpdatesSpaceLockScreens
             'ways_in.*.name' => ['required', 'string', 'max:'.Constants::MAX_LENGTH_WAY_IN_NAME],
             'ways_in.*.text' => ['present', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_WAY_IN_TEXT],
             'ways_in.*.url' => ['required', 'string', 'url:http,https', 'max:'.Constants::MAX_LENGTH_SPACE_URL],
-        ])->validate();
+        ], self::messages(), self::ATTRIBUTES)->validate();
 
         $showLocked = $validated['show_locked'];
         self::ensureSwitchAllowed($space, $showLocked);

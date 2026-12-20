@@ -1,0 +1,30 @@
+{
+  "description": "The links of a way in of a lock screen (#1421): the editor (wayInUrlAccepted) and the server (UpdateSpaceLockScreen, url:http,https) accept and refuse the same ones. Read by space-lock-screen.schema.spec.ts and by tests/Feature/SpaceLockScreensTest.php",
+  "accepted": [
+    "https://example.com",
+    "http://example.com/offer",
+    "https://shop.example.com/course?plan=yearly&ref=lock#top",
+    "https://example.com/caf%C3%A9",
+    "https://exämple.com/kurs",
+    "https://example.com/a(b)/c",
+    "https://example.com/path/with-dash_and.dot~",
+    "https://localhost:8080/x",
+    "https://192.168.0.1/offer",
+    "https://user:secret@example.com/x",
+    "https://example.com/?list[]=1",
+    "https://example.com./x"
+  ],
+  "refused": [
+    "https://example.com/a b",
+    "https://example.com/?a=1|2",
+    "https://example.com/<b>",
+    "https://example.com/\"quoted\"",
+    "https://example.com/a{b}",
+    "https://exa mple.com",
+    "https://",
+    "shop.example.com",
+    "ftp://example.com/file",
+    "mailto:sales@example.com",
+    "https://example.com/a%zz"
+  ]
+}
