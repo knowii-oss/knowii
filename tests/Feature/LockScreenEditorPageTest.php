@@ -11,9 +11,11 @@ use App\Models\Community;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
 
 /*
  * The lock screen editor (#1421, ADR 0082, design 6.4): the page `lock-screens.edit`. The people who write the lock screen
@@ -70,6 +72,21 @@ function editorPage(TestResponse $response): array
     return $page;
 }
 
+/**
+ * The props of a page without the props that every page shares, in the order of the alphabet
+ *
+ * @param  array<string, mixed>  $props
+ * @return list<string>
+ */
+function editorOwnProps(array $props): array
+{
+    $shared = [...array_keys(app(HandleInertiaRequests::class)->share(Request::create('/'))), ...array_keys(Inertia::getShared())];
+    $own = array_values(array_diff(array_keys($props), $shared));
+    sort($own);
+
+    return $own;
+}
+
 function editorGiveSpacesToModerators(Community $community): void
 {
     $community->update(['moderator_permissions' => [...$community->moderatorPermissions(), 'manage_spaces' => true]]);
@@ -93,7 +110,8 @@ test('the people who write the lock screen get the editor, with the lock screen 
     $page = editorPage(editorVisit($this->c[$who], $space)->assertOk());
 
     expect($page['component'])->toBe('Spaces/LockScreenEditor')
-        ->and(array_keys($page['props']))->toContain('community', 'space', 'spaceGroups', 'lockScreen', 'canShowLocked')
+        ->and(editorOwnProps($page['props']))->toBe(['canShowLocked', 'community', 'lockScreen', 'space', 'spaceGroups'])
+        ->and(array_keys($page['props']['lockScreen']))->toBe(['space', 'title', 'body_html', 'image', 'ways_in', 'body', 'image_upload_cuid', 'show_locked', 'updated_at'])
         ->and($page['props']['space']['cuid'])->toBe($space->cuid)
         ->and($page['props']['space']['show_locked'])->toBeTrue()
         ->and($page['props']['lockScreen']['body'])->toBe('Six **weeks**.')
