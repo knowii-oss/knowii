@@ -50,7 +50,8 @@ return new class extends Migration
                 Schema::create('space_lock_screens', static function (Blueprint $table) {
                     $table->id();
                     $table->string('cuid')->unique();
-                    $table->foreignId('community_id')->constrained()->cascadeOnDelete();
+                    // Indexed: the export and the deletion of a community read the lock screens by community
+                    $table->foreignId('community_id')->index()->constrained()->cascadeOnDelete();
                     // One lock screen per space; it goes with its space
                     $table->foreignId('space_id')->unique()->constrained()->cascadeOnDelete();
                     // Null: the name of the space
