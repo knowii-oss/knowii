@@ -5,7 +5,7 @@ import type { Community } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { JoinCommunity } from './JoinCommunity';
-import { HIDDEN_FROM_MEMBER_LIST } from './membership-texts';
+import { HIDDEN_FROM_MEMBER_LIST, MEMBER_LIST_SETTING_LINK } from './membership-texts';
 
 const page = vi.hoisted(() => ({ user: null as { cuid: string } | null }));
 const router = vi.hoisted(() => ({ reload: vi.fn(), visit: vi.fn() }));
@@ -207,6 +207,9 @@ describe('JoinCommunity says what joining does (#1578)', () => {
     expect(HIDDEN_FROM_MEMBER_LIST).toBe(
       'In the tool that this community used before, you chose to be hidden from its member list. So you are hidden from the member lists of all your communities here. You can change this in your profile.',
     );
+    // A link to the switch of the profile (#1795)
+    expect(screen.getByRole('link', { name: MEMBER_LIST_SETTING_LINK })).toHaveAttribute('href', '/profile.show#member-list');
+    expect(MEMBER_LIST_SETTING_LINK).toBe('Open the member list setting');
   });
 
   it('says nothing more in the toast when the join hid nobody (#1396)', async () => {
@@ -223,6 +226,7 @@ describe('JoinCommunity says what joining does (#1578)', () => {
     const toast = await screen.findByRole('status');
     await waitFor(() => expect(toast).toHaveTextContent('You joined Atlas Garden'));
     expect(toast).not.toHaveTextContent(HIDDEN_FROM_MEMBER_LIST);
+    expect(screen.queryByRole('link', { name: MEMBER_LIST_SETTING_LINK })).toBeNull();
   });
 
   it('gives the focus to the element that the page chooses after the join', async () => {

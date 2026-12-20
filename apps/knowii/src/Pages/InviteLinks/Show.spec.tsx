@@ -96,12 +96,13 @@ describe('The page of an invite link (#1391)', () => {
     // The page sends the cuid of its community, never a token
     expect(router.post).toHaveBeenCalledWith('/invite-links.join', { community: 'c1' }, expect.objectContaining({ preserveScroll: true }));
 
-    const options = router.post.mock.calls[0]?.[2] as { onSuccess: () => void; onFinish: () => void };
+    const options = router.post.mock.calls[0]?.[2] as { onSuccess?: () => void; onFinish: () => void };
     act(() => {
-      options.onSuccess();
+      options.onSuccess?.();
       options.onFinish();
     });
-    expect(await screen.findByText('Welcome to Harbour of Links')).toBeInTheDocument();
+    // The message of the join comes once, from the server, on the page of the community (#1795): the page adds none
+    expect(screen.queryByText(/Welcome to/)).toBeNull();
     expect(button).not.toHaveAttribute('aria-busy', 'true');
   });
 

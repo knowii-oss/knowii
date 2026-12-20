@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type { InviteLinkPageProps } from '@knowii/common';
-import { COMMUNITY_URL, INVITE_LINK_JOIN_URL, LOGIN_URL, REGISTER_URL, useAppData, useTypedPage } from '@knowii/common';
+import { COMMUNITY_URL, INVITE_LINK_JOIN_URL, LOGIN_URL, REGISTER_URL, useTypedPage } from '@knowii/common';
 import { FaDoorOpen, FaLinkSlash } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
@@ -28,7 +28,6 @@ export default function InviteLinkPage({ community, state }: InviteLinkPageProps
   // The refusal of the last "Join" (InviteLinkController::ERROR_KEY)
   const joinError: unknown = props.errors?.join;
   const error = typeof joinError === 'string' ? joinError : null;
-  const { showToast } = useAppData();
   const [busy, setBusy] = useState(false);
   // A click that is in flight: a second click or Enter does nothing
   const running = useRef(false);
@@ -57,7 +56,8 @@ export default function InviteLinkPage({ community, state }: InviteLinkPageProps
       { community: community.cuid },
       {
         preserveScroll: true,
-        onSuccess: () => showToast({ severity: 'success', summary: INVITE_LINK_WORDS.welcome(community.name) }),
+        // The server sends the one message of the join with the page of the community (#1795): "Welcome to
+        // <community>", or the welcome with the words of a join that hid the person
         onFinish: () => {
           running.current = false;
           setBusy(false);
