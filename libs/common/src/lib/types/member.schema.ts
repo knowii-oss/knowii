@@ -149,8 +149,9 @@ export type CommunityInvitation = z.infer<typeof communityInvitationSchema>;
  */
 export const communityJoinMetadataSchema = z.object({
   hidden_from_member_list: z.boolean(),
-  // A path of this instance: one "/" first, never "//" or "/\", which a browser reads as another host
-  landing: z.string().regex(/^\/(?![/\\])/),
+  // A path of this instance, as the server builds it: "/" then slugs and the fixed words of the routes, each part of
+  // lower case letters, digits and "-", with one "/" between them
+  landing: z.string().regex(/^\/[a-z0-9-]+(?:\/[a-z0-9-]+)*$/),
 });
 export type CommunityJoinMetadata = z.infer<typeof communityJoinMetadataSchema>;
 

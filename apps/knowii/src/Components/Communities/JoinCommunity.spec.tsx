@@ -114,13 +114,11 @@ describe('JoinCommunity (#1486)', () => {
 
   it('joins with the keyboard and loads the page again as a member', async () => {
     page.user = { cuid: 'u9' };
-    const join = vi
-      .spyOn(knowiiApiClient.communities.members, 'join')
-      .mockResolvedValue({
-        ok: true,
-        message: '',
-        data: { community: community(), metadata: { hidden_from_member_list: false, landing: PAGE } },
-      });
+    const join = vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { community: community(), metadata: { hidden_from_member_list: false, landing: PAGE } },
+    });
     renderJoin();
 
     screen.getByRole('button', { name: 'Join Atlas Garden' }).focus();
@@ -294,7 +292,18 @@ describe('JoinCommunity goes to the page after the join (#1398)', () => {
       message: '',
       data: { community: community(), metadata: { hidden_from_member_list: false, landing: WELCOME } },
     });
-    renderJoin();
+    // The element that the page of before chooses is not the one of the next page
+    render(
+      <AppDataProvider>
+        <main>
+          <h1>The page</h1>
+          <label htmlFor="field">Write a comment</label>
+          <textarea id="field" />
+          <JoinCommunity community={community()} focusAfterJoin={() => document.getElementById('field')} />
+        </main>
+        <Toaster />
+      </AppDataProvider>,
+    );
 
     await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
 

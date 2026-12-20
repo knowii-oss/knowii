@@ -8,6 +8,18 @@ function answer(body: unknown, status = 201) {
   return fetchMock;
 }
 
+// The shape of a community as a member reads it (CommunityResource.php)
+const COMMUNITY = {
+  cuid: 'tz4a98xxat96iws9zmbrgj3a',
+  created_at: '2026-12-20T10:00:00.000000Z',
+  updated_at: '2026-12-20T10:00:00.000000Z',
+  name: 'Atlas',
+  description: '',
+  visibility: 'private',
+  slug: 'atlas',
+  is_member: true,
+};
+
 const requestOf = (fetchMock: ReturnType<typeof answer>) => {
   const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
   return { path: new URL(url, 'https://knowii.example.com').pathname, init };
@@ -37,28 +49,63 @@ describe('the joins and the page after a join (#1398)', () => {
     expect(requestOf(fetchMock).init.body).toBeUndefined();
   });
 
-  it('joins through an invite link with the address of the link', async () => {
-    const fetchMock = answer({ message: 'Community joined' });
+  it('joins through an invite link with the address of the link, and reads the community and the page after the join', async () => {
+    const fetchMock = answer({
+      message: 'Community joined',
+      data: COMMUNITY,
+      metadata: { hidden_from_member_list: true, landing: '/community/atlas/space/welcome' },
+    });
 
     const result = await knowiiApiClient.inviteLinks.join('t0k3n');
 
     expect(requestOf(fetchMock).path).toBe('/api/v1/invite-links/t0k3n/membership');
     expect(requestOf(fetchMock).init.method).toBe('POST');
-    // An answer without the community and its metadata is a failure
-    expect(result.ok).toBe(false);
+    expect(requestOf(fetchMock).init.body).toBeUndefined();
+    expect(result.ok && result.data.community.slug).toBe('atlas');
+    expect(result.ok && result.data.metadata).toEqual({ hidden_from_member_list: true, landing: '/community/atlas/space/welcome' });
   });
 
-  it('reads the page after the join only as a path of this instance', () => {
+  it('refuses an answer of a join without the metadata of the join', async () => {
+    answer({ message: 'Community joined', data: COMMUNITY, metadata: { hidden_from_member_list: false } });
+
+    expect((await knowiiApiClient.inviteLinks.join('t0k3n')).ok).toBe(false);
+    expect((await knowiiApiClient.communities.members.join('c1')).ok).toBe(false);
+  });
+
+  it('reads the page after the join only as a path of slugs and of the words of the routes', () => {
     const parse = (landing: unknown) => communityJoinMetadataSchema.safeParse({ hidden_from_member_list: false, landing }).success;
 
-    expect(parse('/community/atlas')).toBe(true);
-    expect(parse('/community/atlas/space/welcome')).toBe(true);
-    expect(parse('//elsewhere.example/community/atlas')).toBe(false);
-    expect(parse('/\\elsewhere.example')).toBe(false);
-    expect(parse('https://elsewhere.example/community/atlas')).toBe(false);
-    expect(parse('javascript:alert(1)')).toBe(false);
-    expect(parse('community/atlas')).toBe(false);
-    expect(parse('')).toBe(false);
-    expect(parse(undefined)).toBe(false);
+    for (const path of ['/community/atlas', '/community/atlas-2/space/welcome', '/community/atlas/space/talk/post/hello-world-3']) {
+      expect(parse(path), path).toBe(true);
+    }
+    for (const value of [
+      '',
+      '/',
+      'community/atlas',
+      '//elsewhere.example/community/atlas',
+      '/\\elsewhere.example',
+      'https://elsewhere.example/community/atlas',
+      'javascript:alert(1)',
+      '/community//atlas',
+      '/community/atlas/',
+      '/community/../atlas',
+      '/community/Atlas',
+      '/community/atlas?tab=about',
+      '/community/atlas#top',
+      '/community/%2F%2Felsewhere.example',
+      ' /community/atlas',
+      '/community/atlas ',
+      '/community/at las',
+      '/community/atlas\n',
+      '/community/\natlas',
+      '/community/at\tlas',
+      '/community/atlas\u0000',
+      '/community/at\u0007las',
+      '/community/atl\u00e1s',
+      undefined,
+      42,
+    ]) {
+      expect(parse(value), JSON.stringify(value)).toBe(false);
+    }
   });
 });
