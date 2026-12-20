@@ -26,9 +26,10 @@ use Illuminate\Http\Request;
  *
  * A line of the queue holds the excerpt of the copy, the number of reports and their reasons, never a reporter. With the
  * large fields (one case): the whole copy, the item as it is now, for a direct message the earlier messages of the two
- * people of the report (App\Support\DirectMessageWindow), each report with its reporter, and the earlier decisions on the
- * same item that the reader may read. The author, the space, the person who decided and the reports must be loaded
- * with it.
+ * people of the report while the case is open (App\Support\DirectMessageWindow), each report with its reporter, and the
+ * earlier decisions on the same item that the reader may read. The text of a direct message (the excerpt, the copy, the
+ * item now and the window) reaches a token only with `messages:read` too: without it, these fields are null. The author,
+ * the space, the person who decided and the reports must be loaded with it.
  *
  * WARNING: aligned with moderationCaseSchema (report.schema.ts)
  *
@@ -43,6 +44,10 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
     {
         /** @var ModerationCase $case */
         $case = $this->resource;
+        $reader = $request->user();
+        $reader = $reader instanceof User ? $reader : null;
+        // The text of a direct message reaches a token only with `messages:read` too
+        $withText = DirectMessageWindow::textReaches($case, $reader);
 
         $line = [
             'cuid' => $case->cuid,
@@ -57,7 +62,7 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
             'author' => $case->author?->toResource(AuthorResource::class),
             'content_title' => $case->content_title,
             // The copy is cleared when the case closes without a decision
-            'excerpt' => $case->content_copy !== null ? Excerpt::of($case->content_copy, Constants::MODERATION_CASE_EXCERPT_LENGTH) : null,
+            'excerpt' => $withText && $case->content_copy !== null ? Excerpt::of($case->content_copy, Constants::MODERATION_CASE_EXCERPT_LENGTH) : null,
             'reports_count' => $case->reports_count ?? $case->reports->count(),
             'reasons' => self::reasonsOf($case),
             // The words of the result, as the reporter reads them ("Open", "Kept", "Removed", "No longer there", ...): the
@@ -77,11 +82,9 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
             return $line;
         }
 
-        $reader = $request->user();
-
         return [
             ...$line,
-            'content_copy' => $case->content_copy,
+            'content_copy' => $withText ? $case->content_copy : null,
             'content_copied_at' => $case->content_copied_at,
             // The operator holds the case while a complaint or a request of an authority is open (design 4.1, point 4)
             'held' => $case->held_at !== null,
@@ -89,12 +92,13 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
             'can_remove_member' => $reader instanceof User && ModerationCases::mayRemoveAuthor($reader, $case),
             // "Next open report": the oldest other open case that the reader may decide on, or null
             'next_case_cuid' => $reader instanceof User ? ModerationCases::nextOpenCase($reader, $case) : null,
-            'current' => self::currentItem($case),
-            // A direct message: the earlier messages of the two people of the report (section 5.3 of the reports design)
-            'context' => DirectMessageWindow::of($case),
+            'current' => self::currentItem($case, $withText),
+            // A direct message: the earlier messages of the people of the report while the case is open (section 5.3 of the
+            // reports design)
+            'context' => $withText ? DirectMessageWindow::of($case) : null,
             'reports' => $case->reports->sortBy([['created_at', 'asc'], ['id', 'asc']])->values()
                 ->map(static fn (Report $report) => $report->toResource(ModerationCaseReportResource::class))->all(),
-            'earlier_decisions' => $reader instanceof User ? self::earlierDecisions($case, $reader) : [],
+            'earlier_decisions' => $reader !== null ? self::earlierDecisions($case, $reader) : [],
         ];
     }
 
@@ -123,7 +127,7 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
      *
      * @return array{is_marker: bool, title: ?string, copy: ?string, changed: bool, url: ?string, replies_count: ?int}|null
      */
-    private static function currentItem(ModerationCase $case): ?array
+    private static function currentItem(ModerationCase $case, bool $withText): ?array
     {
         $item = ReportableItems::find($case->community, $case->item_kind, $case->item_cuid);
         if ($item === null) {
@@ -133,7 +137,7 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
         return [
             'is_marker' => $item->isMarker,
             'title' => $item->isMarker ? null : $item->title,
-            'copy' => $item->isMarker ? null : $item->copy,
+            'copy' => $item->isMarker || ! $withText ? null : $item->copy,
             'changed' => ! $item->isMarker && $case->content_copy !== null && $case->content_copied_at !== null
                 && $item->changedSince($case->content_title, $case->content_copy, $case->content_copied_at),
             'url' => $item->pageUrl,

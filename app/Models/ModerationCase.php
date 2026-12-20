@@ -290,7 +290,8 @@ class ModerationCase extends Model
     /**
      * What a reporter reads about the item of the case (decision 13 of the reports design): never the rule, the note or
      * who decided. It is the one source of these words: the API of the reporter, their export and the screens read it. A kept
-     * item whose author the team removed from the community says so.
+     * item whose author the team removed from the community says so. Report::resultForReporter() adds only the state of a
+     * withdrawn report.
      */
     final public function resultForReporter(): KnowiiReportResult
     {

@@ -19,6 +19,7 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\ModerationCases;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
@@ -117,6 +118,13 @@ test('a former member has the rank of a person who is not a member', function ()
 test('nobody reads a case about themself', function () {
     expect(mcaReadersOf(mcaCaseOn($this->c['admin'])))->toBe(['owner'])
         ->and(mcaReadersOf(mcaCaseOn($this->c['moderator'])))->toBe(['owner', 'admin']);
+});
+
+test('a community that never set the moderator rights gives the moderators "delete content" by default, in every form of the rule', function () {
+    $community = $this->c['community'];
+    DB::table('communities')->where('id', $community->id)->update(['moderator_permissions' => '{}']);
+
+    expect(mcaReadersOf(mcaCaseOn($this->c['member'])))->toBe(['owner', 'admin', 'moderator']);
 });
 
 test('a moderator without "delete content" reads no case and has no queue', function () {

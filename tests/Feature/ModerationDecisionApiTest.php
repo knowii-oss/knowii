@@ -107,3 +107,20 @@ test('the list has pages, and needs reports:read, which a new token does not hav
         $this->getJson($path)->assertForbidden();
     }
 });
+
+test('the copy of a removed direct message reaches a token only with messages:read too', function () {
+    $case = mdaDecided($this->c['member'], KnowiiModerationContentAction::Removed, 1, [
+        'item_kind' => KnowiiReportItemKind::DirectMessage, 'post_id' => null, 'space_id' => null, 'content_title' => null, 'content_copy' => 'Qxmda a private line',
+    ]);
+
+    Sanctum::actingAs($this->c['member'], ['reports:read']);
+    $hidden = $this->getJson(ApiRoutes::path(ApiRoutes::USER_MODERATION_DECISIONS))->assertOk();
+    Sanctum::actingAs($this->c['member'], ['reports:read', 'messages:read']);
+    $shown = $this->getJson(ApiRoutes::path(ApiRoutes::USER_MODERATION_DECISIONS))->assertOk();
+
+    expect($hidden->json('data.0.cuid'))->toBe($case->cuid)
+        ->and(array_keys($hidden->json('data.0')))->toEqualCanonicalizing(MDA_KEYS)
+        ->and($hidden->json('data.0.content_copy'))->toBeNull()
+        ->and((string) $hidden->getContent())->not->toContain('Qxmda a private line')
+        ->and($shown->json('data.0.content_copy'))->toBe('Qxmda a private line');
+});
