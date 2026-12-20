@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# A fake docker for tests/Unit/ServerUpdateScriptTest.php. It answers from the files of the folder $FAKE (written by
+# the test) and writes each call to $FAKE/calls, with the value of KNOWII_IMAGE.
+set -uo pipefail
+f="$FAKE"
+printf 'KNOWII_IMAGE=%s docker %s\n' "${KNOWII_IMAGE:-}" "$*" >>"$f/calls"
+
+answer() {
+    if [ -f "$f/$1" ]; then cat "$f/$1"; fi
+}
+
+listed() {
+    [ -f "$f/$1" ] && grep -qxF -- "$2" "$f/$1"
+}
+
+repository="$(answer repository)"
+
+case "${1:-}" in
+buildx)
+    [ -f "$f/no-buildx" ] && exit 1
+    [ "${2:-}" = version ] && exit 0
+    # buildx imagetools inspect <ref> --format '{{json .Manifest}}'
+    [ -f "$f/registry-down" ] && exit 1
+    printf '{\n  "schemaVersion": 2,\n  "digest": "%s",\n  "manifests": [\n    {\n      "digest": "sha256:%064d"\n    }\n  ]\n}\n' "$(answer remote)" 0
+    exit 0
+    ;;
+pull)
+    [ -f "$f/registry-down" ] && exit 1
+    ref="${*: -1}"
+    if [[ "$ref" == *@sha256:* ]]; then
+        listed pull-fails "$ref" && exit 1
+        printf '%s\n' "$ref" >>"$f/pulled"
+    fi
+    exit 0
+    ;;
+image)
+    case "${2:-}" in
+    inspect)
+        format="$4"
+        ref="$5"
+        case "$format" in
+        *RepoDigests*)
+            if [[ "$ref" == *:* && "$ref" != sha256:* && "$ref" != *@* ]]; then
+                # the followed tag after a pull
+                printf '%s@%s\n' "$repository" "$(answer remote)"
+            elif [[ "$ref" == image-* ]]; then
+                printf 'other.example/x@sha256:%064d\n%s@%s\n' 1 "$repository" "${ref#image-}"
+            fi
+            ;;
+        *revision*)
+            digest="${ref#*@}"
+            if [ -f "$f/labels/$digest.revision" ]; then cat "$f/labels/$digest.revision"; else echo '<no value>'; fi
+            ;;
+        *source*)
+            digest="${ref#*@}"
+            if [ -f "$f/labels/$digest.source" ]; then cat "$f/labels/$digest.source"; else echo '<no value>'; fi
+            ;;
+        *.Id*)
+            printf 'image-%s\n' "${ref#*@}"
+            ;;
+        esac
+        exit 0
+        ;;
+    ls)
+        answer image-ls
+        exit 0
+        ;;
+    rm)
+        exit 0
+        ;;
+    esac
+    ;;
+inspect)
+    format="$3"
+    container="$4"
+    case "$format" in
+    *Config.Image*) answer container-image ;;
+    *.Image*) answer container-image-id ;;
+    *Created*) answer "created-$container" ;;
+    esac
+    exit 0
+    ;;
+compose)
+    args=" $* "
+    case "$args" in
+    *' config '*)
+        for argument in "$@"; do
+            if [ -f "$argument" ] && grep -q INVALID "$argument"; then exit 1; fi
+        done
+        exit 0
+        ;;
+    *' ps '*' app '*)
+        answer running-app
+        exit 0
+        ;;
+    *' ps '*)
+        answer containers
+        exit 0
+        ;;
+    *' run '*'tar -c '*)
+        if [ -f "$f/legal-volume.tar" ]; then cat "$f/legal-volume.tar"; else tar -c -C "$f/empty" .; fi
+        exit 0
+        ;;
+    *' run '*'-delete'*)
+        cat >"$f/legal-restored.tar"
+        exit 0
+        ;;
+    *' run '*'tar -x '*)
+        cat >"$f/legal-copied.tar"
+        listed legal-copy-fails "${KNOWII_IMAGE:-}" && exit 1
+        exit 0
+        ;;
+    *' up '*)
+        printf '%s\n' "${KNOWII_IMAGE:-}" >"$f/current"
+        listed up-fails "${KNOWII_IMAGE:-}" && exit 1
+        exit 0
+        ;;
+    *' exec '*'app:health'*)
+        listed health-fails "$(answer current)" && exit 1
+        exit 0
+        ;;
+    esac
+    ;;
+esac
+echo "fake docker: no answer for: $*" >&2
+exit 99
