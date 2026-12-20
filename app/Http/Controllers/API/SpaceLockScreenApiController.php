@@ -30,12 +30,12 @@ class SpaceLockScreenApiController extends Controller
     /**
      * Read the lock screen of a space.
      *
-     * For the people who write it: `title` (the name of the space when no title is written), `body_html`
-     * (the text, rendered without mention links and without video players; empty when there is none), `image` (`url`,
-     * `width`, `height`, `srcset` (null when the upload has no smaller version), `alt`; null when there is no image),
-     * `ways_in` (a list of `name`, `text` and `url`, in their order), `body` (the Markdown source),
-     * `image_upload_cuid`, `show_locked` and `updated_at` (null when nothing was written yet). A member who reads the space
-     * and does not write its lock screen gets 404.
+     * Every reader: `title` (the name of the space when no title is written), `body_html` (the text, rendered without
+     * mention links and without video players; empty when there is none), `image` (`url`, `width`, `height`, `srcset`
+     * (null when the upload has no smaller version), `alt`; null when there is no image) and `ways_in` (a list of `name`,
+     * `text` and `url`, in their order). The people who write it also get `body` (the Markdown source),
+     * `image_upload_cuid`, `show_locked` and `updated_at` (null when nothing was written yet). Today only they read it: a
+     * member who reads the space and does not write its lock screen gets 404.
      *
      * @throws AuthenticationException
      */
