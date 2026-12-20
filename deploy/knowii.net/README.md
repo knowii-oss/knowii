@@ -62,7 +62,7 @@ The release before the one that reads the texts only from `storage/app/legal/` a
    tar -c -C <folder of your texts> . | docker compose -f compose.production.yaml run --rm --no-deps -T --entrypoint sh app -c 'mkdir -p /app/storage/app/legal && tar -x -C /app/storage/app/legal'
    ```
 
-   Then "Update" of the Docker section of `SELF_HOSTING.md`. The Compose file, the image and the entrypoint need no change. For the hosted instance, `<folder of your texts>` is `deploy/knowii.net/legal` of a checkout of the new ref. The workflow `.github/workflows/deploy-acceptance.yml` runs this command when its variable `LEGAL_TEXTS_DIR` names a folder.
+   Then "Update" of the Docker section of `SELF_HOSTING.md`. The Compose file, the image and the entrypoint need no change. For the hosted instance, `<folder of your texts>` is `deploy/knowii.net/legal` of a checkout of the new ref. The update script of the server (`deploy/server/knowii-update.sh`) runs this command with the texts of the commit of each new image when its setting `KNOWII_LEGAL_DIR` names this folder, and puts the texts of before back when it rolls back.
 
 A file that is copied is served at the next request: the application needs no restart.
 
