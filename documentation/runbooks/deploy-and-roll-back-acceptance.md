@@ -1,18 +1,18 @@
 # Deploy and roll back acceptance
 
-Use this runbook to set up an acceptance environment that follows `main` by itself, to watch it, to stop it, and to go back to an image by hand. The same steps work for any instance that runs `compose.production.yaml`: production follows a release tag instead of `main`.
+Use this runbook to set up an acceptance environment that follows `main` by itself, to watch it, to stop it, and to go back to an image by hand. The same steps work for any instance that runs `compose.production.yaml`: another instance follows a `sha-` tag, or a release tag once releases are published.
 
 The server fetches each new image itself ([ADR 0046](../adr/0046-production-image-and-compose.md)). Nothing connects from GitHub to the server, and GitHub holds no secret of a server. A systemd timer runs `deploy/server/knowii-update.sh` every 5 minutes. When the followed tag points at a new image, the script:
 
 1. Notes the image that runs now.
 2. Pulls the new image by its digest, and reads its commit from the label `org.opencontainers.image.revision`.
-3. Downloads the archive of that commit from GitHub (a public download). It takes the Compose file and the folder of the legal texts from it. It never runs a downloaded file.
-4. Checks the Compose file with `docker compose config` before anything stops.
-5. Copies the legal texts into the volume, starts the new image, waits until every service is healthy, and runs `php artisan app:health`.
-6. When a step fails: puts back the Compose file, the legal texts and the image of before, records the digest that failed, and exits with code 3. The next runs skip that digest.
-7. Removes the old images of the platform. It keeps the image that runs and the image before it.
+3. Downloads the archive of that commit from the source repository of its settings (`KNOWII_SOURCE_REPOSITORY`, a public download from GitHub). It takes the Compose file and the folder of the legal texts from it. It never runs a downloaded file.
+4. Keeps the Compose file of the server. When the file of the commit differs, the log says so (see "Update the Compose file").
+5. Copies the legal texts into the volume, starts the new image, waits until every service is healthy, and runs `php artisan app:health`. Only then does it record the new image as deployed.
+6. When a step fails: puts the legal texts and the image of before back, records the digest that failed, and exits with code 3. The next runs skip that digest.
+7. Removes the old images that it pulled itself. It keeps the image that runs and the image before it, and never touches an image that another instance pulled.
 
-Placeholders below: `<name>` is the name of the instance for systemd (for example `acceptance`), `<folder>` is the folder of the Compose project, `<commit>` is a full commit of `main`.
+Placeholders below: `<name>` is the name of the instance for systemd (for example `acceptance`), `<folder>` is the folder of the Compose project, `<commit>` is a full commit of `main`, `<state>` is `/var/lib/knowii-update/<name>`.
 
 ## First start
 
@@ -27,9 +27,9 @@ Do these steps once, by hand. The timer starts only an instance that already run
    chmod 600 .env
    ```
 
-   Keep one Compose file per folder. A value of this server (a port, a name) goes in `.env`, or in an override file that you name in `KNOWII_COMPOSE_OVERRIDE_FILE`: the script replaces the Compose file at each new image, and never writes `.env` or the override file.
+   Keep one Compose file per folder. A value of this server (a port, a name) goes in `.env`, or in an override file that you name in `KNOWII_COMPOSE_OVERRIDE_FILE`. The script never writes `.env` or the override file.
 
-2. Fill in `.env` as "First start" in the Docker section of `SELF_HOSTING.md` says: `COMPOSE_PROJECT_NAME` (one name per environment), `APP_URL`, the Reverb values, `LEGAL_OPERATOR`, `LEGAL_CONTACT_EMAIL`, and every `CHANGE_ME`. Make the secrets on the server, never in a chat or a file of a repository. Keep `ROBOTS_ALLOW_INDEXING=false`.
+2. Fill in `.env` as "First start" in the Docker section of `SELF_HOSTING.md` says: `COMPOSE_PROJECT_NAME` (one name per environment), `APP_URL`, the Reverb values, `LEGAL_OPERATOR`, `LEGAL_CONTACT_EMAIL`, and every `CHANGE_ME`. Make the secrets on the server, never in a chat or a file of a repository. Keep `ROBOTS_ALLOW_INDEXING=false`. `LOG_DAILY_DAYS` (14 when it is not set) is the number of days of logs that the privacy policy shows: the script reads it for the age of the container logs.
 
 3. The proxy. Fill in the template with your values, test, then reload (never restart nginx):
 
@@ -46,6 +46,8 @@ Do these steps once, by hand. The timer starts only an instance that already run
    ```
 
    The ports are `KNOWII_APP_PORT` and `KNOWII_REVERB_PORT` of `.env` (3400 and 3401 by default). The file of the real address is yours: `set_real_ip_from` for the address ranges of the proxy or CDN in front, and `real_ip_header`. The template has no default server: the default server of step 7 of `SELF_HOSTING.md` refuses the other host names.
+
+   The access log of nginx holds the addresses of the visitors. Keep it no longer than `LOG_DAILY_DAYS`: on Ubuntu, `/etc/logrotate.d/nginx` rotates it daily and keeps 14 old files; set `rotate 13` there, or add `access_log off;` to the site.
 
 4. Copy the legal texts of the same commit into the volume. For an acceptance environment of the hosted instance, the folder is `deploy/<instance>/legal`. Another operator uses their own texts (`SELF_HOSTING.md`, "Legal pages"):
 
@@ -97,24 +99,50 @@ Do these steps once, by hand. The timer starts only an instance that already run
 1. `systemctl list-timers 'knowii-update@*'`: the time of the last run and of the next one.
 2. `journalctl -u knowii-update@<name>.service --since today`: every line of the script starts with `knowii-update:`. A run with nothing to do writes no line of the script.
 3. The words to look for:
-   1. `deployed <image> (commit <commit>)`: a new image runs.
-   2. `rolled back: <image> runs again`: the new image failed, the image of before runs, exit code 3.
-   3. `skipped <image>`: the followed tag still points at the image that failed, exit code 2. The line says how to clear the record.
-   4. `refused <image>`: the new image did not pass a check before the start (its label, its Compose file, its legal texts). Nothing stopped, exit code 2.
-   5. `the roll back failed`: no image runs well, exit code 4. Act by hand (next sections).
-   6. `renewing the containers`: the daily renewal of the logs (below).
+   1. `deployed <image> (commit <commit>)`: a new image runs and passed its deep check.
+   2. `differs from`: the Compose file of the new commit is not the one of the server. See "Update the Compose file".
+   3. `rolled back: <image> runs again`: the new image failed, the image of before runs, exit code 3.
+   4. `a run stopped before its end`: a run was cut (a reboot, a stop of Docker, the time limit of the unit). The next run put the image of before back, exit code 3.
+   5. `skipped <image>`: the followed tag still points at the image that failed, exit code 2. The line says how to clear the record.
+   6. `refused <image>`: the new image did not pass a check before the start (its label, its files). Nothing stopped, exit code 2.
+   7. `the roll back failed`, `a roll back failed before`, `is the one that failed`: no image runs well, exit code 4. The script does nothing more until a person acts (next sections).
+   8. `renewing the containers`: the renewal of the logs (below).
 4. `systemctl --failed` lists the service after a run with exit code 1 to 4.
 5. To see which image the servers will fetch: `docker buildx imagetools inspect ghcr.io/knowii-oss/knowii:main`. Without the buildx plugin, `docker pull ghcr.io/knowii-oss/knowii:main` shows the digest.
 
+## Update the Compose file
+
+By default the script keeps the Compose file of the server. When the log says `differs from`, the new commit changed `compose.production.yaml` (a new service, a new command, a new limit):
+
+1. Read the change: `curl -fsSL https://raw.githubusercontent.com/knowii-oss/knowii/<commit>/compose.production.yaml | diff <folder>/compose.production.yaml -`.
+2. Read the release notes and `.env.production.example` of the commit for new values, and set them in `.env` first.
+3. Replace the file and start the stack with the image that runs:
+
+   ```bash
+   cd <folder>
+   curl -fsSL -o compose.production.yaml https://raw.githubusercontent.com/knowii-oss/knowii/<commit>/compose.production.yaml
+   KNOWII_IMAGE="$(cat <state>/deployed)" docker compose -f compose.production.yaml up -d --wait --wait-timeout 300
+   docker compose -f compose.production.yaml exec -T app php artisan app:health
+   ```
+
+To let the script install the Compose file of each commit, set `KNOWII_SYNC_COMPOSE_FILE=true` (it needs `jq` on the server). The repository then decides what the containers may do on this server, within one rule: the script refuses a file that gives a container more than the installed file gives it. The rights that it compares are `privileged`, a host namespace (`network_mode`, `pid`, `ipc`, `userns_mode`, `uts`, `cgroup`), `cap_add`, `devices`, `security_opt`, a bind mount outside `<folder>`, the Docker socket, and a volume with a driver or driver options. It reads them from `docker compose config --format json`, with your override file. A refused file leaves the stack as it is: update it by hand as above when you accept the new right.
+
 ## After a failed image
 
-The script records the digest that failed in `/var/lib/knowii-update/<name>/failed` and does not try it again. The next image of `main` (the next merge) clears the record when it runs well.
+The script records the digest that failed in `<state>/failed` and does not try it again. The next image of the followed tag (the next merge) clears the record when it runs well.
 
 1. Read the log of the run that failed, and the log of the app: `docker compose -f compose.production.yaml logs app`.
 2. Fix the cause in the repository. A new merge brings a new image.
-3. To try the same image again (for example after you fixed a value of `.env`): `rm /var/lib/knowii-update/<name>/failed`. The next run tries it.
+3. To try the same image again (for example after you fixed a value of `.env`): `rm <state>/failed`. The next run tries it.
+4. A roll back keeps the migrations of the failed image in the database. A migration must stay compatible with the version before it (ADR 0046). When the image that failed ran a migration that the image of before cannot read, the database is ahead of the code: the image of before can pass `app:health` and still fail on some pages. Then either fix forward (a new merge with the fix, which the timer deploys), or stop the timer, restore the database from the backup taken before the update (`SELF_HOSTING.md`, "Backup"), and start the image of before.
 
-A roll back keeps the migrations of the failed image in the database. A migration must stay compatible with the version before it (ADR 0046).
+## When the script stops (exit code 4)
+
+The script stops in three cases: a roll back failed, the record of a cut run cannot be read, or the image that runs is the one that failed. It then does nothing at each run until a person acts.
+
+1. Read the journal and the logs of the services.
+2. Start an image that works, by hand (next section).
+3. Delete the records that the log names: `<state>/blocked`, and `<state>/deploying` if it is there. The next run starts from the image that runs.
 
 ## Stop it
 
@@ -124,7 +152,7 @@ A roll back keeps the migrations of the failed image in the database. A migratio
 ## Roll back by hand
 
 1. Stop the timer (above), so that it does not start the newer image again.
-2. Find the digest of the image to run: the record of the last image that the script started is `/var/lib/knowii-update/<name>/deployed`, and `docker image ls --digests ghcr.io/knowii-oss/knowii` lists the images on the server. A `sha-<short>` tag of the registry works too.
+2. Find the digest of the image to run: `<state>/deployed` holds the last image that passed its deep check, and `docker image ls --digests ghcr.io/knowii-oss/knowii` lists the images on the server. A `sha-<short>` tag of the registry works too.
 3. Start it and run the deep check, from `<folder>`:
 
    ```bash
@@ -132,15 +160,19 @@ A roll back keeps the migrations of the failed image in the database. A migratio
    docker compose -f compose.production.yaml exec -T app php artisan app:health
    ```
 
-   Set `KNOWII_IMAGE` on every `docker compose` command that starts a container: without it, Compose uses the value of `.env` or the tag `main`. When the Compose file of the newer image does not fit the older image, the script kept the file of before in `/var/lib/knowii-update/<name>/compose.previous.yaml`.
+   Set `KNOWII_IMAGE` on every `docker compose` command that starts a container: without it, Compose uses the value of `.env` or the tag `main`. When the script installed the Compose file of the newer image (`KNOWII_SYNC_COMPOSE_FILE=true`), it kept the file of before in `<state>/compose.previous.yaml`.
 
-4. When the timer starts again, it records the image that runs, and it deploys the followed tag when that tag points at another image. If the tag still points at the image that you left, write its digest (`sha256:...`) to `/var/lib/knowii-update/<name>/failed` before you start the timer: the script then skips it.
+4. When the timer starts again, it records the image that runs, and it deploys the followed tag when that tag points at another image. If the tag still points at the image that you left, write its digest (`sha256:...`) to `<state>/failed` before you start the timer: the script then skips it.
 
 ## The age of the logs
 
-The privacy policy promises that a log line stays at most 14 days. The Compose file limits the log of each container to 3 files of 10 MB, and a log goes with its container. Once a day, at `KNOWII_RENEW_HOUR` (04 by default, the time of the server), the script recreates every container of the project when the oldest one is older than 13 days, with the same image and the same volumes. **The application stops for some seconds at that hour**: the pages answer with an error of the proxy, and the live connections connect again by themselves. A deployment recreates the containers too, so on acceptance the renewal is rare.
+The privacy policy promises that a log line stays at most `LOG_DAILY_DAYS` days (14 by default). The Compose file limits the log of each container to 3 files of 10 MB, and a log goes with its container.
 
-With `KNOWII_RENEW_CONTAINERS=false`, the script does not do it, and you must hold the 14 days another way, for example with `docker compose -f compose.production.yaml up -d --force-recreate` at least every 13 days.
+1. The script recreates every container of the project, the database too, with the same image and the same volumes, when the oldest one is older than `LOG_DAILY_DAYS` minus 1 days. It does it at `KNOWII_RENEW_HOUR` (04 by default, the time of the server), or at any hour once the oldest one is older than `LOG_DAILY_DAYS` days minus 12 hours (after a day without the renewal, for example a day with a fault of the registry).
+2. **The application stops for up to a minute or two at that hour**: the app service builds its caches and checks the migrations before it is healthy, and the other services wait for it. The pages answer with an error of the proxy meanwhile, and the live connections connect again by themselves.
+3. A new image recreates the application services only. The database container is recreated by the renewal, so the renewal comes even when `main` changes every day.
+
+With `KNOWII_RENEW_CONTAINERS=false`, the script does not do it, and you must hold the days another way, for example with `docker compose -f compose.production.yaml up -d --force-recreate` before the oldest container is `LOG_DAILY_DAYS` days old.
 
 ## Check
 
