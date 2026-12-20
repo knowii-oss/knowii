@@ -68,21 +68,27 @@ class UpdateSpaceLockScreen implements UpdatesSpaceLockScreens
         ])->validate();
 
         $showLocked = $validated['show_locked'];
-        if ($showLocked && ($space->visibility !== KnowiiSpaceVisibility::Groups || $community->visibility === KnowiiCommunityVisibility::Personal)) {
-            throw ValidationException::withMessages(['show_locked' => self::SHOW_LOCKED_MESSAGE]);
-        }
+        self::ensureSwitchAllowed($space, $showLocked);
 
         $imageId = self::imageId($space, $validated['image_upload_cuid'] ?? null);
         $body = blank($validated['body'] ?? null) ? null : (string) $validated['body'];
         $waysIn = array_map(static fn (array $wayIn): array => [
             'name' => $wayIn['name'],
             'text' => $wayIn['text'] ?? '',
-            'url' => trim($wayIn['url']),
+            'url' => $wayIn['url'],
         ], $validated['ways_in'] ?? []);
 
-        $changed = $space->show_locked !== $showLocked;
+        /** @var array{0: SpaceLockScreen, 1: bool} $written */
+        $written = DB::transaction(function () use ($space, $community, $validated, $body, $imageId, $waysIn, $showLocked): array {
+            // The space is read again under the lock of its row: a change of visibility and a write of the lock screen at the
+            // same moment both answer, one after the other, and two first writes of the lock screen give one row
+            $current = Space::query()->whereKey($space->id)->lockForUpdate()->firstOrFail(['id', 'visibility', 'show_locked']);
+            $space->visibility = $current->visibility;
+            $space->show_locked = $current->show_locked;
+            $space->syncOriginalAttributes(['visibility', 'show_locked']);
+            self::ensureSwitchAllowed($space, $showLocked);
+            $changed = $space->show_locked !== $showLocked;
 
-        $lockScreen = DB::transaction(function () use ($space, $community, $validated, $body, $imageId, $waysIn, $showLocked): SpaceLockScreen {
             $lockScreen = SpaceLockScreen::query()->firstOrNew(['space_id' => $space->id], ['community_id' => $community->id]);
             $lockScreen->fill([
                 'title' => $validated['title'] ?? null,
@@ -97,8 +103,9 @@ class UpdateSpaceLockScreen implements UpdatesSpaceLockScreens
 
             $space->update(['show_locked' => $showLocked]);
 
-            return $lockScreen;
+            return [$lockScreen, $changed];
         });
+        [$lockScreen, $changed] = $written;
 
         // The navigation of the members without access changes; nobody gains or loses a read, so no live connection ends
         if ($changed) {
@@ -108,6 +115,18 @@ class UpdateSpaceLockScreen implements UpdatesSpaceLockScreens
         Log::info('Lock screen of a space updated', ['space' => $space->cuid, 'show_locked' => $showLocked]);
 
         return $lockScreen->setRelation('space', $space);
+    }
+
+    /**
+     * The switch is accepted on a space for access groups of a shared community only
+     *
+     * @throws ValidationException
+     */
+    private static function ensureSwitchAllowed(Space $space, bool $showLocked): void
+    {
+        if ($showLocked && ($space->visibility !== KnowiiSpaceVisibility::Groups || $space->community->visibility === KnowiiCommunityVisibility::Personal)) {
+            throw ValidationException::withMessages(['show_locked' => self::SHOW_LOCKED_MESSAGE]);
+        }
     }
 
     /**

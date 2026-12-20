@@ -62,6 +62,12 @@ class UpdateSpace implements UpdatesSpaces
         $spaceGroupBefore = $space->space_group_id;
 
         DB::transaction(function () use ($space, $community, $validated) {
+            // The switch "show locked" is read again under the lock of the row (#1421): a change of visibility and a write of
+            // the lock screen at the same moment both answer, one after the other
+            $showLocked = Space::query()->whereKey($space->id)->lockForUpdate()->value('show_locked');
+            $space->show_locked = $showLocked === true;
+            $space->syncOriginalAttribute('show_locked');
+
             $changes = [];
 
             if (array_key_exists('name', $validated)) {
