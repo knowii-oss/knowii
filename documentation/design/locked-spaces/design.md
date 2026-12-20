@@ -66,7 +66,7 @@ Each decision has its reason and the option that was refused. Decisions 3.6.4, 3
 
 ### 3.3 It acts on `groups` spaces only, for members only
 
-1. The switch is accepted only for a space with the visibility `groups` in a shared community. A request that turns it on for another space is refused (400, "Only a space for access groups can show locked"). The text of a lock screen can be stored on any space with the switch off: it is a draft. When a space leaves `groups`, `UpdateSpace` sets `show_locked` to false in the same write as the visibility; its lock screen text stays as a draft.
+1. The switch is accepted only for a space with the visibility `groups` in a shared community. A request that turns it on for another space is refused (400, "Only a space for access groups can be shown with a lock"). The text of a lock screen can be stored on any space with the switch off: it is a draft. When a space leaves `groups`, `UpdateSpace` sets `show_locked` to false in the same write as the visibility; its lock screen text stays as a draft.
 2. "A member without access" is a member of the community (any role) for whom `SpacePolicy::view` is false. The owner and the admins read every space, so they never see a lock. A moderator outside the groups sees the lock like a member.
 3. A visitor and a signed-in person who is not a member get what they get today (ADR 0044, point 4; ADR 0011, point 10): the answer of a space that does not exist. Point 4 of the issue changes this later (section 9).
 4. Reason: a `members` space is readable by every member and a `public` space by everyone, so the lock has no meaning there for a member. A reset on leaving `groups` keeps a stored `true` always meaningful. `viewLocked` checks the visibility again (3.5), so a value that stays true by mistake shows nothing.
@@ -88,7 +88,7 @@ Each decision has its reason and the option that was refused. Decisions 3.6.4, 3
 
 ### 3.6 What a member without access gets
 
-1. The locked shape of the space: `cuid`, `name`, `slug`, `emoji`, `type`, `space_group_cuid` and `locked: true`. The navigation shows the emoji, or the emoji of the type when there is none (fact 10), so the type is part of the shape on purpose: it tells what kind of place it is (a course, a chat). The address of the space (its slug) shows with its name. A locked entry has no position: the order of the list is the order.
+1. The locked shape of the space: `cuid`, `name`, `slug`, `emoji`, `type`, `space_group_cuid` and `locked: true`. The navigation shows the emoji, or the emoji of the type when there is none (fact 10; except a link space, 6.1 point 4), so the type is part of the shape on purpose: it tells what kind of place it is (a course, a chat). The address of the space (its slug) shows with its name. A locked entry has no position: the order of the list is the order.
 2. The lock screen: its title, its text, its image and its ways in (3.10).
 3. Never: the description of the space, its visibility, its posting policy, its link address, its access groups (names or count), its dates, any count (members, posts, lessons, events, unread messages), any name of a member, any activity (the dot, the last content date), any content or title of an item, its live channel, its presence.
 4. The lock screen does not show the description of the space; it shows only its own text. Reason: the description was written for the readers of the space and can hold what only buyers should read. The lock screen text is written for people without access, so a manager decides on purpose what goes out.
@@ -257,7 +257,7 @@ Places where the answer rests on a feature that is not built yet: row 9 (search)
 
 ### 6.1 The navigation entry
 
-1. With point 1 of #1579 (no lock on a space that the member reads), built there or in the slice of the entries. The entry shows the emoji of the space (or of its type), the name, and the lock at the end. No dot and no count, ever.
+1. With point 1 of #1579 (no lock on a space that the member reads), built there or in the slice of the entries. The entry shows the emoji of the space (or of its type, except a link space, point 4), the name, and the lock at the end. No dot and no count, ever.
 2. It is a working link to the address of the space, which shows the lock page. Its accessible name is "<name of the space>, locked": the lock icon is `aria-hidden`, and the word is visually hidden text. It is not `aria-disabled`: it leads somewhere.
 3. On the lock page, the entry has `aria-current="page"` and the current style of the navigation.
 4. A locked link space shows the lock page, never its address. Without an emoji of its own it shows no emoji: the emoji of the type of a link space says that it opens a page outside Knowii.
@@ -287,7 +287,7 @@ Places where the answer rests on a feature that is not built yet: row 9 (search)
 4. Under "Link": "Any address that starts with http:// or https://. If it is an invite link of this community, a member who opens it joins what the link gives."
 5. A preview below (or beside, from the `md` width) that uses the component of 6.2 with the values of the form, and the text through the preview route with `videos: false`, so the manager sees what a member without access sees.
 6. "Save" sends one `PUT` (section 7). Errors show next to their field with `role="alert"`; the focus stays. After the save, a status line says "Saved".
-7. A form with changes asks before the manager leaves the page ("Discard your changes?").
+7. A form with changes asks before the manager leaves the page ("Discard your changes?"). "Discard" sends the same visit again (a log out stays a log out); a reload and a closed tab get the question of the browser. The Back and Forward buttons of the browser leave without a question: the router changes the page from its history without an event that a page can stop.
 8. The limits show as counters on the text fields, from the constants.
 
 ### 6.5 Empty and error states
