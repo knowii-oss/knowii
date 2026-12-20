@@ -117,7 +117,7 @@ class SpaceController extends Controller
             'chat' => $chat,
             'community' => $community->toResource()->withLargeFields(),
             'space' => $space->toResource()->withLargeFields(),
-            'spaceGroups' => SpaceTree::for($community, $request->user())->toResourceCollection(),
+            'spaceGroups' => SpaceTree::forNavigation($community, $request->user(), $request),
             'permissions' => [
                 'canManageSpaces' => Gate::check('manageSpaces', $community),
                 'canContribute' => Gate::check('contribute', $space),

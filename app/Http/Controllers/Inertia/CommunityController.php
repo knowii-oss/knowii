@@ -75,7 +75,7 @@ class CommunityController extends Controller
             'recentResources' => $recentResources->toResourceCollection(),
             // The answers of the member and the places load once for the list (#1515)
             'nextEvents' => EventAnswers::forList($nextEvents, $request->user(), $community, static fn (): array => $nextEvents->toResourceCollection()->resolve($request)),
-            'spaceGroups' => $spaceGroups->toResourceCollection(),
+            'spaceGroups' => SpaceTree::forNavigation($community, $request->user(), $request),
 
             'permissions' => $this->getCommunityPermissions($community),
         ]);
@@ -122,7 +122,7 @@ class CommunityController extends Controller
         // WARNING: The props passed here must remain aligned with the props expected by Pages/Communities/About.tsx
         return Jetstream::inertia()->render($request, 'Communities/About', [
             'community' => $community->loadCount('users')->toResource()->withLargeFields(),
-            'spaceGroups' => SpaceTree::for($community, $request->user())->toResourceCollection(),
+            'spaceGroups' => SpaceTree::forNavigation($community, $request->user(), $request),
             'team' => $this->team($request, $community)->toResourceCollection(MemberWithRoleResource::class),
             'permissions' => $this->getCommunityPermissions($community),
             'currentRole' => $this->currentRole($request, $community),

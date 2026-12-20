@@ -7,6 +7,8 @@ use App\Contracts\SpaceGroups\DeletesSpaceGroups;
 use App\Contracts\SpaceGroups\ReordersSpaceGroups;
 use App\Contracts\SpaceGroups\SetsSpaceGroupAccessGroups;
 use App\Contracts\SpaceGroups\UpdatesSpaceGroups;
+use App\Enums\KnowiiApiResponseCategory;
+use App\Enums\KnowiiApiResponseType;
 use App\Http\Controllers\Controller;
 use App\Models\Community;
 use App\Models\SpaceGroup;
@@ -14,11 +16,15 @@ use App\Support\PublicCommunity;
 use App\Support\SpaceTree;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
+use Dedoc\Scramble\Attributes\QueryParameter;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Space groups of a community (#1173). Changes are delegated to the actions (ADR 0006).
@@ -28,10 +34,23 @@ class SpaceGroupApiController extends Controller
     use ApiResponses;
 
     /**
-     * List the space groups of the community with their spaces, limited to what the user can see. A visitor and a
+     * The value of `include` that adds the spaces shown locked (#1421, ADR 0082)
+     */
+    public const string INCLUDE_LOCKED = 'locked';
+
+    /**
+     * List the space groups of the community with their spaces, limited to the spaces that the user reads. A visitor and a
      * signed-in person who is not a member get the public spaces only, without any chat space, when the community has
      * a public space (#1485, ADR 0044): 404 to a visitor and 403 to the signed-in person otherwise.
+     *
+     * With `include=locked`, a member gets the navigation (#1421, ADR 0082): the same list plus, in their place, the spaces
+     * that the managers show locked and that the member cannot read. Such an entry has only `cuid`, `name`, `slug`,
+     * `emoji`, `type`, `space_group_cuid` and `locked: true`; every other entry has `locked: false`. A space group that
+     * holds only locked spaces is listed. The parameter changes nothing for a visitor and a person who is not a member.
+     *
+     * @throws ValidationException
      */
+    #[QueryParameter('include', description: 'locked: add the spaces that the managers show locked to the member, with their locked shape only', type: 'string', example: self::INCLUDE_LOCKED)]
     final public function index(Request $request, Community $community): JsonResponse
     {
         if (! PublicCommunity::isMember($request->user(), $community)) {
@@ -41,6 +60,17 @@ class SpaceGroupApiController extends Controller
         }
 
         Gate::authorize('view', $community);
+
+        $input = Validator::make($request->only(['include']), [
+            'include' => ['sometimes', 'string', Rule::in([self::INCLUDE_LOCKED])],
+        ])->validate();
+
+        if (($input['include'] ?? null) === self::INCLUDE_LOCKED) {
+            $navigation = SpaceTree::forNavigation($community, $request->user(), $request);
+
+            // An empty navigation stays a JSON list
+            return response()->json(new KnowiiApiResponse(KnowiiApiResponseCategory::Business, KnowiiApiResponseType::Success, 'Space groups', null, $navigation)->asList()->jsonSerialize());
+        }
 
         $groups = SpaceTree::for($community, $request->user());
 

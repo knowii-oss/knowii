@@ -43,7 +43,7 @@ class PostController extends Controller
         return Jetstream::inertia()->render($request, 'Posts/Show', [
             'community' => $community->toResource()->withLargeFields(),
             'space' => $space->toResource()->withLargeFields(),
-            'spaceGroups' => SpaceTree::for($community, $request->user())->toResourceCollection(),
+            'spaceGroups' => SpaceTree::forNavigation($community, $request->user(), $request),
             // The Markdown source is for the reader who may edit the post (ADR 0044): every reader gets the HTML
             'post' => $post->toResource()->withLargeFields()->withSource(Gate::check('update', $post)),
             'comments' => $comments['items']->toResourceCollection(),

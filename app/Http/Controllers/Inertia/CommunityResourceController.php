@@ -46,7 +46,7 @@ class CommunityResourceController extends Controller
         return Jetstream::inertia()->render($request, 'Resources/Show', [
             'community' => $community->toResource()->withLargeFields(),
             'space' => $space->toResource()->withLargeFields(),
-            'spaceGroups' => SpaceTree::for($community, $request->user())->toResourceCollection(),
+            'spaceGroups' => SpaceTree::forNavigation($community, $request->user(), $request),
             // Not the large fields: the captured Markdown comes rendered, in 'article'
             'resource' => $resource->toResource(),
             // The captured article (#1247): members of the community only, never visitors (ADR 0018)

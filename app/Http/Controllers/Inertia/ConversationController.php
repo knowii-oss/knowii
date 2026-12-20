@@ -60,7 +60,7 @@ class ConversationController extends Controller
         // WARNING: aligned with the props of Pages/Messages/Index.tsx
         return Jetstream::inertia()->render($request, 'Messages/Index', [
             'community' => $community->toResource()->withLargeFields(),
-            'spaceGroups' => SpaceTree::for($community, $user)->toResourceCollection(),
+            'spaceGroups' => SpaceTree::forNavigation($community, $user, $request),
             'conversations' => Conversations::of($user, $community)->limit(self::CONVERSATIONS_ON_PAGE)->get()->toResourceCollection(),
             'conversation' => $conversation === null ? null : Conversations::of($user, $community)->where('conversations.id', $conversation->id)->first()?->toResource(),
             'messages' => $conversation === null ? null : self::messages($conversation, $user),

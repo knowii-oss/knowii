@@ -38,7 +38,8 @@ final class LockedSpaceException extends AccessDeniedHttpException
         // WARNING: The props passed here must remain aligned with the props expected by the page (Pages/Spaces/Locked.tsx)
         return Jetstream::inertia()->render($request, 'Spaces/Locked', [
             'community' => $this->community->toResource()->withLargeFields(),
-            'spaceGroups' => SpaceTree::for($this->community, $request->user())->toResourceCollection(),
+            // The navigation holds this space too, locked: its entry is the current one (design 6.1)
+            'spaceGroups' => SpaceTree::forNavigation($this->community, $request->user(), $request),
             'space' => $space->toResource(LockedSpaceResource::class),
             // Without the large fields: never the source, the switch or a date, also for a reader who writes it elsewhere
             'lockScreen' => SpaceLockScreen::ofSpace($space)->toResource(),

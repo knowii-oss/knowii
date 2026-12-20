@@ -2,8 +2,11 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Space;
 use App\Models\SpaceGroup;
+use App\Support\SpaceTree;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * @mixin SpaceGroup
@@ -11,7 +14,7 @@ use Illuminate\Http\Request;
 class SpaceGroupResource extends AbstractKnowiiJsonResource
 {
     /**
-     * WARNING: The fields MUST remain aligned with spaceGroupSchema (space.schema.ts)
+     * WARNING: The fields MUST remain aligned with spaceGroupSchema and navigationSpaceGroupSchema (space.schema.ts)
      *
      * @return array<string, mixed>
      */
@@ -21,8 +24,13 @@ class SpaceGroupResource extends AbstractKnowiiJsonResource
             'cuid' => $this->cuid,
             'name' => $this->name,
             'position' => $this->position,
-            // Only the spaces that the current user can see (see SpaceTree)
-            'spaces' => SpaceResource::collection($this->whenLoaded('spaces')),
+            // Only the spaces that the current user can see (see SpaceTree). In the navigation, a space that the user sees
+            // locked has its locked shape only (#1421, ADR 0082)
+            'spaces' => $this->whenLoaded('spaces', fn () => $this->spaces->map(
+                static fn (Space $space): JsonResource => array_key_exists(SpaceTree::LOCKED_MARKER, $space->getAttributes())
+                    ? $space->toResource(LockedSpaceResource::class)
+                    : $space->toResource(SpaceResource::class),
+            )->values()->all()),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
