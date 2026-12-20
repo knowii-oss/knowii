@@ -62,6 +62,21 @@ test('row 30: the save stores the HTML of the preview, and content:render-again 
         ->and(app(RendersContentAgain::class)->renderAgain(true)['lock_screens'])->toBe(['checked' => 1, 'changed' => 0]);
 });
 
+test('row 30: the preview without video players gives the HTML of the save with the community too: no mention link', function () {
+    $community = $this->c['community'];
+    $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $community->id]))->create();
+    $markdown = "Ask @{$this->c['admin']->username} for help.";
+
+    $preview = $this->actingAs($this->c['owner'])
+        ->postJson(ApiRoutes::path(ApiRoutes::MARKDOWN_PREVIEW), ['markdown' => $markdown, 'videos' => false, 'community_cuid' => $community->cuid])
+        ->assertOk()
+        ->json('data.html');
+    $saved = app(UpdatesSpaceLockScreens::class)->update($this->c['owner'], $space->fresh(), ['show_locked' => false, 'body' => $markdown])->body_html;
+
+    expect($preview)->toBe($saved)
+        ->not->toContain('class="mention"');
+});
+
 test('row 30: the preview refuses an option that is not a boolean', function () {
     $this->actingAs($this->c['owner'])
         ->postJson(ApiRoutes::path(ApiRoutes::MARKDOWN_PREVIEW), ['markdown' => 'Hello', 'videos' => 'no'])

@@ -92,17 +92,15 @@ final class Markdown
 
     /**
      * Render with the mentions of the members of a community, and return the mentioned members.
-     *
-     * @param  bool  $videos  False to keep a video link as a link (see render())
      */
-    public static function renderWithMentions(string $markdown, Community $community, bool $videos = true): RenderedMarkdown
+    public static function renderWithMentions(string $markdown, Community $community): RenderedMarkdown
     {
         self::$mentionable = self::mentionableMembers($markdown, $community);
         self::$mentionCommunity = $community;
         self::$mentioned = [];
 
         try {
-            $html = self::render($markdown, videos: $videos);
+            $html = self::render($markdown);
 
             return new RenderedMarkdown($html, self::mentionedMembers());
         } finally {
