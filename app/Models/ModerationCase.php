@@ -77,6 +77,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  * @method static Builder<static>|ModerationCase newQuery()
  * @method static Builder<static>|ModerationCase query()
  * @method static Builder<static>|ModerationCase decidableBy(User $user, Community $community)
+ * @method static Builder<static>|ModerationCase decisionsAbout(User $user)
  * @method TResource toResource<TResource of \Illuminate\Http\Resources\Json\JsonResource = \App\Http\Resources\ModerationCaseResource>(class-string<TResource>|null $resourceClass = null)
  *
  * @mixin \Eloquent
@@ -263,6 +264,22 @@ class ModerationCase extends Model
             $space->where(static fn (Builder $none) => $none->whereNull('moderation_cases.space_id')->whereIn('moderation_cases.item_kind', KnowiiReportItemKind::withoutSpace()))
                 ->orWhereExists(SpaceReaders::exists('moderation_cases.space_id', $user->id));
         });
+    }
+
+    /**
+     * The decisions that act on the person (decision 12 of the reports design): a decided case about their content that
+     * removed it or removed them from the community. A "keep" acts on nobody. The statement of reasons, the API of the
+     * person and their export read them.
+     *
+     * @param  Builder<ModerationCase>  $query
+     * @return Builder<ModerationCase>
+     */
+    final public function scopeDecisionsAbout(Builder $query, User $user): Builder
+    {
+        return $query->where('moderation_cases.author_id', $user->id)
+            ->where('moderation_cases.status', KnowiiModerationCaseStatus::Decided->value)
+            ->where(static fn (Builder $acting) => $acting->where('moderation_cases.content_action', '!=', KnowiiModerationContentAction::Kept->value)
+                ->orWhere('moderation_cases.member_removed', true));
     }
 
     final public function isOpen(): bool

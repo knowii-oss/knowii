@@ -13,8 +13,40 @@ import {
   REPORT_RESULTS,
   moderationCaseDecisionInputSchema,
   moderationCaseSchema,
+  moderationDecisionSchema,
   reportSchema,
 } from './report.schema';
+
+describe('moderationDecisionSchema (#1394)', () => {
+  const decision = {
+    cuid: 'm1',
+    community: { cuid: 'c1', slug: 'notes', name: 'Notes' },
+    item_kind: 'post',
+    item_cuid: 'p1',
+    source: 'report',
+    content_action: 'removed',
+    member_removed: false,
+    ground: 'community_rules',
+    note: 'Rule 3: no selling.',
+    decided_at: '2026-12-20T09:00:00.000000Z',
+    content_title: 'A loud post',
+    content_copy: 'Buy now',
+    content_copied_at: '2026-12-19T09:00:00.000000Z',
+  };
+
+  it('reads a decision as ModerationDecisionResource.php sends it', () => {
+    const parsed = moderationDecisionSchema.parse(decision);
+
+    expect(parsed.ground).toBe('community_rules');
+    expect(parsed.decided_at.toISOString()).toBe('2026-12-20T09:00:00.000Z');
+    expect(moderationDecisionSchema.safeParse({ ...decision, content_action: 'kept', member_removed: true }).success).toBe(true);
+  });
+
+  it('refuses a value that the server never sends', () => {
+    expect(moderationDecisionSchema.safeParse({ ...decision, content_action: null }).success).toBe(false);
+    expect(moderationDecisionSchema.safeParse({ ...decision, source: 'filter' }).success).toBe(false);
+  });
+});
 
 describe('reportSchema (#1394)', () => {
   it('knows the values of the enums of the server', () => {

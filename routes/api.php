@@ -28,6 +28,7 @@ use App\Http\Controllers\API\MarkdownApiController;
 use App\Http\Controllers\API\MemberApiController;
 use App\Http\Controllers\API\MemberTagApiController;
 use App\Http\Controllers\API\ModerationCaseApiController;
+use App\Http\Controllers\API\ModerationDecisionApiController;
 use App\Http\Controllers\API\ModeratorPermissionApiController;
 use App\Http\Controllers\API\NewsletterApiController;
 use App\Http\Controllers\API\NotificationApiController;
@@ -134,6 +135,8 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         Route::get(ApiRoutes::USER_EVENTS, [UserEventApiController::class, 'index'])->middleware('ability:events:read');
         // The reports that the member sent, in every community (#1394, ADR 0081): own rows only, the ability is not in the default set
         Route::get(ApiRoutes::USER_REPORTS, [ReportApiController::class, 'index'])->middleware('ability:reports:read');
+        // The decisions about the content or the membership of the member (#1394, slice R2b): own rows only, never who decided
+        Route::get(ApiRoutes::USER_MODERATION_DECISIONS, [ModerationDecisionApiController::class, 'index'])->middleware('ability:reports:read');
         Route::post(ApiRoutes::USERS_IS_USERNAME_AVAILABLE, [UserApiController::class, 'isUsernameAvailable'])->middleware('ability:user:read');
 
         // The communities of the current member (#828)
