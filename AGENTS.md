@@ -140,6 +140,18 @@ After cloning, run `npm run setup` once to enable the Git hooks (see
 `CONTRIBUTING.md`). The pre-commit hook only formats the staged files; lint,
 PHPStan, tests and audits run in CI.
 
+## Triage labels
+
+A label on an issue of the tracker gives its state:
+
+| State of the issue                                         | Label             |
+| ---------------------------------------------------------- | ----------------- |
+| Nobody sorted it yet                                       | `needs-triage`    |
+| It waits for an answer of its reporter                     | `needs info`      |
+| It is specified well enough to be built without a question | `ready-for-agent` |
+| It needs a person, for a decision or a manual step         | `ready-for-human` |
+| It will not be done                                        | `wontfix`         |
+
 ## Working style
 
 - If asked for a fix or explanation, give **actual code or a concrete
