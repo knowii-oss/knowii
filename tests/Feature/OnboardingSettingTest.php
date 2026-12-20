@@ -110,6 +110,23 @@ test('the delete of the landing space empties the setting (#1398)', function () 
     expect($this->c['community']->fresh()->landing_space_id)->toBeNull();
 });
 
+test('the delete of a marked group takes it out of the setting, and the stored setting sent back answers 200 (#1398)', function () {
+    $community = $this->c['community'];
+    $this->free->update(['for_new_members' => true]);
+    $this->paid->update(['for_new_members' => true]);
+
+    $this->actingAs($this->c['owner'])
+        ->deleteJson(ApiRoutes::path(ApiRoutes::COMMUNITY_ACCESS_GROUP, [ApiRoutes::PARAM_COMMUNITY => $community->cuid, ApiRoutes::PARAM_ACCESS_GROUP => $this->free->cuid]))
+        ->assertNoContent();
+
+    $stored = $this->actingAs($this->c['owner'])->getJson(onbPath($community))->assertOk()->json('data');
+    expect(array_column($stored['access_groups'], 'cuid'))->toBe([$this->paid->cuid]);
+
+    Sanctum::actingAs($this->c['owner'], ['communities:write']);
+    $this->putJson(onbPath($community), onbBody(array_column($stored['access_groups'], 'cuid'), null))->assertOk();
+    expect(onbStored($community)['groups'])->toBe(['Paid members']);
+});
+
 test('a community with a landing space and a marked group can be deleted (#1398)', function () {
     $community = $this->c['community'];
     $community->update(['landing_space_id' => $this->welcome->id]);
