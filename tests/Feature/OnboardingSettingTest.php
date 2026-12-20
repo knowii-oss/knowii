@@ -100,6 +100,16 @@ test('the access groups carry the mark in the list and in the answer of a create
         ->assertJsonPath('data.for_new_members', false);
 });
 
+test('the update of an access group does not take the mark: the setting of new members is its one writer (#1398, design 7.8)', function () {
+    $this->actingAs($this->c['owner'])
+        ->patchJson(ApiRoutes::path(ApiRoutes::COMMUNITY_ACCESS_GROUP, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_ACCESS_GROUP => $this->free->cuid]), ['name' => 'Free plan', 'for_new_members' => true])
+        ->assertOk()
+        ->assertJsonPath('data.name', 'Free plan')
+        ->assertJsonPath('data.for_new_members', false);
+
+    expect($this->free->fresh()->for_new_members)->toBeFalse();
+});
+
 test('a partial index holds the communities that chose a landing space (#1398)', function () {
     $definition = DB::selectOne("SELECT indexdef FROM pg_indexes WHERE tablename = 'communities' AND indexname = 'communities_landing_space_id_index'");
 
