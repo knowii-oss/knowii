@@ -15,5 +15,5 @@ headers {
 }
 
 docs {
-  One moderation case that you may decide on (#1394, slice R2a): the line of the queue, content_copy (the item as it was reported), current (the item as it is now, null when it is gone, with changed and the address of its page), reports (each person who reported, the reason and the text; is_mine for your own report) and earlier_decisions on the same item. A case that you may not read, or of another community, answers 404, as a case that does not exist. Ability moderation:read.
+  One moderation case that you may decide on (#1394, slice R2a): the line of the queue, content_copy (the item as it was reported), current (the item as it is now, null when it is gone, with changed and the address of its page; no address for a direct message), context (for a direct message only: up to 5 earlier messages of its author and of the people who reported it, oldest first, and a line of kind other, without text, name or date, for the messages of other participants; null for the other kinds), reports (each person who reported, the reason and the text; is_mine for your own report) and earlier_decisions on the same item. A case that you may not read, or of another community, answers 404, as a case that does not exist. Ability moderation:read.
 }
