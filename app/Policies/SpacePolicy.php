@@ -97,6 +97,21 @@ class SpacePolicy
     }
 
     /**
+     * Whether the user sees the space locked (#1421, ADR 0082): a member of a shared community who cannot read a space for
+     * access groups that its managers show locked. The one place of this rule: it decides the lock page and the lock screen
+     * for a member without access. The owner and the admins read every space, so they never see a lock. It opens no
+     * content: every read still asks `view`.
+     */
+    final public function viewLocked(User $user, Space $space): bool
+    {
+        return $space->show_locked
+            && $space->visibility === KnowiiSpaceVisibility::Groups
+            && $space->community->visibility !== KnowiiCommunityVisibility::Personal
+            && $user->belongsToCommunity($space->community)
+            && ! $this->view($user, $space);
+    }
+
+    /**
      * Whether the user marks lessons as done and reads their progress (#1304, ADR 0034): members of the community who
      * can read the space. A signed-in outsider reads a public course without keeping a progress in it.
      */
