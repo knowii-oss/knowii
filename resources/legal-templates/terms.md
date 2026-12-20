@@ -57,7 +57,7 @@ These documents are part of the terms:
 ## 8. Suspension and termination
 
 1. If you break these terms or the content policy, we can remove content, limit your account, or close it. We tell you why and how to contest the decision, unless the law forbids it or the safety of others requires that we act first.
-2. You can contest a decision by writing to [{{contact}}](mailto:{{contact}}). We answer within one month.
+2. You can contest a decision within six months by writing to [{{contact}}](mailto:{{contact}}). We answer within one month.
 
 ## 9. Liability
 

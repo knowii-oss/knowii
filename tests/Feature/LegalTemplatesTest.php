@@ -84,6 +84,20 @@ test('the template of the privacy policy tells about the answers to events, with
         ->toContain('Answers to events: {{retention.event_answers}} after the event, or until you leave the community.');
 });
 
+test('the templates tell about the reports of content, with the period of the configuration (#1394, ADR 0081)', function () {
+    $folder = legalTemplatesFolder();
+
+    expect(File::get($folder.'/policy.md'))
+        ->toContain('and the decisions of the team of a community about your content or your membership, with the rule and the note of the team.')
+        ->toContain('A report of illegal content also goes to {{operator}}, without your name.')
+        ->toContain('Reports and decisions: while a report waits for a decision, and 365 days at most; then {{retention.reports}} after the decision')
+        ->and(File::get($folder.'/content-policy.md'))
+        ->toContain('{{operator}} also receives such a report, without your name.')
+        ->toContain('Content of the owner of a community, and any content when you are not a member: write to [{{contact}}](mailto:{{contact}}) with:')
+        ->and(File::get($folder.'/terms.md'))->toContain('You can contest a decision within six months by writing to [{{contact}}](mailto:{{contact}}).')
+        ->and(File::get($folder.'/dpa.md'))->toContain('The Processor keeps the reports of content and the moderation decisions of the community');
+});
+
 test('the template of the privacy policy tells who sees the member list of a community, and what an entry holds (#148)', function () {
     $policy = File::get(legalTemplatesFolder().'/policy.md');
 
