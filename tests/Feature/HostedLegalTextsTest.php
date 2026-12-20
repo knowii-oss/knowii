@@ -435,6 +435,13 @@ test('the privacy policy tells that the move of a community can carry the choice
     );
 });
 
+test('the privacy policy tells that the managers of a community choose the access groups of every new member (#1398)', function () {
+    $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
+        ->where('updated', '2026-12-20')
+        ->where('html', fn (string $html) => str_contains($html, 'You can change this in your profile. The managers of a community can also choose access groups that every new member gets when they join.'))
+    );
+});
+
 test('the privacy policy tells about the joins through an invite link, who sees them and how long they stay (#1391, approved 2026-11-22)', function () {
     config(['retention.invite_link_uses_days' => 365]);
 
