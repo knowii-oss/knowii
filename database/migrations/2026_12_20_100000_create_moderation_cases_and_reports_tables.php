@@ -89,6 +89,11 @@ return new class extends Migration
 
         // One open case per item: a second report joins it
         DB::statement("CREATE UNIQUE INDEX moderation_cases_open_item_unique ON moderation_cases (community_id, item_kind, item_cuid) WHERE status = 'open'");
+        // The delete of an item, a space, a conversation or an account sets its column to null here: a partial index of the
+        // rows that point at something lets each delete find its cases without reading the whole table
+        foreach (['post_id', 'comment_id', 'chat_message_id', 'community_resource_id', 'profile_user_id', 'space_id', 'conversation_id', 'decided_by'] as $column) {
+            DB::statement("CREATE INDEX moderation_cases_{$column}_index ON moderation_cases ({$column}) WHERE {$column} IS NOT NULL");
+        }
 
         $checks = [
             'item_kind' => 'item_kind IN ('.self::quoted(self::ITEM_KINDS).')',
