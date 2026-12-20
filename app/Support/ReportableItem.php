@@ -26,7 +26,8 @@ final readonly class ReportableItem
      * @param  ?Carbon  $editedAt  The time of the last edit of a post, a comment or a message. Null for an item that never
      *                             changed; always null for a resource and a profile, which have no time of edit
      * @param  bool  $hasEditTime  Whether the kind has a time of edit: without one, a change is found by a comparison of the copy
-     * @param  string  $pageUrl  The address of the page that shows the item, built by the application
+     * @param  ?string  $pageUrl  The address of the page that shows the item, built by the application. Null for a direct
+     *                            message: only the participants of its conversation open it
      */
     public function __construct(
         public KnowiiReportItemKind $kind,
@@ -40,7 +41,7 @@ final readonly class ReportableItem
         public string $copy,
         public ?Carbon $editedAt,
         public bool $hasEditTime,
-        public string $pageUrl,
+        public ?string $pageUrl,
     ) {}
 
     public function cuid(): string

@@ -9,8 +9,10 @@ use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\AccessGroup;
+use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
+use App\Models\Conversation;
 use App\Models\Event;
 use App\Models\EventAnswer;
 use App\Models\ModerationCase;
@@ -402,6 +404,14 @@ test('report abilities per role (#1394, ADR 0081)', function (string $item, arra
         'profile of the admin' => fn () => ReportableItems::find($this->c['community'], KnowiiReportItemKind::Profile, $this->c['admin']->cuid),
         // The team of a community does not decide on its owner: the operator does
         'profile of the owner' => fn () => ReportableItems::find($this->c['community'], KnowiiReportItemKind::Profile, $this->c['owner']->cuid),
+        // A group of the member, the moderator and the admin: the member wrote the message, its other participants report it
+        'direct message' => function () {
+            $conversation = Conversation::query()->create(['community_id' => $this->c['community']->id, 'created_by' => $this->c['member']->id]);
+            $conversation->participants()->attach([$this->c['member']->id, $this->c['moderator']->id, $this->c['admin']->id]);
+            $message = ChatMessage::factory()->create(['space_id' => null, 'conversation_id' => $conversation->id, 'community_id' => $this->c['community']->id, 'author_id' => $this->c['member']->id]);
+
+            return ReportableItems::find($this->c['community'], KnowiiReportItemKind::DirectMessage, $message->cuid);
+        },
     ];
 
     expectAllowedRoles($this->c, 'create', [Report::class, $items[$item]()], $allowed);
@@ -410,6 +420,7 @@ test('report abilities per role (#1394, ADR 0081)', function (string $item, arra
     'a post of a moderator in a public space' => ['public post', ['owner', 'admin', 'member']],
     'the profile of an admin' => ['profile of the admin', ['owner', 'moderator', 'member']],
     'the profile of the owner' => ['profile of the owner', []],
+    'a direct message: its other participants only' => ['direct message', ['admin', 'moderator']],
 ]);
 
 test('withdraw a report: its reporter, while the case is open (#1394, ADR 0081)', function () {

@@ -5,9 +5,13 @@
 
 {{ App\Support\MailText::plain($words) }}
 
+@if ($url !== null)
 @component('mail::button', ['url' => App\Support\MailText::address($url)])
 {{ __('Open the page of the :kind', ['kind' => $kind]) }}
 @endcomponent
+@else
+{{ __('Only the participants of the conversation can open a direct message. Its copy is in the case.') }}
+@endif
 
 {{ __('Item: :kind :item. Case: :case', ['kind' => $kind, 'item' => $item, 'case' => $case]) }}
 

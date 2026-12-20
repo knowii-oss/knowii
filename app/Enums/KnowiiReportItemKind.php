@@ -4,8 +4,8 @@ namespace App\Enums;
 
 /**
  * The kinds of items that a member reports (#1394, ADR 0081). A comment of a post, of a resource and of an event is one
- * kind: it is one table. A direct message is a chat message of a conversation; R1 takes every kind but `direct_message`,
- * which comes with slice R2c. App\Support\ReportableItems is the only place that finds an item of a kind.
+ * kind: it is one table. A direct message is a chat message of a conversation, reported by its participants only (slice
+ * R2c). App\Support\ReportableItems is the only place that finds an item of a kind.
  * WARNING: aligned with REPORT_ITEM_KINDS (report.schema.ts) and the checks of the table `moderation_cases`
  */
 enum KnowiiReportItemKind: string

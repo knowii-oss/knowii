@@ -107,6 +107,27 @@ function rptReport(User $user, KnowiiReportItemKind $kind, Post|Comment|ChatMess
 
 const RPT_KINDS = ['post', 'comment', 'comment of an event', 'chat message', 'resource', 'profile'];
 
+/**
+ * A direct message of the first person (or the given author) in a conversation of these people; two people make a
+ * one-to-one conversation
+ *
+ * @param  list<User>  $people
+ */
+function rptDirect(array $people, string $body = 'A private threat', ?User $author = null, ?Community $community = null): ChatMessage
+{
+    $community ??= test()->c['community'];
+    $conversation = Conversation::query()->create([
+        'community_id' => $community->id, 'created_by' => $people[0]->id,
+        'direct_key' => count($people) === 2 ? Conversation::directKey($people[0], $people[1]) : null,
+    ]);
+    $conversation->participants()->attach(array_map(static fn (User $user): int => $user->id, $people));
+
+    return ChatMessage::factory()->create([
+        'space_id' => null, 'conversation_id' => $conversation->id, 'community_id' => $community->id,
+        'author_id' => ($author ?? $people[0])->id, 'body' => $body,
+    ]);
+}
+
 test('a member reports an item of each kind: the first report opens its case, with a copy of the item and its author', function (string $name) {
     [$kind, $item] = rptItem($name);
 
@@ -135,6 +156,72 @@ test('a member reports an item of each kind: the first report opens its case, wi
         default => $this->discussion->id,
     });
 })->with(RPT_KINDS);
+
+test('a participant reports a direct message: its case has the conversation, no space and a copy of the message', function () {
+    $message = rptDirect([$this->author, $this->reporter, $this->c['member']]);
+
+    $report = rptReport($this->reporter, KnowiiReportItemKind::DirectMessage, $message, ['reason' => 'harassment']);
+
+    $case = $report->moderationCase;
+    expect($report->wasRecentlyCreated)->toBeTrue()
+        ->and($case->item_kind)->toBe(KnowiiReportItemKind::DirectMessage)
+        ->and($case->item_cuid)->toBe($message->cuid)
+        ->and($case->chat_message_id)->toBe($message->id)
+        ->and($case->conversation_id)->toBe($message->conversation_id)
+        ->and($case->space_id)->toBeNull()
+        ->and($case->author_id)->toBe($this->author->id)
+        ->and($case->content_title)->toBeNull()
+        ->and($case->content_copy)->toBe('A private threat')
+        ->and(ModerationCases::hasOpenCase($this->c['community'], KnowiiReportItemKind::DirectMessage, $message->cuid))->toBeTrue();
+});
+
+test('a direct message: a block and direct messages turned off change nothing for a participant who reports', function () {
+    $message = rptDirect([$this->author, $this->reporter]);
+    $this->reporter->blockedUsers()->attach($this->author->id);
+    $this->c['community']->update(['direct_messages_enabled' => false]);
+
+    expect(rptReport($this->reporter, KnowiiReportItemKind::DirectMessage, $message)->wasRecentlyCreated)->toBeTrue();
+});
+
+test('the own direct message, a deleted one, the line "left the conversation" and a direct message of the owner are refused (422)', function (Closure $make, string $words) {
+    [$user, $message] = $make();
+
+    expect(fn () => rptReport($user, KnowiiReportItemKind::DirectMessage, $message))->toThrow(BusinessException::class, $words);
+    expect(ModerationCase::query()->count())->toBe(0);
+})->with([
+    'the own direct message' => [fn () => [test()->author, rptDirect([test()->author, test()->reporter])], 'You cannot report your own direct message.'],
+    'a deleted direct message' => [function () {
+        $message = rptDirect([test()->author, test()->reporter]);
+        $message->update(['deleted_at' => now(), 'body' => '']);
+
+        return [test()->reporter, $message];
+    }, 'This direct message is no longer there.'],
+    'the line "left the conversation"' => [function () {
+        $message = rptDirect([test()->author, test()->reporter, test()->c['member']], '', test()->c['member']);
+        $message->update(['notice' => 'left']);
+
+        return [test()->reporter, $message];
+    }, 'This direct message is no longer there.'],
+    'a direct message of the owner' => [fn () => [test()->reporter, rptDirect([test()->c['owner'], test()->reporter])], 'write to Example Ltd (Ireland)'],
+]);
+
+test('a report "Against the law" on a direct message mails the operator without an address: only the participants open a conversation', function () {
+    $message = rptDirect([$this->author, $this->reporter]);
+
+    $report = rptReport($this->reporter, KnowiiReportItemKind::DirectMessage, $message, ['reason' => 'illegal', 'text' => 'It threatens me.', 'good_faith' => true]);
+
+    Mail::assertQueued(IllegalContentReported::class, function (IllegalContentReported $mail) use ($report, $message): bool {
+        $rendered = $mail->render();
+        $conversationCuid = (string) $message->conversation?->cuid;
+        expect($rendered)->not->toContain($conversationCuid)
+            ->and($rendered)->not->toContain('/messages/')
+            ->and($rendered)->not->toContain('Open the page')
+            ->and($rendered)->not->toContain($this->reporter->username)
+            ->and($rendered)->toContain('Only the participants of the conversation can open a direct message. Its copy is in the case.');
+
+        return $mail->itemUrl === null && $mail->caseCuid === $report->moderationCase->cuid && $mail->itemKind === 'direct message';
+    });
+});
 
 test('the copy holds what the reporters saw: the title and the source, the address of a resource, the visible fields of a profile', function () {
     [, $post] = rptItem('post');
@@ -227,11 +314,27 @@ test('a person who cannot read the item gets the answer of an item that does not
 
         return [test()->reporter, 'chat_message', $message->cuid, null];
     }],
-    'a direct message, before the reports of direct messages' => [function () {
-        $conversation = Conversation::query()->create(['community_id' => test()->c['community']->id, 'created_by' => test()->author->id]);
-        $message = ChatMessage::factory()->create(['space_id' => null, 'conversation_id' => $conversation->id, 'community_id' => test()->c['community']->id, 'author_id' => test()->author->id]);
+    'a direct message, for a member who is not in its conversation' => [fn () => [test()->c['member'], 'direct_message', rptDirect([test()->author, test()->reporter])->cuid, null]],
+    'a direct message, for a person who left the group conversation' => [function () {
+        $message = rptDirect([test()->author, test()->reporter, test()->c['member']]);
+        $message->conversation?->participants()->detach(test()->reporter->id);
 
         return [test()->reporter, 'direct_message', $message->cuid, null];
+    }],
+    'a direct message, for a participant who left the community' => [function () {
+        $message = rptDirect([test()->author, test()->reporter]);
+        test()->c['community']->users()->detach(test()->reporter->id);
+
+        return [test()->reporter, 'direct_message', $message->cuid, null];
+    }],
+    'a chat message of a space sent as a direct message' => [fn () => [test()->reporter, 'direct_message', rptItem('chat message')[1]->cuid, null]],
+    'a direct message of another community' => [function () {
+        $other = communityWithMembers();
+        foreach ([test()->author, test()->reporter] as $user) {
+            $other['community']->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Member]);
+        }
+
+        return [test()->reporter, 'direct_message', rptDirect([test()->author, test()->reporter], community: $other['community'])->cuid, null];
     }],
     'the own item in a space that the person cannot read' => [fn () => [test()->author, 'post', rptItem('post', null, test()->hidden)[1]->cuid, null]],
     'a marker in a space that the person cannot read' => [function () {

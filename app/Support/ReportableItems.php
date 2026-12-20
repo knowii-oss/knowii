@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * The only place that knows the kinds of items that a member reports (#1394, ADR 0081): it finds an item of a kind in a
- * community, tells whether a person can read it, and reads its author, its space, its copy and the address of its page.
+ * community, tells whether a person can read it, and reads its author, its space or its conversation, its copy and the
+ * address of its page.
  * A new kind (an event, with its host as the author) is one case of KnowiiReportItemKind, one branch in find() and one in
  * readable(), and its column in `moderation_cases`.
  */
@@ -33,9 +34,8 @@ final class ReportableItems
     ];
 
     /**
-     * The item of this kind and cuid in the community, or null. A chat message of a conversation (a direct message) is not
-     * a `chat_message`, and the kind `direct_message` finds nothing until the reports of direct messages (slice R2c). A
-     * profile is the one of a member of the community.
+     * The item of this kind and cuid in the community, or null. A chat message of a conversation is a `direct_message`,
+     * never a `chat_message`, and the reverse. A profile is the one of a member of the community.
      */
     public static function find(Community $community, KnowiiReportItemKind $kind, string $cuid): ?ReportableItem
     {
@@ -43,7 +43,7 @@ final class ReportableItems
             KnowiiReportItemKind::Post => self::post(Post::query()->where('community_id', $community->id)->where('cuid', $cuid)->first(), $community),
             KnowiiReportItemKind::Comment => self::comment(Comment::query()->where('community_id', $community->id)->where('cuid', $cuid)->first(), $community),
             KnowiiReportItemKind::ChatMessage => self::chatMessage(ChatMessage::query()->where('community_id', $community->id)->whereNotNull('space_id')->where('cuid', $cuid)->first(), $community),
-            KnowiiReportItemKind::DirectMessage => null,
+            KnowiiReportItemKind::DirectMessage => self::directMessage(ChatMessage::query()->where('community_id', $community->id)->whereNotNull('conversation_id')->where('cuid', $cuid)->first(), $community),
             KnowiiReportItemKind::Resource => self::resource(CommunityResource::query()->where('community_id', $community->id)->where('cuid', $cuid)->first(), $community),
             KnowiiReportItemKind::Profile => self::profile(User::query()->with('profile')->where('cuid', $cuid)->first(), $community),
         };
@@ -51,7 +51,8 @@ final class ReportableItems
 
     /**
      * Whether the person reads the item, with the rule of its page. A profile is read by the members of the community only
-     * (the member directory, ADR 0056).
+     * (the member directory, ADR 0056). A direct message is read by the participants of its conversation who are still
+     * members (ConversationPolicy::view), and, through a token, only with the ability `messages:read` (ADR 0028, point 8).
      */
     public static function readable(User $user, ReportableItem $item): bool
     {
@@ -59,6 +60,8 @@ final class ReportableItems
 
         return match (true) {
             $item->model instanceof Post, $item->model instanceof Comment, $item->model instanceof CommunityResource => $gate->allows('view', $item->model),
+            $item->model instanceof ChatMessage && $item->model->conversation !== null => $gate->allows('view', $item->model->conversation)
+                && InvitationGrants::tokenAllows($user, 'messages:read'),
             $item->model instanceof ChatMessage => $item->model->space !== null && $gate->allows('view', $item->model->space),
             $item->model instanceof User => $user->belongsToCommunity($item->community),
         };
@@ -128,6 +131,33 @@ final class ReportableItems
             editedAt: $message->edited_at,
             hasEditTime: true,
             pageUrl: route('spaces.show', ['communitySlug' => $community->slug, 'spaceSlug' => $message->space->slug]),
+        );
+    }
+
+    /**
+     * A message of a conversation. It has no page that the team can open: only the participants read a conversation
+     * (decision 10 of the reports design), so it has no address.
+     */
+    private static function directMessage(?ChatMessage $message, Community $community): ?ReportableItem
+    {
+        if ($message === null || $message->conversation_id === null) {
+            return null;
+        }
+
+        return new ReportableItem(
+            kind: KnowiiReportItemKind::DirectMessage,
+            model: $message,
+            community: $community,
+            spaceId: null,
+            conversationId: $message->conversation_id,
+            authorId: $message->author_id,
+            // A deleted message, and the line "left the conversation"
+            isMarker: $message->isDeleted() || $message->isNotice(),
+            title: null,
+            copy: $message->body,
+            editedAt: $message->edited_at,
+            hasEditTime: true,
+            pageUrl: null,
         );
     }
 
