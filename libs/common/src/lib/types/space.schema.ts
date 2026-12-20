@@ -137,6 +137,8 @@ export const spaceSchema = baseEntitySchema.extend({
   access_groups: z.array(z.object({ cuid: z.string(), name: z.string() })).optional(),
   // What the members who did not choose get (#1497): null is the built-in default. For the people who manage the spaces only
   default_notification_level: z.enum(['all', 'mine']).nullable().optional(),
+  // The members without access see the space with a lock (#1421, ADR 0082). For the people who manage the spaces only
+  show_locked: z.boolean().optional(),
 });
 export type Space = z.infer<typeof spaceSchema>;
 

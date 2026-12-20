@@ -1,6 +1,9 @@
 <?php
 
+use App\ApiRoutes;
+use App\Contracts\Spaces\CreatesSpaces;
 use App\Contracts\Spaces\UpdatesSpaceLockScreens;
+use App\Contracts\Spaces\UpdatesSpaces;
 use App\Contracts\Uploads\UploadsImages;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiSpaceType;
@@ -282,4 +285,62 @@ test('uploads:prune keeps the image and the images of the text, and deletes them
 
 test('the database holds the rule: a space that is not for access groups never shows locked', function () {
     expect(fn () => $this->membersSpace->update(['show_locked' => true]))->toThrow(QueryException::class);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The space: the reset when it leaves "groups", and the switch for its managers
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('a space that leaves "groups" stops showing locked in the same write, and keeps its lock screen as a draft', function (string $visibility) {
+    lockScreenWrite($this->c['owner'], $this->course, lockScreenInput());
+
+    $space = app(UpdatesSpaces::class)->update($this->c['owner'], $this->course->fresh(), ['visibility' => $visibility]);
+
+    expect($space->show_locked)->toBeFalse()
+        ->and($space->visibility->value)->toBe($visibility)
+        ->and(SpaceLockScreen::query()->where('space_id', $this->course->id)->value('title'))->toBe('The advanced course');
+
+    // Back to "groups": the space stays hidden until a manager shows it again
+    $back = app(UpdatesSpaces::class)->update($this->c['owner'], $space, ['visibility' => 'groups', 'access_groups' => [$this->paid->cuid]]);
+    expect($back->show_locked)->toBeFalse();
+})->with(['members', 'public']);
+
+test('a change that keeps "groups" keeps the switch', function () {
+    lockScreenWrite($this->c['owner'], $this->course, lockScreenInput());
+
+    $space = app(UpdatesSpaces::class)->update($this->c['owner'], $this->course->fresh(), ['name' => 'Advanced course, 2027', 'visibility' => 'groups']);
+
+    expect($space->show_locked)->toBeTrue();
+});
+
+test('a new space starts hidden', function () {
+    $space = app(CreatesSpaces::class)->create($this->c['owner'], $this->c['community'], [
+        'space_group_cuid' => $this->group->cuid, 'name' => 'Masterclass', 'type' => 'discussion', 'visibility' => 'groups', 'posting_policy' => 'members', 'access_groups' => [$this->paid->cuid],
+    ]);
+
+    expect($space->show_locked)->toBeFalse();
+    $this->actingAs($this->c['owner'])
+        ->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_SPACE => $space->cuid]))
+        ->assertOk()
+        ->assertJsonPath('data.show_locked', false);
+});
+
+test('the space gives show_locked to the people who manage the spaces only', function () {
+    lockScreenWrite($this->c['owner'], $this->course, lockScreenInput());
+    $path = ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_SPACE => $this->course->cuid]);
+
+    $this->actingAs($this->c['admin'])->getJson($path)->assertOk()->assertJsonPath('data.show_locked', true);
+    // The moderator reads the space (in the group) and does not manage the spaces
+    $this->actingAs($this->c['moderator'])->getJson($path)->assertOk()->assertJsonMissingPath('data.show_locked');
+
+    $members = ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_SPACE => $this->membersSpace->cuid]);
+    $this->actingAs($this->c['member'])->getJson($members)->assertOk()->assertJsonMissingPath('data.show_locked');
+});
+
+test('PATCH of a space does not take show_locked: one writer for one setting', function () {
+    $path = ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_SPACE => $this->course->cuid]);
+
+    $this->actingAs($this->c['owner'])->patchJson($path, ['show_locked' => true, 'description' => 'For the buyers'])->assertOk();
+
+    expect($this->course->fresh()?->show_locked)->toBeFalse();
 });
