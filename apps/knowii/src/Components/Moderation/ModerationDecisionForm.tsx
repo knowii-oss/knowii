@@ -217,12 +217,12 @@ export function ModerationDecisionForm({
 
       <fieldset className="flex flex-col gap-2" aria-describedby={errors.action ? fieldIds.action : undefined}>
         <legend className="mb-1 font-semibold">{MODERATION_WORDS.whatDoYouDo}</legend>
-        <label className="flex items-center gap-3">
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 md:min-h-0">
           <Radio value="keep" {...register('action')} />
           <span>{MODERATION_WORDS.keep}</span>
         </label>
         {offersRemove && (
-          <label className="flex items-center gap-3">
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 md:min-h-0">
             <Radio value="remove" {...register('action')} />
             <span>{removeLabel(kind, name)}</span>
           </label>
@@ -230,28 +230,31 @@ export function ModerationDecisionForm({
         <InputError id={fieldIds.action} message={errors.action?.message} />
       </fieldset>
 
-      {removesContent && offersReplies && (
-        <div className="flex flex-col gap-1">
-          <label className="flex cursor-pointer items-start gap-3 text-sm">
-            <Checkbox {...register('delete_replies')} aria-describedby={errors.delete_replies ? fieldIds.replies : undefined} />
-            <span className="pt-0.5">{repliesLabel(kind, repliesCount)}</span>
-          </label>
-          <InputError id={fieldIds.replies} message={errors.delete_replies?.message} />
-        </div>
-      )}
-
       {kind !== 'profile' && canRemoveMember && (
-        <div className="flex flex-col gap-1">
-          <label className="flex cursor-pointer items-start gap-3 text-sm">
-            <Checkbox {...register('remove_member')} aria-describedby={errors.remove_member ? fieldIds.member : undefined} />
-            <span className="pt-0.5">{removeMemberLabel(name)}</span>
-          </label>
-          <InputError id={fieldIds.member} message={errors.remove_member?.message} />
-        </div>
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1 font-semibold">{MODERATION_WORDS.memberLegend}</legend>
+          <div className="flex flex-col gap-1">
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 md:min-h-0 text-sm">
+              <Checkbox {...register('remove_member')} aria-describedby={errors.remove_member ? fieldIds.member : undefined} />
+              <span>{removeMemberLabel(name)}</span>
+            </label>
+            <InputError id={fieldIds.member} message={errors.remove_member?.message} />
+          </div>
+        </fieldset>
       )}
 
       {removes && (
-        <>
+        <fieldset className="flex flex-col gap-4">
+          <legend className="mb-1 font-semibold">{MODERATION_WORDS.removalLegend}</legend>
+          {removesContent && offersReplies && (
+            <div className="flex flex-col gap-1">
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 md:min-h-0 text-sm">
+                <Checkbox {...register('delete_replies')} aria-describedby={errors.delete_replies ? fieldIds.replies : undefined} />
+                <span>{repliesLabel(kind, repliesCount)}</span>
+              </label>
+              <InputError id={fieldIds.replies} message={errors.delete_replies?.message} />
+            </div>
+          )}
           <div className="flex flex-col gap-1">
             <InputLabel id={fieldIds.groundLabel} htmlFor={fieldIds.ground} value={`${MODERATION_WORDS.whichRule} (required)`} />
             <Controller
@@ -287,7 +290,7 @@ export function ModerationDecisionForm({
             <CharacterCount id={fieldIds.noteCount} length={note.length} max={MODERATION_NOTE_MAX_LENGTH} />
             <InputError id={fieldIds.noteError} message={errors.note?.message} />
           </div>
-        </>
+        </fieldset>
       )}
 
       {contactEmail !== '' && <p className="text-sm text-muted">{threatLine(contactEmail)}</p>}
