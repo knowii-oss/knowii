@@ -129,7 +129,7 @@ class DecideModerationCase implements DecidesModerationCases
      * it is the removal of the member. A removal of the content or of the member names its rule; the note is required for
      * two rules; a "keep" carries no rule and no note.
      *
-     * @param  array<string, mixed>  $input
+     * @param  array<mixed>  $input
      * @return array{content_action: KnowiiModerationContentAction, delete_replies: bool, remove_member: bool, ground: ?KnowiiModerationGround, note: ?string}
      */
     private static function validated(ModerationCase $case, array $input): array
