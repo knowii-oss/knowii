@@ -6,14 +6,22 @@ meta {
 
 post {
   url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/membership
-  body: none
+  body: json
   auth: none
 }
 
 headers {
   Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "from": "/community/tests/space/welcome"
+  }
 }
 
 docs {
-  The current person joins an open community by themselves, as a member (#1486, ADR 0044). The community must be open (join_policy), the email address verified (403 otherwise), and the person not a member yet. A person whom a manager removed gets a 422: "You cannot join this community by yourself. Ask the team for an invitation." A community by invitation also gets a 422. Joining gives the access groups that the managers marked for every new member (#1398, ADR 0083), and no other group by itself. Returns 201 with the community as a member sees it, and metadata.hidden_from_member_list: whether the join hid the caller from the member lists, because an invitation of their address carried that choice (#1396). Limited to 10 a minute per person.
+  The current person joins an open community by themselves, as a member (#1486, ADR 0044). The community must be open (join_policy), the email address verified (403 otherwise), and the person not a member yet. A person whom a manager removed gets a 422: "You cannot join this community by yourself. Ask the team for an invitation." A community by invitation also gets a 422. Joining gives the access groups that the managers marked for every new member (#1398, ADR 0083), and no other group by itself. Returns 201 with the community as a member sees it, metadata.hidden_from_member_list: whether the join hid the caller from the member lists, because an invitation of their address carried that choice (#1396), and metadata.landing: the path of the page to open after the join (#1398).
+  from (optional): the path of the page where the person pressed "Join". metadata.landing is that page when it is a page in a space of this community that the person reads after the join; else the landing space that the managers chose, when the person reads it; else the community home. A from that is not a string or that is longer than 2048 characters gives a 400, and the person does not join. Limited to 10 a minute per person.
 }

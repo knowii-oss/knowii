@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\InviteLinks;
 use App\Support\InviteLinkTexts;
+use App\Support\Landing;
 use App\Traits\ApiResponses;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
@@ -52,8 +53,10 @@ class InviteLinkJoinApiController extends Controller
      * Join the community of an invite link, as a member, with the access groups and the member tags of the link. The email
      * address of the caller must be verified. A member gets a 422 "You are already a member of this community" and a
      * person whom a manager removed a 422 with the text of the block: nothing changes for them. Returns the community as a
-     * member sees it, and `metadata.hidden_from_member_list`: whether the join hid the caller from the member lists,
-     * because an invitation of their address carried that choice (#1396). Limited per minute.
+     * member sees it, `metadata.hidden_from_member_list`: whether the join hid the caller from the member lists,
+     * because an invitation of their address carried that choice (#1396), and `metadata.landing`: the path of the page to
+     * open after the join, the landing space that the managers chose when the caller reads it, else the community home
+     * (#1398). Limited per minute.
      *
      * @throws AuthenticationException
      */
@@ -69,6 +72,7 @@ class InviteLinkJoinApiController extends Controller
 
         return self::created($community->loadCount('users')->toResource()->withLargeFields(), 'Community joined', [
             'hidden_from_member_list' => $wasShown && ! $user->showsInMemberList(),
+            'landing' => Landing::afterJoin($user, $community),
         ]);
     }
 }

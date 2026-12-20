@@ -1,8 +1,10 @@
 <?php
 
+use App\ApiRoutes;
 use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
 use App\Contracts\CommunityMembers\JoinsCommunities;
 use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
+use App\Enums\KnowiiApiResponseType;
 use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiSpaceType;
@@ -371,3 +373,71 @@ test('the page of an invite link, for a person whom an invitation hid, goes to t
 test('the page of an invite link goes to the community home without a landing space', function () {
     afterJoinThroughTheLinkPage($this->person)->assertRedirect(AFTER_JOIN_HOME);
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The API: `from` and `metadata.landing`
+// ---------------------------------------------------------------------------------------------------------------------
+
+function afterJoinOpenJoinPath(): string
+{
+    return ApiRoutes::path(ApiRoutes::COMMUNITY_MEMBERSHIP, [ApiRoutes::PARAM_COMMUNITY => test()->community->cuid]);
+}
+
+test('the open join answers the page after the join', function (?string $from, string $landing) {
+    afterJoinLandAt(($this->space)('welcome', KnowiiSpaceVisibility::Members));
+    $body = $from === null ? [] : ['from' => $from];
+
+    $this->actingAs($this->person)->postJson(afterJoinOpenJoinPath(), $body)
+        ->assertCreated()
+        ->assertJsonPath('metadata.landing', $landing)
+        ->assertJsonPath('metadata.hidden_from_member_list', false);
+})->with([
+    'without from' => [null, AFTER_JOIN_WELCOME],
+    'from the public page of the community' => [AFTER_JOIN_HOME, AFTER_JOIN_WELCOME],
+    'from a public post' => [AFTER_JOIN_PUBLIC_POST, AFTER_JOIN_PUBLIC_POST],
+    'from a post of a groups space that no mark opens' => [AFTER_JOIN_GROUPS_POST, AFTER_JOIN_WELCOME],
+    'from a page of another community' => ['/community/far-harbour/space/members-talk/post/hello-members', AFTER_JOIN_WELCOME],
+    'from a text that is not a page' => ['not a page', AFTER_JOIN_WELCOME],
+]);
+
+test('a person who opens a post of a members space gets the page without access, joins there, and the post is the page after the join', function () {
+    $this->actingAs($this->person)->get(AFTER_JOIN_MEMBERS_POST)->assertForbidden();
+
+    $this->actingAs($this->person)->postJson(afterJoinOpenJoinPath(), ['from' => AFTER_JOIN_MEMBERS_POST])
+        ->assertCreated()
+        ->assertJsonPath('metadata.landing', AFTER_JOIN_MEMBERS_POST);
+
+    $this->actingAs($this->person)->get(AFTER_JOIN_MEMBERS_POST)->assertOk();
+});
+
+test('the open join refuses a from that is not a string or that is too long, and the person stays outside', function (mixed $from) {
+    $this->actingAs($this->person)->postJson(afterJoinOpenJoinPath(), ['from' => $from])
+        ->assertStatus(400)
+        ->assertJsonPath('type', KnowiiApiResponseType::ValidationIssue->value)
+        ->assertJsonStructure(['errors' => ['from']]);
+
+    expect(User::query()->findOrFail($this->person->id)->belongsToCommunity($this->community))->toBeFalse();
+})->with([
+    'a list' => [[AFTER_JOIN_PUBLIC_POST]],
+    'a number' => [42],
+    'a boolean' => [true],
+    'too long' => ['/'.str_repeat('a', Landing::MAX_LENGTH)],
+]);
+
+test('the open join takes a from of the longest length', function () {
+    $this->actingAs($this->person)->postJson(afterJoinOpenJoinPath(), ['from' => '/'.str_repeat('a', Landing::MAX_LENGTH - 1)])
+        ->assertCreated()
+        ->assertJsonPath('metadata.landing', AFTER_JOIN_HOME);
+});
+
+test('the join through an invite link answers the page after the join', function (bool $withLanding) {
+    if ($withLanding) {
+        afterJoinLandAt(($this->space)('welcome', KnowiiSpaceVisibility::Members));
+    }
+    $link = InviteLink::factory()->create(['community_id' => $this->community->id]);
+
+    $this->actingAs($this->person)
+        ->postJson(ApiRoutes::path(ApiRoutes::INVITE_LINK_MEMBERSHIP, [ApiRoutes::PARAM_INVITE_LINK_TOKEN => $link->token]))
+        ->assertCreated()
+        ->assertJsonPath('metadata.landing', $withLanding ? AFTER_JOIN_WELCOME : AFTER_JOIN_HOME);
+})->with(['with a landing space' => true, 'without a landing space' => false]);
