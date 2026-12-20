@@ -5,8 +5,7 @@ use Symfony\Component\Process\Process;
 /*
  * The script that fetches a new image on a server (deploy/server/knowii-update.sh, #1172, ADR 0046). Each test runs
  * the real script with bash, with a fake docker and a fake curl first on the PATH (tests/Fixtures/server-update): they
- * answer from the files that the test writes, and they write every call to a file. No network, no Docker. The tests of
- * the copy of the Compose file need jq, like the script (CI has it).
+ * answer from the files that the test writes, and they write every call to a file. No network, no Docker.
  */
 
 const SERVER_UPDATE_REPOSITORY = 'ghcr.io/example/knowii';
@@ -28,11 +27,6 @@ function serverUpdateImage(string $character): string
 function serverUpdateRevision(string $character): string
 {
     return str_repeat($character, 40);
-}
-
-function serverUpdateHasJq(): bool
-{
-    return (new Process(['sh', '-c', 'command -v jq']))->run() === 0;
 }
 
 /**
@@ -119,8 +113,8 @@ function serverUpdateCommit(array $folders, string $image, string $compose = SER
 }
 
 /**
- * Runs the script with the fakes first on the PATH. The settings default to a plain run: the Compose file of the
- * server stays, no legal texts, no renewal of the containers.
+ * Runs the script with the fakes first on the PATH. The settings default to a plain run: no legal texts, no renewal of
+ * the containers.
  *
  * @param  array{root: string, fake: string, stack: string, state: string}  $folders
  * @param  array<string, string>  $settings
@@ -139,7 +133,6 @@ function serverUpdateRun(array $folders, array $settings = []): Process
         'KNOWII_IMAGE_REPOSITORY' => SERVER_UPDATE_REPOSITORY,
         'KNOWII_FOLLOW_TAG' => 'main',
         'KNOWII_SOURCE_REPOSITORY' => SERVER_UPDATE_SOURCE,
-        'KNOWII_SYNC_COMPOSE_FILE' => 'false',
         'KNOWII_LEGAL_DIR' => '',
         'KNOWII_WAIT_TIMEOUT' => '300',
         'KNOWII_RENEW_CONTAINERS' => 'false',
@@ -227,23 +220,6 @@ function serverUpdateTar(string $root, string $archive, array $files): void
 function serverUpdateMode(string $path): string
 {
     return substr(sprintf('%o', fileperms($path)), -3);
-}
-
-/**
- * A Compose file as JSON (JSON is YAML; the fake docker renders it as it is), with the given extra keys of the app
- * service and the given top-level volumes
- *
- * @param  array<string, string|bool|list<string|array<string, string>>>  $app
- * @param  array<string, array<string, string|array<string, string>>>  $volumes
- */
-function serverUpdateComposeJson(array $app = [], array $volumes = []): string
-{
-    $compose = ['name' => 'example', 'services' => ['app' => ['image' => 'example', ...$app]]];
-    if ($volumes !== []) {
-        $compose['volumes'] = $volumes;
-    }
-
-    return json_encode($compose, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n";
 }
 
 beforeEach(function () {
@@ -334,18 +310,6 @@ test('the archive comes from the source repository of the settings, over https o
         ->and($curl[0])->toEndWith(' https://github.com/'.SERVER_UPDATE_SOURCE.'/archive/'.serverUpdateRevision('b').'.tar.gz')
         // The source repository is never read from the image
         ->and(serverUpdateCallsWith($this->folders, 'org.opencontainers.image.source'))->toBe([]);
-});
-
-test('a Compose file of the commit that differs: one line asks to update it, and the file of the server stays (#1172)', function () {
-    serverUpdateImages($this->folders, 'a', 'b');
-    serverUpdateCommit($this->folders, 'b', SERVER_UPDATE_NEW_COMPOSE);
-
-    $run = serverUpdateRun($this->folders);
-
-    expect($run->getExitCode())->toBe(0, $run->getErrorOutput())
-        ->and($run->getOutput())->toContain('the Compose file of the commit '.serverUpdateRevision('b').' differs from '.$this->folders['stack'].'/compose.production.yaml: this server keeps its file. Update it by hand')
-        ->and(file_get_contents($this->folders['stack'].'/compose.production.yaml'))->toBe(SERVER_UPDATE_OLD_COMPOSE)
-        ->and(serverUpdateCallsWith($this->folders, ' config '))->toBe([]);
 });
 
 test('without the buildx plugin, or when it gives no answer, a pull of the followed tag gives the digest (#1172)', function (string $fault) {
@@ -517,7 +481,7 @@ test('the image that runs is the one that failed: exit code 4, never recorded as
         ->and(serverUpdateCallsWith($this->folders, ' up '))->toBe([]);
 });
 
-test('a run that stopped before its end: the next run puts the files and the image of before back (#1172)', function () {
+test('a run that stopped before its end: the next run puts the legal texts and the image of before back (#1172)', function () {
     // The stopped run had started the new image b
     serverUpdateImages($this->folders, 'b', 'b');
     serverUpdateTar($this->folders['root'], $this->folders['root'].'/legal.previous.tar', ['policy.md' => "# Old\n"]);
@@ -525,14 +489,11 @@ test('a run that stopped before its end: the next run puts the files and the ima
         'deploying' => implode("\n", [
             'target='.serverUpdateImage('b'),
             'previous='.serverUpdateImage('a'),
-            'compose='.$this->folders['state'].'/compose.previous.yaml',
             'legal='.$this->folders['state'].'/legal.previous.tar',
         ])."\n",
-        'compose.previous.yaml' => SERVER_UPDATE_OLD_COMPOSE,
         'legal.previous.tar' => (string) file_get_contents($this->folders['root'].'/legal.previous.tar'),
         'deployed' => serverUpdateImage('a')."\n",
     ]);
-    file_put_contents($this->folders['stack'].'/compose.production.yaml', SERVER_UPDATE_NEW_COMPOSE);
 
     $run = serverUpdateRun($this->folders);
 
@@ -550,7 +511,7 @@ test('a run that stopped before its end: the next run puts the files and the ima
 
 test('a record of a stopped run that cannot be read stops the runs (#1172)', function () {
     serverUpdateImages($this->folders, 'b', 'b');
-    serverUpdateState($this->folders, ['deploying' => "target=somewhere\nprevious=".serverUpdateImage('a')."\ncompose=/etc/passwd\n"]);
+    serverUpdateState($this->folders, ['deploying' => "target=somewhere\nprevious=".serverUpdateImage('a')."\nlegal=/etc/passwd\n"]);
 
     $run = serverUpdateRun($this->folders);
 
@@ -639,89 +600,68 @@ test('no image runs and none was started before: the first start is by hand (#11
         ->and(serverUpdateCallsWith($this->folders, ' pull '))->toBe([]);
 });
 
-// --- The copy of the Compose file (KNOWII_SYNC_COMPOSE_FILE=true) ------------------------------------------------------
+// --- The Compose file of the server ------------------------------------------------------------------------------------
 
-test('with the copy on, the Compose file of the commit is checked, installed, and put back at a roll back (#1172)', function () {
+test('a Compose file of the commit that differs: the file of the server stays byte for byte, and a line asks to update it at each run (#1172)', function () {
     serverUpdateImages($this->folders, 'a', 'b');
-    $installed = serverUpdateComposeJson(['cap_add' => ['NET_BIND_SERVICE']]);
-    $new = serverUpdateComposeJson([
-        'cap_add' => ['NET_BIND_SERVICE'],
-        'volumes' => [['type' => 'bind', 'source' => $this->folders['stack'].'/data', 'target' => '/data']],
-    ]);
+    serverUpdateCommit($this->folders, 'b', SERVER_UPDATE_NEW_COMPOSE);
+    $installed = "# the file of this server\r\nname: old\nservices: {}\n\n";
     file_put_contents($this->folders['stack'].'/compose.production.yaml', $installed);
-    serverUpdateCommit($this->folders, 'b', $new);
-    file_put_contents($this->folders['fake'].'/health-fails', serverUpdateImage('b')."\n");
 
-    $run = serverUpdateRun($this->folders, ['KNOWII_SYNC_COMPOSE_FILE' => 'true']);
+    $run = serverUpdateRun($this->folders);
 
-    expect($run->getExitCode())->toBe(3, $run->getErrorOutput())
-        ->and(serverUpdateCallsWith($this->folders, 'KNOWII_IMAGE='.serverUpdateImage('b'), '/.knowii-update-next.yaml config --quiet'))->toHaveCount(1)
-        ->and(serverUpdateCallsWith($this->folders, '/.knowii-update-next.yaml config --format json'))->toHaveCount(1)
-        ->and(serverUpdateCallsWith($this->folders, '/compose.production.yaml config --format json'))->toHaveCount(1)
-        ->and(file_get_contents($this->folders['state'].'/compose.previous.yaml'))->toBe($installed)
+    expect($run->getExitCode())->toBe(0, $run->getErrorOutput())
+        ->and($run->getOutput())->toContain('the Compose file of the commit '.serverUpdateRevision('b').' differs from '.$this->folders['stack'].'/compose.production.yaml: the new image starts with the file of this server. Update it by hand')
         ->and(file_get_contents($this->folders['stack'].'/compose.production.yaml'))->toBe($installed)
-        ->and(file_exists($this->folders['stack'].'/.knowii-update-next.yaml'))->toBeFalse();
-})->skip(! serverUpdateHasJq(), 'jq is not installed');
+        // The downloaded file is never beside the installed one: the folder holds the files of the operator only
+        ->and(array_values(array_diff(scandir($this->folders['stack']) ?: [], ['.', '..'])))->toBe(['.env', 'compose.production.yaml'])
+        ->and(serverUpdateCallsWith($this->folders, ' config'))->toBe([])
+        ->and(serverUpdateMode($this->folders['state'].'/commit-compose'))->toBe('600');
 
-test('with the copy on, a Compose file of the commit that is valid and gives no more rights is installed, readable (#1172)', function () {
+    // The next run, with nothing new: the same line, the same file
+    serverUpdateImages($this->folders, 'b', 'b');
+    $next = serverUpdateRun($this->folders);
+
+    expect($next->getExitCode())->toBe(0, $next->getErrorOutput())
+        ->and($next->getOutput())->toContain('the Compose file of the commit '.serverUpdateRevision('b').' of the image that runs differs from '.$this->folders['stack'].'/compose.production.yaml. Update it by hand')
+        ->and($next->getOutput())->toContain('the script never changes it')
+        ->and(file_get_contents($this->folders['stack'].'/compose.production.yaml'))->toBe($installed);
+
+    // The operator updates the file: no line any more
+    file_put_contents($this->folders['stack'].'/compose.production.yaml', SERVER_UPDATE_NEW_COMPOSE);
+    $updated = serverUpdateRun($this->folders);
+
+    expect($updated->getExitCode())->toBe(0, $updated->getErrorOutput())
+        ->and($updated->getOutput())->not->toContain('differs');
+});
+
+test('the override file of the server is passed after the Compose file, and never written (#1172)', function () {
     serverUpdateImages($this->folders, 'a', 'b');
-    file_put_contents($this->folders['stack'].'/compose.production.yaml', serverUpdateComposeJson());
+    serverUpdateCommit($this->folders, 'b');
     file_put_contents($this->folders['stack'].'/compose.override.yaml', "services: {}\n");
-    serverUpdateCommit($this->folders, 'b', serverUpdateComposeJson(['environment' => ['A' => 'b']]));
 
-    $run = serverUpdateRun($this->folders, ['KNOWII_SYNC_COMPOSE_FILE' => 'true', 'KNOWII_COMPOSE_OVERRIDE_FILE' => 'compose.override.yaml']);
+    $run = serverUpdateRun($this->folders, ['KNOWII_COMPOSE_OVERRIDE_FILE' => 'compose.override.yaml']);
 
     $stack = $this->folders['stack'];
     expect($run->getExitCode())->toBe(0, $run->getErrorOutput())
-        ->and(file_get_contents($stack.'/compose.production.yaml'))->toBe(serverUpdateComposeJson(['environment' => ['A' => 'b']]))
-        ->and(serverUpdateMode($stack.'/compose.production.yaml'))->toBe('644')
-        ->and(serverUpdateCallsWith($this->folders, "-f {$stack}/.knowii-update-next.yaml -f {$stack}/compose.override.yaml config --quiet"))->toHaveCount(1)
         ->and(serverUpdateCallsWith($this->folders, "-f {$stack}/compose.production.yaml -f {$stack}/compose.override.yaml up "))->toHaveCount(1)
         ->and(file_get_contents($stack.'/compose.override.yaml'))->toBe("services: {}\n");
-})->skip(! serverUpdateHasJq(), 'jq is not installed');
+});
 
-test('with the copy on, a Compose file that is not valid is refused before anything stops (#1172)', function () {
+test('a deployment writes its record before the first change of the stack, and removes it after the deep check (#1172)', function () {
     serverUpdateImages($this->folders, 'a', 'b');
-    serverUpdateCommit($this->folders, 'b', "INVALID\n");
+    serverUpdateCommit($this->folders, 'b');
 
-    $run = serverUpdateRun($this->folders, ['KNOWII_SYNC_COMPOSE_FILE' => 'true']);
+    $run = serverUpdateRun($this->folders, ['KNOWII_LEGAL_DIR' => SERVER_UPDATE_LEGAL_DIR]);
 
-    expect($run->getExitCode())->toBe(2)
-        ->and($run->getErrorOutput())->toContain('refused '.serverUpdateImage('b').': the Compose file of the commit '.serverUpdateRevision('b').' is not valid')
-        ->and(serverUpdateCallsWith($this->folders, ' up '))->toBe([])
-        ->and(file_get_contents($this->folders['stack'].'/compose.production.yaml'))->toBe(SERVER_UPDATE_OLD_COMPOSE)
-        ->and(file_exists($this->folders['stack'].'/.knowii-update-next.yaml'))->toBeFalse();
-})->skip(! serverUpdateHasJq(), 'jq is not installed');
-
-test('with the copy on, a Compose file that gives a container more than the installed one is refused (#1172)', function (array $app, array $volumes, string $right) {
-    serverUpdateImages($this->folders, 'a', 'b');
-    $installed = serverUpdateComposeJson();
-    file_put_contents($this->folders['stack'].'/compose.production.yaml', $installed);
-    serverUpdateCommit($this->folders, 'b', str_replace('<stack>', $this->folders['stack'], serverUpdateComposeJson($app, $volumes)));
-
-    $run = serverUpdateRun($this->folders, ['KNOWII_SYNC_COMPOSE_FILE' => 'true']);
-
-    expect($run->getExitCode())->toBe(2)
-        ->and($run->getErrorOutput())->toContain('gives a container more than the installed one: '.str_replace('<stack>', $this->folders['stack'], $right))
-        ->and(serverUpdateCallsWith($this->folders, ' up '))->toBe([])
-        ->and(serverUpdateCallsWith($this->folders, ' run '))->toBe([])
-        ->and(file_get_contents($this->folders['stack'].'/compose.production.yaml'))->toBe($installed)
-        ->and(file_get_contents($this->folders['state'].'/failed'))->toBe(serverUpdateDigest('b')."\n");
-})->with([
-    'privileged' => [['privileged' => true], [], 'service app: privileged'],
-    'the network of the host' => [['network_mode' => 'host'], [], 'service app: network_mode host'],
-    'the processes of the host' => [['pid' => 'host'], [], 'service app: pid host'],
-    'the IPC of the host' => [['ipc' => 'host'], [], 'service app: ipc host'],
-    'the users of the host' => [['userns_mode' => 'host'], [], 'service app: userns_mode host'],
-    'an added capability' => [['cap_add' => ['SYS_ADMIN']], [], 'service app: cap_add SYS_ADMIN'],
-    'a device' => [['devices' => [['source' => '/dev/sda', 'target' => '/dev/sda', 'permissions' => 'rwm']]], [], 'service app: device /dev/sda'],
-    'a device as text' => [['devices' => ['/dev/fuse:/dev/fuse']], [], 'service app: device /dev/fuse'],
-    'a security option' => [['security_opt' => ['seccomp:unconfined']], [], 'service app: security_opt seccomp:unconfined'],
-    'a bind mount outside the folder' => [['volumes' => [['type' => 'bind', 'source' => '/etc', 'target' => '/host-etc']]], [], 'service app: a bind mount of /etc'],
-    'a bind mount next to the folder' => [['volumes' => [['type' => 'bind', 'source' => '<stack>-other', 'target' => '/x']]], [], 'service app: a bind mount of <stack>-other'],
-    'the Docker socket' => [['volumes' => [['type' => 'bind', 'source' => '/var/run/docker.sock', 'target' => '/var/run/docker.sock']]], [], 'service app: the Docker socket /var/run/docker.sock'],
-    'a volume with driver options' => [[], ['data' => ['driver_opts' => ['type' => 'none', 'o' => 'bind', 'device' => '/']]], 'volume data: a driver or driver options'],
-])->skip(! serverUpdateHasJq(), 'jq is not installed');
+    $record = 'target='.serverUpdateImage('b')."\nprevious=".serverUpdateImage('a')."\nlegal=".$this->folders['state']."/legal.previous.tar\n";
+    expect($run->getExitCode())->toBe(0, $run->getErrorOutput())
+        // The fake docker keeps the record as it is at the copy of the legal texts (the first change) and at the start
+        ->and(file_exists($this->folders['fake'].'/deploying-at-legal-copy'))->toBeTrue()
+        ->and((string) @file_get_contents($this->folders['fake'].'/deploying-at-legal-copy'))->toBe($record)
+        ->and((string) @file_get_contents($this->folders['fake'].'/deploying-at-up'))->toBe($record)
+        ->and(file_exists($this->folders['state'].'/deploying'))->toBeFalse();
+});
 
 // --- Settings, the state folder and the lock ---------------------------------------------------------------------------
 
