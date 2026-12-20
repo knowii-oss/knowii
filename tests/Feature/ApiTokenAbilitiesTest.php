@@ -236,6 +236,7 @@ function tabHiddenItems(): array
         'the reactions of a comment of an event' => ['method' => 'GET', 'item' => $ofComment(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENT_REACTIONS, $comment->cuid), 'missing' => $ofComment(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENT_REACTIONS, 'nothing-here'), 'body' => []],
         'the change of a comment of an event' => ['method' => 'PATCH', 'item' => $ofComment(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENT, $comment->cuid), 'missing' => $ofComment(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENT, 'nothing-here'), 'body' => ['body' => 'Changed']],
         'a moderation case' => ['method' => 'GET', 'item' => $ofCase($case->cuid), 'missing' => $ofCase('nothing-here'), 'body' => []],
+        'the decision on a moderation case' => ['method' => 'POST', 'item' => $ofCase($case->cuid).'/decision', 'missing' => $ofCase('nothing-here').'/decision', 'body' => ['content_action' => 'kept']],
     ];
 }
 
@@ -291,6 +292,17 @@ test('a moderation case that the person may not read: one answer with a token wi
             ->and($ofMissing->getStatusCode())->toBe($status)
             ->and($ofCase->getContent())->toBe($ofMissing->getContent());
     }
+
+    // The decision: moderation:write, then the same answer for the case and for a missing cuid
+    foreach ([[['moderation:read', 'communities:write'], 403], [['moderation:write'], 404]] as [$abilities, $status]) {
+        $ofCase = tabWithToken($abilities, 'POST', $path($case->cuid).'/decision', ['content_action' => 'kept']);
+        $ofMissing = tabWithToken($abilities, 'POST', $path('nothing-here').'/decision', ['content_action' => 'kept']);
+
+        expect($ofCase->getStatusCode())->toBe($status)
+            ->and($ofMissing->getStatusCode())->toBe($status)
+            ->and($ofCase->getContent())->toBe($ofMissing->getContent());
+    }
+    expect($case->fresh()?->isOpen())->toBeTrue();
 
     // With a session: a moderator below the author, a member and an outsider get one answer for the case and for a missing cuid
     foreach (['moderator', 'member', 'outsider'] as $name) {

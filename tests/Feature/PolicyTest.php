@@ -429,6 +429,11 @@ test('the queue of moderation cases and its cases: the team with "delete content
     expectAllowedRoles($this->c, 'view', [ModerationCase::factory()->onPost($this->publicPost)->create()], ['owner', 'admin']);
 });
 
+test('decide on a moderation case: the people who read it (#1394, slice R2b)', function () {
+    expectAllowedRoles($this->c, 'decide', [ModerationCase::factory()->onPost($this->post)->create()], POLICY_MODERATORS);
+    expectAllowedRoles($this->c, 'decide', [ModerationCase::factory()->onPost($this->publicPost)->create()], ['owner', 'admin']);
+});
+
 test('an author who left the community can no longer edit or delete their post and comment', function () {
     $this->c['community']->users()->detach($this->c['member']);
     $author = User::findOrFail($this->c['member']->id);

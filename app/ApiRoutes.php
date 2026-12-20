@@ -316,6 +316,9 @@ final class ApiRoutes
 
     public const COMMUNITY_MODERATION_CASE = self::COMMUNITY_MODERATION_CASES.'/{'.self::PARAM_MODERATION_CASE.'}';
 
+    // The decision of the team on one case (#1394, slice R2b)
+    public const COMMUNITY_MODERATION_CASE_DECISION = self::COMMUNITY_MODERATION_CASE.'/decision';
+
     public const COMMUNITY_INVITATIONS = self::COMMUNITY.'/invitations';
 
     public const COMMUNITY_INVITATION = self::COMMUNITY_INVITATIONS.'/{'.self::PARAM_INVITATION.'}';

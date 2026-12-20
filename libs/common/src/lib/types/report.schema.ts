@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MODERATION_NOTE_MAX_LENGTH } from '../constants';
 import { authorSchema } from './post.schema';
 
 /**
@@ -203,3 +204,35 @@ export const moderationCaseSchema = z.object({
   earlier_decisions: z.array(moderationCaseEarlierDecisionSchema).optional(),
 });
 export type ModerationCase = z.infer<typeof moderationCaseSchema>;
+
+/**
+ * The decision of the team on one case. A profile is kept: the action on it is `remove_member`. A removal needs `ground`;
+ * `note` is required with `policy_illegal` and `community_rules`; a "keep" without the removal of the member carries
+ * neither. WARNING: aligned with DecideModerationCase.php
+ */
+export const moderationCaseDecisionInputSchema = z
+  .object({
+    content_action: z.enum(['kept', 'removed']),
+    delete_replies: z.boolean().optional(),
+    remove_member: z.boolean().optional(),
+    ground: moderationGroundSchema.nullable().optional(),
+    note: z.string().max(MODERATION_NOTE_MAX_LENGTH).nullable().optional(),
+  })
+  .superRefine((input, context) => {
+    const removes = input.content_action === 'removed' || input.remove_member === true;
+    if (!removes) {
+      if (input.ground) {
+        context.addIssue({ code: 'custom', path: ['ground'], message: 'A rule goes with a removal only.' });
+      }
+      if (input.note) {
+        context.addIssue({ code: 'custom', path: ['note'], message: 'A note to the author goes with a removal only.' });
+      }
+      return;
+    }
+    if (!input.ground) {
+      context.addIssue({ code: 'custom', path: ['ground'], message: 'Choose the rule that it breaks.' });
+    } else if ((input.ground === 'policy_illegal' || input.ground === 'community_rules') && !input.note?.trim()) {
+      context.addIssue({ code: 'custom', path: ['note'], message: 'Name the law or the rule, and say why.' });
+    }
+  });
+export type ModerationCaseDecisionInput = z.infer<typeof moderationCaseDecisionInputSchema>;

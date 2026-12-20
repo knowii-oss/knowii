@@ -11,8 +11,8 @@ use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Who reads the queue of a community and its moderation cases (#1394, ADR 0081, slice R2a of the reports design). The
- * people who report are ReportPolicy.
+ * Who reads the queue of a community and its moderation cases, and who decides on them (#1394, ADR 0081, slices R2a and
+ * R2b of the reports design). The people who report are ReportPolicy.
  *
  * The rule of a case: the right "delete content" (the owner, the admins, the moderators when the community gives it), a
  * rank above the rank of the author of the case, and, for an item of a space, the read of the space. The rank of the author
@@ -59,5 +59,15 @@ class ModerationCasePolicy
         }
 
         return Gate::forUser($user)->allows('view', $space);
+    }
+
+    /**
+     * Keep the item or remove it (slice R2b): the people who read the case. The removal of the member asks the right of
+     * that removal too ("manage members" and a rank above the member, DecideModerationCase). A case that is no longer open
+     * answers 409 in the action, not here: its readers learn who decided.
+     */
+    final public function decide(User $user, ModerationCase $case): bool
+    {
+        return $this->view($user, $case);
     }
 }

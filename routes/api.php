@@ -340,6 +340,8 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         Route::get(ApiRoutes::COMMUNITY_MODERATION_CASES_COUNT, [ModerationCaseApiController::class, 'count'])->middleware('ability:moderation:read');
         Route::scopeBindings()->group(function () {
             Route::get(ApiRoutes::COMMUNITY_MODERATION_CASE, [ModerationCaseApiController::class, 'show'])->middleware('ability:moderation:read');
+            // The decision of the team (slice R2b): the removal of the member also needs communities:write, checked in the action
+            Route::post(ApiRoutes::COMMUNITY_MODERATION_CASE_DECISION, [ModerationCaseApiController::class, 'decide'])->middleware('ability:moderation:write');
         });
 
         // Access groups (#1241, ADR 0025). scopeBindings: a group of another community gives a 404

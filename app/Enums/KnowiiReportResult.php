@@ -18,6 +18,21 @@ enum KnowiiReportResult: string
     case RemovedFromCommunity = 'removed_from_community';
 
     /**
+     * The word of the result on the screens. WARNING: aligned with REPORT_RESULT_LABELS (report.schema.ts)
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::Open => 'Open',
+            self::Removed => 'Removed',
+            self::Kept => 'Kept',
+            self::Gone => 'No longer there',
+            self::NotDecided => 'Not decided',
+            self::RemovedFromCommunity => 'Removed from the community',
+        };
+    }
+
+    /**
      * @return list<string>
      */
     public static function toStringArray(): array
