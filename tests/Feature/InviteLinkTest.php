@@ -1,5 +1,6 @@
 <?php
 
+use App\ApiRoutes;
 use App\Constants;
 use App\Contracts\InviteLinks\CreatesInviteLinks;
 use App\Contracts\InviteLinks\DeletesInviteLinks;
@@ -416,6 +417,36 @@ test('a group that a rule feeds since the save of the link is not given at the j
     ilJoin($this->newcomer, $link->token);
 
     expect(AccessGroupMember::query()->where('user_id', $this->newcomer->id)->pluck('access_group_id')->all())->toBe([$this->cohort->id]);
+});
+
+test('a join through a link gives the marked groups and the groups of the link, each one time, never a group that a rule feeds (#1398)', function (string $way) {
+    $free = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Qxlink Free', 'for_new_members' => true]);
+    $paid = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Qxlink Paid', 'for_new_members' => true]);
+    // Written here without the writer of the rules, which clears the mark: the join reads only the marks without a rule
+    AccessGroupRule::query()->create(['access_group_id' => $paid->id, 'entitlement_key' => 'example.paid']);
+    $this->cohort->update(['for_new_members' => true]);
+    $link = ilLink($this->community, [$this->cohort, $this->team]);
+
+    match ($way) {
+        'the action' => ilJoin($this->newcomer, $link->token),
+        'the API' => $this->actingAs($this->newcomer)
+            ->postJson(ApiRoutes::path(ApiRoutes::INVITE_LINK_MEMBERSHIP, [ApiRoutes::PARAM_INVITE_LINK_TOKEN => $link->token]))
+            ->assertCreated(),
+    };
+
+    $rows = AccessGroupMember::query()->where('user_id', $this->newcomer->id)->orderBy('access_group_id')->get();
+    expect($rows->pluck('access_group_id')->all())->toBe([$this->cohort->id, $this->team->id, $free->id])
+        ->and($rows->every(fn (AccessGroupMember $row) => $row->manual && ! $row->by_rule))->toBeTrue();
+    Event::assertDispatchedTimes(AccessGroupsChanged::class, 1);
+    Event::assertDispatchedTimes(SpaceTreeChanged::class, 1);
+})->with(['the action', 'the API']);
+
+test('a link without groups gives the marked groups (#1398)', function () {
+    $this->team->update(['for_new_members' => true]);
+
+    ilJoin($this->newcomer, ilLink($this->community)->token);
+
+    expect(AccessGroupMember::query()->where('user_id', $this->newcomer->id)->pluck('access_group_id')->all())->toBe([$this->team->id]);
 });
 
 test('two people at the last use: one joins, the other gets the answer of a link that does not work', function () {

@@ -12,6 +12,7 @@ use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Http\Controllers\Inertia\CommunityInvitationController;
 use App\Http\Controllers\Inertia\InviteLinkController;
+use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\CommunityInvitation;
 use App\Models\InvitationImport;
@@ -20,6 +21,7 @@ use App\Models\User;
 use App\Support\InvitationImports\InvitationCsv;
 use App\Support\InvitationImports\InvitationCsvRecord;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
@@ -182,6 +184,44 @@ test('the choice that an invitation carries applies at every way to join (#1396)
     expect($ada->refresh()->belongsToCommunity($this->community))->toBeTrue()
         ->and($ada->show_in_member_list)->toBeFalse();
 })->with(['the mail link', 'an invite link', 'an open join']);
+
+test('an imported invitation that carries the choice gives the marked groups and the choice at every way to join, and the groups of its row through the mail link (#1398)', function (string $way, array $groups) {
+    AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Qxcarry Free', 'for_new_members' => true]);
+    AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Qxcarry Paid']);
+    $cohort = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Qxcarry Cohort']);
+    carryImport($this->owner, $this->community, [new InvitationCsvRecord(rowNumber: 2, email: 'qx-ada@example.com', accessGroups: 'Qxcarry Paid', hiddenFromMemberList: true)]);
+    $ada = User::factory()->withUserProfile()->create(['email' => 'qx-ada@example.com']);
+
+    match ($way) {
+        'the mail link' => app(AcceptsCommunityInvitations::class)->accept($ada, carryInvitation($this->community, 'qx-ada@example.com')),
+        'an invite link' => (function () use ($ada, $cohort) {
+            $link = InviteLink::factory()->create(['community_id' => $this->community->id]);
+            $link->accessGroups()->attach($cohort->id);
+
+            return app(JoinsCommunitiesThroughInviteLinks::class)->join($ada, $link->token);
+        })(),
+        'an open join' => (function () use ($ada) {
+            $this->community->forceFill(['join_policy' => KnowiiCommunityJoinPolicy::Open])->save();
+
+            return app(JoinsCommunities::class)->join($ada, $this->community->refresh());
+        })(),
+    };
+
+    $given = DB::table('access_group_members')
+        ->join('access_groups', 'access_groups.id', '=', 'access_group_members.access_group_id')
+        ->where('access_group_members.user_id', $ada->id)
+        ->where('access_group_members.manual', true)
+        ->orderBy('access_groups.name')
+        ->pluck('access_groups.name')
+        ->all();
+    expect($given)->toBe($groups)
+        ->and($ada->refresh()->belongsToCommunity($this->community))->toBeTrue()
+        ->and($ada->show_in_member_list)->toBeFalse();
+})->with([
+    'the mail link' => ['the mail link', ['Qxcarry Free', 'Qxcarry Paid']],
+    'an invite link' => ['an invite link', ['Qxcarry Cohort', 'Qxcarry Free']],
+    'an open join' => ['an open join', ['Qxcarry Free']],
+]);
 
 test('the choice that an invitation carries applies once, at the first join (#1396)', function () {
     carryImport($this->owner, $this->community, [new InvitationCsvRecord(rowNumber: 2, email: 'qx-ada@example.com', hiddenFromMemberList: true)]);

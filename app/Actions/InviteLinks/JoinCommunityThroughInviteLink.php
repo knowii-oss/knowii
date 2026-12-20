@@ -17,6 +17,7 @@ use App\Support\CarriedMemberListChoice;
 use App\Support\EntitlementReads;
 use App\Support\InviteLinkTexts;
 use App\Support\JoinGrants;
+use App\Support\NewMemberGrants;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -32,8 +33,9 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
      * order as the accept of an invitation: a link that works (on, before its end, below its maximum) of a community that
      * is not personal; a person who is not a member (the owner counts); a person whom no manager removed (a link does not
      * lift the block). Then the person becomes a member, the count of the link goes up by one, the join is recorded, and
-     * the groups and the tags of the link are given (JoinGrants). A group that a rule on an entitlement feeds at that
-     * moment is not given.
+     * the groups and the tags of the link are given (JoinGrants), with the access groups that the managers marked for
+     * every new member (#1398, ADR 0083, NewMemberGrants). A group that a rule on an entitlement feeds at that moment is
+     * not given.
      *
      * A link that does not work, whatever the reason, gives InviteLinkUnusableException. A member or a removed person
      * gets a BusinessException, and nothing changes: no group, no tag, no count, no row.
@@ -107,8 +109,9 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
                 InviteLinkUse::query()->create(['invite_link_id' => $locked->id, 'user_id' => $user->id]);
 
                 // Read in the transaction with a shared lock: a group or a tag deleted meanwhile is skipped. A group that a
-                // rule fed after the save of the link is not given
-                $groups = $locked->accessGroups()->whereDoesntHave('rules')->sharedLock()->get();
+                // rule fed after the save of the link is not given. The access groups of every new member come with them
+                // (#1398, ADR 0083); a group that the link gives too counts once
+                $groups = $locked->accessGroups()->whereDoesntHave('rules')->sharedLock()->get()->merge(NewMemberGrants::lockDefaults($community));
                 $tags = $locked->memberTags()->sharedLock()->get();
                 JoinGrants::apply($community, $user, $groups, $tags);
                 // The choice that an invitation carries applies at every way to join (#1396, ADR 0079)

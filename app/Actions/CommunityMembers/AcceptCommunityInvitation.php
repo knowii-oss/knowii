@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Support\CarriedMemberListChoice;
 use App\Support\EntitlementReads;
 use App\Support\JoinGrants;
+use App\Support\NewMemberGrants;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -27,7 +28,9 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
      * community has no other member: its invitation does not work.
      *
      * The access groups and the member tags of the invitation are given in the transaction of the join (#1390,
-     * ADR 0061), also to a person who is a member already, who keeps their role (JoinGrants). An invitation that carries
+     * ADR 0061), also to a person who is a member already, who keeps their role (JoinGrants). A person who becomes a member
+     * now also gets the access groups that the managers marked for every new member (#1398, ADR 0083, NewMemberGrants);
+     * a person who is a member already does not. An invitation that carries
      * the choice "hidden from the member list" (#1396, ADR 0079) hides a person who becomes a member now
      * (CarriedMemberListChoice), and never shows anyone. The transaction locks the
      * community, then reads the invitation again and locks it: the role, the groups and the tags are the ones stored at
@@ -79,6 +82,9 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
             $joins = ! $user->belongsToCommunity($community);
             if ($joins) {
                 $community->users()->attach($user, ['role' => $locked->role]);
+                // A person who becomes a member now also gets the access groups of every new member (#1398, ADR 0083),
+                // whatever the role; a group that the invitation gives too counts once
+                $groups = $groups->merge(NewMemberGrants::lockDefaults($community));
             }
             JoinGrants::apply($community, $user, $groups, $tags);
             // The choice that an invitation carries applies at every way to join (#1396, ADR 0079): it only hides, and only
