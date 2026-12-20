@@ -25,7 +25,8 @@ export interface SpaceNavigationProps {
 
 const itemClasses = (active: boolean) =>
   cn(
-    'flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors',
+    // 44 px of height on small screens (Front-end rule 9, design 6.1)
+    'flex min-h-11 items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors md:min-h-0',
     'hover:bg-overlay/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
     active ? 'bg-overlay/15 font-bold text-primary' : 'text-primary/90',
   );

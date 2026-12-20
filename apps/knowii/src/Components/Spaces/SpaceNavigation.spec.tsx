@@ -293,6 +293,9 @@ describe('the spaces that the member sees locked (#1421, ADR 0082, design 6.1)',
     expect(link).toHaveAttribute('href', '/space/advanced-course');
     expect(link).not.toHaveAttribute('aria-disabled');
     expect(link).not.toHaveAttribute('aria-current');
+    // 44 px of height on small screens, like every entry (Front-end rule 9)
+    expect(link).toHaveClass('min-h-11', 'md:min-h-0');
+    expect(screen.getByRole('link', { name: 'Basics, New content' })).toHaveClass('min-h-11');
     expect(link).toHaveTextContent('🎓');
     // The lock is decoration: its word is in the name of the link
     expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
