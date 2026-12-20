@@ -9,7 +9,7 @@
 {{ __('Open the page of the :kind', ['kind' => $kind]) }}
 @endcomponent
 
-{{ __('Case: :case', ['case' => $case]) }}
+{{ __('Item: :kind :item. Case: :case', ['kind' => $kind, 'item' => $item, 'case' => $case]) }}
 
 {{ __('The team of the community sees the report in its queue too. This mail does not name the member who reported.') }}
 @endcomponent

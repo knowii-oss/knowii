@@ -92,6 +92,26 @@ final class InstanceValues
     }
 
     /**
+     * The email address of the account of the operator on this instance (#1394, ADR 0081), or null when the instance names
+     * none or gives a value that is not an email address (with a warning)
+     */
+    public static function operatorAccount(): ?string
+    {
+        $address = self::text('legal.operator_account');
+        if ($address === '') {
+            return null;
+        }
+        if (filter_var($address, FILTER_VALIDATE_EMAIL) === false) {
+            // The value itself stays out of the log
+            self::warnOnce('Instance values: LEGAL_OPERATOR_ACCOUNT is left out because it is not an email address', '');
+
+            return null;
+        }
+
+        return mb_strtolower($address);
+    }
+
+    /**
      * The name of the publisher, or null when the instance names none
      */
     public static function publisherName(): ?string
