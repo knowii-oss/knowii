@@ -24,6 +24,10 @@ server {
     # The address of the visitor behind another proxy (the limits per IP address of the application read it)
     include <REAL_IP_INCLUDE>;
 
+    # The access log holds the addresses of the visitors: keep it at most as long as the logs of the privacy policy
+    # (14 days by default). It follows the rotation of the server (on Ubuntu, /etc/logrotate.d/nginx: daily, rotate 14,
+    # which keeps 15 days); set "rotate 13" there, or turn the access log of this site off with "access_log off;"
+
     # Limits of the body (SELF_HOSTING.md, "Limits of requests and of the body"). Every path: 1 MB
     client_max_body_size 1m;
 
