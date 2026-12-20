@@ -154,6 +154,17 @@ describe('Toaster', () => {
     expect(screen.queryByText('Community created')).not.toBeInTheDocument();
   });
 
+  it('sits under the top bar, so that a long message never covers its menus at 360 px (#1795)', () => {
+    renderToaster();
+
+    act(() => showToast({ severity: 'success', summary: 'Welcome', sticky: true }));
+
+    const region = screen.getByRole('region', { name: 'Notifications' });
+    // As the pop-up of the notifications: below the height of the top bar
+    expect(region.className).toContain('top-20');
+    expect(region.className).not.toContain('top-4');
+  });
+
   it('announces errors as alerts and keeps sticky toasts until dismissed', async () => {
     renderToaster();
     act(() => showToast([{ severity: 'error', summary: 'Failed', sticky: true }]));
