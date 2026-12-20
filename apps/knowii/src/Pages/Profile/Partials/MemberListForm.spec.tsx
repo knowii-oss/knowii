@@ -40,6 +40,17 @@ describe('MemberListForm (#1466)', () => {
     expect(section).toContainElement(screen.getByRole('switch', { name: MEMBER_LIST_WORDS.label }));
   });
 
+  it('puts the focus on the switch when the page opens at its section, and only then (#1795)', () => {
+    window.history.replaceState(null, '', '/user/profile#member-list');
+    const { unmount } = renderForm(false);
+    expect(screen.getByRole('switch', { name: MEMBER_LIST_WORDS.label })).toHaveFocus();
+    unmount();
+
+    window.history.replaceState(null, '', '/user/profile');
+    renderForm(false);
+    expect(screen.getByRole('switch', { name: MEMBER_LIST_WORDS.label })).not.toHaveFocus();
+  });
+
   it.each([true, false])('starts from the choice of the account (%s)', (shown) => {
     renderForm(shown);
 
