@@ -443,7 +443,7 @@ describe('"Following" in the Notifications panel (#1497)', () => {
       expect(screen.getByRole('region', { name: 'Notifications' })).toBeInTheDocument();
     });
 
-    it('"Mute this thread" applies at once, removes the line and says that its notifications are deleted for good, with "Undo" (#1794)', async () => {
+    it('"Mute this thread" applies at once, removes the line and says that its unread notifications are deleted for good, with "Undo" (#1794)', async () => {
       renderBell();
       const { user, menu } = await openMenu(/First thread/);
 
@@ -455,7 +455,7 @@ describe('"Following" in the Notifications panel (#1497)', () => {
       if (!status) {
         throw new Error('A status message expected');
       }
-      expect(status).toHaveTextContent('Thread muted. Its notifications are deleted for good. Undo');
+      expect(status).toHaveTextContent('Thread muted. Its unread notifications are deleted for good. Undo');
       expect(within(status).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
       // No question is asked
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -510,7 +510,7 @@ describe('"Following" in the Notifications panel (#1497)', () => {
       await waitFor(() => expect(within(followingSection()).queryByRole('listitem')).toBeNull());
       expect(within(panel()).queryByText('Needs you title')).toBeNull();
       expect(within(panel()).getAllByRole('status')[0]).toHaveTextContent(
-        'Open discussion muted. Its notifications are deleted for good. Undo',
+        'Open discussion muted. Its unread notifications are deleted for good. Undo',
       );
 
       // The member had no choice: Undo forgets the mute. The server deleted the lines (ADR 0042): they do not come back.
