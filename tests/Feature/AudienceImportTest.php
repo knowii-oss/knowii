@@ -3,9 +3,11 @@
 use App\Actions\InvitationImports\ImportAudience;
 use App\Constants;
 use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
+use App\Contracts\CommunityMembers\LeavesCommunities;
 use App\Contracts\InvitationImports\ConfirmsInvitationImports;
 use App\Contracts\InvitationImports\CreatesInvitationImports;
 use App\Contracts\InvitationImports\ImportsAudiences;
+use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
 use App\Enums\KnowiiInvitationImportState;
 use App\Jobs\SendInvitationImportMail;
 use App\Models\AccessGroup;
@@ -13,6 +15,7 @@ use App\Models\AccessGroupRule;
 use App\Models\Community;
 use App\Models\CommunityInvitation;
 use App\Models\InvitationImport;
+use App\Models\InviteLink;
 use App\Models\MemberTag;
 use App\Models\User;
 use App\Support\AudienceImports\AudienceFile;
@@ -419,10 +422,41 @@ test('a later run skips an address that an earlier import sent an invitation to,
         ->and($output)->toContain('Invited: 0')
         ->toContain('Skipped, invited already: 1')
         ->toContain('Skipped, a member already: 2')
-        ->toContain('The choice to be hidden not carried, another invitation is there: 1')
+        // Grace has no invitation any more: the line of a choice not carried does not count her
+        ->toContain('The choice to be hidden not carried, another invitation is there: 0')
         ->and(CommunityInvitation::query()->count())->toBe(0)
         ->and(DB::table('invitation_mails')->count())->toBe(2);
 });
+
+test('a later run counts a person whose carried choice a join applied as a member, then after a leave as invited already, and never as a choice not carried (#1396)', function (string $way) {
+    audienceRun($this->folder, audienceCsv(), null, ['--force' => true]);
+    $grace = User::factory()->withUserProfile()->create(['email' => 'qx-grace@example.com']);
+    match ($way) {
+        'the mail link' => app(AcceptsCommunityInvitations::class)->accept($grace, CommunityInvitation::query()->where('email', 'qx-grace@example.com')->sole()),
+        'an invite link' => app(JoinsCommunitiesThroughInviteLinks::class)->join($grace, InviteLink::factory()->create(['community_id' => $this->community->id])->token),
+    };
+    expect($grace->refresh()->show_in_member_list)->toBeFalse();
+
+    $this->travel(2)->days();
+    [$code, $output] = audienceRun($this->folder, audienceCsv(), null, ['--force' => true]);
+
+    expect($code)->toBe(0)
+        ->and($output)->toContain('Invited: 0')
+        ->toContain('Skipped, a member already: 2')
+        ->toContain('Skipped, invited already: 1')
+        ->toContain('The choice to be hidden not carried, another invitation is there: 0');
+
+    // Grace leaves: her choice was carried and applied once
+    app(LeavesCommunities::class)->leave($grace->refresh(), $this->community);
+    [$code, $output] = audienceRun($this->folder, audienceCsv(), null, ['--force' => true]);
+
+    expect($code)->toBe(0)
+        ->and($output)->toContain('Invited: 0')
+        ->toContain('Skipped, a member already: 1')
+        ->toContain('Skipped, invited already: 2')
+        ->toContain('The choice to be hidden not carried, another invitation is there: 0')
+        ->and(DB::table('invitation_mails')->count())->toBe(2);
+})->with(['the mail link', 'an invite link']);
 
 test('a row whose address has another invitation is skipped, and the report says when its choice to be hidden is not carried (#1396)', function () {
     $this->community->communityInvitations()->create(['email' => 'qx-grace@example.com', 'role' => 'member']);

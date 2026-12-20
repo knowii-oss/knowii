@@ -20,6 +20,7 @@ use App\Support\AudienceImports\AudienceImportReport;
 use App\Support\AudienceImports\AudienceMapping;
 use App\Support\InvitationImports\InvitationCsvRecord;
 use App\Support\InvitationImports\InvitationImportMailChecks;
+use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -201,19 +202,24 @@ class ImportAudience implements ImportsAudiences
     }
 
     /**
-     * The records of a set that were never invited, and the others with whether their invitation carries the choice to be
-     * hidden. Invited already: the address has an invitation in the community, valid or expired; or an earlier import of
-     * the community sent it one (a row queued, sent, held or failed, kept for the retention of the imports), also when a
+     * The records of a set that were never invited, and the others with what the report says of their choice to be hidden.
+     * Invited already: the address has an invitation in the community, valid or expired; or an earlier import of the
+     * community sent it one (a row queued, sent, held or failed, kept for the retention of the imports), also when a
      * manager cancelled that invitation since: a cancel is a decision about that person, and a later run does not undo
      * it. A member of the community is left to the checks of the import, which count it as a member. One query for the
-     * set
+     * set.
+     *
+     * The choice of a record is not carried only when an invitation of the address is there, and neither that invitation
+     * nor an earlier import of the community carried the choice for the address. A choice that a join applied (the join
+     * clears it on the invitation) was carried.
      *
      * @param  list<InvitationCsvRecord>  $slice
-     * @return array{0: list<InvitationCsvRecord>, 1: list<array{record: InvitationCsvRecord, carries: bool}>}
+     * @return array{0: list<InvitationCsvRecord>, 1: list<array{record: InvitationCsvRecord, invitation: bool, carried: bool}>}
      */
     private static function withoutInvited(Community $community, array $slice): array
     {
         $emails = array_values(array_unique(array_map(static fn (InvitationCsvRecord $record): string => mb_strtolower(trim($record->email)), $slice)));
+        // A member is counted as one by the checks of the import: both parts leave the members out
         $sentRows = DB::table('invitation_import_rows')
             ->join('invitation_imports', 'invitation_imports.id', '=', 'invitation_import_rows.invitation_import_id')
             ->where('invitation_imports.community_id', $community->id)
@@ -224,25 +230,28 @@ class ImportAudience implements ImportsAudiences
                 KnowiiInvitationImportOutcome::Failed->value,
             ])
             ->whereIn(DB::raw('lower(invitation_import_rows.email)'), $emails)
-            // A member is counted as one by the checks of the import
-            ->whereNotExists(static fn (QueryBuilder $query) => $query->from('users')
-                ->whereRaw('lower(users.email) = lower(invitation_import_rows.email)')
-                ->where(static fn (QueryBuilder $member) => $member
-                    ->where('users.id', $community->owner_id)
-                    ->orWhereIn('users.id', DB::table('community_members')->where('community_id', $community->id)->select('user_id'))))
-            ->select([DB::raw('lower(invitation_import_rows.email) as address'), DB::raw('false as carries')]);
+            ->whereNotExists(self::memberOf($community, 'invitation_import_rows.email'))
+            ->select([
+                DB::raw('lower(invitation_import_rows.email) as address'),
+                DB::raw('false as invitation'),
+                DB::raw('invitation_import_rows.hidden_from_member_list as carried'),
+            ]);
         $invited = DB::table('community_invitations')
             ->where('community_id', $community->id)
             ->whereIn(DB::raw('lower(email)'), $emails)
-            ->select([DB::raw('lower(email) as address'), DB::raw('hidden_from_member_list as carries')])
+            ->whereNotExists(self::memberOf($community, 'community_invitations.email'))
+            ->select([DB::raw('lower(email) as address'), DB::raw('true as invitation'), DB::raw('hidden_from_member_list as carried')])
             ->unionAll($sentRows);
 
-        /** @var array<string, bool> $existing */
+        /** @var array<string, array{invitation: bool, carried: bool}> $existing */
         $existing = [];
         foreach ($invited->get() as $found) {
             if (is_string($found->address ?? null)) {
-                // An invitation that is there says whether it carries the choice; a row of an earlier import never does
-                $existing[$found->address] = ($existing[$found->address] ?? false) || (bool) ($found->carries ?? false);
+                $before = $existing[$found->address] ?? ['invitation' => false, 'carried' => false];
+                $existing[$found->address] = [
+                    'invitation' => $before['invitation'] || (bool) ($found->invitation ?? false),
+                    'carried' => $before['carried'] || (bool) ($found->carried ?? false),
+                ];
             }
         }
 
@@ -251,7 +260,7 @@ class ImportAudience implements ImportsAudiences
         foreach ($slice as $record) {
             $address = mb_strtolower(trim($record->email));
             if (array_key_exists($address, $existing)) {
-                $invited[] = ['record' => $record, 'carries' => $existing[$address]];
+                $invited[] = ['record' => $record, ...$existing[$address]];
             } else {
                 $set[] = $record;
             }
@@ -261,18 +270,34 @@ class ImportAudience implements ImportsAudiences
     }
 
     /**
-     * Count the records skipped for an invitation that is there already, up to the last row of the set that was sent
+     * The subquery of the account of the address in this column when it is the owner or a member of the community
      *
-     * @param  list<array{record: InvitationCsvRecord, carries: bool}>  $invited
+     * @param  literal-string  $column
+     * @return Closure(QueryBuilder): QueryBuilder
+     */
+    private static function memberOf(Community $community, string $column): Closure
+    {
+        return static fn (QueryBuilder $query): QueryBuilder => $query->from('users')
+            ->whereRaw('lower(users.email) = lower('.$column.')')
+            ->where(static fn (QueryBuilder $member) => $member
+                ->where('users.id', $community->owner_id)
+                ->orWhereIn('users.id', DB::table('community_members')->where('community_id', $community->id)->select('user_id')));
+    }
+
+    /**
+     * Count the records skipped for an invitation that is there already or that an earlier import sent, up to the last row
+     * of the set that was sent
+     *
+     * @param  list<array{record: InvitationCsvRecord, invitation: bool, carried: bool}>  $invited
      */
     private static function skipInvited(AudienceImportReport $report, array $invited, ?int $last): void
     {
-        foreach ($invited as ['record' => $record, 'carries' => $carries]) {
+        foreach ($invited as ['record' => $record, 'invitation' => $invitation, 'carried' => $carried]) {
             if ($last !== null && $record->rowNumber > $last) {
                 continue;
             }
             $report->invitedAlready++;
-            if ($record->hiddenFromMemberList && ! $carries) {
+            if ($record->hiddenFromMemberList && $invitation && ! $carried) {
                 $report->notCarried++;
             }
         }

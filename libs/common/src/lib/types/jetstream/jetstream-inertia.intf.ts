@@ -16,7 +16,11 @@ export type InertiaSharedProps<T = NonNullable<unknown>> = T & {
     flash: {
       banner?: string;
       bannerStyle?: 'success' | 'danger';
-      [key: string]: string | undefined;
+      /**
+       * The banner stays until the person closes it (#1396): a long message that they read at their own speed
+       */
+      bannerSticky?: boolean;
+      [key: string]: string | boolean | undefined;
     };
     hasAccountDeletionFeatures: boolean;
     hasApiFeatures: boolean;
