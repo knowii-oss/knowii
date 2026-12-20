@@ -94,7 +94,7 @@ describe('"Following" in the Notifications panel (#1497)', () => {
         '3 new replies in Notes workflow',
         'Ben posted in Open discussion: A new idea',
         '4 new posts in Open discussion',
-        'New messages in Open discussion',
+        'Messages in Open discussion',
         'Lesson First steps of Notes course is out',
       ]);
     });
@@ -413,8 +413,8 @@ describe('"Following" in the Notifications panel (#1497)', () => {
       );
       renderBell();
       const user = await openPanel();
-      await within(followingSection()).findByText(/New messages in Open discussion/);
-      await user.click(within(lineOf(/New messages/)).getByRole('button', { name: /^More for:/ }));
+      await within(followingSection()).findByText(/Messages in Open discussion/);
+      await user.click(within(lineOf(/Messages in/)).getByRole('button', { name: /^More for:/ }));
 
       const menu = await screen.findByRole('menu');
       expect(within(menu).queryByRole('menuitem', { name: 'Mute this thread' })).toBeNull();
