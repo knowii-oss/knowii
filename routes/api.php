@@ -31,6 +31,7 @@ use App\Http\Controllers\API\ModeratorPermissionApiController;
 use App\Http\Controllers\API\NewsletterApiController;
 use App\Http\Controllers\API\NotificationApiController;
 use App\Http\Controllers\API\NotificationLevelApiController;
+use App\Http\Controllers\API\OnboardingApiController;
 use App\Http\Controllers\API\OnlineMemberApiController;
 use App\Http\Controllers\API\PageApiController;
 use App\Http\Controllers\API\PingApiController;
@@ -146,6 +147,9 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         Route::patch(ApiRoutes::COMMUNITY_MODERATOR_PERMISSIONS, [ModeratorPermissionApiController::class, 'update'])->middleware('ability:communities:write');
         // Who can join the community (#1486)
         Route::patch(ApiRoutes::COMMUNITY_JOIN_POLICY, [JoinPolicyApiController::class, 'update'])->middleware('ability:communities:write');
+        // The setting "New members" (#1398, ADR 0083): a token also needs groups:write to change the marked groups
+        Route::get(ApiRoutes::COMMUNITY_ONBOARDING, [OnboardingApiController::class, 'show'])->middleware('ability:communities:read');
+        Route::put(ApiRoutes::COMMUNITY_ONBOARDING, [OnboardingApiController::class, 'update'])->middleware('ability:communities:write');
         // Search engines may index the public spaces of the community (#1487)
         Route::patch(ApiRoutes::COMMUNITY_INDEXING, [IndexingApiController::class, 'update'])->middleware('ability:communities:write');
         // The owner gives the community to an admin, with their password (#1339): rate limited against password guessing

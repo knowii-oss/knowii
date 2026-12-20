@@ -225,9 +225,10 @@ final class InvitationGrants
     }
 
     /**
-     * A session has every ability (a TransientToken, or no token in a page request, a job or a command)
+     * Whether the credential of the account has the ability: a personal API token needs it, a session has every ability (a
+     * TransientToken, or no token in a page request, a job or a command). The setting "New members" uses it too (#1398)
      */
-    private static function tokenAllows(User $user, string $ability): bool
+    public static function tokenAllows(User $user, string $ability): bool
     {
         /** @var PersonalAccessToken|TransientToken|null $token */
         $token = $user->currentAccessToken();

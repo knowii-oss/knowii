@@ -45,6 +45,7 @@ use Illuminate\Support\Facades\DB;
  * @property Carbon $updated_at
  * @property int $owner_id
  * @property-read ?Space $landingSpace
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, AccessGroup> $newMemberAccessGroups
  * @property-read \Illuminate\Database\Eloquent\Collection<int, User> $users
  * @property-read \Illuminate\Database\Eloquent\Collection<int, SpaceGroup> $spaceGroups
  * @property-read \Illuminate\Database\Eloquent\Collection<int, Space> $spaces
@@ -316,6 +317,17 @@ class Community extends Model
     final public function accessGroups(): HasMany
     {
         return $this->hasMany(AccessGroup::class);
+    }
+
+    /**
+     * The access groups that every new member gets, the setting "New members" (#1398, ADR 0083). A group that an
+     * entitlement rule feeds is never one of them: SetAccessGroupRules clears the mark.
+     *
+     * @return HasMany<AccessGroup, covariant $this>
+     */
+    final public function newMemberAccessGroups(): HasMany
+    {
+        return $this->hasMany(AccessGroup::class)->where('for_new_members', true);
     }
 
     /**

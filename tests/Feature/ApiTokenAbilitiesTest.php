@@ -83,6 +83,22 @@ test('a read-only token reads the lock screen of a space and does not replace it
     $this->putJson($path, ['show_locked' => false, 'title' => 'A draft'])->assertOk();
 });
 
+test('a read-only token reads the setting of new members; a change of its groups also needs groups:write (#1398, ADR 0083)', function () {
+    $path = ApiRoutes::path(ApiRoutes::COMMUNITY_ONBOARDING, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid]);
+    $group = AccessGroup::query()->create(['community_id' => $this->c['community']->id, 'name' => 'Free tier']);
+
+    Sanctum::actingAs($this->c['owner'], ['communities:read']);
+    $this->getJson($path)->assertOk();
+    $this->putJson($path, ['access_groups' => [], 'landing_space' => $this->resources->cuid])->assertForbidden();
+
+    Sanctum::actingAs($this->c['owner'], ['communities:write']);
+    $this->putJson($path, ['access_groups' => [], 'landing_space' => $this->resources->cuid])->assertOk();
+    $this->putJson($path, ['access_groups' => [$group->cuid], 'landing_space' => null])->assertForbidden();
+
+    Sanctum::actingAs($this->c['owner'], ['communities:write', 'groups:write']);
+    $this->putJson($path, ['access_groups' => [$group->cuid], 'landing_space' => null])->assertOk();
+});
+
 test('a token without user:write cannot change the avatar (#689)', function () {
     Sanctum::actingAs($this->c['member'], ['user:read']);
 

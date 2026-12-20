@@ -1,0 +1,20 @@
+meta {
+  name: Communities - New members
+  type: http
+  seq: 254
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/onboarding
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The setting "New members" of a community (#1398, ADR 0083): access_groups, the access groups that every new member gets, by name (cuid, name, fed_by_rule, always false), and landing_space, the space where a new member lands after a join (cuid, name, slug, type, visibility), or null for the community home.
+  Who: the owner and the admins; anyone else gets 403. Ability: communities:read.
+}
