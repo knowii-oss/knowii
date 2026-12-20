@@ -25,6 +25,7 @@ import {
   USER_MEMBER_LIST_API_PATH,
   COMMUNITY_ONLINE_MEMBERS_API_PATH,
   COMMUNITY_SPACE_ONLINE_MEMBERS_API_PATH,
+  COMMUNITY_SPACE_LOCK_SCREEN_API_PATH,
   COMMUNITY_API_PATH,
   COMMUNITY_API_PATH_PARAM_COMMUNITY,
   COMMUNITY_SPACE_API_PATH,
@@ -174,6 +175,8 @@ import type { EventAnswer, EventAnswerCounts, EventAnswerMember, EventAnswerValu
 import { eventAnswerCountsSchema, eventAnswerMemberSchema, eventAnswerSchema } from '../types/event-answer.schema';
 import type { Space, SpaceCreateInput, SpaceForm, SpaceGroup, SpaceGroupForm } from '../types/space.schema';
 import { spaceGroupSchema, spaceSchema } from '../types/space.schema';
+import type { LockScreenUpdateInput, SpaceLockScreen } from '../types/space-lock-screen.schema';
+import { spaceLockScreenSchema } from '../types/space-lock-screen.schema';
 import type { Author, Paginated, Pagination, Post, PostCreateInput, PostForm } from '../types/post.schema';
 import { authorSchema, paginationSchema, postSchema } from '../types/post.schema';
 import type { Comment, CommentForm } from '../types/comment.schema';
@@ -588,6 +591,26 @@ export const knowiiApiClient = {
           'Failed to reorder the spaces.',
           { space_cuids: spaceCuids },
         ),
+      /**
+       * The lock screen of a space and its switch "show locked" (#1421, ADR 0082)
+       */
+      lockScreen: {
+        /**
+         * Replace the whole lock screen and the switch in one write. Answers the lock screen as its writers read it; the
+         * errors of a field keep its key (`ways_in.2.url`)
+         */
+        update: (communityCuid: string, spaceCuid: string, input: LockScreenUpdateInput): Promise<ApiResult<SpaceLockScreen>> =>
+          apiRequest(
+            'put',
+            apiPath(COMMUNITY_SPACE_LOCK_SCREEN_API_PATH, {
+              [SPACE_API_PARAM_COMMUNITY]: communityCuid,
+              [SPACE_API_PARAM_SPACE]: spaceCuid,
+            }),
+            spaceLockScreenSchema,
+            'Failed to save the lock screen.',
+            input,
+          ),
+      },
     },
     posts: {
       /**
@@ -2139,12 +2162,26 @@ export const knowiiApiClient = {
     /**
      * Render Markdown with the server renderer, so the preview equals the published content
      */
-    preview: async (markdown: string, signal?: AbortSignal, communityCuid?: string): Promise<string | null> => {
+    preview: async (
+      markdown: string,
+      signal?: AbortSignal,
+      communityCuid?: string,
+      options?: {
+        /**
+         * False: a video link stays a link, as in the text of a lock screen (#1421). Absent: the players of every other text
+         */
+        videos?: boolean;
+      },
+    ): Promise<string | null> => {
       try {
         const response = await fetch(MARKDOWN_PREVIEW_API_PATH, {
           method: 'post',
           headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-          body: JSON.stringify({ markdown, community_cuid: communityCuid ?? null }),
+          body: JSON.stringify({
+            markdown,
+            community_cuid: communityCuid ?? null,
+            ...(options?.videos === undefined ? {} : { videos: options.videos }),
+          }),
           signal: signal ?? null,
         });
         const parsed = z.object({ data: htmlSchema }).safeParse(await response.json());
