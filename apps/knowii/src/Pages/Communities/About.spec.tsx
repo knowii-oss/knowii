@@ -35,7 +35,10 @@ beforeAll(() => {
     writable: true,
   });
   Object.defineProperty(window, 'Echo', {
-    value: { private: () => ({ listen: () => undefined, stopListening: () => undefined }), leaveChannel: () => undefined },
+    value: {
+      private: () => ({ listen: () => undefined, stopListening: () => undefined, error: () => undefined }),
+      leaveChannel: () => undefined,
+    },
     writable: true,
   });
 });

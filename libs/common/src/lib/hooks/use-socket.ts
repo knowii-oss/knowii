@@ -229,8 +229,29 @@ const getAllEventsForChannelType = (channelType: Channel['type']): AllEvents[] =
 // Number of hooks using each channel: the channel is left when the last one unmounts
 const channelUsers = new Map<string, number>();
 
-const retainChannel = (channel: string): void => {
-  channelUsers.set(channel, (channelUsers.get(channel) ?? 0) + 1);
+// The callbacks of useSocketRefused, by channel name (without the prefix "private-")
+const refusedCallbacks = new Map<string, Set<() => void>>();
+
+/**
+ * Whether the status of a failed subscription is a refusal of its authorization (403)
+ */
+const isRefusal = (status: unknown): boolean =>
+  typeof status === 'object' && status !== null && 'status' in status && (status as { status: unknown }).status === 403;
+
+/**
+ * Counts one more user of the channel. The first user binds the refusal of its authorization on the channel object of
+ * Echo: one binding per channel object, which lives until the channel is left
+ */
+const retainChannel = (channel: string, echoChannel: ReturnType<typeof window.Echo.private>): void => {
+  const users = channelUsers.get(channel) ?? 0;
+  channelUsers.set(channel, users + 1);
+  if (users === 0) {
+    echoChannel.error((status: unknown) => {
+      if (isRefusal(status)) {
+        refusedCallbacks.get(channel)?.forEach((callback) => callback());
+      }
+    });
+  }
 };
 
 const releaseChannel = (channel: string): void => {
@@ -259,7 +280,7 @@ export const useSocket = <ChannelType extends Channel, EventType extends Channel
       return;
     }
     const echo = window.Echo.private(channelString);
-    retainChannel(channelString);
+    retainChannel(channelString, echo);
 
     const events: AllEvents[] =
       eventKey === 'all' ? getAllEventsForChannelType(channelType) : (eventKey.split(',').filter((event) => event !== '') as AllEvents[]);
@@ -325,4 +346,32 @@ export const useSocketReconnected = (callback: () => void, enabled = true) => {
       connection.unbind('state_change', handler);
     };
   }, [enabled]);
+};
+
+/**
+ * Call back when the server refuses the channel (its authorization answers 403), at a first subscription or at a new
+ * one after the connection came back: the access of the member to what the channel carries ended. Binds no channel
+ * itself: only a channel that a `useSocket` of the page holds is watched, so a page that does not listen asks nothing.
+ * `enabled` false: nothing is watched.
+ */
+export const useSocketRefused = (channel: Channel, callback: () => void, enabled = true) => {
+  const channelString = getChannelString(channel);
+  const callbackRef = useRef(callback);
+  callbackRef.current = callback;
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    const callbacks = refusedCallbacks.get(channelString) ?? new Set<() => void>();
+    const handler = () => callbackRef.current();
+    callbacks.add(handler);
+    refusedCallbacks.set(channelString, callbacks);
+    return () => {
+      callbacks.delete(handler);
+      if (callbacks.size === 0) {
+        refusedCallbacks.delete(channelString);
+      }
+    };
+  }, [channelString, enabled]);
 };
