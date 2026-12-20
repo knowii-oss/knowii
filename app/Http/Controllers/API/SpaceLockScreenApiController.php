@@ -48,7 +48,7 @@ class SpaceLockScreenApiController extends Controller
             throw (new ModelNotFoundException)->setModel(SpaceLockScreen::class);
         }
 
-        return self::success('Lock screen', null, self::lockScreenOf($lockedSpace)->toResource()->withLargeFields());
+        return self::success('Lock screen', null, SpaceLockScreen::ofSpace($lockedSpace)->toResource()->withLargeFields());
     }
 
     /**
@@ -71,17 +71,7 @@ class SpaceLockScreenApiController extends Controller
         $input = $request->only(['show_locked', 'title', 'body', 'image_upload_cuid', 'image_alt', 'ways_in']);
         $lockScreen = app(UpdatesSpaceLockScreens::class)->update(self::user($request), $lockedSpace, $input);
 
-        return self::success('Lock screen saved', null, self::lockScreenOf($lockScreen->space->refresh())->toResource()->withLargeFields());
-    }
-
-    /**
-     * The stored lock screen of the space, or an empty one that is not saved
-     */
-    private static function lockScreenOf(Space $space): SpaceLockScreen
-    {
-        $lockScreen = $space->lockScreen()->with('image')->first() ?? new SpaceLockScreen(['community_id' => $space->community_id, 'space_id' => $space->id]);
-
-        return $lockScreen->setRelation('space', $space);
+        return self::success('Lock screen saved', null, SpaceLockScreen::ofSpace($lockScreen->space->refresh())->toResource()->withLargeFields());
     }
 
     /**

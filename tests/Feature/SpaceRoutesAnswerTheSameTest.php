@@ -205,6 +205,66 @@ test('every API route under a space gives the same answer for a space that the r
         ->and($notRefused)->toBe([]);
 });
 
+test('a space shown locked: every API route under the space gives a member the same answer as when the space is not shown locked (#1421, ADR 0082)', function () {
+    $c = $this->c;
+    $json = ['Accept' => 'application/json'];
+    $pairs = spaceRoutesNaming(ApiRoutes::PARAM_SPACE);
+    $differences = [];
+
+    foreach ($pairs as [$method, $route]) {
+        $url = spaceRoutesAddress($route, [...spaceRoutesChildren($route), ApiRoutes::PARAM_COMMUNITY => $c['community']->cuid, ApiRoutes::PARAM_SPACE => $this->space->cuid]);
+
+        $this->space->update(['show_locked' => false]);
+        $hidden = spaceRoutesAnswer(spaceRoutesAsk($c['member'], $method, $url, $json, true));
+        $this->space->update(['show_locked' => true]);
+        $locked = spaceRoutesAnswer(spaceRoutesAsk($c['member'], $method, $url, $json, true));
+
+        if ($locked !== $hidden || $locked['status'] !== 403) {
+            $differences[] = spaceRoutesDifference("{$method} {$route->uri()}", $locked, $hidden);
+        }
+    }
+
+    expect(count($pairs))->toBeGreaterThan(60, 'the routes under a space are found')
+        ->and($differences)->toBe([]);
+});
+
+test('a space shown locked: every page under the space gives a member the lock page, and the answer of before to a request that expects JSON (#1421, ADR 0082)', function () {
+    $c = $this->c;
+    $this->space->update(['show_locked' => true]);
+    $pairs = spaceRoutesNaming('spaceSlug');
+    $inertia = [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+        'X-Requested-With' => 'XMLHttpRequest',
+        'Accept' => 'text/html, application/xhtml+xml',
+    ];
+    $json = ['Accept' => 'application/json'];
+    $notLocked = [];
+    $differences = [];
+
+    foreach ($pairs as [$method, $route]) {
+        $url = spaceRoutesAddress($route, [...spaceRoutesChildren($route), 'communitySlug' => $c['community']->slug, 'spaceSlug' => $this->space->slug]);
+
+        $visit = spaceRoutesAsk($c['member'], $method, $url, $inertia, false);
+        $page = json_decode((string) $visit->getContent(), true);
+        if ($visit->getStatusCode() !== 403 || ! is_array($page) || ($page['component'] ?? null) !== 'Spaces/Locked' || ($page['props']['space']['cuid'] ?? null) !== $this->space->cuid) {
+            $notLocked[] = "{$method} {$route->uri()}: {$visit->getStatusCode()}";
+        }
+
+        $locked = spaceRoutesAnswer(spaceRoutesAsk($c['member'], $method, $url, $json, false));
+        $this->space->update(['show_locked' => false]);
+        $hidden = spaceRoutesAnswer(spaceRoutesAsk($c['member'], $method, $url, $json, false));
+        $this->space->update(['show_locked' => true]);
+        if ($locked !== $hidden) {
+            $differences[] = spaceRoutesDifference("{$method} {$route->uri()} (JSON)", $locked, $hidden);
+        }
+    }
+
+    expect(count($pairs))->toBeGreaterThanOrEqual(7, 'the pages under a space are found')
+        ->and($notLocked)->toBe([])
+        ->and($differences)->toBe([]);
+});
+
 test('a space shown locked: the lock screen routes give a visitor and a person who is not a member the answer of a space that does not exist (#1421, ADR 0082)', function () {
     $c = $this->c;
     $this->space->update(['show_locked' => true]);

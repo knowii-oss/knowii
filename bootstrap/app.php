@@ -2,6 +2,7 @@
 
 use App\Exceptions\AlreadyAuthenticatedException;
 use App\Exceptions\BusinessException;
+use App\Exceptions\LockedSpaceException;
 use App\Exceptions\NoAccessException;
 use App\Exceptions\TechnicalException;
 use App\Http\Controllers\Inertia\InviteLinkController;
@@ -455,9 +456,9 @@ return Application::configure(basePath: dirname(__DIR__))
                 }
             }
 
-            // The page without access (#1561) and the stop page of a notification email (#1478) are their own answer, in every
-            // environment
-            if ($exception instanceof NoAccessException || $request->routeIs('mail.stop.*')) {
+            // The page without access (#1561), the lock page of a space (#1421) and the stop page of a notification email (#1478)
+            // are their own answer, in every environment
+            if ($exception instanceof NoAccessException || $exception instanceof LockedSpaceException || $request->routeIs('mail.stop.*')) {
                 return $response;
             }
 

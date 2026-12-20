@@ -96,6 +96,16 @@ class SpaceLockScreen extends Model
     ];
 
     /**
+     * The stored lock screen of the space with its image, or an empty one that is not saved; its space is the one given
+     */
+    public static function ofSpace(Space $space): self
+    {
+        $lockScreen = $space->lockScreen()->with('image')->first() ?? new self(['community_id' => $space->community_id, 'space_id' => $space->id]);
+
+        return $lockScreen->setRelation('space', $space);
+    }
+
+    /**
      * @return array<string, string>
      */
     final public function casts(): array

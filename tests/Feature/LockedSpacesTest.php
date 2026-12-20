@@ -5,13 +5,17 @@ use App\Contracts\Content\RendersContentAgain;
 use App\Contracts\Spaces\UpdatesSpaceLockScreens;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\AccessGroup;
 use App\Models\Community;
+use App\Models\Post;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\Markdown;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
+use Tests\TestCase;
 use Visus\Cuid2\Cuid2;
 
 /*
@@ -196,4 +200,302 @@ test('row 30: the preview refuses an option that is not a boolean', function () 
         ->postJson(ApiRoutes::path(ApiRoutes::MARKDOWN_PREVIEW), ['markdown' => 'Hello', 'videos' => 'no'])
         ->assertStatus(400)
         ->assertJsonValidationErrors(['videos'], 'errors');
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The lock page: every page under a space that the managers show locked
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * The community of hiddenSpacesSetUp() (a space of each type that only the access group "Staff" reads, an item of each
+ * kind in them), with every space shown locked
+ */
+function lockedPagesSetUp(TestCase $test): void
+{
+    hiddenSpacesSetUp($test);
+    lockedSwitch(true);
+}
+
+/**
+ * The switch of every space of the test community
+ */
+function lockedSwitch(bool $on): void
+{
+    Space::query()->where('community_id', test()->c['community']->id)->where('visibility', KnowiiSpaceVisibility::Groups)->update(['show_locked' => $on]);
+}
+
+/**
+ * The headers of an Inertia visit, as the client sends them
+ *
+ * @return array<string, string>
+ */
+function lockedInertiaHeaders(): array
+{
+    return [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+        'X-Requested-With' => 'XMLHttpRequest',
+        'Accept' => 'text/html, application/xhtml+xml',
+    ];
+}
+
+/**
+ * One GET of a page in a new browser: an Inertia visit, a full page load, or a request that expects JSON
+ *
+ * @param  array<string, string>  $more
+ */
+function lockedPage(?User $user, string $url, string $how, array $more = []): TestResponse
+{
+    $client = lockedReader($user);
+    $test = $client === null ? test() : test()->actingAs($client);
+
+    return match ($how) {
+        'inertia' => $test->withHeaders([...lockedInertiaHeaders(), ...$more])->get($url),
+        'json' => $test->getJson($url),
+        default => $test->get($url),
+    };
+}
+
+/**
+ * The Inertia page of an answer: the JSON of a visit, or the page of the HTML of a full load
+ *
+ * @return array{component: string, props: array<string, mixed>}
+ */
+function lockedInertiaPage(TestResponse $response): array
+{
+    $page = json_decode((string) $response->getContent(), true);
+    $page = is_array($page) ? $page : $response->inertiaPage();
+    expect($page)->toHaveKeys(['component', 'props', 'url', 'version']);
+
+    /** @var array{component: string, props: array<string, mixed>} $page */
+    return $page;
+}
+
+/**
+ * What a lock page tells: its status and its Inertia page, without the address of the request
+ *
+ * @return array{status: int, page: array<string, mixed>}
+ */
+function lockedAnswer(TestResponse $response): array
+{
+    $page = lockedInertiaPage($response);
+    unset($page['url'], $page['props']['ziggy']['location']);
+
+    return ['status' => $response->getStatusCode(), 'page' => $page];
+}
+
+/**
+ * The web kinds of hiddenKinds(): the pages under a space
+ *
+ * @return array<string, array{method: string, web: bool, urls: array<string, string>}>
+ */
+function lockedWebKinds(): array
+{
+    return array_filter(hiddenKinds(), static fn (array $kind): bool => $kind['web']);
+}
+
+/**
+ * The slug of the space of the address of a page
+ */
+function lockedSpaceSlugOf(string $url): string
+{
+    preg_match('#/space/([^/]+)#', $url, $m);
+
+    return $m[1] ?? '';
+}
+
+test('rows 4 and 12: every page under a locked space gives the member the lock page of that space, the same whether the item exists or not', function () {
+    lockedPagesSetUp($this);
+    $member = $this->c['member'];
+    $checked = 0;
+
+    foreach (lockedWebKinds() as $kind => $route) {
+        foreach (['inertia', 'page'] as $how) {
+            foreach (array_diff_key($route['urls'], ['missing space' => true]) as $case => $url) {
+                $response = lockedPage($member, $url, $how)->assertForbidden();
+                $page = lockedInertiaPage($response);
+                expect($page['component'])->toBe('Spaces/Locked', "{$kind}, {$case}, {$how}")
+                    ->and($page['props']['space']['slug'] ?? null)->toBe(lockedSpaceSlugOf($url))
+                    ->and($page['props']['space']['locked'] ?? null)->toBeTrue();
+
+                // The same answer as the page of the space itself: nothing of the item, nor of the kind of the page
+                $spacePage = lockedAnswer(lockedPage($member, hiddenWeb(lockedSpaceSlugOf($url)), $how));
+                expect(lockedAnswer($response))->toBe($spacePage, "{$kind}, {$case}, {$how}");
+                $checked++;
+            }
+        }
+    }
+
+    expect($checked)->toBeGreaterThanOrEqual(30);
+});
+
+test('row 4: a page request that expects JSON gets the answer of a space that is not shown locked', function () {
+    lockedPagesSetUp($this);
+    $differences = [];
+
+    foreach (lockedWebKinds() as $kind => $route) {
+        foreach (array_diff_key($route['urls'], ['missing space' => true]) as $case => $url) {
+            lockedSwitch(true);
+            $locked = hiddenAnswer(lockedPage($this->c['member'], $url, 'json'));
+            lockedSwitch(false);
+            $hidden = hiddenAnswer(lockedPage($this->c['member'], $url, 'json'));
+            if ($locked !== $hidden || $locked['status'] !== 403) {
+                $differences[] = "{$kind}, {$case}: {$locked['status']} and {$hidden['status']}";
+            }
+        }
+    }
+
+    expect($differences)->toBe([]);
+});
+
+test('row 4: the lock page shows in every environment', function () {
+    lockedPagesSetUp($this);
+    configuredInstance();
+    app()->detectEnvironment(fn () => 'production');
+
+    foreach (['inertia', 'page'] as $how) {
+        $page = lockedInertiaPage(lockedPage($this->c['member'], hiddenWeb($this->spaces['discussion']->slug, '/post/'.$this->post->slug), $how)->assertForbidden());
+        expect($page['component'])->toBe('Spaces/Locked', $how)
+            ->and($page['props']['space']['cuid'] ?? null)->toBe($this->spaces['discussion']->cuid);
+    }
+});
+
+test('row 4: the props of the lock page are the community, the navigation, the locked shape and the lock screen of a member without access', function () {
+    lockedPagesSetUp($this);
+    $space = $this->spaces['course'];
+    app(UpdatesSpaceLockScreens::class)->update($this->c['owner'], $space->fresh() ?? $space, [
+        'show_locked' => true,
+        'title' => 'Join the training',
+        'body' => 'Six **weeks**.',
+        'ways_in' => [['name' => 'Buy the course', 'text' => '', 'url' => 'https://shop.example.com/course']],
+    ]);
+
+    $page = lockedInertiaPage(lockedPage($this->c['member'], hiddenWeb($space->slug, '/page/'.$this->lesson->slug), 'inertia')->assertForbidden());
+    $api = $this->actingAs(lockedReader($this->c['member']))->getJson(lockedScreenPath($this->c['community'], $space->cuid))->assertOk()->json('data');
+
+    $props = $page['props'];
+    expect(array_keys($props['space']))->toBe(LOCKED_SPACE_KEYS)
+        ->and($props['lockScreen'])->toBe($api)
+        ->and($props['lockScreen']['title'])->toBe('Join the training')
+        ->and($props['community']['cuid'])->toBe($this->c['community']->cuid)
+        ->and($props)->toHaveKey('spaceGroups')
+        ->and(array_intersect(array_keys($props), ['page', 'pages', 'post', 'posts', 'event', 'events', 'resource', 'resources', 'chat', 'progress', 'permissions', 'comments']))->toBe([]);
+
+    // The navigation is the one of today: the spaces that the member reads, never the locked one
+    $navigation = collect($props['spaceGroups'])->flatMap(fn (array $group): array => $group['spaces'] ?? [])->pluck('cuid')->all();
+    expect($navigation)->not->toContain($space->cuid);
+});
+
+test('3.8: the lock page writes no visit; with the switch off the 403 of today; a reader of the space gets the space', function () {
+    lockedPagesSetUp($this);
+    $url = hiddenWeb($this->spaces['discussion']->slug);
+    $visits = DB::table('space_visits')->count();
+
+    expect(lockedInertiaPage(lockedPage($this->c['member'], $url, 'inertia')->assertForbidden())['component'])->toBe('Spaces/Locked')
+        ->and(DB::table('space_visits')->count())->toBe($visits);
+
+    // The switch off: the refusal of today, which is not the lock page
+    lockedSwitch(false);
+    $hidden = lockedPage($this->c['member'], $url, 'page')->assertForbidden();
+    expect((string) $hidden->getContent())->not->toContain('Spaces/Locked');
+    lockedSwitch(true);
+
+    foreach ([$this->insider, $this->c['owner']] as $reader) {
+        expect(lockedInertiaPage(lockedPage($reader, $url, 'inertia')->assertOk())['component'])->toBe('Spaces/Show');
+    }
+});
+
+test('row 18: the live channel and the presence channel of a locked space refuse the member', function () {
+    $space = lockedSpaceIn($this->c['community']);
+    $community = $this->c['community'];
+
+    foreach (['private-community.'.$community->cuid.'.space.'.$space->cuid, 'presence-community.'.$community->cuid.'.space.'.$space->cuid.'.presence'] as $channel) {
+        withCheckingBroadcaster(function () use ($channel): TestResponse {
+            return test()->actingAs(lockedReader(test()->c['member']))->postJson('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => $channel]);
+        })->assertForbidden()->assertJsonMissingPath('auth');
+    }
+});
+
+test('row 26: the lock page is never indexed', function () {
+    $space = lockedSpaceIn($this->c['community']);
+
+    $response = lockedPage($this->c['member'], '/community/'.$this->c['community']->slug.'/space/'.$space->slug, 'page')->assertForbidden();
+
+    expect((string) $response->headers->get('X-Robots-Tag'))->toContain('noindex');
+});
+
+test('row 29: an open page of the space becomes the lock page at its next reload when the access ends, and the space when it comes', function () {
+    $community = $this->c['community'];
+    $space = lockedSpaceIn($community);
+    $group = AccessGroup::query()->where('community_id', $community->id)->where('name', 'Paid members')->firstOrFail();
+    $post = Post::factory()->inSpace($space)->create(['title' => 'Week one']);
+    $postUrl = '/community/'.$community->slug.'/space/'.$space->slug.'/post/'.$post->slug;
+    $spaceUrl = '/community/'.$community->slug.'/space/'.$space->slug;
+    $group->members()->attach($this->c['member']);
+
+    $open = lockedInertiaPage(lockedPage($this->c['member'], $postUrl, 'inertia')->assertOk());
+    expect($open['component'])->toBe('Posts/Show')
+        ->and($open['props'])->toHaveKey('post');
+
+    // The member leaves the group; the open post page reloads the navigation and the space (CommunityShell)
+    $group->members()->detach($this->c['member']);
+    $reload = lockedInertiaPage(lockedPage($this->c['member'], $postUrl, 'inertia', ['X-Inertia-Partial-Component' => 'Posts/Show', 'X-Inertia-Partial-Data' => 'spaceGroups,space'])->assertForbidden());
+    expect($reload['component'])->toBe('Spaces/Locked')
+        ->and($reload['props'])->not->toHaveKey('post')
+        ->and($reload['props'])->toHaveKeys(['space', 'spaceGroups', 'lockScreen', 'community']);
+
+    // The access comes back; the open lock page reloads, and the server answers with the space and all its props
+    $group->members()->attach($this->c['member']);
+    $back = lockedInertiaPage(lockedPage($this->c['member'], $spaceUrl, 'inertia', ['X-Inertia-Partial-Component' => 'Spaces/Locked', 'X-Inertia-Partial-Data' => 'spaceGroups,space'])->assertOk());
+    expect($back['component'])->toBe('Spaces/Show')
+        ->and($back['props'])->toHaveKeys(['posts', 'permissions', 'space', 'spaceGroups']);
+});
+
+test('row 31: no marker of a locked space reaches the member, on the lock page of every kind of page and on the lock screen', function () {
+    lockedPagesSetUp($this);
+    $community = $this->c['community'];
+    // The markers: what the members of the group read, and what a member without access must never get
+    foreach ($this->spaces as $kind => $space) {
+        DB::table('spaces')->where('id', $space->id)->update(['description' => 'MARKER-DESCRIPTION-'.$kind]);
+    }
+    DB::table('posts')->where('id', $this->post->id)->update(['title' => 'MARKER-POST']);
+    DB::table('pages')->where('id', $this->page->id)->update(['title' => 'MARKER-PAGE']);
+    DB::table('pages')->where('id', $this->lesson->id)->update(['title' => 'MARKER-LESSON']);
+    DB::table('events')->where('id', $this->event->id)->update(['title' => 'MARKER-EVENT']);
+    DB::table('access_groups')->where('community_id', $community->id)->update(['name' => 'MARKER-GROUP']);
+    DB::table('users')->where('id', $this->insider->id)->update(['name' => 'MARKER-MEMBER']);
+    $link = Space::factory()->inGroup($this->spaces['discussion']->spaceGroup)->create([
+        'type' => KnowiiSpaceType::Link,
+        'visibility' => KnowiiSpaceVisibility::Groups,
+        'name' => 'Partner shop',
+        'url' => 'https://MARKER-URL.example.com/offer',
+        'description' => 'MARKER-DESCRIPTION-link',
+        'show_locked' => true,
+    ]);
+    $link->accessGroups()->attach(AccessGroup::query()->where('community_id', $community->id)->firstOrFail());
+
+    $answers = [];
+    foreach (lockedWebKinds() as $kind => $route) {
+        foreach (['inertia', 'page'] as $how) {
+            $answers["{$kind} ({$how})"] = lockedPage($this->c['member'], $route['urls']['hidden'], $how)->assertForbidden();
+        }
+    }
+    $answers['the page of the link space'] = lockedPage($this->c['member'], hiddenWeb($link->slug), 'inertia')->assertForbidden();
+    foreach ([...array_values($this->spaces), $link] as $space) {
+        $answers["the lock screen of {$space->name}"] = $this->actingAs(lockedReader($this->c['member']))->getJson(lockedScreenPath($community, $space->cuid))->assertOk();
+    }
+
+    $found = [];
+    foreach ($answers as $what => $response) {
+        $text = (string) $response->getContent().json_encode($response->headers->all());
+        if (preg_match_all('/MARKER-[A-Z]+/i', $text, $m) > 0) {
+            $found[] = $what.': '.implode(', ', array_unique($m[0]));
+        }
+    }
+
+    expect($found)->toBe([]);
+
+    // The control: a member of the group reads the markers on the same page
+    $control = (string) lockedPage($this->insider, hiddenWeb($this->spaces['discussion']->slug), 'inertia')->assertOk()->getContent();
+    expect($control)->toContain('MARKER-DESCRIPTION-discussion')->toContain('MARKER-POST');
 });
