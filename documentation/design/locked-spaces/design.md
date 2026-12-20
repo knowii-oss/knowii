@@ -1,6 +1,6 @@
 # Locked spaces design for the Knowii Platform (2026-12-19)
 
-Status: APPROVED on 2026-12-19 (the four questions of section 10 answered as recommended); slice 1 built. Reviewed once against the code on 2026-12-19. Tracking issue: #1421. Decision record: [ADR 0082](../../adr/0082-a-space-for-access-groups-can-show-locked.md); it replaces point 5 of [ADR 0025](../../adr/0025-access-groups.md). The slice of the navigation entries needs point 1 of #1579, or builds it.
+Status: APPROVED on 2026-12-19 (the four questions of section 10 answered as recommended); slices 1 and 2 built. The release test of the screens is [release-test.md](release-test.md). Reviewed once against the code on 2026-12-19. Tracking issue: #1421. Decision record: [ADR 0082](../../adr/0082-a-space-for-access-groups-can-show-locked.md); it replaces point 5 of [ADR 0025](../../adr/0025-access-groups.md). The slice of the navigation entries needs point 1 of #1579, or builds it.
 
 This design covers points 1, 2 and 5 of #1421, the reduced scope that the owner decided on 2026-12-19: the setting and the lock in the navigation, the lock screen with its ways in, and the tests that a locked space gives nothing else away. Point 3 (the outline of a course on the lock screen) and point 4 (the lock screen for visitors of a public community) come later; section 9 says where each one attaches.
 
