@@ -21,13 +21,21 @@ export const fakeEcho = {
         events.get(event)?.delete(handler);
         return this;
       },
+      // The subscription of the channel failed: its authorization answered an error (useSocketRefused)
+      error(callback: RefusedHandler) {
+        const callbacks = refusedHandlers.get(channel) ?? new Set<RefusedHandler>();
+        callbacks.add(callback);
+        refusedHandlers.set(channel, callbacks);
+        return this;
+      },
     };
   },
   join(channel: string) {
     return fakeJoin(channel);
   },
-  leaveChannel(): void {
-    // The listeners are removed by stopListening
+  leaveChannel(name: string): void {
+    // The listeners are removed by stopListening. Echo forgets the channel object, with its error callbacks
+    refusedHandlers.delete(name.replace(/^private-/, ''));
   },
   // The connection of Pusher: useSocketReconnected binds to its state changes (#1484)
   connector: {
@@ -48,6 +56,16 @@ export const fakeEcho = {
     },
   },
 };
+
+type RefusedHandler = (status: unknown) => void;
+const refusedHandlers = new Map<string, Set<RefusedHandler>>();
+
+/**
+ * The authorization of a channel answers an error, as Pusher reports it to the channel (`pusher:subscription_error`)
+ */
+export function emitChannelRefused(channel: string, status = 403): void {
+  refusedHandlers.get(channel)?.forEach((handler) => handler({ type: 'AuthError', error: 'Forbidden', status }));
+}
 
 type StateHandler = (states: { previous: string; current: string }) => void;
 const stateHandlers = new Set<StateHandler>();
@@ -149,6 +167,7 @@ export function emitSocketEvent(channel: string, event: string, payload: unknown
 
 export function resetFakeEcho(): void {
   listeners.clear();
+  refusedHandlers.clear();
   stateHandlers.clear();
   fakeEcho.connector.pusher.connection.state = 'connected';
   presenceChannels.clear();

@@ -3,9 +3,9 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import userEvent from '@testing-library/user-event';
 import type { Community, NavigationSpaceGroup } from '@knowii/common';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient, useSocket } from '@knowii/common';
 import { router } from '@inertiajs/react';
-import { emitSocketEvent, fakeEcho } from '@/test-utils/fake-echo';
+import { emitChannelRefused, emitConnectionState, emitSocketEvent, fakeEcho, resetFakeEcho } from '@/test-utils/fake-echo';
 import { CommunityShell } from './CommunityShell';
 
 // The user of the page: null for a visitor. And the address of the page that is open
@@ -24,7 +24,11 @@ vi.mock('@inertiajs/react', () => ({
 beforeAll(() => {
   Object.defineProperty(globalThis, 'route', { value: () => '/space', writable: true });
   Object.defineProperty(window, 'Echo', {
-    value: { private: () => ({ listen: () => undefined, stopListening: () => undefined }), leaveChannel: () => undefined },
+    value: {
+      private: () => ({ listen: () => undefined, stopListening: () => undefined, error: () => undefined }),
+      leaveChannel: () => undefined,
+      connector: fakeEcho.connector,
+    },
     writable: true,
   });
 });
@@ -73,13 +77,14 @@ describe('CommunityShell for a visitor (#1387)', () => {
       value: {
         private: (channel: string) => {
           channelOpened(channel);
-          return { listen: () => undefined, stopListening: () => undefined };
+          return { listen: () => undefined, stopListening: () => undefined, error: () => undefined };
         },
         join: (channel: string) => {
           channelOpened(channel);
           return { here: () => undefined, joining: () => undefined, leaving: () => undefined };
         },
         leaveChannel: () => undefined,
+        connector: fakeEcho.connector,
       },
       writable: true,
     });
@@ -382,5 +387,122 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
 
     emitSocketEvent('user.u1', 'moderation_cases.changed', { community_cuid: 'c1' });
     expect(reload).toHaveBeenCalledWith({ only: ['community'] });
+  });
+});
+
+describe('the shell loads its props again when the access of the member may have changed', () => {
+  const reload = vi.mocked(router.reload);
+  let previousEcho: unknown;
+
+  // A page of a space listens on the channel of its space, as the lists and the pages of a space do
+  function SpacePage() {
+    useSocket({ channel: { type: 'space', communityCuid: 'c1', spaceCuid: 's1' }, event: 'all', callback: () => undefined });
+    return <p>Space content</p>;
+  }
+
+  function renderSpace(activeSpaceCuid: string | null = 's1') {
+    return render(
+      <AppDataProvider>
+        <CommunityShell
+          community={{ ...community, is_member: true, visibility: 'private' } as Community}
+          spaceGroups={[]}
+          activeSpaceCuid={activeSpaceCuid ?? undefined}
+        >
+          <SpacePage />
+        </CommunityShell>
+      </AppDataProvider>,
+    );
+  }
+
+  // The options of the last reload: its fields and its end
+  const lastReload = () => reload.mock.calls.at(-1)?.[0] as { only?: string[]; onFinish?: () => void } | undefined;
+
+  beforeAll(() => {
+    previousEcho = (window as { Echo?: unknown }).Echo;
+    Object.defineProperty(window, 'Echo', { value: fakeEcho, writable: true });
+    vi.spyOn(knowiiApiClient.communities, 'onlineMembers').mockResolvedValue({ ok: true, message: '', data: [] });
+  });
+  afterAll(() => {
+    Object.defineProperty(window, 'Echo', { value: previousEcho, writable: true });
+    vi.restoreAllMocks();
+  });
+  beforeEach(() => {
+    resetFakeEcho();
+    reload.mockReset();
+    signedIn.user = { cuid: 'u1', show_online_status: true };
+  });
+  afterEach(() => {
+    signedIn.user = null;
+  });
+
+  it('loads the navigation and the space again once when the live connection comes back after it ended', () => {
+    renderSpace();
+
+    emitConnectionState('connected', 'unavailable');
+    expect(reload).not.toHaveBeenCalled();
+    emitConnectionState('unavailable', 'connected');
+
+    expect(reload).toHaveBeenCalledOnce();
+    expect(lastReload()?.only).toEqual(['community', 'spaceGroups', 'space']);
+  });
+
+  it('does not load again at the first connection', () => {
+    fakeEcho.connector.pusher.connection.state = 'connecting';
+    renderSpace();
+
+    emitConnectionState('connecting', 'connected');
+
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('loads the navigation and the space again once when the channel of the open space is refused', () => {
+    renderSpace();
+
+    emitChannelRefused('community.c1.space.s1', 403);
+
+    expect(reload).toHaveBeenCalledOnce();
+    expect(lastReload()?.only).toEqual(['community', 'spaceGroups', 'space']);
+  });
+
+  it('loads once for both triggers together, and again for a trigger after the end of that load', () => {
+    renderSpace();
+
+    emitConnectionState('connected', 'unavailable');
+    emitConnectionState('unavailable', 'connected');
+    emitChannelRefused('community.c1.space.s1', 403);
+    expect(reload).toHaveBeenCalledOnce();
+
+    lastReload()?.onFinish?.();
+    emitChannelRefused('community.c1.space.s1', 403);
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not load again when the channel of the open space fails for another reason than a refusal', () => {
+    renderSpace();
+
+    emitChannelRefused('community.c1.space.s1', 500);
+    emitChannelRefused('community.c1.space.s1', 0);
+    emitChannelRefused('community.c1.space.s1', 401);
+
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('does not load again for the refusal of another channel, or when no space is open', () => {
+    renderSpace(null);
+
+    emitChannelRefused('community.c1.space.s1', 403);
+    emitChannelRefused('community.c1.space.s2', 403);
+
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('binds nothing for a visitor', () => {
+    signedIn.user = null;
+    renderSpace();
+
+    emitConnectionState('connected', 'unavailable');
+    emitConnectionState('unavailable', 'connected');
+
+    expect(reload).not.toHaveBeenCalled();
   });
 });

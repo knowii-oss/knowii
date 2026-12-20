@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import type { Community, NavigationSpace, NavigationSpaceGroup } from '@knowii/common';
 import {
@@ -11,6 +11,8 @@ import {
   SPACE_URL,
   usePresence,
   useSocket,
+  useSocketReconnected,
+  useSocketRefused,
   useTypedPage,
 } from '@knowii/common';
 import { FaBars, FaEnvelope, FaFlag, FaUsers } from 'react-icons/fa6';
@@ -33,7 +35,8 @@ export interface CommunityShellProps {
 
 /**
  * Community pages: the space navigation in a sidebar (desktop) or a drawer (mobile), next to the content.
- * The navigation reloads when the space tree of the community changes (SpaceTreeChanged event). Members see who is
+ * The navigation reloads when the space tree of the community changes (SpaceTreeChanged event), when the live connection
+ * comes back after it ended, and when the channel of the open space is refused. Members see who is
  * online under it (#1187), and get two links above the spaces: their messages (#1186) and the member directory (#148).
  * The people who decide on reports get a third one, "Reports", with the count of the open reports that they may decide
  * on (#1394, reports design 6.4 point 1); the count follows the live updates of their queue. A visitor (nobody signed in, #1387) gets a static page: no channel, no presence, and none of the two links.
@@ -139,6 +142,30 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
     callback: reloadSpaceTree,
     enabled: !!user,
   });
+
+  // The access of the member may have changed while no event could come: the server ends the live connection of an
+  // account whose access shrinks (ADR 0075), and the channel of the open space can then be refused. The shell loads the
+  // community, the navigation and the space again, once per burst: the server answers with the lock page, the refusal
+  // or the space as it is now
+  const reloading = useRef(false);
+  const reloadShell = useCallback(() => {
+    if (reloading.current) {
+      return;
+    }
+    reloading.current = true;
+    router.reload({
+      only: ['community', 'spaceGroups', 'space'],
+      onFinish: () => {
+        reloading.current = false;
+      },
+    });
+  }, []);
+  useSocketReconnected(reloadShell, !!user);
+  const spaceChannel = useMemo(
+    () => ({ type: 'space' as const, communityCuid: community.cuid, spaceCuid: activeSpaceCuid ?? '' }),
+    [community.cuid, activeSpaceCuid],
+  );
+  useSocketRefused(spaceChannel, reloadShell, !!user && !!activeSpaceCuid);
 
   // The community was renamed or changed: the breadcrumb and the titles follow (#1128)
   useSocket({

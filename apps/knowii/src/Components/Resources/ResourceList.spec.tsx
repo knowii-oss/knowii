@@ -36,6 +36,7 @@ beforeAll(() => {
       private: () => ({
         listen: (event: string, handler: (payload: unknown) => void) => handlers.set(event, handler),
         stopListening: (event: string) => handlers.delete(event),
+        error: () => undefined,
       }),
       leaveChannel: () => undefined,
     },
