@@ -95,7 +95,7 @@ class MemberApiController extends Controller
      * Join an open community by yourself, as a member (#1486, ADR 0044). The community must be open (`join_policy`), and
      * your email address verified. You must not be a member yet, and no manager must have removed you: ask the team for an
      * invitation then. Joining gives the access groups that the managers marked for every new member (#1398), and no
-     * other group. Every refusal is a 422 with a message. Returns the community as a
+     * other group by itself. Every refusal is a 422 with a message. Returns the community as a
      * member sees it, and `metadata.hidden_from_member_list`: whether the join hid you from the member lists, because an
      * invitation of your address carried that choice (#1396). Limited per minute.
      *
