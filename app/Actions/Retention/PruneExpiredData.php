@@ -3,8 +3,10 @@
 namespace App\Actions\Retention;
 
 use App\Actions\Communities\ExportCommunity;
+use App\Contracts\Reports\ClosesModerationCases;
 use App\Contracts\Retention\PrunesExpiredData;
 use App\Enums\KnowiiInvitationImportState;
+use App\Enums\KnowiiModerationCaseStatus;
 use App\Models\CommunityInvitation;
 use App\Models\EmailSuppression;
 use App\Models\Event;
@@ -13,6 +15,7 @@ use App\Models\InvitationImport;
 use App\Models\InviteLinkUse;
 use App\Models\MailDelivery;
 use App\Models\MailWebhookEvent;
+use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\User;
 use App\Support\InvitationMailCaps;
@@ -39,6 +42,8 @@ use Laravel\Sanctum\PersonalAccessToken;
  *   some days after they were written
  * - answers of members to events (#1515, ADR 0053), some days after the end of their event
  * - the records of the joins through an invite link (#1391, ADR 0062), some days after the join
+ * - reports (#1394, ADR 0081): an open case whose content went closes, without its copy; a closed case goes with its reports
+ *   some days after its close, unless the operator holds it
  * - community exports (zip files of `php artisan communities:export`, #1353) after their retention period
  * - a new email address that waits for its confirmation (#1706, ADR 0058), some days after the request: the address and
  *   the time of the request are cleared, the account stays
@@ -113,6 +118,17 @@ final class PruneExpiredData implements PrunesExpiredData
             // Who joined through an invite link (#1391, ADR 0062): the count of the link stays
             'invite_link_uses' => $this->apply(
                 InviteLinkUse::query()->where('created_at', '<', now()->subDays(Retention::inviteLinkUsesDays()))->toBase(),
+                $dryRun
+            ),
+            // Reports (#1394, ADR 0081): an open case whose content went closes, and its copy goes. A closed case goes with its
+            // reports after its period, unless the operator holds it
+            'moderation_cases_gone' => app(ClosesModerationCases::class)->closeGone($dryRun),
+            'moderation_cases' => $this->apply(
+                ModerationCase::query()
+                    ->where('status', '<>', KnowiiModerationCaseStatus::Open->value)
+                    ->where('closed_at', '<', now()->subDays(Retention::reportsDays()))
+                    ->whereNull('held_at')
+                    ->toBase(),
                 $dryRun
             ),
             // Email delivery (#1478, ADR 0054): the delivery log and the ids of the reports of the mail provider
