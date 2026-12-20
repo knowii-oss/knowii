@@ -93,6 +93,7 @@ describe('the joins and the page after a join (#1398)', () => {
       '/community/atlas?tab=about',
       '/community/atlas#top',
       '/community/%2F%2Felsewhere.example',
+      '/community/a%2fb',
       ' /community/atlas',
       '/community/atlas ',
       '/community/at las',
