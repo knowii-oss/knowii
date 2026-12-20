@@ -20,7 +20,8 @@ class SetAccessGroupRules implements SetsAccessGroupRules
      * Replace the entitlement keys of an access group (#1386, ADR 0047): "a member who holds one of these keys at the
      * sign-in provider is in this group". The keys are free text that the platform never interprets; they are checked
      * against a safe pattern. The owner and the admins (`manageAccessGroups`), in a community that the operator lists.
-     * A rule that is added, changed or removed runs the sync for the members of the community in a queued job.
+     * A rule that is added, changed or removed runs the sync for the members of the community in a queued job. A new rule
+     * takes the group out of the setting "New members" (#1398, ADR 0083).
      */
     final public function set(User $user, AccessGroup $group, array $input): AccessGroup
     {
@@ -45,6 +46,13 @@ class SetAccessGroupRules implements SetsAccessGroupRules
         }
 
         DB::transaction(function () use ($group, $added, $removed): void {
+            // A rule wins over the setting "New members" (#1398, ADR 0083): a group that a rule feeds is never marked. The
+            // update comes first, so a change of the setting at the same moment waits for this transaction, or this one for
+            // it (the locks of UpdateOnboarding). The mark does not come back when the last rule goes
+            if ($added !== []) {
+                AccessGroup::query()->whereKey($group->id)->where('for_new_members', true)->update(['for_new_members' => false]);
+                $group->setAttribute('for_new_members', false)->syncOriginalAttribute('for_new_members');
+            }
             if ($removed !== []) {
                 $group->rules()->whereIn('entitlement_key', $removed)->delete();
             }
