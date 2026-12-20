@@ -75,8 +75,9 @@ class ReportApiController extends Controller
 
     /**
      * The reports that you sent, in every community, newest first: the community, the kind and the cuid of the item, the
-     * reason, your text, and `result`: open, removed, kept, gone (the item went before a decision), not_decided, or
-     * removed_from_community (a profile). Never another reporter, the rule, the note or who decided. Offset pagination
+     * reason, your text, and `result`: open, removed, kept, gone (the item went before a decision), not_decided,
+     * removed_from_community (a profile), or kept_member_removed (the team kept the item and removed its author from the
+     * community). Never another reporter, the rule, the note or who decided. Offset pagination
      * (ADR 0011).
      *
      * @throws AuthenticationException

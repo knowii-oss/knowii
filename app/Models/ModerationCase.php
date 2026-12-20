@@ -289,7 +289,8 @@ class ModerationCase extends Model
 
     /**
      * What a reporter reads about the item of the case (decision 13 of the reports design): never the rule, the note or
-     * who decided
+     * who decided. It is the one source of these words: the API of the reporter, their export and the screens read it. A kept
+     * item whose author the team removed from the community says so.
      */
     final public function resultForReporter(): KnowiiReportResult
     {
@@ -300,6 +301,7 @@ class ModerationCase extends Model
             KnowiiModerationCaseStatus::Decided => match (true) {
                 $this->content_action?->removes() === true => KnowiiReportResult::Removed,
                 $this->item_kind === KnowiiReportItemKind::Profile && $this->member_removed => KnowiiReportResult::RemovedFromCommunity,
+                $this->member_removed => KnowiiReportResult::KeptMemberRemoved,
                 default => KnowiiReportResult::Kept,
             },
         };

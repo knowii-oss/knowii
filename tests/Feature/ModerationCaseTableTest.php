@@ -96,7 +96,8 @@ test('a reporter reads the result of the item, never more', function (array $sta
     'kept' => [['status' => 'decided', 'content_action' => 'kept', 'decided_at' => now(), 'closed_at' => now()], KnowiiReportResult::Kept],
     'removed' => [['status' => 'decided', 'content_action' => 'removed', 'ground' => 'policy_spam', 'decided_at' => now(), 'closed_at' => now()], KnowiiReportResult::Removed],
     'removed with the replies' => [['status' => 'decided', 'content_action' => 'removed_with_replies', 'ground' => 'policy_spam', 'decided_at' => now(), 'closed_at' => now()], KnowiiReportResult::Removed],
-    'kept, the member removed' => [['status' => 'decided', 'content_action' => 'kept', 'member_removed' => true, 'ground' => 'policy_spam', 'decided_at' => now(), 'closed_at' => now()], KnowiiReportResult::Kept],
+    'kept, the member removed' => [['status' => 'decided', 'content_action' => 'kept', 'member_removed' => true, 'ground' => 'policy_spam', 'decided_at' => now(), 'closed_at' => now()], KnowiiReportResult::KeptMemberRemoved],
+    'removed, the member removed' => [['status' => 'decided', 'content_action' => 'removed', 'member_removed' => true, 'ground' => 'policy_spam', 'decided_at' => now(), 'closed_at' => now()], KnowiiReportResult::Removed],
     'gone' => [['status' => 'gone', 'content_title' => null, 'content_copy' => null, 'closed_at' => now()], KnowiiReportResult::Gone],
     'not decided' => [['status' => 'not_decided', 'content_title' => null, 'content_copy' => null, 'closed_at' => now()], KnowiiReportResult::NotDecided],
 ]);

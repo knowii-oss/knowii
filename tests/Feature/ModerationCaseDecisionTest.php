@@ -188,6 +188,25 @@ test('remove the member with the content: the member leaves the community and ca
         ->and($case->note)->toBe('Rule 3: no selling.');
 });
 
+test('keep the item and remove its author: the reporter reads that the author was removed, also in their list', function () {
+    [$case, $post] = mcdReported('post');
+    [$removed] = mcdReported('comment', $this->other);
+
+    mcdDecide($this->c['admin'], $case->cuid, ['content_action' => 'kept', 'remove_member' => true, 'ground' => 'policy_harassment'], ['moderation:write', 'communities:write'])->assertOk();
+    mcdDecide($this->c['admin'], $removed->cuid, ['content_action' => 'removed', 'remove_member' => true, 'ground' => 'policy_spam'], ['moderation:write', 'communities:write'])->assertOk();
+
+    expect($case->refresh()->resultForReporter())->toBe(KnowiiReportResult::KeptMemberRemoved)
+        ->and(KnowiiReportResult::KeptMemberRemoved->label())->toBe('Kept, and the author was removed from the community')
+        ->and($removed->refresh()->resultForReporter())->toBe(KnowiiReportResult::Removed)
+        ->and(Post::query()->whereKey($post->id)->whereNull('deleted_at')->exists())->toBeTrue();
+    Sanctum::actingAs($this->reporter, ['reports:read']);
+    $results = collect($this->getJson(ApiRoutes::path(ApiRoutes::USER_REPORTS))->assertOk()->json('data'))->pluck('result', 'item_cuid');
+    expect($results[$post->cuid])->toBe('kept_member_removed');
+    mcdDecide($this->c['admin'], $case->cuid, ['content_action' => 'kept'])
+        ->assertStatus(409)
+        ->assertJsonPath('message', $this->c['admin']->name.' decided already: Kept, and the author was removed from the community.');
+});
+
 test('a profile: keep it, or remove the member; its content is never "removed"', function () {
     [$kept] = mcdReported('profile', $this->other);
     [$case] = mcdReported('profile');
