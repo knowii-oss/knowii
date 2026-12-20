@@ -67,6 +67,8 @@ export const API_TOKENS_DESTROY_URL = 'api-tokens.destroy';
 
 // Spaces
 export const SPACE_URL = 'spaces.show';
+// The lock screen editor of a space (#1421, ADR 0082, design 6.4)
+export const LOCK_SCREEN_EDIT_URL = 'lock-screens.edit';
 
 // Posts
 export const POST_URL = 'posts.show';

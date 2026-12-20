@@ -1,4 +1,14 @@
 import { z } from 'zod';
+import {
+  MAX_LENGTH_LOCK_SCREEN_BODY,
+  MAX_LENGTH_LOCK_SCREEN_IMAGE_ALT,
+  MAX_LENGTH_LOCK_SCREEN_TITLE,
+  MAX_LENGTH_SPACE_URL,
+  MAX_LENGTH_WAY_IN_NAME,
+  MAX_LENGTH_WAY_IN_TEXT,
+  MAX_LOCK_SCREEN_WAYS_IN,
+} from '../constants';
+import { safeHttpUrl } from '../utils/safe-url.fn';
 import { lockedSpaceSchema } from './space.schema';
 
 /**
@@ -45,3 +55,93 @@ export const spaceLockScreenSchema = z.object({
   updated_at: z.string().nullable().optional(),
 });
 export type SpaceLockScreen = z.infer<typeof spaceLockScreenSchema>;
+
+/**
+ * The message of a link of a way in that is not an http or https address (design 6.5, point 4)
+ */
+export const WAY_IN_URL_MESSAGE = 'Use an address that starts with http:// or https://';
+
+/**
+ * One way in of the form of the editor. WARNING: aligned with UpdateSpaceLockScreen.php
+ */
+export const wayInFormSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, { error: 'Enter the name of the way in' })
+    .max(MAX_LENGTH_WAY_IN_NAME, { error: `The name is too long (maximum ${MAX_LENGTH_WAY_IN_NAME} characters)` }),
+  text: z
+    .string()
+    .trim()
+    .max(MAX_LENGTH_WAY_IN_TEXT, { error: `The short text is too long (maximum ${MAX_LENGTH_WAY_IN_TEXT} characters)` }),
+  url: z
+    .string()
+    .trim()
+    .max(MAX_LENGTH_SPACE_URL, { error: `The link is too long (maximum ${MAX_LENGTH_SPACE_URL} characters)` })
+    .refine((value) => safeHttpUrl(value) !== null, { error: WAY_IN_URL_MESSAGE }),
+});
+export type WayInForm = z.infer<typeof wayInFormSchema>;
+
+/**
+ * The form of the lock screen editor (#1421, design 6.4). An empty title, text or image description is "none". WARNING:
+ * aligned with UpdateSpaceLockScreen.php
+ */
+export const lockScreenFormSchema = z.object({
+  show_locked: z.boolean(),
+  title: z
+    .string()
+    .trim()
+    .max(MAX_LENGTH_LOCK_SCREEN_TITLE, { error: `The title is too long (maximum ${MAX_LENGTH_LOCK_SCREEN_TITLE} characters)` }),
+  body: z.string().max(MAX_LENGTH_LOCK_SCREEN_BODY, { error: `The text is too long (maximum ${MAX_LENGTH_LOCK_SCREEN_BODY} characters)` }),
+  image_upload_cuid: z.string().nullable(),
+  image_alt: z
+    .string()
+    .trim()
+    .max(MAX_LENGTH_LOCK_SCREEN_IMAGE_ALT, {
+      error: `The image description is too long (maximum ${MAX_LENGTH_LOCK_SCREEN_IMAGE_ALT} characters)`,
+    }),
+  ways_in: z.array(wayInFormSchema).max(MAX_LOCK_SCREEN_WAYS_IN, { error: `Add ${MAX_LOCK_SCREEN_WAYS_IN} ways in at most` }),
+});
+export type LockScreenForm = z.infer<typeof lockScreenFormSchema>;
+
+/**
+ * The body of `PUT .../spaces/{lockedSpace}/lock-screen`: the whole lock screen and the switch, in one write
+ */
+export interface LockScreenUpdateInput {
+  show_locked: boolean;
+  title: string | null;
+  body: string | null;
+  image_upload_cuid: string | null;
+  image_alt: string | null;
+  ways_in: WayIn[];
+}
+
+/**
+ * The body of the write from the values of the form: an empty field is null, and the ways in keep their order
+ */
+export function lockScreenUpdateInput(form: LockScreenForm): LockScreenUpdateInput {
+  const orNull = (value: string) => (value.trim() === '' ? null : value);
+  return {
+    show_locked: form.show_locked,
+    title: orNull(form.title),
+    body: orNull(form.body),
+    image_upload_cuid: form.image_upload_cuid,
+    image_alt: form.image_upload_cuid === null ? null : orNull(form.image_alt),
+    ways_in: form.ways_in.map((wayIn) => ({ name: wayIn.name, text: wayIn.text, url: wayIn.url })),
+  };
+}
+
+/**
+ * The values of the form for a lock screen as its writers read it. The server fills an empty title with the name of the
+ * space: the field shows it empty (the name stays its placeholder), and an empty field is saved as "no title"
+ */
+export function lockScreenFormValues(lockScreen: SpaceLockScreen, showLocked: boolean): LockScreenForm {
+  return {
+    show_locked: lockScreen.show_locked ?? showLocked,
+    title: lockScreen.title === lockScreen.space.name ? '' : lockScreen.title,
+    body: lockScreen.body ?? '',
+    image_upload_cuid: lockScreen.image_upload_cuid ?? null,
+    image_alt: lockScreen.image?.alt ?? '',
+    ways_in: lockScreen.ways_in.map((wayIn) => ({ name: wayIn.name, text: wayIn.text, url: wayIn.url })),
+  };
+}
