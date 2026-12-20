@@ -177,14 +177,15 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
   const errors = form.formState.errors;
   const submitting = form.formState.isSubmitting;
 
-  // The text of the preview: rendered by the server after a short wait, the last good render kept while the next one loads
+  // The text of the preview: rendered by the server after a short wait, the last good render kept while the next one loads.
+  // An empty text needs no request: the render shows no text and no failure (the state is written only by the request)
   const [previewHtml, setPreviewHtml] = useState<string>(lockScreen.body_html);
-  const [previewFailed, setPreviewFailed] = useState(false);
+  const [renderFailed, setRenderFailed] = useState(false);
   const body = values.body ?? '';
+  const bodyEmpty = body.trim() === '';
+  const previewFailed = renderFailed && !bodyEmpty;
   useEffect(() => {
-    if (body.trim() === '') {
-      setPreviewHtml('');
-      setPreviewFailed(false);
+    if (bodyEmpty) {
       return;
     }
     const controller = new AbortController();
@@ -193,7 +194,7 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
         if (controller.signal.aborted) {
           return;
         }
-        setPreviewFailed(html === null);
+        setRenderFailed(html === null);
         if (html !== null) {
           setPreviewHtml(html);
         }
@@ -203,7 +204,7 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [body, renderPreview]);
+  }, [body, bodyEmpty, renderPreview]);
 
   const chooseImage = async (file: File) => {
     setImageError(null);
@@ -294,7 +295,7 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
       locked: true,
     },
     title: (values.title ?? '').trim() || space.name,
-    body_html: body.trim() === '' ? '' : previewHtml,
+    body_html: bodyEmpty ? '' : previewHtml,
     image: image
       ? {
           url: image.url,
