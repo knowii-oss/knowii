@@ -18,7 +18,9 @@ use Illuminate\Support\Facades\Log;
  * The reporter withdraws their report while its case is open (#1394, ADR 0081, decision 17 of the reports design). A
  * report of another person, or of another community, is the answer of a report that does not exist (404). A case that is
  * closed keeps its reports (422). The last report of an open case takes the case and its copy with it: a click by mistake
- * leaves no record about another person. The report still counts in the daily limit of the reporter.
+ * leaves no record about another person. The report still counts in the daily limit of the reporter. A case that the
+ * operator holds stays whole until its release: the report leaves the list of its reporter and stays with the case, and
+ * the release does the rest (HoldModerationCaseCommand).
  *
  * The row of the case is locked: a report of another person at the same moment either joins the case before the withdraw,
  * or opens a new case after it. The people who may decide on the case get a live update of their queue.
@@ -50,6 +52,13 @@ class WithdrawReport implements WithdrawsReports
             }
             $locked->setRelation('moderationCase', $case);
             Gate::forUser($user)->authorize('delete', $locked);
+
+            // A held case stays whole until its release: the report leaves the list of its reporter and stays with the case
+            if ($case->held_at !== null) {
+                $locked->forceFill(['withdrawn_at' => now()])->save();
+
+                return;
+            }
 
             $locked->delete();
             if (! Report::query()->where('moderation_case_id', $case->id)->exists()) {

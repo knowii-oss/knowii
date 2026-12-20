@@ -92,6 +92,7 @@ test('the templates tell about the reports of content, with the period of the co
         ->toContain('the decisions about your content, and, when you are in the team of a community, the decisions that you made there (the item, what was done, the rule, your note and the date). It never says who reported.')
         ->toContain('A report of illegal content also goes to {{operator}}, without your name.')
         ->toContain('Reports and decisions: while a report waits for a decision, and 365 days at most; then {{retention.reports}} after the decision')
+        ->toContain('When you delete your account, the text of your reports is deleted, or, while a contest or a request of an authority about a report is open, when it ends;')
         ->and(File::get($folder.'/content-policy.md'))
         ->toContain('{{operator}} also receives such a report, without your name.')
         ->toContain('Anyone can also report content by email, members and people who are not members alike: for the content of the owner of a community, when you are not a member, or if you prefer email, write to [{{contact}}](mailto:{{contact}}) with:')
