@@ -167,7 +167,7 @@ describe('the dots of the navigation (#1476, design 5.2 and 9.5)', () => {
     expect(dot).not.toBeNull();
     expect(dot).toHaveClass(
       'size-2',
-      'bg-secondary',
+      'bg-secondary-text',
       'ring-2',
       'ring-background',
       'forced-colors:border-4',
