@@ -25,7 +25,8 @@ class ModerationDecisionApiController extends Controller
      * The decisions about your content or your membership, in every community, newest first: what the team removed
      * (`content_action` `removed` or `removed_with_replies`, `member_removed`), the rule (`ground`), the note of the team,
      * whether a report of a member started it (`source`), the date, and the copy of what was removed as it was reported. A
-     * "keep" is not a decision about you and is not listed. Never who reported or who decided. Offset pagination (ADR 0011).
+     * "keep" is not a decision about you and is not listed. Never who reported or who decided. The copy of a direct message
+     * needs `messages:read` too with a token: without it, `content_copy` is null. Offset pagination (ADR 0011).
      *
      * @throws AuthenticationException
      */

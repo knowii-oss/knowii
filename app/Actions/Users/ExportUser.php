@@ -995,8 +995,8 @@ final class ExportUser implements ExportsUsers
 
     /**
      * Whether the reports on the item of the case name their reporters to the author: the members other than the author who
-     * could read the item, at the time of a report or today, whichever is smaller, are not more than the reports of the case
-     * (a direct message between two people is the smallest form). A conversation or a space that is gone counts as such:
+     * could read the item, at the time of a report that stands or today, whichever is smaller, are not more than the reports
+     * that stand (a direct message between two people is the smallest form). A conversation or a space that is gone counts as such:
      * nobody can count its readers any more. The case comes with its count of reports, deleted reporters included.
      */
     private function tellingShowsReporter(ModerationCase $case): bool
@@ -1005,8 +1005,8 @@ final class ExportUser implements ExportsUsers
         if ($today === null) {
             return true;
         }
-        // Every report of the case, a withdrawn one too: the smallest audience at the time of a report
-        $atReport = Report::query()->withoutGlobalScope(Report::NOT_WITHDRAWN)->where('moderation_case_id', $case->id)->min('readers_at_report');
+        // The reports that stand: the smallest audience at the time of one of them
+        $atReport = Report::query()->where('moderation_case_id', $case->id)->min('readers_at_report');
         $readers = is_numeric($atReport) ? min($today, (int) $atReport) : $today;
 
         return $readers <= (int) $case->reports_count;
@@ -1276,7 +1276,7 @@ final class ExportUser implements ExportsUsers
         $lines[] = '3. The internal numeric identifiers and the HTML that Knowii derives from the Markdown.';
         // The instance can have no privacy policy (#1653): then the sentence does not point to one
         $lines[] = '4. Logs and backups. They hold the identifier of your account at most, and they expire'.(LegalPages::exists('privacy-policy') ? ' as the privacy policy says.' : ' after a time.');
-        $lines[] = '5. Who reported your content or your profile, and what they wrote. A report on a case that is still open is left out. So is a report on an item that only you and the people who reported it could read, at the time of the report or today (for example a direct message between two people, or a post in a space of two people), and a report on an item whose conversation or space is gone: telling it would show who reported.';
+        $lines[] = '5. Who reported your content or your profile, and what they wrote. A report whose case is still open is left out. So is a report on an item that few members could read: when the members other than you who could read it, at the time of the report or today, are not more than the people who reported it (for example a direct message between two people). A report on an item whose conversation or space is gone is left out too. Telling these would show who reported.';
 
         return implode("\n", $lines)."\n";
     }

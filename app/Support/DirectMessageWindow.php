@@ -20,7 +20,10 @@ use Illuminate\Database\Eloquent\Builder;
  * A run of messages of other participants between them is one line "A message of another participant", without text,
  * name or date, and does not count. A deleted message shows without its text. The lines "left the conversation" name a
  * person and are left out. Nothing after the reported message, no reaction, no read marker, no name or cuid of the
- * conversation.
+ * conversation. The window shows while the case is open: a decided or closed case has none.
+ *
+ * The text of a direct message (the copy of a case, its excerpt, the item now and the window) reaches a token only when
+ * it has `messages:read` too (ADR 0028, point 8): textReaches().
  */
 final class DirectMessageWindow
 {
@@ -29,8 +32,18 @@ final class DirectMessageWindow
     public const string KIND_OTHER = 'other';
 
     /**
-     * The window of the case, oldest first; null for a case of another kind, empty when the conversation or the message is
-     * gone. The reports of the case must be loaded.
+     * Whether the reader gets the text of the item of the case: always for a kind other than a direct message; for a direct
+     * message, a session, or a token with `messages:read`
+     */
+    public static function textReaches(ModerationCase $case, ?User $reader): bool
+    {
+        return $case->item_kind !== KnowiiReportItemKind::DirectMessage
+            || ($reader !== null && InvitationGrants::tokenAllows($reader, 'messages:read'));
+    }
+
+    /**
+     * The window of the case, oldest first; null for a case of another kind, empty when the case is no longer open or when
+     * the conversation or the message is gone. The reports of the case must be loaded.
      *
      * @return list<array{kind: string, author: ?AuthorResource, body: ?string, is_deleted: bool, created_at: ?Carbon}>|null
      */
@@ -38,6 +51,9 @@ final class DirectMessageWindow
     {
         if ($case->item_kind !== KnowiiReportItemKind::DirectMessage) {
             return null;
+        }
+        if (! $case->isOpen()) {
+            return [];
         }
         $reported = $case->chat_message_id !== null && $case->conversation_id !== null
             ? ChatMessage::query()->whereKey($case->chat_message_id)->where('conversation_id', $case->conversation_id)->first()

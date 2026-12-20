@@ -161,7 +161,7 @@ test('the export of an author holds the reports about their content with the res
         expect($all)->not->toContain($person->cuid)->not->toContain($person->username);
     }
     expect($all)->not->toContain('Qxrex words of')->not->toContain('Qxrex profile words')->not->toContain('good_faith')->not->toContain('decided_by')
-        ->and($files['README.txt'])->toContain('5. Who reported your content or your profile, and what they wrote. A report on a case that is still open is left out. So is a report on an item that only you and the people who reported it could read, at the time of the report or today (for example a direct message between two people, or a post in a space of two people), and a report on an item whose conversation or space is gone: telling it would show who reported.');
+        ->and($files['README.txt'])->toContain('5. Who reported your content or your profile, and what they wrote. A report whose case is still open is left out. So is a report on an item that few members could read: when the members other than you who could read it, at the time of the report or today, are not more than the people who reported it (for example a direct message between two people). A report on an item whose conversation or space is gone is left out too. Telling these would show who reported.');
 });
 
 test('the export of an author leaves out an open report and a report on a direct message whose reporters are all the other people of its conversation', function () {
@@ -245,6 +245,35 @@ test('the export of an author leaves out a report on an item that few people cou
     expect(array_column($about, 'item'))->toBe([$large->item_cuid, $large->item_cuid])
         ->and(Report::query()->where('moderation_case_id', $grew->id)->value('readers_at_report'))->toBe(1)
         ->and(Report::query()->where('moderation_case_id', $shrank->id)->pluck('readers_at_report')->all())->toBe([4, 4]);
+});
+
+test('the count of readers of a withdrawn report does not hide the reports that stand', function () {
+    $case = rexPostCase($this->author, $this->space, KnowiiModerationContentAction::Kept, [[$this->ana, 'Qxrex standing']], $this->owner);
+    Report::query()->where('moderation_case_id', $case->id)->update(['readers_at_report' => 4]);
+    Report::factory()->on($case)->by($this->ben)->create(['readers_at_report' => 1, 'withdrawn_at' => now()]);
+    $case->forceFill(['held_at' => now()])->save();
+
+    $about = json_decode(rexRun('users:export', ['email' => $this->author->email])['reports.json'], true)['reports_about_you'];
+
+    expect(array_column($about, 'item'))->toBe([$case->item_cuid]);
+});
+
+test('the owner of the community does not count as a reader of their own item: an author who became the owner', function () {
+    $community = Community::factory()->create(['owner_id' => $this->owner->id]);
+    foreach ([$this->author, $this->ana] as $user) {
+        $community->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Member]);
+    }
+    $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $community->id]))->create(['visibility' => KnowiiSpaceVisibility::Members]);
+    $case = rexPostCase($this->author, $space, KnowiiModerationContentAction::Kept, [[$this->ana, 'Qxrex words']], $this->owner);
+    // The owner and Ana could read the post at the report
+    Report::query()->where('moderation_case_id', $case->id)->update(['readers_at_report' => 2]);
+    $community->users()->detach($this->author->id);
+    $community->forceFill(['owner_id' => $this->author->id])->save();
+    $community->users()->detach($this->owner->id);
+
+    $about = json_decode(rexRun('users:export', ['email' => $this->author->email])['reports.json'], true)['reports_about_you'];
+
+    expect($about)->toBe([]);
 });
 
 test('the export of a person of the team lists the decisions that they made, without the author, the copy or a reporter', function () {

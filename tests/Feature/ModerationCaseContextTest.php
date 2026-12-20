@@ -61,9 +61,12 @@ function mcxReport(User $reporter, ChatMessage $message): Report
     return app(ReportsContent::class)->report($reporter, test()->c['community'], ['item_kind' => 'direct_message', 'item_cuid' => $message->cuid, 'reason' => 'harassment']);
 }
 
-function mcxShow(User $reader, string $caseCuid): TestResponse
+/**
+ * @param  list<string>  $abilities
+ */
+function mcxShow(User $reader, string $caseCuid, array $abilities = ['moderation:read', 'messages:read']): TestResponse
 {
-    Sanctum::actingAs($reader, ['moderation:read']);
+    Sanctum::actingAs($reader, $abilities);
 
     return test()->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_MODERATION_CASE, [
         ApiRoutes::PARAM_COMMUNITY => test()->c['community']->cuid, ApiRoutes::PARAM_MODERATION_CASE => $caseCuid,
@@ -170,4 +173,70 @@ test('the case of a direct message goes to the people who rank above its author,
     mcxShow($this->c['moderator'], $ofAdmin->cuid)->assertNotFound();
     mcxShow($this->c['moderator'], $ofMember->cuid)->assertOk();
     mcxShow($this->c['owner'], $ofAdmin->cuid)->assertOk();
+});
+
+test('a message of a deleted account between two counted messages shows as a line of another participant', function () {
+    mcxSay($this->reporter, 'Qx before');
+    mcxSay($this->third, 'Qx of a deleted account', ['author_id' => null]);
+    mcxSay($this->author, 'Qx after');
+    $case = mcxReport($this->reporter, mcxSay($this->author, 'Qx the threat'))->moderationCase;
+
+    $response = mcxShow($this->c['admin'], $case->cuid)->assertOk();
+
+    expect(mcxLines($response))->toBe(['Qx before', 'other', 'Qx after'])
+        ->and((string) $response->getContent())->not->toContain('Qx of a deleted account');
+});
+
+test('two messages written at the same moment keep the order in which they were stored', function () {
+    mcxSay($this->reporter, 'Qx first');
+    $second = mcxSay($this->author, 'Qx second');
+    mcxSay($this->reporter, 'Qx third', ['created_at' => $second->created_at]);
+    $reported = mcxSay($this->author, 'Qx the threat', ['created_at' => $second->created_at]);
+    $case = mcxReport($this->reporter, $reported)->moderationCase;
+
+    expect(mcxLines(mcxShow($this->c['admin'], $case->cuid)->assertOk()))->toBe(['Qx first', 'Qx second', 'Qx third']);
+});
+
+test('the window shows only while the case is open', function (array $state) {
+    mcxSay($this->reporter, 'Qx before');
+    $case = mcxReport($this->reporter, mcxSay($this->author, 'Qx the threat'))->moderationCase;
+    expect(mcxLines(mcxShow($this->c['admin'], $case->cuid)->assertOk()))->toBe(['Qx before']);
+
+    $case->forceFill($state)->save();
+
+    $response = mcxShow($this->c['admin'], $case->cuid)->assertOk();
+    expect($response->json('data.context'))->toBe([])
+        ->and((string) $response->getContent())->not->toContain('Qx before');
+})->with([
+    'decided' => [['status' => 'decided', 'content_action' => 'kept', 'decided_at' => now(), 'closed_at' => now()]],
+    'gone' => [['status' => 'gone', 'content_title' => null, 'content_copy' => null, 'content_copied_at' => null, 'closed_at' => now()]],
+    'not decided' => [['status' => 'not_decided', 'content_title' => null, 'content_copy' => null, 'content_copied_at' => null, 'closed_at' => now()]],
+]);
+
+test('the text of a direct message reaches a token only with messages:read too', function () {
+    mcxSay($this->reporter, 'Qx before');
+    $case = mcxReport($this->reporter, mcxSay($this->author, 'Qx the threat'))->moderationCase;
+    $queue = fn (array $abilities): TestResponse => (function () use ($abilities): TestResponse {
+        Sanctum::actingAs($this->c['admin'], $abilities);
+
+        return $this->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_MODERATION_CASES, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid]));
+    })();
+
+    $hidden = mcxShow($this->c['admin'], $case->cuid, ['moderation:read'])->assertOk();
+    $line = $queue(['moderation:read'])->assertOk();
+
+    expect($hidden->json('data.content_copy'))->toBeNull()
+        ->and($hidden->json('data.excerpt'))->toBeNull()
+        ->and($hidden->json('data.current.copy'))->toBeNull()
+        ->and($hidden->json('data.context'))->toBeNull()
+        ->and(array_keys($hidden->json('data')))->toEqualCanonicalizing(array_keys(mcxShow($this->c['admin'], $case->cuid)->json('data')))
+        ->and((string) $hidden->getContent())->not->toContain('Qx')
+        ->and($line->json('data.0.excerpt'))->toBeNull()
+        ->and((string) $line->getContent())->not->toContain('Qx');
+    $shown = mcxShow($this->c['admin'], $case->cuid)->assertOk();
+    expect($shown->json('data.content_copy'))->toBe('Qx the threat')
+        ->and($shown->json('data.excerpt'))->toBe('Qx the threat')
+        ->and($shown->json('data.current.copy'))->toBe('Qx the threat')
+        ->and(mcxLines($shown))->toBe(['Qx before'])
+        ->and($queue(['moderation:read', 'messages:read'])->json('data.0.excerpt'))->toBe('Qx the threat');
 });

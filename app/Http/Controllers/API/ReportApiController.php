@@ -28,7 +28,8 @@ class ReportApiController extends Controller
 
     /**
      * Report an item of the community: a post, a comment (of a post, a resource or an event), a chat message of a space, a
-     * resource, or the profile of a member (`item_cuid` is then the cuid of the user). Only the people of the team of the
+     * direct message, a resource, or the profile of a member (`item_cuid` is then the cuid of the user). A direct message is
+     * reported by a participant of its conversation who is still a member; with a token, also with `messages:read`, else 404. Only the people of the team of the
      * community who may decide on that content see the report, with your name; its author is not told who reported, and
      * nothing marks the item for its readers. The answer is 201 with the new report, or 200 with the report that you sent
      * on the same open case before: it changes nothing. 404 for an item that does not exist in the community or that you
@@ -39,7 +40,7 @@ class ReportApiController extends Controller
      *
      * @throws AuthenticationException
      */
-    #[BodyParameter('item_kind', description: 'post, comment, chat_message, resource or profile', required: true, type: 'string', example: 'post')]
+    #[BodyParameter('item_kind', description: 'post, comment, chat_message, direct_message (a participant of the conversation who is still a member; with a token, also messages:read, else 404), resource or profile', required: true, type: 'string', example: 'post')]
     #[BodyParameter('item_cuid', description: 'The cuid of the item; for a profile, the cuid of the member', required: true, type: 'string', example: 'tz4a98xxat96iws9zmbrgj3a')]
     #[BodyParameter('reason', description: 'spam, harassment ("Harassment or hate"), rules ("Against the rules of this community"), illegal ("Against the law") or other ("Something else")', required: true, type: 'string', example: 'spam')]
     #[BodyParameter('text', description: 'What the team should know: plain text, up to 1000 characters, line breaks kept. Required with illegal and other', required: false, type: 'string', example: 'The same link in every space.')]

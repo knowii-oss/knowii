@@ -117,7 +117,7 @@ final class ModerationCases
     /**
      * The people who may decide on the case now (slice R2a of the reports design): the owner, the admins and, when the
      * community gives them "delete content", the moderators, each through ModerationCasePolicy::view (the rank of the
-     * author and the space of the item).
+     * author and the space of the item). ModerationCaseAccessTest reads it as the reference of deciderCuidsByCommunity().
      *
      * @return list<User>
      */

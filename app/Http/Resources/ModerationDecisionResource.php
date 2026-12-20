@@ -3,6 +3,8 @@
 namespace App\Http\Resources;
 
 use App\Models\ModerationCase;
+use App\Models\User;
+use App\Support\DirectMessageWindow;
 use Illuminate\Http\Request;
 
 /**
@@ -24,6 +26,9 @@ class ModerationDecisionResource extends AbstractKnowiiJsonResource
     {
         /** @var ModerationCase $case */
         $case = $this->resource;
+        $reader = $request->user();
+        // The text of a direct message reaches a token only with `messages:read` too
+        $withText = DirectMessageWindow::textReaches($case, $reader instanceof User ? $reader : null);
 
         return [
             'cuid' => $case->cuid,
@@ -44,7 +49,7 @@ class ModerationDecisionResource extends AbstractKnowiiJsonResource
             'decided_at' => $case->decided_at,
             // What was removed, as it was reported: the person can post their text again from it
             'content_title' => $case->content_title,
-            'content_copy' => $case->content_copy,
+            'content_copy' => $withText ? $case->content_copy : null,
             'content_copied_at' => $case->content_copied_at,
         ];
     }

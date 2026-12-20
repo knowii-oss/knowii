@@ -75,9 +75,9 @@ function mcdReported(string $kind, ?User $author = null): array
             'name' => 'A scam site', 'description' => 'It sells nothing', 'resource_id' => Resource::factory()->create(['url' => 'https://scam.example/offer'])->id,
         ]),
         'profile' => $author,
-        // A message of a one-to-one conversation of the author and the reporter
+        // A message of a new conversation of the author and the reporter
         'direct_message' => (function () use ($test, $author): ChatMessage {
-            $conversation = Conversation::query()->create(['community_id' => $test->c['community']->id, 'created_by' => $author->id, 'direct_key' => Conversation::directKey($author, $test->reporter)]);
+            $conversation = Conversation::query()->create(['community_id' => $test->c['community']->id, 'created_by' => $author->id]);
             $conversation->participants()->attach([$author->id, $test->reporter->id]);
 
             return ChatMessage::factory()->create(['space_id' => null, 'conversation_id' => $conversation->id, 'community_id' => $test->c['community']->id, 'author_id' => $author->id, 'body' => 'A private threat']);
@@ -191,6 +191,16 @@ test('the removal of a direct message for a decision checks the case before it c
     expect(fn () => $remover->removeByDecision($this->c['admin'], $message, $otherCase))->toThrow(AuthorizationException::class)
         ->and(fn () => $remover->removeByDecision($this->c['member'], $message, $case))->toThrow(AuthorizationException::class)
         ->and(fn () => $remover->removeByDecision($this->author, $message, $case))->toThrow(AuthorizationException::class);
+    // A message that is already a marker, and a line "left the conversation", on their open case
+    [$markerCase, $marker] = mcdReported('direct_message', $this->other);
+    $marker->update(['deleted_at' => now(), 'body' => '']);
+    [$noticeCase, $notice] = mcdReported('direct_message', $this->other);
+    $notice->update(['notice' => 'left', 'body' => '']);
+    $markerUpdatedAt = $marker->refresh()->updated_at;
+    expect(fn () => $remover->removeByDecision($this->c['admin'], $marker, $markerCase))->toThrow(AuthorizationException::class)
+        ->and(fn () => $remover->removeByDecision($this->c['admin'], $notice, $noticeCase))->toThrow(AuthorizationException::class)
+        ->and($notice->refresh()->isDeleted())->toBeFalse()
+        ->and($marker->refresh()->updated_at?->equalTo($markerUpdatedAt))->toBeTrue();
     $case->forceFill(['status' => KnowiiModerationCaseStatus::Gone, 'closed_at' => now(), 'content_title' => null, 'content_copy' => null, 'content_copied_at' => null])->save();
     expect(fn () => $remover->removeByDecision($this->c['admin'], $message, $case))->toThrow(AuthorizationException::class)
         ->and($message->refresh()->isDeleted())->toBeFalse()
