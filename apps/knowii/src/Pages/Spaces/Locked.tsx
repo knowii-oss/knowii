@@ -1,4 +1,4 @@
-import type { Community, LockedSpace, SpaceGroup, SpaceLockScreen } from '@knowii/common';
+import type { Community, LockedSpace, NavigationSpaceGroup, SpaceLockScreen } from '@knowii/common';
 import { COMMUNITY_URL, SPACE_TYPE_LABELS } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
@@ -10,7 +10,7 @@ import type { BreadcrumbItem } from '@/Components/ui';
 interface Props {
   // WARNING: aligned with LockedSpaceException.php
   community: Community;
-  spaceGroups: SpaceGroup[];
+  spaceGroups: NavigationSpaceGroup[];
   // The locked shape of the space: the reload of the navigation reads it again (CommunityShell)
   space: LockedSpace;
   lockScreen: SpaceLockScreen;

@@ -1,5 +1,5 @@
 import AppLayout from '@/Layouts/AppLayout';
-import type { Comment, Community, CommunityResource, Pagination, Space, SpaceGroup } from '@knowii/common';
+import type { Comment, Community, CommunityResource, Pagination, Space, NavigationSpaceGroup } from '@knowii/common';
 import { useMemo, useState } from 'react';
 import { router } from '@inertiajs/react';
 import {
@@ -29,7 +29,7 @@ interface Props {
   // WARNING: aligned with CommunityResourceController.php
   community: Community;
   space: Space;
-  spaceGroups: SpaceGroup[];
+  spaceGroups: NavigationSpaceGroup[];
   resource: CommunityResource;
   // Comments on the resource (#1034)
   comments: Comment[];

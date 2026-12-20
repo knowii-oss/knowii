@@ -139,16 +139,55 @@ export const spaceSchema = baseEntitySchema.extend({
   default_notification_level: z.enum(['all', 'mine']).nullable().optional(),
   // The members without access see the space with a lock (#1421, ADR 0082). For the people who manage the spaces only
   show_locked: z.boolean().optional(),
+  // A space that the reader reads (#1421, ADR 0082). The server always sends it; a locked entry is a LockedSpace
+  locked: z.literal(false).optional(),
 });
 export type Space = z.infer<typeof spaceSchema>;
+
+/**
+ * The locked shape of a space (#1421, ADR 0082): what a member who sees the space locked learns of it, and nothing
+ * else. WARNING: aligned with LockedSpaceResource (back-end)
+ */
+export const lockedSpaceSchema = z.strictObject({
+  cuid: z.string(),
+  name: z.string(),
+  slug: z.string(),
+  emoji: z.string(),
+  type: spaceTypeSchema,
+  space_group_cuid: z.string(),
+  locked: z.literal(true),
+});
+export type LockedSpace = z.infer<typeof lockedSpaceSchema>;
 
 export const spaceGroupSchema = baseEntitySchema.extend({
   name: z.string(),
   position: z.number().int(),
-  // Only the spaces that the current user can see
+  // Only the spaces that the current user reads
   spaces: z.array(spaceSchema).optional(),
 });
 export type SpaceGroup = z.infer<typeof spaceGroupSchema>;
+
+/**
+ * An entry of the navigation: a space that the reader reads, or the locked shape of a space that the reader sees locked.
+ * Tell them apart with `locked === true`
+ */
+export const navigationSpaceSchema = z.union([lockedSpaceSchema, spaceSchema]);
+export type NavigationSpace = z.infer<typeof navigationSpaceSchema>;
+
+/**
+ * A space group of the navigation (the `spaceGroups` prop of the community pages, `GET .../space-groups?include=locked`)
+ */
+export const navigationSpaceGroupSchema = spaceGroupSchema.extend({
+  spaces: z.array(navigationSpaceSchema).optional(),
+});
+export type NavigationSpaceGroup = z.infer<typeof navigationSpaceGroupSchema>;
+
+/**
+ * Whether an entry of the navigation is a space that the reader sees locked
+ */
+export function isLockedSpace(space: NavigationSpace): space is LockedSpace {
+  return space.locked === true;
+}
 
 export interface SpacePermissions {
   // WARNING: aligned with SpaceController.php

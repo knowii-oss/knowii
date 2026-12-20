@@ -1,5 +1,5 @@
 import AppLayout from '@/Layouts/AppLayout';
-import type { Community, CommunityPermissions, CommunityResource, SpaceEvent, SpaceGroup } from '@knowii/common';
+import type { Community, CommunityPermissions, CommunityResource, SpaceEvent, NavigationSpaceGroup } from '@knowii/common';
 import { COMMUNITY_ABOUT_URL, COMMUNITY_SETTINGS_URL, DASHBOARD_URL, RESOURCE_URL, useSocket } from '@knowii/common';
 import { breadcrumbHome } from '../../Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
@@ -21,7 +21,7 @@ interface Props {
   recentResources: CommunityResource[];
   // The next upcoming events of the events spaces that the member can see, 3 at most (#1514)
   nextEvents: SpaceEvent[];
-  spaceGroups: SpaceGroup[];
+  spaceGroups: NavigationSpaceGroup[];
 }
 
 export default function CommunityPage(props: Props) {

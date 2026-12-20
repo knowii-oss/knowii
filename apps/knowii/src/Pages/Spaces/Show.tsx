@@ -10,7 +10,7 @@ import type {
   Post,
   Space,
   SpaceEvent,
-  SpaceGroup,
+  NavigationSpaceGroup,
   SpacePermissions,
 } from '@knowii/common';
 import {
@@ -41,7 +41,7 @@ interface Props {
   // WARNING: aligned with SpaceController.php
   community: Community;
   space: Space;
-  spaceGroups: SpaceGroup[];
+  spaceGroups: NavigationSpaceGroup[];
   permissions: SpacePermissions;
   // Discussion spaces only: the first page of posts
   posts: Paginated<Post> | null;

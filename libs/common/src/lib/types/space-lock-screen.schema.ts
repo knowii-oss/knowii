@@ -1,23 +1,10 @@
 import { z } from 'zod';
-import { spaceTypeSchema } from './space.schema';
+import { lockedSpaceSchema } from './space.schema';
 
 /**
- * Locked spaces (#1421, ADR 0082). WARNING: aligned with LockedSpaceResource and SpaceLockScreenResource (back-end)
+ * Lock screens (#1421, ADR 0082). WARNING: aligned with SpaceLockScreenResource (back-end). The locked shape of a space
+ * (`lockedSpaceSchema`) is in space.schema.ts, beside the shape of a space that the reader reads.
  */
-
-/**
- * The locked shape of a space: what a member who sees the space locked learns of it, and nothing else
- */
-export const lockedSpaceSchema = z.object({
-  cuid: z.string(),
-  name: z.string(),
-  slug: z.string(),
-  emoji: z.string(),
-  type: spaceTypeSchema,
-  space_group_cuid: z.string(),
-  locked: z.literal(true),
-});
-export type LockedSpace = z.infer<typeof lockedSpaceSchema>;
 
 export const wayInSchema = z.object({
   name: z.string(),

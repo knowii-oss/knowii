@@ -1,6 +1,16 @@
 import { accessChangeOnMove, openingAccessGroups, spaceGroupHasAccessGroups } from './access-group.schema';
 import type { AccessGroup } from './access-group.schema';
-import { createSpaceFormWithGroupsSchema, moveItem, spaceFormSchema, spaceFormWithGroupsSchema, spaceSchema } from './space.schema';
+import {
+  createSpaceFormWithGroupsSchema,
+  isLockedSpace,
+  lockedSpaceSchema,
+  moveItem,
+  navigationSpaceGroupSchema,
+  navigationSpaceSchema,
+  spaceFormSchema,
+  spaceFormWithGroupsSchema,
+  spaceSchema,
+} from './space.schema';
 
 describe('moveItem', () => {
   it('moves an item one step up or down', () => {
@@ -128,5 +138,60 @@ describe('the markers of the navigation (#1476)', () => {
 
   it('refuses an unknown level', () => {
     expect(spaceSchema.safeParse({ ...base, notification_level: 'loud' }).success).toBe(false);
+  });
+});
+
+describe('the entries of the navigation (#1421, ADR 0082)', () => {
+  const readable = {
+    cuid: 's1',
+    name: 'News',
+    slug: 'news',
+    description: '',
+    emoji: '',
+    type: 'discussion',
+    visibility: 'members',
+    posting_policy: 'members',
+    position: 0,
+    space_group_cuid: 'g1',
+    locked: false,
+    created_at: '2026-11-01T10:00:00Z',
+    updated_at: '2026-11-01T10:00:00Z',
+  };
+  const locked = {
+    cuid: 's2',
+    name: 'Advanced course',
+    slug: 'advanced-course',
+    emoji: '🎓',
+    type: 'course',
+    space_group_cuid: 'g1',
+    locked: true,
+  };
+
+  it('reads a space that the reader reads and the locked shape of a space, and tells them apart', () => {
+    const group = navigationSpaceGroupSchema.parse({
+      cuid: 'g1',
+      name: 'Learn',
+      position: 0,
+      created_at: '2026-11-01T10:00:00Z',
+      updated_at: '2026-11-01T10:00:00Z',
+      spaces: [readable, locked],
+    });
+
+    const [first, second] = group.spaces ?? [];
+    expect(first && isLockedSpace(first)).toBe(false);
+    expect(second && isLockedSpace(second)).toBe(true);
+    expect(second).toEqual(locked);
+  });
+
+  it('refuses a locked entry with a field of a space that the reader reads', () => {
+    expect(lockedSpaceSchema.safeParse({ ...locked, description: 'Only for the buyers' }).success).toBe(false);
+    expect(navigationSpaceSchema.safeParse({ ...locked, description: 'Only for the buyers' }).success).toBe(false);
+  });
+
+  it('keeps a space without the field locked valid', () => {
+    const withoutLocked: Record<string, unknown> = { ...readable };
+    delete withoutLocked['locked'];
+    expect(spaceSchema.safeParse(withoutLocked).success).toBe(true);
+    expect(spaceSchema.safeParse({ ...readable, locked: true }).success).toBe(false);
   });
 });

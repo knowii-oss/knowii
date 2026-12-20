@@ -1,6 +1,15 @@
 import { useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import type { Comment, Community, Pagination, Post, PostPermissions, Space, SpaceGroup, SpaceContentPayload } from '@knowii/common';
+import type {
+  Comment,
+  Community,
+  Pagination,
+  Post,
+  PostPermissions,
+  Space,
+  NavigationSpaceGroup,
+  SpaceContentPayload,
+} from '@knowii/common';
 import {
   COMMUNITY_URL,
   POST_URL,
@@ -28,7 +37,7 @@ interface Props {
   // WARNING: aligned with PostController.php
   community: Community;
   space: Space;
-  spaceGroups: SpaceGroup[];
+  spaceGroups: NavigationSpaceGroup[];
   post: Post;
   comments: Comment[];
   // The first page of the comments (ADR 0073)
