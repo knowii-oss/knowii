@@ -162,6 +162,7 @@ describe('moderationCaseSchema (#1394)', () => {
       earlier_decisions: [
         {
           cuid: 'm0',
+          result: 'Kept',
           content_action: 'kept',
           member_removed: false,
           ground: null,

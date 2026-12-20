@@ -143,7 +143,7 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
     /**
      * The decided cases of the same item that the reader may read, newest first
      *
-     * @return list<array{cuid: string, content_action: ?KnowiiModerationContentAction, member_removed: bool, ground: ?KnowiiModerationGround, note: ?string, decided_by: ?AuthorResource, decided_at: ?Carbon}>
+     * @return list<array{cuid: string, result: string, content_action: ?KnowiiModerationContentAction, member_removed: bool, ground: ?KnowiiModerationGround, note: ?string, decided_by: ?AuthorResource, decided_at: ?Carbon}>
      */
     private static function earlierDecisions(ModerationCase $case, User $reader): array
     {
@@ -159,6 +159,7 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
             ->get()
             ->map(static fn (ModerationCase $earlier): array => [
                 'cuid' => $earlier->cuid,
+                'result' => $earlier->resultForReporter()->label(),
                 'content_action' => $earlier->content_action,
                 'member_removed' => $earlier->member_removed,
                 'ground' => $earlier->ground,
