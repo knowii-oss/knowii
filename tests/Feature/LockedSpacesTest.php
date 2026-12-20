@@ -329,6 +329,30 @@ test('rows 4 and 12: every page under a locked space gives the member the lock p
     expect($checked)->toBeGreaterThanOrEqual(30);
 });
 
+test('rows 4 and 5: a visitor and a person who is not a member get the answer of a space that does not exist, for a locked space too', function () {
+    lockedPagesSetUp($this);
+    $readers = array_filter(hiddenReaders(), static fn (array $who): bool => $who['user'] !== 'member');
+    $differences = [];
+
+    foreach (hiddenKinds() as $kind => $route) {
+        foreach ($readers as $reader => $who) {
+            $user = $who['user'] === null ? null : $this->c[$who['user']];
+            $answers = [];
+            foreach (['hidden', 'missing space'] as $case) {
+                // A limiter must not answer in place of the route
+                cache()->store()->flush();
+                $answers[$case] = hiddenAnswer(hiddenAsk($user, $route['method'], $route['urls'][$case], $who['json'], $route['web']));
+            }
+            if ($answers['hidden'] !== $answers['missing space'] || $answers['hidden']['status'] === 200) {
+                $differences[] = "{$kind} ({$reader}): {$answers['hidden']['status']} and {$answers['missing space']['status']}";
+            }
+        }
+    }
+
+    expect(count($readers))->toBe(4)
+        ->and($differences)->toBe([]);
+});
+
 test('row 4: a page request that expects JSON gets the answer of a space that is not shown locked', function () {
     lockedPagesSetUp($this);
     $differences = [];
