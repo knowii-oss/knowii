@@ -1,0 +1,30 @@
+meta {
+  name: Moderation cases - Decide
+  type: http
+  seq: 259
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/moderation-cases/<cuid of a case>/decision
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "content_action": "removed",
+    "delete_replies": false,
+    "remove_member": false,
+    "ground": "policy_spam",
+    "note": "The same link in every space."
+  }
+}
+
+docs {
+  Decides on an open case that you may decide on (#1394, slice R2b). content_action is kept or removed; delete_replies (with removed, on a post or a comment) also deletes its comments or its replies; remove_member also removes the author from the community (needs "manage members" and, with a token, communities:write). A profile is kept: the action on it is remove_member. A removal needs ground (policy_illegal, policy_harassment, policy_minors, policy_personal_data, policy_impersonation, policy_spam, policy_malware, policy_rights or community_rules); note (up to 1000 characters, line breaks kept) is required with policy_illegal and community_rules. A keep without a removal of the member has no ground and no note. 200 with the decided case. 404 for a case that you may not read; 400 for the fields; 403 for remove_member without the right; 409 when the case is no longer open (the message says who decided); 422 when the item went, or when the author is no longer a member and remove_member is asked. Ability moderation:write.
+}

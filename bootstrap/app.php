@@ -2,6 +2,7 @@
 
 use App\Exceptions\AlreadyAuthenticatedException;
 use App\Exceptions\BusinessException;
+use App\Exceptions\ConflictException;
 use App\Exceptions\LockedSpaceException;
 use App\Exceptions\NoAccessException;
 use App\Exceptions\TechnicalException;
@@ -367,6 +368,19 @@ return Application::configure(basePath: dirname(__DIR__))
             {
                 use ApiResponses;
             })::technicalIssue();
+        });
+
+        // Convert ConflictException instances (409): before BusinessException, which it extends
+        $exceptions->render(function (ConflictException $e, Request $request) {
+            if (! $request->expectsJson()) {
+                // Default Laravel processing if not expecting a JSON response
+                return null;
+            }
+
+            return (new class
+            {
+                use ApiResponses;
+            })::conflictIssue($e->getMessage(), $e->getErrors(), $e->getMetadata());
         });
 
         // Convert BusinessException instances

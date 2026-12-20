@@ -11,6 +11,7 @@ import {
   REPORT_REASONS,
   REPORT_RESULT_LABELS,
   REPORT_RESULTS,
+  moderationCaseDecisionInputSchema,
   moderationCaseSchema,
   reportSchema,
 } from './report.schema';
@@ -139,5 +140,31 @@ describe('moderationCaseSchema (#1394)', () => {
     expect(parsed.reports?.[0]?.is_mine).toBe(true);
     expect(parsed.earlier_decisions?.[0]?.content_action).toBe('kept');
     expect(moderationCaseSchema.safeParse({ ...line, current: null }).success).toBe(true);
+  });
+});
+
+describe('moderationCaseDecisionInputSchema (#1394)', () => {
+  it('takes a keep, and a removal with its rule', () => {
+    expect(moderationCaseDecisionInputSchema.safeParse({ content_action: 'kept' }).success).toBe(true);
+    expect(moderationCaseDecisionInputSchema.safeParse({ content_action: 'removed', ground: 'policy_spam' }).success).toBe(true);
+    expect(
+      moderationCaseDecisionInputSchema.safeParse({ content_action: 'kept', remove_member: true, ground: 'policy_impersonation' }).success,
+    ).toBe(true);
+  });
+
+  it('refuses what the server refuses', () => {
+    expect(moderationCaseDecisionInputSchema.safeParse({ content_action: 'removed_with_replies', ground: 'policy_spam' }).success).toBe(
+      false,
+    );
+    expect(moderationCaseDecisionInputSchema.safeParse({ content_action: 'removed' }).success).toBe(false);
+    expect(moderationCaseDecisionInputSchema.safeParse({ content_action: 'removed', ground: 'policy_illegal', note: '  ' }).success).toBe(
+      false,
+    );
+    expect(moderationCaseDecisionInputSchema.safeParse({ content_action: 'removed', ground: 'community_rules' }).success).toBe(false);
+    expect(moderationCaseDecisionInputSchema.safeParse({ content_action: 'kept', ground: 'policy_spam' }).success).toBe(false);
+    expect(moderationCaseDecisionInputSchema.safeParse({ content_action: 'kept', note: 'Fine' }).success).toBe(false);
+    expect(
+      moderationCaseDecisionInputSchema.safeParse({ content_action: 'removed', ground: 'policy_spam', note: 'a'.repeat(1001) }).success,
+    ).toBe(false);
   });
 });

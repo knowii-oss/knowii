@@ -135,6 +135,20 @@ trait ApiResponses
     }
 
     /**
+     * Return a business issue response for a state that another person changed first (409 Conflict): the message tells
+     * the reader what changed.
+     *
+     * @param  array<string, array<int, string>>  $errorDetails
+     * @param  array<string, bool|int|string|array<string, int|null>|null>|null  $metadata
+     */
+    final public static function conflictIssue(string $message, array $errorDetails = [], ?array $metadata = null): JsonResponse
+    {
+        $knowiiResponse = new KnowiiApiResponse(KnowiiApiResponseCategory::Business, KnowiiApiResponseType::BusinessIssue, $message, $metadata, null, $errorDetails);
+
+        return response()->json($knowiiResponse->jsonSerialize(), Response::HTTP_CONFLICT);
+    }
+
+    /**
      * Return a response for an HTTP error that has no dedicated helper (e.g., 405, 429).
      * Keeps the status code and the headers of the HTTP exception (e.g., Allow, Retry-After).
      *

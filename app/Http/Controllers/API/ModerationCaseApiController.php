@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Contracts\Reports\DecidesModerationCases;
 use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiReportItemKind;
 use App\Http\Controllers\Controller;
@@ -9,6 +10,7 @@ use App\Models\Community;
 use App\Models\ModerationCase;
 use App\Support\Pagination;
 use App\Traits\ApiResponses;
+use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -22,7 +24,7 @@ use Illuminate\Validation\Rule;
  * The queue of the team of a community (#1394, slice R2a of the reports design): the moderation cases that the person may
  * decide, their count, and one case. "May decide" is ModerationCasePolicy: the right "delete content", a rank above the
  * author of the case, and the read of the space of the item. A case that the person may not read answers as a case that
- * does not exist (404), and no list or count holds it. These routes only read: the decision comes with slice R2b.
+ * does not exist (404), and no list or count holds it. The decision (slice R2b) is delegated to DecideModerationCase.
  */
 class ModerationCaseApiController extends Controller
 {
@@ -104,5 +106,36 @@ class ModerationCaseApiController extends Controller
         $moderationCase->load(['author', 'space', 'decider', 'reports.reporter'])->loadCount('reports');
 
         return self::success('Moderation case', null, $moderationCase->toResource()->withLargeFields());
+    }
+
+    /**
+     * Decide on an open case that you may decide on: keep the item (`content_action` `kept`) or remove it (`removed`, with
+     * `delete_replies` for the comments of a post or the replies of a comment), and remove its author from the community or
+     * not (`remove_member`). A profile is kept; the action on it is `remove_member`. A removal needs `ground`, the rule that
+     * it applies; `note`, the words to the author, is required with `policy_illegal` and `community_rules`. A "keep" without
+     * a removal of the member carries no rule and no note. The removal goes through the delete of a moderator (a post or a
+     * comment that other people answered stays as a marker) and the removal of a member (they cannot join again by
+     * themselves). 200 with the decided case. 404 for a case that you may not read, as for a case that does not exist; 400
+     * for the fields; 403 for `remove_member` without the right "manage members", above your rank, or with a token without
+     * `communities:write`; 409 when the case is no longer open (the message says who decided and the result); 422 when the
+     * item went or became a marker, or when the author is no longer a member and `remove_member` is asked.
+     *
+     * @throws AuthenticationException
+     */
+    #[BodyParameter('content_action', description: 'kept or removed', required: true, type: 'string', example: 'removed')]
+    #[BodyParameter('delete_replies', description: 'With removed, on a post or a comment: also delete its comments or its replies', required: false, type: 'boolean', example: false)]
+    #[BodyParameter('remove_member', description: 'Also remove the author from the community. Needs "manage members" and, with a token, communities:write', required: false, type: 'boolean', example: false)]
+    #[BodyParameter('ground', description: 'The rule that a removal applies: policy_illegal, policy_harassment, policy_minors, policy_personal_data, policy_impersonation, policy_spam, policy_malware, policy_rights or community_rules. Required with a removal, refused without one', required: false, type: 'string', example: 'policy_spam')]
+    #[BodyParameter('note', description: 'The note to the author: plain text, up to 1000 characters, line breaks kept. Required with policy_illegal and community_rules, refused without a removal', required: false, type: 'string', example: 'Rule 3 of the community: no selling.')]
+    final public function decide(Request $request, Community $community, ModerationCase $moderationCase): JsonResponse
+    {
+        $decided = app(DecidesModerationCases::class)->decide(
+            $request->user() ?? throw new AuthenticationException,
+            $community,
+            $moderationCase,
+            $request->only(['content_action', 'delete_replies', 'remove_member', 'ground', 'note']),
+        );
+
+        return self::success('Decision saved', null, $decided->toResource()->withLargeFields());
     }
 }
