@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-09
 - Issue: #1176
+- Amended by: [0081](0081-a-report-opens-a-moderation-case-per-item.md) (for `moderation_cases` only: its item columns are `nullOnDelete` with the check "at most one", because a case outlives its item)
 
 ## Context
 
