@@ -14,6 +14,7 @@ use App\Models\Community;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 
@@ -34,6 +35,11 @@ beforeEach(function () {
 function onbAccessGroupsPath(Community $community): string
 {
     return ApiRoutes::path(ApiRoutes::COMMUNITY_ACCESS_GROUPS, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]);
+}
+
+function onbRulesPath(Community $community, AccessGroup $group): string
+{
+    return ApiRoutes::path(ApiRoutes::COMMUNITY_ACCESS_GROUP_RULES, [ApiRoutes::PARAM_COMMUNITY => $community->cuid, ApiRoutes::PARAM_ACCESS_GROUP => $group->cuid]);
 }
 
 function onbPath(Community|string $community): string
@@ -307,4 +313,42 @@ test('the action of the setting is behind its contract (#1398)', function () {
 
     expect($community->landing_space_id)->toBe($this->welcome->id)
         ->and(onbStored($this->c['community']))->toBe(['groups' => ['Free tier'], 'space' => $this->welcome->cuid]);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A group that an entitlement rule feeds
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('a first entitlement rule on a marked group clears its mark, and the stored setting sent back answers 200 (#1398)', function () {
+    $community = $this->c['community'];
+    entConfigure([$community->slug]);
+    Queue::fake();
+    $this->actingAs($this->c['owner'])->putJson(onbPath($community), onbBody([$this->free->cuid, $this->paid->cuid], $this->welcome->cuid))->assertOk();
+
+    $this->actingAs($this->c['owner'])->putJson(onbRulesPath($community, $this->paid), ['entitlement_keys' => ['example.paid']])->assertOk();
+
+    expect(onbStored($community))->toBe(['groups' => ['Free tier'], 'space' => $this->welcome->cuid]);
+    $stored = $this->actingAs($this->c['owner'])->getJson(onbPath($community))->assertOk()->json('data');
+    $this->actingAs($this->c['owner'])
+        ->putJson(onbPath($community), onbBody(array_column($stored['access_groups'], 'cuid'), $stored['landing_space']['cuid']))
+        ->assertOk();
+
+    // The group cannot be marked again while it has a rule
+    onbAssertField($this->actingAs($this->c['owner'])->putJson(onbPath($community), onbBody([$this->paid->cuid], null)), 'access_groups.0');
+
+    // When the last rule goes, the mark does not come back
+    $this->actingAs($this->c['owner'])->putJson(onbRulesPath($community, $this->paid), ['entitlement_keys' => []])->assertOk();
+    expect($this->paid->fresh()->for_new_members)->toBeFalse();
+});
+
+test('a rule on another group, or a change of the rules of a group that has one, leaves the marks (#1398)', function () {
+    $community = $this->c['community'];
+    entConfigure([$community->slug]);
+    Queue::fake();
+    $this->free->update(['for_new_members' => true]);
+
+    $this->actingAs($this->c['owner'])->putJson(onbRulesPath($community, $this->paid), ['entitlement_keys' => ['example.paid']])->assertOk();
+    $this->actingAs($this->c['owner'])->putJson(onbRulesPath($community, $this->paid), ['entitlement_keys' => ['example.paid', 'example.gold']])->assertOk();
+
+    expect(onbStored($community)['groups'])->toBe(['Free tier']);
 });
