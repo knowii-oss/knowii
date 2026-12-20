@@ -182,6 +182,20 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
     await expectNoAxeViolations();
   });
 
+  it('gives no link to a direct message that changed since the report: only its participants open a conversation', () => {
+    renderPage({
+      ...openCase,
+      item_kind: 'direct_message',
+      space: null,
+      content_title: null,
+      current: { ...current, title: null, changed: true, url: null, replies_count: null },
+    });
+
+    const content = screen.getByRole('region', { name: 'The content' });
+    expect(content).toHaveTextContent('Changed since the report');
+    expect(within(content).queryByRole('link')).toBeNull();
+  });
+
   it('labels the message of a direct message case', async () => {
     renderPage({ ...openCase, item_kind: 'direct_message', space: null, content_title: null });
 

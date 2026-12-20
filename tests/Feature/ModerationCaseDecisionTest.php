@@ -258,7 +258,10 @@ test('keep the item and remove its author: the reporter reads that the author wa
     [$case, $post] = mcdReported('post');
     [$removed] = mcdReported('comment', $this->other);
 
-    mcdDecide($this->c['admin'], $case->cuid, ['content_action' => 'kept', 'remove_member' => true, 'ground' => 'policy_harassment'], ['moderation:write', 'communities:write'])->assertOk();
+    mcdDecide($this->c['admin'], $case->cuid, ['content_action' => 'kept', 'remove_member' => true, 'ground' => 'policy_harassment'], ['moderation:write', 'communities:write'])
+        ->assertOk()
+        // The team reads the same words in the case
+        ->assertJsonPath('data.result', 'Kept, and the author was removed from the community');
     mcdDecide($this->c['admin'], $removed->cuid, ['content_action' => 'removed', 'remove_member' => true, 'ground' => 'policy_spam'], ['moderation:write', 'communities:write'])->assertOk();
 
     expect($case->refresh()->resultForReporter())->toBe(KnowiiReportResult::KeptMemberRemoved)
