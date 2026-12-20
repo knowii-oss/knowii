@@ -141,11 +141,13 @@ export function Toaster() {
     [dismissToast],
   );
 
+  // Under the top bar, as the pop-up of the notifications (top-20): a long message that stays never covers its menus,
+  // also at 360 px (#1795)
   return (
     <section
       ref={region}
       aria-label="Notifications"
-      className="pointer-events-none fixed inset-x-0 top-4 z-60 px-4"
+      className="pointer-events-none fixed inset-x-0 top-20 z-60 px-4"
       onFocus={rememberFocusBefore}
     >
       {/* Not a live region: each toast announces itself, an error as an alert, so that no toast is read twice */}
