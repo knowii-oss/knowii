@@ -53,3 +53,14 @@ test('the attributes come from the parsed video, never from the text of the memb
     expect($html)->not->toContain('<script>')
         ->and($html)->not->toContain('"><');
 });
+
+test('a rendering without video players keeps a video link as a link, and the next rendering has players again (#1421)', function (string $url) {
+    $without = Markdown::render("Watch this:\n\n{$url}", videos: false);
+
+    expect($without)->not->toContain('video-embed')
+        ->toContain('<a rel="nofollow noopener noreferrer" target="_blank" href="'.e($url).'">'.e($url).'</a>')
+        ->and(Markdown::render($url))->toContain('video-embed');
+})->with([
+    'youtube' => ['https://youtu.be/dQw4w9WgXcQ'],
+    'vimeo' => ['https://vimeo.com/76979871'],
+]);

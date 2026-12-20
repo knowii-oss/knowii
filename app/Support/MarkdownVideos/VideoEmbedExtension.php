@@ -2,6 +2,7 @@
 
 namespace App\Support\MarkdownVideos;
 
+use App\Support\Markdown;
 use App\Support\VideoEmbed;
 use League\CommonMark\Environment\EnvironmentBuilderInterface;
 use League\CommonMark\Event\DocumentParsedEvent;
@@ -26,6 +27,11 @@ final class VideoEmbedExtension implements ExtensionInterface
 
     public function onDocumentParsed(DocumentParsedEvent $event): void
     {
+        // A text without players (the lock screen of a space, #1421): every link stays a link
+        if (! Markdown::videosEnabled()) {
+            return;
+        }
+
         $paragraphs = [];
         foreach ($event->getDocument()->iterator() as $node) {
             if ($node instanceof Paragraph) {
