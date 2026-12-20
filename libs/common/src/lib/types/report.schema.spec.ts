@@ -52,7 +52,16 @@ describe('reportSchema (#1394)', () => {
   it('knows the values of the enums of the server', () => {
     expect(REPORT_ITEM_KINDS).toEqual(['post', 'comment', 'chat_message', 'direct_message', 'resource', 'profile']);
     expect(REPORT_REASONS).toEqual(['spam', 'harassment', 'rules', 'illegal', 'other']);
-    expect(REPORT_RESULTS).toEqual(['open', 'removed', 'kept', 'gone', 'not_decided', 'removed_from_community', 'kept_member_removed']);
+    expect(REPORT_RESULTS).toEqual([
+      'open',
+      'removed',
+      'kept',
+      'gone',
+      'not_decided',
+      'removed_from_community',
+      'kept_member_removed',
+      'withdrawn',
+    ]);
     expect(MODERATION_CASE_STATUSES).toEqual(['open', 'decided', 'gone', 'not_decided']);
     expect(MODERATION_CONTENT_ACTIONS).toEqual(['kept', 'removed', 'removed_with_replies']);
     expect(MODERATION_SOURCES).toEqual(['report', 'team']);
