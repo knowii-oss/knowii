@@ -20,6 +20,7 @@ import {
   useAppData,
 } from '@knowii/common';
 import { useEffect, useMemo, useState } from 'react';
+import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import { PUBLIC_CHAT_SPACE_FORM_NOTE, PUBLIC_SPACE_FORM_WARNING } from './PublicSpaceNotice';
 import {
   Button,
@@ -238,6 +239,7 @@ export function SpaceDialog({
   });
 
   const errors = form.formState.errors;
+  const hasUnsavedChanges = form.formState.isDirty && !form.formState.isSubmitting;
   const groupOptions = spaceGroups.map((group) => ({ value: group.cuid, label: group.name }));
 
   return (
@@ -250,7 +252,7 @@ export function SpaceDialog({
         space ? 'The type of a space cannot change.' : 'A space holds one kind of content. Choose its type with care: it cannot change.'
       }
       // Escape, a click outside and "Cancel" ask before they lose the changes (#1563). A save closes without a question.
-      hasUnsavedChanges={form.formState.isDirty && !form.formState.isSubmitting}
+      hasUnsavedChanges={hasUnsavedChanges}
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>
@@ -260,325 +262,332 @@ export function SpaceDialog({
         </>
       }
     >
-      <form id="space-form" onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-6">
-        <div className="sm:col-span-5">
-          <InputLabel htmlFor="space-name">Name</InputLabel>
-          <Controller
-            name="name"
-            control={form.control}
-            render={({ field }) => (
-              <TextInput
-                id="space-name"
-                wrapperClassName="mt-1"
-                {...field}
-                autoFocus
-                required
-                invalid={!!errors.name}
-                aria-describedby={errors.name ? 'space-name-error' : undefined}
-              />
-            )}
-          />
-          <InputError id="space-name-error" className="mt-2" message={errors.name?.message} />
-        </div>
-
-        <div className="sm:col-span-1">
-          <InputLabel htmlFor="space-emoji">Emoji</InputLabel>
-          <Controller
-            name="emoji"
-            control={form.control}
-            render={({ field }) => (
-              <TextInput
-                id="space-emoji"
-                wrapperClassName="mt-1"
-                {...field}
-                placeholder="💬"
-                invalid={!!errors.emoji}
-                aria-describedby={errors.emoji ? 'space-emoji-error' : undefined}
-              />
-            )}
-          />
-          <InputError id="space-emoji-error" className="mt-2" message={errors.emoji?.message} />
-        </div>
-
-        <div className="sm:col-span-6">
-          <InputLabel htmlFor="space-description">Description</InputLabel>
-          <Controller
-            name="description"
-            control={form.control}
-            render={({ field }) => (
-              <Textarea
-                id="space-description"
-                wrapperClassName="mt-1"
-                rows={DEFAULT_TEXTAREA_ROWS}
-                {...field}
-                invalid={!!errors.description}
-                aria-describedby={errors.description ? 'space-description-error' : undefined}
-              />
-            )}
-          />
-          <InputError id="space-description-error" className="mt-2" message={errors.description?.message} />
-        </div>
-
-        <div className="sm:col-span-6">
-          <InputLabel htmlFor="space-type">Type</InputLabel>
-          <Controller
-            name="type"
-            control={form.control}
-            render={({ field }) => (
-              <Select<SpaceType>
-                id="space-type"
-                className="mt-1"
-                options={typeOptions}
-                value={field.value}
-                onChange={(value) => {
-                  field.onChange(value);
-                  // A new events space starts with "Only moderators can post" (#1513): the team plans the events
-                  if (value === 'events' && !space) {
-                    form.setValue('posting_policy', 'moderators', { shouldDirty: true });
-                  }
-                  void form.trigger('url');
-                }}
-                disabled={!!space}
-              />
-            )}
-          />
-        </div>
-
-        {isLink && (
-          <div className="sm:col-span-6">
-            <InputLabel htmlFor="space-url">Address of the page</InputLabel>
+      <>
+        {/* A visit of the router from the form ("Edit the lock screen") asks first, as a page does (#1421): the question of
+          the dialog covers its own close only */}
+        <LeaveGuard when={open && hasUnsavedChanges} />
+        <form id="space-form" onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-6">
+          <div className="sm:col-span-5">
+            <InputLabel htmlFor="space-name">Name</InputLabel>
             <Controller
-              name="url"
+              name="name"
               control={form.control}
               render={({ field }) => (
                 <TextInput
-                  id="space-url"
-                  type="url"
-                  inputMode="url"
+                  id="space-name"
                   wrapperClassName="mt-1"
                   {...field}
-                  placeholder="https://example.com"
+                  autoFocus
                   required
-                  invalid={!!errors.url}
-                  aria-describedby={errors.url ? 'space-url-help space-url-error' : 'space-url-help'}
+                  invalid={!!errors.name}
+                  aria-describedby={errors.name ? 'space-name-error' : undefined}
                 />
               )}
             />
-            <p id="space-url-help" className="mt-1 text-xs text-muted">
-              The navigation opens this page in a new tab. Knowii never opens it.
-            </p>
-            <InputError id="space-url-error" className="mt-2" message={errors.url?.message} />
+            <InputError id="space-name-error" className="mt-2" message={errors.name?.message} />
           </div>
-        )}
 
-        <div className="sm:col-span-3">
-          <InputLabel htmlFor="space-group">Space group</InputLabel>
-          <Controller
-            name="space_group_cuid"
-            control={form.control}
-            render={({ field }) => (
-              <Select<string>
-                id="space-group"
-                className="mt-1"
-                options={groupOptions}
-                value={field.value}
-                onChange={(value) => {
-                  field.onChange(value);
-                  // A group of the new space group may open the space
-                  void form.trigger('access_groups');
-                }}
-                invalid={!!errors.space_group_cuid}
-              />
-            )}
-          />
-          <InputError className="mt-2" message={errors.space_group_cuid?.message} />
-        </div>
-
-        <div className="sm:col-span-3">
-          <InputLabel htmlFor="space-visibility">Who can read</InputLabel>
-          <Controller
-            name="visibility"
-            control={form.control}
-            render={({ field }) => (
-              <Select<SpaceVisibility>
-                id="space-visibility"
-                className="mt-1"
-                options={personalCommunity ? personalVisibilityOptions : visibilityOptions}
-                value={field.value}
-                onChange={(value) => {
-                  field.onChange(value);
-                  void form.trigger('access_groups');
-                }}
-              />
-            )}
-          />
-        </div>
-
-        {visibility === 'public' && (
-          <div role="note" className="flex flex-col gap-1 rounded-lg border border-border bg-well p-3 text-sm sm:col-span-6">
-            <p>{PUBLIC_SPACE_FORM_WARNING}</p>
-            {spaceType === 'chat' && <p>{PUBLIC_CHAT_SPACE_FORM_NOTE}</p>}
+          <div className="sm:col-span-1">
+            <InputLabel htmlFor="space-emoji">Emoji</InputLabel>
+            <Controller
+              name="emoji"
+              control={form.control}
+              render={({ field }) => (
+                <TextInput
+                  id="space-emoji"
+                  wrapperClassName="mt-1"
+                  {...field}
+                  placeholder="💬"
+                  invalid={!!errors.emoji}
+                  aria-describedby={errors.emoji ? 'space-emoji-error' : undefined}
+                />
+              )}
+            />
+            <InputError id="space-emoji-error" className="mt-2" message={errors.emoji?.message} />
           </div>
-        )}
 
-        {visibility === 'groups' && (
-          <fieldset className="sm:col-span-6" aria-describedby="space-access-groups-help">
-            <legend className="block text-sm font-bold text-primary">Access groups that can read</legend>
-            <p id="space-access-groups-help" className="text-xs text-muted">
-              The owner and the admins always see the space. The access groups of its space group open it too. Manage the groups in the
-              settings of the community.
-            </p>
-            {accessGroups === null ? (
-              <p className="mt-2 text-sm text-muted">Loading the access groups…</p>
-            ) : accessGroups.length === 0 ? (
-              <p className="mt-2 text-sm">This community has no access group yet. Create one in the settings first.</p>
-            ) : (
+          <div className="sm:col-span-6">
+            <InputLabel htmlFor="space-description">Description</InputLabel>
+            <Controller
+              name="description"
+              control={form.control}
+              render={({ field }) => (
+                <Textarea
+                  id="space-description"
+                  wrapperClassName="mt-1"
+                  rows={DEFAULT_TEXTAREA_ROWS}
+                  {...field}
+                  invalid={!!errors.description}
+                  aria-describedby={errors.description ? 'space-description-error' : undefined}
+                />
+              )}
+            />
+            <InputError id="space-description-error" className="mt-2" message={errors.description?.message} />
+          </div>
+
+          <div className="sm:col-span-6">
+            <InputLabel htmlFor="space-type">Type</InputLabel>
+            <Controller
+              name="type"
+              control={form.control}
+              render={({ field }) => (
+                <Select<SpaceType>
+                  id="space-type"
+                  className="mt-1"
+                  options={typeOptions}
+                  value={field.value}
+                  onChange={(value) => {
+                    field.onChange(value);
+                    // A new events space starts with "Only moderators can post" (#1513): the team plans the events
+                    if (value === 'events' && !space) {
+                      form.setValue('posting_policy', 'moderators', { shouldDirty: true });
+                    }
+                    void form.trigger('url');
+                  }}
+                  disabled={!!space}
+                />
+              )}
+            />
+          </div>
+
+          {isLink && (
+            <div className="sm:col-span-6">
+              <InputLabel htmlFor="space-url">Address of the page</InputLabel>
               <Controller
-                name="access_groups"
+                name="url"
                 control={form.control}
                 render={({ field }) => (
-                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                    {accessGroups.map((group) => (
-                      <label key={group.cuid} className="flex cursor-pointer items-center gap-2 text-sm">
-                        <Checkbox
-                          name={`access-group-${group.cuid}`}
-                          checked={field.value.includes(group.cuid)}
-                          onChange={(event) => {
-                            field.onChange(
-                              event.target.checked ? [...field.value, group.cuid] : field.value.filter((cuid) => cuid !== group.cuid),
-                            );
-                          }}
-                        />
-                        <span className="font-bold">{group.name}</span>
-                      </label>
-                    ))}
-                  </div>
+                  <TextInput
+                    id="space-url"
+                    type="url"
+                    inputMode="url"
+                    wrapperClassName="mt-1"
+                    {...field}
+                    placeholder="https://example.com"
+                    required
+                    invalid={!!errors.url}
+                    aria-describedby={errors.url ? 'space-url-help space-url-error' : 'space-url-help'}
+                  />
                 )}
               />
-            )}
-            <InputError className="mt-2" message={errors.access_groups?.message} />
-            {accessGroups !== null && accessGroups.length > 0 && (
-              <div className="mt-3">
-                <p id="space-opening-title" className="text-sm font-bold text-primary">
-                  Access groups that open this space
-                </p>
-                {openingGroups.length === 0 ? (
-                  <p className="text-sm text-muted">No access group opens it yet.</p>
-                ) : (
-                  <ul aria-labelledby="space-opening-title" className="mt-1 flex flex-col gap-1 text-sm">
-                    {openingGroups.map((group) => (
-                      <li key={group.cuid}>
-                        <span className="font-bold">{group.name}</span>{' '}
-                        <span className="text-muted">from {group.sources.map((source) => ACCESS_SOURCE_LABELS[source]).join(' and ')}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
-            {/* Who sees the space without access (#1421, design 6.3): the saved switch, and its editor. Not in a personal
+              <p id="space-url-help" className="mt-1 text-xs text-muted">
+                The navigation opens this page in a new tab. Knowii never opens it.
+              </p>
+              <InputError id="space-url-error" className="mt-2" message={errors.url?.message} />
+            </div>
+          )}
+
+          <div className="sm:col-span-3">
+            <InputLabel htmlFor="space-group">Space group</InputLabel>
+            <Controller
+              name="space_group_cuid"
+              control={form.control}
+              render={({ field }) => (
+                <Select<string>
+                  id="space-group"
+                  className="mt-1"
+                  options={groupOptions}
+                  value={field.value}
+                  onChange={(value) => {
+                    field.onChange(value);
+                    // A group of the new space group may open the space
+                    void form.trigger('access_groups');
+                  }}
+                  invalid={!!errors.space_group_cuid}
+                />
+              )}
+            />
+            <InputError className="mt-2" message={errors.space_group_cuid?.message} />
+          </div>
+
+          <div className="sm:col-span-3">
+            <InputLabel htmlFor="space-visibility">Who can read</InputLabel>
+            <Controller
+              name="visibility"
+              control={form.control}
+              render={({ field }) => (
+                <Select<SpaceVisibility>
+                  id="space-visibility"
+                  className="mt-1"
+                  options={personalCommunity ? personalVisibilityOptions : visibilityOptions}
+                  value={field.value}
+                  onChange={(value) => {
+                    field.onChange(value);
+                    void form.trigger('access_groups');
+                  }}
+                />
+              )}
+            />
+          </div>
+
+          {visibility === 'public' && (
+            <div role="note" className="flex flex-col gap-1 rounded-lg border border-border bg-well p-3 text-sm sm:col-span-6">
+              <p>{PUBLIC_SPACE_FORM_WARNING}</p>
+              {spaceType === 'chat' && <p>{PUBLIC_CHAT_SPACE_FORM_NOTE}</p>}
+            </div>
+          )}
+
+          {visibility === 'groups' && (
+            <fieldset className="sm:col-span-6" aria-describedby="space-access-groups-help">
+              <legend className="block text-sm font-bold text-primary">Access groups that can read</legend>
+              <p id="space-access-groups-help" className="text-xs text-muted">
+                The owner and the admins always see the space. The access groups of its space group open it too. Manage the groups in the
+                settings of the community.
+              </p>
+              {accessGroups === null ? (
+                <p className="mt-2 text-sm text-muted">Loading the access groups…</p>
+              ) : accessGroups.length === 0 ? (
+                <p className="mt-2 text-sm">This community has no access group yet. Create one in the settings first.</p>
+              ) : (
+                <Controller
+                  name="access_groups"
+                  control={form.control}
+                  render={({ field }) => (
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      {accessGroups.map((group) => (
+                        <label key={group.cuid} className="flex cursor-pointer items-center gap-2 text-sm">
+                          <Checkbox
+                            name={`access-group-${group.cuid}`}
+                            checked={field.value.includes(group.cuid)}
+                            onChange={(event) => {
+                              field.onChange(
+                                event.target.checked ? [...field.value, group.cuid] : field.value.filter((cuid) => cuid !== group.cuid),
+                              );
+                            }}
+                          />
+                          <span className="font-bold">{group.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                />
+              )}
+              <InputError className="mt-2" message={errors.access_groups?.message} />
+              {accessGroups !== null && accessGroups.length > 0 && (
+                <div className="mt-3">
+                  <p id="space-opening-title" className="text-sm font-bold text-primary">
+                    Access groups that open this space
+                  </p>
+                  {openingGroups.length === 0 ? (
+                    <p className="text-sm text-muted">No access group opens it yet.</p>
+                  ) : (
+                    <ul aria-labelledby="space-opening-title" className="mt-1 flex flex-col gap-1 text-sm">
+                      {openingGroups.map((group) => (
+                        <li key={group.cuid}>
+                          <span className="font-bold">{group.name}</span>{' '}
+                          <span className="text-muted">
+                            from {group.sources.map((source) => ACCESS_SOURCE_LABELS[source]).join(' and ')}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+              {/* Who sees the space without access (#1421, design 6.3): the saved switch, and its editor. Not in a personal
                 community, where a space has one reader */}
-            {!personalCommunity && (
-              <p className="mt-3 text-sm">
-                {space?.show_locked === true ? LOCK_LINE_WORDS.locked : LOCK_LINE_WORDS.hidden}
-                {/* The saved visibility: the editor of a space that is not for access groups yet has no switch */}
-                {space?.visibility === 'groups' && lockScreenHref && (
+              {!personalCommunity && (
+                <p className="mt-3 text-sm">
+                  {space?.show_locked === true ? LOCK_LINE_WORDS.locked : LOCK_LINE_WORDS.hidden}
+                  {/* The saved visibility: the editor of a space that is not for access groups yet has no switch */}
+                  {space?.visibility === 'groups' && lockScreenHref && (
+                    <>
+                      {' '}
+                      <ToolkitLink
+                        href={lockScreenHref(space)}
+                        className="touch-target font-bold text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        {LOCK_LINE_WORDS.edit}
+                      </ToolkitLink>
+                    </>
+                  )}
+                </p>
+              )}
+            </fieldset>
+          )}
+
+          {movesGroupsSpace && (
+            <div className="rounded-lg border border-warning bg-warning/10 p-3 text-sm text-primary sm:col-span-6" id="space-move-warning">
+              <div role="alert">
+                <p className="flex items-center gap-2 font-bold">
+                  <FaTriangleExclamation aria-hidden="true" className="text-warning" />
+                  Moving this space changes who can read it
+                </p>
+                {moveChange === null ? (
+                  <p className="mt-2">Loading the access groups…</p>
+                ) : !needsMoveConfirmation ? (
+                  <p className="mt-2">No access group gains or loses this space.</p>
+                ) : (
                   <>
-                    {' '}
-                    <ToolkitLink
-                      href={lockScreenHref(space)}
-                      className="touch-target font-bold text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    >
-                      {LOCK_LINE_WORDS.edit}
-                    </ToolkitLink>
+                    {moveChange.gain.length > 0 && (
+                      <p className="mt-2">
+                        Will gain it: <strong>{moveChange.gain.map((group) => group.name).join(', ')}</strong>.
+                      </p>
+                    )}
+                    {moveChange.lose.length > 0 && (
+                      <p className="mt-2">
+                        Will lose it: <strong>{moveChange.lose.map((group) => group.name).join(', ')}</strong>.
+                      </p>
+                    )}
                   </>
                 )}
-              </p>
-            )}
-          </fieldset>
-        )}
-
-        {movesGroupsSpace && (
-          <div className="rounded-lg border border-warning bg-warning/10 p-3 text-sm text-primary sm:col-span-6" id="space-move-warning">
-            <div role="alert">
-              <p className="flex items-center gap-2 font-bold">
-                <FaTriangleExclamation aria-hidden="true" className="text-warning" />
-                Moving this space changes who can read it
-              </p>
-              {moveChange === null ? (
-                <p className="mt-2">Loading the access groups…</p>
-              ) : !needsMoveConfirmation ? (
-                <p className="mt-2">No access group gains or loses this space.</p>
-              ) : (
-                <>
-                  {moveChange.gain.length > 0 && (
-                    <p className="mt-2">
-                      Will gain it: <strong>{moveChange.gain.map((group) => group.name).join(', ')}</strong>.
-                    </p>
-                  )}
-                  {moveChange.lose.length > 0 && (
-                    <p className="mt-2">
-                      Will lose it: <strong>{moveChange.lose.map((group) => group.name).join(', ')}</strong>.
-                    </p>
-                  )}
-                </>
+              </div>
+              {needsMoveConfirmation && (
+                <label className="mt-3 flex cursor-pointer items-center gap-2 font-bold">
+                  <Checkbox
+                    name="confirm-space-move"
+                    checked={confirmedMove === moveKey}
+                    onChange={(event) => setConfirmedMove(event.target.checked ? moveKey : null)}
+                  />
+                  <span>I understand, move the space</span>
+                </label>
               )}
             </div>
-            {needsMoveConfirmation && (
-              <label className="mt-3 flex cursor-pointer items-center gap-2 font-bold">
-                <Checkbox
-                  name="confirm-space-move"
-                  checked={confirmedMove === moveKey}
-                  onChange={(event) => setConfirmedMove(event.target.checked ? moveKey : null)}
-                />
-                <span>I understand, move the space</span>
-              </label>
-            )}
-          </div>
-        )}
+          )}
 
-        {space && !isLink && (
-          <div className="sm:col-span-6">
-            <InputLabel htmlFor="space-default-level">What members get by default</InputLabel>
-            <Controller
-              name="default_notification_level"
-              control={form.control}
-              render={({ field }) => (
-                <Select<DefaultLevel>
-                  id="space-default-level"
-                  className="mt-1"
-                  options={defaultLevelOptions(space.type)}
-                  value={field.value ?? builtInDefaultLevel(space.type, postingPolicy)}
-                  onChange={field.onChange}
-                />
-              )}
-            />
-            <p className="mt-1 text-xs text-muted">
-              This applies to the members who did not choose for this space. The choice of a member always wins.
-              {!canDefaultToEverything(space.type) && ' Everything is only for a discussion space or an events space.'}
-            </p>
-          </div>
-        )}
+          {space && !isLink && (
+            <div className="sm:col-span-6">
+              <InputLabel htmlFor="space-default-level">What members get by default</InputLabel>
+              <Controller
+                name="default_notification_level"
+                control={form.control}
+                render={({ field }) => (
+                  <Select<DefaultLevel>
+                    id="space-default-level"
+                    className="mt-1"
+                    options={defaultLevelOptions(space.type)}
+                    value={field.value ?? builtInDefaultLevel(space.type, postingPolicy)}
+                    onChange={field.onChange}
+                  />
+                )}
+              />
+              <p className="mt-1 text-xs text-muted">
+                This applies to the members who did not choose for this space. The choice of a member always wins.
+                {!canDefaultToEverything(space.type) && ' Everything is only for a discussion space or an events space.'}
+              </p>
+            </div>
+          )}
 
-        {!isLink && (
-          <div className="sm:col-span-6">
-            <InputLabel htmlFor="space-posting-policy">Who can post</InputLabel>
-            <Controller
-              name="posting_policy"
-              control={form.control}
-              render={({ field }) => (
-                <Select<SpacePostingPolicy>
-                  id="space-posting-policy"
-                  className="mt-1"
-                  options={postingPolicyOptions}
-                  value={field.value}
-                  onChange={field.onChange}
-                />
-              )}
-            />
-          </div>
-        )}
-      </form>
+          {!isLink && (
+            <div className="sm:col-span-6">
+              <InputLabel htmlFor="space-posting-policy">Who can post</InputLabel>
+              <Controller
+                name="posting_policy"
+                control={form.control}
+                render={({ field }) => (
+                  <Select<SpacePostingPolicy>
+                    id="space-posting-policy"
+                    className="mt-1"
+                    options={postingPolicyOptions}
+                    value={field.value}
+                    onChange={field.onChange}
+                  />
+                )}
+              />
+            </div>
+          )}
+        </form>
+      </>
     </Dialog>
   );
 }

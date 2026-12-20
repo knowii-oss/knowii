@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { router } from '@inertiajs/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { Space, SpaceGroup } from '@knowii/common';
@@ -459,5 +460,73 @@ describe('SpaceDialog: members without access (#1421, design 6.3)', () => {
     const groups = await within(dialog).findByRole('group', { name: 'Access groups that can read' });
     expect(within(groups).getByText('Members without access do not see this space.')).toBeInTheDocument();
     expect(within(groups).queryByRole('link')).toBeNull();
+  });
+
+  describe('"Edit the lock screen" with unsaved changes in the form', () => {
+    const editorUrl = new URL('/community/atlas/space/advanced-course/lock-screen', window.location.origin);
+
+    /**
+     * The visit of the link, as the router starts it: true when a listener stopped it
+     */
+    function followLink(): boolean {
+      const visit = {
+        method: 'get',
+        url: editorUrl,
+        data: {},
+        headers: {},
+        only: [],
+        except: [],
+        reset: [],
+        preserveState: false,
+        preserveScroll: false,
+        preserveUrl: false,
+        replace: false,
+      };
+      let allowed = true;
+      act(() => {
+        allowed = document.dispatchEvent(new CustomEvent('inertia:before', { cancelable: true, detail: { visit } }));
+      });
+      return !allowed;
+    }
+
+    it('asks "Discard your changes?" first, and "Discard" opens the editor', async () => {
+      const visit = vi.spyOn(router, 'visit').mockImplementation(() => undefined);
+      renderLockable(lockable);
+      const dialog = await screen.findByRole('dialog', { name: 'Edit Advanced course' });
+      await userEvent.type(within(dialog).getByLabelText('Name'), ' 2');
+
+      expect(followLink()).toBe(true);
+      const question = await screen.findByRole('dialog', { name: 'Discard your changes?' });
+      await waitFor(() => expect(within(question).getByRole('button', { name: 'Keep editing' })).toHaveFocus());
+      expect(visit).not.toHaveBeenCalled();
+
+      await userEvent.click(within(question).getByRole('button', { name: 'Discard' }));
+      expect(visit).toHaveBeenCalledWith(editorUrl.href, expect.objectContaining({ method: 'get' }));
+    });
+
+    it('"Keep editing" keeps the form with its changes', async () => {
+      const visit = vi.spyOn(router, 'visit').mockImplementation(() => undefined);
+      renderLockable(lockable);
+      const dialog = await screen.findByRole('dialog', { name: 'Edit Advanced course' });
+      await userEvent.type(within(dialog).getByLabelText('Name'), ' 2');
+
+      expect(followLink()).toBe(true);
+      await userEvent.click(
+        within(await screen.findByRole('dialog', { name: 'Discard your changes?' })).getByRole('button', { name: 'Keep editing' }),
+      );
+
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Discard your changes?' })).toBeNull());
+      expect(visit).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog', { name: 'Edit Advanced course' })).toBeInTheDocument();
+      expect(within(screen.getByRole('dialog', { name: 'Edit Advanced course' })).getByLabelText('Name')).toHaveValue('Advanced course 2');
+    });
+
+    it('opens the editor without a question when the form has no change', async () => {
+      renderLockable(lockable);
+      await screen.findByRole('dialog', { name: 'Edit Advanced course' });
+
+      expect(followLink()).toBe(false);
+      expect(screen.queryByRole('dialog', { name: 'Discard your changes?' })).toBeNull();
+    });
   });
 });

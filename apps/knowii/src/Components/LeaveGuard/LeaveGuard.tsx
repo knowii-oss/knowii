@@ -154,7 +154,7 @@ export function LeaveGuard({ when }: LeaveGuardProps) {
       description={LEAVE_GUARD_WORDS.description}
       footer={
         <>
-          <Button variant="secondary" autoFocus onClick={() => setPending(null)}>
+          <Button variant="secondary" data-autofocus onClick={() => setPending(null)}>
             {LEAVE_GUARD_WORDS.keep}
           </Button>
           <Button variant="danger" onClick={discard}>
