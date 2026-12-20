@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiModerationGround;
 use App\Enums\KnowiiModerationSource;
+use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiReportItemKind;
 use App\Enums\KnowiiReportResult;
+use App\Support\CommunityRoles;
+use App\Support\SpaceReaders;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Database\Factories\ModerationCaseFactory;
@@ -17,6 +21,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * One reported item of a community and the decision of its team (#1394, ADR 0081). The reports of people are its rows of
@@ -61,6 +66,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read Community $community
  * @property-read ?User $author
  * @property-read ?User $decider
+ * @property-read ?Space $space
+ * @property-read ?User $decidedBy
  * @property-read Collection<int, Report> $reports
  * @property-read ?int $reports_count
  *
@@ -68,6 +75,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @method static Builder<static>|ModerationCase newModelQuery()
  * @method static Builder<static>|ModerationCase newQuery()
  * @method static Builder<static>|ModerationCase query()
+ * @method static Builder<static>|ModerationCase decidableBy(User $user, Community $community)
  *
  * @mixin \Eloquent
  */
@@ -189,6 +197,77 @@ class ModerationCase extends Model
     final public function reports(): HasMany
     {
         return $this->hasMany(Report::class);
+    }
+
+    /**
+     * The space of the item, null for a profile, a direct message, and an item whose space is gone
+     *
+     * @return BelongsTo<Space, covariant $this>
+     */
+    final public function space(): BelongsTo
+    {
+        return $this->belongsTo(Space::class);
+    }
+
+    /**
+     * @return BelongsTo<User, covariant $this>
+     */
+    final public function decidedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'decided_by');
+    }
+
+    final public function getRouteKeyName(): string
+    {
+        return 'cuid';
+    }
+
+    /**
+     * The cases of the community that the user reads, as ModerationCasePolicy::view decides it, written for the database
+     * (the queue and its count, slice R2a of the reports design): the right "delete content", an author of a lower rank
+     * (a deleted account and a person who is not a member have rank 0, the owner has the highest), and for a person who is
+     * not the owner or an admin, a space that they read (App\Support\SpaceReaders), or no space for a profile and a direct
+     * message. ModerationCaseAccessTest holds the two forms together.
+     *
+     * @param  Builder<ModerationCase>  $query
+     * @return Builder<ModerationCase>
+     */
+    final public function scopeDecidableBy(Builder $query, User $user, Community $community): Builder
+    {
+        $query->where('moderation_cases.community_id', $community->id);
+        if (! CommunityRoles::allows($user, $community, KnowiiModeratorPermission::DeleteContent)) {
+            return $query->whereRaw('false');
+        }
+
+        // The roles of the same or a higher rank than the reader: their cases are not for the reader. The owner has none
+        $rank = CommunityRoles::rankOfUser($user, $community);
+        $notBelow = array_values(array_map(
+            static fn (KnowiiCommunityMemberRole $role): string => $role->value,
+            array_filter(KnowiiCommunityMemberRole::cases(), static fn (KnowiiCommunityMemberRole $role): bool => CommunityRoles::rankOf($role) >= $rank),
+        ));
+        $query->where(static function (Builder $author) use ($community, $notBelow): void {
+            $author->whereNull('moderation_cases.author_id')
+                ->orWhere(static function (Builder $lower) use ($community, $notBelow): void {
+                    $lower->where('moderation_cases.author_id', '!=', $community->owner_id)
+                        ->whereNotExists(static function (QueryBuilder $member) use ($community, $notBelow): void {
+                            $member->selectRaw('1')
+                                ->from('community_members')
+                                ->where('community_members.community_id', $community->id)
+                                ->whereColumn('community_members.user_id', 'moderation_cases.author_id')
+                                ->whereIn('community_members.role', $notBelow);
+                        });
+                });
+        });
+
+        // The owner and the admins read every space, also a case whose space is gone
+        if (CommunityRoles::isOwnerOrAdmin($user, $community)) {
+            return $query;
+        }
+
+        return $query->where(static function (Builder $space) use ($user): void {
+            $space->where(static fn (Builder $none) => $none->whereNull('moderation_cases.space_id')->whereIn('moderation_cases.item_kind', KnowiiReportItemKind::withoutSpace()))
+                ->orWhereExists(SpaceReaders::exists('moderation_cases.space_id', $user->id));
+        });
     }
 
     final public function isOpen(): bool
