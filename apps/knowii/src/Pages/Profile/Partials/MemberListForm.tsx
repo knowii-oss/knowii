@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { router } from '@inertiajs/react';
 import { knowiiApiClient } from '@knowii/common';
 import ActionSection from '@/Components/ActionSection';
@@ -25,6 +26,15 @@ interface Props {
  */
 export default function MemberListForm({ showInMemberList }: Props) {
   const setting = useInstantSave(showInMemberList);
+  const section = useRef<HTMLDivElement>(null);
+
+  // The link of the message of a join opens the page at this section (#1795): the switch gets the focus once, so that a
+  // keyboard user does not tab through the forms above it
+  useEffect(() => {
+    if (window.location.hash === `#${MEMBER_LIST_SECTION_ID}`) {
+      section.current?.querySelector<HTMLElement>('[role="switch"]')?.focus();
+    }
+  }, []);
 
   const change = async (show: boolean) => {
     const result = await setting.save(show, () => knowiiApiClient.users.updateMemberListVisibility(show));
@@ -36,7 +46,7 @@ export default function MemberListForm({ showInMemberList }: Props) {
 
   return (
     // The message of a join that hid the person links here (#1795)
-    <div id={MEMBER_LIST_SECTION_ID} className="scroll-mt-4">
+    <div ref={section} id={MEMBER_LIST_SECTION_ID} className="scroll-mt-4">
       <ActionSection title={MEMBER_LIST_WORDS.title} description={MEMBER_LIST_WORDS.description}>
         <Switch
           checked={setting.value}

@@ -448,11 +448,18 @@ describe('CommunityMembersManager: the groups and the tags of an invitation (#13
     await waitFor(() => expect(screen.getByLabelText('Invite by email')).toHaveFocus());
   });
 
-  it('shows the groups of a pending invitation as text and its tags as badges', async () => {
+  it('shows the groups of a pending invitation as text, its tags as badges and the carried choice in words (#1795)', async () => {
     vi.spyOn(knowiiApiClient.communities.invitations, 'list').mockResolvedValue({
       ok: true,
       message: '',
-      data: page([{ ...invitation, access_groups: [{ cuid: 'g1', name: 'Paid' }], member_tags: [tag('t2', 'Onboarded', 'managers')] }]),
+      data: page([
+        {
+          ...invitation,
+          access_groups: [{ cuid: 'g1', name: 'Paid' }],
+          member_tags: [tag('t2', 'Onboarded', 'managers')],
+          hidden_from_member_list: true,
+        },
+      ]),
     });
     render(
       <AppDataProvider>
@@ -463,6 +470,7 @@ describe('CommunityMembersManager: the groups and the tags of an invitation (#13
     const list = await screen.findByRole('list', { name: 'Pending invitations' });
     expect(await within(list).findByText('Access groups: Paid')).toBeInTheDocument();
     expect(within(within(list).getByRole('list', { name: 'Tags' })).getByText('Onboarded')).toBeInTheDocument();
+    expect(within(list).getByText(INVITATION_WORDS.pendingHidden)).toBeInTheDocument();
 
     const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
     expect(results.violations).toEqual([]);
