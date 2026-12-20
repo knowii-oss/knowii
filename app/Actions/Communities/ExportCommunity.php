@@ -35,6 +35,7 @@ use App\Models\User;
 use App\Support\JsonExportFile;
 use Carbon\CarbonInterface;
 use Generator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -712,17 +713,22 @@ final class ExportCommunity implements ExportsCommunities
      * The moderation cases (#1394, ADR 0081, section 10.3 of the reports design): the item by its kind and cuid, its
      * author, the state, the decision with its rule and its note, who decided, the dates and the copy of the content, with
      * the reports (who reported, the reason, the text, the statement of good faith and the date). A case of a direct
-     * message only with the option, like the messages themselves.
+     * message only with the option, like the messages themselves. A case about the content or the profile of the owner
+     * of today (a member who became the owner after the report) is left out: an author never reads who reported them, and
+     * the owner gets the reports about their content in their own data export.
      *
      * @return Generator<int, Row>
      */
     private function moderationCases(Community $community, bool $withDirectMessages): Generator
     {
-        $cases = ModerationCase::query()->where('community_id', $community->id)->with([
-            'author',
-            'decider',
-            'reports' => static fn ($query) => $query->with('reporter')->orderBy('id'),
-        ]);
+        $cases = ModerationCase::query()
+            ->where('community_id', $community->id)
+            ->where(static fn (Builder $query) => $query->whereNull('author_id')->orWhere('author_id', '!=', $community->owner_id))
+            ->with([
+                'author',
+                'decider',
+                'reports' => static fn ($query) => $query->with('reporter')->orderBy('id'),
+            ]);
         if (! $withDirectMessages) {
             $cases->where('item_kind', '!=', KnowiiReportItemKind::DirectMessage)->whereNull('conversation_id');
         }
@@ -921,6 +927,7 @@ final class ExportCommunity implements ExportsCommunities
             : '1. The direct messages, the reactions to them and the reports on them: they are private between their participants.';
         $lines[] = '2. The internal numeric identifiers, the password hashes, the tokens, the two-factor secrets and the HTML that Knowii derives from the Markdown.';
         $lines[] = '3. The data of other communities, the avatars and profile fields of the members, the mentions and the read markers.';
+        $lines[] = '4. The reports about the content and the profile of the owner: an author never reads who reported them. The owner gets the reports about their content in the export of their own data.';
 
         return implode("\n", $lines)."\n";
     }

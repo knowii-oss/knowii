@@ -200,6 +200,24 @@ test('the community export holds the cases with their reporters and texts, and a
         ->and($directRow['reports'][0])->toMatchArray(['reporter' => $this->ana->cuid, 'text' => 'Qxrex direct words']);
 });
 
+test('the community export leaves out the cases about the content of the owner, and keeps a case of a deleted author', function () {
+    $mine = rexPostCase($this->author, $this->space, KnowiiModerationContentAction::Kept, [[$this->ana, 'Qxrex words about the new owner']], $this->owner);
+    $deleted = rexPostCase($this->carl, $this->space, null, [[$this->ben, 'Qxrex words about a deleted account']]);
+    $deleted->forceFill(['author_id' => null])->save();
+    // The author becomes the owner after the report
+    $this->community->users()->detach($this->author);
+    $this->community->forceFill(['owner_id' => $this->author->id])->save();
+    $this->community->users()->attach($this->owner, ['role' => KnowiiCommunityMemberRole::Admin]);
+
+    $files = rexRun('communities:export', ['slug' => $this->community->slug]);
+    $cases = json_decode($files['moderation.json'], true)['moderation_cases'];
+
+    expect(array_column($cases, 'item'))->toBe([$deleted->item_cuid])
+        ->and($cases[0]['author'])->toBeNull()
+        ->and($files['moderation.json'])->not->toContain($mine->item_cuid)->not->toContain($this->ana->cuid)->not->toContain('Qxrex words about the new owner')
+        ->and($files['README.txt'])->toContain('4. The reports about the content and the profile of the owner: an author never reads who reported them.');
+});
+
 test('the community export names a reporter who left with their username and name, and a deleted one as null', function () {
     $case = rexPostCase($this->author, $this->space, null, [[$this->ana, 'Qxrex left'], [$this->ben, 'Qxrex deleted']]);
     $this->community->users()->detach($this->ana);
