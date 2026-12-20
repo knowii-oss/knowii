@@ -345,6 +345,8 @@ Each slice fits one pull request. Server first, then screens. After each slice, 
 
 ## 10. Questions for the owner
 
+Answered on 2026-12-19: each as recommended.
+
 1. Can a member hide the locked spaces from their own navigation? Recommended: no in 1.0; the managers choose which spaces show, and we add a switch if members ask for it. For a member: a member who will never get access keeps seeing the locks of the spaces that the managers show.
 2. Do locked spaces sit in the order that the managers set, or at the end of their group? Recommended: in the order of the managers, so a community places its paid spaces where they make sense. For a member: the locks mix with the open spaces instead of being grouped at the bottom of each group.
 3. Does a member whose access ended (the end of a plan, a refund) see the space with a lock, like any member without access? Recommended: yes, one rule for every member, so a former member finds the way back in. For a member: after the end of a plan, the space stays in the navigation with a lock instead of disappearing.
