@@ -3,8 +3,10 @@
 use App\ApiRoutes;
 use App\Constants;
 use App\Contracts\Communities\TransfersCommunityOwnership;
+use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
 use App\Contracts\CommunityMembers\JoinsCommunities;
 use App\Contracts\CommunityMembers\LeavesCommunities;
+use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
 use App\Enums\KnowiiApiResponseType;
 use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityMemberRole;
@@ -20,6 +22,7 @@ use App\Models\AccessGroup;
 use App\Models\AccessGroupRule;
 use App\Models\Community;
 use App\Models\CommunityJoinBlock;
+use App\Models\InviteLink;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
@@ -81,6 +84,27 @@ function joinCommunityIsMember(User $user, Community $community): bool
 {
     // actingAs() keeps the model in memory, with its cached communities
     return User::query()->findOrFail($user->id)->belongsToCommunity($community);
+}
+
+/**
+ * The three joins of a person who becomes a member (#1398, design 3.4.1)
+ */
+const JOIN_WAYS_OF_A_NEW_MEMBER = ['an open join', 'an invitation', 'an invite link'];
+
+/**
+ * The person joins the community of the test by one of the three joins, with no group of the way in
+ */
+function joinBy(string $way, User $person): void
+{
+    $community = test()->c['community'];
+    match ($way) {
+        'an open join' => (static function () use ($community, $person): void {
+            $community->update(['join_policy' => KnowiiCommunityJoinPolicy::Open]);
+            app(JoinsCommunities::class)->join($person, $community->refresh());
+        })(),
+        'an invitation' => app(AcceptsCommunityInvitations::class)->accept($person, $community->communityInvitations()->create(['email' => $person->email, 'role' => KnowiiCommunityMemberRole::Member])),
+        'an invite link' => app(JoinsCommunitiesThroughInviteLinks::class)->join($person, InviteLink::factory()->create(['community_id' => $community->id])->token),
+    };
 }
 
 function joinMarkedGroup(string $name, bool $marked = true): AccessGroup
@@ -353,18 +377,18 @@ test('an open join gives the marked access groups by hand, and no other group (#
     expect(joinGroupsOf($this->c['outsider']))->toBe(['Qxjoin Free by hand', 'Qxjoin Welcome by hand']);
 });
 
-test('the open join reads the marks in its transaction: after the lock of the community and the insert of the membership, before the carried choice (#1398, design 3.4.2)', function () {
-    joinCommunityOpen();
+test('each join reads the marks in its transaction: after the lock of the community and the insert of the membership, before the carried choice (#1398, design 3.4.2)', function (string $way) {
     joinMarkedGroup('Qxjoin Free');
+    $person = User::factory()->withUserProfile()->create();
     $outside = DB::transactionLevel();
 
     $steps = [];
     DB::listen(function (QueryExecuted $query) use (&$steps) {
         $sql = strtolower($query->sql);
         $step = match (true) {
-            str_contains($sql, 'from "communities"') && str_ends_with($sql, 'for update') => 'lock the community',
+            str_contains($sql, 'from "communities"') && (str_ends_with($sql, 'for update') || str_ends_with($sql, 'for key share')) => 'lock the community',
             str_starts_with($sql, 'insert into "community_members"') => 'insert the membership',
-            str_contains($sql, 'from "access_groups"') && str_ends_with($sql, 'for share') => 'read the marks',
+            str_contains($sql, 'from "access_groups"') && str_contains($sql, '"for_new_members"') && str_ends_with($sql, 'for share') => 'read the marks',
             str_starts_with($sql, 'insert into "access_group_members"') => 'give the groups',
             str_starts_with($sql, 'update "community_invitations"') => 'apply the carried choice',
             default => null,
@@ -374,12 +398,41 @@ test('the open join reads the marks in its transaction: after the lock of the co
         }
     });
 
-    app(JoinsCommunities::class)->join($this->c['outsider'], $this->c['community']);
+    joinBy($way, $person);
 
     $in = ' at level '.($outside + 1);
     expect($steps)->toBe(['lock the community'.$in, 'insert the membership'.$in, 'read the marks'.$in, 'give the groups'.$in, 'apply the carried choice'.$in])
-        ->and(joinGroupsOf($this->c['outsider']))->toBe(['Qxjoin Free by hand']);
-});
+        ->and(joinGroupsOf($person))->toBe(['Qxjoin Free by hand']);
+})->with(JOIN_WAYS_OF_A_NEW_MEMBER);
+
+test('a marked group of another community never comes, at each way to join (#1398)', function (string $way) {
+    joinMarkedGroup('Qxjoin Free');
+    $other = Community::factory()->create(['owner_id' => $this->c['owner']->id]);
+    AccessGroup::query()->create(['community_id' => $other->id, 'name' => 'Qxjoin Elsewhere', 'for_new_members' => true]);
+    $person = User::factory()->withUserProfile()->create();
+
+    joinBy($way, $person);
+
+    expect(joinGroupsOf($person))->toBe(['Qxjoin Free by hand']);
+})->with(JOIN_WAYS_OF_A_NEW_MEMBER);
+
+test('the events of the groups go out one time each, after the commit of the join, at each way to join (#1398)', function (string $way) {
+    joinMarkedGroup('Qxjoin Free');
+    $person = User::factory()->withUserProfile()->create();
+    $levels = [];
+    Event::listen(AccessGroupsChanged::class, function () use (&$levels) {
+        $levels[] = 'AccessGroupsChanged at level '.DB::transactionLevel();
+    });
+    Event::listen(SpaceTreeChanged::class, function () use (&$levels) {
+        $levels[] = 'SpaceTreeChanged at level '.DB::transactionLevel();
+    });
+    $outside = DB::transactionLevel();
+
+    joinBy($way, $person);
+
+    expect($levels)->toBe(['AccessGroupsChanged at level '.$outside, 'SpaceTreeChanged at level '.$outside])
+        ->and(joinGroupsOf($person))->toBe(['Qxjoin Free by hand']);
+})->with(JOIN_WAYS_OF_A_NEW_MEMBER);
 
 test('a marked group that an entitlement rule feeds is not given by the mark (#1398, design 3.3.3)', function () {
     Queue::fake();
