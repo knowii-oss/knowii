@@ -15,6 +15,13 @@ listed() {
 
 repository="$(answer repository)"
 
+# What the record of a deployment holds when a step changes the stack
+keep_deploying_record() {
+    if [ -n "${KNOWII_STATE_DIR:-}" ] && [ -f "$KNOWII_STATE_DIR/deploying" ]; then
+        cp "$KNOWII_STATE_DIR/deploying" "$f/deploying-at-$1"
+    fi
+}
+
 case "${1:-}" in
 buildx)
     [ -f "$f/no-buildx" ] && exit 1
@@ -80,24 +87,6 @@ inspect)
 compose)
     args=" $* "
     case "$args" in
-    *' config --format json '*)
-        # The Compose files of the tests are JSON (JSON is YAML): the rendered file is the first one, as it is
-        first=''
-        previous=''
-        for argument in "$@"; do
-            if [ "$previous" = -f ] && [ -z "$first" ]; then first="$argument"; fi
-            previous="$argument"
-        done
-        grep -q INVALID "$first" && exit 1
-        cat "$first"
-        exit 0
-        ;;
-    *' config '*)
-        for argument in "$@"; do
-            if [ -f "$argument" ] && grep -q INVALID "$argument"; then exit 1; fi
-        done
-        exit 0
-        ;;
     *' ps '*' app '*)
         answer running-app
         exit 0
@@ -115,11 +104,13 @@ compose)
         exit 0
         ;;
     *' run '*'tar -x '*)
+        keep_deploying_record legal-copy
         cat >"$f/legal-copied.tar"
         listed legal-copy-fails "${KNOWII_IMAGE:-}" && exit 1
         exit 0
         ;;
     *' up '*)
+        keep_deploying_record up
         printf '%s\n' "${KNOWII_IMAGE:-}" >"$f/current"
         listed up-fails "${KNOWII_IMAGE:-}" && exit 1
         exit 0
