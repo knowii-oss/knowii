@@ -1,5 +1,5 @@
 import type { Community, LockedSpace, NavigationSpaceGroup, SpaceLockScreen } from '@knowii/common';
-import { COMMUNITY_URL, SPACE_TYPE_LABELS } from '@knowii/common';
+import { COMMUNITY_URL, lockedSpaceEmoji } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
@@ -23,7 +23,7 @@ interface Props {
  * the community channel of `CommunityShell` reloads it, and when the access comes the server answers with the space.
  */
 export default function LockedSpacePage({ community, spaceGroups, space, lockScreen }: Props) {
-  const emoji = space.emoji || SPACE_TYPE_LABELS[space.type].emoji;
+  const emoji = lockedSpaceEmoji(space);
   // The reload of CommunityShell sends `space` again, not `lockScreen`: the lock screen shows the space of now, and a
   // title that is the name of the space (no title written) follows a rename
   const current: SpaceLockScreen = {
@@ -38,7 +38,7 @@ export default function LockedSpacePage({ community, spaceGroups, space, lockScr
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
       icon: <CommunityIcon visibility={community.visibility} />,
     },
-    { label: space.name, icon: <span aria-hidden="true">{emoji}</span> },
+    { label: space.name, ...(emoji !== '' ? { icon: <span aria-hidden="true">{emoji}</span> } : {}) },
   ];
 
   return (

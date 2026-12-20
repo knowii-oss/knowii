@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import type { SpaceLockScreen } from '@knowii/common';
-import { COMMUNITY_ABOUT_URL, safeHttpUrl, SPACE_TYPE_LABELS } from '@knowii/common';
+import { COMMUNITY_ABOUT_URL, lockedSpaceEmoji, safeHttpUrl } from '@knowii/common';
 import { FaArrowUpRightFromSquare, FaLock } from 'react-icons/fa6';
 import { MarkdownContent } from '@/Components/ui';
 
@@ -20,7 +20,7 @@ export interface LockScreenProps {
  */
 export function LockScreen({ lockScreen, communitySlug }: LockScreenProps) {
   const { space } = lockScreen;
-  const emoji = space.emoji || SPACE_TYPE_LABELS[space.type].emoji;
+  const emoji = lockedSpaceEmoji(space);
   const aboutHref = route(COMMUNITY_ABOUT_URL, { communitySlug });
 
   return (
@@ -31,7 +31,7 @@ export function LockScreen({ lockScreen, communitySlug }: LockScreenProps) {
         </h1>
         {lockScreen.title !== space.name && (
           <p className="flex items-center gap-2 text-muted">
-            <span aria-hidden="true">{emoji}</span>
+            {emoji !== '' && <span aria-hidden="true">{emoji}</span>}
             <span className="min-w-0 break-words">{space.name}</span>
           </p>
         )}

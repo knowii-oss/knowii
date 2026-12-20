@@ -120,6 +120,19 @@ describe('The lock screen (#1421, design 6.2)', () => {
     expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
   });
 
+  it('a link space without an emoji: the line of the space has no "opens outside" sign (design 6.1)', () => {
+    render(
+      <main>
+        <LockScreen lockScreen={{ ...full, space: { ...space, name: 'Partner shop', type: 'link' } }} communitySlug="atlas" />
+      </main>,
+    );
+
+    const line = screen.getByText('Partner shop').closest('p');
+    expect(line).not.toBeNull();
+    expect(line).not.toHaveTextContent('↗️');
+    expect(line?.querySelector('[aria-hidden="true"]')).toBeNull();
+  });
+
   it('a text and no way in: the text, then the team of "About"', async () => {
     const { container } = render(
       <main>
