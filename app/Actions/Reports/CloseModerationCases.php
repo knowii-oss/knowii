@@ -116,6 +116,7 @@ class CloseModerationCases implements ClosesModerationCases
                     'closed_at' => now(),
                     'content_title' => null,
                     'content_copy' => null,
+                    'content_copied_at' => null,
                     'updated_at' => now(),
                 ]);
             foreach ($cases as $case) {

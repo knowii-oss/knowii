@@ -222,6 +222,7 @@ test('an open report case whose content went closes at night, without its copy; 
             ->and($case->closed_at)->not->toBeNull()
             ->and($case->content_title)->toBeNull()
             ->and($case->content_copy)->toBeNull()
+            ->and($case->content_copied_at)->toBeNull()
             ->and($case->author_id)->not->toBeNull();
     }
     expect($kept->fresh()?->status->value)->toBe('open')
@@ -258,6 +259,7 @@ test('an open report case that waited 365 days, or that nobody may decide, close
             ->and($case->closed_at)->not->toBeNull()
             ->and($case->content_title)->toBeNull()
             ->and($case->content_copy)->toBeNull()
+            ->and($case->content_copied_at)->toBeNull()
             ->and($case->decided_at)->toBeNull()
             ->and($case->resultForReporter()->value)->toBe('not_decided');
     }
