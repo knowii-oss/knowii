@@ -12,7 +12,7 @@ A design says what a feature does for the people who use it, and why, before it 
 | [Component toolkit](component-toolkit/proposal.md)    | Accepted (2026-11-17); slice 1 built       | #657                         | ADR 0049           |
 | [Personal knowledge layer](personal-layer/design.md)  | Draft; not approved                        | #1525, epic #1524            |                    |
 | [Reports and the moderation queue](reports/design.md) | Proposed (2026-12-19); not built           | #1394, with #1480            | a new ADR with R1  |
-| [Locked spaces](locked-spaces/design.md)              | Proposed (2026-12-19); not built           | #1421                        | ADR draft          |
+| [Locked spaces](locked-spaces/design.md)              | Approved (2026-12-19); slice 1 built       | #1421                        | ADR 0082           |
 | [Onboarding of new members](onboarding/design.md)     | Proposed (2026-12-20); not built           | #1398, with #1575 and #1399  | a new ADR with O1  |
 
 ## Rules

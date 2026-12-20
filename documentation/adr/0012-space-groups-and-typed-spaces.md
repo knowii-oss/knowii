@@ -1,6 +1,6 @@
 # 0012. Space groups and typed spaces structure a community
 
-- Status: Accepted, amended by [0015](0015-resources-space-type.md) (the `resources` type replaces the resource collections) and [0053](0053-events-a-space-type-with-its-own-table.md) (the `events` type)
+- Status: Accepted, amended by [0015](0015-resources-space-type.md) (the `resources` type replaces the resource collections), [0053](0053-events-a-space-type-with-its-own-table.md) (the `events` type) and [0082](0082-a-space-for-access-groups-can-show-locked.md) (point 8: the navigation also lists the spaces that show locked to the reader)
 - Date: 2026-11-09
 - Issue: #1173
 
