@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-20
 - Issue: #1394 (slice R1 of the [reports design](../design/reports/design.md); R1b, R2a, R2b, R2c, R3, R4 and R5 follow)
-- Pull request: #NNNN (the number is written at the merge)
+- Pull request: #1797 (the number is written at the merge)
 - Amends: [0014](0014-explicit-foreign-keys-instead-of-polymorphic-relations.md) (one check and one delete rule, for `moderation_cases` only), and announces the amendment of [0028](0028-direct-messages.md) point 3 that slice R2c writes
 
 ## Context
