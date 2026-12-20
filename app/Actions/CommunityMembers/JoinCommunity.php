@@ -18,7 +18,7 @@ class JoinCommunity implements JoinsCommunities
     /**
      * A signed-in person joins an open community by themselves, as a member (#1486, ADR 0044). It needs a verified email
      * address, a community that is open (never a personal one), a person who is not a member yet, and a person whom no
-     * manager removed (CommunityJoinBlock): they ask the managers for an invitation instead.
+     * manager removed (CommunityJoinBlock): they ask the team for an invitation instead.
      *
      * Joining gives no access group by itself. The entitlement rules run when a person becomes a member (#1386, ADR
      * 0047): in a community that has rules, a read of the entitlements of the person is queued (the same hook as an

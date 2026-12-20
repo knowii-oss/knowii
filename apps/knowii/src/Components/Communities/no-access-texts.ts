@@ -17,7 +17,7 @@ export function noAccessReason(kind: NoAccessKind, communityName: string): strin
  * The reason, when the page may name nothing of the community
  */
 export const NO_ACCESS_GENERAL_REASON =
-  'This page is for the members of a community. If a member gave you this link, ask that member for an invitation.';
+  'This page is for the members of a community. If a member gave you this link, ask them to get you an invitation from the team.';
 
 /**
  * The next step in a community by invitation
