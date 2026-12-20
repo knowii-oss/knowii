@@ -51,7 +51,8 @@ class SetAccessGroupRules implements SetsAccessGroupRules
             // it (the locks of UpdateOnboarding). The mark does not come back when the last rule goes
             if ($added !== []) {
                 AccessGroup::query()->whereKey($group->id)->where('for_new_members', true)->update(['for_new_members' => false]);
-                $group->setAttribute('for_new_members', false)->syncOriginalAttribute('for_new_members');
+                $group->for_new_members = false;
+                $group->syncOriginalAttribute('for_new_members');
             }
             if ($removed !== []) {
                 $group->rules()->whereIn('entitlement_key', $removed)->delete();
