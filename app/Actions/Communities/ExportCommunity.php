@@ -131,7 +131,7 @@ final class ExportCommunity implements ExportsCommunities
      */
     private function communityHead(Community $community): array
     {
-        $community->loadMissing('owner');
+        $community->loadMissing(['owner', 'landingSpace']);
 
         return ['community' => [
             'cuid' => $community->cuid,
@@ -141,6 +141,8 @@ final class ExportCommunity implements ExportsCommunities
             'visibility' => $community->visibility->value,
             'join_policy' => $community->joinPolicy()->value,
             'indexing_enabled' => $community->allowsIndexing(),
+            // Where a new member lands after a join, or null for the community home (#1398, ADR 0083)
+            'landing_space' => $community->landingSpace?->cuid,
             'created_at' => $this->date($community->created_at),
             'updated_at' => $this->date($community->updated_at),
             'dpa_accepted_at' => $this->date($community->dpa_accepted_at),
@@ -280,6 +282,8 @@ final class ExportCommunity implements ExportsCommunities
                 'space_groups' => $group->spaceGroups->map(static fn (SpaceGroup $spaceGroup): string => $spaceGroup->cuid)->values()->all(),
                 // The entitlement keys that give the group (#1386, ADR 0047): the setting of the community
                 'entitlement_keys' => $group->rules->map(static fn (AccessGroupRule $rule): string => $rule->entitlement_key)->sort()->values()->all(),
+                // Every new member gets the group (#1398, ADR 0083): the setting "New members"
+                'for_new_members' => $group->isForNewMembers(),
                 'created_at' => $this->date($group->created_at),
             ];
         }
@@ -831,7 +835,7 @@ final class ExportCommunity implements ExportsCommunities
             '',
         ];
         $descriptions = [
-            'community.json' => 'the community, who can join it, its members, invitations (with the access groups and the member tags that each gives at the join, and whether it hides the person from the member lists at the join), the imports of invitations from a file with their rows (the address, the role, the names of the groups and the tags, the result and the reason), the people removed who cannot join again by themselves, access groups, member tags (the name, the color, who sees it and the members who have it), invite links (the name, the state, the end, the maximum and the count of the joins, the access groups and the member tags that each gives, and who joined through it and when; never the address of a link), space groups and spaces',
+            'community.json' => 'the community, who can join it, the landing space of new members, its members, invitations (with the access groups and the member tags that each gives at the join, and whether it hides the person from the member lists at the join), the imports of invitations from a file with their rows (the address, the role, the names of the groups and the tags, the result and the reason), the people removed who cannot join again by themselves, access groups (and whether every new member gets each), member tags (the name, the color, who sees it and the members who have it), invite links (the name, the state, the end, the maximum and the count of the joins, the access groups and the member tags that each gives, and who joined through it and when; never the address of a link), space groups and spaces',
             'posts.json' => 'the posts (Markdown)',
             'comments.json' => 'the comments on posts, on resources and on events (Markdown)',
             'pages.json' => 'the pages and the lessons (Markdown)',

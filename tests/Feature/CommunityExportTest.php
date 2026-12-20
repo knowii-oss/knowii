@@ -448,3 +448,22 @@ test('the export holds the switch of each space and the lock screens, as setting
         ->and($files['lock-screens.json'])->not->toContain('<strong>')
         ->and($files['README.txt'])->toContain('lock-screens.json: ');
 });
+
+test('the export holds the setting of new members: the landing space in the head and the mark of each access group (#1398, ADR 0083)', function () {
+    $f = communityExportFixture();
+    $free = AccessGroup::query()->create(['community_id' => $f['community']->id, 'name' => 'Free tier', 'for_new_members' => true]);
+    $paid = AccessGroup::query()->create(['community_id' => $f['community']->id, 'name' => 'Paid members']);
+
+    $before = json_decode(runCommunityExport($f['community'])['community.json'], true);
+
+    $welcome = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $f['community']->id]))->create();
+    $f['community']->update(['landing_space_id' => $welcome->id]);
+    $files = runCommunityExport($f['community']);
+    $after = json_decode($files['community.json'], true);
+
+    expect($before['community']['landing_space'])->toBeNull()
+        ->and($after['community']['landing_space'])->toBe($welcome->cuid)
+        ->and(array_column($after['access_groups'], 'for_new_members', 'cuid'))->toBe([$free->cuid => true, $paid->cuid => false])
+        ->and($files['README.txt'])->toContain('the landing space of new members')
+        ->and($files['README.txt'])->toContain('whether every new member gets each');
+});
