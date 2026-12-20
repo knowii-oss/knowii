@@ -16,6 +16,7 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use Illuminate\Broadcasting\PrivateChannel;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 
@@ -141,4 +142,24 @@ test('the close of the cases whose item went sends one update per community; a d
     expect($channels)->toHaveCount(2)
         ->and($channels)->toContain(mccChannelsOf([$this->c['owner'], $this->c['admin'], $this->c['moderator']]))
         ->and($channels)->toContain(mccChannelsOf([$other['owner'], $other['admin'], $other['moderator']]));
+});
+
+test('the nightly close reads the team of a community once: its queries do not grow with the number of closed cases', function () {
+    $close = function (int $cases): int {
+        for ($i = 0; $i < $cases; $i++) {
+            $post = Post::factory()->inSpace($this->space)->create(['author_id' => User::factory()->create()->id]);
+            ModerationCase::factory()->onPost($post)->create();
+            Post::query()->whereKey($post->id)->delete();
+        }
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        expect(app(ClosesModerationCases::class)->closeGone())->toBe($cases);
+        $queries = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        return $queries;
+    };
+
+    expect($close(20))->toBe($close(2))
+        ->and(mccChannels())->toHaveCount(2);
 });
