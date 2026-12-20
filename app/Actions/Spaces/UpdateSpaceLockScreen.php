@@ -34,12 +34,12 @@ class UpdateSpaceLockScreen implements UpdatesSpaceLockScreens
 
     final public function update(User $user, Space $space, array $input): SpaceLockScreen
     {
+        // The people who manage the spaces and read this one (#1325)
+        Gate::forUser($user)->authorize('manageLockScreen', $space);
+
         Log::info('Processing request to update the lock screen of a space', ['space' => $space->cuid]);
 
         $community = $space->community;
-
-        // The people who manage the spaces and read this one (#1325)
-        Gate::forUser($user)->authorize('manageLockScreen', $space);
 
         PlainText::clean($input, ['title', 'image_alt']);
         if (is_array($input['ways_in'] ?? null)) {
