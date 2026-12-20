@@ -25,7 +25,7 @@ class MarkdownApiController extends Controller
      */
     #[BodyParameter('markdown', description: 'Markdown to render', required: true, type: 'string')]
     #[BodyParameter('community_cuid', description: 'Community of the text: @username of its members become links', required: false, type: 'string')]
-    #[BodyParameter('videos', description: 'False keeps a video link as a link, as the text of a lock screen (default true: a video link alone on its line becomes a player)', required: false, type: 'boolean')]
+    #[BodyParameter('videos', description: 'False renders as the text of a lock screen: a video link stays a link, and no mention becomes a link (default true: a video link alone on its line becomes a player)', required: false, type: 'boolean')]
     final public function preview(Request $request): JsonResponse
     {
         /** @var array{markdown: string|null, community_cuid?: string|null, videos?: bool} $validated */
@@ -37,12 +37,15 @@ class MarkdownApiController extends Controller
 
         $markdown = $validated['markdown'] ?? '';
         $community = filled($validated['community_cuid'] ?? null) ? Community::where('cuid', $validated['community_cuid'])->first() : null;
-        $videos = $validated['videos'] ?? true;
+        // The text of a lock screen (#1421): no video player and no mention link, as its save renders it
+        if (($validated['videos'] ?? true) === false) {
+            return self::success('Preview', null, ['html' => Markdown::render($markdown, videos: false)]);
+        }
 
         // Mentions only resolve for members of the community
         $html = $community !== null && Gate::check('view', $community)
-            ? Markdown::renderWithMentions($markdown, $community, $videos)->html
-            : Markdown::render($markdown, videos: $videos);
+            ? Markdown::renderWithMentions($markdown, $community)->html
+            : Markdown::render($markdown);
 
         return self::success('Preview', null, ['html' => $html]);
     }
