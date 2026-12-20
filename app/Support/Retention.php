@@ -122,6 +122,15 @@ final class Retention
     }
 
     /**
+     * A closed report case (decided, or closed because its content went) stays this many days after its close, with its
+     * reports, unless the operator holds it (#1394, ADR 0081)
+     */
+    public static function reportsDays(): int
+    {
+        return self::int('retention.reports_days', 190);
+    }
+
+    /**
      * A new email address waits for its confirmation this many days at most (#1706, ADR 0058)
      */
     public static function pendingEmailDays(): int
@@ -207,6 +216,7 @@ final class Retention
             'notifications_unread' => self::count(self::notificationsUnreadDays(), 'day'),
             'event_answers' => self::count(self::eventAnswersDays(), 'day'),
             'invite_link_uses' => self::count(self::inviteLinkUsesDays(), 'day'),
+            'reports' => self::count(self::reportsDays(), 'day'),
             'pending_email' => self::count(self::pendingEmailDays(), 'day'),
             'mail_deliveries' => self::count(self::mailDeliveriesDays(), 'day'),
             'mail_webhook_events' => self::count(self::mailWebhookEventsDays(), 'day'),

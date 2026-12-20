@@ -15,6 +15,9 @@ use App\Models\InviteLink;
 use App\Models\InviteLinkUse;
 use App\Models\MailDelivery;
 use App\Models\MailWebhookEvent;
+use App\Models\ModerationCase;
+use App\Models\Post;
+use App\Models\Report;
 use App\Models\User;
 use App\Support\Retention;
 use Carbon\CarbonImmutable;
@@ -73,6 +76,7 @@ test('the periods of the privacy policy come from the configuration (ADR 0030)',
         ->and($periods['notifications_unread'])->toBe('90 days')
         ->and($periods['event_answers'])->toBe('90 days')
         ->and($periods['invite_link_uses'])->toBe('365 days')
+        ->and($periods['reports'])->toBe('190 days')
         ->and($periods['pending_email'])->toBe('7 days')
         ->and($periods['logs'])->toBe('14 days')
         ->and($periods['waitlist'])->toBe('12 months')
@@ -195,6 +199,67 @@ test('the answer to an event is deleted 90 days after the end of the event, and 
     config(['retention.event_answers_days' => 80]);
     $this->artisan('retention:prune')->assertSuccessful();
     expect(EventAnswer::query()->whereKey($recent->id)->exists())->toBeFalse();
+});
+
+test('an open report case whose content went closes at night, without its copy; one whose content stays open (#1394)', function () {
+    $deleted = ModerationCase::factory()->onPost(Post::factory()->create())->create();
+    $marker = ModerationCase::factory()->onPost(Post::factory()->create())->create();
+    $kept = ModerationCase::factory()->onPost(Post::factory()->create())->create();
+    $decided = ModerationCase::factory()->onPost(Post::factory()->create())->kept()->create();
+    Post::query()->whereKey($deleted->post_id)->delete();
+    Post::query()->whereKey($marker->post_id)->update(['deleted_at' => now(), 'author_id' => null, 'body' => '']);
+    Post::query()->whereKey($decided->post_id)->delete();
+
+    expect(app(PrunesExpiredData::class)->prune(true)['moderation_cases_gone'])->toBe(2)
+        ->and($deleted->fresh()?->status->value)->toBe('open');
+
+    $this->artisan('retention:prune')->assertSuccessful();
+
+    foreach ([$deleted, $marker] as $case) {
+        $case->refresh();
+        expect($case->status->value)->toBe('gone')
+            ->and($case->closed_at)->not->toBeNull()
+            ->and($case->content_title)->toBeNull()
+            ->and($case->content_copy)->toBeNull()
+            ->and($case->author_id)->not->toBeNull();
+    }
+    expect($kept->fresh()?->status->value)->toBe('open')
+        ->and($kept->fresh()?->content_copy)->not->toBeNull()
+        // A decided case keeps its copy for its period: it is the record of the decision
+        ->and($decided->fresh()?->status->value)->toBe('decided')
+        ->and($decided->fresh()?->content_copy)->not->toBeNull();
+});
+
+test('a closed report case goes with its reports 190 days after its close, unless the operator holds it (#1394)', function () {
+    $closedDaysAgo = function (int $days, bool $held = false): ModerationCase {
+        $factory = ModerationCase::factory()->onPost(Post::factory()->create())->kept();
+        $case = ($held ? $factory->held() : $factory)->create();
+        $case->forceFill(['decided_at' => now()->subDays($days), 'closed_at' => now()->subDays($days)])->save();
+        Report::factory()->on($case)->create();
+
+        return $case;
+    };
+    $old = $closedDaysAgo(191);
+    $recent = $closedDaysAgo(189);
+    $held = $closedDaysAgo(400, true);
+    $gone = ModerationCase::factory()->onPost(Post::factory()->create())->gone()->create(['closed_at' => now()->subDays(191)]);
+    $open = ModerationCase::factory()->onPost(Post::factory()->create())->create(['created_at' => now()->subDays(400)]);
+
+    expect(app(PrunesExpiredData::class)->prune(true)['moderation_cases'])->toBe(2);
+
+    $this->artisan('retention:prune')->assertSuccessful();
+
+    expect(ModerationCase::query()->whereKey($old->id)->exists())->toBeFalse()
+        ->and(Report::query()->where('moderation_case_id', $old->id)->exists())->toBeFalse()
+        ->and(ModerationCase::query()->whereKey($gone->id)->exists())->toBeFalse()
+        ->and(ModerationCase::query()->whereKey($recent->id)->exists())->toBeTrue()
+        ->and(ModerationCase::query()->whereKey($held->id)->exists())->toBeTrue()
+        ->and(ModerationCase::query()->whereKey($open->id)->exists())->toBeTrue();
+
+    // The period comes from the configuration
+    config(['retention.reports_days' => 180]);
+    $this->artisan('retention:prune')->assertSuccessful();
+    expect(ModerationCase::query()->whereKey($recent->id)->exists())->toBeFalse();
 });
 
 function exportFileAgeDays(string $name, int $days): string
