@@ -11,6 +11,7 @@ use App\Models\Space;
 use App\Models\SpaceLockScreen;
 use App\Models\Upload;
 use App\Models\User;
+use App\Rules\MaxMarkdownImages;
 use App\Support\Markdown;
 use App\Support\PlainText;
 use Illuminate\Support\Facades\DB;
@@ -55,7 +56,7 @@ class UpdateSpaceLockScreen implements UpdatesSpaceLockScreens
         $validated = Validator::make($input, [
             'show_locked' => ['required', 'boolean:strict'],
             'title' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_LOCK_SCREEN_TITLE],
-            'body' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_LOCK_SCREEN_BODY],
+            'body' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_LOCK_SCREEN_BODY, new MaxMarkdownImages],
             'image_upload_cuid' => ['sometimes', 'nullable', 'string'],
             'image_alt' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_LOCK_SCREEN_IMAGE_ALT],
             // The whole list, in its order: a missing list is an empty one
