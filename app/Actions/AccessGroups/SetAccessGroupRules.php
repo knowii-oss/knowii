@@ -37,19 +37,19 @@ class SetAccessGroupRules implements SetsAccessGroupRules
         ])->validate();
         $keys = $validated['entitlement_keys'];
 
-        /** @var list<string> $current */
-        $current = $group->rules()->pluck('entitlement_key')->values()->all();
-        $added = array_values(array_diff($keys, $current));
-        $removed = array_values(array_diff($current, $keys));
-        if ($added === [] && $removed === []) {
-            return $group;
-        }
-
-        DB::transaction(function () use ($group, $added, $removed): void {
-            // The mark and the rules of a group change under one lock: the row of the group, first, marked or not. It is
-            // the lock that UpdateOnboarding takes on the groups after the community (design 4.7), so one of the two
-            // transactions waits for the other, and each reads what the other committed.
+        [$added, $removed] = DB::transaction(function () use ($group, $keys): array {
+            // The mark and the rules of a group change under one lock: the row of the group, first, marked or not, before
+            // the read of the rules. It is the lock that UpdateOnboarding takes on the groups after the community (design
+            // 4.7), so one of the two transactions waits for the other, and each reads what the other committed.
             AccessGroup::query()->whereKey($group->id)->lockForUpdate()->first(['id']);
+
+            /** @var list<string> $current */
+            $current = $group->rules()->pluck('entitlement_key')->values()->all();
+            $added = array_values(array_diff($keys, $current));
+            $removed = array_values(array_diff($current, $keys));
+            if ($added === [] && $removed === []) {
+                return [[], []];
+            }
 
             // A rule wins over the setting "New members" (#1398, ADR 0083): a group that a rule feeds is never marked. The
             // mark does not come back when the last rule goes.
@@ -64,7 +64,12 @@ class SetAccessGroupRules implements SetsAccessGroupRules
             foreach ($added as $key) {
                 $group->rules()->create(['entitlement_key' => $key]);
             }
+
+            return [$added, $removed];
         });
+        if ($added === [] && $removed === []) {
+            return $group;
+        }
 
         Log::info('Entitlement rules of an access group set', ['community' => $community->cuid, 'group' => $group->cuid, 'added' => count($added), 'removed' => count($removed)]);
         AccessGroupsChanged::dispatch($community->cuid);

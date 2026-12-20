@@ -411,20 +411,22 @@ test('a rule on another group, or a change of the rules of a group that has one,
     expect(onbStored($community)['groups'])->toBe(['Free tier']);
 });
 
-test('the mark and the rules of a group change under one lock: the row of the group, first in the transaction, marked or not (#1398, design 4.7)', function (bool $marked) {
+test('the mark and the rules of a group change under one lock: the row of the group, first in the transaction, before the read of the rules, marked or not (#1398, design 4.7)', function (bool $marked) {
     $community = $this->c['community'];
     entConfigure([$community->slug]);
     Queue::fake();
     $this->paid->update(['for_new_members' => $marked]);
     $outside = DB::transactionLevel();
 
-    // Each statement on the group or its rules, in its order: "lock" (the row of the group, with the level of its
-    // transaction), "mark" (a write of the mark), "rule" (a write of a rule)
+    // Each statement on the group or its rules, in its order: "lock" (the row of the group) and "read" (a read of its
+    // rules), each with the level of its transaction, "mark" (a write of the mark), "rule" (a write of a rule)
     $steps = [];
     DB::listen(function (QueryExecuted $query) use (&$steps) {
         $sql = strtolower($query->sql);
         if (preg_match('/from "access_groups" where .* for update$/', $sql) === 1 && in_array($this->paid->id, $query->bindings, true)) {
             $steps[] = 'lock at level '.DB::transactionLevel();
+        } elseif (str_starts_with($sql, 'select') && str_contains($sql, 'from "access_group_rules"') && in_array($this->paid->id, $query->bindings, true)) {
+            $steps[] = 'read at level '.DB::transactionLevel();
         } elseif (str_starts_with($sql, 'update "access_groups"') && str_contains($sql, '"for_new_members"')) {
             $steps[] = 'mark';
         } elseif (str_starts_with($sql, 'insert into "access_group_rules"') || str_starts_with($sql, 'delete from "access_group_rules"')) {
@@ -434,7 +436,8 @@ test('the mark and the rules of a group change under one lock: the row of the gr
 
     $this->actingAs($this->c['owner'])->putJson(onbRulesPath($community, $this->paid), ['entitlement_keys' => ['example.paid']])->assertOk();
 
-    expect($steps)->toBe(['lock at level '.($outside + 1), 'mark', 'rule'])
+    // The last read is the answer of the route, after the commit
+    expect($steps)->toBe(['lock at level '.($outside + 1), 'read at level '.($outside + 1), 'mark', 'rule', 'read at level '.$outside])
         ->and($this->paid->fresh()->for_new_members)->toBeFalse()
         ->and($this->paid->rules()->count())->toBe(1);
 })->with(['a marked group' => true, 'a group that is not marked' => false]);
