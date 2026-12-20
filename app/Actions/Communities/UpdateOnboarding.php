@@ -33,6 +33,12 @@ class UpdateOnboarding implements UpdatesOnboarding
 
     public const string LINK_SPACE = 'A link space cannot be the landing space';
 
+    /**
+     * The transaction runs again after a deadlock or a serialization failure, up to this number of times in all, as the
+     * joins by an invitation and by an invite link do
+     */
+    public const int ATTEMPTS = 3;
+
     public const string NOT_A_CUID = 'Name it by its cuid';
 
     /**
@@ -139,7 +145,7 @@ class UpdateOnboarding implements UpdatesOnboarding
             $community->save();
 
             return [$marksChanged, $space];
-        });
+        }, self::ATTEMPTS);
 
         Log::info('Setting of new members updated', [
             'community' => $community->cuid,
