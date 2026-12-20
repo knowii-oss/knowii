@@ -83,8 +83,8 @@ The commands below run from the folder of the Compose file on the server. The fi
 ## Who gets which mail
 
 1. Each invited row gets the invitation mail of the community, in the name of the account of `--as`, on the mail queue at the pace of the provider. Its link is valid 7 days.
-2. A member already, a person who has an invitation already (valid or expired), a row that the mapping leaves out and a refused row get no mail.
-3. A person whose row carries the choice to be hidden is hidden from the member lists of all their communities when they join the community, by the mail link, an invite link or an open join, and the join tells them (a banner, or the message after an open join). The choice applies once, at the first join. A new invitation for the same address keeps the choice. A person who is a member already keeps their own choice.
+2. A member already, a person who has an invitation already (valid or expired) or whose invitation from an earlier import a manager cancelled, a row that the mapping leaves out and a refused row get no mail.
+3. A person whose row carries the choice to be hidden is hidden from the member lists of all their communities when they join the community, by the mail link, an invite link or an open join, and the join tells them with a message that stays until they close it. The choice applies once, at the first join. A new invitation for the same address keeps the choice. A person who is a member already keeps their own choice.
 
 ## Check
 

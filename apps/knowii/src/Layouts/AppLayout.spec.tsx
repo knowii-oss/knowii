@@ -1,13 +1,15 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppDataProvider, knowiiApiClient, readKeptText, writeKeptText } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
 import AppLayout from './AppLayout';
 
 const page = vi.hoisted(() => ({
   user: null as { cuid: string; name: string; email: string; avatar_url: string | null; time_zone?: string | null } | null,
   catchUp: null as { since: string } | null,
   url: '/community/tests',
+  flash: {} as { banner?: string; bannerStyle?: 'success' | 'danger'; bannerSticky?: boolean },
 }));
 
 vi.mock('@inertiajs/react', () => ({
@@ -22,7 +24,7 @@ vi.mock('@inertiajs/react', () => ({
     props: {
       auth: { user: page.user },
       catchUp: page.catchUp,
-      jetstream: { flash: {}, hasApiFeatures: true },
+      jetstream: { flash: page.flash, hasApiFeatures: true },
       newsletter: { enabled: false, turnstileSiteKey: null },
     },
     url: page.url,
@@ -240,5 +242,55 @@ describe('AppLayout for a member (#1476)', () => {
       unmount();
     }
     page.url = '/community/tests';
+  });
+});
+
+describe('AppLayout with a message of the server (#1396)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    page.flash = {};
+  });
+
+  function renderWithToaster() {
+    render(
+      <AppDataProvider>
+        <AppLayout browserPageTitle="A space">
+          <p>Content</p>
+        </AppLayout>
+        <Toaster />
+      </AppDataProvider>,
+    );
+  }
+
+  it('keeps a message that stays until it is closed, in a status region, without moving the focus', async () => {
+    vi.useFakeTimers();
+    page.user = null;
+    page.flash = { banner: 'Welcome to Atlas Garden. You are hidden.', bannerStyle: 'success', bannerSticky: true };
+    renderWithToaster();
+    const focused = document.activeElement;
+
+    act(() => vi.advanceTimersByTime(60_000));
+
+    const toast = screen.getByRole('status');
+    expect(toast).toHaveTextContent('Welcome to Atlas Garden. You are hidden.');
+    expect(document.activeElement).toBe(focused);
+
+    vi.useRealTimers();
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
+    expect(screen.queryByText('Welcome to Atlas Garden. You are hidden.')).toBeNull();
+  });
+
+  it('lets a short message go after its time', () => {
+    vi.useFakeTimers();
+    page.user = null;
+    page.flash = { banner: 'Welcome to Atlas Garden', bannerStyle: 'success' };
+    renderWithToaster();
+
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByRole('status')).toHaveTextContent('Welcome to Atlas Garden');
+
+    act(() => vi.advanceTimersByTime(8000));
+    expect(screen.queryByText('Welcome to Atlas Garden')).toBeNull();
   });
 });

@@ -124,7 +124,9 @@ test('the join of an invitation that carries the choice hides the new member and
     $this->actingAs($ada)->get(carryAcceptUrl(carryInvitation($this->community, 'qx-ada@example.com')))
         ->assertRedirect(route('communities.show', ['communitySlug' => $this->community->slug]))
         ->assertSessionHas('flash.banner', 'Welcome to Qxcarry Example. In the tool that this community used before, you chose to be hidden from its member list. So you are hidden from the member lists of all your communities here. You can change this in your profile.')
-        ->assertSessionHas('flash.banner', 'Welcome to Qxcarry Example. '.CommunityInvitationController::HIDDEN_FROM_MEMBER_LIST);
+        ->assertSessionHas('flash.banner', 'Welcome to Qxcarry Example. '.CommunityInvitationController::HIDDEN_FROM_MEMBER_LIST)
+        // The message stays until the person closes it
+        ->assertSessionHas('flash.bannerSticky', true);
 
     expect($ada->refresh()->show_in_member_list)->toBeFalse()
         ->and($ada->belongsToCommunity($this->community))->toBeTrue();
@@ -135,10 +137,20 @@ test('the join of an invitation without the choice changes no switch, and says n
     $grace = User::factory()->withUserProfile()->create(['email' => 'qx-grace@example.com', 'show_in_member_list' => $shown]);
 
     $this->actingAs($grace)->get(carryAcceptUrl(carryInvitation($this->community, 'qx-grace@example.com')))
-        ->assertSessionHas('flash.banner', 'Welcome to Qxcarry Example');
+        ->assertSessionHas('flash', ['banner' => 'Welcome to Qxcarry Example', 'bannerStyle' => 'success']);
 
     expect($grace->refresh()->show_in_member_list)->toBe($shown);
 })->with([true, false]);
+
+test('the join of an invitation that carries the choice says nothing more to a person who was hidden already (#1396)', function () {
+    carryImport($this->owner, $this->community, [new InvitationCsvRecord(rowNumber: 2, email: 'qx-grace@example.com', hiddenFromMemberList: true)]);
+    $grace = User::factory()->withUserProfile()->create(['email' => 'qx-grace@example.com', 'show_in_member_list' => false]);
+
+    $this->actingAs($grace)->get(carryAcceptUrl(carryInvitation($this->community, 'qx-grace@example.com')))
+        ->assertSessionHas('flash', ['banner' => 'Welcome to Qxcarry Example', 'bannerStyle' => 'success']);
+
+    expect($grace->refresh()->show_in_member_list)->toBeFalse();
+});
 
 test('a person who is a member already keeps their own choice when they accept an invitation that carries it (#1396)', function () {
     $member = $this->c['member'];
@@ -215,7 +227,8 @@ test('the join by an invite link answers whether the join hid the person: the pa
     $this->actingAs($ada)->withSession([InviteLinkController::SESSION_KEY => $link->token_hash])
         ->post(route('invite-links.join'), ['community' => $this->community->cuid])
         ->assertRedirect(route('communities.show', ['communitySlug' => $this->community->slug]))
-        ->assertSessionHas('flash.banner', 'Welcome to Qxcarry Example. '.CommunityInvitationController::HIDDEN_FROM_MEMBER_LIST);
+        ->assertSessionHas('flash.banner', 'Welcome to Qxcarry Example. '.CommunityInvitationController::HIDDEN_FROM_MEMBER_LIST)
+        ->assertSessionHas('flash.bannerSticky', true);
 
     $this->actingAs($grace)
         ->postJson(ApiRoutes::path(ApiRoutes::INVITE_LINK_MEMBERSHIP, [ApiRoutes::PARAM_INVITE_LINK_TOKEN => $link->token]))

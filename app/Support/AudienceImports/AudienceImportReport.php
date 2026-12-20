@@ -43,13 +43,14 @@ final class AudienceImportReport
     public int $alreadyMember = 0;
 
     /**
-     * The address has an invitation in the community, valid or expired: an earlier run, or a manager
+     * The address has an invitation in the community, valid or expired (an earlier run, or a manager), or an earlier
+     * import of the community sent it one that a manager cancelled since
      */
     public int $invitedAlready = 0;
 
     /**
-     * Of the rows invited already, those whose row carries the choice to be hidden but whose invitation does not: the
-     * choice is not carried
+     * Of the rows invited already, those whose row carries the choice to be hidden while an invitation of the address is
+     * there that does not carry it, and no earlier import of the community carried it: the choice is not carried
      */
     public int $notCarried = 0;
 

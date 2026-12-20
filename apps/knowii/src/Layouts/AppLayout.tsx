@@ -80,14 +80,19 @@ export default function AppLayout(props: Props) {
   const { showToast } = useAppData();
   const flashMessage = page.props.jetstream.flash?.banner;
   const flashStyle = page.props.jetstream.flash?.bannerStyle;
+  // A long message, for example of a join that hid the person (#1396), stays until the person closes it
+  const flashSticky = page.props.jetstream.flash?.bannerSticky === true;
   // Once per page: React runs effects twice in development (StrictMode)
   const shownFlash = useRef<string | null>(null);
   useEffect(() => {
     if (flashMessage && shownFlash.current !== flashMessage) {
       shownFlash.current = flashMessage;
-      showToast({ severity: flashStyle === 'danger' ? 'error' : 'success', summary: flashMessage, life: FLASH_TOAST_LIFE });
+      const severity = flashStyle === 'danger' ? 'error' : 'success';
+      showToast(
+        flashSticky ? { severity, summary: flashMessage, sticky: true } : { severity, summary: flashMessage, life: FLASH_TOAST_LIFE },
+      );
     }
-  }, [flashMessage, flashStyle, showToast]);
+  }, [flashMessage, flashStyle, flashSticky, showToast]);
 
   const layout = (
     <>

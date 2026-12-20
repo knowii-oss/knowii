@@ -28,18 +28,27 @@ class CommunityInvitationController extends Controller
     public function accept(Request $request, CommunityInvitation $invitation): RedirectResponse
     {
         $user = $request->user() ?? throw new AuthenticationException;
+        $wasShown = $user->showsInMemberList();
         try {
             $community = app(AcceptsCommunityInvitations::class)->accept($user, $invitation);
         } catch (BusinessException $e) {
             return redirect()->route('dashboard')->with('flash', ['banner' => $e->getMessage(), 'bannerStyle' => 'danger']);
         }
 
-        $banner = 'Welcome to '.$community->name;
-        if ($invitation->hidden_from_member_list && ! $user->showsInMemberList()) {
-            $banner .= '. '.self::HIDDEN_FROM_MEMBER_LIST;
-        }
-
         return redirect()->route('communities.show', ['communitySlug' => $community->slug])
-            ->with('flash', ['banner' => $banner, 'bannerStyle' => 'success']);
+            ->with('flash', $wasShown && ! $user->showsInMemberList()
+                ? self::hiddenAtJoinFlash($community->name)
+                : ['banner' => 'Welcome to '.$community->name, 'bannerStyle' => 'success']);
+    }
+
+    /**
+     * The message of a join that hid a person who was shown (#1396, ADR 0079 decision 16), by the mail link or an invite
+     * link: it stays until the person closes it, so that they read it at their own speed
+     *
+     * @return array{banner: string, bannerStyle: string, bannerSticky: bool}
+     */
+    public static function hiddenAtJoinFlash(string $communityName): array
+    {
+        return ['banner' => 'Welcome to '.$communityName.'. '.self::HIDDEN_FROM_MEMBER_LIST, 'bannerStyle' => 'success', 'bannerSticky' => true];
     }
 }

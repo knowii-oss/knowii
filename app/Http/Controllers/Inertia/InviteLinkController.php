@@ -111,9 +111,9 @@ class InviteLinkController extends Controller
         $redirect = redirect()->route('communities.show', ['communitySlug' => $joined->slug]);
 
         // A join that hid the person, because an invitation of their address carried that choice, says so (#1396), with
-        // the banner of the link of an invitation mail
+        // the message of the link of an invitation mail, which stays until the person closes it
         return $wasShown && ! $user->showsInMemberList()
-            ? $redirect->with('flash', ['banner' => 'Welcome to '.$joined->name.'. '.CommunityInvitationController::HIDDEN_FROM_MEMBER_LIST, 'bannerStyle' => 'success'])
+            ? $redirect->with('flash', CommunityInvitationController::hiddenAtJoinFlash($joined->name))
             : $redirect;
     }
 
