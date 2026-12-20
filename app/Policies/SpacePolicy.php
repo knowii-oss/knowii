@@ -105,6 +105,16 @@ class SpacePolicy
         return $user->belongsToCommunity($space->community) && $this->view($user, $space);
     }
 
+    /**
+     * Whether the user writes the lock screen of the space and shows it locked to the members without access (#1421,
+     * ADR 0082): the people who manage the spaces (the owner, the admins, the moderators with "manage spaces") and read
+     * this one. A moderator never writes the lock screen of a space that they cannot open (#1325).
+     */
+    final public function manageLockScreen(User $user, Space $space): bool
+    {
+        return $user->can('manageSpaces', $space->community) && $this->view($user, $space);
+    }
+
     private static function isModerator(User $user, Space $space): bool
     {
         $community = $space->community;

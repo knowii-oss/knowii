@@ -39,6 +39,14 @@ final readonly class StoredImage
     }
 
     /**
+     * The `srcset` of the image, or null when there is no smaller version to choose (the image of a lock screen, #1421)
+     */
+    public function srcset(): ?string
+    {
+        return $this->candidates === [] ? null : implode(', ', $this->candidates);
+    }
+
+    /**
      * The attributes of the `<img>`: the size always (the browser reserves the place before the image loads), and
      * `srcset` with `sizes` when there is a smaller version to choose.
      *
@@ -49,8 +57,9 @@ final readonly class StoredImage
     {
         $attributes = ['width' => (string) $this->width, 'height' => (string) $this->height];
 
-        if ($this->candidates !== []) {
-            $attributes['srcset'] = implode(', ', $this->candidates);
+        $srcset = $this->srcset();
+        if ($srcset !== null) {
+            $attributes['srcset'] = $srcset;
             $attributes['sizes'] = $sizes;
         }
 

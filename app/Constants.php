@@ -83,6 +83,20 @@ class Constants
     // WARNING: aligned with MAX_LENGTH_SPACE_URL (constants.ts)
     public const int MAX_LENGTH_SPACE_URL = 2048;
 
+    // The lock screen of a space (#1421, ADR 0082); a way in links to an address of MAX_LENGTH_SPACE_URL at most.
+    // WARNING: aligned with constants.ts (libs/common)
+    public const int MAX_LENGTH_LOCK_SCREEN_TITLE = 100;
+
+    public const int MAX_LENGTH_LOCK_SCREEN_BODY = 5000;
+
+    public const int MAX_LENGTH_LOCK_SCREEN_IMAGE_ALT = 125;
+
+    public const int MAX_LOCK_SCREEN_WAYS_IN = 5;
+
+    public const int MAX_LENGTH_WAY_IN_NAME = 80;
+
+    public const int MAX_LENGTH_WAY_IN_TEXT = 200;
+
     // Posts (#1174). WARNING: aligned with constants.ts (libs/common)
     public const int MIN_LENGTH_POST_TITLE = 3;
 

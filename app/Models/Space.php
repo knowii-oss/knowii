@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * A place in a community where members do one kind of thing. Its type decides what it holds (#1173, ADR 0012).
@@ -39,6 +40,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?KnowiiSpaceNotificationLevel $default_notification_level What the members who did not choose get (#1475); null: the built-in default of the kind of space
  * @property int $position
  * @property ?Carbon $last_content_at When content was last added (#1476); chat messages do not count: a chat space has its own cursor
+ * @property bool $show_locked The members without access see the space with a lock (#1421, ADR 0082); true only on a "groups" space
+ * @property-read ?SpaceLockScreen $lockScreen
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Community $community
@@ -85,6 +88,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * @method static Builder<static>|Space whereDefaultNotificationLevel($value)
  * @method static Builder<static>|Space whereLastContentAt($value)
+ * @method static Builder<static>|Space whereShowLocked($value)
  *
  * @mixin \Eloquent
  */
@@ -113,6 +117,7 @@ class Space extends Model
         'visibility',
         'posting_policy',
         'default_notification_level',
+        'show_locked',
         'position',
         'community_id',
         'space_group_id',
@@ -130,6 +135,15 @@ class Space extends Model
     ];
 
     /**
+     * The default of the column, for a model that is not saved yet: a new space starts hidden (#1421)
+     *
+     * @var array<string, bool>
+     */
+    protected $attributes = [
+        'show_locked' => false,
+    ];
+
+    /**
      * @return array<string, string>
      */
     final public function casts(): array
@@ -141,6 +155,7 @@ class Space extends Model
             'default_notification_level' => KnowiiSpaceNotificationLevel::class,
             'position' => 'integer',
             'last_content_at' => 'datetime',
+            'show_locked' => 'boolean',
         ];
     }
 
@@ -252,6 +267,16 @@ class Space extends Model
     final public function events(): HasMany
     {
         return $this->hasMany(Event::class);
+    }
+
+    /**
+     * What the members without access read when the space shows locked (#1421, ADR 0082). Null until a manager writes it.
+     *
+     * @return HasOne<SpaceLockScreen, covariant $this>
+     */
+    final public function lockScreen(): HasOne
+    {
+        return $this->hasOne(SpaceLockScreen::class);
     }
 
     /**
