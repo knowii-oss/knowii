@@ -141,17 +141,17 @@ export function Toaster() {
     [dismissToast],
   );
 
-  // At the bottom on a phone, under the top bar on a wide screen (#1795): a long message that stays never covers the top
-  // bar, the user menu, the panel of the bell or the pop-up of the notifications (top-20, at the right on a wide screen)
+  // At the bottom on every width (#1795): centered on a phone, at the right from sm up. A message never covers the top
+  // bar, the user menu, the panel of the bell or the pop-up of the notifications
   return (
     <section
       ref={region}
       aria-label="Notifications"
-      className="pointer-events-none fixed inset-x-0 bottom-4 z-60 px-4 sm:top-20 sm:bottom-auto"
+      className="pointer-events-none fixed inset-x-0 bottom-4 z-60 px-4"
       onFocus={rememberFocusBefore}
     >
       {/* Not a live region: each toast announces itself, an error as an alert, so that no toast is read twice */}
-      <ol className="flex flex-col items-center gap-2">
+      <ol className="flex flex-col items-center gap-2 sm:items-end">
         {toasts.map((toast) => (
           <ToastItem key={toast.id} toast={toast} onDismiss={dismiss} linkComponent={linkComponent} />
         ))}
