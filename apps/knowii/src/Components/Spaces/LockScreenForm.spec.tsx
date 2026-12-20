@@ -230,6 +230,13 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
       await screen.findByText('The preview of the text is not available. Try again in a moment.', {}, { timeout: 2000 }),
     ).toBeInTheDocument();
     expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
+
+    // An empty text needs no preview: the failure goes, and the preview says what an empty lock screen says
+    const calls = preview.mock.calls.length;
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Text' }));
+    expect(screen.queryByText('The preview of the text is not available. Try again in a moment.')).toBeNull();
+    expect(within(previewOf()).getByText('This space is open to some members only.')).toBeInTheDocument();
+    expect(preview.mock.calls.length).toBe(calls);
   });
 
   it('saves the switch and the lock screen with one PUT: "Save" is busy and keeps the focus, then "Saved"', async () => {
