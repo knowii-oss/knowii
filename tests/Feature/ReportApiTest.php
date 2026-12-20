@@ -6,7 +6,9 @@ use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Mail\IllegalContentReported;
+use App\Models\ChatMessage;
 use App\Models\Community;
+use App\Models\Conversation;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\Report;
@@ -78,6 +80,22 @@ test('a person who cannot read the item gets the same answer as for an item that
     expect($hidden->json())->toBe($missing->json())
         ->and($hidden->getContent())->not->toContain($hiddenPost->cuid)
         ->and(ModerationCase::query()->count())->toBe(0);
+});
+
+test('a report of a direct message with a token also needs messages:read: without it, the answer of an item that does not exist', function () {
+    $conversation = Conversation::query()->create(['community_id' => $this->c['community']->id, 'created_by' => $this->author->id, 'direct_key' => Conversation::directKey($this->author, $this->c['member'])]);
+    $conversation->participants()->attach([$this->author->id, $this->c['member']->id]);
+    $message = ChatMessage::factory()->create(['space_id' => null, 'conversation_id' => $conversation->id, 'community_id' => $this->c['community']->id, 'author_id' => $this->author->id]);
+    $body = ['item_kind' => 'direct_message', 'item_cuid' => $message->cuid, 'reason' => 'harassment'];
+
+    Sanctum::actingAs($this->c['member'], ['reports:write']);
+    $refused = rpaReport($body)->assertNotFound();
+    $missing = rpaReport([...$body, 'item_cuid' => 'nothing-has-this-cuid'])->assertNotFound();
+    expect($refused->json())->toBe($missing->json())
+        ->and(ModerationCase::query()->count())->toBe(0);
+
+    Sanctum::actingAs($this->c['member'], ['reports:write', 'messages:read']);
+    rpaReport($body)->assertCreated()->assertJsonPath('data.item_kind', 'direct_message');
 });
 
 test('the answers of the refusals: 400, 403, 422 and 429', function () {

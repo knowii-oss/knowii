@@ -111,12 +111,13 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
 
     /**
      * The item as it is now, or null when it is gone (or is not a member's profile any more). `changed` says whether it
-     * changed since the copy, with the rule of a report after "Keep" (ADR 0081, point 14)
+     * changed since the copy, with the rule of a report after "Keep" (ADR 0081, point 14). A direct message has no address:
+     * no route lets the team open a conversation (decision 10 of the reports design).
      *
      * `replies_count` is the number of the comments of a post or of the replies of a comment, which "Also delete the
      * comments (N)" and "Also delete the replies (N)" name; null for the other kinds.
      *
-     * @return array{is_marker: bool, title: ?string, copy: ?string, changed: bool, url: string, replies_count: ?int}|null
+     * @return array{is_marker: bool, title: ?string, copy: ?string, changed: bool, url: ?string, replies_count: ?int}|null
      */
     private static function currentItem(ModerationCase $case): ?array
     {

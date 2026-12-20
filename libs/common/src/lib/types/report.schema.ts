@@ -207,7 +207,8 @@ export const moderationCaseSchema = z.object({
       title: z.string().nullable(),
       copy: z.string().nullable(),
       changed: z.boolean(),
-      url: z.string(),
+      // Null for a direct message: only the participants open a conversation
+      url: z.string().nullable(),
       // The comments of a post or the replies of a comment ("Also delete the replies (N)"); null for the other kinds
       replies_count: z.number().int().nullable(),
     })
