@@ -9,6 +9,7 @@ use App\Events\ModerationCases\ModerationCasesChanged;
 use App\Models\Community;
 use App\Models\ModerationCase;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
@@ -23,6 +24,11 @@ use Illuminate\Support\Facades\DB;
  */
 class CloseModerationCases implements ClosesModerationCases
 {
+    /**
+     * The cases closed in one step: the select and the update work on this many rows at most
+     */
+    public const int CHUNK = 500;
+
     /**
      * The kinds whose item becomes a marker (`deleted_at`): a deleted post, comment or message that other people answered
      */
@@ -57,29 +63,34 @@ class CloseModerationCases implements ClosesModerationCases
             return $query->count();
         }
 
-        $cases = $query->get(['id', 'community_id']);
-        if ($cases->isEmpty()) {
-            return 0;
-        }
+        // The ids of the closed cases of each community, for the live update after the close
+        $closedIds = [];
+        $closed = 0;
+        $query->select(['id', 'community_id'])->chunkById(self::CHUNK, function (Collection $cases) use (&$closedIds, &$closed): void {
+            // The copy goes with the close: a text that its author deleted does not outlive it without a decision
+            $closed += ModerationCase::query()
+                ->whereKey($cases->modelKeys())
+                ->where('status', KnowiiModerationCaseStatus::Open->value)
+                ->toBase()
+                ->update([
+                    'status' => KnowiiModerationCaseStatus::Gone->value,
+                    'closed_at' => now(),
+                    'content_title' => null,
+                    'content_copy' => null,
+                    'updated_at' => now(),
+                ]);
+            foreach ($cases as $case) {
+                $closedIds[$case->community_id][] = $case->id;
+            }
+        });
 
-        // The copy goes with the close: a text that its author deleted does not outlive it without a decision
-        $closed = ModerationCase::query()
-            ->whereKey($cases->modelKeys())
-            ->where('status', KnowiiModerationCaseStatus::Open->value)
-            ->toBase()
-            ->update([
-                'status' => KnowiiModerationCaseStatus::Gone->value,
-                'closed_at' => now(),
-                'content_title' => null,
-                'content_copy' => null,
-                'updated_at' => now(),
-            ]);
-
-        // One live update per community, to the people who may decide on its closed cases
-        foreach ($cases->groupBy('community_id') as $communityId => $ofCommunity) {
+        // One live update per community, to the people who may decide on at least one of its closed cases: the team of the
+        // community is read once
+        foreach ($closedIds as $communityId => $ids) {
             $community = Community::query()->find($communityId);
-            if ($community !== null) {
-                ModerationCasesChanged::dispatchFor($community, $ofCommunity);
+            $event = $community !== null ? ModerationCasesChanged::forCaseIds($community, $ids) : null;
+            if ($event !== null) {
+                event($event);
             }
         }
 

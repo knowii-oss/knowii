@@ -35,7 +35,11 @@ class WithdrawReport implements WithdrawsReports
             throw (new ModelNotFoundException)->setModel(Report::class, [$report->cuid]);
         }
 
-        $changed = DB::transaction(function () use ($user, $community, $report): ?ModerationCasesChanged {
+        // The people who may decide on the case, read before the case can go and before its row is locked. A report never
+        // changes them: they follow the author and the space of the item
+        $changed = ModerationCasesChanged::forCases($community, ModerationCase::query()->whereKey($report->moderation_case_id)->get());
+
+        DB::transaction(function () use ($user, $report): void {
             $case = ModerationCase::query()->whereKey($report->moderation_case_id)->lockForUpdate()->first();
             $locked = Report::query()->whereKey($report->id)->first();
             if ($case === null || $locked === null) {
@@ -46,15 +50,11 @@ class WithdrawReport implements WithdrawsReports
             }
             $locked->setRelation('moderationCase', $case);
             Gate::forUser($user)->authorize('delete', $locked);
-            // The people who may decide on the case, read before it can go
-            $changed = ModerationCasesChanged::forCases($community, [$case]);
 
             $locked->delete();
             if (! Report::query()->where('moderation_case_id', $case->id)->exists()) {
                 $case->delete();
             }
-
-            return $changed;
         });
 
         Log::info('Report withdrawn', ['community' => $community->cuid]);

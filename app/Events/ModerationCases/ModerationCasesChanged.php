@@ -5,6 +5,7 @@ namespace App\Events\ModerationCases;
 use App\Constants;
 use App\Models\Community;
 use App\Models\ModerationCase;
+use App\Models\User;
 use App\Support\ModerationCases;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
@@ -37,22 +38,31 @@ class ModerationCasesChanged implements ShouldBroadcast, ShouldDispatchAfterComm
     ) {}
 
     /**
-     * The event for the people who may decide on these cases of the community now, or null when nobody may. Each case is
-     * read again alone: the rule reads its author and its space
+     * The event for the people who may decide now on at least one of these cases of the community, or null when nobody
+     * may. The cases must still exist: a withdraw reads them before the last report takes the case with it.
      *
      * @param  iterable<ModerationCase>  $cases
      */
     public static function forCases(Community $community, iterable $cases): ?self
     {
-        $cuids = [];
+        $ids = [];
         foreach ($cases as $case) {
-            $fresh = ModerationCase::query()->find($case->id) ?? $case;
-            foreach (ModerationCases::decidersOf($fresh) as $decider) {
-                $cuids[$decider->cuid] = true;
-            }
+            $ids[] = $case->id;
         }
 
-        return $cuids === [] ? null : new self(array_keys($cuids), $community->cuid);
+        return self::forCaseIds($community, $ids);
+    }
+
+    /**
+     * The same, from the ids of the cases
+     *
+     * @param  list<int>  $caseIds
+     */
+    public static function forCaseIds(Community $community, array $caseIds): ?self
+    {
+        $cuids = array_map(static fn (User $decider): string => $decider->cuid, ModerationCases::decidersOfAny($community, $caseIds));
+
+        return $cuids === [] ? null : new self($cuids, $community->cuid);
     }
 
     /**
