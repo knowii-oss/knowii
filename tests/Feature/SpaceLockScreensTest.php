@@ -1,6 +1,7 @@
 <?php
 
 use App\ApiRoutes;
+use App\Constants;
 use App\Contracts\Spaces\CreatesSpaces;
 use App\Contracts\Spaces\UpdatesSpaceLockScreens;
 use App\Contracts\Spaces\UpdatesSpaces;
@@ -189,6 +190,13 @@ test('the limits of the texts are the constants', function (string $field, int $
     'the name of a way in' => ['ways_in.0.name', 80],
     'the short text of a way in' => ['ways_in.0.text', 200],
 ]);
+
+test('the text holds as many images as every other text', function () {
+    $images = static fn (int $count): string => implode("\n\n", array_map(static fn (int $i): string => "![{$i}](https://images.example.com/{$i}.jpg)", range(1, $count)));
+
+    expect(lockScreenErrors(fn () => lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['body' => $images(Constants::MAX_IMAGES_PER_CONTENT)]))))->toBe([])
+        ->and(lockScreenErrors(fn () => lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['body' => $images(Constants::MAX_IMAGES_PER_CONTENT + 1)]))))->toBe(['body']);
+});
 
 test('a way in has exactly a name, a short text and an http or https address; five at most', function (array $wayIn, string $field) {
     expect(lockScreenErrors(fn () => lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['ways_in' => [$wayIn]]))))->toContain($field);
