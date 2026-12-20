@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import type { Space, SpaceGroup } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
@@ -411,6 +412,8 @@ describe('SpaceDialog: members without access (#1421, design 6.3)', () => {
     expect(link).toHaveAttribute('href', '/community/atlas/space/advanced-course/lock-screen');
     // 44 px on small screens
     expect(link).toHaveClass('touch-target');
+    const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
+    expect(results.violations).toEqual([]);
   });
 
   it('says that they see it with a lock when the switch is on', async () => {
@@ -421,7 +424,7 @@ describe('SpaceDialog: members without access (#1421, design 6.3)', () => {
     expect(within(groups).queryByText(/do not see this space/)).toBeNull();
   });
 
-  it('says nothing for another visibility, and nothing in a personal community', async () => {
+  it('says nothing for another visibility', async () => {
     renderLockable({ ...lockable, visibility: 'members' });
     await screen.findByRole('dialog');
     expect(screen.queryByText(/Members without access/)).toBeNull();
@@ -432,6 +435,18 @@ describe('SpaceDialog: members without access (#1421, design 6.3)', () => {
     renderLockable(lockable, true);
     await screen.findByRole('group', { name: 'Access groups that can read' });
     expect(screen.queryByText(/Members without access/)).toBeNull();
+  });
+
+  it('offers the link only for a space that is saved for access groups: not while the form only chooses it', async () => {
+    renderLockable({ ...lockable, visibility: 'members' });
+    const dialog = await screen.findByRole('dialog');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: /Who can read/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Access groups only' }));
+
+    const groups = await within(dialog).findByRole('group', { name: 'Access groups that can read' });
+    expect(within(groups).getByText('Members without access do not see this space.')).toBeInTheDocument();
+    expect(within(groups).queryByRole('link', { name: 'Edit the lock screen' })).toBeNull();
   });
 
   it('offers no link for a new space: it has no address yet', async () => {

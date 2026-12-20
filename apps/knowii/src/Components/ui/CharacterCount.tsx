@@ -44,7 +44,8 @@ export function CharacterCount({ id, length, max, className }: CharacterCountPro
         {length} / {max}
         {over && ' (too long)'}
       </span>
-      <span className="sr-only">{`${length} of ${max} characters`}</span>
+      <span className="sr-only">{`${length} of ${max} characters.`}</span>
+      {/* A space between the two texts: a screen reader reads two sentences, not "characters5" */}{' '}
       {/* Present from the start, so that a screen reader hears each change of its text */}
       <span className="sr-only" aria-live="polite">
         {near ? (over ? `${-left} characters too many` : `${left} characters left`) : ''}

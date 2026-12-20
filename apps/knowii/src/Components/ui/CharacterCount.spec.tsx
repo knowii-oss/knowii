@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { CharacterCount } from './CharacterCount';
 
 const liveText = (container: HTMLElement) => container.querySelector('[aria-live="polite"]')?.textContent;
@@ -30,5 +30,16 @@ describe('CharacterCount (#1421, design 6.4 point 8)', () => {
 
     expect(container.querySelector('#c')).toHaveTextContent('12 / 10 (too long)');
     expect(liveText(container)).toBe('2 characters too many');
+  });
+
+  it('keeps the count and the characters left apart in the description of the field', () => {
+    render(
+      <>
+        <input aria-label="Title" aria-describedby="c" />
+        <CharacterCount id="c" length={95} max={100} />
+      </>,
+    );
+
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveAccessibleDescription('95 of 100 characters. 5 characters left');
   });
 });
