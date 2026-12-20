@@ -9,6 +9,7 @@ use App\Models\Event;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\QuizQuestion;
+use App\Models\SpaceLockScreen;
 use App\Support\Markdown;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -66,6 +67,13 @@ final class RenderContentAgain implements RendersContentAgain
                 QuizQuestion::query(),
                 [['prompt', 'prompt_html'], ['explanation', 'explanation_html']],
                 static fn (QuizQuestion $question, string $markdown): string => Markdown::render($markdown),
+                $dryRun,
+            ),
+            // The lock screens of the spaces (#1421, ADR 0082): without mentions and without video players, as at the save
+            'lock_screens' => $this->renderAll(
+                SpaceLockScreen::query(),
+                [['body', 'body_html']],
+                static fn (SpaceLockScreen $lockScreen, string $body): string => Markdown::render($body, videos: false),
                 $dryRun,
             ),
         ];

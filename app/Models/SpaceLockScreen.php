@@ -35,9 +35,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read Collection<int, UploadUsage> $uploadUsages
  * @property-read ?int $upload_usages_count
  *
- * @method static Builder<static>|SpaceLockScreen newModelQuery()
- * @method static Builder<static>|SpaceLockScreen newQuery()
- * @method static Builder<static>|SpaceLockScreen query()
+ * @method static Builder<static> newModelQuery()
+ * @method static Builder<static> newQuery()
+ * @method static Builder<static> query()
  * @method static Builder<static>|SpaceLockScreen whereBody($value)
  * @method static Builder<static>|SpaceLockScreen whereBodyHtml($value)
  * @method static Builder<static>|SpaceLockScreen whereCommunityId($value)

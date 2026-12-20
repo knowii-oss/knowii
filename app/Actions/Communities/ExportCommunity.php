@@ -26,6 +26,7 @@ use App\Models\QuizResult;
 use App\Models\Reaction;
 use App\Models\Space;
 use App\Models\SpaceGroup;
+use App\Models\SpaceLockScreen;
 use App\Models\Upload;
 use App\Models\User;
 use App\Support\JsonExportFile;
@@ -104,6 +105,7 @@ final class ExportCommunity implements ExportsCommunities
                 'lesson-progress.json' => [[], ['lesson_progress' => $this->lessonProgress($community)]],
                 'course-materials.json' => [[], ['course_materials' => $this->courseMaterials($community)]],
                 'uploads.json' => [[], ['uploads' => $this->uploads($community)]],
+                'lock-screens.json' => [[], ['lock_screens' => $this->lockScreens($community)]],
             ];
             if ($withDirectMessages) {
                 $json['conversations.json'] = [[], ['conversations' => $this->conversations($community)]];
@@ -367,8 +369,33 @@ final class ExportCommunity implements ExportsCommunities
                 'visibility' => $space->visibility->value,
                 'posting_policy' => $space->posting_policy->value,
                 'default_notification_level' => $space->default_notification_level?->value,
+                // The members without access see the space with a lock (#1421, ADR 0082)
+                'show_locked' => $space->show_locked,
                 'position' => $space->position,
                 'created_at' => $this->date($space->created_at),
+            ];
+        }
+    }
+
+    /**
+     * The lock screens of the spaces (#1421, ADR 0082), a setting of the community: the text in Markdown (no HTML), the
+     * image as an upload of uploads.json, and the ways in, in their order.
+     *
+     * @return Generator<int, Row>
+     */
+    private function lockScreens(Community $community): Generator
+    {
+        foreach (SpaceLockScreen::query()->where('community_id', $community->id)->with(['space', 'image'])->lazyById(self::CHUNK) as $lockScreen) {
+            yield [
+                'cuid' => $lockScreen->cuid,
+                'space' => $lockScreen->space->cuid,
+                'title' => $lockScreen->title,
+                'body' => $lockScreen->body,
+                'image_upload' => $lockScreen->image?->cuid,
+                'image_alt' => $lockScreen->image_alt,
+                'ways_in' => array_map(static fn (array $wayIn): array => ['name' => $wayIn['name'], 'text' => $wayIn['text'], 'url' => $wayIn['url']], $lockScreen->ways_in),
+                'created_at' => $this->date($lockScreen->created_at),
+                'updated_at' => $this->date($lockScreen->updated_at),
             ];
         }
     }
@@ -817,6 +844,7 @@ final class ExportCommunity implements ExportsCommunities
             'lesson-progress.json' => 'the lessons that members marked as done',
             'course-materials.json' => 'the course materials (links and files)',
             'uploads.json' => 'the uploaded images',
+            'lock-screens.json' => 'the lock screens of the spaces: what the managers write for the members who cannot read a space (Markdown), its image and its ways in',
             'conversations.json' => 'the direct messages, with their participants, and the lines that say that a member left a group (notice "left")',
         ];
         foreach ($jsonFiles as $name) {
