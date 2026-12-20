@@ -22,5 +22,5 @@ body:json {
 }
 
 docs {
-  Replaces the entitlement keys that give members this access group (#1386, ADR 0047). A key holds letters, digits, dots, dashes and underscores, 100 characters at most, 20 keys at most, no duplicate. An empty list removes every rule. A rule that is added, changed or removed runs the sync for the members of the community in the background. Members added by hand stay in the group either way. Owner and admins. Token ability: groups:write.
+  Replaces the entitlement keys that give members this access group (#1386, ADR 0047). A key holds letters, digits, dots, dashes and underscores, 100 characters at most, 20 keys at most, no duplicate. An empty list removes every rule. A rule that is added, changed or removed runs the sync for the members of the community in the background. Members added by hand stay in the group either way. A new rule takes the group out of the access groups of every new member (#1398, ADR 0083). Owner and admins. Token ability: groups:write.
 }
