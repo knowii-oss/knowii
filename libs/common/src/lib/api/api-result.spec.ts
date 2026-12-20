@@ -77,11 +77,11 @@ describe('apiRequestWith (#1396)', () => {
       message: 'Failed',
     });
 
-    respond(422, { message: 'This community is by invitation only', errors: {} });
+    respond(422, { message: 'This community is by invitation only. Ask the team for an invitation.', errors: {} });
     expect(await apiRequestWith('post', '/api', z.object({}), metadataSchema, 'Failed')).toEqual({
       ok: false,
       status: 422,
-      message: 'This community is by invitation only',
+      message: 'This community is by invitation only. Ask the team for an invitation.',
       errors: {},
     });
   });

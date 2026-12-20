@@ -47,7 +47,7 @@ const community = (changes: Partial<Community> = {}) =>
   }) as Community;
 
 const JOIN_NOTE = 'Members see your name and profile. You can leave at any time.';
-const BY_INVITATION = 'This community is by invitation. Ask a member for an invitation.';
+const BY_INVITATION = 'This community is by invitation. Ask the team for an invitation.';
 
 function renderJoin(props: Partial<Parameters<typeof JoinCommunity>[0]> = {}) {
   return render(
@@ -137,7 +137,7 @@ describe('JoinCommunity (#1486)', () => {
     vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
       ok: false,
       status: 422,
-      message: 'You cannot join this community by yourself. Ask its managers for an invitation.',
+      message: 'You cannot join this community by yourself. Ask the team for an invitation.',
       errors: {},
     });
     renderJoin();
@@ -145,9 +145,9 @@ describe('JoinCommunity (#1486)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('You cannot join this community by yourself. Ask its managers for an invitation.');
+    expect(alert).toHaveTextContent('You cannot join this community by yourself. Ask the team for an invitation.');
     expect(screen.getByRole('button', { name: 'Join Atlas Garden' })).toHaveAccessibleDescription(
-      `${JOIN_NOTE} You cannot join this community by yourself. Ask its managers for an invitation.`,
+      `${JOIN_NOTE} You cannot join this community by yourself. Ask the team for an invitation.`,
     );
     expect(router.reload).not.toHaveBeenCalled();
   });
@@ -258,13 +258,12 @@ describe('JoinCommunity in a community by invitation (#1578)', () => {
     expect(screen.queryByRole('link')).toBeNull();
   });
 
-  it('tells a visitor the same, with "Sign in" for the members and no "Sign up"', () => {
+  it('tells a visitor the same, with no "Sign in" (the top bar has it) and no "Sign up" (#1594)', () => {
     page.user = null;
     renderJoin({ community: community({ join_policy: 'invitation' }) });
 
     expect(screen.getByText(BY_INVITATION)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
-    expect(screen.queryByRole('link', { name: /Sign up/ })).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
     expect(within(document.body).queryByRole('button')).toBeNull();
   });
 

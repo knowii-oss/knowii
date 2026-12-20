@@ -394,7 +394,7 @@ test('a person whom a manager removed cannot come back through a link: the block
     CommunityJoinBlock::query()->create(['community_id' => $this->community->id, 'user_id' => $this->newcomer->id]);
     $before = ilSnapshot();
 
-    expect(fn () => ilJoin($this->newcomer, $link->token))->toThrow(BusinessException::class, 'You cannot join this community by yourself. Ask its managers for an invitation.');
+    expect(fn () => ilJoin($this->newcomer, $link->token))->toThrow(BusinessException::class, 'You cannot join this community by yourself. Ask the team for an invitation.');
 
     expect(ilSnapshot())->toBe($before)
         ->and(CommunityJoinBlock::query()->where('user_id', $this->newcomer->id)->exists())->toBeTrue()

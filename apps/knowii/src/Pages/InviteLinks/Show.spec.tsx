@@ -128,7 +128,7 @@ describe('The page of an invite link (#1391)', () => {
   it('a person whom a manager removed: the text of the block and no button', () => {
     renderPage('blocked');
 
-    expect(screen.getByText('You cannot join this community by yourself. Ask its managers for an invitation.')).toBeInTheDocument();
+    expect(screen.getByText('You cannot join this community by yourself. Ask the team for an invitation.')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Open the community' })).toBeNull();
   });

@@ -66,7 +66,7 @@ describe('The page without access (#1561)', () => {
     expect(screen.getAllByRole('heading')).toHaveLength(1);
     expect(screen.getByText('This space is for the members of Atlas Garden.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Join Atlas Garden' })).toBeInTheDocument();
-    expect(screen.queryByText('This community is by invitation. Ask a member for an invitation.')).toBeNull();
+    expect(screen.queryByText('This community is by invitation. Ask the team for an invitation.')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Go to your communities' })).toBeNull();
     expect(layout.title).toBe('You do not have access to this page');
     expect(layout.breadcrumb).toEqual([expect.objectContaining({ label: 'Atlas Garden', href: '/communities.show/atlas-garden' })]);
@@ -88,10 +88,10 @@ describe('The page without access (#1561)', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'You do not have access to this page' })).toBeInTheDocument();
     expect(screen.getByText('This space is for the members of Atlas Garden.')).toBeInTheDocument();
-    expect(screen.getByText('This community is by invitation. Ask a member for an invitation.')).toBeInTheDocument();
+    expect(screen.getByText('This community is by invitation. Ask the team for an invitation.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to the community page' })).toHaveAttribute('href', '/communities.show/atlas-garden');
     // The text says it once: the page does not show it a second time
-    expect(screen.getAllByText('This community is by invitation. Ask a member for an invitation.')).toHaveLength(1);
+    expect(screen.getAllByText('This community is by invitation. Ask the team for an invitation.')).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /^Join/ })).toBeNull();
   });
 

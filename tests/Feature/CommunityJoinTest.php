@@ -31,7 +31,7 @@ use Laravel\Sanctum\Sanctum;
  * removed.
  */
 
-const JOIN_BLOCKED_MESSAGE = 'You cannot join this community by yourself. Ask its managers for an invitation.';
+const JOIN_BLOCKED_MESSAGE = 'You cannot join this community by yourself. Ask the team for an invitation.';
 
 beforeEach(function () {
     $this->c = communityWithMembers();
@@ -206,7 +206,7 @@ test('a community by invitation refuses the join with a clear message (#1486)', 
         ->postJson(joinCommunityPath($this->c['community']))
         ->assertStatus(422)
         ->assertJsonPath('type', KnowiiApiResponseType::BusinessIssue->value)
-        ->assertJsonPath('message', 'This community is by invitation only. Ask its managers for an invitation');
+        ->assertJsonPath('message', 'This community is by invitation only. Ask the team for an invitation.');
 
     expect(joinCommunityIsMember($this->c['outsider'], $this->c['community']))->toBeFalse();
     Event::assertNotDispatched(CommunityMembersChanged::class);

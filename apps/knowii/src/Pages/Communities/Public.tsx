@@ -40,7 +40,7 @@ export default function PublicCommunityPage({ community, spaceGroups, newestPost
             </h1>
             {community.description && <p className="text-base text-muted">{community.description}</p>}
             {/* The way in (#1486, #1578): "Join <community>" for a signed-in outsider of an open community, "Sign up to join <community>"
-                and "Sign in" for a visitor; in a community by invitation, the invitation text, and "Sign in" for a visitor */}
+                and "Sign in" for a visitor; in a community by invitation, only the invitation text: the top bar has "Sign in" (#1594) */}
             <div id="community-join-slot" data-slot="join">
               <JoinCommunity community={community} />
             </div>
