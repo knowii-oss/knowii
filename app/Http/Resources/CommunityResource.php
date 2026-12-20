@@ -3,9 +3,12 @@
 namespace App\Http\Resources;
 
 use App\Models\Community;
+use App\Models\ModerationCase;
 use App\Models\User;
 use App\Support\Conversations;
+use App\Support\ModerationCases;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 /** @mixin Community **/
 class CommunityResource extends AbstractKnowiiJsonResource
@@ -59,6 +62,12 @@ class CommunityResource extends AbstractKnowiiJsonResource
             'unread_direct_messages' => $this->when(
                 $this->serializeLargeFields,
                 fn () => Conversations::unreadTotal($user, $community),
+            ),
+            // The open reports that the member may decide on (#1394, design 6.4 point 1): pages of the community only, and
+            // only for a person who reads the queue ("delete content"). Absent for everyone else
+            'open_moderation_cases' => $this->when(
+                $this->serializeLargeFields && Gate::forUser($user)->allows('viewAny', [ModerationCase::class, $community]),
+                fn () => ModerationCases::openCount($user, $community),
             ),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

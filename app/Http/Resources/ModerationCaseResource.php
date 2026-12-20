@@ -7,10 +7,13 @@ use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiModerationGround;
 use App\Enums\KnowiiReportReason;
+use App\Models\Comment;
 use App\Models\ModerationCase;
+use App\Models\Post;
 use App\Models\Report;
 use App\Models\User;
 use App\Support\Excerpt;
+use App\Support\ModerationCases;
 use App\Support\ReportableItems;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -55,6 +58,9 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
             'excerpt' => $case->content_copy !== null ? Excerpt::of($case->content_copy, Constants::MODERATION_CASE_EXCERPT_LENGTH) : null,
             'reports_count' => $case->reports_count ?? $case->reports->count(),
             'reasons' => self::reasonsOf($case),
+            // The words of the result, as the reporter reads them ("Open", "Kept", "Removed", "No longer there", ...): the
+            // screens show them as they come
+            'result' => $case->resultForReporter()->label(),
             'content_action' => $case->content_action,
             'member_removed' => $case->member_removed,
             'ground' => $case->ground,
@@ -75,6 +81,12 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
             ...$line,
             'content_copy' => $case->content_copy,
             'content_copied_at' => $case->content_copied_at,
+            // The operator holds the case while a complaint or a request of an authority is open (design 4.1, point 4)
+            'held' => $case->held_at !== null,
+            // The reader may also remove the author from the community with the decision
+            'can_remove_member' => $reader instanceof User && ModerationCases::mayRemoveAuthor($reader, $case),
+            // "Next open report": the oldest other open case that the reader may decide on, or null
+            'next_case_cuid' => $reader instanceof User ? ModerationCases::nextOpenCase($reader, $case) : null,
             'current' => self::currentItem($case),
             'reports' => $case->reports->sortBy([['created_at', 'asc'], ['id', 'asc']])->values()
                 ->map(static fn (Report $report) => $report->toResource(ModerationCaseReportResource::class))->all(),
@@ -101,7 +113,10 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
      * The item as it is now, or null when it is gone (or is not a member's profile any more). `changed` says whether it
      * changed since the copy, with the rule of a report after "Keep" (ADR 0081, point 14)
      *
-     * @return array{is_marker: bool, title: ?string, copy: ?string, changed: bool, url: string}|null
+     * `replies_count` is the number of the comments of a post or of the replies of a comment, which "Also delete the
+     * comments (N)" and "Also delete the replies (N)" name; null for the other kinds.
+     *
+     * @return array{is_marker: bool, title: ?string, copy: ?string, changed: bool, url: string, replies_count: ?int}|null
      */
     private static function currentItem(ModerationCase $case): ?array
     {
@@ -117,6 +132,11 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
             'changed' => ! $item->isMarker && $case->content_copy !== null && $case->content_copied_at !== null
                 && $item->changedSince($case->content_title, $case->content_copy, $case->content_copied_at),
             'url' => $item->pageUrl,
+            'replies_count' => match (true) {
+                $item->model instanceof Post => $item->model->comments()->count(),
+                $item->model instanceof Comment => $item->model->replies()->count(),
+                default => null,
+            },
         ];
     }
 

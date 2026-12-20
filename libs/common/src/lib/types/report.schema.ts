@@ -179,6 +179,8 @@ export const moderationCaseSchema = z.object({
   excerpt: z.string().nullable(),
   reports_count: z.number().int(),
   reasons: z.array(reportReasonSchema),
+  // The words of the result, from the server ("Open", "Kept", "Removed", "No longer there", ...): shown as they come
+  result: z.string(),
   content_action: moderationContentActionSchema.nullable(),
   member_removed: z.boolean(),
   ground: moderationGroundSchema.nullable(),
@@ -189,6 +191,12 @@ export const moderationCaseSchema = z.object({
   created_at: z.coerce.date(),
   content_copy: z.string().nullable().optional(),
   content_copied_at: z.coerce.date().nullable().optional(),
+  // The operator holds the case while a complaint or a request of an authority is open
+  held: z.boolean().optional(),
+  // The reader may also remove the author from the community with the decision
+  can_remove_member: z.boolean().optional(),
+  // "Next open report": the oldest other open case that the reader may decide on
+  next_case_cuid: z.string().nullable().optional(),
   // The item as it is now: null when it is gone
   current: z
     .object({
@@ -197,6 +205,8 @@ export const moderationCaseSchema = z.object({
       copy: z.string().nullable(),
       changed: z.boolean(),
       url: z.string(),
+      // The comments of a post or the replies of a comment ("Also delete the replies (N)"); null for the other kinds
+      replies_count: z.number().int().nullable(),
     })
     .nullable()
     .optional(),

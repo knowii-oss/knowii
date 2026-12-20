@@ -3,11 +3,11 @@
 namespace App\Http\Controllers\API;
 
 use App\Contracts\Reports\DecidesModerationCases;
-use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiReportItemKind;
 use App\Http\Controllers\Controller;
 use App\Models\Community;
 use App\Models\ModerationCase;
+use App\Support\ModerationCases;
 use App\Support\Pagination;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
@@ -54,17 +54,7 @@ class ModerationCaseApiController extends Controller
             'itemKind' => ['nullable', 'string', Rule::enum(KnowiiReportItemKind::class)],
         ])->validate();
 
-        $query = ModerationCase::query()->decidableBy($user, $community)
-            ->with(['author', 'space', 'decider', 'reports:id,moderation_case_id,reason'])
-            ->withCount('reports');
-        if (($filters['status'] ?? null) === 'closed') {
-            $query->where('status', '!=', KnowiiModerationCaseStatus::Open->value)->orderByDesc('closed_at')->orderByDesc('id');
-        } else {
-            $query->where('status', KnowiiModerationCaseStatus::Open->value)->orderBy('created_at')->orderBy('id');
-        }
-        if (($filters['itemKind'] ?? null) !== null) {
-            $query->where('item_kind', $filters['itemKind']);
-        }
+        $query = ModerationCases::queue($user, $community, $filters['status'] ?? null, $filters['itemKind'] ?? null);
 
         $page = Pagination::fromRequest($request)->apply($query);
 
@@ -83,7 +73,7 @@ class ModerationCaseApiController extends Controller
         Gate::forUser($user)->authorize('viewAny', [ModerationCase::class, $community]);
 
         return self::success('Open moderation cases', null, [
-            'count' => ModerationCase::query()->decidableBy($user, $community)->where('status', KnowiiModerationCaseStatus::Open->value)->count(),
+            'count' => ModerationCases::openCount($user, $community),
         ]);
     }
 
