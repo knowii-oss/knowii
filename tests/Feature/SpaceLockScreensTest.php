@@ -27,7 +27,7 @@ use Illuminate\Validation\ValidationException;
 
 /*
  * The lock screen of a space for access groups (#1421, ADR 0082, slice 1): what its managers write for the members without
- * access, and the switch that shows the space locked. No member reads it yet: the lock page and the navigation come later.
+ * access, and the switch that shows the space locked. What the members who see the space locked get is in LockedSpacesTest.
  */
 
 beforeEach(function () {
@@ -379,7 +379,7 @@ test('PATCH of a space does not take show_locked: one writer for one setting', f
 // The API: GET and PUT communities/{community}/spaces/{lockedSpace}/lock-screen
 // ---------------------------------------------------------------------------------------------------------------------
 
-const LOCK_SCREEN_WRITER_KEYS = ['title', 'body_html', 'image', 'ways_in', 'body', 'image_upload_cuid', 'show_locked', 'updated_at'];
+const LOCK_SCREEN_WRITER_KEYS = ['space', 'title', 'body_html', 'image', 'ways_in', 'body', 'image_upload_cuid', 'show_locked', 'updated_at'];
 
 function lockScreenPath(Community $community, string $spaceCuid): string
 {
@@ -409,7 +409,7 @@ test('the writers read the lock screen with its source, its image, its switch an
 test('a space without a lock screen gives the name of the space as the title and nothing else', function () {
     $this->actingAs($this->c['owner'])->getJson(lockScreenPath($this->c['community'], $this->course->cuid))
         ->assertOk()
-        ->assertExactJsonStructure(['category', 'type', 'message', 'data' => ['title', 'body_html', 'image', 'ways_in', 'body', 'image_upload_cuid', 'show_locked', 'updated_at']])
+        ->assertExactJsonStructure(['category', 'type', 'message', 'data' => ['space' => ['cuid', 'name', 'slug', 'emoji', 'type', 'space_group_cuid', 'locked'], 'title', 'body_html', 'image', 'ways_in', 'body', 'image_upload_cuid', 'show_locked', 'updated_at']])
         ->assertJsonPath('data.title', 'Advanced course')
         ->assertJsonPath('data.body_html', '')
         ->assertJsonPath('data.body', '')
@@ -419,9 +419,9 @@ test('a space without a lock screen gives the name of the space as the title and
         ->assertJsonPath('data.updated_at', null);
 });
 
-test('the lock screen answers each reader as its rule says', function (string $reader, int $status) {
+test('the lock screen answers each reader as its rule says', function (string $reader, bool $shown, int $status) {
     $this->c['community']->update(['moderator_permissions' => [...$this->c['community']->moderatorPermissions(), 'manage_spaces' => true]]);
-    lockScreenWrite($this->c['owner'], $this->course, lockScreenInput());
+    lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['show_locked' => $shown]));
     $user = match ($reader) {
         'a moderator with "manage spaces" outside the group' => (function () {
             $this->paid->members()->detach($this->c['moderator']);
@@ -438,13 +438,15 @@ test('the lock screen answers each reader as its rule says', function (string $r
 
     $this->actingAs(User::query()->findOrFail($user->id))->getJson(lockScreenPath($this->c['community'], $this->course->cuid))->assertStatus($status);
 })->with([
-    'the owner' => ['owner', 200],
-    'an admin' => ['admin', 200],
-    'a moderator with "manage spaces" in the group' => ['moderator', 200],
-    'a moderator with "manage spaces" outside the group' => ['a moderator with "manage spaces" outside the group', 403],
-    'a member who reads the space and does not write it' => ['a member who reads the space and does not write it', 404],
-    'a member outside the group' => ['member', 403],
-    'a person who is not a member' => ['outsider', 404],
+    'the owner' => ['owner', true, 200],
+    'an admin' => ['admin', true, 200],
+    'a moderator with "manage spaces" in the group' => ['moderator', true, 200],
+    'a moderator with "manage spaces" outside the group, the space shown locked' => ['a moderator with "manage spaces" outside the group', true, 200],
+    'a moderator with "manage spaces" outside the group, the space hidden' => ['a moderator with "manage spaces" outside the group', false, 403],
+    'a member who reads the space and does not write it' => ['a member who reads the space and does not write it', true, 404],
+    'a member outside the group, the space shown locked' => ['member', true, 200],
+    'a member outside the group, the space hidden' => ['member', false, 403],
+    'a person who is not a member' => ['outsider', true, 404],
 ]);
 
 test('a space that does not exist, a space of another community and a visitor', function () {
