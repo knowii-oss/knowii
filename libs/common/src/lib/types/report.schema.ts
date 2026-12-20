@@ -206,6 +206,32 @@ export const moderationCaseSchema = z.object({
 export type ModerationCase = z.infer<typeof moderationCaseSchema>;
 
 /**
+ * A decision of the team about the content or the membership of the reader: the fields of the statement of reasons and
+ * the copy of what was removed. It never holds who reported or who decided.
+ * WARNING: aligned with ModerationDecisionResource.php
+ */
+export const moderationDecisionSchema = z.object({
+  cuid: z.string(),
+  community: z.object({
+    cuid: z.string(),
+    slug: z.string(),
+    name: z.string(),
+  }),
+  item_kind: reportItemKindSchema,
+  item_cuid: z.string(),
+  source: moderationSourceSchema,
+  content_action: moderationContentActionSchema,
+  member_removed: z.boolean(),
+  ground: moderationGroundSchema.nullable(),
+  note: z.string().nullable(),
+  decided_at: z.coerce.date(),
+  content_title: z.string().nullable(),
+  content_copy: z.string().nullable(),
+  content_copied_at: z.coerce.date().nullable(),
+});
+export type ModerationDecision = z.infer<typeof moderationDecisionSchema>;
+
+/**
  * The decision of the team on one case. A profile is kept: the action on it is `remove_member`. A removal needs `ground`;
  * `note` is required with `policy_illegal` and `community_rules`; a "keep" without the removal of the member carries
  * neither. WARNING: aligned with DecideModerationCase.php

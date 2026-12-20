@@ -306,7 +306,7 @@ export const API_TOKEN_PERMISSION_LABELS: Record<Permission, string> = {
   'invitations:write': 'Invite many people from a file',
   'invite-links:read': 'Read the invite links of a community and who joined through them',
   'invite-links:write': 'Create, change and delete the invite links of a community',
-  'reports:read': 'Read the reports that you sent and their results',
+  'reports:read': 'Read the reports that you sent, their results, and the decisions about your content',
   'reports:write': 'Report content and withdraw your reports',
   'moderation:read': 'Read the reports of the communities that you moderate',
   'moderation:write': 'Decide on the reports of the communities that you moderate',

@@ -138,6 +138,9 @@ final class ApiRoutes
     // The reports that the current member sent, in all their communities (#1394, ADR 0081)
     public const USER_REPORTS = 'user/reports';
 
+    // The decisions of the team of a community about the content or the membership of the current member (#1394, slice R2b)
+    public const USER_MODERATION_DECISIONS = 'user/moderation-decisions';
+
     public const AUTH_LOGIN = 'auth/login';
 
     public const PING = 'ping';

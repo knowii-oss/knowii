@@ -5,7 +5,6 @@ namespace App\Actions\Users;
 use App\Constants;
 use App\Contracts\Users\ExportsUsers;
 use App\Enums\KnowiiModerationCaseStatus;
-use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiReportItemKind;
 use App\Models\AccessGroup;
 use App\Models\ChatMessage;
@@ -1022,11 +1021,7 @@ final class ExportUser implements ExportsUsers
      */
     private function decisionsAboutYou(User $user): Generator
     {
-        $cases = ModerationCase::query()
-            ->where('author_id', $user->id)
-            ->where('status', KnowiiModerationCaseStatus::Decided)
-            ->where(static fn (Builder $query) => $query->where('content_action', '!=', KnowiiModerationContentAction::Kept)->orWhere('member_removed', true));
-        foreach ($cases->lazyById(self::CHUNK) as $case) {
+        foreach (ModerationCase::query()->decisionsAbout($user)->lazyById(self::CHUNK) as $case) {
             yield [
                 'cuid' => $case->cuid,
                 ...$this->place($case->community_id, null),

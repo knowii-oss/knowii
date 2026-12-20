@@ -317,6 +317,8 @@ export const USER_FREQUENT_EMOJI_API_PATH = `${API_BASE_PATH}/user/frequent-emoj
 export const USER_EVENTS_API_PATH = `${API_BASE_PATH}/user/events`;
 // The reports that the member sent, in all their communities (#1394, ADR 0081). WARNING: aligned with ApiRoutes::USER_REPORTS
 export const USER_REPORTS_API_PATH = `${API_BASE_PATH}/user/reports`;
+// The decisions about the content or the membership of the member (#1394, slice R2b). WARNING: aligned with ApiRoutes::USER_MODERATION_DECISIONS
+export const USER_MODERATION_DECISIONS_API_PATH = `${API_BASE_PATH}/user/moderation-decisions`;
 export const COMMUNITY_API_BASE_PATH = `${API_BASE_PATH}/communities`;
 // Whether a shared community can take a name (#1136). WARNING: aligned with ApiRoutes.php
 export const COMMUNITY_API_IS_NAME_AVAILABLE_PATH = `${COMMUNITY_API_BASE_PATH}/is-name-available`;
