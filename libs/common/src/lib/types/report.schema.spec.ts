@@ -190,12 +190,12 @@ describe('moderationCaseSchema (#1394)', () => {
     expect(moderationCaseSchema.safeParse({ ...line, current: null }).success).toBe(true);
   });
 
-  it('reads the window of a direct message: the messages of the two people, and the other participants without a name', () => {
+  it('reads the window of a direct message: the messages of the people of the report, and the other participants without a name', () => {
     const parsed = moderationCaseSchema.parse({
       ...line,
       item_kind: 'direct_message',
       space: null,
-      current: { is_marker: false, title: null, copy: 'A threat', changed: false, url: null },
+      current: { is_marker: false, title: null, copy: 'A threat', changed: false, url: null, replies_count: null },
       context: [
         {
           kind: 'message',

@@ -112,10 +112,16 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
             )}
             {moderationCase.current?.changed && (
               <p className="text-sm">
-                <span className="font-semibold">{MODERATION_WORDS.changedSince}</span>{' '}
-                <Link href={moderationCase.current.url} className={linkClasses}>
-                  {MODERATION_WORDS.openCurrent}
-                </Link>
+                <span className="font-semibold">{MODERATION_WORDS.changedSince}</span>
+                {/* A direct message has no address: only its participants open a conversation */}
+                {moderationCase.current.url !== null && (
+                  <>
+                    {' '}
+                    <Link href={moderationCase.current.url} className={linkClasses}>
+                      {MODERATION_WORDS.openCurrent}
+                    </Link>
+                  </>
+                )}
               </p>
             )}
             {gone && <p className="font-semibold">{goneText(kind)}</p>}
