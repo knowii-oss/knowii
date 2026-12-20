@@ -150,6 +150,8 @@ export type ModerationCaseReport = z.infer<typeof moderationCaseReportSchema>;
  */
 export const moderationCaseEarlierDecisionSchema = z.object({
   cuid: z.string(),
+  // The words of the result, from the server
+  result: z.string(),
   content_action: moderationContentActionSchema.nullable(),
   member_removed: z.boolean(),
   ground: moderationGroundSchema.nullable(),

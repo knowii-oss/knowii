@@ -170,6 +170,7 @@ test('a case: the copy, the item as it is now, every report with its reporter, a
         ->assertJsonPath('data.reports.1.is_mine', false)
         ->assertJsonPath('data.earlier_decisions.0.cuid', $earlier->cuid)
         ->assertJsonPath('data.earlier_decisions.0.content_action', 'kept')
+        ->assertJsonPath('data.earlier_decisions.0.result', 'Kept')
         ->assertJsonPath('data.earlier_decisions.0.decided_by.cuid', $this->c['admin']->cuid);
     expect($response->json('data.current.url'))->toContain($this->post->slug)
         ->and($response->json('data.earlier_decisions'))->toHaveCount(1);
