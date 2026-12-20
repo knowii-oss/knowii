@@ -2,7 +2,9 @@
 
 use App\ApiRoutes;
 use App\Constants;
+use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\CommunityMembers\JoinsCommunities;
+use App\Contracts\CommunityMembers\LeavesCommunities;
 use App\Enums\KnowiiApiResponseType;
 use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityMemberRole;
@@ -10,17 +12,24 @@ use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
+use App\Events\AccessGroups\AccessGroupsChanged;
 use App\Events\CommunityMembers\CommunityMembersChanged;
+use App\Events\Spaces\SpaceTreeChanged;
 use App\Exceptions\BusinessException;
 use App\Models\AccessGroup;
+use App\Models\AccessGroupRule;
 use App\Models\Community;
 use App\Models\CommunityJoinBlock;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -28,7 +37,7 @@ use Laravel\Sanctum\Sanctum;
 
 /*
  * Who can join a community (#1486, ADR 0044): the setting, the join action, and the join block of a member whom a manager
- * removed.
+ * removed. The access groups that the managers marked for every new member come with each join (#1398, ADR 0083).
  */
 
 const JOIN_BLOCKED_MESSAGE = 'You cannot join this community by yourself. Ask the team for an invitation.';
@@ -72,6 +81,30 @@ function joinCommunityIsMember(User $user, Community $community): bool
 {
     // actingAs() keeps the model in memory, with its cached communities
     return User::query()->findOrFail($user->id)->belongsToCommunity($community);
+}
+
+function joinMarkedGroup(string $name, bool $marked = true): AccessGroup
+{
+    return AccessGroup::query()->create(['community_id' => test()->c['community']->id, 'name' => $name, 'for_new_members' => $marked]);
+}
+
+/**
+ * The access groups of a person, by name, each with its flags ("by hand", "by rule")
+ *
+ * @return list<string>
+ */
+function joinGroupsOf(User $user): array
+{
+    /** @var list<string> $groups */
+    $groups = DB::table('access_group_members')
+        ->join('access_groups', 'access_groups.id', '=', 'access_group_members.access_group_id')
+        ->where('access_group_members.user_id', $user->id)
+        ->orderBy('access_groups.name')
+        ->get(['access_groups.name', 'access_group_members.manual', 'access_group_members.by_rule'])
+        ->map(static fn (object $row): string => $row->name.($row->manual ? ' by hand' : '').($row->by_rule ? ' by rule' : ''))
+        ->all();
+
+    return $groups;
 }
 
 function joinCommunityPublicSpace(): void
@@ -192,7 +225,7 @@ test('a signed-in person with a verified address joins an open community as a me
     Event::assertDispatched(CommunityMembersChanged::class, fn (CommunityMembersChanged $event) => $event->communityCuid === $community->cuid);
 });
 
-test('joining gives no access group (#1486)', function () {
+test('without a marked group, joining gives no access group (#1486, #1398)', function () {
     joinCommunityOpen();
     $group = AccessGroup::query()->create(['community_id' => $this->c['community']->id, 'name' => 'Paid']);
 
@@ -303,6 +336,162 @@ test('after joining, the member reads the members-only spaces (#1486)', function
     $this->actingAs($this->c['outsider'])->get($url)->assertForbidden();
     $this->postJson(joinCommunityPath($community))->assertCreated();
     $this->get($url)->assertOk()->assertInertia(fn ($page) => $page->component('Communities/Show'));
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// New members get the marked access groups (#1398, ADR 0083)
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('an open join gives the marked access groups by hand, and no other group (#1398)', function () {
+    joinCommunityOpen();
+    joinMarkedGroup('Qxjoin Free');
+    joinMarkedGroup('Qxjoin Welcome');
+    joinMarkedGroup('Qxjoin Paid', false);
+
+    $this->actingAs($this->c['outsider'])->postJson(joinCommunityPath($this->c['community']))->assertCreated();
+
+    expect(joinGroupsOf($this->c['outsider']))->toBe(['Qxjoin Free by hand', 'Qxjoin Welcome by hand']);
+});
+
+test('the open join reads the marks in its transaction: after the lock of the community and the insert of the membership, before the carried choice (#1398, design 3.4.2)', function () {
+    joinCommunityOpen();
+    joinMarkedGroup('Qxjoin Free');
+    $outside = DB::transactionLevel();
+
+    $steps = [];
+    DB::listen(function (QueryExecuted $query) use (&$steps) {
+        $sql = strtolower($query->sql);
+        $step = match (true) {
+            str_contains($sql, 'from "communities"') && str_ends_with($sql, 'for update') => 'lock the community',
+            str_starts_with($sql, 'insert into "community_members"') => 'insert the membership',
+            str_contains($sql, 'from "access_groups"') && str_ends_with($sql, 'for share') => 'read the marks',
+            str_starts_with($sql, 'insert into "access_group_members"') => 'give the groups',
+            str_starts_with($sql, 'update "community_invitations"') => 'apply the carried choice',
+            default => null,
+        };
+        if ($step !== null) {
+            $steps[] = $step.' at level '.DB::transactionLevel();
+        }
+    });
+
+    app(JoinsCommunities::class)->join($this->c['outsider'], $this->c['community']);
+
+    $in = ' at level '.($outside + 1);
+    expect($steps)->toBe(['lock the community'.$in, 'insert the membership'.$in, 'read the marks'.$in, 'give the groups'.$in, 'apply the carried choice'.$in])
+        ->and(joinGroupsOf($this->c['outsider']))->toBe(['Qxjoin Free by hand']);
+});
+
+test('a marked group that an entitlement rule feeds is not given by the mark (#1398, design 3.3.3)', function () {
+    Queue::fake();
+    joinCommunityOpen();
+    joinMarkedGroup('Qxjoin Free');
+    $paid = joinMarkedGroup('Qxjoin Paid');
+    // Written here without the writer of the rules, which clears the mark: the join reads only the groups without a rule
+    AccessGroupRule::query()->create(['access_group_id' => $paid->id, 'entitlement_key' => 'example.paid']);
+
+    app(JoinsCommunities::class)->join($this->c['outsider'], $this->c['community']);
+
+    expect(joinGroupsOf($this->c['outsider']))->toBe(['Qxjoin Free by hand']);
+});
+
+test('an open join with marks sends AccessGroupsChanged and SpaceTreeChanged one time each; without a mark it sends none (#1398)', function () {
+    joinCommunityOpen();
+    joinMarkedGroup('Qxjoin Free', false);
+    joinMarkedGroup('Qxjoin Welcome', false);
+    Event::fake([CommunityMembersChanged::class, AccessGroupsChanged::class, SpaceTreeChanged::class]);
+
+    $this->actingAs($this->c['outsider'])->postJson(joinCommunityPath($this->c['community']))->assertCreated();
+    Event::assertNotDispatched(AccessGroupsChanged::class);
+    Event::assertNotDispatched(SpaceTreeChanged::class);
+
+    AccessGroup::query()->where('community_id', $this->c['community']->id)->update(['for_new_members' => true]);
+    $this->app['auth']->forgetGuards();
+    $this->actingAs(User::factory()->withUserProfile()->create())->postJson(joinCommunityPath($this->c['community']))->assertCreated();
+    Event::assertDispatchedTimes(AccessGroupsChanged::class, 1);
+    Event::assertDispatchedTimes(SpaceTreeChanged::class, 1);
+});
+
+test('a person who leaves and joins again gets the marks of that moment (#1398, design 3.6.2)', function () {
+    joinCommunityOpen();
+    $community = $this->c['community'];
+    $person = $this->c['outsider'];
+    joinMarkedGroup('Qxjoin Free');
+    app(JoinsCommunities::class)->join($person, $community);
+    expect(joinGroupsOf($person))->toBe(['Qxjoin Free by hand']);
+
+    app(LeavesCommunities::class)->leave(User::query()->findOrFail($person->id), $community->refresh());
+    expect(joinGroupsOf($person))->toBe([]);
+
+    joinMarkedGroup('Qxjoin Welcome');
+    app(JoinsCommunities::class)->join(User::query()->findOrFail($person->id), $community->refresh());
+
+    expect(joinGroupsOf($person))->toBe(['Qxjoin Free by hand', 'Qxjoin Welcome by hand']);
+});
+
+test('a person whom a manager removed gets the marks when they may join again and join (#1398, design 3.6.2)', function () {
+    joinCommunityOpen();
+    $community = $this->c['community'];
+    $member = $this->c['member'];
+    // A member from before the mark: in no group
+    joinMarkedGroup('Qxjoin Free');
+    expect(joinGroupsOf($member))->toBe([]);
+
+    $this->actingAs($this->c['owner'])->deleteJson(joinCommunityMemberPath($community, $member))->assertNoContent();
+    $this->deleteJson(joinBlockPath($community, $member))->assertNoContent();
+    $this->app['auth']->forgetGuards();
+    $this->actingAs(User::query()->findOrFail($member->id))->postJson(joinCommunityPath($community))->assertCreated();
+
+    expect(joinGroupsOf($member))->toBe(['Qxjoin Free by hand']);
+});
+
+test('a hand removal after the join holds: no later request gives the group back (#1398, design 3.6.1)', function () {
+    joinCommunityOpen();
+    $community = $this->c['community'];
+    $person = $this->c['outsider'];
+    $free = joinMarkedGroup('Qxjoin Free');
+    $this->actingAs($person)->postJson(joinCommunityPath($community))->assertCreated();
+    expect(joinGroupsOf($person))->toBe(['Qxjoin Free by hand']);
+
+    $this->app['auth']->forgetGuards();
+    $this->actingAs($this->c['admin'])
+        ->deleteJson(ApiRoutes::path(ApiRoutes::COMMUNITY_ACCESS_GROUP_MEMBER, [ApiRoutes::PARAM_COMMUNITY => $community->cuid, ApiRoutes::PARAM_ACCESS_GROUP => $free->cuid, ApiRoutes::PARAM_MEMBER => $person->cuid]))
+        ->assertNoContent();
+
+    // The member opens the community, and reads it through the API
+    $this->app['auth']->forgetGuards();
+    $this->actingAs(User::query()->findOrFail($person->id))->get(route('communities.show', ['communitySlug' => $community->slug]))->assertOk();
+    $this->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]))->assertOk();
+
+    expect(joinGroupsOf($person))->toBe([]);
+});
+
+test('a mark added later gives the group to nobody who is a member, and a mark removed takes it from nobody (#1398, design 3.7)', function () {
+    joinCommunityOpen();
+    $community = $this->c['community'];
+    $free = joinMarkedGroup('Qxjoin Free', false);
+    $onboarding = ApiRoutes::path(ApiRoutes::COMMUNITY_ONBOARDING, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]);
+
+    $this->actingAs($this->c['owner'])->putJson($onboarding, ['access_groups' => [$free->cuid], 'landing_space' => null])->assertOk();
+    expect($free->members()->count())->toBe(0);
+
+    $this->app['auth']->forgetGuards();
+    $this->actingAs($this->c['outsider'])->postJson(joinCommunityPath($community))->assertCreated();
+    $this->app['auth']->forgetGuards();
+    $this->actingAs($this->c['owner'])->putJson($onboarding, ['access_groups' => [], 'landing_space' => null])->assertOk();
+
+    expect($free->members()->pluck('users.id')->all())->toBe([$this->c['outsider']->id]);
+});
+
+test('a transfer of the ownership is not a join: the former owner, now an admin, gets no mark (#1398, design 3.5)', function () {
+    Mail::fake();
+    Queue::fake();
+    joinMarkedGroup('Qxjoin Free');
+
+    app(TransfersCommunityOwnership::class)->transfer($this->c['owner'], $this->c['community'], ['member' => $this->c['admin']->cuid, 'password' => 'password']);
+
+    expect($this->c['community']->fresh()->getMemberById($this->c['owner']->id)?->role)->toBe(KnowiiCommunityMemberRole::Admin)
+        ->and(joinGroupsOf($this->c['owner']))->toBe([])
+        ->and(joinGroupsOf($this->c['admin']))->toBe([]);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

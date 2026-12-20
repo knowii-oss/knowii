@@ -13,7 +13,8 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Gives the access groups and the member tags of an invitation (#1390, ADR 0061), and later of an invite link (#1391), to
- * a person who becomes a member. The caller calls it inside the transaction of the join, after the attach: a failure
+ * a person who becomes a member, with the access groups of every new member (#1398, ADR 0083, NewMemberGrants): each of
+ * the three joins calls it. The caller calls it inside the transaction of the join, after the attach: a failure
  * fails the whole join, and nothing stays. The caller reads the groups and the tags in that transaction with a shared
  * lock (as AcceptCommunityInvitation, or InvitationGrants::lockPresent), so a group or a tag that is gone is not given.
  *

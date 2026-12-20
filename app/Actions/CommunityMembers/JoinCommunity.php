@@ -10,6 +10,8 @@ use App\Models\Community;
 use App\Models\User;
 use App\Support\CarriedMemberListChoice;
 use App\Support\EntitlementReads;
+use App\Support\JoinGrants;
+use App\Support\NewMemberGrants;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -20,9 +22,10 @@ class JoinCommunity implements JoinsCommunities
      * address, a community that is open (never a personal one), a person who is not a member yet, and a person whom no
      * manager removed (CommunityJoinBlock): they ask the team for an invitation instead.
      *
-     * Joining gives no access group by itself. The entitlement rules run when a person becomes a member (#1386, ADR
-     * 0047): in a community that has rules, a read of the entitlements of the person is queued (the same hook as an
-     * accepted invitation).
+     * Joining gives the access groups that the managers marked for every new member (#1398, ADR 0083), by hand, in the
+     * transaction of the join (NewMemberGrants, JoinGrants), and no other group by itself. The entitlement rules run when
+     * a person becomes a member (#1386, ADR 0047): in a community that has rules, a read of the entitlements of the person
+     * is queued (the same hook as an accepted invitation).
      *
      * @throws BusinessException
      */
@@ -49,6 +52,8 @@ class JoinCommunity implements JoinsCommunities
             }
 
             $locked->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Member]);
+            // The access groups that every new member gets, by hand (#1398, ADR 0083)
+            JoinGrants::apply($locked, $user, NewMemberGrants::lockDefaults($locked), []);
             // The choice that an invitation carries applies at every way to join (#1396, ADR 0079)
             CarriedMemberListChoice::applyAtJoin($locked, $user);
         });

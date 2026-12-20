@@ -15,6 +15,7 @@ The export is personal data of many people: addresses, names, tags. Handle it wi
 4. An access group that an entitlement rule gives is not given by hand through an import: a mapping that names one is refused. Leave it out of the mapping; the rule gives the group when the person joins and their entitlements are read.
 5. Choose the account that invites (`--as`): the owner or an admin. A moderator works only with the right to manage members and also the rights to give access groups and member tags; else every row with a group or a tag is refused. The mails go out in the name of that account, and its daily cap counts them.
 6. A real run replaces a preview that this account left unconfirmed on the page "Invite from a file" of this community (one preview per account and community). Tell the person who uses that account, or confirm or discard that preview first. A dry run keeps it.
+7. Before the first real run, set the setting "New members" of the community with the owner: the access groups that every new member gets (for example the free tier) and the landing space (`PUT /v1/communities/{community}/onboarding`). Each person gets the marked groups when they join, by any way in; the link of their invitation also gives the groups of their row. A mark set later gives nothing to the people who joined before.
 
 ## The mapping file
 

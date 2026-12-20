@@ -558,6 +558,59 @@ test('a join with a group sends AccessGroupsChanged and SpaceTreeChanged one tim
     Event::assertDispatchedTimes(SpaceTreeChanged::class, 1);
 });
 
+test('a person who joins by an invitation gets the marked groups and the groups of the invitation, each one time, whatever the role (#1398)', function (KnowiiCommunityMemberRole $role) {
+    $free = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Qxgrant Free', 'for_new_members' => true]);
+    $this->paid->update(['for_new_members' => true]);
+    $grace = User::factory()->withUserProfile()->create(['email' => 'qx-grace@example.com']);
+    $invitation = grantsInvitation($this->community, 'qx-grace@example.com', [$this->paid, $this->alumni], [], $role);
+
+    $this->actingAs($grace)->get(grantsAcceptUrl($invitation))->assertRedirect(route('communities.show', ['communitySlug' => 'qxcommunity-example']));
+
+    $rows = DB::table('access_group_members')->where('user_id', $grace->id)->orderBy('access_group_id')->get(['access_group_id', 'manual', 'by_rule']);
+    expect($rows->pluck('access_group_id')->all())->toBe([$this->paid->id, $this->alumni->id, $free->id])
+        ->and($rows->every(fn ($row) => $row->manual === true && $row->by_rule === false))->toBeTrue()
+        ->and($this->community->getMemberById($grace->id)?->role)->toBe($role);
+    Event::assertDispatchedTimes(AccessGroupsChanged::class, 1);
+    Event::assertDispatchedTimes(SpaceTreeChanged::class, 1);
+})->with([KnowiiCommunityMemberRole::Member, KnowiiCommunityMemberRole::Moderator, KnowiiCommunityMemberRole::Admin]);
+
+test('an invitation without groups gives the marked groups to a person who joins (#1398)', function () {
+    $this->alumni->update(['for_new_members' => true]);
+    $grace = User::factory()->withUserProfile()->create(['email' => 'qx-grace@example.com']);
+
+    app(AcceptsCommunityInvitations::class)->accept($grace, grantsInvitation($this->community, 'qx-grace@example.com', [], [$this->founder]));
+
+    expect(DB::table('access_group_members')->where('user_id', $grace->id)->pluck('access_group_id')->all())->toBe([$this->alumni->id]);
+    Event::assertDispatchedTimes(AccessGroupsChanged::class, 1);
+    Event::assertDispatchedTimes(SpaceTreeChanged::class, 1);
+});
+
+test('a member who accepts an invitation gets its groups only, and no marked group (#1398, design 3.5)', function () {
+    $this->alumni->update(['for_new_members' => true]);
+    $grace = User::factory()->withUserProfile()->create(['email' => 'qx-grace@example.com']);
+    $this->community->users()->attach($grace, ['role' => KnowiiCommunityMemberRole::Member]);
+
+    app(AcceptsCommunityInvitations::class)->accept($grace, grantsInvitation($this->community, 'qx-grace@example.com', [$this->paid], []));
+
+    expect(DB::table('access_group_members')->where('user_id', $grace->id)->pluck('access_group_id')->all())->toBe([$this->paid->id]);
+});
+
+test('a marked group that an entitlement rule feeds comes only when the invitation carries it (#1398, ADR 0061 decision 4)', function () {
+    $this->paid->update(['for_new_members' => true]);
+    $this->alumni->update(['for_new_members' => true]);
+    // Written here without the writer of the rules, which clears the mark: the join reads only the marks without a rule
+    AccessGroupRule::query()->create(['access_group_id' => $this->paid->id, 'entitlement_key' => 'example.paid']);
+    AccessGroupRule::query()->create(['access_group_id' => $this->alumni->id, 'entitlement_key' => 'example.alumni']);
+    $grace = User::factory()->withUserProfile()->create(['email' => 'qx-grace@example.com']);
+    $ada = User::factory()->withUserProfile()->create(['email' => 'qx-ada@example.com']);
+
+    app(AcceptsCommunityInvitations::class)->accept($grace, grantsInvitation($this->community, 'qx-grace@example.com', [$this->alumni], []));
+    app(AcceptsCommunityInvitations::class)->accept($ada, grantsInvitation($this->community, 'qx-ada@example.com', [], []));
+
+    expect(DB::table('access_group_members')->where('user_id', $grace->id)->pluck('access_group_id')->all())->toBe([$this->alumni->id])
+        ->and(DB::table('access_group_members')->where('user_id', $ada->id)->exists())->toBeFalse();
+});
+
 test('the mail of an invitation names no group and no tag (#1390)', function () {
     $invitation = grantsInvitation($this->community, 'qx-grace@example.com', [$this->paid], [$this->founder, $this->onboarded]);
 
