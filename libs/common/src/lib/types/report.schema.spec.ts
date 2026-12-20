@@ -11,6 +11,7 @@ import {
   REPORT_REASONS,
   REPORT_RESULT_LABELS,
   REPORT_RESULTS,
+  moderationCaseSchema,
   reportSchema,
 } from './report.schema';
 
@@ -69,5 +70,74 @@ describe('reportSchema (#1394)', () => {
     expect(reportSchema.safeParse({ ...base, reason: 'rude' }).success).toBe(false);
     expect(reportSchema.safeParse({ ...base, item_kind: 'page' }).success).toBe(false);
     expect(reportSchema.safeParse({ ...base, result: 'in_review' }).success).toBe(false);
+  });
+});
+
+describe('moderationCaseSchema (#1394)', () => {
+  const line = {
+    cuid: 'm1',
+    item_kind: 'post',
+    item_cuid: 'p1',
+    source: 'report',
+    status: 'open',
+    space: { cuid: 's1', slug: 'general', name: 'General' },
+    author: { cuid: 'u1', name: 'Ana', username: 'ana', avatar_url: null },
+    content_title: 'A loud post',
+    excerpt: 'Buy now at a link',
+    reports_count: 3,
+    reasons: ['spam', 'harassment'],
+    content_action: null,
+    member_removed: false,
+    ground: null,
+    note: null,
+    decided_by: null,
+    decided_at: null,
+    closed_at: null,
+    created_at: '2026-12-20T09:00:00.000000Z',
+  };
+
+  it('reads a line of the queue as ModerationCaseResource.php sends it, without a reporter', () => {
+    const parsed = moderationCaseSchema.parse(line);
+
+    expect(parsed.reasons).toEqual(['spam', 'harassment']);
+    expect(parsed.reports).toBeUndefined();
+    expect(moderationCaseSchema.safeParse({ ...line, author: null, space: null, excerpt: null }).success).toBe(true);
+    expect(moderationCaseSchema.safeParse({ ...line, status: 'in_review' }).success).toBe(false);
+  });
+
+  it('reads a case with its copy, its current item, its reports and its earlier decisions', () => {
+    const parsed = moderationCaseSchema.parse({
+      ...line,
+      content_copy: 'Buy **now** at a link',
+      content_copied_at: '2026-12-20T09:00:00.000000Z',
+      current: { is_marker: false, title: 'A loud post', copy: 'Buy later', changed: true, url: 'https://example.com/p' },
+      reports: [
+        {
+          cuid: 'r1',
+          reporter: null,
+          reason: 'other',
+          text: 'It sells a scam',
+          good_faith: false,
+          created_at: '2026-12-20T09:00:00.000000Z',
+          is_mine: true,
+        },
+      ],
+      earlier_decisions: [
+        {
+          cuid: 'm0',
+          content_action: 'kept',
+          member_removed: false,
+          ground: null,
+          note: null,
+          decided_by: { cuid: 'u2', name: 'Bo', username: 'bo' },
+          decided_at: '2026-12-18T09:00:00.000000Z',
+        },
+      ],
+    });
+
+    expect(parsed.current?.changed).toBe(true);
+    expect(parsed.reports?.[0]?.is_mine).toBe(true);
+    expect(parsed.earlier_decisions?.[0]?.content_action).toBe('kept');
+    expect(moderationCaseSchema.safeParse({ ...line, current: null }).success).toBe(true);
   });
 });

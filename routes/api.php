@@ -27,6 +27,7 @@ use App\Http\Controllers\API\LoginApiController;
 use App\Http\Controllers\API\MarkdownApiController;
 use App\Http\Controllers\API\MemberApiController;
 use App\Http\Controllers\API\MemberTagApiController;
+use App\Http\Controllers\API\ModerationCaseApiController;
 use App\Http\Controllers\API\ModeratorPermissionApiController;
 use App\Http\Controllers\API\NewsletterApiController;
 use App\Http\Controllers\API\NotificationApiController;
@@ -333,6 +334,13 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         // A member reports an item of the community, and withdraws their report (#1394, ADR 0081). The action counts the daily limit
         Route::post(ApiRoutes::COMMUNITY_REPORTS, [ReportApiController::class, 'store'])->middleware('ability:reports:write')->middleware('throttle:reports');
         Route::delete(ApiRoutes::COMMUNITY_REPORT, [ReportApiController::class, 'destroy'])->middleware('ability:reports:write');
+        // The queue of the team (#1394, slice R2a): the cases that the person may decide, by rank and by space. scopeBindings:
+        // a case of another community gives a 404. The count comes before the case, whose parameter would take its name
+        Route::get(ApiRoutes::COMMUNITY_MODERATION_CASES, [ModerationCaseApiController::class, 'index'])->middleware('ability:moderation:read');
+        Route::get(ApiRoutes::COMMUNITY_MODERATION_CASES_COUNT, [ModerationCaseApiController::class, 'count'])->middleware('ability:moderation:read');
+        Route::scopeBindings()->group(function () {
+            Route::get(ApiRoutes::COMMUNITY_MODERATION_CASE, [ModerationCaseApiController::class, 'show'])->middleware('ability:moderation:read');
+        });
 
         // Access groups (#1241, ADR 0025). scopeBindings: a group of another community gives a 404
         Route::scopeBindings()->group(function () {

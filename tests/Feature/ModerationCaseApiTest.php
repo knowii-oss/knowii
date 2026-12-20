@@ -1,0 +1,220 @@
+<?php
+
+use App\ApiRoutes;
+use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiModerationCaseStatus;
+use App\Enums\KnowiiReportReason;
+use App\Enums\KnowiiSpacePostingPolicy;
+use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
+use App\Models\ModerationCase;
+use App\Models\Post;
+use App\Models\Report;
+use App\Models\Space;
+use App\Models\SpaceGroup;
+use App\Models\User;
+use Illuminate\Testing\TestResponse;
+use Laravel\Jetstream\Jetstream;
+use Laravel\Sanctum\Sanctum;
+
+/*
+ * The queue of the team in the API (#1394, slice R2a of the reports design): the list, its count and one case, their
+ * abilities, their answers, and what the team reads of a case. Who reads which case is tested in ModerationCaseAccessTest.
+ */
+
+const MCQ_LINE_KEYS = [
+    'cuid', 'item_kind', 'item_cuid', 'source', 'status', 'space', 'author', 'content_title', 'excerpt', 'reports_count',
+    'reasons', 'content_action', 'member_removed', 'ground', 'note', 'decided_by', 'decided_at', 'closed_at', 'created_at',
+];
+
+beforeEach(function () {
+    $this->c = communityWithMembers();
+    $community = $this->c['community'];
+    $this->otherModerator = User::factory()->withUserProfile()->create();
+    $community->users()->attach($this->otherModerator, ['role' => KnowiiCommunityMemberRole::Moderator]);
+    $group = SpaceGroup::factory()->create(['community_id' => $community->id]);
+    $this->space = Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Discussion, 'visibility' => KnowiiSpaceVisibility::Members, 'posting_policy' => KnowiiSpacePostingPolicy::Members]);
+    $this->post = Post::factory()->inSpace($this->space)->create(['author_id' => $this->c['member']->id, 'title' => 'A loud post', 'body' => 'Buy **now** at a link', 'edited_at' => null]);
+});
+
+function mcqPath(string $route, array $params = []): string
+{
+    return ApiRoutes::path($route, [ApiRoutes::PARAM_COMMUNITY => test()->c['community']->cuid, ...$params]);
+}
+
+function mcqList(string $query = ''): TestResponse
+{
+    return test()->getJson(mcqPath(ApiRoutes::COMMUNITY_MODERATION_CASES).$query);
+}
+
+function mcqShow(string $cuid): TestResponse
+{
+    return test()->getJson(mcqPath(ApiRoutes::COMMUNITY_MODERATION_CASE, [ApiRoutes::PARAM_MODERATION_CASE => $cuid]));
+}
+
+/**
+ * An open case on a new post of the given author, created the given number of days ago
+ */
+function mcqCase(User $author, int $daysAgo = 0, array $state = []): ModerationCase
+{
+    $post = Post::factory()->inSpace(test()->space)->create(['author_id' => $author->id]);
+
+    return ModerationCase::factory()->onPost($post)->create(['created_at' => now()->subDays($daysAgo), ...$state]);
+}
+
+test('the queue lists the open cases that the reader may decide, oldest first, one line per case', function () {
+    $first = ModerationCase::factory()->onPost($this->post)->create(['created_at' => now()->subDays(2), 'content_copy' => str_repeat('A long text. ', 40)]);
+    Report::factory()->on($first)->by($this->c['admin'])->create(['reason' => KnowiiReportReason::Harassment]);
+    Report::factory()->on($first)->by(User::factory()->create())->create(['reason' => KnowiiReportReason::Spam]);
+    Report::factory()->on($first)->by(User::factory()->create())->create(['reason' => KnowiiReportReason::Spam]);
+    $second = mcqCase($this->c['member'], 1);
+    // The content of another moderator: not for a moderator
+    $ofModerator = mcqCase($this->otherModerator, 3);
+    mcqCase($this->c['member'], 4, ['status' => KnowiiModerationCaseStatus::Gone, 'content_copy' => null, 'content_title' => null, 'closed_at' => now()]);
+    Sanctum::actingAs($this->c['moderator'], ['moderation:read']);
+
+    $response = mcqList()->assertOk();
+
+    expect(array_column($response->json('data'), 'cuid'))->toBe([$first->cuid, $second->cuid])
+        ->and(array_keys($response->json('data.0')))->toEqualCanonicalizing(MCQ_LINE_KEYS)
+        ->and($response->json('data.0.reports_count'))->toBe(3)
+        ->and($response->json('data.0.reasons'))->toBe(['spam', 'harassment'])
+        ->and($response->json('data.0.author.cuid'))->toBe($this->c['member']->cuid)
+        ->and($response->json('data.0.space.cuid'))->toBe($this->space->cuid)
+        ->and(mb_strlen((string) $response->json('data.0.excerpt')))->toBe(200)
+        ->and($response->json('metadata.pagination.totalCount'))->toBe(2)
+        // A line holds no reporter
+        ->and($response->getContent())->not->toContain($this->c['admin']->cuid);
+
+    Sanctum::actingAs($this->c['admin'], ['moderation:read']);
+    expect(array_column(mcqList()->assertOk()->json('data'), 'cuid'))->toBe([$ofModerator->cuid, $first->cuid, $second->cuid]);
+});
+
+test('the closed cases come newest first, with the result and who decided', function () {
+    $kept = mcqCase($this->c['member'], 5, ['status' => KnowiiModerationCaseStatus::Decided, 'content_action' => 'kept', 'decided_by' => $this->c['admin']->id, 'decided_at' => now()->subDay(), 'closed_at' => now()->subDay()]);
+    $gone = mcqCase($this->c['member'], 6, ['status' => KnowiiModerationCaseStatus::Gone, 'content_copy' => null, 'content_title' => null, 'closed_at' => now()]);
+    mcqCase($this->c['member']);
+    Sanctum::actingAs($this->c['moderator'], ['moderation:read']);
+
+    $response = mcqList('?status=closed')->assertOk();
+
+    expect(array_column($response->json('data'), 'cuid'))->toBe([$gone->cuid, $kept->cuid])
+        ->and($response->json('data.1.content_action'))->toBe('kept')
+        ->and($response->json('data.1.decided_by.cuid'))->toBe($this->c['admin']->cuid)
+        ->and($response->json('data.0.status'))->toBe('gone')
+        ->and($response->json('data.0.excerpt'))->toBeNull();
+});
+
+test('the queue filters by the kind of item, and refuses another value of a filter', function () {
+    mcqCase($this->c['member']);
+    $profile = ModerationCase::factory()->onProfile($this->c['member'], $this->c['community'])->create();
+    Sanctum::actingAs($this->c['moderator'], ['moderation:read']);
+
+    expect(array_column(mcqList('?itemKind=profile')->assertOk()->json('data'), 'cuid'))->toBe([$profile->cuid])
+        ->and(mcqList('?itemKind=post')->assertOk()->json('metadata.pagination.totalCount'))->toBe(1);
+    mcqList('?status=everything')->assertStatus(400);
+    mcqList('?itemKind=event')->assertStatus(400);
+});
+
+test('the count holds the open cases that the reader may decide; a person without "delete content" gets 403', function () {
+    mcqCase($this->c['member']);
+    mcqCase($this->c['member'], 1);
+    mcqCase($this->otherModerator);
+    mcqCase($this->c['member'], 2, ['status' => KnowiiModerationCaseStatus::Gone, 'content_copy' => null, 'content_title' => null, 'closed_at' => now()]);
+    $count = fn () => $this->getJson(mcqPath(ApiRoutes::COMMUNITY_MODERATION_CASES_COUNT));
+
+    Sanctum::actingAs($this->c['moderator'], ['moderation:read']);
+    $count()->assertOk()->assertJsonPath('data.count', 2);
+    Sanctum::actingAs($this->c['admin'], ['moderation:read']);
+    $count()->assertOk()->assertJsonPath('data.count', 3);
+
+    foreach (['member', 'outsider'] as $name) {
+        Sanctum::actingAs($this->c[$name], ['moderation:read']);
+        $count()->assertForbidden();
+        mcqList()->assertForbidden();
+    }
+});
+
+test('a case: the copy, the item as it is now, every report with its reporter, and the earlier decisions on the item', function () {
+    $earlier = ModerationCase::factory()->onPost($this->post)->kept($this->c['admin'])->create(['decided_at' => now()->subDays(3), 'closed_at' => now()->subDays(3)]);
+    $case = ModerationCase::factory()->onPost($this->post)->create(['content_copied_at' => now()->subMinute()]);
+    $mine = Report::factory()->on($case)->by($this->c['moderator'])->create(['reason' => KnowiiReportReason::Other, 'text' => 'It sells a scam']);
+    $theirs = Report::factory()->on($case)->by($this->c['admin'])->create();
+    Sanctum::actingAs($this->c['moderator'], ['moderation:read']);
+
+    $response = mcqShow($case->cuid)->assertOk();
+
+    $response->assertJsonPath('data.cuid', $case->cuid)
+        ->assertJsonPath('data.content_title', 'A loud post')
+        ->assertJsonPath('data.content_copy', 'Buy **now** at a link')
+        ->assertJsonPath('data.current.is_marker', false)
+        ->assertJsonPath('data.current.title', 'A loud post')
+        ->assertJsonPath('data.current.copy', 'Buy **now** at a link')
+        ->assertJsonPath('data.current.changed', false)
+        ->assertJsonPath('data.reports_count', 2)
+        ->assertJsonPath('data.reports.0.cuid', $mine->cuid)
+        ->assertJsonPath('data.reports.0.reporter.cuid', $this->c['moderator']->cuid)
+        ->assertJsonPath('data.reports.0.text', 'It sells a scam')
+        ->assertJsonPath('data.reports.0.is_mine', true)
+        ->assertJsonPath('data.reports.1.cuid', $theirs->cuid)
+        ->assertJsonPath('data.reports.1.is_mine', false)
+        ->assertJsonPath('data.earlier_decisions.0.cuid', $earlier->cuid)
+        ->assertJsonPath('data.earlier_decisions.0.content_action', 'kept')
+        ->assertJsonPath('data.earlier_decisions.0.decided_by.cuid', $this->c['admin']->cuid);
+    expect($response->json('data.current.url'))->toContain($this->post->slug)
+        ->and($response->json('data.earlier_decisions'))->toHaveCount(1);
+
+    // The author edits the post after the report
+    $this->post->forceFill(['body' => 'Buy later', 'edited_at' => now()])->save();
+    mcqShow($case->cuid)->assertOk()->assertJsonPath('data.current.changed', true)->assertJsonPath('data.current.copy', 'Buy later')
+        ->assertJsonPath('data.content_copy', 'Buy **now** at a link');
+});
+
+test('a case of a profile compares the copy, and a case whose item is gone has no current item', function () {
+    // The profile changed since the report: its copy holds another username
+    $profile = ModerationCase::factory()->onProfile($this->c['member'], $this->c['community'])->create(['content_copy' => 'Username: an-old-name']);
+    $gone = ModerationCase::factory()->onPost($this->post)->create();
+    Sanctum::actingAs($this->c['moderator'], ['moderation:read']);
+
+    mcqShow($profile->cuid)->assertOk()->assertJsonPath('data.current.changed', true)->assertJsonPath('data.space', null);
+
+    $this->post->delete();
+    mcqShow($gone->cuid)->assertOk()->assertJsonPath('data.current', null);
+});
+
+test('a case that the reader may not read answers as a case that does not exist, also a case of another community', function () {
+    $ofModerator = mcqCase($this->otherModerator);
+    $ofMember = mcqCase($this->c['member']);
+    $other = communityWithMembers();
+    $other['community']->users()->attach($this->c['moderator'], ['role' => KnowiiCommunityMemberRole::Moderator]);
+    $otherSpace = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $other['community']->id]))->create(['visibility' => KnowiiSpaceVisibility::Members]);
+    $elsewhere = ModerationCase::factory()->onPost(Post::factory()->inSpace($otherSpace)->create(['author_id' => $other['member']->id]))->create();
+
+    Sanctum::actingAs($this->c['moderator'], ['moderation:read']);
+    $missing = mcqShow('nothing-has-this-cuid')->assertNotFound();
+    $hidden = mcqShow($ofModerator->cuid)->assertNotFound();
+    $foreign = mcqShow($elsewhere->cuid)->assertNotFound();
+    expect($hidden->json())->toBe($missing->json())
+        ->and($foreign->json())->toBe($missing->json())
+        ->and($hidden->getContent())->not->toContain($ofModerator->cuid);
+
+    // A member has no queue: every case answers as one that does not exist
+    Sanctum::actingAs($this->c['member'], ['moderation:read']);
+    expect(mcqShow($ofMember->cuid)->assertNotFound()->json())->toBe($missing->json());
+});
+
+test('the routes need moderation:read, which a new token does not have', function () {
+    $case = mcqCase($this->c['member']);
+    expect(Jetstream::$defaultPermissions)->not->toContain('moderation:read')->not->toContain('moderation:write')
+        ->and(Jetstream::$permissions)->toContain('moderation:read', 'moderation:write');
+
+    foreach ([['reports:read', 'communities:read', 'posts:read'], ['moderation:write']] as $abilities) {
+        Sanctum::actingAs($this->c['admin'], $abilities);
+        mcqList()->assertForbidden();
+        $this->getJson(mcqPath(ApiRoutes::COMMUNITY_MODERATION_CASES_COUNT))->assertForbidden();
+        mcqShow($case->cuid)->assertForbidden();
+    }
+
+    Sanctum::actingAs($this->c['admin'], ['moderation:read']);
+    mcqShow($case->cuid)->assertOk();
+});

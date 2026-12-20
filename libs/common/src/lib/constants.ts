@@ -215,6 +215,7 @@ export const REPORTS_PER_DAY = 10;
 export const REPORTS_PER_MINUTE = 5;
 export const REPORT_MESSAGE_CONTEXT = 5;
 export const MODERATION_CASE_MAX_OPEN_DAYS = 365;
+export const MODERATION_CASE_EXCERPT_LENGTH = 200;
 // The events of one page of the list of an events space (#1514). WARNING: aligned with SpaceController::EVENTS_PER_PAGE
 export const EVENTS_PER_PAGE = 20;
 // The names of one load of the list of the answers of an event, for its host, the owner and the admins (#1515)
@@ -461,6 +462,10 @@ export const COMMUNITY_JOIN_BLOCK_API_PATH = `${COMMUNITY_JOIN_BLOCKS_API_PATH}/
 // A member reports an item, and withdraws their report (#1394, ADR 0081). WARNING: aligned with ApiRoutes.php
 export const COMMUNITY_REPORTS_API_PATH = `${COMMUNITY_API_PATH}/reports`;
 export const COMMUNITY_REPORT_API_PATH = `${COMMUNITY_REPORTS_API_PATH}/{reportCuid}`;
+// The queue of the team (#1394). WARNING: aligned with ApiRoutes::COMMUNITY_MODERATION_CASES
+export const COMMUNITY_MODERATION_CASES_API_PATH = `${COMMUNITY_API_PATH}/moderation-cases`;
+export const COMMUNITY_MODERATION_CASES_COUNT_API_PATH = `${COMMUNITY_MODERATION_CASES_API_PATH}/count`;
+export const COMMUNITY_MODERATION_CASE_API_PATH = `${COMMUNITY_MODERATION_CASES_API_PATH}/{moderationCaseCuid}`;
 export const COMMUNITY_INVITATIONS_API_PATH = `${COMMUNITY_API_PATH}/invitations`;
 export const COMMUNITY_API_PARAM_INVITATION = '{invitationCuid}';
 export const COMMUNITY_INVITATION_API_PATH = `${COMMUNITY_INVITATIONS_API_PATH}/${COMMUNITY_API_PARAM_INVITATION}`;

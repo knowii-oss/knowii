@@ -1,0 +1,19 @@
+meta {
+  name: Moderation cases - Count
+  type: http
+  seq: 257
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/moderation-cases/count
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The number of open moderation cases of the community that you may decide on (#1394, slice R2a): the number of the community menu, in data.count. 403 without the right "delete content". Ability moderation:read.
+}

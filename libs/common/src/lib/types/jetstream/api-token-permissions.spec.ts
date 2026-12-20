@@ -22,4 +22,10 @@ describe('the abilities of API tokens (ADR 0022)', () => {
     expect(API_TOKEN_PERMISSIONS).toContain('reports:write');
     expect(API_TOKEN_PERMISSION_LABELS['reports:write']).toBe('Report content and withdraw your reports');
   });
+
+  it('names the abilities of the queue of the team, apart from the reports of the member (#1394)', () => {
+    expect(API_TOKEN_PERMISSIONS).toContain('moderation:read');
+    expect(API_TOKEN_PERMISSIONS).toContain('moderation:write');
+    expect(API_TOKEN_PERMISSION_LABELS['moderation:read']).toBe('Read the reports of the communities that you moderate');
+  });
 });

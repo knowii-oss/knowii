@@ -10,11 +10,13 @@ use App\Enums\KnowiiModerationSource;
 use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiReportItemKind;
 use App\Enums\KnowiiReportResult;
+use App\Http\Resources\ModerationCaseResource;
 use App\Support\CommunityRoles;
 use App\Support\SpaceReaders;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Database\Factories\ModerationCaseFactory;
+use Illuminate\Database\Eloquent\Attributes\UseResource;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -76,9 +78,11 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  * @method static Builder<static>|ModerationCase newQuery()
  * @method static Builder<static>|ModerationCase query()
  * @method static Builder<static>|ModerationCase decidableBy(User $user, Community $community)
+ * @method TResource toResource<TResource of \Illuminate\Http\Resources\Json\JsonResource = \App\Http\Resources\ModerationCaseResource>(class-string<TResource>|null $resourceClass = null)
  *
  * @mixin \Eloquent
  */
+#[UseResource(ModerationCaseResource::class)]
 class ModerationCase extends Model
 {
     use GeneratesCuid;

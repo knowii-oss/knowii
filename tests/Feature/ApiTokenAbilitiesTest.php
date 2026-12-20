@@ -6,6 +6,8 @@ use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\AccessGroup;
 use App\Models\Event as EventModel;
+use App\Models\ModerationCase;
+use App\Models\Post;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -267,6 +269,25 @@ test('a token with the ability keeps one answer for an item that its owner canno
             ->and($ofMissing->getStatusCode())->toBe($status, $name)
             ->and($ofItem->getContent())->toBe($ofMissing->getContent(), $name);
     }
+});
+
+test('a moderation case that the member may not read: one answer with a token without moderation:read, and one with it, as for a cuid that does not exist (#1394)', function () {
+    $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $this->c['community']->id]))->create(['visibility' => KnowiiSpaceVisibility::Members]);
+    $case = ModerationCase::factory()->onPost(Post::factory()->inSpace($space)->create(['author_id' => $this->c['admin']->id]))->create();
+    $path = fn (string $cuid): string => ApiRoutes::path(ApiRoutes::COMMUNITY_MODERATION_CASE, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_MODERATION_CASE => $cuid]);
+
+    foreach ([[['posts:read', 'reports:read'], 403], [['moderation:read'], 404]] as [$abilities, $status]) {
+        $ofCase = tabWithToken($abilities, 'GET', $path($case->cuid), []);
+        $ofMissing = tabWithToken($abilities, 'GET', $path('nothing-here'), []);
+
+        expect($ofCase->getStatusCode())->toBe($status)
+            ->and($ofMissing->getStatusCode())->toBe($status)
+            ->and($ofCase->getContent())->toBe($ofMissing->getContent());
+    }
+
+    // The queue of a community needs the ability too, and the person needs "delete content"
+    expect(tabWithToken(['posts:read'], 'GET', ApiRoutes::path(ApiRoutes::COMMUNITY_MODERATION_CASES, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid]), [])->getStatusCode())->toBe(403)
+        ->and(tabWithToken(['moderation:read'], 'GET', ApiRoutes::path(ApiRoutes::COMMUNITY_MODERATION_CASES, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid]), [])->getStatusCode())->toBe(403);
 });
 
 test('an account whose address is not verified gets the same answer with a session for an item that it cannot see and for an identifier that does not exist', function () {

@@ -67,6 +67,9 @@ final class ApiRoutes
     // A report of the current member (#1394, ADR 0081): its cuid
     public const PARAM_REPORT = 'report';
 
+    // A moderation case of the queue of the team (#1394): named after Community::moderationCases() for the scoped binding
+    public const PARAM_MODERATION_CASE = 'moderationCase';
+
     // Named after Community::communityInvitations() for the scoped binding
     public const PARAM_INVITATION = 'communityInvitation';
 
@@ -305,6 +308,13 @@ final class ApiRoutes
     public const COMMUNITY_REPORTS = self::COMMUNITY.'/reports';
 
     public const COMMUNITY_REPORT = self::COMMUNITY_REPORTS.'/{'.self::PARAM_REPORT.'}';
+
+    // The queue of the team: the moderation cases that the person may decide, their count, one case (#1394, slice R2a)
+    public const COMMUNITY_MODERATION_CASES = self::COMMUNITY.'/moderation-cases';
+
+    public const COMMUNITY_MODERATION_CASES_COUNT = self::COMMUNITY_MODERATION_CASES.'/count';
+
+    public const COMMUNITY_MODERATION_CASE = self::COMMUNITY_MODERATION_CASES.'/{'.self::PARAM_MODERATION_CASE.'}';
 
     public const COMMUNITY_INVITATIONS = self::COMMUNITY.'/invitations';
 
