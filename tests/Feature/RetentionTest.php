@@ -4,6 +4,7 @@ use App\Contracts\Retention\PrunesExpiredData;
 use App\Enums\KnowiiEmailSuppressionReason;
 use App\Enums\KnowiiMailDeliveryStatus;
 use App\Enums\KnowiiMailKind;
+use App\Events\ModerationCases\ModerationCasesChanged;
 use App\Models\Community;
 use App\Models\CommunityInvitation;
 use App\Models\EmailSuppression;
@@ -228,6 +229,57 @@ test('an open report case whose content went closes at night, without its copy; 
         // A decided case keeps its copy for its period: it is the record of the decision
         ->and($decided->fresh()?->status->value)->toBe('decided')
         ->and($decided->fresh()?->content_copy)->not->toBeNull();
+});
+
+test('an open report case that waited 365 days, or that nobody may decide, closes at night as not decided, without its copy (#1394)', function () {
+    $openSince = function (int $days, bool $held = false): ModerationCase {
+        $factory = ModerationCase::factory()->onPost(Post::factory()->create());
+        $case = ($held ? $factory->held() : $factory)->create(['created_at' => now()->subDays($days)]);
+        Report::factory()->on($case)->create();
+
+        return $case;
+    };
+    $old = $openSince(366);
+    $young = $openSince(364);
+    $heldOld = $openSince(400, true);
+    // The author became the owner of the community: nobody ranks above them
+    $ofOwner = $openSince(1);
+    Community::query()->whereKey($ofOwner->community_id)->update(['owner_id' => $ofOwner->author_id]);
+    EventFacade::fake([ModerationCasesChanged::class]);
+
+    expect(app(PrunesExpiredData::class)->prune(true)['moderation_undecided'])->toBe(2)
+        ->and($old->fresh()?->status->value)->toBe('open');
+
+    $this->artisan('retention:prune')->assertSuccessful();
+
+    foreach ([$old, $ofOwner] as $case) {
+        $case->refresh();
+        expect($case->status->value)->toBe('not_decided')
+            ->and($case->closed_at)->not->toBeNull()
+            ->and($case->content_title)->toBeNull()
+            ->and($case->content_copy)->toBeNull()
+            ->and($case->decided_at)->toBeNull()
+            ->and($case->resultForReporter()->value)->toBe('not_decided');
+    }
+    expect($young->fresh()?->status->value)->toBe('open')
+        ->and($young->fresh()?->content_copy)->not->toBeNull()
+        // The operator holds it: it stays open, with its copy
+        ->and($heldOld->fresh()?->status->value)->toBe('open')
+        ->and($heldOld->fresh()?->content_copy)->not->toBeNull();
+    // The team of the old case learns it; nobody decides on the case of the owner
+    EventFacade::assertDispatched(ModerationCasesChanged::class, fn (ModerationCasesChanged $event) => $event->communityCuid === $old->community->cuid);
+    EventFacade::assertNotDispatched(ModerationCasesChanged::class, fn (ModerationCasesChanged $event) => $event->communityCuid === $ofOwner->community->cuid);
+});
+
+test('a held open case keeps its copy when its content goes (#1394)', function () {
+    $held = ModerationCase::factory()->onPost(Post::factory()->create())->held()->create();
+    Post::query()->whereKey($held->post_id)->delete();
+
+    expect(app(PrunesExpiredData::class)->prune(true)['moderation_cases_gone'])->toBe(0);
+    $this->artisan('retention:prune')->assertSuccessful();
+
+    expect($held->fresh()?->status->value)->toBe('open')
+        ->and($held->fresh()?->content_copy)->not->toBeNull();
 });
 
 test('a closed report case goes with its reports 190 days after its close, unless the operator holds it (#1394)', function () {
