@@ -1,5 +1,10 @@
 import {
   COMMUNITY_API_BASE_PATH,
+  COMMUNITY_API_PARAM_MODERATION_CASE,
+  COMMUNITY_MODERATION_CASE_API_PATH,
+  COMMUNITY_MODERATION_CASE_DECISION_API_PATH,
+  COMMUNITY_MODERATION_CASES_API_PATH,
+  COMMUNITY_MODERATION_CASES_COUNT_API_PATH,
   COMMUNITY_API_PARAM_INVITATION_IMPORT,
   COMMUNITY_INVITATION_IMPORT_API_PATH,
   COMMUNITY_INVITATION_IMPORT_CONFIRM_API_PATH,
@@ -204,6 +209,8 @@ import { uploadSchema } from '../types/upload.schema';
 import type { CommunityResource } from '../types/community-resource.schema';
 import type { Community, CommunityJoinPolicy, ModeratorPermissions, NewCommunity } from '../types/community.schema';
 import { communitySchema } from '../types/community.schema';
+import type { ModerationCase, ModerationCaseDecisionInput } from '../types/report.schema';
+import { moderationCaseSchema } from '../types/report.schema';
 import { communityResourceSchema } from '../types/community-resource.schema';
 import type { ChatMessage, ChatMessageForm, ChatThread } from '../types/chat-message.schema';
 import { chatMessageSchema, chatThreadSchema } from '../types/chat-message.schema';
@@ -276,6 +283,8 @@ const accessGroupPath = (communityCuid: string, groupCuid: string, path = COMMUN
     [COMMUNITY_API_PARAM_ACCESS_GROUP]: groupCuid,
     [COMMUNITY_API_PARAM_MEMBER]: memberCuid,
   });
+const moderationCasePath = (path: string, communityCuid: string, caseCuid: string) =>
+  apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [COMMUNITY_API_PARAM_MODERATION_CASE]: caseCuid });
 const invitationImportPath = (path: string, communityCuid: string, importCuid: string) =>
   apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [COMMUNITY_API_PARAM_INVITATION_IMPORT]: importCuid });
 const memberTagPath = (communityCuid: string, tagCuid: string, path = COMMUNITY_MEMBER_TAG_API_PATH, memberCuid = '') =>
@@ -1345,6 +1354,54 @@ export const knowiiApiClient = {
           }),
           null,
           'Failed to cancel the invitation.',
+        ),
+    },
+    moderationCases: {
+      /**
+       * A page of the queue of the team (#1394, ADR 0081): the open cases that the person may decide on, oldest first, or
+       * the closed ones, the latest close first. A line never holds who reported.
+       */
+      list: (
+        communityCuid: string,
+        status: 'open' | 'closed',
+        limit: number,
+        offset: number,
+      ): Promise<ApiResult<Paginated<ModerationCase>>> =>
+        apiPageRequest(
+          `${communityPath(COMMUNITY_MODERATION_CASES_API_PATH, communityCuid)}?status=${status}&limit=${limit}&offset=${offset}`,
+          moderationCaseSchema,
+          'Failed to load the reports.',
+        ),
+      /**
+       * The number of open cases that the person may decide on: the number of the community menu
+       */
+      count: (communityCuid: string): Promise<ApiResult<{ count: number }>> =>
+        apiRequest(
+          'get',
+          communityPath(COMMUNITY_MODERATION_CASES_COUNT_API_PATH, communityCuid),
+          z.object({ count: z.number().int() }),
+          'Failed to count the reports.',
+        ),
+      /**
+       * One case with its copy, the item as it is now, its reports and the earlier decisions on the item
+       */
+      get: (communityCuid: string, caseCuid: string): Promise<ApiResult<ModerationCase>> =>
+        apiRequest(
+          'get',
+          moderationCasePath(COMMUNITY_MODERATION_CASE_API_PATH, communityCuid, caseCuid),
+          moderationCaseSchema,
+          'Failed to load the report.',
+        ),
+      /**
+       * The decision of the team on an open case. Returns the decided case. A 409 says who decided first, in its message.
+       */
+      decide: (communityCuid: string, caseCuid: string, input: ModerationCaseDecisionInput): Promise<ApiResult<ModerationCase>> =>
+        apiRequest(
+          'post',
+          moderationCasePath(COMMUNITY_MODERATION_CASE_DECISION_API_PATH, communityCuid, caseCuid),
+          moderationCaseSchema,
+          'Failed to save the decision.',
+          input,
         ),
     },
     invitationImports: {
