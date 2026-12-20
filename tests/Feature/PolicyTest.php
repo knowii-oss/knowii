@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiReportItemKind;
@@ -120,6 +121,41 @@ test('write the lock screen of a space for access groups: manage spaces and read
     'the moderator with "manage spaces", in the group' => [true, true, ['owner', 'admin', 'moderator']],
     'the moderator with "manage spaces", outside the group' => [true, false, ['owner', 'admin']],
 ]);
+
+test('see a space locked: a member of a shared community who cannot read a space for access groups shown locked (#1421, ADR 0082)', function (bool $showLocked, bool $inGroup, bool $manageSpaces, array $allowed) {
+    $community = $this->c['community'];
+    $community->update(['moderator_permissions' => [...$community->moderatorPermissions(), 'manage_spaces' => $manageSpaces]]);
+    $group = AccessGroup::query()->create(['community_id' => $community->id, 'name' => 'Paid members']);
+    $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $community->id]))
+        ->create(['visibility' => KnowiiSpaceVisibility::Groups, 'show_locked' => $showLocked]);
+    $space->accessGroups()->attach($group);
+    if ($inGroup) {
+        $group->members()->attach([$this->c['moderator']->id, $this->c['member']->id]);
+    }
+
+    expectAllowedRoles($this->c, 'viewLocked', [$space->fresh()], $allowed);
+})->with([
+    'shown locked, the moderator and the member outside the group' => [true, false, false, ['moderator', 'member']],
+    'shown locked, a moderator with "manage spaces" outside the group sees the lock too' => [true, false, true, ['moderator', 'member']],
+    'shown locked, the moderator and the member in the group read it' => [true, true, false, []],
+    'hidden' => [false, false, false, []],
+]);
+
+test('see a space locked: never a space that is not for access groups, never a space of a personal community', function (string $case) {
+    $community = $this->c['community'];
+    $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $community->id]))
+        ->create(['visibility' => KnowiiSpaceVisibility::Groups]);
+    $space = $space->fresh();
+    // A value that the database refuses on another visibility: the policy reads the visibility again
+    $space->show_locked = true;
+    if ($case === 'a members-only space') {
+        $space->visibility = KnowiiSpaceVisibility::Members;
+    } else {
+        $space->community->visibility = KnowiiCommunityVisibility::Personal;
+    }
+
+    expectAllowedRoles($this->c, 'viewLocked', [$space], []);
+})->with(['a members-only space', 'a space of a personal community']);
 
 test('post abilities per role', function (string $ability, string $post, array $allowed) {
     expectAllowedRoles($this->c, $ability, [$this->{$post}], $allowed);
