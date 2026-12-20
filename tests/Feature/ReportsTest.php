@@ -5,6 +5,7 @@ use App\Actions\Reports\WithdrawReport;
 use App\Constants;
 use App\Contracts\Reports\ReportsContent;
 use App\Contracts\Reports\WithdrawsReports;
+use App\Contracts\Users\DeletesAccounts;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiReportItemKind;
@@ -464,4 +465,24 @@ test('a report after the withdraw of the last report opens a new case', function
 
     expect($again->wasRecentlyCreated)->toBeTrue()
         ->and($again->moderation_case_id)->not->toBe($firstCase);
+});
+
+test('the deletion of an account clears the text of its reports and keeps their reason; a case about its content goes on', function () {
+    [, $post] = rptItem('post');
+    $report = rptReport($this->reporter, KnowiiReportItemKind::Post, $post, ['reason' => 'other', 'text' => 'Words that name me']);
+    $other = rptReport($this->c['member'], KnowiiReportItemKind::Post, $post, ['reason' => 'rules', 'text' => 'Other words']);
+
+    app(DeletesAccounts::class)->delete($this->reporter->fresh(), ['password' => 'password']);
+    app(DeletesAccounts::class)->delete($this->author->fresh(), ['password' => 'password']);
+
+    $report->refresh();
+    $case = $report->moderationCase;
+    expect($report->reporter_id)->toBeNull()
+        ->and($report->text)->toBeNull()
+        ->and($report->reason)->toBe(KnowiiReportReason::Other)
+        ->and($other->fresh()?->text)->toBe('Other words')
+        // The author is "Deleted member"; without "Also delete my posts", the post and the case stay
+        ->and($case->author_id)->toBeNull()
+        ->and($case->status)->toBe(KnowiiModerationCaseStatus::Open)
+        ->and($case->content_copy)->toBe("Buy **now**\nat a link");
 });
