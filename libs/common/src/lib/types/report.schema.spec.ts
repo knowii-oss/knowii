@@ -180,6 +180,35 @@ describe('moderationCaseSchema (#1394)', () => {
     expect(parsed.earlier_decisions?.[0]?.content_action).toBe('kept');
     expect(moderationCaseSchema.safeParse({ ...line, current: null }).success).toBe(true);
   });
+
+  it('reads the window of a direct message: the messages of the two people, and the other participants without a name', () => {
+    const parsed = moderationCaseSchema.parse({
+      ...line,
+      item_kind: 'direct_message',
+      space: null,
+      current: { is_marker: false, title: null, copy: 'A threat', changed: false, url: null },
+      context: [
+        {
+          kind: 'message',
+          author: { cuid: 'u1', name: 'Ana', username: 'ana', avatar_url: null },
+          body: 'Earlier',
+          is_deleted: false,
+          created_at: '2026-12-20T09:00:00.000000Z',
+        },
+        { kind: 'other', author: null, body: null, is_deleted: false, created_at: null },
+      ],
+    });
+
+    expect(parsed.current?.url).toBeNull();
+    expect(parsed.context?.[1]?.kind).toBe('other');
+    expect(moderationCaseSchema.safeParse({ ...line, context: null }).success).toBe(true);
+    expect(
+      moderationCaseSchema.safeParse({
+        ...line,
+        context: [{ kind: 'reaction', author: null, body: null, is_deleted: false, created_at: null }],
+      }).success,
+    ).toBe(false);
+  });
 });
 
 describe('moderationCaseDecisionInputSchemaFor (#1394)', () => {

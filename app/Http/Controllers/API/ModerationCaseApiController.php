@@ -79,9 +79,11 @@ class ModerationCaseApiController extends Controller
 
     /**
      * One case that you may decide on: the line of the queue, the whole copy as it was reported (`content_copy`), the item
-     * as it is now (`current`, null when it is gone, with `changed` since the copy and the address of its page), each
-     * report with the person who reported, its reason and its text (`is_mine` for your own report), and the earlier
-     * decisions on the same item. A case that you may not read, or of another community, answers 404, as a case that does
+     * as it is now (`current`, null when it is gone, with `changed` since the copy and the address of its page, null for a
+     * direct message), for a direct message the window `context` (up to 5 earlier messages of its author and of the people
+     * who reported it, oldest first; a line of `kind` `other` for messages of other participants, without text, name or
+     * date; null for the other kinds), each report with the person who reported, its reason and its text (`is_mine` for
+     * your own report), and the earlier decisions on the same item. A case that you may not read, or of another community, answers 404, as a case that does
      * not exist.
      *
      * @throws AuthenticationException

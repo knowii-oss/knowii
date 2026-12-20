@@ -163,6 +163,21 @@ export const moderationCaseEarlierDecisionSchema = z.object({
 export type ModerationCaseEarlierDecision = z.infer<typeof moderationCaseEarlierDecisionSchema>;
 
 /**
+ * A line of the window of a reported direct message: a message of its author or of a person who reported it (`message`),
+ * or messages of other participants (`other`, without text, name or date). A deleted message has no text.
+ * WARNING: aligned with DirectMessageWindow.php
+ */
+export const MODERATION_CASE_CONTEXT_KINDS = ['message', 'other'] as const;
+export const moderationCaseContextLineSchema = z.object({
+  kind: z.enum(MODERATION_CASE_CONTEXT_KINDS),
+  author: authorSchema.nullable(),
+  body: z.string().nullable(),
+  is_deleted: z.boolean(),
+  created_at: z.coerce.date().nullable(),
+});
+export type ModerationCaseContextLine = z.infer<typeof moderationCaseContextLineSchema>;
+
+/**
  * A moderation case, for the people who may decide on it only. A line of the queue never holds a reporter; the case alone
  * (the large fields) adds the whole copy, the item as it is now, the reports and the earlier decisions.
  * WARNING: aligned with ModerationCaseResource.php
@@ -214,6 +229,8 @@ export const moderationCaseSchema = z.object({
     })
     .nullable()
     .optional(),
+  // A direct message: the earlier messages of the two people of the report, oldest first; null for the other kinds
+  context: z.array(moderationCaseContextLineSchema).nullable().optional(),
   reports: z.array(moderationCaseReportSchema).optional(),
   earlier_decisions: z.array(moderationCaseEarlierDecisionSchema).optional(),
 });

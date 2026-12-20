@@ -12,6 +12,7 @@ use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\Report;
 use App\Models\User;
+use App\Support\DirectMessageWindow;
 use App\Support\Excerpt;
 use App\Support\ModerationCases;
 use App\Support\ReportableItems;
@@ -24,8 +25,9 @@ use Illuminate\Http\Request;
  * decisions about their content with the cut of slice R2b. The controller checks ModerationCasePolicy::view first.
  *
  * A line of the queue holds the excerpt of the copy, the number of reports and their reasons, never a reporter. With the
- * large fields (one case): the whole copy, the item as it is now, each report with its reporter, and the earlier decisions
- * on the same item that the reader may read. The author, the space, the person who decided and the reports must be loaded
+ * large fields (one case): the whole copy, the item as it is now, for a direct message the earlier messages of the two
+ * people of the report (App\Support\DirectMessageWindow), each report with its reporter, and the earlier decisions on the
+ * same item that the reader may read. The author, the space, the person who decided and the reports must be loaded
  * with it.
  *
  * WARNING: aligned with moderationCaseSchema (report.schema.ts)
@@ -88,6 +90,8 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
             // "Next open report": the oldest other open case that the reader may decide on, or null
             'next_case_cuid' => $reader instanceof User ? ModerationCases::nextOpenCase($reader, $case) : null,
             'current' => self::currentItem($case),
+            // A direct message: the earlier messages of the two people of the report (section 5.3 of the reports design)
+            'context' => DirectMessageWindow::of($case),
             'reports' => $case->reports->sortBy([['created_at', 'asc'], ['id', 'asc']])->values()
                 ->map(static fn (Report $report) => $report->toResource(ModerationCaseReportResource::class))->all(),
             'earlier_decisions' => $reader instanceof User ? self::earlierDecisions($case, $reader) : [],
