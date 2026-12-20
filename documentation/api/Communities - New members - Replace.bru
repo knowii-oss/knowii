@@ -24,6 +24,6 @@ body:json {
 
 docs {
   Replaces the setting "New members" of a community (#1398, ADR 0083). Both fields are required. access_groups: cuids of access groups of the community that every new member gets (a duplicate counts once). landing_space: the cuid of a space of the community where a new member lands after a join, not a link space; null for the community home. It applies to the joins from now on and changes nothing for the members who are already here.
-  The refusals, in order: 403 without the right; 400 for the shape of the body; 403 for a token without groups:write when the list of groups differs from the stored one; 400 for a personal community (community), a group that is not of the community or that an entitlement rule feeds (access_groups.0), a space that is not of the community or a link space (landing_space). Answers the setting.
+  The refusals, in order: 403 without the right; 400 for the shape of the body (each group and the space named by a well-formed cuid); 403 for a token without groups:write when the list of groups differs from the stored one; 400 for a personal community (community), a group that is not of the community or that an entitlement rule feeds (access_groups.0), a space that is not of the community or a link space (landing_space). Answers the setting.
   Who: the owner and the admins. Ability: communities:write, and groups:write to change the groups.
 }

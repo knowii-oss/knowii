@@ -33,6 +33,13 @@ class UpdateOnboarding implements UpdatesOnboarding
 
     public const string LINK_SPACE = 'A link space cannot be the landing space';
 
+    public const string NOT_A_CUID = 'Name it by its cuid';
+
+    /**
+     * A cuid: lower case letters and digits, a letter first (GeneratesCuid makes 24 of them)
+     */
+    public const string CUID_PATTERN = '/\A[a-z][a-z0-9]{1,31}\z/';
+
     /**
      * Replace the setting "New members" of a shared community (PUT, #1398, ADR 0083): the access groups that every new
      * member gets (the mark `for_new_members`) and the landing space. The owner and the admins. A change applies to the
@@ -57,12 +64,16 @@ class UpdateOnboarding implements UpdatesOnboarding
     {
         Gate::forUser($user)->authorize('manageOnboarding', $community);
 
-        // The raw list is capped before its items are read: twice the limit of the groups leaves room for duplicates
+        // The raw list is capped before its items are read: twice the limit of the groups leaves room for duplicates. Each
+        // item is a cuid, so the setting compares access groups by their cuid
         /** @var array{access_groups: list<string>, landing_space: string|null} $validated */
         $validated = Validator::make($input, [
             self::FIELD_ACCESS_GROUPS => ['present', 'array', 'list', 'max:'.InvitationGrants::MAX_RAW_ACCESS_GROUPS],
-            self::FIELD_ACCESS_GROUPS.'.*' => ['string', 'max:255'],
-            self::FIELD_LANDING_SPACE => ['present', 'nullable', 'string', 'max:255'],
+            self::FIELD_ACCESS_GROUPS.'.*' => ['bail', 'string', 'regex:'.self::CUID_PATTERN],
+            self::FIELD_LANDING_SPACE => ['present', 'nullable', 'bail', 'string', 'regex:'.self::CUID_PATTERN],
+        ], [
+            self::FIELD_ACCESS_GROUPS.'.*.regex' => self::NOT_A_CUID,
+            self::FIELD_LANDING_SPACE.'.regex' => self::NOT_A_CUID,
         ])->validate();
         $requested = $validated[self::FIELD_ACCESS_GROUPS];
         $spaceCuid = $validated[self::FIELD_LANDING_SPACE];
@@ -72,15 +83,11 @@ class UpdateOnboarding implements UpdatesOnboarding
             $groups = AccessGroup::query()->where('community_id', $community->id)->orderBy('id')->lockForUpdate()->get();
             $byCuid = $groups->keyBy('cuid');
 
-            /** @var list<int> $stored */
-            $stored = $groups->filter(static fn (AccessGroup $group): bool => $group->for_new_members)->modelKeys();
-            $wanted = [];
-            foreach ($requested as $cuid) {
-                $group = $byCuid->get($cuid);
-                $wanted[] = $group instanceof AccessGroup ? $group->id : $cuid;
-            }
-            $wanted = array_values(array_unique($wanted, SORT_REGULAR));
-            $marksChanged = ! self::sameItems($wanted, $stored);
+            // The stored marks and the request, both as cuids
+            /** @var list<string> $stored */
+            $stored = $groups->filter(static fn (AccessGroup $group): bool => $group->for_new_members)->pluck('cuid')->values()->all();
+            $wanted = array_values(array_unique($requested, SORT_STRING));
+            $marksChanged = ! self::sameCuids($wanted, $stored);
 
             if ($marksChanged && ! InvitationGrants::tokenAllows($user, InvitationGrants::GROUPS_ABILITY)) {
                 throw new AuthorizationException(InvitationGrants::CANNOT_GIVE_ACCESS_GROUPS);
@@ -94,8 +101,14 @@ class UpdateOnboarding implements UpdatesOnboarding
                     throw ValidationException::withMessages([self::FIELD_ACCESS_GROUPS.'.'.$index => InvitationGrants::NO_SUCH_ACCESS_GROUP]);
                 }
             }
-            /** @var list<int> $ids */
-            $ids = array_values(array_filter($wanted, is_int(...)));
+            // Every cuid is a group of the community now: the writes use their ids
+            $ids = [];
+            foreach ($wanted as $cuid) {
+                $group = $byCuid->get($cuid);
+                if ($group instanceof AccessGroup) {
+                    $ids[] = $group->id;
+                }
+            }
             // The rules are read whether the feature of ADR 0047 is on or not
             $fed = $ids === [] ? [] : AccessGroupRule::query()->whereIn('access_group_id', $ids)->distinct()->pluck('access_group_id')->all();
             foreach ($requested as $index => $cuid) {
@@ -141,15 +154,15 @@ class UpdateOnboarding implements UpdatesOnboarding
     }
 
     /**
-     * Whether two lists hold the same items, in any order
+     * Whether two lists of cuids hold the same cuids, in any order, compared as strings
      *
-     * @param  list<int|string>  $a
-     * @param  list<int>  $b
+     * @param  list<string>  $a
+     * @param  list<string>  $b
      */
-    private static function sameItems(array $a, array $b): bool
+    private static function sameCuids(array $a, array $b): bool
     {
-        sort($a);
-        sort($b);
+        sort($a, SORT_STRING);
+        sort($b, SORT_STRING);
 
         return $a === $b;
     }
