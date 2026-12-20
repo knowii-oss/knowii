@@ -215,7 +215,7 @@ class ReportContent implements ReportsContent
             'author_id' => $item->authorId,
             'source' => 'report',
             'status' => KnowiiModerationCaseStatus::Open->value,
-            'content_title' => $item->title !== null ? mb_substr($item->title, 0, 255) : null,
+            'content_title' => $item->copyTitle(),
             'content_copy' => $item->copy,
             'content_copied_at' => now(),
             'member_removed' => false,
@@ -247,10 +247,7 @@ class ReportContent implements ReportsContent
             return;
         }
 
-        $changed = $item->hasEditTime
-            ? $item->editedAt !== null && $item->editedAt->greaterThan($kept->decided_at)
-            : $kept->content_title !== ($item->title !== null ? mb_substr($item->title, 0, 255) : null) || $kept->content_copy !== $item->copy;
-        if (! $changed) {
+        if (! $item->changedSince($kept->content_title, $kept->content_copy, $kept->decided_at)) {
             throw new BusinessException(str_replace(':kind', $item->kind->label(), self::ALREADY_KEPT_MESSAGE));
         }
     }

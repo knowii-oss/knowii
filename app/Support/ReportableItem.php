@@ -59,6 +59,28 @@ final readonly class ReportableItem
     }
 
     /**
+     * The title as a case keeps it in its copy: 255 characters at most
+     */
+    public function copyTitle(): ?string
+    {
+        return $this->title !== null ? mb_substr($this->title, 0, 255) : null;
+    }
+
+    /**
+     * Whether the item changed since a copy of it was made at the given time (ADR 0081, point 14): for a post, a comment
+     * and a message, an edit after that time; for a resource and a profile, which have no time of edit, a copy built now
+     * that differs from the given title or text. A report after "Keep" and the case page of the team use the same rule.
+     */
+    public function changedSince(?string $title, ?string $copy, Carbon $at): bool
+    {
+        if ($this->hasEditTime) {
+            return $this->editedAt !== null && $this->editedAt->greaterThan($at);
+        }
+
+        return $title !== $this->copyTitle() || $copy !== $this->copy;
+    }
+
+    /**
      * Whether the owner of the community wrote the item, curates it, or is the member of the profile: its team cannot
      * decide on it (decision 7 of the reports design)
      */
