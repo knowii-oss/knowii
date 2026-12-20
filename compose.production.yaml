@@ -4,14 +4,26 @@
 #
 # Start: cp .env.production.example .env, edit it, then: docker compose -f compose.production.yaml up -d
 # The project name (COMPOSE_PROJECT_NAME in .env) is mandatory: two environments on one server must never share one.
+# A server can fetch each new image by itself: deploy/server/ and documentation/runbooks/deploy-and-roll-back-acceptance.md.
 # See SELF_HOSTING.md, section "Docker".
 
 name: ${COMPOSE_PROJECT_NAME:?Set COMPOSE_PROJECT_NAME in .env (for example knowii-acceptance), so that two environments never share a project}
+
+# The logs of every container (ADR 0030): at most 3 files of 10 MB, compressed, whatever the Docker settings of the
+# server. The log of a container goes with the container. No log line stays longer than 14 days when the containers are
+# recreated within 13 days: deploy/server/knowii-update.sh does it (KNOWII_RENEW_CONTAINERS), or the operator does it
+# another way (SELF_HOSTING.md, "Docker", "Logs"). tests/Unit/ComposeLogLimitTest.php checks that every service has it.
+x-logging: &logging
+  driver: local
+  options:
+    max-size: 10m
+    max-file: '3'
 
 x-knowii: &knowii
   image: ${KNOWII_IMAGE:-ghcr.io/knowii-oss/knowii:main}
   restart: unless-stopped
   init: true
+  logging: *logging
   env_file: .env
   volumes:
     # Uploads, private files and exports
@@ -124,6 +136,7 @@ services:
   postgres:
     image: ${POSTGRES_IMAGE:-postgres:18}
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_DB: ${DB_DATABASE:?Set DB_DATABASE in .env}
       POSTGRES_USER: ${DB_USERNAME:?Set DB_USERNAME in .env}
