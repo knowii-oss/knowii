@@ -43,7 +43,7 @@ A personal API token (created on the "API tokens" page of the user menu) has abi
 | `events:write`      | Create, change, publish, cancel, duplicate and delete events, set and clear your own answer to an event (not in the default set) |
 | `event-answers:read` | Read who answered the events that you host or manage: the names of Yes and of Replay only, the counts, and the limit of places (`capacity`) of these events (not in the default set). Your own answer needs `events:read` |
 | `groups:read`       | Read access groups and their members                                  |
-| `groups:write`      | Manage access groups and their members (a sync from another system)   |
+| `groups:write`      | Manage access groups and their members (a sync from another system), and the access groups of every new member (with `communities:write`) |
 | `member-tags:read`  | Read the member tags of a community and the members who have them (not in the default set). The member list holds the tags of each member with `communities:read` |
 | `member-tags:write` | Create, rename, recolor and delete member tags, put them on members and take them off (not in the default set) |
 | `invitations:read`  | Read the imports of invitations and their rows, with the email addresses (not in the default set)              |
