@@ -10,7 +10,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * The lock screen of a space (#1421, ADR 0082). Every reader gets the rendered text; the people who write it
+ * The lock screen of a space (#1421, ADR 0082). Every reader gets the locked shape of the space and the rendered text: the
+ * members who see the space locked (`SpacePolicy::viewLocked`) and the people who write it. The people who write it
  * (`SpacePolicy::manageLockScreen`) also get the Markdown source, the image upload, the switch and the date, with the
  * large fields. A space without a written lock screen gives an unsaved model: the name of the space as the title, no text.
  *
@@ -32,6 +33,8 @@ class SpaceLockScreenResource extends AbstractKnowiiJsonResource
         $writer = $this->serializeLargeFields && self::writes($request, $space);
 
         return [
+            // The locked shape of the space, for every reader: what a member who sees the space locked learns of it
+            'space' => $space->toResource(LockedSpaceResource::class),
             // Never empty: the name of the space when no title is written
             'title' => filled($lockScreen->title) ? $lockScreen->title : $space->name,
             'body_html' => $lockScreen->body_html ?? '',

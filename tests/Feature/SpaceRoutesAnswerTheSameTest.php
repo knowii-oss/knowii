@@ -205,6 +205,31 @@ test('every API route under a space gives the same answer for a space that the r
         ->and($notRefused)->toBe([]);
 });
 
+test('a space shown locked: the lock screen routes give a visitor and a person who is not a member the answer of a space that does not exist (#1421, ADR 0082)', function () {
+    $c = $this->c;
+    $this->space->update(['show_locked' => true]);
+    $json = ['Accept' => 'application/json'];
+    $differences = [];
+
+    $pairs = spaceRoutesNaming(ApiRoutes::PARAM_LOCKED_SPACE);
+    foreach ($pairs as [$method, $route]) {
+        $values = [...spaceRoutesChildren($route), ApiRoutes::PARAM_COMMUNITY => $c['community']->cuid];
+        $lockedUrl = spaceRoutesAddress($route, [...$values, ApiRoutes::PARAM_LOCKED_SPACE => $this->space->cuid]);
+        $missingUrl = spaceRoutesAddress($route, [...$values, ApiRoutes::PARAM_LOCKED_SPACE => (new Cuid2)->toString()]);
+
+        foreach (['a visitor' => null, 'a person who is not a member' => $c['outsider']] as $reader => $user) {
+            $locked = spaceRoutesAnswer(spaceRoutesAsk($user, $method, $lockedUrl, $json, true));
+            $missing = spaceRoutesAnswer(spaceRoutesAsk($user, $method, $missingUrl, $json, true));
+            if ($locked !== $missing) {
+                $differences[] = spaceRoutesDifference("{$method} {$route->uri()} ({$reader})", $locked, $missing);
+            }
+        }
+    }
+
+    expect($pairs)->toHaveCount(2)
+        ->and($differences)->toBe([]);
+});
+
 test('every page under a space gives the same answer for a space that the reader cannot read and for a space that does not exist', function () {
     $c = $this->c;
     $pairs = spaceRoutesNaming('spaceSlug');

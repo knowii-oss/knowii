@@ -40,15 +40,25 @@ final class SpaceAccess
     }
 
     /**
-     * The binding of `{lockedSpace}`, the space of the lock screen routes only (#1421, ADR 0082). Today it lets in the
-     * readers of the space only, and gives exactly the answers of bindRoute(); the members who see the space locked come
-     * with the lock page
+     * The binding of `{lockedSpace}`, the space of the lock screen routes only (#1421, ADR 0082): the space when the reader
+     * reads it or sees it locked (`SpacePolicy::viewLocked`), else exactly the answer of bindRoute()
      *
      * @throws AuthorizationException
      */
     public static function bindLocked(string $cuid, Route $route): Space
     {
-        return self::bindRoute($cuid, $route);
+        $community = self::communityOf($route);
+        $space = $community->spaces()->where('cuid', $cuid)->first();
+        $reader = request()->user();
+
+        if ($space !== null && $reader !== null) {
+            $space->setRelation('community', $community);
+            if (Gate::forUser($reader)->allows('viewLocked', $space)) {
+                return $space;
+            }
+        }
+
+        return self::readable(request(), $community, $space, $cuid);
     }
 
     /**

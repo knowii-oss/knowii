@@ -19,9 +19,9 @@ use Illuminate\Support\Facades\Gate;
 /**
  * The lock screen of a space for access groups (#1421, ADR 0082): what its managers write for the members of the community
  * who cannot read the space, and the switch that shows the space to them with a lock. The people who manage the spaces and
- * read the space write it (the owner, the admins and the moderators with "manage spaces"). A space that the reader cannot
- * read answers as every route under a space: 403 for a member of the community, the answer of a space that does not exist
- * for a person who is not a member.
+ * read the space write it (the owner, the admins and the moderators with "manage spaces"); the members who see the space
+ * locked read it. Any other space that the reader cannot read answers as every route under a space: 403 for a member of
+ * the community, the answer of a space that does not exist for a person who is not a member.
  */
 class SpaceLockScreenApiController extends Controller
 {
@@ -30,19 +30,21 @@ class SpaceLockScreenApiController extends Controller
     /**
      * Read the lock screen of a space.
      *
-     * Every reader: `title` (the name of the space when no title is written), `body_html` (the text, rendered without
-     * mention links and without video players; empty when there is none), `image` (`url`, `width`, `height`, `srcset`
-     * (null when the upload has no smaller version), `alt`; null when there is no image) and `ways_in` (a list of `name`,
-     * `text` and `url`, in their order). The people who write it also get `body` (the Markdown source),
-     * `image_upload_cuid`, `show_locked` and `updated_at` (null when nothing was written yet). Today only they read it: a
-     * member who reads the space and does not write its lock screen gets 404.
+     * The members of the community who see the space locked read it, and the people who write it. Every reader: `space`
+     * (the locked shape of the space: `cuid`, `name`, `slug`, `emoji`, `type`, `space_group_cuid` and `locked`, always
+     * true), `title` (the name of the space when no title is written), `body_html` (the text, rendered without mention
+     * links and without video players; empty when there is none), `image` (`url`, `width`, `height`, `srcset` (null when
+     * the upload has no smaller version), `alt`; null when there is no image) and `ways_in` (a list of `name`, `text` and
+     * `url`, in their order). The people who write it also get `body` (the Markdown source), `image_upload_cuid`,
+     * `show_locked` and `updated_at` (null when nothing was written yet). A member who reads the space and does not write
+     * its lock screen gets 404: there is no lock screen for them.
      *
      * @throws AuthenticationException
      */
     final public function show(Request $request, Community $community, Space $lockedSpace): JsonResponse
     {
         $user = self::user($request);
-        if (! Gate::forUser($user)->allows('manageLockScreen', $lockedSpace)) {
+        if (! Gate::forUser($user)->any(['viewLocked', 'manageLockScreen'], $lockedSpace)) {
             throw (new ModelNotFoundException)->setModel(SpaceLockScreen::class);
         }
 
