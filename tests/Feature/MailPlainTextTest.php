@@ -7,6 +7,7 @@ use App\Mail\ConfirmNewEmailAddress;
 use App\Mail\EmailAddressChanged;
 use App\Mail\EmailAddressHasAccount;
 use App\Mail\FinishSignUp;
+use App\Mail\IllegalContentReported;
 use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
 use App\Mail\ProofLink;
@@ -121,6 +122,16 @@ function mailPlainTextCase(string $class): array
             $token = str_repeat('a1', 32);
 
             return ['send' => $to(new FinishSignUp($token, 60)), 'values' => 0, 'subject' => 'Finish your sign-up to Knowii', 'anchors' => [['Finish my sign-up', 'https://knowii.test/register/link/'.$token, true]]];
+        case IllegalContentReported::class:
+            $url = 'https://knowii.test/community/notes/space/talk/post/a-post';
+
+            return [
+                'send' => $to(new IllegalContentReported(MAIL_PLAIN_TEXT_TYPED, 'post', $url, MAIL_PLAIN_TEXT_TYPED, 'case-cuid')),
+                // The sentence of the community and the words of the report
+                'values' => 2,
+                'subject' => 'A report of illegal content in '.MAIL_PLAIN_TEXT_PRINTED,
+                'anchors' => [['Open the page of the post', $url, true]],
+            ];
         case MagicLink::class:
             $token = str_repeat('b2', 32);
 

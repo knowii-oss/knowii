@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Mail;
+
+use App\Jobs\Middleware\HideMailErrorText;
+use App\Mail\Concerns\HasDeliveryRow;
+use App\Support\MailText;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Mail\Mailable;
+use Illuminate\Queue\SerializesModels;
+
+/**
+ * A member reported content as against the law (#1394, ADR 0081, decision 23 of the reports design): one mail to the
+ * contact address of the operator, never to a member. It holds the community, the kind and the address of the item, the
+ * text of the report and the cuid of the case, and never the name, the username or the cuid of the reporter. The values
+ * are texts, not models: a report that is withdrawn before the send does not stop it. It holds the words of a person, so
+ * it is encrypted in the queue (ADR 0064). A mail that fails keeps no recipient address (HideMailErrorText).
+ */
+class IllegalContentReported extends Mailable implements ShouldBeEncrypted, ShouldQueue
+{
+    use HasDeliveryRow, Queueable, SerializesModels;
+
+    public function __construct(
+        public string $communityName,
+        public string $itemKind,
+        public string $itemUrl,
+        public string $reportText,
+        public string $caseCuid,
+    ) {}
+
+    /**
+     * A mail that fails keeps no recipient address: neither the log nor `failed_jobs` gets the text of the error
+     *
+     * @return list<object>
+     */
+    public function middleware(): array
+    {
+        return [new HideMailErrorText];
+    }
+
+    /**
+     * @return $this
+     */
+    public function build(): static
+    {
+        // The public properties also reach the view: these names are other ones
+        return $this->markdown('emails.illegal-content-reported', [
+            'community' => $this->communityName,
+            'kind' => $this->itemKind,
+            'url' => $this->itemUrl,
+            'words' => $this->reportText,
+            'case' => $this->caseCuid,
+        ])->subject(__('A report of illegal content in :community', ['community' => MailText::subject($this->communityName)]));
+    }
+}

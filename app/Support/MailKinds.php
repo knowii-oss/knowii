@@ -9,6 +9,7 @@ use App\Mail\ConfirmNewEmailAddress;
 use App\Mail\EmailAddressChanged;
 use App\Mail\EmailAddressHasAccount;
 use App\Mail\FinishSignUp;
+use App\Mail\IllegalContentReported;
 use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
 use App\Mail\NotificationMail;
@@ -54,6 +55,7 @@ final class MailKinds
         SecondFactorLocked::class => KnowiiMailKind::Account,
         // To the operator, never to a member
         MailBudgetAlert::class => KnowiiMailKind::Operator,
+        IllegalContentReported::class => KnowiiMailKind::Operator,
     ];
 
     /**

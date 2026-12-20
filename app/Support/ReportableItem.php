@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\KnowiiReportItemKind;
+use App\Models\ChatMessage;
+use App\Models\Comment;
+use App\Models\Community;
+use App\Models\CommunityResource;
+use App\Models\Post;
+use App\Models\User;
+use Carbon\Carbon;
+
+/**
+ * An item that a member can report (#1394, ADR 0081), as App\Support\ReportableItems finds it: what a report needs to
+ * know about it, the same way for every kind.
+ */
+final readonly class ReportableItem
+{
+    /**
+     * @param  Post|Comment|ChatMessage|CommunityResource|User  $model  The item; the user for a profile
+     * @param  ?int  $authorId  The author at this moment: null for a deleted account and for a resource without a curator
+     * @param  bool  $isMarker  A marker of a deleted item, or the line "left the conversation": nothing to report
+     * @param  ?string  $title  The title of a post, the name of a resource or of a member
+     * @param  string  $copy  The text that the reporters see now, as plain text
+     * @param  ?Carbon  $editedAt  The time of the last edit of a post, a comment or a message. Null for an item that never
+     *                             changed; always null for a resource and a profile, which have no time of edit
+     * @param  bool  $hasEditTime  Whether the kind has a time of edit: without one, a change is found by a comparison of the copy
+     * @param  string  $pageUrl  The address of the page that shows the item, built by the application
+     */
+    public function __construct(
+        public KnowiiReportItemKind $kind,
+        public Post|Comment|ChatMessage|CommunityResource|User $model,
+        public Community $community,
+        public ?int $spaceId,
+        public ?int $conversationId,
+        public ?int $authorId,
+        public bool $isMarker,
+        public ?string $title,
+        public string $copy,
+        public ?Carbon $editedAt,
+        public bool $hasEditTime,
+        public string $pageUrl,
+    ) {}
+
+    public function cuid(): string
+    {
+        return $this->model->cuid;
+    }
+
+    /**
+     * The item column of `moderation_cases` and its value
+     *
+     * @return array<string, int>
+     */
+    public function column(): array
+    {
+        return [$this->kind->column() => $this->model->id];
+    }
+
+    /**
+     * Whether the owner of the community wrote the item, curates it, or is the member of the profile: its team cannot
+     * decide on it (decision 7 of the reports design)
+     */
+    public function isOwnersContent(): bool
+    {
+        return $this->authorId !== null && $this->authorId === $this->community->owner_id;
+    }
+}

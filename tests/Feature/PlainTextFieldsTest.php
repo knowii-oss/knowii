@@ -14,6 +14,7 @@ use App\Contracts\Pages\CreatesPages;
 use App\Contracts\Pages\UpdatesPages;
 use App\Contracts\Posts\CreatesPosts;
 use App\Contracts\Posts\UpdatesPosts;
+use App\Contracts\Reports\ReportsContent;
 use App\Contracts\Resources\CreatesCommunityResources;
 use App\Contracts\SpaceGroups\CreatesSpaceGroups;
 use App\Contracts\SpaceGroups\UpdatesSpaceGroups;
@@ -183,6 +184,10 @@ function plainTextStored(string $field, string $text): array
             (new CaptureCommunityResource($resource, nameFromPage: true))->handle(fakeCapturer($html));
 
             return ['title' => $resource->resource->fresh()?->name, 'description' => $resource->resource->fresh()?->description, 'cover text' => $resource->resource->fresh()?->cover_image_alt, 'name in the community' => $resource->fresh()?->name];
+        case 'the text of a report':
+            $post = Post::factory()->inSpace(plainTextSpace(KnowiiSpaceType::Discussion))->create(['author_id' => test()->c['member']->id]);
+
+            return ['created' => app(ReportsContent::class)->report($owner, $community, ['item_kind' => 'post', 'item_cuid' => $post->cuid, 'reason' => 'other', 'text' => $text])->text];
         case 'the text of an image':
             return ['created' => app(UploadsImages::class)->upload($owner, $community, ['file' => UploadedFile::fake()->image('a.jpg', 20, 20), 'alt' => $text])->alt];
         case 'the name of an API token':
@@ -226,6 +231,7 @@ dataset('fields of several lines', [
     'the description of a space',
     'the description of an access group',
     'the description of a resource',
+    'the text of a report',
 ]);
 
 // The typed text, what a one-line field stores, and what a field of several lines stores
