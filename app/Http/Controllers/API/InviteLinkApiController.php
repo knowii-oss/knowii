@@ -86,7 +86,7 @@ class InviteLinkApiController extends Controller
     #[BodyParameter('active', description: 'Whether the link works', required: false, type: 'bool', example: false)]
     #[BodyParameter('expires_at', description: 'The end of the link, an ISO 8601 time with its zone, in the future. Null clears it', required: false, type: 'string|null', example: '2026-12-31T23:00:00Z')]
     #[BodyParameter('max_uses', description: 'The most people who can join through the link (1 to 10000). Null clears it', required: false, type: 'int|null', example: 100)]
-    #[BodyParameter('access_groups', description: 'Cuids of access groups of the community: replaces the list', required: false, type: 'array<string>', example: ['tz4a98xxat96iws9zmbrgj3a'])]
+    #[BodyParameter('access_groups', description: 'Cuids of access groups of the community: replaces the list. A group that a rule on an entitlement feeds is refused when the link does not store it yet', required: false, type: 'array<string>', example: ['tz4a98xxat96iws9zmbrgj3a'])]
     #[BodyParameter('member_tags', description: 'Cuids of member tags of the community: replaces the list', required: false, type: 'array<string>', example: ['pfh0haxfpzowht3oi213cqos'])]
     final public function update(Request $request, Community $community, InviteLink $inviteLink): JsonResponse
     {

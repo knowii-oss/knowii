@@ -49,6 +49,8 @@ export const INVITE_LINK_WORDS = {
   pickerDescription: 'A person gets them when they join through the link. The page of the link does not show them.',
   tagLimit: (limit: number) => `An invite link holds at most ${limit} tags`,
   fedByRuleShort: 'A rule on an entitlement feeds this group: a link cannot give it.',
+  // A group that the link stores and that a rule now feeds: it can stay on the link, and a join leaves it out (#1798)
+  fedByRuleStored: 'An entitlement gives this group. The link does not give it.',
   endsLabel: 'Ends',
   endsDate: 'Date',
   endsTime: 'Time',

@@ -154,6 +154,23 @@ test('the owner reads, changes and deletes a link', function () {
     expect(InviteLink::query()->count())->toBe(0);
 });
 
+test('the route of a change keeps a stored group that a rule feeds, and refuses a group with a rule that the request adds (#1798)', function () {
+    AccessGroupRule::query()->create(['access_group_id' => $this->group->id, 'entitlement_key' => 'example.paid']);
+    $paid = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Qxlinkgroup Paid']);
+    AccessGroupRule::query()->create(['access_group_id' => $paid->id, 'entitlement_key' => 'example.other']);
+    $path = ilapiPath($this->community, $this->link, ApiRoutes::COMMUNITY_INVITE_LINK);
+
+    ilapiAs($this->c['owner'])->patchJson($path, ['access_groups' => [$this->group->cuid], 'max_uses' => 50])
+        ->assertOk()
+        ->assertJsonPath('data.max_uses', 50)
+        ->assertJsonPath('data.access_groups', [['cuid' => $this->group->cuid, 'name' => ILAPI_GROUP_NAME, 'fed_by_rule' => true]]);
+
+    ilapiAs($this->c['owner'])->patchJson($path, ['access_groups' => [$this->group->cuid, $paid->cuid]])
+        ->assertStatus(400)
+        ->assertJsonPath('errors.access_groups.0', InviteLinkTexts::FED_BY_RULE);
+    expect($this->link->fresh()?->accessGroups->pluck('cuid')->all())->toBe([$this->group->cuid]);
+});
+
 test('the list of who joined is newest first, then by id, with the member and the date, and pages with limit and offset', function () {
     $people = User::factory()->withUserProfile()->count(3)->create();
     foreach ($people as $index => $person) {

@@ -22,5 +22,5 @@ body:json {
 }
 
 docs {
-  Changes an invite link (#1391): owner and admins. Only the fields of the request change; access_groups and member_tags replace the lists; null clears expires_at and max_uses. active false stops the link at once. A maximum at or below the count of the joins makes the link full. The people who joined before keep what they got. Token ability: invite-links:write.
+  Changes an invite link (#1391): owner and admins. Only the fields of the request change; access_groups and member_tags replace the lists; null clears expires_at and max_uses. active false stops the link at once. A maximum at or below the count of the joins makes the link full. The people who joined before keep what they got. A group that a rule on an entitlement feeds is refused when the link does not store it yet; a stored one can stay, and once removed it cannot come back (#1798). Token ability: invite-links:write.
 }
