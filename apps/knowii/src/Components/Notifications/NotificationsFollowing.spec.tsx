@@ -443,7 +443,7 @@ describe('"Following" in the Notifications panel (#1497)', () => {
       expect(screen.getByRole('region', { name: 'Notifications' })).toBeInTheDocument();
     });
 
-    it('"Mute this thread" applies at once, removes the line and says "Muted. Undo"', async () => {
+    it('"Mute this thread" applies at once, removes the line and says that its notifications are deleted for good, with "Undo" (#1794)', async () => {
       renderBell();
       const { user, menu } = await openMenu(/First thread/);
 
@@ -455,7 +455,7 @@ describe('"Following" in the Notifications panel (#1497)', () => {
       if (!status) {
         throw new Error('A status message expected');
       }
-      expect(status).toHaveTextContent('Muted. Undo');
+      expect(status).toHaveTextContent('Thread muted. Its notifications are deleted for good. Undo');
       expect(within(status).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
       // No question is asked
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -475,7 +475,7 @@ describe('"Following" in the Notifications panel (#1497)', () => {
       await waitFor(() => expect(within(panel()).getAllByRole('status')[0]).toHaveTextContent('Mute undone'));
     });
 
-    it('"Muted. Undo" lasts 8 seconds', async () => {
+    it('"Undo" of a mute lasts 8 seconds', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       renderBell();
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
@@ -496,7 +496,7 @@ describe('"Following" in the Notifications panel (#1497)', () => {
       expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     });
 
-    it('"Mute <space>" sets the level to Muted, removes every line of the space and can be undone', async () => {
+    it('"Mute <space>" sets the level to Muted, removes every line of the space for good, says so, and the level can be undone (#1794)', async () => {
       api.list.mockResolvedValue(page([makeNotification('need', { title: 'Needs you title' })]));
       follow.getLevel.mockResolvedValue(follow.level('mine', false));
       renderBell();
@@ -509,11 +509,15 @@ describe('"Following" in the Notifications panel (#1497)', () => {
       expect(follow.setLevel).toHaveBeenCalledWith('c1', 's1', 'none');
       await waitFor(() => expect(within(followingSection()).queryByRole('listitem')).toBeNull());
       expect(within(panel()).queryByText('Needs you title')).toBeNull();
-      expect(within(panel()).getAllByRole('status')[0]).toHaveTextContent('Muted. Undo');
+      expect(within(panel()).getAllByRole('status')[0]).toHaveTextContent(
+        'Open discussion muted. Its notifications are deleted for good. Undo',
+      );
 
-      // The member had no choice: Undo forgets the mute
+      // The member had no choice: Undo forgets the mute. The server deleted the lines (ADR 0042): they do not come back.
       await user.click(screen.getByRole('button', { name: 'Undo' }));
       expect(follow.resetLevel).toHaveBeenCalledWith('c1', 's1');
+      await waitFor(() => expect(within(panel()).getAllByRole('status')[0]).toHaveTextContent('Mute undone'));
+      expect(within(followingSection()).queryByRole('listitem')).toBeNull();
     });
 
     it('says so, and keeps the lines, when the mute fails', async () => {
@@ -539,6 +543,22 @@ describe('"Following" in the Notifications panel (#1497)', () => {
       expect(within(line).getByText('You follow this thread because you replied in it.')).toBeInTheDocument();
       const link = within(line).getByRole('link', { name: 'Notification settings for Open discussion' });
       expect(link).toHaveAttribute('href', '/profile.notifications/#notifications-space-s1');
+    });
+
+    it('puts the focus on the reason, which shows the focus ring of the list (#1794)', async () => {
+      api.following.mockResolvedValue(page([makeFollowing('a', { title: 'First thread', follow_reason: 'replied' })]));
+      renderBell();
+      const { user, menu } = await openMenu(/First thread/);
+
+      await user.click(within(menu).getByRole('menuitem', { name: 'Why did I get this?' }));
+
+      const reason = within(lineOf(/First thread/))
+        .getByText('You follow this thread because you replied in it.')
+        .closest('[tabindex="-1"]') as HTMLElement;
+      await waitFor(() => expect(reason).toHaveFocus());
+      // A box that only gets the focus from the code: the ring shows on any focus, with a solid style (outline-none
+      // sets the style to none)
+      expect(reason).toHaveClass('focus:outline-2', 'focus:outline-solid', 'focus:outline-primary');
     });
 
     it('says why for each reason', async () => {

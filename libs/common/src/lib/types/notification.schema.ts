@@ -196,7 +196,7 @@ export const EVENT_ANSWER_KINDS: readonly NotificationKind[] = [
  *    "Lesson <title> of <course> is out"
  * 3. "Tue 18 Nov, 17:00 Central European Standard Time: <title>" for a new event (#1513), in the zone of the account (else
  *    of the browser)
- * 4. For an event that the member answered (#1482): "Moved: <title>. New time: <start>", "New place or meeting address:
+ * 4. For an event that the member answered (#1482): "Moved: <title>. New time: <start>", "Place or meeting address changed:
  *    <title>", "Cancelled: <title>", "Back on: <title>, <start>"; "Tomorrow, 17:00 Central European Standard Time: <title>"
  *    for a reminder (the day in words when it is today or tomorrow); "The replay of <title> is ready". No name, no count.
  */
@@ -262,7 +262,7 @@ export interface EventAnswerLine {
  * The sentence of a line about an event that the member answered (#1482), in the zone of the reader, or null for another
  * kind [W]:
  *
- * - a change: "Moved: <title>. New time: <start> to <end>", "New place or meeting address: <title>", "Cancelled: <title>",
+ * - a change: "Moved: <title>. New time: <start> to <end>", "Place or meeting address changed: <title>", "Cancelled: <title>",
  *   "Back on: <title>, <start> to <end>" (the range, so that a new end alone never shows the old start as the new time);
  * - a reminder: "Tomorrow, 17:00 Central European Standard Time: <title>" (an absolute time: "In 1 hour" goes stale in a
  *   list), and ". Join" after the 1-hour reminder of an event with a meeting address that the member sees;
@@ -288,7 +288,7 @@ export function eventAnswerSentence(line: EventAnswerLine, zone?: string | null)
         case 'moved':
           return time ? `Moved: ${title}. New time: ${time}` : `Moved: ${title}`;
         case 'details':
-          return `New place or meeting address: ${title}`;
+          return `Place or meeting address changed: ${title}`;
         case 'cancelled':
           return `Cancelled: ${title}`;
         case 'restored':

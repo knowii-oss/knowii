@@ -51,8 +51,11 @@ interface UndoState {
   older: boolean;
 }
 
-// "Muted. Undo": what to do to take the mute back (#1497)
+// "<what> muted. Its notifications are deleted for good. Undo": what to do to take the mute back (#1497). The server
+// deletes the open lines of what is muted (ADR 0042): "Undo" gives back the level or the state, never the lines (#1794).
 interface MuteState {
+  // What is muted: "Thread", or the name of the space
+  what: string;
   undo: () => Promise<boolean>;
 }
 
@@ -416,11 +419,11 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
     focusRequest.current = neighbour ? { cuid: neighbour.cuid } : fallback;
   };
 
-  const showMuted = (undoMute: () => Promise<boolean>) => {
+  const showMuted = (what: string, undoMute: () => Promise<boolean>) => {
     clearUndoTimer();
     setMessage(null);
     setUndo(null);
-    setMuted({ undo: undoMute });
+    setMuted({ what, undo: undoMute });
     undoTimer.current = setTimeout(() => {
       undoTimer.current = null;
       if (document.activeElement === muteUndoButton.current) {
@@ -519,7 +522,7 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
     ids.forEach(ownChange);
     refreshCount();
     // "Undo" takes the mute back on the server, which remembers the exact state before it (#1509)
-    showMuted(async () => {
+    showMuted('Thread', async () => {
       const back =
         thread.kind === 'post'
           ? await knowiiApiClient.threads.unmutePost(community.cuid, space.cuid, thread.postCuid)
@@ -550,7 +553,7 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
     const ids = dropLines(feed, notification, (other) => other.space?.cuid === space.cuid);
     ids.forEach(ownChange);
     refreshCount();
-    showMuted(async () => {
+    showMuted(space.name, async () => {
       const back =
         before.ok && before.data.chosen
           ? await knowiiApiClient.notificationLevels.set(communityCuid, space.cuid, before.data.level)
@@ -638,7 +641,7 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
           </>
         ) : muted ? (
           <>
-            Muted.{' '}
+            {muted.what} muted. Its notifications are deleted for good.{' '}
             <button
               ref={muteUndoButton}
               type="button"
