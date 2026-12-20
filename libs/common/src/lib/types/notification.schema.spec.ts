@@ -266,7 +266,7 @@ describe('the "Following" kinds (#1497)', () => {
         `Moved: Weekly review office hour. New time: ${at}`,
       );
       expect(notificationSentence(eventLine({ kind: 'event_changed', event_change: 'details' }), zone)).toBe(
-        'New place or meeting address: Weekly review office hour',
+        'Place or meeting address changed: Weekly review office hour',
       );
       expect(notificationSentence(eventLine({ kind: 'event_changed', event_change: 'cancelled' }), zone)).toBe(
         'Cancelled: Weekly review office hour',

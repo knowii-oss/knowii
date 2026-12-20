@@ -10,7 +10,7 @@ enum KnowiiEventChange: string
 {
     // The start or the end moved: "Moved: <title>. New time: <start>"
     case Moved = 'moved';
-    // The meeting address or the place changed: "New place or meeting address: <title>"
+    // The meeting address or the place changed: "Place or meeting address changed: <title>"
     case Details = 'details';
     // "Cancelled: <title>"
     case Cancelled = 'cancelled';
