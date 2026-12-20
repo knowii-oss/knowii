@@ -454,12 +454,26 @@ test('API: the space groups of a visitor and of an outsider hold the public spac
         ->and($spacesOf('member'))->toContain($this->hiddenMembers->cuid)->toContain($this->publicChat->cuid);
 });
 
-test('locked: a space shown locked stays out of the public page and of every read of a visitor and an outsider (#1421, row 24)', function (string $reader) {
+test('locked: a space shown locked stays out of the public page, the pages of a public space and every read of a visitor and an outsider (#1421, row 24)', function (string $reader) {
     publicPageCommunity('discussion');
     $this->hiddenGroups->update(['show_locked' => true]);
     $spaceGroups = publicPageApiUrls()['space groups'];
 
+    $community = $this->c['community'];
+    $pages = [
+        'the public page' => publicPageUrl(),
+        'a public space' => route('spaces.show', ['communitySlug' => $community->slug, 'spaceSlug' => $this->publicSpace->slug]),
+        'a post of it' => route('posts.show', ['communitySlug' => $community->slug, 'spaceSlug' => $this->publicSpace->slug, 'postSlug' => $this->publicPost->slug]),
+    ];
     publicPageAssertNoLeak(publicPageAs($reader, publicPageUrl())->assertOk()->viewData('page')['props'], $reader);
+    foreach ($pages as $what => $url) {
+        // The whole answer: the props, the shared props and the headers
+        $response = publicPageAs($reader, $url)->assertOk();
+        $text = (string) $response->getContent().json_encode($response->headers->all());
+        foreach ([$this->hiddenGroups->cuid, $this->hiddenGroups->slug, 'SECRET-GROUPS-SPACE', 'SECRET-ACCESS-GROUP', '"locked":true', '&quot;locked&quot;:true'] as $marker) {
+            expect($text)->not->toContain($marker, "{$what}: {$marker}");
+        }
+    }
     foreach ([...publicPageApiUrls(), 'space groups with locked' => $spaceGroups.'?include=locked'] as $url) {
         publicPageAssertNoLeak((array) publicPageApiAs($reader, $url)->assertOk()->json(), 'visitor');
     }

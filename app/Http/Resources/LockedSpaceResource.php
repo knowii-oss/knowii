@@ -16,7 +16,7 @@ use Illuminate\Http\Request;
 class LockedSpaceResource extends AbstractKnowiiJsonResource
 {
     /**
-     * WARNING: The fields MUST remain aligned with lockedSpaceSchema (space-lock-screen.schema.ts)
+     * WARNING: The fields MUST remain aligned with lockedSpaceSchema (space.schema.ts)
      *
      * @return array<string, mixed>
      */
