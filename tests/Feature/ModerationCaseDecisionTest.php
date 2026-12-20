@@ -22,6 +22,7 @@ use App\Models\Resource;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
@@ -210,6 +211,14 @@ test('remove the member needs "manage members" and, with a token, communities:wr
             ->and($this->author->fresh()?->belongsToCommunity($this->c['community']))->toBeTrue();
     };
 
+    // The refusal comes before anything changes: no delete starts, also one that a rollback would undo
+    $deletes = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $logged) use (&$deletes): void {
+        if (str_starts_with($logged->message, 'Post deleted')) {
+            $deletes[] = $logged->message;
+        }
+    });
+
     // A moderator without "manage members"
     mcdDecide($this->c['moderator'], $case->cuid, $body, ['moderation:write', 'communities:write'])->assertForbidden();
     $unchanged();
@@ -217,6 +226,7 @@ test('remove the member needs "manage members" and, with a token, communities:wr
     // A token without communities:write, for a person who may remove the member
     mcdDecide($this->c['admin'], $case->cuid, $body, ['moderation:write'])->assertForbidden();
     $unchanged();
+    expect($deletes)->toBe([]);
 
     // A moderator with "manage members"
     mcdManageMembers(true);
