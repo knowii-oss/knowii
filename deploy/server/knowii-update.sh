@@ -4,13 +4,12 @@
 # A systemd timer runs this script every few minutes (knowii-update@.timer). Each run asks the registry for the digest
 # of the followed tag. When it changed, the script notes the image that runs, pulls the new one, reads its commit, and
 # downloads the files of that commit from the source repository. It copies the legal texts of the commit, starts the new
-# image, waits for it and runs `php artisan app:health`. When a step fails, it puts the files and the image of before
-# back, and records the digest that failed, so that the next runs do not try it again. A run records an image as
+# image, waits for it and runs `php artisan app:health`. When a step fails, it puts the legal texts and the image of
+# before back, and records the digest that failed, so that the next runs do not try it again. A run records an image as
 # deployed only after its deep check passed. A run that stopped before its end is rolled back by the next one.
 #
-# The Compose file stays the one of the server by default: the script only says when the file of the commit differs.
-# With KNOWII_SYNC_COMPOSE_FILE=true it installs the file of the commit, unless that file gives a container more rights
-# on the server than the installed one.
+# The Compose file is the one of the server, and only a person changes it. The script compares it with the Compose file
+# of the commit of the image that runs, and writes one line at each run while the two differ.
 #
 # The age of the logs (ADR 0030): a log goes with its container. The script recreates the containers of the project
 # when the oldest one is older than LOG_DAILY_DAYS - 1 days (LOG_DAILY_DAYS of the .env of the project, the number that
@@ -34,27 +33,6 @@ readonly RUNBOOK='documentation/runbooks/deploy-and-roll-back-acceptance.md'
 # The default of LOG_DAILY_DAYS in config/logging.php (tests/Unit/ServerUpdateScriptTest.php ties the two)
 readonly DEFAULT_LOG_DAYS=14
 
-# The rights that a Compose file gives a container on the server, one line each, from `docker compose config --format
-# json`: privileged, a host namespace, an added capability, a device, a security option, a bind mount outside the folder
-# of the project, the Docker socket, a named volume with driver options.
-# shellcheck disable=SC2016
-readonly RIGHTS_FILTER='
-  ((.services // {}) | to_entries[] | .key as $service | .value as $s
-    | (if $s.privileged == true then "service \($service): privileged" else empty end),
-      (("network_mode", "pid", "ipc", "userns_mode", "uts", "cgroup") as $key
-        | ($s[$key] // "") | tostring | select(. != "") | "service \($service): \($key) \(.)"),
-      (($s.cap_add // [])[] | "service \($service): cap_add \(.)"),
-      (($s.devices // [])[] | "service \($service): device \(if type == "object" then (.source // "") else (tostring | split(":")[0]) end)"),
-      (($s.security_opt // [])[] | "service \($service): security_opt \(.)"),
-      (($s.volumes // [])[] | select(type == "object" and .type == "bind") | .source as $source
-        | if ($source | test("(^|/)docker\\.sock$")) then "service \($service): the Docker socket \($source)"
-          elif ($source == $dir or ($source | startswith($dir + "/"))) then empty
-          else "service \($service): a bind mount of \($source)" end)),
-  ((.volumes // {}) | to_entries[]
-    | select((.value.driver_opts // {}) != {} or ((.value.driver // "local") != "local"))
-    | "volume \(.key): a driver or driver options")
-'
-
 log() {
     printf 'knowii-update: %s\n' "$*"
 }
@@ -72,7 +50,6 @@ load_settings() {
     KNOWII_IMAGE_REPOSITORY="${KNOWII_IMAGE_REPOSITORY:-ghcr.io/knowii-oss/knowii}"
     KNOWII_FOLLOW_TAG="${KNOWII_FOLLOW_TAG:-main}"
     KNOWII_SOURCE_REPOSITORY="${KNOWII_SOURCE_REPOSITORY:-knowii-oss/knowii}"
-    KNOWII_SYNC_COMPOSE_FILE="${KNOWII_SYNC_COMPOSE_FILE:-false}"
     KNOWII_LEGAL_DIR="${KNOWII_LEGAL_DIR:-}"
     KNOWII_WAIT_TIMEOUT="${KNOWII_WAIT_TIMEOUT:-300}"
     KNOWII_RENEW_CONTAINERS="${KNOWII_RENEW_CONTAINERS:-true}"
@@ -119,15 +96,8 @@ load_settings() {
         fail "KNOWII_LEGAL_DIR must be a folder of the repository, without '..': $KNOWII_LEGAL_DIR"
         return 1
     fi
-    local name
-    for name in KNOWII_SYNC_COMPOSE_FILE KNOWII_RENEW_CONTAINERS; do
-        if [[ "${!name}" != true && "${!name}" != false ]]; then
-            fail "$name must be true or false: ${!name}"
-            return 1
-        fi
-    done
-    if [ "$KNOWII_SYNC_COMPOSE_FILE" = true ] && ! command -v jq >/dev/null 2>&1; then
-        fail "KNOWII_SYNC_COMPOSE_FILE=true needs jq, to read the rights that the Compose file gives the containers"
+    if [[ "$KNOWII_RENEW_CONTAINERS" != true && "$KNOWII_RENEW_CONTAINERS" != false ]]; then
+        fail "KNOWII_RENEW_CONTAINERS must be true or false: $KNOWII_RENEW_CONTAINERS"
         return 1
     fi
     if [[ ! "$KNOWII_WAIT_TIMEOUT" =~ ^[1-9][0-9]{0,4}$ ]]; then
@@ -176,19 +146,13 @@ prepare_state_dir() {
 
 # --- Docker -----------------------------------------------------------------------------------------------------------
 
-# docker compose with the files of the project (the override file last, so that its values win). $1: the Compose file
-compose_files() {
-    local compose_file="$1"
-    shift
-    local files=(-f "$compose_file")
+# docker compose with the files of the project (the override file last, so that its values win)
+compose() {
+    local files=(-f "$KNOWII_DIR/$KNOWII_COMPOSE_FILE")
     if [ -n "$KNOWII_COMPOSE_OVERRIDE_FILE" ]; then
         files+=(-f "$KNOWII_DIR/$KNOWII_COMPOSE_OVERRIDE_FILE")
     fi
     docker compose --project-directory "$KNOWII_DIR" "${files[@]}" "$@"
-}
-
-compose() {
-    compose_files "$KNOWII_DIR/$KNOWII_COMPOSE_FILE" "$@"
 }
 
 # docker compose with one image for the application services (KNOWII_IMAGE of the Compose file)
@@ -318,20 +282,24 @@ restore_legal_texts() {
 
 # --- The Compose file of a commit -------------------------------------------------------------------------------------
 
-# The rights that the Compose file $1 (with the override file) gives the containers, sorted, one line each
-compose_rights() {
-    KNOWII_IMAGE="$2" compose_files "$1" config --format json | jq -r --arg dir "$KNOWII_DIR" "$RIGHTS_FILTER" | LC_ALL=C sort -u
+# The Compose file of the server is the one that runs; only a person changes it. The script keeps the Compose file of
+# the commit of the deployed image in the state folder (the file "commit-compose", with "commit-image": the image and
+# its commit), only to compare, and writes one line at each run while the file of the server differs from it.
+check_compose_file() {
+    local image="$1" recorded revision
+    [ -f "$KNOWII_STATE_DIR/commit-compose" ] && [ -s "$KNOWII_STATE_DIR/commit-image" ] || return 0
+    read -r recorded revision <"$KNOWII_STATE_DIR/commit-image" || true
+    [ "$recorded" = "$image" ] || return 0
+    if ! cmp -s -- "$KNOWII_STATE_DIR/commit-compose" "$KNOWII_DIR/$KNOWII_COMPOSE_FILE"; then
+        log "the Compose file of the commit $revision of the image that runs differs from $KNOWII_DIR/$KNOWII_COMPOSE_FILE. Update it by hand ($RUNBOOK, \"Update the Compose file\"): the script never changes it"
+    fi
 }
 
 # --- Deployment -------------------------------------------------------------------------------------------------------
 
 work=''
-candidate=''
 
 cleanup() {
-    if [ -n "$candidate" ]; then
-        rm -f -- "$candidate"
-    fi
     if [ -n "$work" ]; then
         rm -rf -- "$work"
     fi
@@ -343,8 +311,8 @@ refuse() {
     fail "refused $KNOWII_IMAGE_REPOSITORY@$1: $2. The image of before runs. To try it again, delete $KNOWII_STATE_DIR/failed"
 }
 
-# Downloads the archive of one commit of the source repository and takes out only the Compose file and the folder of
-# the legal texts. Returns 1 when the archive could not be downloaded or read (the next run tries again), 2 when it
+# Downloads the archive of one commit of the source repository and takes out only the Compose file (to compare) and the
+# folder of the legal texts. Returns 1 when the archive could not be downloaded or read (the next run tries again), 2 when it
 # does not hold the files.
 download_commit_files() {
     local revision="$1" destination="$2" archive="$work/source.tar.gz"
@@ -377,16 +345,13 @@ start_and_check() {
     fi
 }
 
-# Puts the Compose file, the legal texts and the image of before back. Exit code 3 when they run and pass the deep
-# check; 4 otherwise, and the next runs stop until a person acts (the file "blocked")
+# Puts the legal texts and the image of before back. Exit code 3 when they run and pass the deep check; 4 otherwise,
+# and the next runs stop until a person acts (the file "blocked")
 roll_back() {
-    local previous="$1" saved_compose="$2" saved_legal="$3" ready=true
+    local previous="$1" saved_legal="$2" ready=true
     fail "the new image failed at $failed_step: going back to $previous"
-    failed_step='the copy of the files of before'
-    if [ -n "$saved_compose" ] && ! install -m 0644 -- "$saved_compose" "$KNOWII_DIR/$KNOWII_COMPOSE_FILE"; then
-        ready=false
-    fi
-    if [ "$ready" = true ] && [ -n "$saved_legal" ] && ! restore_legal_texts "$previous" "$saved_legal"; then
+    failed_step='the copy of the legal texts of before'
+    if [ -n "$saved_legal" ] && ! restore_legal_texts "$previous" "$saved_legal"; then
         ready=false
     fi
     if [ "$ready" = true ] && start_and_check "$previous"; then
@@ -402,19 +367,17 @@ roll_back() {
 }
 
 # A run that stopped before its end (a reboot, a stop of Docker, the time limit of the unit) left the file "deploying":
-# go back to the image of before, with the files of before
+# go back to the image of before, with the legal texts of before
 finish_stopped_run() {
-    local key value target='' previous='' saved_compose='' saved_legal=''
+    local key value target='' previous='' saved_legal=''
     while IFS='=' read -r key value; do
         case "$key" in
         target) target="$value" ;;
         previous) previous="$value" ;;
-        compose) saved_compose="$value" ;;
         legal) saved_legal="$value" ;;
         esac
     done <"$KNOWII_STATE_DIR/deploying"
     if ! is_image_by_digest "$target" || ! is_image_by_digest "$previous" ||
-        [[ -n "$saved_compose" && "$saved_compose" != "$KNOWII_STATE_DIR/compose.previous.yaml" ]] ||
         [[ -n "$saved_legal" && "$saved_legal" != "$KNOWII_STATE_DIR/legal.previous.tar" ]]; then
         write_state blocked "the record of a run that stopped before its end cannot be read" || true
         fail "the record $KNOWII_STATE_DIR/deploying cannot be read. The next runs do nothing. Act by hand ($RUNBOOK), then delete $KNOWII_STATE_DIR/blocked and $KNOWII_STATE_DIR/deploying"
@@ -424,7 +387,7 @@ finish_stopped_run() {
     record_failed "${target#"$KNOWII_IMAGE_REPOSITORY@"}" || fail "the record of the digest that failed could not be written"
     failed_step='a run that stopped before its end'
     local status=0
-    roll_back "$previous" "$saved_compose" "$saved_legal" || status=$?
+    roll_back "$previous" "$saved_legal" || status=$?
     return "$status"
 }
 
@@ -464,25 +427,9 @@ deploy() {
         return 2
     fi
 
-    if [ "$KNOWII_SYNC_COMPOSE_FILE" = true ]; then
-        candidate="$KNOWII_DIR/.knowii-update-next.yaml"
-        install -m 0644 -- "$commit_compose" "$candidate"
-        if ! KNOWII_IMAGE="$target" compose_files "$candidate" config --quiet; then
-            refuse "$digest" "the Compose file of the commit $revision is not valid with the settings of this server"
-            return 2
-        fi
-        local rights_now rights_new added
-        if ! rights_now="$(compose_rights "$installed" "$previous")" || ! rights_new="$(compose_rights "$candidate" "$target")"; then
-            refuse "$digest" "the rights of the Compose file of the commit $revision could not be read"
-            return 2
-        fi
-        added="$(LC_ALL=C comm -13 <(printf '%s\n' "$rights_now") <(printf '%s\n' "$rights_new"))"
-        if [ -n "$added" ]; then
-            refuse "$digest" "the Compose file of the commit $revision gives a container more than the installed one: ${added//$'\n'/; }"
-            return 2
-        fi
-    elif ! cmp -s -- "$commit_compose" "$installed"; then
-        log "the Compose file of the commit $revision differs from $installed: this server keeps its file. Update it by hand ($RUNBOOK, \"Update the Compose file\")"
+    # The new image starts with the Compose file of this server, which only a person changes
+    if ! cmp -s -- "$commit_compose" "$installed"; then
+        log "the Compose file of the commit $revision differs from $installed: the new image starts with the file of this server. Update it by hand ($RUNBOOK, \"Update the Compose file\"): the script never changes it"
     fi
 
     local legal_texts=''
@@ -494,12 +441,8 @@ deploy() {
         fi
     fi
 
-    # Keep the files of before, for the roll back
-    local saved_compose='' saved_legal=''
-    if [ -n "$candidate" ]; then
-        saved_compose="$KNOWII_STATE_DIR/compose.previous.yaml"
-        install -m 0600 -- "$installed" "$saved_compose"
-    fi
+    # Keep the legal texts of before, for the roll back
+    local saved_legal=''
     if [ -n "$legal_texts" ]; then
         saved_legal="$KNOWII_STATE_DIR/legal.previous.tar"
         if ! save_legal_texts "$previous" "$saved_legal"; then
@@ -509,11 +452,7 @@ deploy() {
     fi
 
     # From here the stack changes. The record "deploying" lets the next run finish a run that stops before its end
-    write_state deploying "$(printf 'target=%s\nprevious=%s\ncompose=%s\nlegal=%s' "$target" "$previous" "$saved_compose" "$saved_legal")"
-    if [ -n "$candidate" ]; then
-        mv -f -- "$candidate" "$installed"
-        candidate=''
-    fi
+    write_state deploying "$(printf 'target=%s\nprevious=%s\nlegal=%s' "$target" "$previous" "$saved_legal")"
     local started=true
     if [ -n "$legal_texts" ] && ! copy_legal_texts "$target" "$legal_texts"; then
         failed_step='the copy of the legal texts'
@@ -525,13 +464,17 @@ deploy() {
     if [ "$started" = false ]; then
         record_failed "$digest" || fail "the record of the digest that failed could not be written"
         status=0
-        roll_back "$previous" "$saved_compose" "$saved_legal" || status=$?
+        roll_back "$previous" "$saved_legal" || status=$?
         return "$status"
     fi
 
     # The new image passed its deep check: only now is it the deployed one
     write_state deployed "$target"
     rm -f -- "$KNOWII_STATE_DIR/deploying" "$KNOWII_STATE_DIR/failed"
+    # The Compose file of its commit, to compare at the next runs (never used)
+    if ! install -m 0600 -- "$commit_compose" "$KNOWII_STATE_DIR/commit-compose" || ! write_state commit-image "$target $revision"; then
+        fail "the Compose file of the commit $revision could not be kept for the comparison"
+    fi
     log "deployed $target (commit $revision)"
     remove_old_images "$target" "$previous"
 }
@@ -612,6 +555,7 @@ main() {
     if [ ! -s "$KNOWII_STATE_DIR/deployed" ] || [ "$(<"$KNOWII_STATE_DIR/deployed")" != "$previous" ]; then
         write_state deployed "$previous"
     fi
+    check_compose_file "$previous"
 
     # The age of the logs comes first: a registry that does not answer never delays it
     renew_containers_if_due "$previous" || return 1
