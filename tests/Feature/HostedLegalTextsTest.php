@@ -541,12 +541,16 @@ test('the legal texts tell about the reports of content, with the period of the 
             && str_contains($html, 'a legal obligation (GDPR art. 6(1)(c)), the duties of articles 16 and 17 of the Digital Services Act')
             && str_contains($html, 'A report of illegal content also goes to DeveloPassion SRL, without your name.')
             && str_contains($html, 'Reports and decisions: while a report waits for a decision, and 365 days at most; then 190 days after the decision')
-            && str_contains($html, 'It never says who reported.'))
+            && str_contains($html, 'It never says who reported.')
+            && str_contains($html, 'Your data export holds the reports that you sent (also a report that you withdrew while we keep its case for a contest or a request of an authority)')
+            && str_contains($html, 'A report whose case is still open is left out. So is a report on an item that few members could read: when the members other than you who could read it, at the time of the report or today, are not more than the people who reported it, as in a direct message between two people. A report on an item whose conversation or space is gone is left out too.')
+            && str_contains($html, 'For a direct message, they see the reported message and up to five earlier messages of its author and of the people who reported it. A message of another participant in between shows without its text or the name of its author. They see nothing else of the conversation.'))
     );
     $this->get('/content-policy')->assertInertia(fn ($page) => $page
         ->where('updated', '2026-12-20')
         ->where('html', fn (string $html) => str_contains($html, 'A person always decides. We do not use automated tools to remove content.')
             && str_contains($html, 'DeveloPassion SRL also receives such a report, without your name.')
+            && str_contains($html, 'When you report one, the team sees that message and up to five earlier messages that its author, you or another person who reported it wrote in the conversation. A message of another participant in between shows without its text or name. The team sees nothing else.')
             && str_contains($html, 'Anyone can also report content by email, members and people who are not members alike: for the content of the owner of a community, when you are not a member, or if you prefer email, write to <a href="mailto:contact@developassion.be">'))
     );
     $this->get('/terms-of-service')->assertInertia(fn ($page) => $page
