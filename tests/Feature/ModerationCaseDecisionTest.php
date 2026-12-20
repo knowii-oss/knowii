@@ -22,7 +22,9 @@ use App\Models\Resource;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
@@ -256,6 +258,28 @@ test('two deciders at once: the second one reads the locked row, not the case th
         ->toThrow(ConflictException::class, $this->c['moderator']->name.' decided already: Kept.')
         ->and(Post::query()->whereKey($post->id)->exists())->toBeTrue()
         ->and($case->refresh()->decided_by)->toBe($this->c['moderator']->id);
+});
+
+test('the decision reads the case with a row lock inside its transaction, before it removes or writes anything', function () {
+    [$case] = mcdReported('post');
+    $baseLevel = DB::transactionLevel();
+    $statements = [];
+    DB::listen(function (QueryExecuted $query) use (&$statements) {
+        $statements[] = ['sql' => strtolower($query->sql), 'level' => DB::transactionLevel()];
+    });
+
+    mcdDecide($this->c['admin'], $case->cuid, ['content_action' => 'removed', 'ground' => 'policy_spam'])->assertOk();
+
+    $first = fn (string $pattern): ?int => array_key_first(array_filter($statements, static fn (array $statement): bool => preg_match($pattern, $statement['sql']) === 1));
+    $lock = $first('/^select .* from "moderation_cases" where .* for update$/');
+    $removal = $first('/^(delete from|update) "posts"/');
+    $decision = $first('/^update "moderation_cases"/');
+
+    expect($lock)->not->toBeNull('the decision reads the case without a row lock')
+        ->and($statements[$lock]['level'] ?? 0)->toBeGreaterThan($baseLevel)
+        ->and($removal)->toBeGreaterThan($lock)
+        ->and($decision)->toBeGreaterThan($lock)
+        ->and($statements[$decision]['level'] ?? 0)->toBe($statements[$lock]['level'] ?? -1);
 });
 
 test('a decided case that the person may not read answers as a case that does not exist, without who decided', function () {
