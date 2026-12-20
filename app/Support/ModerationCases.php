@@ -11,6 +11,8 @@ use App\Models\ModerationCase;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -19,9 +21,21 @@ use Illuminate\Support\Facades\Gate;
 final class ModerationCases
 {
     /**
-     * The cases that one query of decidersOfAny() names at most
+     * The cases that one query of deciderCuidsByCommunity() names at most
      */
     private const int CASES_PER_QUERY = 500;
+
+    /**
+     * The rank of the author of a case in its community, as CommunityRoles::rankOfUser() gives it: the owner the highest,
+     * then the role of their membership (one "when" for each role of KnowiiCommunityMemberRole), 0 for a deleted account or
+     * a person who is not a member. The ranks and the roles are bound (authorRankBindings()).
+     */
+    private const string AUTHOR_RANK_SQL = '(case when moderation_cases.author_id is null then 0'
+        .' when moderation_cases.author_id = communities.owner_id then ?::int'
+        .' else coalesce((select case author_member.role when ? then ?::int when ? then ?::int when ? then ?::int end'
+        .' from community_members as author_member'
+        .' where author_member.community_id = moderation_cases.community_id and author_member.user_id = moderation_cases.author_id'
+        .' limit 1), 0) end)';
 
     /**
      * The queue of the team as the person reads it (slice R2a): the cases of the community that they may decide on, with
@@ -113,32 +127,95 @@ final class ModerationCases
     }
 
     /**
-     * The people who may decide now on at least one of these cases of the community: the live update of the queue goes to
-     * them. The team is read once, then one query per person with the database form of the same rule
-     * (ModerationCase::scopeDecidableBy) for each part of 500 cases, so the cost follows the size of the team, not the
-     * number of cases. The cases must still exist.
+     * The people who may decide now on at least one of these cases, by community: the cuid of each community, with the
+     * cuids of its people, the owner first, then the admins, then the moderators. Every live update of the queue reads it.
+     * It is one query for each part of 500 cases, whatever the number of communities and the size of their teams: the rule
+     * of ModerationCasePolicy::view written for the database, with the person as a column. The cases must still exist.
+     * ModerationCaseAccessTest holds it together with the policy.
      *
      * @param  list<int>  $caseIds
-     * @return list<User>
+     * @return array<string, list<string>>
      */
-    public static function decidersOfAny(Community $community, array $caseIds): array
+    public static function deciderCuidsByCommunity(array $caseIds): array
     {
-        if ($caseIds === []) {
-            return [];
+        $byCommunity = [];
+        foreach (array_chunk($caseIds, self::CASES_PER_QUERY) as $part) {
+            $rows = self::decidersQuery($part)->get();
+            foreach ($rows as $row) {
+                /** @var object{community_cuid: string, user_cuid: string} $row */
+                $byCommunity[$row->community_cuid][$row->user_cuid] = true;
+            }
         }
-        $parts = array_chunk($caseIds, self::CASES_PER_QUERY);
 
-        return array_values(self::teamOf($community)
-            ->filter(static function (User $user) use ($community, $parts): bool {
-                foreach ($parts as $part) {
-                    if (ModerationCase::query()->decidableBy($user, $community)->whereKey($part)->exists()) {
-                        return true;
-                    }
-                }
+        return array_map(static fn (array $users): array => array_keys($users), $byCommunity);
+    }
 
-                return false;
+    /**
+     * The pairs (community, person) of the cases: the people of the team who hold "delete content" (the owner, the admins,
+     * the moderators when the community gives them the right), who rank above the author of a case, and who read its space
+     * (the owner and the admins read every space; a profile and a direct message have none)
+     *
+     * @param  list<int>  $caseIds
+     */
+    private static function decidersQuery(array $caseIds): QueryBuilder
+    {
+        $communities = DB::table('moderation_cases')->select('community_id')->whereIn('id', $caseIds);
+        $ownerRank = CommunityRoles::rankOf(null);
+        $adminRank = CommunityRoles::rankOf(KnowiiCommunityMemberRole::Admin);
+        $moderatorRank = CommunityRoles::rankOf(KnowiiCommunityMemberRole::Moderator);
+        // A community that never set the right holds the default
+        $deleteContent = KnowiiModeratorPermission::DeleteContent->value;
+        $byDefault = KnowiiModeratorPermission::defaults()[$deleteContent] ? 'true' : 'false';
+
+        $owners = DB::table('communities')
+            ->selectRaw('communities.id as community_id, communities.owner_id as user_id, ?::int as decider_rank', [$ownerRank])
+            ->whereIn('communities.id', $communities);
+        $team = DB::table('community_members')
+            ->join('communities', 'communities.id', '=', 'community_members.community_id')
+            ->selectRaw('community_members.community_id, community_members.user_id, case when community_members.role = ? then ?::int else ?::int end as decider_rank', [KnowiiCommunityMemberRole::Admin->value, $adminRank, $moderatorRank])
+            ->whereIn('community_members.community_id', $communities)
+            // The owner counts once, as the owner
+            ->whereColumn('community_members.user_id', '!=', 'communities.owner_id')
+            ->where(static function (QueryBuilder $allowed) use ($deleteContent, $byDefault): void {
+                $allowed->where('community_members.role', KnowiiCommunityMemberRole::Admin->value)
+                    ->orWhere(static function (QueryBuilder $moderator) use ($deleteContent, $byDefault): void {
+                        $moderator->where('community_members.role', KnowiiCommunityMemberRole::Moderator->value)
+                            ->whereRaw('coalesce((communities.moderator_permissions->>?)::boolean, ?::boolean)', [$deleteContent, $byDefault]);
+                    });
+            });
+
+        return DB::table('moderation_cases')
+            ->join('communities', 'communities.id', '=', 'moderation_cases.community_id')
+            ->joinSub($owners->unionAll($team), 'deciders', 'deciders.community_id', '=', 'moderation_cases.community_id')
+            ->join('users', 'users.id', '=', 'deciders.user_id')
+            ->whereIn('moderation_cases.id', $caseIds)
+            ->whereRaw(self::AUTHOR_RANK_SQL.' < deciders.decider_rank', self::authorRankBindings())
+            ->where(static function (QueryBuilder $space) use ($adminRank): void {
+                $space->where('deciders.decider_rank', '>=', $adminRank)
+                    ->orWhere(static fn (QueryBuilder $none) => $none->whereNull('moderation_cases.space_id')->whereIn('moderation_cases.item_kind', KnowiiReportItemKind::withoutSpace()))
+                    ->orWhereExists(SpaceReaders::exists('moderation_cases.space_id', 'deciders.user_id'));
             })
-            ->all());
+            ->groupBy('communities.cuid', 'users.cuid')
+            ->selectRaw('communities.cuid as community_cuid, users.cuid as user_cuid, max(deciders.decider_rank) as decider_rank, min(users.id) as user_id')
+            ->orderBy('community_cuid')
+            ->orderByDesc('decider_rank')
+            ->orderBy('user_id');
+    }
+
+    /**
+     * The bindings of AUTHOR_RANK_SQL: the rank of the owner, then each role with its rank (CommunityRoles::rankOf())
+     *
+     * @return list<int|string>
+     */
+    private static function authorRankBindings(): array
+    {
+        $bindings = [CommunityRoles::rankOf(null)];
+        foreach (KnowiiCommunityMemberRole::cases() as $role) {
+            $bindings[] = $role->value;
+            $bindings[] = CommunityRoles::rankOf($role);
+        }
+
+        return $bindings;
     }
 
     /**

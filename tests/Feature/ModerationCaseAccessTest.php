@@ -25,9 +25,10 @@ use Illuminate\Support\Facades\Mail;
 
 /*
  * Who reads a moderation case (#1394, slice R2a of the reports design, section 5): a person with "delete content" who
- * ranks above the author of the case, and, for an item of a space, who reads the space. The rule is written twice, in
- * ModerationCasePolicy::view and in ModerationCase::scopeDecidableBy (the queue and its count): each test checks both, and
- * the deciders of a case, against the same expected readers.
+ * ranks above the author of the case, and, for an item of a space, who reads the space. The rule is written three times, in
+ * ModerationCasePolicy::view, in ModerationCase::scopeDecidableBy (the queue and its count) and in
+ * ModerationCases::deciderCuidsByCommunity (the live updates): each test checks all of them, and the deciders of a case,
+ * against the same expected readers.
  */
 
 const MCA_READERS = ['owner', 'admin', 'moderator', 'member', 'outsider'];
@@ -57,8 +58,8 @@ function mcaCaseOn(?User $author, ?Space $space = null): ModerationCase
 }
 
 /**
- * The readers of the case, by name, read in four ways that must agree: the policy, the queue, the count of the queue and
- * the deciders of the case
+ * The readers of the case, by name, read in five ways that must agree: the policy, the queue, the count of the queue, the
+ * deciders of the case, and the deciders of many cases of many communities that the live updates read
  *
  * @return list<string>
  */
@@ -68,8 +69,9 @@ function mcaReadersOf(ModerationCase $case): array
     $community = Community::query()->findOrFail($case->community_id);
     $case = ModerationCase::query()->findOrFail($case->id);
     $deciders = array_map(static fn (User $user): int => $user->id, ModerationCases::decidersOf($case));
-    // The database form of the deciders, which the live update reads, gives the same people
-    expect(array_map(static fn (User $user): int => $user->id, ModerationCases::decidersOfAny($community, [$case->id])))->toBe($deciders);
+    // The database form of the deciders, which every live update of the queue reads, gives the same people
+    $deciderCuids = array_map(static fn (User $user): string => $user->cuid, ModerationCases::decidersOf($case));
+    expect(ModerationCases::deciderCuidsByCommunity([$case->id])[$community->cuid] ?? [])->toEqualCanonicalizing($deciderCuids);
     $readers = [];
     foreach (MCA_READERS as $name) {
         $user = User::query()->findOrFail($c[$name]->id);
