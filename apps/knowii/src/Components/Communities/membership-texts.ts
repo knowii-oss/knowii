@@ -37,6 +37,17 @@ export const HIDDEN_FROM_MEMBER_LIST =
   'In the tool that this community used before, you chose to be hidden from its member list. So you are hidden from the member lists of all your communities here. You can change this in your profile.';
 
 /**
+ * The link of that message to the switch "Show me in the member list of my communities" of the profile (#1795).
+ * WARNING: aligned with CommunityInvitationController::MEMBER_LIST_SETTING_LINK and MEMBER_LIST_SECTION_ID
+ */
+export const MEMBER_LIST_SETTING_LINK = 'Open the member list setting';
+
+/**
+ * The id of the section of that switch on the profile page: the link of the message opens the page at the switch
+ */
+export const MEMBER_LIST_SECTION_ID = 'member-list';
+
+/**
  * What a leave also does, for every join policy: the person leaves the group conversations of the community (ADR 0028
  * point 6)
  */

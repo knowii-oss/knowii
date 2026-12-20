@@ -9,7 +9,12 @@ const page = vi.hoisted(() => ({
   user: null as { cuid: string; name: string; email: string; avatar_url: string | null; time_zone?: string | null } | null,
   catchUp: null as { since: string } | null,
   url: '/community/tests',
-  flash: {} as { banner?: string; bannerStyle?: 'success' | 'danger'; bannerSticky?: boolean },
+  flash: {} as {
+    banner?: string;
+    bannerStyle?: 'success' | 'danger';
+    bannerSticky?: boolean;
+    bannerAction?: { label: string; href: string };
+  },
 }));
 
 vi.mock('@inertiajs/react', () => ({
@@ -279,6 +284,19 @@ describe('AppLayout with a message of the server (#1396)', () => {
     vi.useRealTimers();
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
     expect(screen.queryByText('Welcome to Atlas Garden. You are hidden.')).toBeNull();
+  });
+
+  it('shows the link of a message under it (#1795)', () => {
+    page.user = null;
+    page.flash = {
+      banner: 'Welcome to Atlas Garden. You are hidden.',
+      bannerStyle: 'success',
+      bannerSticky: true,
+      bannerAction: { label: 'Open the member list setting', href: '/user/profile#member-list' },
+    };
+    renderWithToaster();
+
+    expect(screen.getByRole('link', { name: 'Open the member list setting' })).toHaveAttribute('href', '/user/profile#member-list');
   });
 
   it('lets a short message go after its time', () => {

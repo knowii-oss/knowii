@@ -108,13 +108,11 @@ class InviteLinkController extends Controller
         }
 
         $request->session()->forget(self::SESSION_KEY);
-        $redirect = redirect()->route('communities.show', ['communitySlug' => $joined->slug]);
 
-        // A join that hid the person, because an invitation of their address carried that choice, says so (#1396), with
-        // the message of the link of an invitation mail, which stays until the person closes it
-        return $wasShown && ! $user->showsInMemberList()
-            ? $redirect->with('flash', CommunityInvitationController::hiddenAtJoinFlash($joined->name))
-            : $redirect;
+        // One message per join (#1795), the one of the link of an invitation mail: the welcome, or, when an invitation of
+        // their address hid the person, the welcome with the words of the hide (#1396)
+        return redirect()->route('communities.show', ['communitySlug' => $joined->slug])
+            ->with('flash', CommunityInvitationController::joinFlash($joined->name, $wasShown && ! $user->showsInMemberList()));
     }
 
     /**

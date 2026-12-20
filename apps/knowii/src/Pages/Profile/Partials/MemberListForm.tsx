@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { knowiiApiClient } from '@knowii/common';
 import ActionSection from '@/Components/ActionSection';
+import { MEMBER_LIST_SECTION_ID } from '@/Components/Communities/membership-texts';
 import { SaveStatus, Switch, useInstantSave } from '@/Components/ui';
 
 /**
@@ -34,15 +35,18 @@ export default function MemberListForm({ showInMemberList }: Props) {
   };
 
   return (
-    <ActionSection title={MEMBER_LIST_WORDS.title} description={MEMBER_LIST_WORDS.description}>
-      <Switch
-        checked={setting.value}
-        busy={setting.busy}
-        onChange={(show) => void change(show)}
-        label={MEMBER_LIST_WORDS.label}
-        description={MEMBER_LIST_WORDS.help}
-        status={<SaveStatus state={setting.saveState} />}
-      />
-    </ActionSection>
+    // The message of a join that hid the person links here (#1795)
+    <div id={MEMBER_LIST_SECTION_ID} className="scroll-mt-4">
+      <ActionSection title={MEMBER_LIST_WORDS.title} description={MEMBER_LIST_WORDS.description}>
+        <Switch
+          checked={setting.value}
+          busy={setting.busy}
+          onChange={(show) => void change(show)}
+          label={MEMBER_LIST_WORDS.label}
+          description={MEMBER_LIST_WORDS.help}
+          status={<SaveStatus state={setting.saveState} />}
+        />
+      </ActionSection>
+    </div>
   );
 }

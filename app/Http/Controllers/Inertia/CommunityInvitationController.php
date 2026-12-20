@@ -23,6 +23,14 @@ class CommunityInvitationController extends Controller
     public const string HIDDEN_FROM_MEMBER_LIST = 'In the tool that this community used before, you chose to be hidden from its member list. So you are hidden from the member lists of all your communities here. You can change this in your profile.';
 
     /**
+     * The link of that message to the switch of the profile (#1795). WARNING: aligned with MEMBER_LIST_SETTING_LINK and
+     * MEMBER_LIST_SECTION_ID (membership-texts.ts)
+     */
+    public const string MEMBER_LIST_SETTING_LINK = 'Open the member list setting';
+
+    public const string MEMBER_LIST_SECTION_ID = 'member-list';
+
+    /**
      * @throws AuthenticationException
      */
     public function accept(Request $request, CommunityInvitation $invitation): RedirectResponse
@@ -36,19 +44,30 @@ class CommunityInvitationController extends Controller
         }
 
         return redirect()->route('communities.show', ['communitySlug' => $community->slug])
-            ->with('flash', $wasShown && ! $user->showsInMemberList()
-                ? self::hiddenAtJoinFlash($community->name)
-                : ['banner' => 'Welcome to '.$community->name, 'bannerStyle' => 'success']);
+            ->with('flash', self::joinFlash($community->name, $wasShown && ! $user->showsInMemberList()));
     }
 
     /**
-     * The message of a join that hid a person who was shown (#1396, ADR 0079 decision 16), by the mail link or an invite
-     * link: it stays until the person closes it, so that they read it at their own speed
+     * The one message of a join by the mail link or an invite link (#1795): "Welcome to <community>", or, when the join hid
+     * a person who was shown (#1396, ADR 0079 decision 16), the welcome with the words of the hide and a link to the
+     * switch. That message stays until the person closes it, so that they read it at their own speed.
      *
-     * @return array{banner: string, bannerStyle: string, bannerSticky: bool}
+     * @return array{banner: string, bannerStyle: string, bannerSticky?: bool, bannerAction?: array{label: string, href: string}}
      */
-    public static function hiddenAtJoinFlash(string $communityName): array
+    public static function joinFlash(string $communityName, bool $hidden): array
     {
-        return ['banner' => 'Welcome to '.$communityName.'. '.self::HIDDEN_FROM_MEMBER_LIST, 'bannerStyle' => 'success', 'bannerSticky' => true];
+        if (! $hidden) {
+            return ['banner' => 'Welcome to '.$communityName, 'bannerStyle' => 'success'];
+        }
+
+        return [
+            'banner' => 'Welcome to '.$communityName.'. '.self::HIDDEN_FROM_MEMBER_LIST,
+            'bannerStyle' => 'success',
+            'bannerSticky' => true,
+            'bannerAction' => [
+                'label' => self::MEMBER_LIST_SETTING_LINK,
+                'href' => route('profile.show', absolute: false).'#'.self::MEMBER_LIST_SECTION_ID,
+            ],
+        ];
     }
 }

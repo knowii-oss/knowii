@@ -1,10 +1,18 @@
 import { useId, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type { Community } from '@knowii/common';
-import { knowiiApiClient, LOGIN_URL, REGISTER_URL, useAppData, useTypedPage } from '@knowii/common';
+import { knowiiApiClient, LOGIN_URL, REGISTER_URL, USER_PROFILE_URL, useAppData, useTypedPage } from '@knowii/common';
 import { FaDoorOpen } from 'react-icons/fa6';
 import { Button, focusInView, LinkButton, Spinner } from '@/Components/ui';
-import { HIDDEN_FROM_MEMBER_LIST, JOIN_NOTE, joinedMessage, joinLabel, signUpToJoinLabel } from './membership-texts';
+import {
+  HIDDEN_FROM_MEMBER_LIST,
+  JOIN_NOTE,
+  joinedMessage,
+  joinLabel,
+  MEMBER_LIST_SECTION_ID,
+  MEMBER_LIST_SETTING_LINK,
+  signUpToJoinLabel,
+} from './membership-texts';
 import { NO_ACCESS_BY_INVITATION } from './no-access-texts';
 
 // A label with the name of the community wraps at a phone width
@@ -66,10 +74,17 @@ function JoinButton({ community, label, focusAfterJoin }: JoinCommunityProps) {
       setError(result.message);
       return;
     }
-    // A join that hid the person says so (#1396): the toast stays until it is dismissed, so that the person can read it
+    // A join that hid the person says so (#1396), with a link to the switch (#1795): the toast stays until it is
+    // dismissed, so that the person can read it
     showToast(
       result.data.metadata.hidden_from_member_list
-        ? { severity: 'success', summary: joinedMessage(community.name), detail: HIDDEN_FROM_MEMBER_LIST, sticky: true }
+        ? {
+            severity: 'success',
+            summary: joinedMessage(community.name),
+            detail: HIDDEN_FROM_MEMBER_LIST,
+            sticky: true,
+            action: { label: MEMBER_LIST_SETTING_LINK, href: `${route(USER_PROFILE_URL)}#${MEMBER_LIST_SECTION_ID}` },
+          }
         : { severity: 'success', summary: joinedMessage(community.name) },
     );
     // The server answers the member view of the same address: the page loads again, with the spaces of the members.

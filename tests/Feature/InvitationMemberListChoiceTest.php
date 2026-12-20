@@ -126,7 +126,9 @@ test('the join of an invitation that carries the choice hides the new member and
         ->assertSessionHas('flash.banner', 'Welcome to Qxcarry Example. In the tool that this community used before, you chose to be hidden from its member list. So you are hidden from the member lists of all your communities here. You can change this in your profile.')
         ->assertSessionHas('flash.banner', 'Welcome to Qxcarry Example. '.CommunityInvitationController::HIDDEN_FROM_MEMBER_LIST)
         // The message stays until the person closes it
-        ->assertSessionHas('flash.bannerSticky', true);
+        ->assertSessionHas('flash.bannerSticky', true)
+        // A link to the switch of the profile (#1795)
+        ->assertSessionHas('flash.bannerAction', ['label' => 'Open the member list setting', 'href' => '/user/profile#member-list']);
 
     expect($ada->refresh()->show_in_member_list)->toBeFalse()
         ->and($ada->belongsToCommunity($this->community))->toBeTrue();
@@ -209,7 +211,7 @@ test('the open join answers whether the join hid the person (#1396)', function (
         ->assertJsonPath('metadata.hidden_from_member_list', $carried);
 })->with(['carried' => true, 'not carried' => false]);
 
-test('the join by an invite link answers whether the join hid the person: the page with the banner, the API with its field (#1396)', function () {
+test('the join by an invite link answers with one message: the welcome, or the welcome with the words of a join that hid the person; the API with its field (#1396, #1795)', function () {
     carryImport($this->owner, $this->community, [
         new InvitationCsvRecord(rowNumber: 2, email: 'qx-ada@example.com', hiddenFromMemberList: true),
         new InvitationCsvRecord(rowNumber: 3, email: 'qx-grace@example.com', hiddenFromMemberList: true),
@@ -222,13 +224,14 @@ test('the join by an invite link answers whether the join hid the person: the pa
 
     $this->actingAs($linus)->withSession([InviteLinkController::SESSION_KEY => $link->token_hash])
         ->post(route('invite-links.join'), ['community' => $this->community->cuid])
-        ->assertSessionMissing('flash');
+        ->assertSessionHas('flash', ['banner' => 'Welcome to Qxcarry Example', 'bannerStyle' => 'success']);
 
     $this->actingAs($ada)->withSession([InviteLinkController::SESSION_KEY => $link->token_hash])
         ->post(route('invite-links.join'), ['community' => $this->community->cuid])
         ->assertRedirect(route('communities.show', ['communitySlug' => $this->community->slug]))
         ->assertSessionHas('flash.banner', 'Welcome to Qxcarry Example. '.CommunityInvitationController::HIDDEN_FROM_MEMBER_LIST)
-        ->assertSessionHas('flash.bannerSticky', true);
+        ->assertSessionHas('flash.bannerSticky', true)
+        ->assertSessionHas('flash.bannerAction.href', '/user/profile#member-list');
 
     $this->actingAs($grace)
         ->postJson(ApiRoutes::path(ApiRoutes::INVITE_LINK_MEMBERSHIP, [ApiRoutes::PARAM_INVITE_LINK_TOKEN => $link->token]))

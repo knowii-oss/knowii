@@ -16,6 +16,7 @@ import {
   useAppData,
   useTypedPage,
 } from '@knowii/common';
+import type { ToastMessage } from '@knowii/common';
 import { useRoute } from 'ziggy-js';
 import { FaBars, FaBell, FaHome, FaKey, FaRegCalendar, FaRegClock, FaSignOutAlt, FaUser } from 'react-icons/fa';
 import PageHeader from '@/Components/PageHeader';
@@ -82,17 +83,20 @@ export default function AppLayout(props: Props) {
   const flashStyle = page.props.jetstream.flash?.bannerStyle;
   // A long message, for example of a join that hid the person (#1396), stays until the person closes it
   const flashSticky = page.props.jetstream.flash?.bannerSticky === true;
+  // A link under the message, for example to the setting that it names (#1795)
+  const flashAction = page.props.jetstream.flash?.bannerAction;
   // Once per page: React runs effects twice in development (StrictMode)
   const shownFlash = useRef<string | null>(null);
   useEffect(() => {
     if (flashMessage && shownFlash.current !== flashMessage) {
       shownFlash.current = flashMessage;
       const severity = flashStyle === 'danger' ? 'error' : 'success';
-      showToast(
-        flashSticky ? { severity, summary: flashMessage, sticky: true } : { severity, summary: flashMessage, life: FLASH_TOAST_LIFE },
-      );
+      const message: ToastMessage = flashSticky
+        ? { severity, summary: flashMessage, sticky: true }
+        : { severity, summary: flashMessage, life: FLASH_TOAST_LIFE };
+      showToast(flashAction ? { ...message, action: { label: flashAction.label, href: flashAction.href } } : message);
     }
-  }, [flashMessage, flashStyle, flashSticky, showToast]);
+  }, [flashMessage, flashStyle, flashSticky, flashAction, showToast]);
 
   const layout = (
     <>

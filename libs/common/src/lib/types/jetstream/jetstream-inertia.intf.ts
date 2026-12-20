@@ -2,6 +2,7 @@ import type { LegalPageSlug } from '../../constants';
 import type { DateTime } from '../date-time.intf';
 import type { Nullable } from '../nullable.intf';
 import type { SocialMediaLinkProperty } from '../social-media-link.schema';
+import type { ToastAction } from '../toast.intf';
 import type { CurrentUser, UserProfile } from '../user.schema';
 
 export interface Auth {
@@ -20,7 +21,11 @@ export type InertiaSharedProps<T = NonNullable<unknown>> = T & {
        * The banner stays until the person closes it (#1396): a long message that they read at their own speed
        */
       bannerSticky?: boolean;
-      [key: string]: string | boolean | undefined;
+      /**
+       * A link under the banner (#1795), for example to the setting that the message names
+       */
+      bannerAction?: ToastAction;
+      [key: string]: string | boolean | ToastAction | undefined;
     };
     hasAccountDeletionFeatures: boolean;
     hasApiFeatures: boolean;

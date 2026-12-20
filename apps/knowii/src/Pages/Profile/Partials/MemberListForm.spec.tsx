@@ -32,6 +32,14 @@ describe('MemberListForm (#1466)', () => {
     expect(MEMBER_LIST_WORDS.help).toContain('Your online status has its own switch.');
   });
 
+  it('holds the switch in the section that the message of a join links to (#1795)', () => {
+    renderForm(false);
+
+    const section = document.getElementById('member-list');
+    expect(section).not.toBeNull();
+    expect(section).toContainElement(screen.getByRole('switch', { name: MEMBER_LIST_WORDS.label }));
+  });
+
   it.each([true, false])('starts from the choice of the account (%s)', (shown) => {
     renderForm(shown);
 
