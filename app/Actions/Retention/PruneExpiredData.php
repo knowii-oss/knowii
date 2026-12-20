@@ -42,8 +42,8 @@ use Laravel\Sanctum\PersonalAccessToken;
  *   some days after they were written
  * - answers of members to events (#1515, ADR 0053), some days after the end of their event
  * - the records of the joins through an invite link (#1391, ADR 0062), some days after the join
- * - reports (#1394, ADR 0081): an open case whose content went closes, without its copy; a closed case goes with its reports
- *   some days after its close, unless the operator holds it
+ * - reports (#1394, ADR 0081): an open case whose content went, that nobody may decide or that waited too long closes,
+ *   without its copy; a closed case goes with its reports some days after its close. A case that the operator holds stays
  * - community exports (zip files of `php artisan communities:export`, #1353) after their retention period
  * - a new email address that waits for its confirmation (#1706, ADR 0058), some days after the request: the address and
  *   the time of the request are cleared, the account stays
@@ -120,9 +120,10 @@ final class PruneExpiredData implements PrunesExpiredData
                 InviteLinkUse::query()->where('created_at', '<', now()->subDays(Retention::inviteLinkUsesDays()))->toBase(),
                 $dryRun
             ),
-            // Reports (#1394, ADR 0081): an open case whose content went closes, and its copy goes. A closed case goes with its
-            // reports after its period, unless the operator holds it
+            // Reports (#1394, ADR 0081): an open case whose content went, that nobody may decide or that waited too long
+            // closes, and its copy goes. A closed case goes with its reports after its period. A held case stays
             'moderation_cases_gone' => app(ClosesModerationCases::class)->closeGone($dryRun),
+            'moderation_undecided' => app(ClosesModerationCases::class)->closeNotDecided($dryRun),
             'moderation_cases' => $this->apply(
                 ModerationCase::query()
                     ->where('status', '<>', KnowiiModerationCaseStatus::Open->value)

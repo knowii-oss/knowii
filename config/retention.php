@@ -48,10 +48,10 @@ return [
     // account. The count of the link stays
     'invite_link_uses_days' => (int) env('RETENTION_INVITE_LINK_USES_DAYS', 365),
 
-    // Reports and moderation cases (#1394, ADR 0081): a closed case (decided, or closed because its content went) is deleted
-    // with its reports this many days after its close: the six months of a contest and a margin. A case that the operator
-    // holds for a complaint or a request of an authority stays. An open case closes when its content goes (its copy is
-    // cleared then), or after Constants::MODERATION_CASE_MAX_OPEN_DAYS (slice R2b). It also goes with the community
+    // Reports and moderation cases (#1394, ADR 0081): a closed case (decided, or closed without a decision) is deleted with
+    // its reports this many days after its close: the six months of a contest and a margin. A case that the operator holds
+    // for a complaint or a request of an authority stays. An open case closes when its content goes, when nobody may decide
+    // on it, or after Constants::MODERATION_CASE_MAX_OPEN_DAYS (its copy is cleared then). It also goes with the community
     'reports_days' => (int) env('RETENTION_REPORTS_DAYS', 190),
 
     // Where I am (#1476, ADR 0048) has no period of its own: `users.time_zone` lives with the account, `users.last_visit_on` is one
