@@ -1,6 +1,6 @@
 # 0057. The landing after the address check travels in the link
 
-- Status: Accepted
+- Status: Accepted, amended by [0083](0083-new-members-get-marked-access-groups-and-a-landing-space.md) (consequence 12: the first page after a join is `Landing::afterJoin()`, beside `Landing::remember()`, #1398)
 - Date: 2026-11-20
 - Issue: #1612
 - Pull request: #1705

@@ -104,3 +104,4 @@ Do not write an ADR for a bug fix, a refactor that keeps the structure, or a fea
 | [0080](0080-events-tell-the-members-who-answered.md)                                                         | Events tell the members who answered: a change, two reminders and the replay                 | Accepted |
 | [0081](0081-a-report-opens-a-moderation-case-per-item.md)                                                    | A report opens a moderation case per item, and the case keeps a copy of the item             | Accepted |
 | [0082](0082-a-space-for-access-groups-can-show-locked.md)                                                    | A space for access groups can show locked, with a lock screen that its managers write        | Accepted |
+| [0083](0083-new-members-get-marked-access-groups-and-a-landing-space.md)                                     | New members get marked access groups and a landing space                                     | Accepted |
