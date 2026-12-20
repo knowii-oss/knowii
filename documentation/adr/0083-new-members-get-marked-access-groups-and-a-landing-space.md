@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-20
 - Issue: #1398
-- Pull request: #NNNN
+- Pull request: #1800
 - Design: [Onboarding of new members](../design/onboarding/design.md)
 - Amends: [0044](0044-public-spaces-for-visitors.md) (point 6 of "Who can join": a join gives the marked access groups), [0057](0057-the-landing-after-the-address-check-travels-in-the-link.md) (consequence 12: the first page after a join is `Landing::afterJoin()`, beside `Landing::remember()`)
 
