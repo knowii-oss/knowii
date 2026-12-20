@@ -186,11 +186,20 @@ test('the export of a person of the team lists the decisions that they made, wit
     // The decision of another person of the team, and an open case
     rexPostCase($this->author, $this->space, KnowiiModerationContentAction::Kept, [[$this->ben, 'Qxrex other words']], $this->owner);
     rexPostCase($this->author, $this->space, null, [[$this->ana, 'Qxrex open words']]);
+    // A profile case: its item is the member, so the export does not name it
+    $profile = ModerationCase::factory()->decided(KnowiiModerationContentAction::Kept, $this->carl)->create([
+        'item_kind' => KnowiiReportItemKind::Profile, 'post_id' => null, 'profile_user_id' => $this->author->id, 'community_id' => $this->community->id,
+        'item_cuid' => $this->author->cuid, 'space_id' => null, 'author_id' => $this->author->id, 'member_removed' => true, 'ground' => KnowiiModerationGround::PolicyImpersonation,
+        'content_title' => $this->author->name, 'content_copy' => 'Username: '.$this->author->username,
+    ]);
 
     $files = rexRun('users:export', ['email' => $this->carl->email]);
-    $made = collect(json_decode($files['reports.json'], true)['decisions_you_made'])->keyBy('item');
+    $rows = collect(json_decode($files['reports.json'], true)['decisions_you_made']);
+    $made = $rows->whereNotNull('item')->keyBy('item');
 
-    expect($made->keys()->sort()->values()->all())->toBe(collect([$removed->item_cuid, $kept->item_cuid])->sort()->values()->all())
+    expect($rows)->toHaveCount(3)
+        ->and($rows->firstWhere('cuid', $profile->cuid))->toMatchArray(['item_kind' => 'profile', 'item' => null, 'content_action' => 'kept', 'member_removed' => true, 'ground' => 'policy_impersonation'])
+        ->and($made->keys()->sort()->values()->all())->toBe(collect([$removed->item_cuid, $kept->item_cuid])->sort()->values()->all())
         ->and(array_keys($made[$removed->item_cuid]))->toBe(['cuid', 'community', 'community_slug', 'item_kind', 'item', 'content_action', 'member_removed', 'ground', 'note', 'decided_at'])
         ->and($made[$removed->item_cuid])->toMatchArray([
             'cuid' => $removed->cuid, 'community' => $this->community->cuid, 'item_kind' => 'post', 'content_action' => 'removed', 'member_removed' => true,
@@ -198,11 +207,12 @@ test('the export of a person of the team lists the decisions that they made, wit
         ])
         ->and($made[$removed->item_cuid]['decided_at'])->not->toBeNull()
         ->and($made[$kept->item_cuid])->toMatchArray(['content_action' => 'kept', 'ground' => null, 'note' => null])
-        ->and($files['README.txt'])->toContain('the decisions that you made as a person of the team of a community (the item, what was done, the rule, your note and the date, never the author, the content or who reported)');
+        ->and($files['README.txt'])->toContain('the decisions that you made as a person of the team of a community (the item, what was done, the rule, your note and the date, never the author, the content or who reported; the member of a profile is left out)');
 
     $reports = $files['reports.json'];
     foreach ([$this->author, $this->ben, $this->ana, $this->owner] as $person) {
-        expect(str_contains($reports, $person->cuid))->toBeFalse('reports.json names '.$person->cuid);
+        expect(str_contains($reports, $person->cuid))->toBeFalse('reports.json names '.$person->cuid)
+            ->and(str_contains($reports, $person->username))->toBeFalse('reports.json names '.$person->username);
     }
     foreach (['Qxrex words of Ana', 'Qxrex kept words', 'Qxrex other words', 'Qxrex open words', (string) $removed->content_copy] as $text) {
         expect(str_contains($reports, $text))->toBeFalse('reports.json holds '.$text);

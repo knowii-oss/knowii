@@ -1045,7 +1045,7 @@ final class ExportUser implements ExportsUsers
     /**
      * The decisions that the member made as a person of the team of a community (#1394, section 10.3 of the reports
      * design): the item, what was done, the rule, their own note and the date. Never the author, the copy of the content or
-     * who reported: they are data of other people.
+     * who reported: they are data of other people. The item of a profile case is the member, so it is left out.
      *
      * @return Generator<int, Row>
      */
@@ -1057,7 +1057,8 @@ final class ExportUser implements ExportsUsers
                 'cuid' => $case->cuid,
                 ...$this->place($case->community_id, null),
                 'item_kind' => $case->item_kind->value,
-                'item' => $case->item_cuid,
+                // The item of a profile case is the member: it is not named
+                'item' => $case->item_kind === KnowiiReportItemKind::Profile ? null : $case->item_cuid,
                 'content_action' => $case->content_action?->value,
                 'member_removed' => $case->member_removed,
                 'ground' => $case->ground?->value,
@@ -1259,7 +1260,7 @@ final class ExportUser implements ExportsUsers
             'reactions.json' => 'your reactions to posts, comments and messages',
             'resources.json' => 'the community resources that you curated, with the captured text (Markdown)',
             'uploads.json' => 'your uploaded images',
-            'reports.json' => 'the reports that you sent (the item, the reason, your text and the result), the reports about your content and your profile (the item, the reason, the date and the result, never who reported or their text), and the decisions of the team of a community that removed your content or removed you from the community (what was done, the rule, the note of the team, whether a report started it, the date and the copy of your content), and the decisions that you made as a person of the team of a community (the item, what was done, the rule, your note and the date, never the author, the content or who reported)',
+            'reports.json' => 'the reports that you sent (the item, the reason, your text and the result), the reports about your content and your profile (the item, the reason, the date and the result, never who reported or their text), and the decisions of the team of a community that removed your content or removed you from the community (what was done, the rule, the note of the team, whether a report started it, the date and the copy of your content), and the decisions that you made as a person of the team of a community (the item, what was done, the rule, your note and the date, never the author, the content or who reported; the member of a profile is left out)',
         ];
         foreach ($jsonFiles as $name) {
             $lines[] = $name.': '.$descriptions[$name];
