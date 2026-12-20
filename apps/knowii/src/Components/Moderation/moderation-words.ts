@@ -1,0 +1,155 @@
+import type { ModerationCase, ReportItemKind } from '@knowii/common';
+import { REPORT_ITEM_KIND_LABELS } from '@knowii/common';
+
+/**
+ * The words of the queue of the team and of the page of a case (#1394, reports design 6.4). The words of a result
+ * ("Kept", "Removed", "No longer there") come from the server, in `result`: no screen builds them.
+ */
+export const MODERATION_WORDS = {
+  queueTitle: 'Reports',
+  menuLabel: 'Reports',
+  menuCountLabel: 'open',
+  tabsLabel: 'Reports by state',
+  open: 'Open',
+  closed: 'Closed',
+  emptyOpenTitle: 'No open reports.',
+  emptyOpenText: 'When a member reports something you can act on, it shows here.',
+  emptyClosedTitle: 'No decision yet.',
+  listLabel: 'Open reports',
+  closedListLabel: 'Closed reports',
+  loadMore: 'Load more',
+  loadOlder: 'Load older',
+  loadFailed: 'Failed to load the reports.',
+  deletedMember: 'Deleted member',
+  directMessage: 'Direct message',
+  profile: 'Profile',
+  contentHeading: 'The content',
+  reportedMessage: 'Reported message',
+  changedSince: 'Changed since the report',
+  openCurrent: 'Open the current version',
+  reportsHeading: 'Reports',
+  youReported: 'You reported this',
+  heldNoReport: 'No report is left. The operator holds this case.',
+  earlierHeading: 'Earlier decisions on this item',
+  decisionHeading: 'Your decision',
+  whatDoYouDo: 'What do you do?',
+  keep: 'Keep it',
+  whichRule: 'Which rule does it break?',
+  chooseRule: 'Choose a rule',
+  noteHint: 'Name the law or the rule, and say why',
+  save: 'Save decision',
+  saved: 'Decision saved',
+  nextCase: 'Next open report',
+  lostRight: 'You can no longer decide on this report.',
+  cancel: 'Cancel',
+  ruleLabel: 'Rule',
+  noteLabel: 'Note to the author',
+  textLabel: 'What they wrote',
+} as const;
+
+/**
+ * "Report on a post by Ana"
+ */
+export function caseTitle(moderationCase: Pick<ModerationCase, 'item_kind' | 'author'>): string {
+  return `Report on a ${REPORT_ITEM_KIND_LABELS[moderationCase.item_kind]} by ${authorName(moderationCase)}`;
+}
+
+export function authorName(moderationCase: Pick<ModerationCase, 'author'>): string {
+  return moderationCase.author?.name ?? MODERATION_WORDS.deletedMember;
+}
+
+/**
+ * The kind and the place of the item: "Post in General", "Direct message", "Profile"
+ */
+export function kindAndPlace(moderationCase: Pick<ModerationCase, 'item_kind' | 'space'>): string {
+  if (moderationCase.item_kind === 'direct_message') {
+    return MODERATION_WORDS.directMessage;
+  }
+  if (moderationCase.item_kind === 'profile') {
+    return MODERATION_WORDS.profile;
+  }
+  const kind = capitalized(REPORT_ITEM_KIND_LABELS[moderationCase.item_kind]);
+  return moderationCase.space ? `${kind} in ${moderationCase.space.name}` : kind;
+}
+
+/**
+ * "1 person reported", "3 people reported"
+ */
+export function peopleReported(count: number): string {
+  return count === 1 ? '1 person reported' : `${count} people reported`;
+}
+
+/**
+ * "Remove the post"; for a profile, the action is the removal of the member
+ */
+export function removeLabel(kind: ReportItemKind, name: string): string {
+  return kind === 'profile' ? `Remove ${name} from the community` : `Remove the ${REPORT_ITEM_KIND_LABELS[kind]}`;
+}
+
+/**
+ * "Also delete the comments (3)" for a post, "Also delete the replies (2)" for a comment
+ */
+export function repliesLabel(kind: ReportItemKind, count: number): string {
+  return kind === 'post' ? `Also delete the comments (${count})` : `Also delete the replies (${count})`;
+}
+
+export function removeMemberLabel(name: string): string {
+  return `Also remove ${name} from the community`;
+}
+
+export function noteLabel(name: string, required: boolean): string {
+  return `Note to ${name} (they see it)${required ? ' (required)' : ''}`;
+}
+
+export function removeMemberQuestion(name: string, community: string): { title: string; text: string; confirm: string } {
+  return {
+    title: `Remove ${name} from ${community}?`,
+    text: 'They lose access to it and cannot join again by themselves. What they wrote stays.',
+    confirm: `Remove ${name}`,
+  };
+}
+
+export function goneText(kind: ReportItemKind): string {
+  return `This ${REPORT_ITEM_KIND_LABELS[kind]} is no longer there. The report closes by itself.`;
+}
+
+export function formerMemberText(name: string): string {
+  return `${name} is no longer a member of this community.`;
+}
+
+export function threatLine(contact: string): string {
+  return `A threat to the life or safety of a person: write to ${contact} at once.`;
+}
+
+/**
+ * The state line of a closed case: "Decided by Ana on Dec 20, 2026: Kept." or "Closed on Dec 20, 2026: No longer there."
+ */
+export function stateLine(moderationCase: Pick<ModerationCase, 'status' | 'decided_by' | 'result'>, date: string): string {
+  if (moderationCase.status === 'decided') {
+    return `Decided by ${moderationCase.decided_by?.name ?? MODERATION_WORDS.deletedMember} on ${date}: ${moderationCase.result}.`;
+  }
+  return `Closed on ${date}: ${moderationCase.result}.`;
+}
+
+export function reportedOn(date: string): string {
+  return `As reported on ${date}`;
+}
+
+/**
+ * A date in words, in the zone of the account when it has one: "Dec 20, 2026"
+ */
+export function caseDate(value: Date | string, zone: string | null): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  try {
+    return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', ...(zone ? { timeZone: zone } : {}) }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(date);
+  }
+}
+
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

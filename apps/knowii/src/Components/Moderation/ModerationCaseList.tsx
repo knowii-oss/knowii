@@ -1,0 +1,70 @@
+import { Link } from '@inertiajs/react';
+import type { ModerationCase } from '@knowii/common';
+import { MODERATION_CASE_URL, REPORT_REASON_LABELS } from '@knowii/common';
+import { Card, RelativeTime, useAccountTimeZone } from '@/Components/ui';
+import { authorName, caseDate, kindAndPlace, MODERATION_WORDS, peopleReported } from './moderation-words';
+
+export interface ModerationCaseListProps {
+  cases: readonly ModerationCase[];
+  communitySlug: string;
+  /**
+   * The name of the list: "Open reports" or "Closed reports"
+   */
+  label: string;
+  /**
+   * The list is loading again (a live update): `aria-busy`
+   */
+  busy?: boolean;
+}
+
+/**
+ * The lines of the queue of the team (#1394, reports design 6.4 point 3): a `ul`, one `li` per case, each with a heading
+ * whose link opens the case. A line says the kind and the place, the author, the excerpt of the copy as plain text, how
+ * many people reported and their reasons in words, and the age (the full date for a screen reader). A closed line adds
+ * the result, in the words of the server, and who decided. It never names who reported.
+ */
+export function ModerationCaseList({ cases, communitySlug, label, busy = false }: ModerationCaseListProps) {
+  const zone = useAccountTimeZone();
+
+  return (
+    <ul aria-label={label} aria-busy={busy} className="flex flex-col gap-3">
+      {cases.map((moderationCase) => (
+        <li key={moderationCase.cuid} className="min-w-0">
+          <Card as="article" className="flex flex-col gap-2 p-4">
+            <h2 className="text-base font-bold wrap-anywhere">
+              <Link
+                href={route(MODERATION_CASE_URL, { communitySlug, moderationCase: moderationCase.cuid })}
+                data-case-cuid={moderationCase.cuid}
+                className="touch-target rounded text-secondary-text underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                {`${kindAndPlace(moderationCase)} by ${authorName(moderationCase)}`}
+              </Link>
+            </h2>
+            {(moderationCase.content_title || moderationCase.excerpt) && (
+              <p className="whitespace-pre-line text-sm wrap-anywhere">
+                {moderationCase.content_title && <span className="font-semibold">{`${moderationCase.content_title}. `}</span>}
+                {moderationCase.excerpt}
+              </p>
+            )}
+            <p className="flex flex-wrap gap-x-2 text-sm text-muted">
+              <span>{peopleReported(moderationCase.reports_count)}</span>
+              {moderationCase.reasons.length > 0 && (
+                <span>{moderationCase.reasons.map((reason) => REPORT_REASON_LABELS[reason]).join(', ')}</span>
+              )}
+              <span>
+                <RelativeTime date={moderationCase.created_at} />
+                <span className="sr-only">{`, ${caseDate(moderationCase.created_at, zone)}`}</span>
+              </span>
+            </p>
+            {moderationCase.status !== 'open' && (
+              <p className="text-sm">
+                <span className="font-semibold">{moderationCase.result}</span>
+                {moderationCase.status === 'decided' && `. Decided by ${moderationCase.decided_by?.name ?? MODERATION_WORDS.deletedMember}`}
+              </p>
+            )}
+          </Card>
+        </li>
+      ))}
+    </ul>
+  );
+}

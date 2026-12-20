@@ -1,0 +1,278 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
+import { router } from '@inertiajs/react';
+import type { Community, ModerationCase } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { fakeEcho } from '@/test-utils/fake-echo';
+import ModerationShowPage from './Show';
+
+const layout = vi.hoisted(() => ({ title: '', breadcrumb: [] as Array<{ label: string; href?: string }> }));
+
+vi.mock('@inertiajs/react', () => ({
+  Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+  Head: () => null,
+  router: { reload: vi.fn(), visit: vi.fn(), on: () => () => undefined },
+  usePage: () => ({ props: { auth: { user: { cuid: 'u1' } } }, url: '/community/atlas/reports/m1' }),
+}));
+
+vi.mock('@knowii/common', async () => ({
+  ...(await vi.importActual<Record<string, unknown>>('@knowii/common')),
+  useTypedPage: () => ({
+    props: { auth: { user: { cuid: 'u1', show_online_status: true } }, instance: { contactEmail: 'help@example.com' } },
+  }),
+  usePresence: () => ({ members: [] }),
+}));
+
+vi.mock('@/Layouts/AppLayout', () => ({
+  default: ({
+    children,
+    browserPageTitle,
+    breadcrumbItems,
+  }: {
+    children: React.ReactNode;
+    browserPageTitle: string;
+    breadcrumbItems?: Array<{ label: string; href?: string }>;
+  }) => {
+    layout.title = browserPageTitle;
+    layout.breadcrumb = breadcrumbItems ?? [];
+    return <main>{children}</main>;
+  },
+}));
+
+const AXE_OPTIONS = { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } };
+
+beforeAll(() => {
+  Object.defineProperty(globalThis, 'route', {
+    value: (name: string, params?: Record<string, string>) => `/${name}${params ? `/${Object.values(params).join('/')}` : ''}`,
+    writable: true,
+  });
+  Object.defineProperty(window, 'Echo', { value: fakeEcho, writable: true });
+  Element.prototype.scrollIntoView = vi.fn();
+});
+
+const community = {
+  cuid: 'c1',
+  name: 'Atlas Garden',
+  slug: 'atlas',
+  visibility: 'private',
+  is_member: true,
+  unread_direct_messages: 0,
+  open_moderation_cases: 2,
+} as Community;
+
+const ana = { cuid: 'u2', name: 'Ana Admin', username: 'ana', avatar_url: null };
+
+const current = { is_marker: false, title: 'A loud post', copy: 'Buy now', changed: false, url: '/the-post', replies_count: 0 };
+
+const openCase: ModerationCase = {
+  cuid: 'm1',
+  item_kind: 'post',
+  item_cuid: 'p1',
+  source: 'report',
+  status: 'open',
+  space: { cuid: 's1', slug: 'general', name: 'General' },
+  author: { cuid: 'u9', name: 'Bruno Author', username: 'bruno', avatar_url: null },
+  content_title: 'A loud post',
+  excerpt: 'Buy now',
+  reports_count: 2,
+  reasons: ['spam', 'other'],
+  result: 'Open',
+  content_action: null,
+  member_removed: false,
+  ground: null,
+  note: null,
+  decided_by: null,
+  decided_at: null,
+  closed_at: null,
+  created_at: new Date('2026-12-18T09:00:00Z'),
+  content_copy: 'Buy now\nat a link',
+  content_copied_at: new Date('2026-12-18T09:00:00Z'),
+  current,
+  reports: [
+    {
+      cuid: 'r1',
+      reporter: { cuid: 'u1', name: 'Mo Moderator', username: 'mo', avatar_url: null },
+      reason: 'spam',
+      text: null,
+      good_faith: false,
+      created_at: new Date('2026-12-18T09:00:00Z'),
+      is_mine: true,
+    },
+    {
+      cuid: 'r2',
+      reporter: null,
+      reason: 'other',
+      text: 'It sells a scam',
+      good_faith: false,
+      created_at: new Date('2026-12-19T09:00:00Z'),
+      is_mine: false,
+    },
+  ],
+  earlier_decisions: [],
+  held: false,
+  can_remove_member: false,
+  next_case_cuid: 'm2',
+};
+
+function renderPage(moderationCase: ModerationCase) {
+  return render(
+    <AppDataProvider>
+      <ModerationShowPage community={community} spaceGroups={[]} moderationCase={moderationCase} />
+    </AppDataProvider>,
+  );
+}
+
+describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.mocked(router.reload).mockClear();
+  });
+
+  it('shows the content as reported, the reports with who sent them, and the form; one h1 and an h2 per part', async () => {
+    const { container } = renderPage(openCase);
+
+    expect(layout.title).toBe('Report on a post by Bruno Author - Atlas Garden');
+    expect(layout.breadcrumb.map((item) => item.label)).toEqual(['Atlas Garden', 'Reports', 'Report on a post by Bruno Author']);
+    expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual([
+      'Report on a post by Bruno Author',
+    ]);
+    // The headings of the page, after the one of the online members of the navigation
+    expect(
+      within(screen.getByRole('main'))
+        .getAllByRole('heading', { level: 2 })
+        .map((heading) => heading.textContent)
+        .filter((text) => !text?.startsWith('Online now')),
+    ).toEqual(['The content', 'Reports', 'Your decision']);
+
+    const content = screen.getByRole('region', { name: 'The content' });
+    expect(content).toHaveTextContent('As reported on Dec 18, 2026');
+    expect(content).toHaveTextContent('A loud post');
+    expect(content).toHaveTextContent('Buy now at a link');
+    expect(within(content).queryByText('Changed since the report')).not.toBeInTheDocument();
+
+    const reports = within(screen.getByRole('region', { name: 'Reports' })).getAllByRole('listitem');
+    expect(within(reports[0]!).getByRole('link', { name: 'Mo Moderator' })).toHaveAttribute('href', '/members.show/atlas/mo');
+    expect(reports[0]).toHaveTextContent('Spam');
+    expect(reports[0]).toHaveTextContent('You reported this');
+    expect(reports[1]).toHaveTextContent('Deleted member');
+    expect(reports[1]).toHaveTextContent('Something else');
+    expect(reports[1]).toHaveTextContent('It sells a scam');
+    expect(reports[1]).not.toHaveTextContent('You reported this');
+
+    expect(screen.getByRole('group', { name: 'What do you do?' })).toBeInTheDocument();
+    expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
+  });
+
+  it('says that the item changed since the report, with a link to the current version', () => {
+    renderPage({ ...openCase, current: { ...current, changed: true } });
+
+    const content = screen.getByRole('region', { name: 'The content' });
+    expect(content).toHaveTextContent('Changed since the report');
+    expect(within(content).getByRole('link', { name: 'Open the current version' })).toHaveAttribute('href', '/the-post');
+  });
+
+  it('labels the message of a direct message case', () => {
+    renderPage({ ...openCase, item_kind: 'direct_message', space: null, content_title: null });
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Report on a direct message by Bruno Author');
+    expect(screen.getByRole('region', { name: 'The content' })).toHaveTextContent('Reported message');
+  });
+
+  it('says that the operator holds a case with no report left', () => {
+    renderPage({ ...openCase, held: true, reports: [], reports_count: 0, reasons: [] });
+
+    expect(screen.getByRole('region', { name: 'Reports' })).toHaveTextContent('No report is left. The operator holds this case.');
+  });
+
+  it('shows no form when the item is gone, and says that the report closes by itself', async () => {
+    const { container } = renderPage({ ...openCase, current: null });
+
+    expect(screen.getByText('This post is no longer there. The report closes by itself.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save decision' })).not.toBeInTheDocument();
+    expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
+  });
+
+  it('shows the earlier decisions on the item, in the words of the server', () => {
+    renderPage({
+      ...openCase,
+      earlier_decisions: [
+        {
+          cuid: 'm0',
+          result: 'Kept',
+          content_action: 'kept',
+          member_removed: false,
+          ground: null,
+          note: null,
+          decided_by: ana,
+          decided_at: new Date('2026-12-10T09:00:00Z'),
+        },
+      ],
+    });
+
+    const earlier = screen.getByRole('region', { name: 'Earlier decisions on this item' });
+    expect(earlier).toHaveTextContent('Kept. Decided by Ana Admin on Dec 10, 2026.');
+  });
+
+  it('shows a closed case with its state line and the next open report, and no form', () => {
+    renderPage({
+      ...openCase,
+      status: 'decided',
+      result: 'Removed',
+      content_action: 'removed',
+      ground: 'policy_spam',
+      decided_by: ana,
+      decided_at: new Date('2026-12-20T09:00:00Z'),
+      closed_at: new Date('2026-12-20T09:00:00Z'),
+    });
+
+    expect(screen.getByText('Decided by Ana Admin on Dec 20, 2026: Removed.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Next open report' })).toHaveAttribute('href', '/moderation-cases.show/atlas/m2');
+    expect(screen.queryByRole('group', { name: 'What do you do?' })).not.toBeInTheDocument();
+  });
+
+  it('after the save, puts the focus on the state line, offers the next open report and loads the count again', async () => {
+    vi.spyOn(knowiiApiClient.communities.moderationCases, 'decide').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: {
+        ...openCase,
+        status: 'decided',
+        result: 'Kept',
+        content_action: 'kept',
+        decided_by: ana,
+        decided_at: new Date('2026-12-20T09:00:00Z'),
+        closed_at: new Date('2026-12-20T09:00:00Z'),
+      },
+    });
+    renderPage(openCase);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+
+    const state = await screen.findByText('Decided by Ana Admin on Dec 20, 2026: Kept.');
+    await waitFor(() => expect(state).toHaveFocus());
+    expect(screen.getByRole('link', { name: 'Next open report' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save decision' })).not.toBeInTheDocument();
+    expect(router.reload).toHaveBeenCalledWith({ only: ['community'] });
+  });
+
+  it('says who decided first and loads the case again', async () => {
+    vi.spyOn(knowiiApiClient.communities.moderationCases, 'decide').mockResolvedValue({
+      ok: false,
+      status: 409,
+      message: 'Ana Admin decided already: Kept.',
+      errors: {},
+    });
+    renderPage(openCase);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ana Admin decided already: Kept.');
+    expect(router.reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['moderationCase', 'community'] }));
+  });
+});
