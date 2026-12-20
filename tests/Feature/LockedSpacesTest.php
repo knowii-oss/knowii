@@ -25,6 +25,7 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\Markdown;
+use App\Support\SpaceTree;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
@@ -974,4 +975,27 @@ test('a space that the reader reads says locked: false wherever it is serialized
         ->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_SPACE => $space->cuid]))
         ->assertOk()
         ->assertJsonPath('data.locked', false);
+});
+
+test('the navigation reads the same number of queries for one locked space and for six', function () {
+    $community = $this->c['community'];
+    lockedSpaceIn($community, ['name' => 'Paid 1']);
+    $queries = function () use ($community): int {
+        $member = User::query()->findOrFail($this->c['member']->id);
+        $fresh = Community::query()->findOrFail($community->id);
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        SpaceTree::forNavigation($fresh, $member, request());
+        $count = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        return $count;
+    };
+
+    $one = $queries();
+    foreach (range(2, 6) as $n) {
+        lockedSpaceIn($community, ['name' => "Paid {$n}"]);
+    }
+
+    expect($queries())->toBe($one);
 });

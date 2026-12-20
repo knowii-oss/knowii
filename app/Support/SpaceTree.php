@@ -4,7 +4,6 @@ namespace App\Support;
 
 use App\Enums\KnowiiSpaceNotificationLevel;
 use App\Enums\KnowiiSpaceType;
-use App\Enums\KnowiiSpaceVisibility;
 use App\Models\Community;
 use App\Models\Space;
 use App\Models\SpaceGroup;
@@ -72,6 +71,19 @@ final class SpaceTree
      */
     private static function build(Community $community, ?User $user, bool $withLocked): Collection
     {
+        if ($user === null) {
+            return self::buildFor($community, null, $withLocked);
+        }
+
+        // The policies ask whether the user is an admin for each space: the answer is read once for the whole tree
+        return CommunityRoles::withKnownAdmins($community, [$user->id], static fn (): Collection => self::buildFor($community, $user, $withLocked));
+    }
+
+    /**
+     * @return Collection<int, SpaceGroup>
+     */
+    private static function buildFor(Community $community, ?User $user, bool $withLocked): Collection
+    {
         $canManage = $user !== null && Gate::forUser($user)->check('manageSpaces', $community);
         $member = $user !== null && $user->belongsToCommunity($community);
 
@@ -103,7 +115,8 @@ final class SpaceTree
             $group->setRelation('spaces', new Collection($readable));
         }
 
-        // The dots and the counts: on the readable spaces only, before the locked ones come in
+        // The dots and the counts: on the readable spaces only, before the locked ones come in, so that no level or count of
+        // a locked space is read for nothing. LockedSpaceResource is the guard of the answer: it never sends these fields
         if ($member) {
             self::countUnreadMessages($groups, $user);
             self::markNewContent($groups, $community, $user);
@@ -120,11 +133,12 @@ final class SpaceTree
     }
 
     /**
-     * Whether the member sees the space locked. The policy is asked only for a space that its managers show locked
+     * Whether the member sees the space locked: `SpacePolicy::viewLocked` decides. The switch of the loaded row only
+     * saves the call of the policy for the spaces that their managers do not show locked
      */
     private static function showsLocked(User $user, Space $space): bool
     {
-        return $space->show_locked && $space->visibility === KnowiiSpaceVisibility::Groups && Gate::forUser($user)->check('viewLocked', $space);
+        return $space->show_locked && Gate::forUser($user)->check('viewLocked', $space);
     }
 
     /**
