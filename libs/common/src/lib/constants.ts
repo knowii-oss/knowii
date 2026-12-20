@@ -82,6 +82,13 @@ export const MEMBERS_URL = 'members.index';
 // Direct messages (#1186)
 export const MESSAGES_URL = 'messages.index';
 export const CONVERSATION_URL = 'messages.show';
+// The queue of the team and the page of one case (#1394, reports design 6.4). WARNING: aligned with routes/web.php
+export const MODERATION_CASES_URL = 'moderation-cases.index';
+export const MODERATION_CASE_URL = 'moderation-cases.show';
+// The query parameter of the queue that chooses "Open" or "Closed". WARNING: aligned with ModerationCasePageController.php
+export const MODERATION_CASES_STATUS_QUERY_PARAM = 'status';
+// The cases of one page of the queue, and of each "Load more"
+export const MODERATION_CASES_PAGE_SIZE = 20;
 
 // Resources
 export const RESOURCE_URL = 'resources.show';

@@ -13,6 +13,7 @@ use App\Http\Controllers\Inertia\InvitationImportController;
 use App\Http\Controllers\Inertia\InviteLinkController;
 use App\Http\Controllers\Inertia\MagicLinkController;
 use App\Http\Controllers\Inertia\MemberController;
+use App\Http\Controllers\Inertia\ModerationCasePageController;
 use App\Http\Controllers\Inertia\MyEventsController;
 use App\Http\Controllers\Inertia\NotificationSettingsController;
 use App\Http\Controllers\Inertia\NotificationsPageController;
@@ -97,6 +98,10 @@ Route::middleware([
     // Direct messages (#1186)
     Route::get('/community/{communitySlug}/messages', [ConversationController::class, 'index'])->name('messages.index');
     Route::get('/community/{communitySlug}/messages/{conversationCuid}', [ConversationController::class, 'show'])->name('messages.show');
+    // The queue of the team and the page of one case (#1394, reports design 6.4): for the people who may decide. The
+    // decision is the API
+    Route::get('/community/{communitySlug}/reports', [ModerationCasePageController::class, 'index'])->name('moderation-cases.index');
+    Route::get('/community/{communitySlug}/reports/{moderationCase}', [ModerationCasePageController::class, 'show'])->name('moderation-cases.show');
 
     // The form of the host of an event (#1514, ADR 0053). "events/new" is plural, so an event with the slug "new" never
     // collides with it

@@ -119,6 +119,7 @@ describe('moderationCaseSchema (#1394)', () => {
     excerpt: 'Buy now at a link',
     reports_count: 3,
     reasons: ['spam', 'harassment'],
+    result: 'Open',
     content_action: null,
     member_removed: false,
     ground: null,
@@ -143,7 +144,10 @@ describe('moderationCaseSchema (#1394)', () => {
       ...line,
       content_copy: 'Buy **now** at a link',
       content_copied_at: '2026-12-20T09:00:00.000000Z',
-      current: { is_marker: false, title: 'A loud post', copy: 'Buy later', changed: true, url: 'https://example.com/p' },
+      held: true,
+      can_remove_member: true,
+      next_case_cuid: 'm2',
+      current: { is_marker: false, title: 'A loud post', copy: 'Buy later', changed: true, url: 'https://example.com/p', replies_count: 2 },
       reports: [
         {
           cuid: 'r1',
@@ -169,6 +173,8 @@ describe('moderationCaseSchema (#1394)', () => {
     });
 
     expect(parsed.current?.changed).toBe(true);
+    expect(parsed.current?.replies_count).toBe(2);
+    expect(parsed.held).toBe(true);
     expect(parsed.reports?.[0]?.is_mine).toBe(true);
     expect(parsed.earlier_decisions?.[0]?.content_action).toBe('kept');
     expect(moderationCaseSchema.safeParse({ ...line, current: null }).success).toBe(true);

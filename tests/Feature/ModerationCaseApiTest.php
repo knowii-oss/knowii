@@ -7,6 +7,7 @@ use App\Enums\KnowiiReportReason;
 use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
+use App\Models\Comment;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\Report;
@@ -24,7 +25,7 @@ use Laravel\Sanctum\Sanctum;
 
 const MCQ_LINE_KEYS = [
     'cuid', 'item_kind', 'item_cuid', 'source', 'status', 'space', 'author', 'content_title', 'excerpt', 'reports_count',
-    'reasons', 'content_action', 'member_removed', 'ground', 'note', 'decided_by', 'decided_at', 'closed_at', 'created_at',
+    'reasons', 'result', 'content_action', 'member_removed', 'ground', 'note', 'decided_by', 'decided_at', 'closed_at', 'created_at',
 ];
 
 beforeEach(function () {
@@ -102,7 +103,10 @@ test('the closed cases come newest first, with the result and who decided', func
         ->and($response->json('data.1.content_action'))->toBe('kept')
         ->and($response->json('data.1.decided_by.cuid'))->toBe($this->c['admin']->cuid)
         ->and($response->json('data.0.status'))->toBe('gone')
-        ->and($response->json('data.0.excerpt'))->toBeNull();
+        ->and($response->json('data.0.excerpt'))->toBeNull()
+        // The words of the result come from the server: the screens show them as they come
+        ->and($response->json('data.0.result'))->toBe('No longer there')
+        ->and($response->json('data.1.result'))->toBe('Kept');
 });
 
 test('the queue filters by the kind of item, and refuses another value of a filter', function () {
@@ -151,6 +155,12 @@ test('a case: the copy, the item as it is now, every report with its reporter, a
         ->assertJsonPath('data.current.title', 'A loud post')
         ->assertJsonPath('data.current.copy', 'Buy **now** at a link')
         ->assertJsonPath('data.current.changed', false)
+        ->assertJsonPath('data.current.replies_count', 0)
+        ->assertJsonPath('data.result', 'Open')
+        ->assertJsonPath('data.held', false)
+        // A moderator does not manage the members by default; no other open case
+        ->assertJsonPath('data.can_remove_member', false)
+        ->assertJsonPath('data.next_case_cuid', null)
         ->assertJsonPath('data.reports_count', 2)
         ->assertJsonPath('data.reports.0.cuid', $mine->cuid)
         ->assertJsonPath('data.reports.0.reporter.cuid', $this->c['moderator']->cuid)
@@ -168,6 +178,32 @@ test('a case: the copy, the item as it is now, every report with its reporter, a
     $this->post->forceFill(['body' => 'Buy later', 'edited_at' => now()])->save();
     mcqShow($case->cuid)->assertOk()->assertJsonPath('data.current.changed', true)->assertJsonPath('data.current.copy', 'Buy later')
         ->assertJsonPath('data.content_copy', 'Buy **now** at a link');
+});
+
+test('a case names the number of the comments of a post and of the replies of a comment, and none for the other kinds', function () {
+    $postCase = ModerationCase::factory()->onPost($this->post)->create();
+    $top = Comment::factory()->onPost($this->post)->create(['author_id' => $this->c['member']->id]);
+    Comment::factory()->onPost($this->post)->count(2)->create(['parent_id' => $top->id]);
+    Comment::factory()->onPost($this->post)->create();
+    $commentCase = ModerationCase::factory()->create([
+        'community_id' => $this->c['community']->id, 'item_kind' => 'comment', 'post_id' => null, 'comment_id' => $top->id, 'item_cuid' => $top->cuid,
+        'space_id' => $this->space->id, 'author_id' => $this->c['member']->id,
+    ]);
+    $profileCase = ModerationCase::factory()->onProfile($this->c['member'], $this->c['community'])->create();
+    Sanctum::actingAs($this->c['moderator'], ['moderation:read']);
+
+    mcqShow($postCase->cuid)->assertOk()->assertJsonPath('data.current.replies_count', 4);
+    mcqShow($commentCase->cuid)->assertOk()->assertJsonPath('data.current.replies_count', 2);
+    mcqShow($profileCase->cuid)->assertOk()->assertJsonPath('data.current.replies_count', null);
+});
+
+test('a case that the operator holds says so to the team, also when no report is left', function () {
+    $case = ModerationCase::factory()->onPost($this->post)->held()->create();
+    Sanctum::actingAs($this->c['moderator'], ['moderation:read']);
+
+    mcqShow($case->cuid)->assertOk()->assertJsonPath('data.held', true)->assertJsonPath('data.reports', [])->assertJsonPath('data.reports_count', 0);
+    // A line of the queue does not hold it
+    expect(mcqList()->assertOk()->json('data.0'))->not->toHaveKey('held');
 });
 
 test('a case of a profile compares the copy, and a case whose item is gone has no current item', function () {

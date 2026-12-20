@@ -9,6 +9,7 @@ use App\Enums\KnowiiReportItemKind;
 use App\Models\Community;
 use App\Models\ModerationCase;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Gate;
 
@@ -21,6 +22,64 @@ final class ModerationCases
      * The cases that one query of decidersOfAny() names at most
      */
     private const int CASES_PER_QUERY = 500;
+
+    /**
+     * The queue of the team as the person reads it (slice R2a): the cases of the community that they may decide on, with
+     * what a line shows. `open` (the default): the open cases, oldest first. `closed`: the decided cases and the cases that
+     * closed without a decision, the latest close first. The API and the page of the queue read the same list.
+     *
+     * @return Builder<ModerationCase>
+     */
+    public static function queue(User $user, Community $community, ?string $status, ?string $itemKind = null): Builder
+    {
+        $query = ModerationCase::query()->decidableBy($user, $community)
+            ->with(['author', 'space', 'decider', 'reports:id,moderation_case_id,reason'])
+            ->withCount('reports');
+        if ($status === 'closed') {
+            $query->where('status', '!=', KnowiiModerationCaseStatus::Open->value)->orderByDesc('closed_at')->orderByDesc('id');
+        } else {
+            $query->where('status', KnowiiModerationCaseStatus::Open->value)->orderBy('created_at')->orderBy('id');
+        }
+        if ($itemKind !== null) {
+            $query->where('item_kind', $itemKind);
+        }
+
+        return $query;
+    }
+
+    /**
+     * The person may remove the author of the case from the community (the box "Also remove <name> from the community"):
+     * the right "manage members", a rank above the author, and an author who is still a member. DecideModerationCase checks
+     * the same before it changes anything; a token also needs `communities:write` there.
+     */
+    public static function mayRemoveAuthor(User $user, ModerationCase $case): bool
+    {
+        $community = $case->community;
+        $author = $case->author;
+        $membership = $author !== null ? $community->getMemberById($author->id) : null;
+
+        return $membership !== null
+            && Gate::forUser($user)->allows('removeCommunityMember', $community)
+            && CommunityRoles::canActOn($user, $community, $membership->role);
+    }
+
+    /**
+     * The oldest open case of the community that the person may decide on, other than the given one: "Next open report"
+     */
+    public static function nextOpenCase(User $user, ModerationCase $case): ?string
+    {
+        $cuid = self::queue($user, $case->community, 'open')->whereKeyNot($case->id)->value('cuid');
+
+        return is_string($cuid) ? $cuid : null;
+    }
+
+    /**
+     * The number of open cases of the community that the person may decide on: the number of the community menu
+     */
+    public static function openCount(User $user, Community $community): int
+    {
+        return ModerationCase::query()->decidableBy($user, $community)->where('status', KnowiiModerationCaseStatus::Open->value)->count();
+    }
 
     /**
      * Whether an item is under an open report: the mail layer holds the mails about it while a case is open (the
