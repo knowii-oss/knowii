@@ -120,6 +120,10 @@ const openCase: ModerationCase = {
   next_case_cuid: 'm2',
 };
 
+async function expectNoAxeViolations() {
+  expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
+}
+
 function renderPage(moderationCase: ModerationCase) {
   return render(
     <AppDataProvider>
@@ -169,25 +173,44 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
     expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
   });
 
-  it('says that the item changed since the report, with a link to the current version', () => {
+  it('says that the item changed since the report, with a link to the current version', async () => {
     renderPage({ ...openCase, current: { ...current, changed: true } });
 
     const content = screen.getByRole('region', { name: 'The content' });
     expect(content).toHaveTextContent('Changed since the report');
     expect(within(content).getByRole('link', { name: 'Open the current version' })).toHaveAttribute('href', '/the-post');
+    await expectNoAxeViolations();
   });
 
-  it('labels the message of a direct message case', () => {
+  it('labels the message of a direct message case', async () => {
     renderPage({ ...openCase, item_kind: 'direct_message', space: null, content_title: null });
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Report on a direct message by Bruno Author');
     expect(screen.getByRole('region', { name: 'The content' })).toHaveTextContent('Reported message');
+    await expectNoAxeViolations();
   });
 
-  it('says that the operator holds a case with no report left', () => {
+  it('says that the operator holds a case with no report left', async () => {
     renderPage({ ...openCase, held: true, reports: [], reports_count: 0, reasons: [] });
 
     expect(screen.getByRole('region', { name: 'Reports' })).toHaveTextContent('No report is left. The operator holds this case.');
+    await expectNoAxeViolations();
+  });
+
+  it('gives the profile of a person who left the form with "Keep it" only, and no "no longer there"', async () => {
+    renderPage({ ...openCase, item_kind: 'profile', space: null, content_title: null, current: null });
+
+    expect(screen.getByText('Bruno Author is no longer a member of this community.')).toBeInTheDocument();
+    expect(screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual(['Keep it']);
+    expect(screen.queryByText(/is no longer there/)).not.toBeInTheDocument();
+    await expectNoAxeViolations();
+  });
+
+  it('gives the profile of a deleted account the "no longer there" line and no form', () => {
+    renderPage({ ...openCase, item_kind: 'profile', space: null, content_title: null, current: null, author: null });
+
+    expect(screen.getByText('This profile is no longer there. The report closes by itself.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save decision' })).not.toBeInTheDocument();
   });
 
   it('shows no form when the item is gone, and says that the report closes by itself', async () => {
@@ -198,7 +221,7 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
     expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
   });
 
-  it('shows the earlier decisions on the item, in the words of the server', () => {
+  it('shows the earlier decisions on the item, in the words of the server', async () => {
     renderPage({
       ...openCase,
       earlier_decisions: [
@@ -217,9 +240,10 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
 
     const earlier = screen.getByRole('region', { name: 'Earlier decisions on this item' });
     expect(earlier).toHaveTextContent('Kept. Decided by Ana Admin on Dec 10, 2026.');
+    await expectNoAxeViolations();
   });
 
-  it('shows a closed case with its state line and the next open report, and no form', () => {
+  it('shows a closed case with its state line and the next open report, and no form', async () => {
     renderPage({
       ...openCase,
       status: 'decided',
@@ -234,6 +258,7 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
     expect(screen.getByText('Decided by Ana Admin on Dec 20, 2026: Removed.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Next open report' })).toHaveAttribute('href', '/moderation-cases.show/atlas/m2');
     expect(screen.queryByRole('group', { name: 'What do you do?' })).not.toBeInTheDocument();
+    await expectNoAxeViolations();
   });
 
   it('after the save, puts the focus on the state line, offers the next open report and loads the count again', async () => {
@@ -259,20 +284,20 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
     expect(screen.getByRole('link', { name: 'Next open report' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save decision' })).not.toBeInTheDocument();
     expect(router.reload).toHaveBeenCalledWith({ only: ['community'] });
+    await expectNoAxeViolations();
   });
 
-  it('says who decided first and loads the case again', async () => {
-    vi.spyOn(knowiiApiClient.communities.moderationCases, 'decide').mockResolvedValue({
-      ok: false,
-      status: 409,
-      message: 'Ana Admin decided already: Kept.',
-      errors: {},
-    });
+  it.each([
+    [409, 'Ana Admin decided already: Kept.'],
+    [422, 'This post is no longer there.'],
+  ])('shows the answer %i of the server as an alert and loads the case again', async (status, message) => {
+    vi.spyOn(knowiiApiClient.communities.moderationCases, 'decide').mockResolvedValue({ ok: false, status, message, errors: {} });
     renderPage(openCase);
 
     await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Ana Admin decided already: Kept.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
     expect(router.reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['moderationCase', 'community'] }));
+    await expectNoAxeViolations();
   });
 });

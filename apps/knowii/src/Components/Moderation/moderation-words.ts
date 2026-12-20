@@ -33,6 +33,8 @@ export const MODERATION_WORDS = {
   earlierHeading: 'Earlier decisions on this item',
   decisionHeading: 'Your decision',
   whatDoYouDo: 'What do you do?',
+  memberLegend: 'The member',
+  removalLegend: 'The removal',
   keep: 'Keep it',
   whichRule: 'Which rule does it break?',
   chooseRule: 'Choose a rule',

@@ -67,6 +67,11 @@ function decideReturns(result: Awaited<ReturnType<typeof knowiiApiClient.communi
   return vi.spyOn(knowiiApiClient.communities.moderationCases, 'decide').mockResolvedValue(result);
 }
 
+// The whole page: a dialog renders in a portal on the body
+async function expectNoAxeViolations() {
+  expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
+}
+
 async function chooseRule(label: string) {
   await userEvent.click(screen.getByRole('button', { name: /Which rule does it break\? \(required\)/ }));
   await userEvent.click(await screen.findByRole('option', { name: label }));
@@ -174,6 +179,7 @@ describe('the decision of the team on a report (#1394, design 6.4 point 6)', () 
     const dialog = await screen.findByRole('dialog', { name: 'Remove Bruno Author from Atlas Garden?' });
     expect(dialog).toHaveTextContent('They lose access to it and cannot join again by themselves. What they wrote stays.');
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus());
+    await expectNoAxeViolations();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(decide).not.toHaveBeenCalled();
 
@@ -194,11 +200,13 @@ describe('the decision of the team on a report (#1394, design 6.4 point 6)', () 
     const decide = decideReturns({ ok: true, message: '', data: decided });
     const { unmount } = renderForm({ item_kind: 'profile', space: null, can_remove_member: false });
     expect(screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual(['Keep it']);
+    await expectNoAxeViolations();
     unmount();
 
     renderForm({ item_kind: 'profile', space: null, can_remove_member: true });
     await userEvent.click(screen.getByRole('radio', { name: 'Remove Bruno Author from the community' }));
     await chooseRule('Impersonation');
+    await expectNoAxeViolations();
     await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove Bruno Author' }));
 
@@ -212,11 +220,12 @@ describe('the decision of the team on a report (#1394, design 6.4 point 6)', () 
     );
   });
 
-  it('keeps the profile of a person who left, and says that they left', () => {
+  it('keeps the profile of a person who left, and says that they left', async () => {
     renderForm({ item_kind: 'profile', space: null, current: null, can_remove_member: false });
 
     expect(screen.getByText('Bruno Author is no longer a member of this community.')).toBeInTheDocument();
     expect(screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual(['Keep it']);
+    await expectNoAxeViolations();
   });
 
   it('shows the refusal of a field next to it, and "You can no longer decide" when the right is gone', async () => {
@@ -228,20 +237,34 @@ describe('the decision of the team on a report (#1394, design 6.4 point 6)', () 
     await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
     expect(await screen.findByText('The note is too long.')).toHaveAttribute('role', 'alert');
 
-    decide.mockResolvedValue({ ok: false, status: 404, message: 'Not found', errors: {} });
-    await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('You can no longer decide on this report.');
-    expect(screen.getByRole('button', { name: 'Save decision' })).toHaveFocus();
+    for (const status of [403, 404]) {
+      decide.mockResolvedValue({ ok: false, status, message: 'Refused', errors: {} });
+      await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('You can no longer decide on this report.'));
+      expect(screen.getByRole('alert')).not.toHaveTextContent('Refused');
+      expect(screen.getByRole('button', { name: 'Save decision' })).toHaveFocus();
+      decide.mockResolvedValue({ ok: false, status: 400, message: 'Invalid', errors: { note: ['The note is too long.'] } });
+      await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+      await waitFor(() => expect(screen.queryByText('You can no longer decide on this report.')).not.toBeInTheDocument());
+    }
+    await expectNoAxeViolations();
   });
 
   it('gives the page the message of a decision that came first, and of an item that went', async () => {
-    decideReturns({ ok: false, status: 409, message: 'Ana Admin decided already: Kept.', errors: {} });
+    const decide = decideReturns({ ok: false, status: 409, message: 'Ana Admin decided already: Kept.', errors: {} });
     const { onStale, onDecided } = renderForm();
 
     await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
 
     await waitFor(() => expect(onStale).toHaveBeenCalledWith('Ana Admin decided already: Kept.'));
+
+    decide.mockResolvedValue({ ok: false, status: 422, message: 'This post is no longer there.', errors: {} });
+    await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+
+    await waitFor(() => expect(onStale).toHaveBeenCalledWith('This post is no longer there.'));
     expect(onDecided).not.toHaveBeenCalled();
+    // The page says it: the form shows no line of its own
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('keeps "Save decision" busy and in the tab order while it sends', async () => {
@@ -255,6 +278,7 @@ describe('the decision of the team on a report (#1394, design 6.4 point 6)', () 
     await userEvent.click(save);
     await waitFor(() => expect(save).toHaveAttribute('aria-busy', 'true'));
     expect(save).toHaveFocus();
+    await expectNoAxeViolations();
     await userEvent.click(save);
     expect(decide).toHaveBeenCalledTimes(1);
 

@@ -91,6 +91,10 @@ function line(cuid: string, changes: Partial<ModerationCase> = {}): ModerationCa
   };
 }
 
+async function expectNoAxeViolations() {
+  expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
+}
+
 function renderPage(status: 'open' | 'closed', cases: ModerationCase[], nextOffset: number | null = null) {
   return render(
     <AppDataProvider>
@@ -162,14 +166,16 @@ describe('the queue of the team (#1394, design 6.4 points 2 to 4)', () => {
     expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
   });
 
-  it('says when nothing is open, and when nothing was decided', () => {
+  it('says when nothing is open, and when nothing was decided', async () => {
     const { unmount } = renderPage('open', []);
     expect(screen.getByText('No open reports.')).toBeInTheDocument();
     expect(screen.getByText('When a member reports something you can act on, it shows here.')).toBeInTheDocument();
+    await expectNoAxeViolations();
     unmount();
 
     renderPage('closed', []);
     expect(screen.getByText('No decision yet.')).toBeInTheDocument();
+    await expectNoAxeViolations();
   });
 
   it('loads the next 20 with "Load more", says it, and puts the focus on the first new case', async () => {
@@ -191,6 +197,7 @@ describe('the queue of the team (#1394, design 6.4 points 2 to 4)', () => {
     expect(screen.getByRole('status')).toHaveTextContent('1 more loaded');
     await waitFor(() => expect(screen.getAllByRole('link', { name: 'Post in General by Bruno Author' })[2]).toHaveFocus());
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+    await expectNoAxeViolations();
   });
 
   it('names the button of the closed list "Load older", and shows a failure as an alert', async () => {
@@ -206,6 +213,7 @@ describe('the queue of the team (#1394, design 6.4 points 2 to 4)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed to load the reports.');
     expect(screen.getByRole('button', { name: 'Load older' })).toBeInTheDocument();
+    await expectNoAxeViolations();
   });
 
   it('loads the open list again when the queue of the person changes in this community', () => {

@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
+import axe from 'axe-core';
 import userEvent from '@testing-library/user-event';
 import type { Community, NavigationSpaceGroup } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
@@ -337,7 +338,7 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     expect(within(sidebar()).getByRole('link', { name: 'Members' })).toHaveTextContent(/^Members$/);
   });
 
-  it('shows "Reports" with the count of open reports to a person who decides, after "Members", and marks it on the queue and its cases', () => {
+  it('shows "Reports" with the count of open reports to a person who decides, after "Members", and marks it on the queue and its cases', async () => {
     signedIn.url = '/community/tests/reports/m1';
     renderFor({ open_moderation_cases: 3 });
 
@@ -349,6 +350,9 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     expect(reports).toHaveAccessibleName(/^Reports\s*3 open$/);
     expect(reports).toHaveAttribute('href', '/community/tests/reports');
     expect(reports).toHaveAttribute('aria-current', 'page');
+    expect((await axe.run(sidebar(), { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations).toEqual(
+      [],
+    );
   });
 
   it('shows "Reports" without a number when nothing is open', () => {
