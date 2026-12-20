@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiSpaceVisibility;
 use Closure;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -10,9 +11,10 @@ use Illuminate\Database\Query\JoinClause;
 
 /**
  * The reading rule of a space for a member, as SpacePolicy::view decides it, written once for the database (#1515, ADR
- * 0053): the owner of the community or a row in `community_members`; then a space that is not "groups", or the owner, an
- * admin, or a member of an access group of the space or of its space group (ADR 0025, ADR 0041). A person who is not a
- * member never passes, also in a public space: the answers that count and "My events" are for members.
+ * 0053): the owner of the community or a row in `community_members`; then a space that is not "groups" (a public space of
+ * a personal community for its owner only), or the owner, an admin, or a member of an access group of the space or of its
+ * space group (ADR 0025, ADR 0041). A person who is not a member never passes, also in a public space: the answers that
+ * count and "My events" are for members.
  *
  * Three uses, one rule: `EventAnswer::scopeOfReaders` (the user is a column of each row of the answers),
  * `Event::scopeReadableBy` (one user) and `ModerationCase::scopeDecidableBy` (one moderator, #1394). EventAnswersTest,
@@ -49,7 +51,14 @@ final class SpaceReaders
                 })
                 // Who can read the space
                 ->where(static function (QueryBuilder $reader) use ($isUser): void {
-                    $reader->whereIn('spaces.visibility', [KnowiiSpaceVisibility::Public->value, KnowiiSpaceVisibility::Members->value]);
+                    // A space of a personal community is for its owner only, whatever its stored visibility (ADR 0044)
+                    $reader->where(static function (QueryBuilder $open): void {
+                        $open->where('spaces.visibility', KnowiiSpaceVisibility::Members->value)
+                            ->orWhere(static function (QueryBuilder $public): void {
+                                $public->where('spaces.visibility', KnowiiSpaceVisibility::Public->value)
+                                    ->where('communities.visibility', '!=', KnowiiCommunityVisibility::Personal->value);
+                            });
+                    });
                     $isUser($reader, 'communities.owner_id', 'or');
                     $reader->orWhere('community_members.role', KnowiiCommunityMemberRole::Admin->value)
                         ->orWhereExists(static function (QueryBuilder $group) use ($isUser): void {
