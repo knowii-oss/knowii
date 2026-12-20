@@ -20,7 +20,7 @@ buildx)
     [ -f "$f/no-buildx" ] && exit 1
     [ "${2:-}" = version ] && exit 0
     # buildx imagetools inspect <ref> --format '{{json .Manifest}}'
-    [ -f "$f/registry-down" ] && exit 1
+    { [ -f "$f/registry-down" ] || [ -f "$f/imagetools-fails" ]; } && exit 1
     printf '{\n  "schemaVersion": 2,\n  "digest": "%s",\n  "manifests": [\n    {\n      "digest": "sha256:%064d"\n    }\n  ]\n}\n' "$(answer remote)" 0
     exit 0
     ;;
@@ -36,11 +36,16 @@ pull)
 image)
     case "${2:-}" in
     inspect)
+        if [ "${3:-}" != --format ]; then
+            # Is the image still there? Only the ones in use stay after a removal
+            listed in-use "${3:-}" && exit 0
+            exit 1
+        fi
         format="$4"
         ref="$5"
         case "$format" in
         *RepoDigests*)
-            if [[ "$ref" == *:* && "$ref" != sha256:* && "$ref" != *@* ]]; then
+            if [[ "$ref" == *:* && "$ref" != *@* && "$ref" != image-* ]]; then
                 # the followed tag after a pull
                 printf '%s@%s\n' "$repository" "$(answer remote)"
             elif [[ "$ref" == image-* ]]; then
@@ -51,38 +56,42 @@ image)
             digest="${ref#*@}"
             if [ -f "$f/labels/$digest.revision" ]; then cat "$f/labels/$digest.revision"; else echo '<no value>'; fi
             ;;
-        *source*)
-            digest="${ref#*@}"
-            if [ -f "$f/labels/$digest.source" ]; then cat "$f/labels/$digest.source"; else echo '<no value>'; fi
-            ;;
-        *.Id*)
-            printf 'image-%s\n' "${ref#*@}"
-            ;;
         esac
         exit 0
         ;;
-    ls)
-        answer image-ls
-        exit 0
-        ;;
     rm)
+        listed in-use "${3:-}" && exit 1
         exit 0
         ;;
     esac
     ;;
 inspect)
     format="$3"
-    container="$4"
-    case "$format" in
-    *Config.Image*) answer container-image ;;
-    *.Image*) answer container-image-id ;;
-    *Created*) answer "created-$container" ;;
-    esac
+    shift 3
+    for container in "$@"; do
+        case "$format" in
+        *Config.Image*) answer container-image ;;
+        *.Image*) answer container-image-id ;;
+        *Created*) answer "created-$container" ;;
+        esac
+    done
     exit 0
     ;;
 compose)
     args=" $* "
     case "$args" in
+    *' config --format json '*)
+        # The Compose files of the tests are JSON (JSON is YAML): the rendered file is the first one, as it is
+        first=''
+        previous=''
+        for argument in "$@"; do
+            if [ "$previous" = -f ] && [ -z "$first" ]; then first="$argument"; fi
+            previous="$argument"
+        done
+        grep -q INVALID "$first" && exit 1
+        cat "$first"
+        exit 0
+        ;;
     *' config '*)
         for argument in "$@"; do
             if [ -f "$argument" ] && grep -q INVALID "$argument"; then exit 1; fi
