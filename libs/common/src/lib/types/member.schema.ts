@@ -142,17 +142,21 @@ export const communityInvitationSchema = z.object({
 export type CommunityInvitation = z.infer<typeof communityInvitationSchema>;
 
 /**
- * The `metadata` of the answer of a join (the open join and the join through an invite link, #1396): whether the join hid
- * the person from the member lists, because an invitation of their address carried that choice. WARNING: aligned with
- * MemberApiController::join() and InviteLinkJoinApiController::join()
+ * The `metadata` of the answer of a join (the open join and the join through an invite link): whether the join hid the
+ * person from the member lists, because an invitation of their address carried that choice (#1396), and the path of the
+ * page to open after the join (#1398). WARNING: aligned with MemberApiController::join() and
+ * InviteLinkJoinApiController::join()
  */
 export const communityJoinMetadataSchema = z.object({
   hidden_from_member_list: z.boolean(),
+  // A path of this instance: one "/" first, never "//" or "/\", which a browser reads as another host
+  landing: z.string().regex(/^\/(?![/\\])/),
 });
 export type CommunityJoinMetadata = z.infer<typeof communityJoinMetadataSchema>;
 
 /**
- * The result of an open join: the community as a member sees it, and the metadata of the join
+ * The result of a join (the open join and the join through an invite link): the community as a member sees it, and the
+ * metadata of the join
  */
 export interface CommunityJoin {
   community: Community;

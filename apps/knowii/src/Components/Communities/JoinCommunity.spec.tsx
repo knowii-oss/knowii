@@ -28,9 +28,15 @@ beforeAll(() => {
   Object.defineProperty(globalThis, 'route', { value: (name: string) => `/${name}`, writable: true });
 });
 
+// The page where the person presses "Join", and the landing space of the community (#1398)
+const PAGE = '/community/atlas-garden/space/talk/post/hello';
+const WELCOME = '/community/atlas-garden/space/welcome';
+
 beforeEach(() => {
   vi.restoreAllMocks();
   router.reload.mockClear();
+  router.visit.mockClear();
+  window.history.replaceState({}, '', PAGE);
   Element.prototype.scrollIntoView = vi.fn();
 });
 
@@ -59,6 +65,14 @@ function renderJoin(props: Partial<Parameters<typeof JoinCommunity>[0]> = {}) {
       <Toaster />
     </AppDataProvider>,
   );
+}
+
+/**
+ * The options of the last visit of another page: the test plays the answer of the server
+ */
+function visitOptions(): { onSuccess?: () => void } {
+  const call = router.visit.mock.calls.at(-1) as [string, { onSuccess?: () => void }] | undefined;
+  return call?.[1] ?? {};
 }
 
 /**
@@ -102,13 +116,17 @@ describe('JoinCommunity (#1486)', () => {
     page.user = { cuid: 'u9' };
     const join = vi
       .spyOn(knowiiApiClient.communities.members, 'join')
-      .mockResolvedValue({ ok: true, message: '', data: { community: community(), metadata: { hidden_from_member_list: false } } });
+      .mockResolvedValue({
+        ok: true,
+        message: '',
+        data: { community: community(), metadata: { hidden_from_member_list: false, landing: PAGE } },
+      });
     renderJoin();
 
     screen.getByRole('button', { name: 'Join Atlas Garden' }).focus();
     await userEvent.keyboard('{Enter}');
 
-    await waitFor(() => expect(join).toHaveBeenCalledWith('c1'));
+    await waitFor(() => expect(join).toHaveBeenCalledWith('c1', PAGE));
     await waitFor(() => expect(router.reload).toHaveBeenCalled());
   });
 
@@ -176,7 +194,7 @@ describe('JoinCommunity says what joining does (#1578)', () => {
     vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
       ok: true,
       message: '',
-      data: { community: community(), metadata: { hidden_from_member_list: false } },
+      data: { community: community(), metadata: { hidden_from_member_list: false, landing: PAGE } },
     });
     renderJoin();
 
@@ -195,7 +213,7 @@ describe('JoinCommunity says what joining does (#1578)', () => {
     vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
       ok: true,
       message: '',
-      data: { community: community(), metadata: { hidden_from_member_list: true } },
+      data: { community: community(), metadata: { hidden_from_member_list: true, landing: PAGE } },
     });
     renderJoin();
 
@@ -217,7 +235,7 @@ describe('JoinCommunity says what joining does (#1578)', () => {
     vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
       ok: true,
       message: '',
-      data: { community: community(), metadata: { hidden_from_member_list: false } },
+      data: { community: community(), metadata: { hidden_from_member_list: false, landing: PAGE } },
     });
     renderJoin();
 
@@ -234,7 +252,7 @@ describe('JoinCommunity says what joining does (#1578)', () => {
     vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
       ok: true,
       message: '',
-      data: { community: community(), metadata: { hidden_from_member_list: false } },
+      data: { community: community(), metadata: { hidden_from_member_list: false, landing: PAGE } },
     });
     render(
       <AppDataProvider>
@@ -249,6 +267,77 @@ describe('JoinCommunity says what joining does (#1578)', () => {
 
     act(() => reloadOptions().onSuccess?.());
     expect(screen.getByRole('textbox', { name: 'Write a comment' })).toHaveFocus();
+  });
+});
+
+describe('JoinCommunity goes to the page after the join (#1398)', () => {
+  it('sends the page of the person, and loads it again when the server answers that page', async () => {
+    page.user = { cuid: 'u9' };
+    const join = vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { community: community(), metadata: { hidden_from_member_list: false, landing: PAGE } },
+    });
+    renderJoin();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
+
+    await waitFor(() => expect(router.reload).toHaveBeenCalled());
+    expect(join).toHaveBeenCalledWith('c1', PAGE);
+    expect(router.visit).not.toHaveBeenCalled();
+  });
+
+  it('opens another page that the server answers, and gives the focus to its title, after the toast', async () => {
+    page.user = { cuid: 'u9' };
+    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { community: community(), metadata: { hidden_from_member_list: false, landing: WELCOME } },
+    });
+    renderJoin();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
+
+    await waitFor(() => expect(router.visit).toHaveBeenCalledWith(WELCOME, expect.anything()));
+    expect(router.reload).not.toHaveBeenCalled();
+    const toast = await screen.findByRole('status');
+    await waitFor(() => expect(toast).toHaveTextContent('You joined Atlas Garden'));
+
+    act(() => visitOptions().onSuccess?.());
+    expect(screen.getByRole('heading', { level: 1, name: 'The page' })).toHaveFocus();
+  });
+
+  it('keeps the toast of a join that hid the person when another page opens (#1396)', async () => {
+    page.user = { cuid: 'u9' };
+    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { community: community(), metadata: { hidden_from_member_list: true, landing: WELCOME } },
+    });
+    renderJoin();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
+
+    await waitFor(() => expect(router.visit).toHaveBeenCalledWith(WELCOME, expect.anything()));
+    const toast = await screen.findByRole('status');
+    await waitFor(() => expect(toast).toHaveTextContent(HIDDEN_FROM_MEMBER_LIST));
+    expect(screen.getByRole('link', { name: MEMBER_LIST_SETTING_LINK })).toBeInTheDocument();
+  });
+
+  it('keeps the toast of a join that hid the person when the same page loads again (#1396)', async () => {
+    page.user = { cuid: 'u9' };
+    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { community: community(), metadata: { hidden_from_member_list: true, landing: PAGE } },
+    });
+    renderJoin();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
+
+    await waitFor(() => expect(router.reload).toHaveBeenCalled());
+    const toast = await screen.findByRole('status');
+    await waitFor(() => expect(toast).toHaveTextContent(HIDDEN_FROM_MEMBER_LIST));
   });
 });
 

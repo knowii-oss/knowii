@@ -96,7 +96,8 @@ describe('the way to comment of a person who is not a member (#1578)', () => {
     vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
       ok: true,
       message: '',
-      data: { community: community(), metadata: { hidden_from_member_list: false } },
+      // The server answers the page of the person: the post, which the member now reads (#1398)
+      data: { community: community(), metadata: { hidden_from_member_list: false, landing: window.location.pathname } },
     });
     const view = renderSection({ visitor: false, community: community() });
 
