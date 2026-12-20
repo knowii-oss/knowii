@@ -1541,15 +1541,17 @@ export const knowiiApiClient = {
         apiRequest('delete', memberPath(communityCuid, memberCuid), null, 'Failed to remove the member.'),
       /**
        * The current person joins an open community by themselves, as a member (#1486). Every refusal is a 422 with its message.
-       * Returns the community as a member sees it, and whether the join hid the person from the member lists (#1396).
+       * `from` is the path of the page where the person pressed "Join". Returns the community as a member sees it, whether
+       * the join hid the person from the member lists (#1396), and the path of the page to open after the join (#1398).
        */
-      join: async (communityCuid: string): Promise<ApiResult<CommunityJoin>> => {
+      join: async (communityCuid: string, from?: string): Promise<ApiResult<CommunityJoin>> => {
         const result = await apiRequestWith(
           'post',
           communityPath(COMMUNITY_MEMBERSHIP_API_PATH, communityCuid),
           communitySchema,
           communityJoinMetadataSchema,
           'Failed to join the community.',
+          from === undefined ? undefined : { from },
         );
         return result.ok
           ? { ok: true, message: result.message, data: { community: result.data.data, metadata: result.data.metadata } }
@@ -1809,10 +1811,21 @@ export const knowiiApiClient = {
     open: (token: string): Promise<ApiResult<InviteLinkOpening>> =>
       apiRequest('get', inviteLinkTokenPath(token), inviteLinkOpeningSchema, 'Failed to open the invite link.'),
     /**
-     * Join the community of the link, as a member. Answers the community as a member sees it.
+     * Join the community of the link, as a member. Answers the community as a member sees it, whether the join hid the
+     * person from the member lists (#1396), and the path of the page to open after the join (#1398).
      */
-    join: (token: string): Promise<ApiResult<Community>> =>
-      apiRequest('post', inviteLinkTokenPath(token, INVITE_LINK_MEMBERSHIP_API_PATH), communitySchema, 'Failed to join the community.'),
+    join: async (token: string): Promise<ApiResult<CommunityJoin>> => {
+      const result = await apiRequestWith(
+        'post',
+        inviteLinkTokenPath(token, INVITE_LINK_MEMBERSHIP_API_PATH),
+        communitySchema,
+        communityJoinMetadataSchema,
+        'Failed to join the community.',
+      );
+      return result.ok
+        ? { ok: true, message: result.message, data: { community: result.data.data, metadata: result.data.metadata } }
+        : result;
+    },
   },
   resources: {
     /**

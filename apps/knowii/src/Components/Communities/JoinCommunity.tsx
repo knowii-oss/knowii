@@ -45,8 +45,9 @@ function pageTitle(): HTMLElement | null {
 
 /**
  * The "Join" button of a signed-in person who is not a member of an open community. It names the community, and the line
- * under it says what a join does (#1578). The join is confirmed by a toast (a status message), and the focus goes to
- * the page that loads again: the button is not there anymore.
+ * under it says what a join does (#1578). The join is confirmed by a toast (a status message). Then the page loads again
+ * when the member now reads it, else the page after the join opens (#1398), and the focus goes to that page: the button
+ * is not there anymore.
  *
  * The button stays enabled while it works (aria-busy and a guard): a disabled button loses the keyboard focus.
  */
@@ -67,7 +68,9 @@ function JoinButton({ community, label, focusAfterJoin }: JoinCommunityProps) {
     running.current = true;
     setBusy(true);
     setError(null);
-    const result = await knowiiApiClient.communities.members.join(community.cuid);
+    // The page of the person: the server answers it as the page after the join when the member now reads it (#1398)
+    const from = window.location.pathname;
+    const result = await knowiiApiClient.communities.members.join(community.cuid, from);
     running.current = false;
     setBusy(false);
     if (!result.ok) {
@@ -87,11 +90,25 @@ function JoinButton({ community, label, focusAfterJoin }: JoinCommunityProps) {
           }
         : { severity: 'success', summary: joinedMessage(community.name) },
     );
-    // The server answers the member view of the same address: the page loads again, with the spaces of the members.
-    // Inertia shows the new page before onSuccess, so the element to focus is there.
-    router.reload({
+    // The page after the join (#1398). The same page: it loads again as the member view, with the spaces of the members,
+    // and the focus goes to the element that the page chooses. Another page (the landing space or the community home):
+    // a visit, and the focus goes to its title. Inertia shows the new page before onSuccess, so the element to focus is
+    // there. The toast stays during the visit: the toaster is outside the pages.
+    const landing = result.data.metadata.landing;
+    if (landing === from) {
+      router.reload({
+        onSuccess: () => {
+          const target = focusAfterJoin?.() ?? pageTitle();
+          if (target) {
+            focusInView(target);
+          }
+        },
+      });
+      return;
+    }
+    router.visit(landing, {
       onSuccess: () => {
-        const target = focusAfterJoin?.() ?? pageTitle();
+        const target = pageTitle();
         if (target) {
           focusInView(target);
         }
