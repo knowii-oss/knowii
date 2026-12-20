@@ -4,6 +4,9 @@ namespace App\Actions\Users;
 
 use App\Constants;
 use App\Contracts\Users\ExportsUsers;
+use App\Enums\KnowiiModerationCaseStatus;
+use App\Enums\KnowiiModerationContentAction;
+use App\Enums\KnowiiReportItemKind;
 use App\Models\AccessGroup;
 use App\Models\ChatMessage;
 use App\Models\ChatRead;
@@ -13,6 +16,7 @@ use App\Models\CommunityInvitation;
 use App\Models\CommunityJoinBlock;
 use App\Models\CommunityMember;
 use App\Models\CommunityResource;
+use App\Models\Conversation;
 use App\Models\EmailSuppression;
 use App\Models\Event;
 use App\Models\EventAnswer;
@@ -22,6 +26,7 @@ use App\Models\LessonProgress;
 use App\Models\MailDelivery;
 use App\Models\MemberTag;
 use App\Models\Mention;
+use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\NotificationEmailChoice;
 use App\Models\NotificationFollow;
@@ -30,6 +35,7 @@ use App\Models\Page;
 use App\Models\Post;
 use App\Models\QuizResult;
 use App\Models\Reaction;
+use App\Models\Report;
 use App\Models\Space;
 use App\Models\SpaceVisit;
 use App\Models\Upload;
@@ -145,6 +151,11 @@ final class ExportUser implements ExportsUsers
                 'reactions.json' => [[], ['reactions' => $this->reactions($user)]],
                 'resources.json' => [[], ['resources' => $this->resources($user)]],
                 'uploads.json' => [[], ['uploads' => $this->uploads($user)]],
+                'reports.json' => [[], [
+                    'reports_you_sent' => $this->reportsSent($user),
+                    'reports_about_you' => $this->reportsAboutYou($user),
+                    'decisions_about_you' => $this->decisionsAboutYou($user),
+                ]],
             ];
 
             foreach ($json as $file => [$head, $lists]) {
@@ -923,6 +934,111 @@ final class ExportUser implements ExportsUsers
     }
 
     /**
+     * The reports that the member sent (#1394, ADR 0081): the item, the reason, their own text and the result for the item.
+     * Never another reporter, the rule, the note or who decided.
+     *
+     * @return Generator<int, Row>
+     */
+    private function reportsSent(User $user): Generator
+    {
+        foreach (Report::query()->where('reporter_id', $user->id)->with('moderationCase')->lazyById(self::CHUNK) as $report) {
+            $case = $report->moderationCase;
+
+            yield [
+                'cuid' => $report->cuid,
+                ...$this->place($report->community_id, null),
+                'item_kind' => $case->item_kind->value,
+                'item' => $case->item_cuid,
+                'reason' => $report->reason->value,
+                'text' => $report->text,
+                'good_faith' => $report->good_faith,
+                'result' => $case->resultForReporter()->value,
+                'created_at' => $this->date($report->created_at),
+                'closed_at' => $this->date($case->closed_at),
+            ];
+        }
+    }
+
+    /**
+     * The reports about the content and the profile of the member (#1394, section 10.3 of the reports design): the item,
+     * the reason, the date and the result. Never the reporter, their text or their statement. A report on a case that is
+     * still open, and a report on a direct message whose conversation holds two people or less, are left out while they
+     * would show who reported (GDPR art. 15(4)).
+     *
+     * @return Generator<int, Row>
+     */
+    private function reportsAboutYou(User $user): Generator
+    {
+        $cases = ModerationCase::query()->where('author_id', $user->id)->where('status', '!=', KnowiiModerationCaseStatus::Open)->select('id');
+        $hidden = [];
+        foreach (Report::query()->whereIn('moderation_case_id', $cases)->with('moderationCase')->lazyById(self::CHUNK) as $report) {
+            $case = $report->moderationCase;
+            $hidden[$case->id] ??= $this->tellingShowsReporter($case);
+            if ($hidden[$case->id]) {
+                continue;
+            }
+
+            yield [
+                ...$this->place($report->community_id, null),
+                'item_kind' => $case->item_kind->value,
+                'item' => $case->item_cuid,
+                'reason' => $report->reason->value,
+                'result' => $case->resultForReporter()->value,
+                'created_at' => $this->date($report->created_at),
+            ];
+        }
+    }
+
+    /**
+     * Whether a report on the item of the case names its reporter to the author: a direct message in a conversation of
+     * two people (or one that is gone, whose people nobody can count any more). A participant only leaves a
+     * conversation, so a conversation of two people now had two people or more at the time of the report.
+     */
+    private function tellingShowsReporter(ModerationCase $case): bool
+    {
+        if ($case->item_kind !== KnowiiReportItemKind::DirectMessage && $case->conversation_id === null) {
+            return false;
+        }
+
+        $conversation = $case->conversation_id === null ? null : Conversation::query()->find($case->conversation_id);
+
+        return $conversation === null || $conversation->isDirect() || $conversation->participants()->count() <= 2;
+    }
+
+    /**
+     * The decisions of the team of a community that removed content of the member or removed the member (#1394, decision
+     * 12 of the reports design): what was done, the rule, the note of the team, whether a report started it, the date and
+     * the copy of the content. Never who decided. A decision "keep" acts on nobody: its result is in reports_about_you.
+     *
+     * @return Generator<int, Row>
+     */
+    private function decisionsAboutYou(User $user): Generator
+    {
+        $cases = ModerationCase::query()
+            ->where('author_id', $user->id)
+            ->where('status', KnowiiModerationCaseStatus::Decided)
+            ->where(static fn (Builder $query) => $query->where('content_action', '!=', KnowiiModerationContentAction::Kept)->orWhere('member_removed', true));
+        foreach ($cases->lazyById(self::CHUNK) as $case) {
+            yield [
+                'cuid' => $case->cuid,
+                ...$this->place($case->community_id, null),
+                'item_kind' => $case->item_kind->value,
+                'item' => $case->item_cuid,
+                // `report`: a report of a member started it; `team`: the team found it
+                'source' => $case->source->value,
+                'content_action' => $case->content_action?->value,
+                'member_removed' => $case->member_removed,
+                'ground' => $case->ground?->value,
+                'note' => $case->note,
+                'decided_at' => $this->date($case->decided_at),
+                'content_title' => $case->content_title,
+                'content_copy' => $case->content_copy,
+                'content_copied_at' => $this->date($case->content_copied_at),
+            ];
+        }
+    }
+
+    /**
      * The community of an item (cuid and slug), and its space when it has one
      *
      * @return array<string, string|null>
@@ -1114,6 +1230,7 @@ final class ExportUser implements ExportsUsers
             'reactions.json' => 'your reactions to posts, comments and messages',
             'resources.json' => 'the community resources that you curated, with the captured text (Markdown)',
             'uploads.json' => 'your uploaded images',
+            'reports.json' => 'the reports that you sent (the item, the reason, your text and the result), the reports about your content and your profile (the item, the reason, the date and the result, never who reported or their text), and the decisions of the team of a community that removed your content or removed you from the community (what was done, the rule, the note of the team, whether a report started it, the date and the copy of your content)',
         ];
         foreach ($jsonFiles as $name) {
             $lines[] = $name.': '.$descriptions[$name];
@@ -1128,6 +1245,7 @@ final class ExportUser implements ExportsUsers
         $lines[] = '3. The internal numeric identifiers and the HTML that Knowii derives from the Markdown.';
         // The instance can have no privacy policy (#1653): then the sentence does not point to one
         $lines[] = '4. Logs and backups. They hold the identifier of your account at most, and they expire'.(LegalPages::exists('privacy-policy') ? ' as the privacy policy says.' : ' after a time.');
+        $lines[] = '5. Who reported your content or your profile, and what they wrote. A report about your content that the team has not decided yet, and a report on a direct message in a conversation of two people, are left out: telling it would show who reported.';
 
         return implode("\n", $lines)."\n";
     }

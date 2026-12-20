@@ -1,0 +1,213 @@
+<?php
+
+use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiModerationContentAction;
+use App\Enums\KnowiiModerationGround;
+use App\Enums\KnowiiReportItemKind;
+use App\Enums\KnowiiReportReason;
+use App\Models\ChatMessage;
+use App\Models\Community;
+use App\Models\Conversation;
+use App\Models\ModerationCase;
+use App\Models\Post;
+use App\Models\Report;
+use App\Models\Space;
+use App\Models\SpaceGroup;
+use App\Models\User;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Storage;
+
+/*
+ * The reports in the exports (#1394, slice R1b, section 10.3 of the reports design): `reports.json` of the member export
+ * and `moderation.json` of the community export.
+ */
+
+beforeEach(function () {
+    Storage::fake('local');
+    Storage::fake('public');
+
+    $this->owner = User::factory()->create();
+    $this->author = User::factory()->create();
+    $this->ana = User::factory()->create();
+    $this->ben = User::factory()->create();
+    $this->carl = User::factory()->create();
+    $this->community = Community::factory()->create(['owner_id' => $this->owner->id]);
+    foreach ([$this->author, $this->ana, $this->ben, $this->carl] as $user) {
+        $this->community->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Member]);
+    }
+    $this->space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $this->community->id]))->create();
+});
+
+/**
+ * A case on a post of the author, with one report per [reporter, text]
+ *
+ * @param  list<array{0: User, 1: string}>  $reports
+ */
+function rexPostCase(User $author, Space $space, ?KnowiiModerationContentAction $action, array $reports, ?User $decider = null): ModerationCase
+{
+    $post = Post::factory()->inSpace($space)->create(['author_id' => $author->id]);
+    $factory = ModerationCase::factory()->onPost($post);
+    $case = ($action === null ? $factory : $factory->decided($action, $decider))->create();
+    foreach ($reports as [$reporter, $text]) {
+        Report::factory()->on($case)->by($reporter)->create(['reason' => KnowiiReportReason::Harassment, 'text' => $text]);
+    }
+
+    return $case;
+}
+
+/**
+ * A case on a direct message of the author in a conversation of these people, with a report of the reporter. A one-to-one
+ * conversation has its direct key.
+ *
+ * @param  list<User>  $people
+ */
+function rexDirectCase(Community $community, User $author, array $people, User $reporter, string $text, KnowiiModerationContentAction $action = KnowiiModerationContentAction::Kept, bool $oneToOne = false): ModerationCase
+{
+    $conversation = Conversation::create(['community_id' => $community->id, 'created_by' => $author->id, 'direct_key' => $oneToOne ? Conversation::directKey($people[0], $people[1]) : null]);
+    $conversation->participants()->attach(array_map(static fn (User $user): int => $user->id, $people));
+    $message = ChatMessage::factory()->state(['space_id' => null, 'conversation_id' => $conversation->id, 'community_id' => $community->id, 'author_id' => $author->id, 'body' => 'A private line'])->create();
+    $case = ModerationCase::factory()->decided($action)->create([
+        'item_kind' => KnowiiReportItemKind::DirectMessage, 'post_id' => null, 'chat_message_id' => $message->id, 'conversation_id' => $conversation->id,
+        'community_id' => $community->id, 'item_cuid' => $message->cuid, 'space_id' => null, 'author_id' => $author->id,
+        'content_title' => null, 'content_copy' => 'A private line',
+    ]);
+    Report::factory()->on($case)->by($reporter)->create(['reason' => KnowiiReportReason::Harassment, 'text' => $text]);
+
+    return $case;
+}
+
+/**
+ * Runs an export command and reads the zip file that it prints
+ *
+ * @param  array<string, string|bool>  $arguments
+ * @return array<string, string> the content of each file of the zip, by name
+ */
+function rexRun(string $command, array $arguments): array
+{
+    expect(Artisan::call($command, $arguments))->toBe(0);
+    $zip = new ZipArchive;
+    expect($zip->open(trim(Artisan::output())))->toBeTrue();
+    $files = [];
+    for ($index = 0; $index < $zip->numFiles; $index++) {
+        $files[(string) $zip->getNameIndex($index)] = (string) $zip->getFromIndex($index);
+    }
+    $zip->close();
+
+    return $files;
+}
+
+test('the export of a member lists the reports that they sent, with their text and the result, and nothing of another reporter', function () {
+    $removed = rexPostCase($this->author, $this->space, KnowiiModerationContentAction::Removed, [[$this->ana, 'Qxrex words of Ana'], [$this->ben, 'Qxrex words of Ben']]);
+    $open = rexPostCase($this->author, $this->space, null, [[$this->ana, 'Qxrex open words of Ana']]);
+
+    $files = rexRun('users:export', ['email' => $this->ana->email]);
+    $sent = collect(json_decode($files['reports.json'], true)['reports_you_sent'])->keyBy('item');
+
+    expect($sent)->toHaveCount(2)
+        ->and($sent[$removed->item_cuid])->toMatchArray([
+            'community' => $this->community->cuid, 'item_kind' => 'post', 'reason' => 'harassment', 'text' => 'Qxrex words of Ana', 'good_faith' => false, 'result' => 'removed',
+        ])
+        ->and($sent[$removed->item_cuid]['closed_at'])->not->toBeNull()
+        ->and($sent[$open->item_cuid])->toMatchArray(['text' => 'Qxrex open words of Ana', 'result' => 'open', 'closed_at' => null])
+        ->and($files['reports.json'])->not->toContain('Qxrex words of Ben')->not->toContain($this->ben->cuid)->not->toContain('policy_spam')
+        ->and($files['README.txt'])->toContain('reports.json: the reports that you sent');
+});
+
+test('the export of an author holds the reports about their content with the result, and no reporter cuid or text', function () {
+    $removed = rexPostCase($this->author, $this->space, KnowiiModerationContentAction::Removed, [[$this->ana, 'Qxrex words of Ana'], [$this->ben, 'Qxrex words of Ben']], $this->owner);
+    $kept = rexPostCase($this->author, $this->space, KnowiiModerationContentAction::Kept, [[$this->carl, 'Qxrex words of Carl']], $this->owner);
+    $profile = ModerationCase::factory()->decided(KnowiiModerationContentAction::Kept, $this->owner)->create([
+        'item_kind' => KnowiiReportItemKind::Profile, 'post_id' => null, 'profile_user_id' => $this->author->id, 'community_id' => $this->community->id,
+        'item_cuid' => $this->author->cuid, 'space_id' => null, 'author_id' => $this->author->id, 'member_removed' => true, 'ground' => KnowiiModerationGround::CommunityRules,
+        'note' => 'Qxrex note to the author', 'content_title' => $this->author->name, 'content_copy' => 'Username: '.$this->author->username,
+    ]);
+    Report::factory()->on($profile)->by($this->ana)->create(['reason' => KnowiiReportReason::Other, 'text' => 'Qxrex profile words of Ana']);
+
+    $files = rexRun('users:export', ['email' => $this->author->email]);
+    $reports = json_decode($files['reports.json'], true);
+    $about = collect($reports['reports_about_you']);
+    $decisions = collect($reports['decisions_about_you'])->keyBy('item');
+
+    expect($about)->toHaveCount(4)
+        ->and($about->where('item', $removed->item_cuid)->pluck('result')->all())->toBe(['removed', 'removed'])
+        ->and($about->firstWhere('item', $kept->item_cuid))->toMatchArray(['item_kind' => 'post', 'reason' => 'harassment', 'result' => 'kept', 'community' => $this->community->cuid])
+        ->and($about->firstWhere('item', $this->author->cuid))->toMatchArray(['item_kind' => 'profile', 'reason' => 'other', 'result' => 'removed_from_community'])
+        ->and(array_keys($about->first()))->toBe(['community', 'community_slug', 'item_kind', 'item', 'reason', 'result', 'created_at'])
+        // A decision that acts on the author: the removal of the post and the removal from the community, never a "keep"
+        ->and($decisions->keys()->sort()->values()->all())->toBe(collect([$removed->item_cuid, $this->author->cuid])->sort()->values()->all())
+        ->and($decisions[$removed->item_cuid])->toMatchArray(['cuid' => $removed->cuid, 'source' => 'report', 'content_action' => 'removed', 'member_removed' => false, 'ground' => 'policy_spam', 'content_copy' => $removed->content_copy])
+        ->and($decisions[$this->author->cuid])->toMatchArray(['content_action' => 'kept', 'member_removed' => true, 'ground' => 'community_rules', 'note' => 'Qxrex note to the author'])
+        ->and($decisions[$this->author->cuid]['decided_at'])->not->toBeNull();
+
+    $all = implode("\n", $files);
+    foreach ([$this->ana, $this->ben, $this->carl, $this->owner] as $person) {
+        expect($all)->not->toContain($person->cuid)->not->toContain($person->username);
+    }
+    expect($all)->not->toContain('Qxrex words of')->not->toContain('Qxrex profile words')->not->toContain('good_faith')->not->toContain('decided_by')
+        ->and($files['README.txt'])->toContain('Who reported your content or your profile, and what they wrote. A report about your content that the team has not decided yet, and a report on a direct message in a conversation of two people, are left out');
+});
+
+test('the export of an author leaves out an open report and a report in a conversation of two people', function () {
+    $open = rexPostCase($this->author, $this->space, null, [[$this->ana, 'Qxrex open words']]);
+    $oneToOne = rexDirectCase($this->community, $this->author, [$this->author, $this->ana], $this->ana, 'Qxrex one to one', oneToOne: true);
+    // A group of three where the third person left: two people now
+    $groupOfTwo = rexDirectCase($this->community, $this->author, [$this->author, $this->ana, $this->ben], $this->ana, 'Qxrex group of two');
+    Conversation::query()->findOrFail($groupOfTwo->conversation_id)->participants()->detach($this->ben->id);
+    // A conversation that is gone: nobody can count its people
+    $gone = rexDirectCase($this->community, $this->author, [$this->author, $this->ana, $this->ben], $this->ana, 'Qxrex conversation gone');
+    $gone->forceFill(['conversation_id' => null])->save();
+    $groupOfThree = rexDirectCase($this->community, $this->author, [$this->author, $this->ana, $this->ben], $this->ben, 'Qxrex group of three');
+    $removedOneToOne = rexDirectCase($this->community, $this->author, [$this->author, $this->carl], $this->carl, 'Qxrex removed', KnowiiModerationContentAction::Removed, oneToOne: true);
+
+    $reports = json_decode(rexRun('users:export', ['email' => $this->author->email])['reports.json'], true);
+
+    expect(array_column($reports['reports_about_you'], 'item'))->toBe([$groupOfThree->item_cuid])
+        ->and($reports['reports_about_you'][0])->toMatchArray(['item_kind' => 'direct_message', 'result' => 'kept'])
+        ->and(json_encode($reports['reports_about_you']))->not->toContain($open->item_cuid)->not->toContain($oneToOne->item_cuid)->not->toContain($gone->item_cuid)
+        // The removal itself reaches the author as a decision, as the statement of reasons does
+        ->and(array_column($reports['decisions_about_you'], 'item'))->toBe([$removedOneToOne->item_cuid])
+        ->and(json_encode($reports))->not->toContain($this->ana->cuid)->not->toContain($this->ben->cuid)->not->toContain($this->carl->cuid)->not->toContain('Qxrex');
+});
+
+test('the community export holds the cases with their reporters and texts, and a case of a direct message only with the option', function () {
+    $removed = rexPostCase($this->author, $this->space, KnowiiModerationContentAction::Removed, [[$this->ana, 'Qxrex words of Ana'], [$this->ben, 'Qxrex words of Ben']], $this->owner);
+    $open = rexPostCase($this->author, $this->space, null, [[$this->carl, 'Qxrex open words of Carl']]);
+    $direct = rexDirectCase($this->community, $this->author, [$this->author, $this->ana], $this->ana, 'Qxrex direct words', oneToOne: true);
+    // Another community: nothing of it may leak
+    $elsewhere = ModerationCase::factory()->create(['content_copy' => 'Qxrex copy of another community']);
+
+    $without = rexRun('communities:export', ['slug' => $this->community->slug]);
+    $cases = collect(json_decode($without['moderation.json'], true)['moderation_cases'])->keyBy('item');
+
+    expect($cases->keys()->sort()->values()->all())->toBe(collect([$removed->item_cuid, $open->item_cuid])->sort()->values()->all())
+        ->and($cases[$removed->item_cuid])->toMatchArray([
+            'cuid' => $removed->cuid, 'item_kind' => 'post', 'author' => $this->author->cuid, 'source' => 'report', 'status' => 'decided',
+            'content_action' => 'removed', 'member_removed' => false, 'ground' => 'policy_spam', 'decided_by' => $this->owner->cuid, 'content_copy' => $removed->content_copy,
+        ])
+        ->and(array_column($cases[$removed->item_cuid]['reports'], 'reporter'))->toBe([$this->ana->cuid, $this->ben->cuid])
+        ->and(array_column($cases[$removed->item_cuid]['reports'], 'text'))->toBe(['Qxrex words of Ana', 'Qxrex words of Ben'])
+        ->and($cases[$open->item_cuid])->toMatchArray(['status' => 'open', 'content_action' => null, 'decided_by' => null, 'decided_at' => null])
+        ->and($without['moderation.json'])->not->toContain($direct->item_cuid)->not->toContain($direct->cuid)->not->toContain('Qxrex direct words')
+        ->and(implode("\n", $without))->not->toContain('Qxrex copy of another community')->not->toContain($elsewhere->cuid)
+        ->and($without['README.txt'])->toContain('moderation.json: the reports of the members and the decisions of the team')
+        ->and($without['README.txt'])->toContain('1. The direct messages, the reactions to them and the reports on them: they are private between their participants.');
+
+    $with = json_decode(rexRun('communities:export', ['slug' => $this->community->slug, '--with-direct-messages' => true])['moderation.json'], true);
+    $directRow = collect($with['moderation_cases'])->firstWhere('item', $direct->item_cuid);
+
+    expect($with['moderation_cases'])->toHaveCount(3)
+        ->and($directRow)->toMatchArray(['item_kind' => 'direct_message', 'author' => $this->author->cuid])
+        ->and($directRow['reports'][0])->toMatchArray(['reporter' => $this->ana->cuid, 'text' => 'Qxrex direct words']);
+});
+
+test('the community export names a reporter who left with their username and name, and a deleted one as null', function () {
+    $case = rexPostCase($this->author, $this->space, null, [[$this->ana, 'Qxrex left'], [$this->ben, 'Qxrex deleted']]);
+    $this->community->users()->detach($this->ana);
+    Report::query()->where('reporter_id', $this->ben->id)->update(['reporter_id' => null]);
+
+    $reports = json_decode(rexRun('communities:export', ['slug' => $this->community->slug])['moderation.json'], true)['moderation_cases'][0]['reports'];
+
+    expect($reports[0])->toMatchArray(['reporter' => $this->ana->cuid, 'reporter_details' => ['username' => $this->ana->username, 'name' => $this->ana->name]])
+        ->and($reports[1]['reporter'])->toBeNull()
+        ->and($case->reports()->count())->toBe(2);
+});

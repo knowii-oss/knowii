@@ -3,6 +3,7 @@
 namespace App\Actions\Communities;
 
 use App\Contracts\Communities\ExportsCommunities;
+use App\Enums\KnowiiReportItemKind;
 use App\Models\AccessGroup;
 use App\Models\AccessGroupRule;
 use App\Models\ChatMessage;
@@ -19,11 +20,13 @@ use App\Models\InviteLink;
 use App\Models\InviteLinkUse;
 use App\Models\LessonProgress;
 use App\Models\MemberTag;
+use App\Models\ModerationCase;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\Quiz;
 use App\Models\QuizResult;
 use App\Models\Reaction;
+use App\Models\Report;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\SpaceLockScreen;
@@ -46,7 +49,8 @@ use ZipArchive;
  * - JSON files with `format_version` 1, and the stored files (uploads and course materials).
  * - Public identifiers are cuids. Never the internal ids, the password hashes, the tokens, the two-factor secrets,
  *   the rendered HTML (derived from the Markdown), nor the data of another community.
- * - Direct messages only with the option: they are private between their participants.
+ * - Direct messages, the reactions to them and the reports on them only with the option: they are private between
+ *   their participants.
  * - The file is a copy of personal data: `retention:prune` deletes it after `retention.exports_days`.
  *
  * @phpstan-import-type Row from JsonExportFile
@@ -106,6 +110,7 @@ final class ExportCommunity implements ExportsCommunities
                 'course-materials.json' => [[], ['course_materials' => $this->courseMaterials($community)]],
                 'uploads.json' => [[], ['uploads' => $this->uploads($community)]],
                 'lock-screens.json' => [[], ['lock_screens' => $this->lockScreens($community)]],
+                'moderation.json' => [[], ['moderation_cases' => $this->moderationCases($community, $withDirectMessages)]],
             ];
             if ($withDirectMessages) {
                 $json['conversations.json'] = [[], ['conversations' => $this->conversations($community)]];
@@ -704,6 +709,57 @@ final class ExportCommunity implements ExportsCommunities
     }
 
     /**
+     * The moderation cases (#1394, ADR 0081, section 10.3 of the reports design): the item by its kind and cuid, its
+     * author, the state, the decision with its rule and its note, who decided, the dates and the copy of the content, with
+     * the reports (who reported, the reason, the text, the statement of good faith and the date). A case of a direct
+     * message only with the option, like the messages themselves.
+     *
+     * @return Generator<int, Row>
+     */
+    private function moderationCases(Community $community, bool $withDirectMessages): Generator
+    {
+        $cases = ModerationCase::query()->where('community_id', $community->id)->with([
+            'author',
+            'decider',
+            'reports' => static fn ($query) => $query->with('reporter')->orderBy('id'),
+        ]);
+        if (! $withDirectMessages) {
+            $cases->where('item_kind', '!=', KnowiiReportItemKind::DirectMessage)->whereNull('conversation_id');
+        }
+
+        foreach ($cases->lazyById(self::CHUNK) as $case) {
+            yield [
+                'cuid' => $case->cuid,
+                'item_kind' => $case->item_kind->value,
+                'item' => $case->item_cuid,
+                ...$this->person('author', $case->author),
+                // `report`: a report of a member opened it; `team`: a person of the team removed the content directly
+                'source' => $case->source->value,
+                'status' => $case->status->value,
+                'content_action' => $case->content_action?->value,
+                'member_removed' => $case->member_removed,
+                'ground' => $case->ground?->value,
+                'note' => $case->note,
+                ...$this->person('decided_by', $case->decider),
+                'content_title' => $case->content_title,
+                'content_copy' => $case->content_copy,
+                'content_copied_at' => $this->date($case->content_copied_at),
+                'created_at' => $this->date($case->created_at),
+                'decided_at' => $this->date($case->decided_at),
+                'closed_at' => $this->date($case->closed_at),
+                'reports' => $case->reports->map(fn (Report $report): array => [
+                    'cuid' => $report->cuid,
+                    ...$this->person('reporter', $report->reporter),
+                    'reason' => $report->reason->value,
+                    'text' => $report->text,
+                    'good_faith' => $report->good_faith,
+                    'created_at' => $this->date($report->created_at),
+                ])->values()->all(),
+            ];
+        }
+    }
+
+    /**
      * Direct messages (only with the option): the participants and the messages of each conversation
      *
      * @return Generator<int, Row>
@@ -849,6 +905,7 @@ final class ExportCommunity implements ExportsCommunities
             'course-materials.json' => 'the course materials (links and files)',
             'uploads.json' => 'the uploaded images',
             'lock-screens.json' => 'the lock screens of the spaces: what the managers write for the members who cannot read a space (Markdown), its image and its ways in',
+            'moderation.json' => 'the reports of the members and the decisions of the team: for each reported item its kind and cuid, its author, the state, what the team did (the action on the content, whether it removed the member, the rule and the note to the author), who decided, the dates and the copy of the content as it was at the first report, with each report (who reported, the reason, the text, the statement of good faith and the date)',
             'conversations.json' => 'the direct messages, with their participants, and the lines that say that a member left a group (notice "left")',
         ];
         foreach ($jsonFiles as $name) {
@@ -861,7 +918,7 @@ final class ExportCommunity implements ExportsCommunities
         $lines[] = '';
         $lines[] = $withDirectMessages
             ? '1. Nothing of the direct messages: they are included, because the operator asked for them.'
-            : '1. The direct messages and the reactions to them: they are private between their participants.';
+            : '1. The direct messages, the reactions to them and the reports on them: they are private between their participants.';
         $lines[] = '2. The internal numeric identifiers, the password hashes, the tokens, the two-factor secrets and the HTML that Knowii derives from the Markdown.';
         $lines[] = '3. The data of other communities, the avatars and profile fields of the members, the mentions and the read markers.';
 

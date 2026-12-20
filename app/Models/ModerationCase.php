@@ -60,6 +60,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?Carbon $updated_at
  * @property-read Community $community
  * @property-read ?User $author
+ * @property-read ?User $decider
  * @property-read Collection<int, Report> $reports
  * @property-read ?int $reports_count
  *
@@ -170,6 +171,16 @@ class ModerationCase extends Model
     final public function author(): BelongsTo
     {
         return $this->belongsTo(User::class, 'author_id');
+    }
+
+    /**
+     * The person of the team who decided: for the team only, never for the author or a reporter
+     *
+     * @return BelongsTo<User, covariant $this>
+     */
+    final public function decider(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'decided_by');
     }
 
     /**
