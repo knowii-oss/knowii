@@ -11,6 +11,7 @@ use App\Models\CommunityResource;
 use App\Models\Event;
 use App\Models\Post;
 use App\Models\User;
+use App\Models\UserProfile;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -187,17 +188,14 @@ final class ReportableItems
     private static function profileCopy(User $user): string
     {
         $lines = ['Username: '.$user->username];
+        /** @var UserProfile|null $profile Users created outside the registration may have no profile */
         $profile = $user->profile;
-        if ($profile !== null) {
-            foreach (self::PROFILE_FIELDS as $field => $label) {
-                if ($profile->showsField($field)) {
-                    $lines[] = $label.': '.$profile->getAttribute($field);
-                }
-            }
-            foreach (Constants::SOCIAL_MEDIA_LINK_PROPERTIES as $field) {
-                if ($profile->showsField($field)) {
-                    $lines[] = 'Link: '.$profile->getAttribute($field);
-                }
+        $labels = [...self::PROFILE_FIELDS, ...array_fill_keys(Constants::SOCIAL_MEDIA_LINK_PROPERTIES, 'Link')];
+        foreach ($labels as $field => $label) {
+            $value = $profile?->getAttribute($field);
+            // showsField() holds the choice of the member, and a value that is a text
+            if ($profile !== null && is_string($value) && $profile->showsField($field)) {
+                $lines[] = $label.': '.$value;
             }
         }
 

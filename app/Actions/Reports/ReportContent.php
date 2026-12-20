@@ -152,16 +152,16 @@ class ReportContent implements ReportsContent
      */
     public static function ownersContentMessage(ReportableItem $item): string
     {
-        $operator = (string) config('legal.operator');
+        $operator = config()->string('legal.operator', '');
         $message = ':name runs this community, so its team cannot decide on what they write. To report it, write to :operator, who runs this platform: :contact.';
         $owner = $item->community->owner;
         $words = str_replace(
             [':name', ':operator', ':contact'],
-            [$owner->name, $operator, (string) config('legal.contact_email')],
+            [$owner->name, $operator, config()->string('legal.contact_email', '')],
             $message,
         );
 
-        $operatorAccount = mb_strtolower(trim((string) config('legal.operator_account')));
+        $operatorAccount = mb_strtolower(trim(config()->string('legal.operator_account', '')));
         if ($operatorAccount !== '' && $operatorAccount === mb_strtolower($owner->email)) {
             $words .= ' The owner of this community also runs this platform. Your email goes to them.';
         }
@@ -264,7 +264,7 @@ class ReportContent implements ReportsContent
      */
     private static function tellOperator(Community $community, ReportableItem $item, Report $report): void
     {
-        $contact = (string) config('legal.contact_email');
+        $contact = config()->string('legal.contact_email', '');
         if ($contact === '') {
             return;
         }
