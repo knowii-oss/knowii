@@ -69,7 +69,6 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  * @property-read ?User $author
  * @property-read ?User $decider
  * @property-read ?Space $space
- * @property-read ?User $decidedBy
  * @property-read Collection<int, Report> $reports
  * @property-read ?int $reports_count
  *
@@ -211,14 +210,6 @@ class ModerationCase extends Model
     final public function space(): BelongsTo
     {
         return $this->belongsTo(Space::class);
-    }
-
-    /**
-     * @return BelongsTo<User, covariant $this>
-     */
-    final public function decidedBy(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'decided_by');
     }
 
     final public function getRouteKeyName(): string
