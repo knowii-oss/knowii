@@ -24,6 +24,13 @@ interface Props {
  */
 export default function LockedSpacePage({ community, spaceGroups, space, lockScreen }: Props) {
   const emoji = space.emoji || SPACE_TYPE_LABELS[space.type].emoji;
+  // The reload of CommunityShell sends `space` again, not `lockScreen`: the lock screen shows the space of now, and a
+  // title that is the name of the space (no title written) follows a rename
+  const current: SpaceLockScreen = {
+    ...lockScreen,
+    space,
+    title: lockScreen.title === lockScreen.space.name ? space.name : lockScreen.title,
+  };
 
   const breadcrumbItems: BreadcrumbItem[] = [
     {
@@ -37,7 +44,7 @@ export default function LockedSpacePage({ community, spaceGroups, space, lockScr
   return (
     <AppLayout browserPageTitle={`${space.name} - ${community.name}`} breadcrumbItems={breadcrumbItems} breadcrumbHome={breadcrumbHome()}>
       <CommunityShell community={community} spaceGroups={spaceGroups} activeSpaceCuid={space.cuid} contentWidth="readable">
-        <LockScreen lockScreen={lockScreen} communitySlug={community.slug} />
+        <LockScreen lockScreen={current} communitySlug={community.slug} />
       </CommunityShell>
     </AppLayout>
   );
