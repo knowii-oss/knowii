@@ -38,7 +38,9 @@ export interface SwitchProps {
 
 /**
  * A setting that is on or off and that applies at once, without a "Save" button (#1569). Put a `<SaveStatus>` in
- * `status` when the change is saved on the server. In a form with a "Save" button, use a `<Checkbox>`.
+ * `status` when the change is saved on the server. In a form with a "Save" button, use a `<Checkbox>`, with one
+ * exception: a switch that is saved in one write with the content that it shows (the switch "Show this space to members
+ * without access, with a lock" and its lock screen, #1421, design 6.4 and 6.6). Its label then says what it shows.
  *
  * Built on the Headless UI Switch: a button with role="switch" and aria-checked, named by the label and described by
  * the description. The label toggles it too. On a phone (below `md`) the target is 44 px high and wide.
