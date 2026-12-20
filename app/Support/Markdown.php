@@ -54,19 +54,29 @@ final class Markdown
     private static bool $imageSizes = true;
 
     /**
+     * Whether the current rendering turns a video link alone on its line into a player. The converter is kept between
+     * renderings, so the video extension reads this flag at render time.
+     */
+    private static bool $videos = true;
+
+    /**
      * Render without mentions (`@name` stays text).
      *
      * @param  bool  $imageSizes  False to skip the query that finds the uploads of the images (a count of images needs none)
+     * @param  bool  $videos  False to keep a video link as a link: the lock screen of a space has no player (#1421, ADR 0082)
      */
-    public static function render(string $markdown, bool $imageSizes = true): string
+    public static function render(string $markdown, bool $imageSizes = true, bool $videos = true): string
     {
-        $previous = self::$imageSizes;
+        $previousImageSizes = self::$imageSizes;
+        $previousVideos = self::$videos;
         self::$imageSizes = $imageSizes;
+        self::$videos = $videos;
 
         try {
             return trim(self::converter()->convert($markdown)->getContent());
         } finally {
-            self::$imageSizes = $previous;
+            self::$imageSizes = $previousImageSizes;
+            self::$videos = $previousVideos;
         }
     }
 
@@ -75,17 +85,24 @@ final class Markdown
         return self::$imageSizes;
     }
 
+    public static function videosEnabled(): bool
+    {
+        return self::$videos;
+    }
+
     /**
      * Render with the mentions of the members of a community, and return the mentioned members.
+     *
+     * @param  bool  $videos  False to keep a video link as a link (see render())
      */
-    public static function renderWithMentions(string $markdown, Community $community): RenderedMarkdown
+    public static function renderWithMentions(string $markdown, Community $community, bool $videos = true): RenderedMarkdown
     {
         self::$mentionable = self::mentionableMembers($markdown, $community);
         self::$mentionCommunity = $community;
         self::$mentioned = [];
 
         try {
-            $html = self::render($markdown);
+            $html = self::render($markdown, videos: $videos);
 
             return new RenderedMarkdown($html, self::mentionedMembers());
         } finally {

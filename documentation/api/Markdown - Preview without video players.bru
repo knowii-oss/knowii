@@ -1,0 +1,27 @@
+meta {
+  name: Markdown - Preview without video players
+  type: http
+  seq: 251
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/markdown/preview
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "markdown": "Watch the tour:\n\nhttps://youtu.be/dQw4w9WgXcQ",
+    "videos": false
+  }
+}
+
+docs {
+  With videos false (a strict boolean, default true), a YouTube or Vimeo link alone on its line stays a link instead of a player. The text of a lock screen is rendered this way (#1421, ADR 0082), so this preview gives the HTML that the save stores.
+}
