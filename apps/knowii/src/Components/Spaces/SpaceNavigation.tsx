@@ -1,16 +1,21 @@
 import { Link } from '@inertiajs/react';
-import type { Space, SpaceGroup } from '@knowii/common';
-import { safeHttpUrl, SPACE_TYPE_LABELS } from '@knowii/common';
-import { FaArrowUpRightFromSquare, FaLock, FaUserLock } from 'react-icons/fa6';
-import { cn, CountBadge, Dot } from '@/Components/ui';
+import type { LockedSpace, NavigationSpace, NavigationSpaceGroup, Space } from '@knowii/common';
+import { isLockedSpace, safeHttpUrl, SPACE_TYPE_LABELS } from '@knowii/common';
+import { FaArrowUpRightFromSquare, FaGlobe, FaLock } from 'react-icons/fa6';
+import { cn, CountBadge, NewDot } from '@/Components/ui';
 
 export interface SpaceNavigationProps {
-  spaceGroups: SpaceGroup[];
+  spaceGroups: NavigationSpaceGroup[];
   /**
    * The space shown on the page, marked with aria-current
    */
   activeSpaceCuid?: string | undefined;
-  getSpaceHref: (space: Space) => string;
+  getSpaceHref: (space: NavigationSpace) => string;
+  /**
+   * Whether the reader is a member of the community: a member sees a globe on the spaces that visitors can read. On the
+   * public page every space is public, so the mark would say nothing (#1579)
+   */
+  markPublicSpaces?: boolean | undefined;
   /**
    * Called after a click on a space (closes the mobile drawer)
    */
@@ -25,22 +30,75 @@ const itemClasses = (active: boolean) =>
     active ? 'bg-overlay/15 font-bold text-primary' : 'text-primary/90',
   );
 
-function VisibilityIcon({ space }: { space: Space }) {
-  if (space.visibility === 'members') {
-    return <FaLock aria-label="Members only" className="size-3 shrink-0 text-muted" />;
+const PUBLIC_TEXT = 'Visitors can read this';
+
+/**
+ * The mark of a space that visitors can read (#1579): a globe, with its words for screen readers and as a tooltip. A
+ * chat space is never readable without an account, so a public chat space has no globe
+ */
+function PublicMark({ space, show }: { space: Space; show: boolean }) {
+  if (!show || space.visibility !== 'public' || space.type === 'chat') {
+    return null;
   }
-  if (space.visibility === 'groups') {
-    return <FaUserLock aria-label="Access groups only" className="size-3 shrink-0 text-muted" />;
-  }
-  return null;
+
+  return (
+    <span title={PUBLIC_TEXT} className="shrink-0 text-muted">
+      <FaGlobe aria-hidden="true" className="size-3" />
+      <span className="sr-only">{`, ${PUBLIC_TEXT.toLowerCase()}`}</span>
+    </span>
+  );
+}
+
+/**
+ * A space that the member sees locked (#1421, ADR 0082, design 6.1): a working link to the lock page of the space (never
+ * the address of a link space), with the lock at the end. Its name is "<name>, locked". No dot and no count, ever
+ */
+function LockedEntry({
+  space,
+  href,
+  active,
+  onNavigate,
+}: {
+  space: LockedSpace;
+  href: string;
+  active: boolean;
+  onNavigate?: (() => void) | undefined;
+}) {
+  return (
+    <Link
+      href={href}
+      preserveState={true}
+      {...(onNavigate ? { onClick: onNavigate } : {})}
+      {...(active ? { 'aria-current': 'page' as const } : {})}
+      className={itemClasses(active)}
+    >
+      <span aria-hidden="true" className="w-5 shrink-0 text-center">
+        {space.emoji || SPACE_TYPE_LABELS[space.type].emoji}
+      </span>
+      <span className="min-w-0 grow truncate">
+        {space.name}
+        <span className="sr-only">, locked</span>
+      </span>
+      {/* The word is in the name of the link: the icon carries no meaning of its own, also in forced colors */}
+      <FaLock aria-hidden="true" className="size-3 shrink-0 text-muted" />
+    </Link>
+  );
 }
 
 /**
  * The navigation of a community: space groups and their spaces, in order. A list of links: Tab moves between them.
- * A link space (#1294, ADR 0026) opens its page outside Knowii in a new tab, without sending the address of the
- * community (noreferrer).
+ * A space that the member reads shows no mark of its visibility; a public space shows a globe to a member (#1579); a
+ * space that the member sees locked shows a lock (#1421). A link space (#1294, ADR 0026) opens its page outside Knowii
+ * in a new tab, without sending the address of the community (noreferrer).
  */
-export function SpaceNavigation({ spaceGroups, activeSpaceCuid, getSpaceHref, onNavigate, className }: SpaceNavigationProps) {
+export function SpaceNavigation({
+  spaceGroups,
+  activeSpaceCuid,
+  getSpaceHref,
+  markPublicSpaces = false,
+  onNavigate,
+  className,
+}: SpaceNavigationProps) {
   const groups = spaceGroups.filter((group) => (group.spaces ?? []).length > 0);
 
   return (
@@ -56,6 +114,13 @@ export function SpaceNavigation({ spaceGroups, activeSpaceCuid, getSpaceHref, on
             <ul aria-labelledby={headingId} className="flex flex-col gap-0.5">
               {(group.spaces ?? []).map((space) => {
                 const active = space.cuid === activeSpaceCuid;
+                if (isLockedSpace(space)) {
+                  return (
+                    <li key={space.cuid}>
+                      <LockedEntry space={space} href={getSpaceHref(space)} active={active} onNavigate={onNavigate} />
+                    </li>
+                  );
+                }
                 const externalUrl = space.type === 'link' ? safeHttpUrl(space.url) : null;
                 if (externalUrl) {
                   return (
@@ -74,7 +139,7 @@ export function SpaceNavigation({ spaceGroups, activeSpaceCuid, getSpaceHref, on
                           {space.name} <span className="sr-only">(opens a page outside Knowii in a new tab)</span>
                         </span>
                         <FaArrowUpRightFromSquare aria-hidden="true" className="size-3 shrink-0 text-muted" />
-                        <VisibilityIcon space={space} />
+                        <PublicMark space={space} show={markPublicSpaces} />
                       </a>
                     </li>
                   );
@@ -94,13 +159,12 @@ export function SpaceNavigation({ spaceGroups, activeSpaceCuid, getSpaceHref, on
                       <span className="min-w-0 grow truncate">{space.name}</span>
                       {/* A muted space shows nothing: no dot and no number (#1476, design 5.2) */}
                       {space.notification_level !== 'none' && space.has_new === true && (
-                        // The dot has a border in the color of the text: it keeps its shape in forced colors and has a contrast of
-                        // 3:1 or more in both themes. The text alternative is part of the name of the link
-                        <Dot tone="new" label=", New content" className="shrink-0" />
+                        // The text alternative is part of the name of the link; the tooltip says "New since your last visit"
+                        <NewDot label=", New content" className="shrink-0" />
                       )}
                       {/* Chat spaces (#1185): the messages that the member did not read, only at the level Everything (#1476) */}
                       {!active && space.notification_level === 'all' && <CountBadge count={space.unread_count ?? 0} label="unread" />}
-                      <VisibilityIcon space={space} />
+                      <PublicMark space={space} show={markPublicSpaces} />
                     </Link>
                   </li>
                 );

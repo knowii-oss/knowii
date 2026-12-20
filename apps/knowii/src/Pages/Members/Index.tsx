@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
-import type { Community, CommunityMember, MemberDirectorySort, Paginated, SpaceGroup } from '@knowii/common';
+import type { Community, CommunityMember, MemberDirectorySort, Paginated, NavigationSpaceGroup } from '@knowii/common';
 import {
   COMMUNITY_MEMBERS_PAGE_SIZE,
   COMMUNITY_ROLE_LABELS,
@@ -82,7 +82,7 @@ interface RefusedAnswer {
 interface Props {
   // WARNING: aligned with MemberController::index()
   community: Community;
-  spaceGroups: SpaceGroup[];
+  spaceGroups: NavigationSpaceGroup[];
   /**
    * The first entries of the list, in the order of `sort`, for the search text `query`
    */

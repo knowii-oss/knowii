@@ -1,4 +1,4 @@
-import type { Author, Community, EventFormPermissions, Space, SpaceEvent, SpaceGroup } from '@knowii/common';
+import type { Author, Community, EventFormPermissions, Space, SpaceEvent, NavigationSpaceGroup } from '@knowii/common';
 import { COMMUNITY_URL, EVENT_URL, SPACE_TYPE_LABELS, SPACE_URL, useTypedPage } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
@@ -12,7 +12,7 @@ interface Props {
   // WARNING: aligned with EventController::form
   community: Community;
   space: Space;
-  spaceGroups: SpaceGroup[];
+  spaceGroups: NavigationSpaceGroup[];
   // The event to change, with its description. Null: a new event
   event: SpaceEvent | null;
   // The zones that the server accepts

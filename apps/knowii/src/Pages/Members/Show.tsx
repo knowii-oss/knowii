@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, router } from '@inertiajs/react';
-import type { Community, MemberProfile, MemberTag, SocialMediaLinkProperty, SpaceGroup } from '@knowii/common';
+import type { Community, MemberProfile, MemberTag, SocialMediaLinkProperty, NavigationSpaceGroup } from '@knowii/common';
 import {
   COMMUNITY_URL,
   knowiiApiClient,
@@ -24,7 +24,7 @@ import { MemberTagList } from '@/Components/Members/MemberTagList';
 interface Props {
   // WARNING: aligned with MemberController.php
   community: Community;
-  spaceGroups: SpaceGroup[];
+  spaceGroups: NavigationSpaceGroup[];
   member: MemberProfile;
   // The member tags that the reader may see, by name (#1389, ADR 0060). The member gets what another member gets
   memberTags?: MemberTag[];

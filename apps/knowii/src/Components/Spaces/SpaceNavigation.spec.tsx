@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Space, SpaceGroup } from '@knowii/common';
+import axe from 'axe-core';
+import type { LockedSpace, NavigationSpaceGroup, Space, SpaceGroup } from '@knowii/common';
 import { SpaceNavigation } from './SpaceNavigation';
 
 // Built at run time: a literal script URL is a lint error
@@ -70,12 +71,14 @@ describe('SpaceNavigation', () => {
     expect(within(nav).queryByText('Empty group')).not.toBeInTheDocument();
   });
 
-  it('marks the active space and the members-only spaces', () => {
+  it('marks the active space, and no visibility on a space that the member reads (#1579)', () => {
     render(<SpaceNavigation spaceGroups={groups} activeSpaceCuid="intros" getSpaceHref={(s) => `/space/${s.slug}`} />);
 
-    expect(screen.getByRole('link', { name: /Introductions/ })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: /Welcome/ })).not.toHaveAttribute('aria-current');
-    expect(screen.getByRole('link', { name: /Introductions/ })).toContainElement(screen.getByLabelText('Members only'));
+    expect(screen.getByRole('link', { name: 'Introductions' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Welcome' })).not.toHaveAttribute('aria-current');
+    // No lock and no other mark of a visibility: the member reads every space of the list
+    expect(screen.queryByText(/Members only|Access groups only|locked/)).toBeNull();
+    expect(screen.getByRole('navigation').querySelectorAll('svg:not([aria-hidden="true"])')).toHaveLength(0);
   });
 
   it('moves between the spaces with Tab and reports a navigation', async () => {
@@ -156,13 +159,21 @@ describe('the dots of the navigation (#1476, design 5.2 and 9.5)', () => {
     expect(screen.getByRole('link', { name: 'Quiet' })).toBeInTheDocument();
   });
 
-  it('draws the dot with a border in the color of the text, so that forced colors keep it, and hides the shape from assistive technology', () => {
+  it('draws the dot as the NewDot block: solid accent, a ring in the color of the page, a border in forced colors, a tooltip (#1579)', () => {
     renderSpaces([space({ cuid: 'a', name: 'News', slug: 'news', has_new: true, notification_level: 'all' })]);
 
-    const dot = screen.getByRole('link', { name: 'News, New content' }).querySelector('span[aria-hidden="true"].rounded-full');
+    const link = screen.getByRole('link', { name: 'News, New content' });
+    const dot = link.querySelector('span[aria-hidden="true"].rounded-full');
     expect(dot).not.toBeNull();
-    expect(dot?.className).toContain('border-current');
-    expect(dot?.className).toContain('border-2');
+    expect(dot).toHaveClass(
+      'size-2',
+      'bg-secondary',
+      'ring-2',
+      'ring-background',
+      'forced-colors:border-4',
+      'forced-colors:border-current',
+    );
+    expect(link.querySelector('[title]')).toHaveAttribute('title', 'New since your last visit');
   });
 
   it('shows no dot for a visitor or an outsider (the fields are absent)', () => {
@@ -199,5 +210,150 @@ describe('the dots of the navigation (#1476, design 5.2 and 9.5)', () => {
     renderSpaces([space({ cuid: 'a', name: 'Shop', slug: 'shop', type: 'link', url: 'https://example.com', has_new: false })]);
 
     expect(screen.queryByText(/New content/)).toBeNull();
+  });
+});
+
+describe('the globe of the public spaces (#1579)', () => {
+  const publicGroups: SpaceGroup[] = [
+    {
+      cuid: 'g',
+      name: 'Talk',
+      position: 0,
+      created_at: now,
+      updated_at: now,
+      spaces: [
+        space({ cuid: 'open', name: 'Open talk', slug: 'open-talk', visibility: 'public' }),
+        space({ cuid: 'chat', name: 'Open chat', slug: 'open-chat', type: 'chat', visibility: 'public' }),
+        space({ cuid: 'shop', name: 'Shop', slug: 'shop', type: 'link', url: 'https://shop.example.com/', visibility: 'public' }),
+        space({ cuid: 'team', name: 'Team', slug: 'team', visibility: 'members' }),
+      ],
+    },
+  ];
+
+  it('shows a globe to a member on a public space, with its words for screen readers and as a tooltip', () => {
+    render(<SpaceNavigation spaceGroups={publicGroups} getSpaceHref={(s) => `/space/${s.slug}`} markPublicSpaces={true} />);
+
+    const open = screen.getByRole('link', { name: 'Open talk, visitors can read this' });
+    expect(open.querySelector('[title]')).toHaveAttribute('title', 'Visitors can read this');
+    expect(open.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(
+      screen.getByRole('link', { name: /^Shop \(opens a page outside Knowii in a new tab\), visitors can read this$/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Team' })).toBeInTheDocument();
+  });
+
+  it('shows no globe on a public chat space: visitors cannot read a chat space', () => {
+    render(<SpaceNavigation spaceGroups={publicGroups} getSpaceHref={(s) => `/space/${s.slug}`} markPublicSpaces={true} />);
+
+    expect(screen.getByRole('link', { name: 'Open chat' })).toBeInTheDocument();
+  });
+
+  it('shows no globe on the public page: every space there is public', () => {
+    render(<SpaceNavigation spaceGroups={publicGroups} getSpaceHref={(s) => `/space/${s.slug}`} />);
+
+    expect(screen.getByRole('link', { name: 'Open talk' })).toBeInTheDocument();
+    expect(screen.queryByText(/visitors can read this/)).toBeNull();
+  });
+});
+
+describe('the spaces that the member sees locked (#1421, ADR 0082, design 6.1)', () => {
+  const locked: LockedSpace = {
+    cuid: 'course',
+    name: 'Advanced course',
+    slug: 'advanced-course',
+    emoji: '🎓',
+    type: 'course',
+    space_group_cuid: 'learn',
+    locked: true,
+  };
+  const lockedLink: LockedSpace = {
+    cuid: 'partner',
+    name: 'Partner shop',
+    slug: 'partner-shop',
+    emoji: '',
+    type: 'link',
+    space_group_cuid: 'learn',
+    locked: true,
+  };
+  const learn: NavigationSpaceGroup[] = [
+    {
+      cuid: 'learn',
+      name: 'Learn',
+      position: 0,
+      created_at: now,
+      updated_at: now,
+      spaces: [space({ cuid: 'basics', name: 'Basics', slug: 'basics', has_new: true, notification_level: 'all' }), locked, lockedLink],
+    },
+  ];
+
+  it('is a working link to the address of the space, named "<name>, locked", with the lock and nothing else', () => {
+    render(<SpaceNavigation spaceGroups={learn} getSpaceHref={(s) => `/space/${s.slug}`} markPublicSpaces={true} />);
+
+    const link = screen.getByRole('link', { name: 'Advanced course, locked' });
+    expect(link).toHaveAttribute('href', '/space/advanced-course');
+    expect(link).not.toHaveAttribute('aria-disabled');
+    expect(link).not.toHaveAttribute('aria-current');
+    expect(link).toHaveTextContent('🎓');
+    // The lock is decoration: its word is in the name of the link
+    expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    // No dot, no count
+    expect(link.querySelector('.rounded-full')).toBeNull();
+    // The readable space keeps its dot
+    expect(screen.getByRole('link', { name: 'Basics, New content' })).toBeInTheDocument();
+  });
+
+  it('keeps the order of the managers', () => {
+    render(<SpaceNavigation spaceGroups={learn} getSpaceHref={(s) => `/space/${s.slug}`} />);
+
+    const names = within(screen.getByRole('list', { name: 'Learn' }))
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+    expect(names).toEqual(['💬Basics, New content', '🎓Advanced course, locked', '↗️Partner shop, locked']);
+  });
+
+  it('opens the lock page of a locked link space, never its address', () => {
+    render(<SpaceNavigation spaceGroups={learn} getSpaceHref={(s) => `/space/${s.slug}`} />);
+
+    const link = screen.getByRole('link', { name: 'Partner shop, locked' });
+    expect(link).toHaveAttribute('href', '/space/partner-shop');
+    expect(link).not.toHaveAttribute('target');
+  });
+
+  it('is the current entry on its lock page', async () => {
+    const onNavigate = vi.fn();
+    render(
+      <SpaceNavigation spaceGroups={learn} activeSpaceCuid="course" getSpaceHref={(s) => `/space/${s.slug}`} onNavigate={onNavigate} />,
+    );
+
+    const link = screen.getByRole('link', { name: 'Advanced course, locked' });
+    expect(link).toHaveAttribute('aria-current', 'page');
+    expect(link.className).toContain('bg-overlay/15');
+
+    await userEvent.click(link);
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no automated accessibility violation, with every kind of entry', async () => {
+    const all: NavigationSpaceGroup[] = [
+      ...learn,
+      {
+        cuid: 'talk',
+        name: 'Talk',
+        position: 1,
+        created_at: now,
+        updated_at: now,
+        spaces: [
+          space({ cuid: 'open', name: 'Open talk', slug: 'open-talk', visibility: 'public' }),
+          space({ cuid: 'lounge', name: 'Lounge', slug: 'lounge', type: 'chat', unread_count: 3, notification_level: 'all' }),
+          space({ cuid: 'shop', name: 'Shop', slug: 'shop', type: 'link', url: 'https://shop.example.com/' }),
+        ],
+      },
+    ];
+    const { container } = render(
+      <SpaceNavigation spaceGroups={all} activeSpaceCuid="course" getSpaceHref={(s) => `/space/${s.slug}`} markPublicSpaces={true} />,
+    );
+
+    const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
+    expect(results.violations.map((violation) => `${violation.id}: ${violation.help}`)).toEqual([]);
   });
 });

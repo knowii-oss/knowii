@@ -9,7 +9,7 @@ import type {
   PageNeighbour,
   Space,
   SpaceContentPayload,
-  SpaceGroup,
+  NavigationSpaceGroup,
 } from '@knowii/common';
 import {
   COMMUNITY_URL,
@@ -38,7 +38,7 @@ interface Props {
   // WARNING: aligned with PageController.php
   community: Community;
   space: Space;
-  spaceGroups: SpaceGroup[];
+  spaceGroups: NavigationSpaceGroup[];
   page: Page;
   previous: PageNeighbour | null;
   next: PageNeighbour | null;

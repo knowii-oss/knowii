@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
-import type { Author, ChatMessage, Community, Conversation, SpaceGroup } from '@knowii/common';
+import type { Author, ChatMessage, Community, Conversation, NavigationSpaceGroup } from '@knowii/common';
 import { COMMUNITY_URL, CONVERSATION_URL, MESSAGES_URL, useSocket, useTypedPage } from '@knowii/common';
 import { FaArrowLeft, FaEnvelope, FaPenToSquare } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
@@ -16,7 +16,7 @@ import { Button, cn, EmptyState } from '@/Components/ui';
 interface Props {
   // WARNING: aligned with ConversationController.php
   community: Community;
-  spaceGroups: SpaceGroup[];
+  spaceGroups: NavigationSpaceGroup[];
   conversations: Conversation[];
   conversation: Conversation | null;
   messages: { items: ChatMessage[]; has_more: boolean; first_unread_cuid: string | null } | null;

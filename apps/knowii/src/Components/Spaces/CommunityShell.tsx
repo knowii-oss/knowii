@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
-import type { Community, Space, SpaceGroup } from '@knowii/common';
+import type { Community, NavigationSpace, NavigationSpaceGroup } from '@knowii/common';
 import {
   communityOnlineChannel,
   knowiiApiClient,
@@ -19,7 +19,7 @@ import { SpaceNavigation } from './SpaceNavigation';
 
 export interface CommunityShellProps {
   community: Community;
-  spaceGroups: SpaceGroup[];
+  spaceGroups: NavigationSpaceGroup[];
   activeSpaceCuid?: string | undefined;
   /**
    * wide (default): the content uses the full width next to the navigation (grids, settings). readable: about 75
@@ -115,7 +115,7 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
   });
 
   const getSpaceHref = useCallback(
-    (space: Space) => route(SPACE_URL, { communitySlug: community.slug, spaceSlug: space.slug }),
+    (space: NavigationSpace) => route(SPACE_URL, { communitySlug: community.slug, spaceSlug: space.slug }),
     [community.slug],
   );
 
@@ -124,7 +124,12 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
       <aside aria-label={`${community.name} spaces`} className="hidden w-60 shrink-0 md:block">
         <div className="sticky top-4 flex flex-col gap-6">
           {memberLinks}
-          <SpaceNavigation spaceGroups={spaceGroups} activeSpaceCuid={activeSpaceCuid} getSpaceHref={getSpaceHref} />
+          <SpaceNavigation
+            spaceGroups={spaceGroups}
+            activeSpaceCuid={activeSpaceCuid}
+            getSpaceHref={getSpaceHref}
+            markPublicSpaces={isMember}
+          />
           {isMember && (
             <OnlineMembers
               communitySlug={community.slug}
@@ -147,6 +152,7 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
             spaceGroups={spaceGroups}
             activeSpaceCuid={activeSpaceCuid}
             getSpaceHref={getSpaceHref}
+            markPublicSpaces={isMember}
             onNavigate={() => setDrawerOpen(false)}
           />
           {isMember && (

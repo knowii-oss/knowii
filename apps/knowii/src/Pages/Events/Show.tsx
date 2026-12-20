@@ -1,6 +1,15 @@
 import { useCallback, useMemo, useRef } from 'react';
 import { router } from '@inertiajs/react';
-import type { Comment, Community, EventPermissions, Pagination, Space, SpaceContentPayload, SpaceEvent, SpaceGroup } from '@knowii/common';
+import type {
+  Comment,
+  Community,
+  EventPermissions,
+  Pagination,
+  Space,
+  SpaceContentPayload,
+  SpaceEvent,
+  NavigationSpaceGroup,
+} from '@knowii/common';
 import { COMMUNITY_URL, EVENT_EDIT_URL, SPACE_TYPE_LABELS, SPACE_URL, useSocket, useTypedPage } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
@@ -32,7 +41,7 @@ interface Props {
   // WARNING: aligned with EventController::show
   community: Community;
   space: Space;
-  spaceGroups: SpaceGroup[];
+  spaceGroups: NavigationSpaceGroup[];
   // With its description. The server cut the meeting address and the place for a reader who may not see them
   event: SpaceEvent;
   // The comments of the event (#1516), for every reader of the event

@@ -1,6 +1,6 @@
 import { Link, router } from '@inertiajs/react';
 import { FaCircleInfo, FaGear, FaUserShield, FaUsers } from 'react-icons/fa6';
-import type { Community, CommunityMember, CommunityPermissions, CommunityRole, SpaceGroup } from '@knowii/common';
+import type { Community, CommunityMember, CommunityPermissions, CommunityRole, NavigationSpaceGroup } from '@knowii/common';
 import {
   COMMUNITY_ROLE_LABELS,
   COMMUNITY_SETTINGS_URL,
@@ -24,7 +24,7 @@ import { Avatar, buttonClasses, Card, CardBody, CardHeader, RelativeTime } from 
 
 interface Props {
   community: Community;
-  spaceGroups: SpaceGroup[];
+  spaceGroups: NavigationSpaceGroup[];
   // The owner, the admins and the moderators
   team: CommunityMember[];
   permissions: CommunityPermissions;
