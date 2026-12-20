@@ -1,0 +1,125 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import axe from 'axe-core';
+import type { Community, SpaceLockScreen } from '@knowii/common';
+import { AppDataProvider } from '@knowii/common';
+import LockedSpacePage from './Locked';
+
+const layout = vi.hoisted(() => ({ title: '', breadcrumb: [] as Array<{ label: string; href?: string }> }));
+const sockets = vi.hoisted(() => ({ useSocket: vi.fn(), usePresence: vi.fn(() => ({ members: [] })) }));
+
+vi.mock('@inertiajs/react', () => ({
+  Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+  Head: () => null,
+  router: { reload: vi.fn(), visit: vi.fn() },
+  usePage: () => ({ props: { auth: { user: { cuid: 'u1' } } }, url: '/community/atlas/space/advanced-course' }),
+}));
+
+vi.mock('@knowii/common', async () => ({
+  ...(await vi.importActual<Record<string, unknown>>('@knowii/common')),
+  useTypedPage: () => ({ props: { auth: { user: { cuid: 'u1', show_online_status: true } } } }),
+  useSocket: sockets.useSocket,
+  usePresence: sockets.usePresence,
+}));
+
+vi.mock('@/Layouts/AppLayout', () => ({
+  default: ({
+    children,
+    browserPageTitle,
+    breadcrumbItems,
+  }: {
+    children: React.ReactNode;
+    browserPageTitle: string;
+    breadcrumbItems?: Array<{ label: string; href?: string }>;
+  }) => {
+    layout.title = browserPageTitle;
+    layout.breadcrumb = breadcrumbItems ?? [];
+    return <main>{children}</main>;
+  },
+}));
+
+beforeAll(() => {
+  Object.defineProperty(globalThis, 'route', {
+    value: (name: string, params?: Record<string, string>) => `/${name}${params ? `/${Object.values(params).join('/')}` : ''}`,
+    writable: true,
+  });
+});
+
+beforeEach(() => {
+  sockets.useSocket.mockClear();
+});
+
+const community = {
+  cuid: 'c1',
+  name: 'Atlas Garden',
+  slug: 'atlas',
+  visibility: 'private',
+  is_member: true,
+  unread_direct_messages: 0,
+} as Community;
+
+const lockScreen: SpaceLockScreen = {
+  space: {
+    cuid: 's1',
+    name: 'Advanced course',
+    slug: 'advanced-course',
+    emoji: '🎓',
+    type: 'course',
+    space_group_cuid: 'g1',
+    locked: true,
+  },
+  title: 'Advanced course',
+  body_html: '',
+  image: null,
+  ways_in: [{ name: 'Buy the course', text: 'Lifetime access', url: 'https://shop.example.com/course' }],
+};
+
+function renderPage() {
+  return render(
+    <AppDataProvider>
+      <LockedSpacePage community={community} spaceGroups={[]} space={lockScreen.space} lockScreen={lockScreen} />
+    </AppDataProvider>,
+  );
+}
+
+describe('The lock page (#1421, design 6.2)', () => {
+  it('the title of the page and the breadcrumb name the space; the lock screen is in the community shell', async () => {
+    const { container } = renderPage();
+
+    expect(layout.title).toBe('Advanced course - Atlas Garden');
+    expect(layout.breadcrumb).toEqual([
+      expect.objectContaining({ label: 'Atlas Garden', href: '/communities.show/atlas' }),
+      expect.objectContaining({ label: 'Advanced course' }),
+    ]);
+    expect(screen.getByRole('heading', { level: 1, name: 'Advanced course' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Atlas Garden spaces' })).toBeInTheDocument();
+    expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations).toEqual(
+      [],
+    );
+  });
+
+  it('joins the channels of the community and of the member only, never a channel of the space (row 18)', () => {
+    renderPage();
+
+    const channels = sockets.useSocket.mock.calls.map(([options]) => (options as { channel: { type: string } }).channel.type);
+    expect(channels.length).toBeGreaterThan(0);
+    expect(channels).not.toContain('space');
+    expect(channels).toContain('community');
+    // The presence of the community only, never the presence of the space
+    for (const [options] of sockets.usePresence.mock.calls as unknown as Array<[{ channel: string | null }]>) {
+      expect(options.channel === null || !options.channel.includes('.space.')).toBe(true);
+    }
+  });
+
+  it('offers no "Join", no composer and no count: the reader is a member already', () => {
+    renderPage();
+
+    expect(screen.queryByRole('button', { name: /^Join/ })).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByText(/members? (online|inside)/i)).toBeNull();
+  });
+});

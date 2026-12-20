@@ -30,6 +30,7 @@ export * from './types/new-community-resource.schema';
 export * from './types/resource-capture.schema';
 export * from './types/social-media-link.schema';
 export * from './types/space.schema';
+export * from './types/space-lock-screen.schema';
 export * from './types/post.schema';
 export * from './types/page.schema';
 export * from './types/event.schema';
