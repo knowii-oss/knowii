@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { Community, Space, SpaceLockScreen } from '@knowii/common';
@@ -237,6 +237,42 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     expect(screen.queryByText('The preview of the text is not available. Try again in a moment.')).toBeNull();
     expect(within(previewOf()).getByText('This space is open to some members only.')).toBeInTheDocument();
     expect(preview.mock.calls.length).toBe(calls);
+  });
+
+  it('the preview loading: the text waits for the server, in the preview of the page and in the Preview tab of the editor', async () => {
+    // The server does not answer yet
+    preview.mockImplementation(() => new Promise(() => undefined));
+    const { container } = renderForm(full);
+
+    await userEvent.type(screen.getByRole('textbox', { name: 'Text' }), ' More');
+    await waitFor(() => expect(preview).toHaveBeenCalled(), { timeout: 2000 });
+    // The preview of the page keeps the last good render while the next one loads, and says no failure
+    expect(within(previewOf()).getByRole('heading', { level: 3, name: 'Join the advanced course' })).toBeInTheDocument();
+    expect(screen.queryByText('The preview of the text is not available. Try again in a moment.')).toBeNull();
+    expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+    expect(await screen.findByText('Loading the preview')).toBeInTheDocument();
+    expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
+  });
+
+  it('the image upload busy: "Choose an image" is busy and keeps the focus, "Remove the image" waits', async () => {
+    const upload = vi.spyOn(knowiiApiClient.communities.uploads, 'image').mockImplementation(() => new Promise(() => undefined));
+    const { container } = renderForm(full);
+
+    const button = screen.getByRole('button', { name: 'Change the image' });
+    button.focus();
+    // The file of the picker that the button opened: the focus stays on the button, as in the browser
+    fireEvent.change(container.querySelector('#lock-screen-image-file') as HTMLInputElement, {
+      target: { files: [new File(['image'], 'offer.png', { type: 'image/png' })] },
+    });
+
+    await waitFor(() => expect(upload).toHaveBeenCalled());
+    const busy = screen.getByRole('button', { name: /^(Loading ?)?Change the image$/ });
+    expect(busy).toHaveAttribute('aria-busy', 'true');
+    expect(busy).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Remove the image' })).toBeDisabled();
+    expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
   });
 
   it('saves the switch and the lock screen with one PUT: "Save" is busy and keeps the focus, then "Saved"', async () => {
