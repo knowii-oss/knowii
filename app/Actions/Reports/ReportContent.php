@@ -287,7 +287,7 @@ class ReportContent implements ReportsContent
             return;
         }
         if (! AccountMailCaps::takeIllegalReport($user)) {
-            Log::info('Mail of a report against the law not sent: daily cap of the account', ['community' => $community->cuid, 'case' => $report->moderationCase->cuid]);
+            Log::warning('Mail of a report against the law not sent: daily cap of the account', ['community' => $community->cuid, 'case' => $report->moderationCase->cuid]);
 
             return;
         }
