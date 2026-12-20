@@ -58,7 +58,7 @@ describe('the lock screen calls (#1421, ADR 0082)', () => {
         message: 'The request is invalid',
         errors: {
           'ways_in.1.url': ['The ways in.1.url field must be a valid URL.'],
-          show_locked: ['Only a space for access groups can show locked'],
+          show_locked: ['Only a space for access groups can be shown with a lock'],
         },
       },
       400,
@@ -71,7 +71,7 @@ describe('the lock screen calls (#1421, ADR 0082)', () => {
       status: 400,
       errors: {
         'ways_in.1.url': ['The ways in.1.url field must be a valid URL.'],
-        show_locked: ['Only a space for access groups can show locked'],
+        show_locked: ['Only a space for access groups can be shown with a lock'],
       },
     });
   });

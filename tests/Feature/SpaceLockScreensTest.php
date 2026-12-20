@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Spaces\UpdateSpaceLockScreen;
 use App\ApiRoutes;
 use App\Constants;
 use App\Contracts\Spaces\CreatesSpaces;
@@ -211,6 +212,64 @@ test('a way in has exactly a name, a short text and an http or https address; fi
     'an address too long' => [['name' => 'Buy', 'text' => '', 'url' => 'https://example.com/'.str_repeat('a', 2030)], 'ways_in.0.url'],
     'not a list item' => [['Buy'], 'ways_in.0'],
 ]);
+
+/**
+ * The messages of a write that the validation refuses, by field
+ *
+ * @param  array<string, mixed>  $input
+ * @return array<string, string>
+ */
+function lockScreenMessages(User $owner, Space $space, array $input): array
+{
+    try {
+        lockScreenWrite($owner, $space, $input);
+    } catch (ValidationException $e) {
+        return array_map(static fn (array $messages): string => (string) $messages[0], $e->errors());
+    }
+
+    return [];
+}
+
+test('a refused field reads in the words of the editor, with the name of the field as the screen shows it (design 6.5)', function (array $changes, string $field, string $message) {
+    expect(lockScreenMessages($this->c['owner'], $this->course, lockScreenInput($changes)))->toBe([$field => $message]);
+})->with([
+    'a link with a space' => [['ways_in' => [['name' => 'Buy', 'text' => '', 'url' => 'https://example.com/a b']]], 'ways_in.0.url', UpdateSpaceLockScreen::WAY_IN_URL_MESSAGE],
+    'a mail address' => [['ways_in' => [['name' => 'Buy', 'text' => '', 'url' => 'mailto:sales@example.com']]], 'ways_in.0.url', UpdateSpaceLockScreen::WAY_IN_URL_MESSAGE],
+    'no link' => [['ways_in' => [['name' => 'Buy', 'text' => '', 'url' => '']]], 'ways_in.0.url', UpdateSpaceLockScreen::WAY_IN_URL_MESSAGE],
+    'a link too long' => [['ways_in' => [['name' => 'Buy', 'text' => '', 'url' => 'https://example.com/'.str_repeat('a', 2030)]]], 'ways_in.0.url', 'The link is too long (maximum 2048 characters)'],
+    'no name' => [['ways_in' => [['name' => '', 'text' => '', 'url' => 'https://example.com']]], 'ways_in.0.name', 'Enter the name of the way in'],
+    'a name too long' => [['ways_in' => [['name' => str_repeat('a', 81), 'text' => '', 'url' => 'https://example.com']]], 'ways_in.0.name', 'The name is too long (maximum 80 characters)'],
+    'a short text too long' => [['ways_in' => [['name' => 'Buy', 'text' => str_repeat('a', 201), 'url' => 'https://example.com']]], 'ways_in.0.text', 'The short text is too long (maximum 200 characters)'],
+    'a title too long' => [['title' => str_repeat('a', 101)], 'title', 'The title is too long (maximum 100 characters)'],
+    'an image description too long' => [['image_alt' => str_repeat('a', 126)], 'image_alt', 'The image description is too long (maximum 125 characters)'],
+    'a short text that is not text' => [['ways_in' => [['name' => 'Buy', 'text' => ['x'], 'url' => 'https://example.com']]], 'ways_in.0.text', 'The short text field must be a string.'],
+]);
+
+test('the editor and the server take the same links of a way in (way-in-urls.json)', function () {
+    /** @var array{accepted: list<string>, refused: list<string>} $urls */
+    $urls = json_decode((string) file_get_contents(base_path('libs/common/src/lib/types/way-in-urls.json')), true, 8, JSON_THROW_ON_ERROR);
+    $wrong = [];
+
+    foreach (['accepted' => [], 'refused' => ['ways_in.0.url']] as $case => $expected) {
+        foreach ($urls[$case] as $url) {
+            $errors = lockScreenErrors(fn () => lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['ways_in' => [['name' => 'Buy', 'text' => '', 'url' => $url]]])));
+            if ($errors !== $expected) {
+                $wrong[] = "{$case}: {$url}";
+            }
+        }
+    }
+
+    expect(count($urls['accepted']))->toBeGreaterThan(5)
+        ->and(count($urls['refused']))->toBeGreaterThan(5)
+        ->and($wrong)->toBe([]);
+});
+
+test('the limits count characters: a name of 80 emoji is taken, 81 are refused', function () {
+    $wayIn = static fn (int $count): array => lockScreenInput(['ways_in' => [['name' => str_repeat('🎓', $count), 'text' => '', 'url' => 'https://example.com']]]);
+
+    expect(lockScreenErrors(fn () => lockScreenWrite($this->c['owner'], $this->course, $wayIn(Constants::MAX_LENGTH_WAY_IN_NAME))))->toBe([])
+        ->and(lockScreenErrors(fn () => lockScreenWrite($this->c['owner'], $this->course, $wayIn(Constants::MAX_LENGTH_WAY_IN_NAME + 1))))->toBe(['ways_in.0.name']);
+});
 
 test('six ways in are refused, five are kept in their order', function () {
     $ways = array_map(static fn (int $i): array => ['name' => "Way {$i}", 'text' => '', 'url' => "https://example.com/{$i}"], range(1, 6));
