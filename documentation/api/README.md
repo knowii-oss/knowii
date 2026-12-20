@@ -251,6 +251,17 @@ A shared community lets search engines index its public spaces, or not ([ADR 004
 
 The setting only matters on an instance that allows indexing (`ROBOTS_ALLOW_INDEXING`). The decision for each page is in its `X-Robots-Tag` header and its meta tag. The API itself is never indexed.
 
+## Lock screens
+
+A space for access groups has a lock screen: what its managers write for the members of the community who cannot read the space, and the switch `show_locked` ("Show to members without access, with a lock", off by default) ([ADR 0082](../adr/0082-a-space-for-access-groups-can-show-locked.md), #1421). The people who manage the spaces read `show_locked` on `GET /v1/communities/{community}/spaces/{space}`; `PATCH` of a space does not take it.
+
+| Route | What it does |
+| ----- | ------------ |
+| `GET /v1/communities/{community}/spaces/{lockedSpace}/lock-screen` | The lock screen: `title` (the name of the space when none is written), `body_html`, `image` (`url`, `width`, `height`, `srcset`, `alt`, or null) and `ways_in` (`name`, `text`, `url`); for its writers also `body`, `image_upload_cuid`, `show_locked` and `updated_at`. A member who reads the space and does not write its lock screen gets 404. Ability `communities:read` |
+| `PUT /v1/communities/{community}/spaces/{lockedSpace}/lock-screen` | Replace the lock screen and the switch in one write: `show_locked` (required), `title`, `body` (Markdown, rendered without mention links and without video players), `image_upload_cuid`, `image_alt`, `ways_in` (5 at most, each exactly `name`, `text` and `url`). A field that is not sent is emptied. `show_locked: true` only on a space for access groups of a shared community (400); with `false` the text is a draft on any space. Ability `communities:write` |
+
+The writers are the owner, the admins and the moderators with "manage spaces" who read the space. A space that the reader cannot read answers as every route under a space. `POST /v1/markdown/preview` with `videos: false` gives the HTML that the save stores.
+
 ## Notifications, follows and levels
 
 The notifications of the current member, in every community ([ADR 0042](../adr/0042-notifications.md), #1474, #1475). Only a member of the community who can view a space has follows and levels there: a visitor gets 401, a signed-in person who is not a member gets 403 on the routes of the community and 404 on the routes of a space that they cannot read, and a member who cannot read the space gets 403. A notification of another member gives 404. None of these abilities is in the default set of a token.

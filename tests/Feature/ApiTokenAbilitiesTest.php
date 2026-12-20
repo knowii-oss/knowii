@@ -72,6 +72,17 @@ test('a token of the browser extension only adds resources (#689, ADR 0018)', fu
     $this->getJson(ApiRoutes::path(ApiRoutes::USER))->assertForbidden();
 });
 
+test('a read-only token reads the lock screen of a space and does not replace it (#1421, ADR 0082)', function () {
+    $path = ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_LOCK_SCREEN, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_LOCKED_SPACE => $this->resources->cuid]);
+
+    Sanctum::actingAs($this->c['owner'], ['communities:read']);
+    $this->getJson($path)->assertOk();
+    $this->putJson($path, ['show_locked' => false, 'title' => 'A draft'])->assertForbidden();
+
+    Sanctum::actingAs($this->c['owner'], ['communities:write']);
+    $this->putJson($path, ['show_locked' => false, 'title' => 'A draft'])->assertOk();
+});
+
 test('a token without user:write cannot change the avatar (#689)', function () {
     Sanctum::actingAs($this->c['member'], ['user:read']);
 

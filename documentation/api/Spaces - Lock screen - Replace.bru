@@ -1,0 +1,35 @@
+meta {
+  name: Spaces - Lock screen - Replace
+  type: http
+  seq: 253
+}
+
+put {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/q8kspacewelcome000000001/lock-screen
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "show_locked": true,
+    "title": "The advanced course",
+    "body": "Six weeks of practice with a group of ten.\n\nAsk us anything in the **Questions** space.",
+    "image_upload_cuid": null,
+    "image_alt": null,
+    "ways_in": [
+      { "name": "Buy the course", "text": "Lifetime access to the lessons", "url": "https://shop.example.com/advanced-course" },
+      { "name": "Join the yearly plan", "text": "", "url": "https://shop.example.com/yearly" }
+    ]
+  }
+}
+
+docs {
+  Replaces the lock screen of a space and its switch in one write (#1421, ADR 0082). A field that is not sent is emptied. show_locked (a strict boolean, required) shows the space to the members without access, with a lock: true is accepted only on a space for access groups of a shared community (400 on show_locked otherwise); with false the text is stored on any space as a draft. title: 100 characters; body: Markdown, 5 000 characters, rendered without mention links and without video players; image_upload_cuid: an upload of this community; image_alt: 125 characters; ways_in: 5 at most, each exactly name (1 to 80), text (0 to 200, plain text) and url (http or https, 2 048 at most). Validation issues are 400 with the field names (ways_in.1.url).
+  Who: the owner, the admins and the moderators with "manage spaces" who read the space; any other member gets 403. Ability: communities:write.
+}

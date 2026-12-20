@@ -39,6 +39,7 @@ use App\Http\Controllers\API\QuizApiController;
 use App\Http\Controllers\API\ReactionApiController;
 use App\Http\Controllers\API\SpaceApiController;
 use App\Http\Controllers\API\SpaceGroupApiController;
+use App\Http\Controllers\API\SpaceLockScreenApiController;
 use App\Http\Controllers\API\SpaceVisitApiController;
 use App\Http\Controllers\API\ThreadFollowApiController;
 use App\Http\Controllers\API\UploadApiController;
@@ -158,6 +159,9 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::post(ApiRoutes::COMMUNITY_SPACES, [SpaceApiController::class, 'store'])->middleware('ability:communities:write');
             Route::patch(ApiRoutes::COMMUNITY_SPACE, [SpaceApiController::class, 'update'])->middleware('ability:communities:write');
             Route::delete(ApiRoutes::COMMUNITY_SPACE, [SpaceApiController::class, 'destroy'])->middleware('ability:communities:write');
+            // The lock screen of a space for access groups and its switch "show locked" (#1421, ADR 0082): a setting of the space
+            Route::get(ApiRoutes::COMMUNITY_SPACE_LOCK_SCREEN, [SpaceLockScreenApiController::class, 'show'])->middleware('ability:communities:read');
+            Route::put(ApiRoutes::COMMUNITY_SPACE_LOCK_SCREEN, [SpaceLockScreenApiController::class, 'update'])->middleware('ability:communities:write');
 
             // Posts (#1174)
             Route::post(ApiRoutes::COMMUNITY_SPACE_POSTS, [PostApiController::class, 'store'])->middleware('ability:posts:write')->middleware('throttle:posts');

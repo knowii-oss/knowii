@@ -1,0 +1,20 @@
+meta {
+  name: Spaces - Lock screen
+  type: http
+  seq: 252
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/q8kspacewelcome000000001/lock-screen
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The lock screen of a space for access groups (#1421, ADR 0082): title (the name of the space when no title is written), body_html (rendered without mention links and without video players), image (url, width, height, srcset, alt, or null) and ways_in (name, text, url). The people who write it (the owner, the admins and the moderators with "manage spaces" who read the space) also get body (Markdown), image_upload_cuid, show_locked and updated_at.
+  A member who reads the space and does not write its lock screen gets 404. A member who cannot read the space gets 403, a person who is not a member 404, as on every route under a space. Ability: communities:read.
+}
