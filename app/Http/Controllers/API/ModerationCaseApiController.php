@@ -53,7 +53,7 @@ class ModerationCaseApiController extends Controller
         ])->validate();
 
         $query = ModerationCase::query()->decidableBy($user, $community)
-            ->with(['author', 'space', 'decidedBy', 'reports:id,moderation_case_id,reason'])
+            ->with(['author', 'space', 'decider', 'reports:id,moderation_case_id,reason'])
             ->withCount('reports');
         if (($filters['status'] ?? null) === 'closed') {
             $query->where('status', '!=', KnowiiModerationCaseStatus::Open->value)->orderByDesc('closed_at')->orderByDesc('id');
@@ -101,7 +101,7 @@ class ModerationCaseApiController extends Controller
             throw (new ModelNotFoundException)->setModel(ModerationCase::class, [$moderationCase->cuid]);
         }
 
-        $moderationCase->load(['author', 'space', 'decidedBy', 'reports.reporter'])->loadCount('reports');
+        $moderationCase->load(['author', 'space', 'decider', 'reports.reporter'])->loadCount('reports');
 
         return self::success('Moderation case', null, $moderationCase->toResource()->withLargeFields());
     }

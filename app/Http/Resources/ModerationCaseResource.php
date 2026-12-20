@@ -59,7 +59,7 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
             'member_removed' => $case->member_removed,
             'ground' => $case->ground,
             'note' => $case->note,
-            'decided_by' => $case->decidedBy?->toResource(AuthorResource::class),
+            'decided_by' => $case->decider?->toResource(AuthorResource::class),
             'decided_at' => $case->decided_at,
             'closed_at' => $case->closed_at,
             'created_at' => $case->created_at,
@@ -133,7 +133,7 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
             ->where('item_cuid', $case->item_cuid)
             ->where('status', KnowiiModerationCaseStatus::Decided->value)
             ->whereKeyNot($case->id)
-            ->with('decidedBy')
+            ->with('decider')
             ->orderByDesc('decided_at')
             ->orderByDesc('id')
             ->get()
@@ -143,7 +143,7 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
                 'member_removed' => $earlier->member_removed,
                 'ground' => $earlier->ground,
                 'note' => $earlier->note,
-                'decided_by' => $earlier->decidedBy?->toResource(AuthorResource::class),
+                'decided_by' => $earlier->decider?->toResource(AuthorResource::class),
                 'decided_at' => $earlier->decided_at,
             ])
             ->all());
