@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import type { LockedSpace, NavigationSpace, NavigationSpaceGroup, Space } from '@knowii/common';
 import { isLockedSpace, safeHttpUrl, SPACE_TYPE_LABELS } from '@knowii/common';
 import { FaArrowUpRightFromSquare, FaGlobe, FaLock } from 'react-icons/fa6';
+import type { NewDotSurface } from '@/Components/ui';
 import { cn, CountBadge, NewDot } from '@/Components/ui';
 
 export interface SpaceNavigationProps {
@@ -20,6 +21,11 @@ export interface SpaceNavigationProps {
    * Called after a click on a space (closes the mobile drawer)
    */
   onNavigate?: () => void;
+  /**
+   * The surface under the navigation: the page (the sidebar) or a raised surface (the drawer). The ring of the new
+   * content dot takes its color
+   */
+  surface?: NewDotSurface | undefined;
   className?: string;
 }
 
@@ -98,6 +104,7 @@ export function SpaceNavigation({
   getSpaceHref,
   markPublicSpaces = false,
   onNavigate,
+  surface = 'page',
   className,
 }: SpaceNavigationProps) {
   const groups = spaceGroups.filter((group) => (group.spaces ?? []).length > 0);
@@ -161,7 +168,7 @@ export function SpaceNavigation({
                       {/* A muted space shows nothing: no dot and no number (#1476, design 5.2) */}
                       {space.notification_level !== 'none' && space.has_new === true && (
                         // The text alternative is part of the name of the link; the tooltip says "New since your last visit"
-                        <NewDot label=", New content" className="shrink-0" />
+                        <NewDot label=", New content" className="shrink-0" surface={surface} />
                       )}
                       {/* Chat spaces (#1185): the messages that the member did not read, only at the level Everything (#1476) */}
                       {!active && space.notification_level === 'all' && <CountBadge count={space.unread_count ?? 0} label="unread" />}

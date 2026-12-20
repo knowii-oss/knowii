@@ -12,10 +12,20 @@ const NEW_DOT_TOOLTIP = 'New since your last visit';
  */
 export const NEW_DOT_FILL_TOKEN = 'secondary-text';
 
-// 8 px, solid accent, with a ring in the color of the page so that it stands out on a hover or a current fill. Forced
-// colors drop the fill and the ring: a border that fills the shape keeps the dot, in the color of the text
-const shapeClasses =
-  'block size-2 rounded-full bg-secondary-text ring-2 ring-background forced-colors:border-4 forced-colors:border-current';
+// 8 px, solid accent, with a ring in the color of the surface under it so that it stands out on a hover or a current
+// fill. Forced colors drop the fill and the ring: a border that fills the shape keeps the dot, in the color of the text
+const shapeClasses = 'block size-2 rounded-full bg-secondary-text ring-2 forced-colors:border-4 forced-colors:border-current';
+
+/**
+ * The surface under the dot: the page (`background`), or a raised surface such as a drawer (`surface`). Full class names,
+ * so that the style build finds them
+ */
+const ringClasses = {
+  page: 'ring-background',
+  surface: 'ring-surface',
+} as const;
+
+export type NewDotSurface = keyof typeof ringClasses;
 
 export interface NewDotProps {
   /**
@@ -27,6 +37,10 @@ export interface NewDotProps {
    * The place of the dot: `shrink-0` in a row
    */
   className?: string | undefined;
+  /**
+   * The surface under the dot, for the color of its ring: `page` (default) or `surface` (a drawer, a card)
+   */
+  surface?: NewDotSurface | undefined;
 }
 
 /**
@@ -40,10 +54,10 @@ export interface NewDotProps {
  * the tooltip is for a pointer and is not read. Without `label` the whole dot, its tooltip too, is hidden from screen
  * readers: the item must then say the same thing in words elsewhere.
  */
-export function NewDot({ label, className }: NewDotProps) {
+export function NewDot({ label, className, surface = 'page' }: NewDotProps) {
   return (
     <span title={NEW_DOT_TOOLTIP} className={cn('inline-flex', className)} {...(label === undefined ? { 'aria-hidden': true } : {})}>
-      <span aria-hidden="true" className={shapeClasses} />
+      <span aria-hidden="true" className={cn(shapeClasses, ringClasses[surface])} />
       {label !== undefined && <span className="sr-only">{label}</span>}
     </span>
   );
