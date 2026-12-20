@@ -334,7 +334,7 @@ describe('the spaces that the member sees locked (#1421, ADR 0082, design 6.1)',
     const names = within(screen.getByRole('list', { name: 'Learn' }))
       .getAllByRole('link')
       .map((link) => link.textContent);
-    expect(names).toEqual(['💬Basics, New content', '🎓Advanced course, locked', '↗️Partner shop, locked']);
+    expect(names).toEqual(['💬Basics, New content', '🎓Advanced course, locked', 'Partner shop, locked']);
   });
 
   it('opens the lock page of a locked link space, never its address', () => {
@@ -343,6 +343,22 @@ describe('the spaces that the member sees locked (#1421, ADR 0082, design 6.1)',
     const link = screen.getByRole('link', { name: 'Partner shop, locked' });
     expect(link).toHaveAttribute('href', '/space/partner-shop');
     expect(link).not.toHaveAttribute('target');
+  });
+
+  it('shows no "opens outside" sign on a locked link space: its own emoji, else an empty slot of the same width (design 6.1)', () => {
+    const withEmoji: LockedSpace = { ...lockedLink, cuid: 'store', name: 'Store', slug: 'store', emoji: '🛒' };
+    render(
+      <SpaceNavigation
+        spaceGroups={[{ ...(learn[0] as NavigationSpaceGroup), spaces: [lockedLink, withEmoji] }]}
+        getSpaceHref={(s) => `/space/${s.slug}`}
+      />,
+    );
+
+    const plain = screen.getByRole('link', { name: 'Partner shop, locked' });
+    expect(plain).not.toHaveTextContent('↗️');
+    // The slot stays, so the names of the list stay aligned
+    expect(plain.querySelector('span[aria-hidden="true"].w-5')).toBeEmptyDOMElement();
+    expect(screen.getByRole('link', { name: 'Store, locked' })).toHaveTextContent('🛒');
   });
 
   it('is the current entry on its lock page', async () => {

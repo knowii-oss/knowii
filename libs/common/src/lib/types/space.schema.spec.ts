@@ -3,6 +3,7 @@ import type { AccessGroup } from './access-group.schema';
 import {
   createSpaceFormWithGroupsSchema,
   isLockedSpace,
+  lockedSpaceEmoji,
   lockedSpaceSchema,
   moveItem,
   navigationSpaceGroupSchema,
@@ -193,5 +194,18 @@ describe('the entries of the navigation (#1421, ADR 0082)', () => {
     delete withoutLocked['locked'];
     expect(spaceSchema.safeParse(withoutLocked).success).toBe(true);
     expect(spaceSchema.safeParse({ ...readable, locked: true }).success).toBe(false);
+  });
+});
+
+describe('lockedSpaceEmoji (#1421, design 6.1)', () => {
+  it('gives the emoji of the space, else the emoji of its type', () => {
+    expect(lockedSpaceEmoji({ emoji: '🧭', type: 'course' })).toBe('🧭');
+    expect(lockedSpaceEmoji({ emoji: '', type: 'course' })).toBe('🎓');
+    expect(lockedSpaceEmoji({ emoji: '', type: 'chat' })).toBe('⚡');
+  });
+
+  it('gives no emoji to a link space without one: a locked entry never says that it opens a page outside Knowii', () => {
+    expect(lockedSpaceEmoji({ emoji: '', type: 'link' })).toBe('');
+    expect(lockedSpaceEmoji({ emoji: '🛒', type: 'link' })).toBe('🛒');
   });
 });

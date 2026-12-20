@@ -155,4 +155,22 @@ describe('The lock page (#1421, design 6.2)', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByText(/members? (online|inside)/i)).toBeNull();
   });
+
+  it('names a locked link space without an emoji in the breadcrumb with no "opens outside" sign (design 6.1)', () => {
+    const link = { ...lockScreen.space, name: 'Partner shop', type: 'link' as const, emoji: '' };
+    render(
+      <AppDataProvider>
+        <LockedSpacePage
+          community={community}
+          spaceGroups={[]}
+          space={link}
+          lockScreen={{ ...lockScreen, space: link, title: 'Partner shop' }}
+        />
+      </AppDataProvider>,
+    );
+
+    const crumb = layout.breadcrumb[1] as { label: string; icon?: unknown };
+    expect(crumb.label).toBe('Partner shop');
+    expect(crumb.icon).toBeUndefined();
+  });
 });

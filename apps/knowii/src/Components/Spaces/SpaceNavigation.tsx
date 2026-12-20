@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import type { LockedSpace, NavigationSpace, NavigationSpaceGroup, Space } from '@knowii/common';
-import { isLockedSpace, safeHttpUrl, SPACE_TYPE_LABELS } from '@knowii/common';
+import { isLockedSpace, lockedSpaceEmoji, safeHttpUrl, SPACE_TYPE_LABELS } from '@knowii/common';
 import { FaArrowUpRightFromSquare, FaGlobe, FaLock } from 'react-icons/fa6';
 import type { NewDotSurface } from '@/Components/ui';
 import { cn, CountBadge, NewDot } from '@/Components/ui';
@@ -79,8 +79,9 @@ function LockedEntry({
       {...(active ? { 'aria-current': 'page' as const } : {})}
       className={itemClasses(active)}
     >
+      {/* A locked link space without an emoji keeps an empty slot of the same width: no "opens outside" sign (design 6.1) */}
       <span aria-hidden="true" className="w-5 shrink-0 text-center">
-        {space.emoji || SPACE_TYPE_LABELS[space.type].emoji}
+        {lockedSpaceEmoji(space)}
       </span>
       <span className="min-w-0 grow truncate">
         {space.name}

@@ -183,6 +183,18 @@ export const navigationSpaceGroupSchema = spaceGroupSchema.extend({
 export type NavigationSpaceGroup = z.infer<typeof navigationSpaceGroupSchema>;
 
 /**
+ * The emoji of a space that the reader sees locked (#1421, design 6.1): the emoji of the space, else the emoji of its type.
+ * A link space without an emoji gets none: the emoji of its type says "opens a page outside Knowii", and a locked entry
+ * opens the lock page (design 6.1, point 4). Empty: no emoji
+ */
+export function lockedSpaceEmoji(space: Pick<LockedSpace, 'emoji' | 'type'>): string {
+  if (space.emoji !== '') {
+    return space.emoji;
+  }
+  return space.type === 'link' ? '' : SPACE_TYPE_LABELS[space.type].emoji;
+}
+
+/**
  * Whether an entry of the navigation is a space that the reader sees locked
  */
 export function isLockedSpace(space: NavigationSpace): space is LockedSpace {
