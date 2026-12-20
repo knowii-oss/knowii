@@ -2,6 +2,7 @@
 
 use App\Actions\Communities\ExportCommunity;
 use App\Contracts\Communities\ExportsCommunities;
+use App\Contracts\Spaces\UpdatesSpaceLockScreens;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiInvitationImportOutcome;
 use App\Enums\KnowiiInvitationImportRefusal;
@@ -415,4 +416,35 @@ test('the export holds the invite links after the member tags, with what they gi
             ->not->toContain($elsewhere->token)
             ->not->toContain('Qxelsewhere');
     }
+});
+
+test('the export holds the switch of each space and the lock screens, as settings of the community (#1421, ADR 0082)', function () {
+    $f = communityExportFixture();
+    $group = AccessGroup::query()->create(['community_id' => $f['community']->id, 'name' => 'Paid members']);
+    $course = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $f['community']->id]))->create(['type' => KnowiiSpaceType::Course, 'visibility' => 'groups']);
+    $course->accessGroups()->attach($group);
+    app(UpdatesSpaceLockScreens::class)->update($f['owner'], $course->fresh(), [
+        'show_locked' => true,
+        'title' => 'The advanced course',
+        'body' => '**Six weeks**',
+        'image_upload_cuid' => $f['upload']->cuid,
+        'image_alt' => 'A diagram of the course',
+        'ways_in' => [['name' => 'Buy the course', 'text' => 'Lifetime access', 'url' => 'https://shop.example.com/course']],
+    ]);
+
+    $files = runCommunityExport($f['community']);
+    $spaces = array_column(json_decode($files['community.json'], true)['spaces'], 'show_locked', 'cuid');
+    $lockScreens = json_decode($files['lock-screens.json'], true)['lock_screens'];
+
+    expect($spaces[$course->cuid])->toBeTrue()
+        ->and(array_values(array_diff_key($spaces, [$course->cuid => true])))->each->toBeFalse()
+        ->and($lockScreens)->toHaveCount(1)
+        ->and(array_keys($lockScreens[0]))->toBe(['cuid', 'space', 'title', 'body', 'image_upload', 'image_alt', 'ways_in', 'created_at', 'updated_at'])
+        ->and($lockScreens[0]['space'])->toBe($course->cuid)
+        ->and($lockScreens[0]['body'])->toBe('**Six weeks**')
+        ->and($lockScreens[0]['image_upload'])->toBe($f['upload']->cuid)
+        ->and($lockScreens[0]['ways_in'])->toBe([['name' => 'Buy the course', 'text' => 'Lifetime access', 'url' => 'https://shop.example.com/course']])
+        // The export holds no derived HTML
+        ->and($files['lock-screens.json'])->not->toContain('<strong>')
+        ->and($files['README.txt'])->toContain('lock-screens.json: ');
 });
