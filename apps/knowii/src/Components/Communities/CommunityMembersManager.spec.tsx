@@ -268,6 +268,24 @@ describe('CommunityMembersManager', () => {
     expect(INVITATION_WORDS.bounceSoft).toBe('The email to this address did not arrive yet. Invite again later.');
   });
 
+  it('shows on a pending invitation, in words, that it carries the choice to be hidden from the member list (#1795)', async () => {
+    vi.spyOn(knowiiApiClient.communities.invitations, 'list').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: page([
+        { ...invitation, cuid: 'i2', email: 'hidden@example.com', hidden_from_member_list: true },
+        { ...invitation, cuid: 'i3', email: 'shown@example.com' },
+      ]),
+    });
+    renderManager('admin');
+
+    const list = await screen.findByRole('list', { name: 'Pending invitations' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent(INVITATION_WORDS.pendingHidden);
+    expect(rows[1]).not.toHaveTextContent(INVITATION_WORDS.pendingHidden);
+    expect(INVITATION_WORDS.pendingHidden).toBe('Hidden from the member list at the join');
+  });
+
   it('shows no invitation form and no controls without the rights (#1242)', async () => {
     renderManager('moderator', { canAddCommunityMembers: false, canUpdateCommunityMembers: false, canRemoveCommunityMembers: false });
 

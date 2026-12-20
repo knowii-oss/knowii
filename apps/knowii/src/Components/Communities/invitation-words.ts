@@ -17,6 +17,9 @@ export const INVITATION_WORDS = {
   tagLimit: (limit: number) => `An invitation holds at most ${limit} tags`,
   // A row of "Pending invitations"
   pendingAccessGroups: (names: string) => `Access groups: ${names}`,
+  // The invitation carries the choice to be hidden from the member list (ADR 0079), which the privacy policy says that
+  // the managers see (#1795)
+  pendingHidden: 'Hidden from the member list at the join',
   // A report of the mail provider on the invitation email (#1478)
   bounceHard: 'This address could not be reached. Check it, then invite again.',
   bounceSoft: 'The email to this address did not arrive yet. Invite again later.',
