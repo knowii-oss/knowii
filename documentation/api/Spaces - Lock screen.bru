@@ -15,6 +15,6 @@ headers {
 }
 
 docs {
-  The lock screen of a space for access groups (#1421, ADR 0082), for the members who see the space locked and for its writers: space (the locked shape: cuid, name, slug, emoji, type, space_group_cuid, locked), title (the name of the space when no title is written), body_html (rendered without mention links and without video players), image (url, width, height, srcset, alt, or null) and ways_in (name, text, url). The people who write it (the owner, the admins and the moderators with "manage spaces" who read the space) also get body (Markdown), image_upload_cuid, show_locked and updated_at.
+  The lock screen of a space for access groups (#1421, ADR 0082), for the members who see the space locked and for its writers: space (the locked shape: cuid, name, slug, emoji, type, space_group_cuid, locked), title (the name of the space when no title is written), body_html (rendered without mention links and without video players), image (url, width, height, srcset, sizes, alt, or null) and ways_in (name, text, url). The people who write it (the owner, the admins and the moderators with "manage spaces" who read the space) also get body (Markdown), image_upload_cuid, show_locked and updated_at.
   A member who reads the space and does not write its lock screen gets 404. A member who cannot read a space that is not shown locked gets 403, a person who is not a member 404, as on every route under a space. Ability: communities:read.
 }

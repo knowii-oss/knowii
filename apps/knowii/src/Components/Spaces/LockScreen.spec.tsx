@@ -40,6 +40,7 @@ const full: SpaceLockScreen = {
     width: 1200,
     height: 600,
     srcset: '/storage/uploads/offer-640.jpg 640w',
+    sizes: '(min-width: 48rem) 48rem, 100vw',
     alt: 'Three members at work',
   },
   ways_in: [
@@ -74,7 +75,8 @@ describe('The lock screen (#1421, design 6.2)', () => {
     expect(image).toHaveAttribute('width', '1200');
     expect(image).toHaveAttribute('height', '600');
     expect(image).toHaveAttribute('srcset', '/storage/uploads/offer-640.jpg 640w');
-    expect(image).toHaveAttribute('sizes');
+    // The sizes come from the server with the srcset: the page holds no copy of the value
+    expect(image).toHaveAttribute('sizes', '(min-width: 48rem) 48rem, 100vw');
     expect(screen.getByText('weeks').tagName).toBe('STRONG');
 
     // A list of three items; each name that has an http or https address is the one link of its item

@@ -31,6 +31,8 @@ export const spaceLockScreenSchema = z.object({
       height: z.number().int(),
       // Null when the upload has no smaller version
       srcset: z.string().nullable(),
+      // The width that the image takes on the page (StoredImage::SIZES_SINGLE): null without `srcset`
+      sizes: z.string().nullable(),
       // Empty: a decorative image
       alt: z.string(),
     })
