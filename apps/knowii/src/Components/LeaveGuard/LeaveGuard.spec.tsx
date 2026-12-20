@@ -158,6 +158,61 @@ describe('LeaveGuard (#1421, design 6.4 point 7)', () => {
     expect(inertia.visit).toHaveBeenCalledWith(`${window.location.origin}/logout`, expect.objectContaining({ method: 'post' }));
   });
 
+  it('"Discard" on "Log out" leaves with one question: the full load of the next page gets no question of the browser', async () => {
+    render(<LeaveGuard when={true} />);
+
+    startVisit(visitOf({ method: 'post', url: new URL('/logout', window.location.origin) }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+
+    // The answer of the log out loads the next page in full: the browser unloads this page while the visit ends
+    expect(unload()).toBe(false);
+    const options = inertia.visit.mock.calls[0]?.[1] as { onFinish?: () => void } | undefined;
+    act(() => options?.onFinish?.());
+    expect(unload()).toBe(false);
+  });
+
+  it('"Keep editing" on "Log out" keeps the session and the page: no visit runs, and the question of the browser stays', async () => {
+    render(<LeaveGuard when={true} />);
+
+    expect(startVisit(visitOf({ method: 'post', url: new URL('/logout', window.location.origin) }))).toBe(true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+
+    expect(inertia.visit).not.toHaveBeenCalled();
+    expect(unload()).toBe(true);
+    // The next "Log out" asks again
+    expect(startVisit(visitOf({ method: 'post', url: new URL('/logout', window.location.origin) }))).toBe(true);
+  });
+
+  it.each(['onCancel', 'onNetworkError'] as const)(
+    'asks the question of the browser again when the visit of "Discard" ends without leaving (%s)',
+    async (callback) => {
+      render(<LeaveGuard when={true} />);
+
+      startVisit();
+      await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+      expect(unload()).toBe(false);
+
+      const options = inertia.visit.mock.calls[0]?.[1] as Record<string, (() => void) | undefined> | undefined;
+      act(() => {
+        options?.[callback]?.();
+        options?.['onFinish']?.();
+      });
+      expect(unload()).toBe(true);
+      expect(startVisit()).toBe(true);
+    },
+  );
+
+  it('asks again, with both questions, after new changes that follow a "Discard"', async () => {
+    const { rerender } = render(<LeaveGuard when={true} />);
+
+    startVisit();
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    rerender(<LeaveGuard when={false} />);
+    rerender(<LeaveGuard when={true} />);
+
+    expect(unload()).toBe(true);
+  });
+
   it('lets the partial reload of the navigation pass, and asks for a full visit of the same address, which mounts the page again', () => {
     render(<LeaveGuard when={true} />);
     const here = new URL(window.location.href);

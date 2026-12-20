@@ -75,9 +75,11 @@ export function visitLeavesPage(visit: { only: string[]; except: string[] }): bo
 /**
  * Asks before a page with unsaved changes is left (#1421, design 6.4 point 7). A visit of the router (a link of the page,
  * of the navigation or of the header, "Log out") stops before it starts, and the question "Discard your changes?" opens.
- * "Keep editing" has the focus and keeps the page: nothing of the visit ran. "Discard" sends the same visit again, with its
- * method, its data and its options. A reload, a closed tab and an address typed in the browser get the standard question
- * of the browser (`beforeunload`), whose words a page cannot choose. Without changes, nothing asks.
+ * "Keep editing" has the focus and keeps the page: nothing of the visit ran ("Log out" did not start, the session stays).
+ * "Discard" sends the same visit again, with its method, its data and its options, and the page then leaves with no
+ * second question: the full load that follows "Log out" gets no question of the browser. A reload, a closed tab and an
+ * address typed in the browser get the standard question of the browser (`beforeunload`), whose words a page cannot
+ * choose. Without changes, nothing asks.
  *
  * A known limit: the Back and Forward buttons of the browser leave the page without a question. The router changes the
  * page from its history without a "before" event, and the browser sends no `beforeunload` for a step in the history of
@@ -88,12 +90,19 @@ export function LeaveGuard({ when }: LeaveGuardProps) {
   const [pending, setPending] = useState<StoppedVisit | null>(null);
   // "Discard": the next visit goes on without a question
   const leaving = useRef(false);
+  // "Discard" was the answer: the page goes, also by a full load (the answer of "Log out" loads the next page in full),
+  // and the browser asks no second question. New changes after it ask again
+  const discarded = useRef(false);
 
   useEffect(() => {
     if (!when) {
       return;
     }
+    discarded.current = false;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (discarded.current) {
+        return;
+      }
       event.preventDefault();
       // The older browsers need a value to ask
       event.returnValue = '';
@@ -119,8 +128,16 @@ export function LeaveGuard({ when }: LeaveGuardProps) {
     setPending(null);
     if (visit !== null) {
       leaving.current = true;
+      discarded.current = true;
+      // A visit that ends without leaving (cancelled, or without an answer) keeps the page and its changes: the question
+      // of the browser comes back. Not at its end: the full load that follows "Log out" starts after it
+      const stays = () => {
+        discarded.current = false;
+      };
       router.visit(visit.href, {
         ...visit.options,
+        onCancel: stays,
+        onNetworkError: stays,
         onFinish: () => {
           leaving.current = false;
         },
