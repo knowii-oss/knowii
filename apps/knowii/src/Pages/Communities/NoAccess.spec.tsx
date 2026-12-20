@@ -100,7 +100,9 @@ describe('The page without access (#1561)', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'You do not have access to this page' })).toBeInTheDocument();
     expect(
-      screen.getByText('This page is for the members of a community. If a member gave you this link, ask that member for an invitation.'),
+      screen.getByText(
+        'This page is for the members of a community. If a member gave you this link, ask them to get you an invitation from the team.',
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to your communities' })).toHaveAttribute('href', '/dashboard');
     expect(screen.getAllByRole('link')).toHaveLength(1);

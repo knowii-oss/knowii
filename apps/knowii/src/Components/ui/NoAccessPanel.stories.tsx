@@ -62,7 +62,7 @@ export const ByInvitation: Story = {
 
 export const CommunityNotShown: Story = {
   args: {
-    reason: 'This page is for the members of a community. If a member gave you this link, ask that member for an invitation.',
+    reason: 'This page is for the members of a community. If a member gave you this link, ask them to get you an invitation from the team.',
     children: (
       <a href="#dashboard" className={buttonClasses({ variant: 'secondary' })}>
         Go to your communities
