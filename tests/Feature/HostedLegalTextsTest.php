@@ -531,7 +531,7 @@ test('the legal texts tell about the reports of content, with the period of the 
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
         ->where('html', fn (string $html) => str_contains($html, 'The reports that you send (the item, the reason, your text and the date)')
             && str_contains($html, 'we keep the report, with a copy of the reported content as it was then (its text, not its images)')
-            && str_contains($html, 'our legal duty under the Digital Services Act (art. 6(1)(c))')
+            && str_contains($html, 'a legal obligation (GDPR art. 6(1)(c)), the duties of articles 16 and 17 of the Digital Services Act')
             && str_contains($html, 'A report of illegal content also goes to DeveloPassion SRL, without your name.')
             && str_contains($html, 'Reports and decisions: while a report waits for a decision, and 365 days at most; then 190 days after the decision')
             && str_contains($html, 'It never says who reported.'))
@@ -540,7 +540,7 @@ test('the legal texts tell about the reports of content, with the period of the 
         ->where('updated', '2026-12-20')
         ->where('html', fn (string $html) => str_contains($html, 'A person always decides. We do not use automated tools to remove content.')
             && str_contains($html, 'DeveloPassion SRL also receives such a report, without your name.')
-            && str_contains($html, 'Content of the owner of a community, and any content when you are not a member: write to <a href="mailto:contact@developassion.be">'))
+            && str_contains($html, 'Anyone can also report content by email, members and people who are not members alike: for the content of the owner of a community, when you are not a member, or if you prefer email, write to <a href="mailto:contact@developassion.be">'))
     );
     $this->get('/terms-of-service')->assertInertia(fn ($page) => $page
         ->where('html', fn (string $html) => str_contains($html, 'You can contest a decision within six months by writing to'))

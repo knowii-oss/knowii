@@ -45,7 +45,7 @@ If you are a member of the community, use "Report" on a post, a comment, a chat 
 
 A direct message is seen by its participants only. When you report one, the team sees that message and up to five earlier messages that you or its author wrote in the conversation, and nothing else. In a conversation of two people, if the message is removed, its author can guess who reported it.
 
-Content of the owner of a community, and any content when you are not a member: write to [contact@developassion.be](mailto:contact@developassion.be) with:
+Anyone can also report content by email, members and people who are not members alike: for the content of the owner of a community, when you are not a member, or if you prefer email, write to [contact@developassion.be](mailto:contact@developassion.be) with:
 
 1. The exact address (URL) of the content.
 2. Why you think that the content is illegal or breaks this policy.

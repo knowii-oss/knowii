@@ -93,7 +93,7 @@ test('the templates tell about the reports of content, with the period of the co
         ->toContain('Reports and decisions: while a report waits for a decision, and 365 days at most; then {{retention.reports}} after the decision')
         ->and(File::get($folder.'/content-policy.md'))
         ->toContain('{{operator}} also receives such a report, without your name.')
-        ->toContain('Content of the owner of a community, and any content when you are not a member: write to [{{contact}}](mailto:{{contact}}) with:')
+        ->toContain('Anyone can also report content by email, members and people who are not members alike: for the content of the owner of a community, when you are not a member, or if you prefer email, write to [{{contact}}](mailto:{{contact}}) with:')
         ->and(File::get($folder.'/terms.md'))->toContain('You can contest a decision within six months by writing to [{{contact}}](mailto:{{contact}}).')
         ->and(File::get($folder.'/dpa.md'))->toContain('The Processor keeps the reports of content and the moderation decisions of the community');
 });
