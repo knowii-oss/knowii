@@ -130,6 +130,23 @@ class Constants
 
     public const int MAX_EVENT_CAPACITY = 5000;
 
+    // Reports and moderation cases (#1394, ADR 0081). WARNING: aligned with constants.ts (libs/common). The migration holds
+    // the two lengths in checks
+    public const int REPORT_TEXT_MAX_LENGTH = 1000;
+
+    public const int MODERATION_NOTE_MAX_LENGTH = 1000;
+
+    // New reports of a member in one community in 24 hours; a withdrawn report still counts
+    public const int REPORTS_PER_DAY = 10;
+
+    public const int REPORTS_PER_MINUTE = 5;
+
+    // The earlier messages of the two people of a report on a direct message that the team reads (slice R2c)
+    public const int REPORT_MESSAGE_CONTEXT = 5;
+
+    // An open case that waited this many days closes as "Not decided" (slice R2b)
+    public const int MODERATION_CASE_MAX_OPEN_DAYS = 365;
+
     // Chat messages (#1185). WARNING: aligned with constants.ts
     public const int MAX_LENGTH_CHAT_MESSAGE = 10000;
 
