@@ -48,6 +48,8 @@ test('only the navigation reads the spaces shown locked (#1421, ADR 0082)', func
         'app/Http/Controllers/Inertia/ConversationController.php' => 1,
         'app/Http/Controllers/Inertia/EventController.php' => 2,
         'app/Http/Controllers/Inertia/MemberController.php' => 2,
+        // The queue of reports and the page of a case (#1394, reports design 6.4)
+        'app/Http/Controllers/Inertia/ModerationCasePageController.php' => 2,
         'app/Http/Controllers/Inertia/PageController.php' => 1,
         'app/Http/Controllers/Inertia/PostController.php' => 1,
         'app/Http/Controllers/Inertia/SpaceController.php' => 1,
