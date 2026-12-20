@@ -4,19 +4,22 @@ The release test of the [locked spaces design](design.md), section 6.6, point 4.
 
 Pass: no automated violation, and every step of the keyboard script works without a pointer.
 
-## 1. Automated: axe in the Vitest specs
+## 1. Automated: axe in the Vitest specs, and the answers of the server
 
 `npm run test:all` runs them. Each spec runs `axe-core` on the rendered screen and expects no violation. Two rules are off, by name: `color-contrast` (jsdom computes no colors: the contrast is checked in the browser) and `region` (a spec renders a part of a page, without the landmarks of the layout).
 
-| Screen                | Spec                                                    | States that the check covers                                                                                                                                               |
-| --------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The lock screen       | `apps/knowii/src/Components/Spaces/LockScreen.spec.tsx` | A full lock screen (a title that differs from the name, an image, a text, three ways in, one of them without an http or https address); an empty one; a text and no way in |
-| The lock page         | `apps/knowii/src/Pages/Spaces/Locked.spec.tsx`          | The page in the community shell, for a member; the channels that it joins (the community and the member, never the space)                                                  |
-| The answers of a page | `tests/Feature/LockedSpacesTest.php`                    | Every page under a locked space for a member, with an item that exists, an item that does not, and an item of another space; the props; the production environment         |
+| Screen          | Spec                                                    | States that the check covers                                                                                                                                               |
+| --------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The lock screen | `apps/knowii/src/Components/Spaces/LockScreen.spec.tsx` | A full lock screen (a title that differs from the name, an image, a text, three ways in, one of them without an http or https address); an empty one; a text and no way in |
+| The lock page   | `apps/knowii/src/Pages/Spaces/Locked.spec.tsx`          | The page in the community shell, for a member; the channels that it joins (the community and the member, never the space)                                                  |
+
+Pest checks what the server answers: `tests/Feature/LockedSpacesTest.php` holds every page under a locked space for a member, with an item that exists, an item that does not, and an item of another space; the props; the production environment.
 
 ## 2. The keyboard script
 
 Do it with the keyboard only, in a desktop browser, signed in as a member of a community who is outside the access groups of a space that its managers show locked, with a lock screen that has a text, an image and two ways in. The navigation does not show the space yet (slice 3): start from its address, typed in the address bar. After each step, the focus must be visible.
+
+Until slice 4 brings the editor, write the lock screen and turn the switch on with `PUT .../spaces/{lockedSpace}/lock-screen`: the Bruno request `documentation/api/Spaces - Lock screen - Replace.bru`, with a token of the owner. Step 7 sends it again with `show_locked: true` and no other field.
 
 | Step | Keys                                                                                                 | What must happen                                                                                                                                                                              |
 | ---- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
