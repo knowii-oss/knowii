@@ -46,7 +46,8 @@ use Illuminate\Validation\Validator as ValidatorInstance;
  * longer open (409, with who decided); an item that went or became a marker (422: the nightly close makes the case `gone`).
  *
  * "Keep" leaves the item. "Remove" goes through the delete of a moderator (DeletePost, DeleteComment, DeleteChatMessage,
- * DeleteCommunityResource) with its marker rule of ADR 0050, and `delete_replies` takes the comments of a post or the
+ * DeleteCommunityResource) with its marker rule of ADR 0050 (a direct message, which nobody moderates outside a report,
+ * goes through DeletesChatMessages::removeByDecision() and stays as a marker), and `delete_replies` takes the comments of a post or the
  * replies of a comment with it. A profile is kept: the action on it is the removal of the member. `remove_member` goes
  * through RemoveCommunityMember: the content of the member stays, and they cannot join again by themselves. A removal
  * names its rule; the note to the author is required for "Illegal content" and "A rule of this community", and a "keep"
@@ -96,7 +97,7 @@ class DecideModerationCase implements DecidesModerationCases
             }
 
             if ($decision['content_action']->removes() && $item !== null) {
-                self::removeContent($user, $item, $decision['delete_replies']);
+                self::removeContent($user, $locked, $item, $decision['delete_replies']);
             }
             if ($decision['remove_member'] && $locked->author !== null) {
                 app(RemovesCommunityMembers::class)->remove($user, $community, $locked->author->cuid);
@@ -219,14 +220,16 @@ class DecideModerationCase implements DecidesModerationCases
     }
 
     /**
-     * The delete of a moderator, with its option for the replies
+     * The delete of a moderator, with its option for the replies. A direct message has no delete of a moderator: the
+     * decision on its case removes it (ADR 0028, point 3).
      */
-    private static function removeContent(User $user, ReportableItem $item, bool $withReplies): void
+    private static function removeContent(User $user, ModerationCase $case, ReportableItem $item, bool $withReplies): void
     {
         $model = $item->model;
         match (true) {
             $model instanceof Post => app(DeletesPosts::class)->delete($user, $model, ['delete_comments' => $withReplies]),
             $model instanceof Comment => app(DeletesComments::class)->delete($user, $model, ['delete_replies' => $withReplies]),
+            $model instanceof ChatMessage && $model->isDirectMessage() => app(DeletesChatMessages::class)->removeByDecision($user, $model, $case),
             $model instanceof ChatMessage => app(DeletesChatMessages::class)->delete($user, $model),
             $model instanceof CommunityResource => app(DeletesCommunityResources::class)->delete($user, $model),
             // A profile is never removed as content: the validation refuses it

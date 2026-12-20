@@ -1,6 +1,7 @@
 <?php
 
 use App\ApiRoutes;
+use App\Contracts\Chat\DeletesChatMessages;
 use App\Contracts\Reports\DecidesModerationCases;
 use App\Contracts\Reports\ReportsContent;
 use App\Enums\KnowiiCommunityMemberRole;
@@ -10,18 +11,21 @@ use App\Enums\KnowiiReportResult;
 use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
+use App\Events\Conversations\ConversationChanged;
 use App\Events\ModerationCases\ModerationCasesChanged;
 use App\Exceptions\ConflictException;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\CommunityJoinBlock;
 use App\Models\CommunityResource;
+use App\Models\Conversation;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\Resource;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
@@ -71,6 +75,13 @@ function mcdReported(string $kind, ?User $author = null): array
             'name' => 'A scam site', 'description' => 'It sells nothing', 'resource_id' => Resource::factory()->create(['url' => 'https://scam.example/offer'])->id,
         ]),
         'profile' => $author,
+        // A message of a one-to-one conversation of the author and the reporter
+        'direct_message' => (function () use ($test, $author): ChatMessage {
+            $conversation = Conversation::query()->create(['community_id' => $test->c['community']->id, 'created_by' => $author->id, 'direct_key' => Conversation::directKey($author, $test->reporter)]);
+            $conversation->participants()->attach([$author->id, $test->reporter->id]);
+
+            return ChatMessage::factory()->create(['space_id' => null, 'conversation_id' => $conversation->id, 'community_id' => $test->c['community']->id, 'author_id' => $author->id, 'body' => 'A private threat']);
+        })(),
     };
     $report = app(ReportsContent::class)->report($test->reporter, $test->c['community'], ['item_kind' => $kind, 'item_cuid' => $item->cuid, 'reason' => 'spam']);
 
@@ -139,7 +150,52 @@ test('remove: each kind goes through the delete of a moderator, and the case kee
     'a comment' => ['comment', fn (Comment $comment) => ! Comment::query()->whereKey($comment->id)->exists()],
     'a chat message, as a marker' => ['chat_message', fn (ChatMessage $message) => ChatMessage::query()->whereKey($message->id)->whereNotNull('deleted_at')->where('body', '')->exists()],
     'a resource' => ['resource', fn (CommunityResource $resource) => ! CommunityResource::query()->whereKey($resource->id)->exists()],
+    'a direct message, as a marker' => ['direct_message', fn (ChatMessage $message) => ChatMessage::query()->whereKey($message->id)->whereNotNull('deleted_at')->where('body', '')->exists()],
 ]);
+
+test('a removed direct message reaches its conversation live as a deleted message; the case keeps its copy', function () {
+    Event::fake([ConversationChanged::class, ModerationCasesChanged::class]);
+    [$case, $message] = mcdReported('direct_message');
+
+    mcdDecide($this->c['admin'], $case->cuid, ['content_action' => 'removed', 'ground' => 'policy_harassment'])->assertOk();
+
+    expect($case->refresh()->content_copy)->toBe('A private threat')
+        ->and($case->source->value)->toBe('report');
+    Event::assertDispatched(ConversationChanged::class, fn (ConversationChanged $event): bool => $event->name === ConversationChanged::MESSAGE_DELETED && $event->messageCuid === $message->cuid);
+});
+
+test('the delete route of a conversation still refuses the team: only the decision on a report removes a direct message', function () {
+    [, $message] = mcdReported('direct_message');
+    $conversation = $message->conversation ?? throw new RuntimeException('no conversation');
+    $path = ApiRoutes::path(ApiRoutes::COMMUNITY_CONVERSATION_MESSAGE, [
+        ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_CONVERSATION => $conversation->cuid, ApiRoutes::PARAM_MESSAGE => $message->cuid,
+    ]);
+
+    foreach (['owner', 'admin', 'moderator'] as $role) {
+        Sanctum::actingAs($this->c[$role], ['messages:read', 'messages:write']);
+        $this->deleteJson($path)->assertForbidden();
+    }
+    expect($message->refresh()->isDeleted())->toBeFalse();
+});
+
+test('the removal of a direct message for a decision checks the case before it changes anything', function () {
+    [$case, $message] = mcdReported('direct_message');
+    [$otherCase] = mcdReported('direct_message', $this->other);
+    $remover = app(DeletesChatMessages::class);
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+        $logged[] = $event->message;
+    });
+
+    // The case of another message, a person who may not decide on the case, and a case that is no longer open
+    expect(fn () => $remover->removeByDecision($this->c['admin'], $message, $otherCase))->toThrow(AuthorizationException::class)
+        ->and(fn () => $remover->removeByDecision($this->c['member'], $message, $case))->toThrow(AuthorizationException::class)
+        ->and(fn () => $remover->removeByDecision($this->author, $message, $case))->toThrow(AuthorizationException::class);
+    $case->forceFill(['status' => KnowiiModerationCaseStatus::Gone, 'closed_at' => now(), 'content_title' => null, 'content_copy' => null, 'content_copied_at' => null])->save();
+    expect(fn () => $remover->removeByDecision($this->c['admin'], $message, $case))->toThrow(AuthorizationException::class)
+        ->and($message->refresh()->isDeleted())->toBeFalse()
+        ->and($logged)->not->toContain('Chat message deleted');
+});
 
 test('a post with a comment of another person stays as a marker, or goes with its discussion on request', function () {
     [$case, $post] = mcdReported('post');
