@@ -43,7 +43,16 @@ export const REPORT_REASON_LABELS: Record<ReportReason, string> = {
  * What the reporter reads about the item of their report: never the rule, the note or who decided.
  * WARNING: aligned with KnowiiReportResult.php
  */
-export const REPORT_RESULTS = ['open', 'removed', 'kept', 'gone', 'not_decided', 'removed_from_community', 'kept_member_removed'] as const;
+export const REPORT_RESULTS = [
+  'open',
+  'removed',
+  'kept',
+  'gone',
+  'not_decided',
+  'removed_from_community',
+  'kept_member_removed',
+  'withdrawn',
+] as const;
 export const reportResultSchema = z.enum(REPORT_RESULTS);
 export type ReportResult = z.infer<typeof reportResultSchema>;
 
@@ -55,6 +64,8 @@ export const REPORT_RESULT_LABELS: Record<ReportResult, string> = {
   not_decided: 'Not decided',
   removed_from_community: 'Removed from the community',
   kept_member_removed: 'Kept, and the author was removed from the community',
+  // In the export of the reporter only: a report withdrawn from a case that the operator holds
+  withdrawn: 'Withdrawn',
 };
 
 /**

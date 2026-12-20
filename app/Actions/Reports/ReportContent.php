@@ -17,6 +17,7 @@ use App\Models\Report;
 use App\Models\User;
 use App\Support\AccountMailCaps;
 use App\Support\InstanceValues;
+use App\Support\ItemReaders;
 use App\Support\PlainText;
 use App\Support\ReportableItem;
 use App\Support\ReportableItems;
@@ -114,6 +115,8 @@ class ReportContent implements ReportsContent
                 'reason' => $reason,
                 'text' => $validated['text'] ?? null,
                 'good_faith' => $reason === KnowiiReportReason::Illegal && ($validated['good_faith'] ?? false),
+                // The export of the author leaves out a report on an item that only its reporters could read
+                'readers_at_report' => ItemReaders::ofItem($item),
             ]);
         });
 

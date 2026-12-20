@@ -1,10 +1,14 @@
 <?php
 
+use App\Contracts\Reports\ReportsContent;
+use App\Contracts\Reports\WithdrawsReports;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiModerationGround;
 use App\Enums\KnowiiReportItemKind;
 use App\Enums\KnowiiReportReason;
+use App\Enums\KnowiiSpaceVisibility;
+use App\Models\AccessGroup;
 use App\Models\ChatMessage;
 use App\Models\Community;
 use App\Models\Conversation;
@@ -15,6 +19,7 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 
 /*
@@ -23,6 +28,7 @@ use Illuminate\Support\Facades\Storage;
  */
 
 beforeEach(function () {
+    Mail::fake();
     Storage::fake('local');
     Storage::fake('public');
 
@@ -77,6 +83,14 @@ function rexDirectCase(Community $community, User $author, array $people, User $
 }
 
 /**
+ * A report of the person on the item, through the action, so that it stores what it stores: its open case
+ */
+function rexReported(Community $community, User $reporter, Post $post): ModerationCase
+{
+    return app(ReportsContent::class)->report($reporter, $community, ['item_kind' => 'post', 'item_cuid' => $post->cuid, 'reason' => 'harassment'])->moderationCase;
+}
+
+/**
  * Runs an export command and reads the zip file that it prints
  *
  * @param  array<string, string|bool>  $arguments
@@ -105,13 +119,13 @@ test('the export of a member lists the reports that they sent, with their text a
     $sent = collect(json_decode($files['reports.json'], true)['reports_you_sent'])->keyBy('item');
 
     expect($sent)->toHaveCount(2)
-        ->and(array_keys($sent[$removed->item_cuid]))->toBe(['cuid', 'community', 'community_slug', 'item_kind', 'item', 'reason', 'text', 'good_faith', 'result', 'created_at', 'closed_at'])
+        ->and(array_keys($sent[$removed->item_cuid]))->toBe(['cuid', 'community', 'community_slug', 'item_kind', 'item', 'reason', 'text', 'good_faith', 'result', 'created_at', 'closed_at', 'withdrawn_at'])
         ->and($files['reports.json'])->not->toContain($this->owner->cuid)->not->toContain('Qxrex note of the team')
         ->and($sent[$removed->item_cuid])->toMatchArray([
             'community' => $this->community->cuid, 'item_kind' => 'post', 'reason' => 'harassment', 'text' => 'Qxrex words of Ana', 'good_faith' => false, 'result' => 'removed',
         ])
         ->and($sent[$removed->item_cuid]['closed_at'])->not->toBeNull()
-        ->and($sent[$open->item_cuid])->toMatchArray(['text' => 'Qxrex open words of Ana', 'result' => 'open', 'closed_at' => null])
+        ->and($sent[$open->item_cuid])->toMatchArray(['text' => 'Qxrex open words of Ana', 'result' => 'open', 'closed_at' => null, 'withdrawn_at' => null])
         ->and($files['reports.json'])->not->toContain('Qxrex words of Ben')->not->toContain($this->ben->cuid)->not->toContain('policy_spam')
         ->and($files['README.txt'])->toContain('reports.json: the reports that you sent');
 });
@@ -147,7 +161,7 @@ test('the export of an author holds the reports about their content with the res
         expect($all)->not->toContain($person->cuid)->not->toContain($person->username);
     }
     expect($all)->not->toContain('Qxrex words of')->not->toContain('Qxrex profile words')->not->toContain('good_faith')->not->toContain('decided_by')
-        ->and($files['README.txt'])->toContain('5. Who reported your content or your profile, and what they wrote. A report on a case that is still open, and a report on a direct message whose reporters are all the other people of its conversation, or whose conversation is gone, are left out: telling it would show who reported.');
+        ->and($files['README.txt'])->toContain('5. Who reported your content or your profile, and what they wrote. A report on a case that is still open is left out. So is a report on an item that only you and the people who reported it could read, at the time of the report or today (for example a direct message between two people, or a post in a space of two people), and a report on an item whose conversation or space is gone: telling it would show who reported.');
 });
 
 test('the export of an author leaves out an open report and a report on a direct message whose reporters are all the other people of its conversation', function () {
@@ -177,6 +191,60 @@ test('the export of an author leaves out an open report and a report on a direct
         // The removal itself reaches the author as a decision, as the statement of reasons does
         ->and(array_column($reports['decisions_about_you'], 'item'))->toBe([$removedOneToOne->item_cuid])
         ->and(json_encode($reports))->not->toContain($this->ana->cuid)->not->toContain($this->ben->cuid)->not->toContain($this->carl->cuid)->not->toContain('Qxrex');
+});
+
+test('a report withdrawn from a case that the operator holds stays in the export of its reporter until the release', function () {
+    $case = rexPostCase($this->author, $this->space, null, [[$this->ana, 'Qxrex withdrawn words']]);
+    $case->forceFill(['held_at' => now()])->save();
+    $report = Report::query()->where('moderation_case_id', $case->id)->sole();
+    app(WithdrawsReports::class)->withdraw($this->ana, $this->community, $report);
+
+    $files = rexRun('users:export', ['email' => $this->ana->email]);
+    $sent = json_decode($files['reports.json'], true)['reports_you_sent'];
+
+    expect($sent)->toHaveCount(1)
+        ->and($sent[0])->toMatchArray(['item' => $case->item_cuid, 'text' => 'Qxrex withdrawn words', 'result' => 'withdrawn'])
+        ->and($sent[0]['withdrawn_at'])->not->toBeNull()
+        ->and($files['README.txt'])->toContain('A report that you withdrew while the operator keeps its case, for a contest or a request of an authority, stays with the case and in reports.json until the operator releases the case.');
+
+    expect(Artisan::call('moderation-cases:hold', ['case' => $case->cuid, '--release' => true]))->toBe(0);
+    expect(json_decode(rexRun('users:export', ['email' => $this->ana->email])['reports.json'], true)['reports_you_sent'])->toBe([]);
+});
+
+test('the export of an author leaves out a report on an item that few people could read, at the time of the report or today', function () {
+    // A community of two people: the owner reports a post of the only member, and the community grows after the report
+    $small = Community::factory()->create(['owner_id' => $this->owner->id]);
+    $small->users()->attach($this->author, ['role' => KnowiiCommunityMemberRole::Member]);
+    $smallSpace = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $small->id]))->create(['visibility' => KnowiiSpaceVisibility::Members]);
+    $grew = rexReported($small, $this->owner, Post::factory()->inSpace($smallSpace)->create(['author_id' => $this->author->id]));
+    foreach ([$this->ana, $this->ben, $this->carl] as $user) {
+        $small->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Member]);
+    }
+    // A space for one access group that shrank after the report: Ana and the owner reported, Ben and Carl left the group
+    $group = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Buyers']);
+    $group->members()->attach([$this->author->id, $this->ana->id, $this->ben->id, $this->carl->id]);
+    $groupSpace = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $this->community->id]))->create(['visibility' => KnowiiSpaceVisibility::Groups]);
+    $groupSpace->accessGroups()->attach($group);
+    $shrankPost = Post::factory()->inSpace($groupSpace)->create(['author_id' => $this->author->id]);
+    $shrank = rexReported($this->community, $this->ana, $shrankPost);
+    rexReported($this->community, $this->owner, $shrankPost);
+    // The same two reports in a space of all the members: four other readers
+    $largePost = Post::factory()->inSpace($this->space)->create(['author_id' => $this->author->id]);
+    $large = rexReported($this->community, $this->ana, $largePost);
+    rexReported($this->community, $this->owner, $largePost);
+    // A post whose space is gone: nobody can count its readers
+    $spaceGone = rexReported($this->community, $this->ana, Post::factory()->inSpace($this->space)->create(['author_id' => $this->author->id]));
+    $group->members()->detach([$this->ben->id, $this->carl->id]);
+    foreach ([$grew, $shrank, $large, $spaceGone] as $case) {
+        $case->forceFill(['status' => 'decided', 'content_action' => 'kept', 'decided_at' => now(), 'closed_at' => now()])->save();
+    }
+    $spaceGone->forceFill(['space_id' => null])->save();
+
+    $about = json_decode(rexRun('users:export', ['email' => $this->author->email])['reports.json'], true)['reports_about_you'];
+
+    expect(array_column($about, 'item'))->toBe([$large->item_cuid, $large->item_cuid])
+        ->and(Report::query()->where('moderation_case_id', $grew->id)->value('readers_at_report'))->toBe(1)
+        ->and(Report::query()->where('moderation_case_id', $shrank->id)->pluck('readers_at_report')->all())->toBe([4, 4]);
 });
 
 test('the export of a person of the team lists the decisions that they made, without the author, the copy or a reporter', function () {

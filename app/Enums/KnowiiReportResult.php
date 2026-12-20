@@ -18,6 +18,8 @@ enum KnowiiReportResult: string
     case RemovedFromCommunity = 'removed_from_community';
     // The team kept the item and removed its author from the community
     case KeptMemberRemoved = 'kept_member_removed';
+    // A report that its reporter withdrew from a case that the operator holds: in the export of the reporter only
+    case Withdrawn = 'withdrawn';
 
     /**
      * The word of the result on the screens. WARNING: aligned with REPORT_RESULT_LABELS (report.schema.ts)
@@ -32,6 +34,7 @@ enum KnowiiReportResult: string
             self::NotDecided => 'Not decided',
             self::RemovedFromCommunity => 'Removed from the community',
             self::KeptMemberRemoved => 'Kept, and the author was removed from the community',
+            self::Withdrawn => 'Withdrawn',
         };
     }
 

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\KnowiiReportReason;
+use App\Enums\KnowiiReportResult;
 use App\Http\Resources\ReportResource;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
@@ -20,11 +21,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * goes with its case. The deletion of the account of the reporter clears its text and its reporter.
  *
  * A case that the operator holds stays whole until its release: a withdrawn report stays with it (`withdrawn_at`), out of
- * every list, count, export and route, and the deletion of the account of its reporter keeps its text. The release
+ * every list, count and route, and in the export of its reporter only; the deletion of the account of its reporter keeps
+ * its text. The release
  * deletes the withdrawn reports, the case when no report is left and it is open, and the texts of the reporters who
  * deleted their account (HoldModerationCaseCommand).
  *
- * The people who may decide on the case see who reported (slice R2a). The author of the item never does.
+ * The people who may decide on the case see who reported (slice R2a). The author of the item never does: the report keeps
+ * how many members other than the author could read the item when it arrived (`readers_at_report`, App\Support\ItemReaders),
+ * and the export of the author leaves out a report on an item that only its reporters could read.
  *
  * @property-read int $id
  * @property-read string $cuid
@@ -34,6 +38,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property KnowiiReportReason $reason
  * @property ?string $text
  * @property bool $good_faith
+ * @property ?int $readers_at_report The members other than the author who could read the item at the time of the report
  * @property ?Carbon $withdrawn_at
  * @property ?Carbon $created_at
  * @property ?Carbon $updated_at
@@ -69,6 +74,7 @@ class Report extends Model
         'reason',
         'text',
         'good_faith',
+        'readers_at_report',
         'withdrawn_at',
     ];
 
@@ -96,7 +102,8 @@ class Report extends Model
 
     protected static function booted(): void
     {
-        // A withdrawn report of a held case is kept for the operator only: no list, count, export or route reads it
+        // A withdrawn report of a held case is kept for the operator: no list, count or route reads it, only the export of
+        // its reporter
         static::addGlobalScope(self::NOT_WITHDRAWN, static function (Builder $query): void {
             $query->whereNull('reports.withdrawn_at');
         });
@@ -110,8 +117,18 @@ class Report extends Model
         return [
             'reason' => KnowiiReportReason::class,
             'good_faith' => 'boolean',
+            'readers_at_report' => 'integer',
             'withdrawn_at' => 'datetime',
         ];
+    }
+
+    /**
+     * What the reporter reads about their report: "Withdrawn" for a report that they withdrew from a case that the operator
+     * holds, else the result of the item (ModerationCase::resultForReporter(), the one source of these words)
+     */
+    final public function resultForReporter(): KnowiiReportResult
+    {
+        return $this->withdrawn_at !== null ? KnowiiReportResult::Withdrawn : $this->moderationCase->resultForReporter();
     }
 
     final public function getRouteKeyName(): string

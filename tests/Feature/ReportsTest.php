@@ -15,6 +15,7 @@ use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Exceptions\BusinessException;
 use App\Mail\IllegalContentReported;
+use App\Models\AccessGroup;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
@@ -222,6 +223,32 @@ test('a report "Against the law" on a direct message mails the operator without 
         return $mail->itemUrl === null && $mail->caseCuid === $report->moderationCase->cuid && $mail->itemKind === 'direct message';
     });
 });
+
+test('a report keeps how many members other than the author could read the item at that time', function (Closure $make, int $readers) {
+    [$kind, $item] = $make();
+
+    expect(rptReport($this->reporter, $kind, $item)->readers_at_report)->toBe($readers);
+})->with([
+    // The owner, the admin, the moderator, the member and the reporter
+    'a post of a space for the members' => [fn () => rptItem('post'), 5],
+    'a profile' => [fn () => rptItem('profile'), 5],
+    // A space for some groups: the owner, the admin and the reporter, who is in its access group
+    'a chat message of a space for some groups' => [function () {
+        $group = AccessGroup::query()->create(['community_id' => test()->c['community']->id, 'name' => 'Buyers']);
+        $group->members()->attach(test()->reporter->id);
+        test()->hiddenChat->accessGroups()->attach($group);
+
+        return rptItem('chat message', null, test()->hiddenChat);
+    }, 3],
+    'a direct message of two people' => [fn () => [KnowiiReportItemKind::DirectMessage, rptDirect([test()->author, test()->reporter])], 1],
+    // A participant who left the community no longer reads the conversation
+    'a direct message of a group whose third person left the community' => [function () {
+        $message = rptDirect([test()->author, test()->reporter, test()->c['member']]);
+        test()->c['community']->users()->detach(test()->c['member']->id);
+
+        return [KnowiiReportItemKind::DirectMessage, $message];
+    }, 1],
+]);
 
 test('the copy holds what the reporters saw: the title and the source, the address of a resource, the visible fields of a profile', function () {
     [, $post] = rptItem('post');

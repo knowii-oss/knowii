@@ -15,7 +15,6 @@ use App\Models\CommunityInvitation;
 use App\Models\CommunityJoinBlock;
 use App\Models\CommunityMember;
 use App\Models\CommunityResource;
-use App\Models\Conversation;
 use App\Models\EmailSuppression;
 use App\Models\Event;
 use App\Models\EventAnswer;
@@ -41,6 +40,7 @@ use App\Models\Upload;
 use App\Models\User;
 use App\Models\UserEntitlement;
 use App\Models\UserIdentity;
+use App\Support\ItemReaders;
 use App\Support\JsonExportFile;
 use App\Support\LegalPages;
 use Carbon\CarbonInterface;
@@ -935,13 +935,15 @@ final class ExportUser implements ExportsUsers
 
     /**
      * The reports that the member sent (#1394, ADR 0081): the item, the reason, their own text and the result for the item.
-     * Never another reporter, the rule, the note or who decided.
+     * Never another reporter, the rule, the note or who decided. A report that they withdrew from a case that the operator
+     * holds is still stored, so it is here too, with the time of the withdraw, until the release of the case.
      *
      * @return Generator<int, Row>
      */
     private function reportsSent(User $user): Generator
     {
-        foreach (Report::query()->where('reporter_id', $user->id)->with('moderationCase')->lazyById(self::CHUNK) as $report) {
+        $reports = Report::query()->withoutGlobalScope(Report::NOT_WITHDRAWN)->where('reporter_id', $user->id)->with('moderationCase');
+        foreach ($reports->lazyById(self::CHUNK) as $report) {
             $case = $report->moderationCase;
 
             yield [
@@ -952,9 +954,10 @@ final class ExportUser implements ExportsUsers
                 'reason' => $report->reason->value,
                 'text' => $report->text,
                 'good_faith' => $report->good_faith,
-                'result' => $case->resultForReporter()->value,
+                'result' => $report->resultForReporter()->value,
                 'created_at' => $this->date($report->created_at),
                 'closed_at' => $this->date($case->closed_at),
+                'withdrawn_at' => $this->date($report->withdrawn_at),
             ];
         }
     }
@@ -962,7 +965,7 @@ final class ExportUser implements ExportsUsers
     /**
      * The reports about the content and the profile of the member (#1394, section 10.3 of the reports design): the item,
      * the reason, the date and the result. Never the reporter, their text or their statement. A report on a case that is
-     * still open, and a report on a direct message whose reporters are all the other people of its conversation, are left
+     * still open, and a report on an item that only its reporters could read, at the time of the report or today, are left
      * out while they would show who reported (GDPR art. 15(4)).
      *
      * @return Generator<int, Row>
@@ -970,7 +973,7 @@ final class ExportUser implements ExportsUsers
     private function reportsAboutYou(User $user): Generator
     {
         $cases = ModerationCase::query()->where('author_id', $user->id)->where('status', '!=', KnowiiModerationCaseStatus::Open)->select('id');
-        $reports = Report::query()->whereIn('moderation_case_id', $cases)->with(['moderationCase' => static fn ($query) => $query->withCount('reports')]);
+        $reports = Report::query()->whereIn('moderation_case_id', $cases)->with(['moderationCase' => static fn ($query) => $query->withCount('reports')->with('community')]);
         $hidden = [];
         foreach ($reports->lazyById(self::CHUNK) as $report) {
             $case = $report->moderationCase;
@@ -991,26 +994,22 @@ final class ExportUser implements ExportsUsers
     }
 
     /**
-     * Whether the reports on the item of the case name their reporters to the author: a direct message whose other
-     * participants are not more than the reports of the case (a conversation of two people is the smallest form), or
-     * whose conversation is gone, so that nobody can count its people any more. A participant only leaves a
-     * conversation, so the count of today is never above the count at the time of the report. The case comes with its
-     * count of reports, deleted reporters included.
+     * Whether the reports on the item of the case name their reporters to the author: the members other than the author who
+     * could read the item, at the time of a report or today, whichever is smaller, are not more than the reports of the case
+     * (a direct message between two people is the smallest form). A conversation or a space that is gone counts as such:
+     * nobody can count its readers any more. The case comes with its count of reports, deleted reporters included.
      */
     private function tellingShowsReporter(ModerationCase $case): bool
     {
-        if ($case->item_kind !== KnowiiReportItemKind::DirectMessage && $case->conversation_id === null) {
-            return false;
-        }
-
-        $conversation = $case->conversation_id === null ? null : Conversation::query()->find($case->conversation_id);
-        if ($conversation === null || $conversation->isDirect()) {
+        $today = ItemReaders::ofCase($case);
+        if ($today === null) {
             return true;
         }
+        // Every report of the case, a withdrawn one too: the smallest audience at the time of a report
+        $atReport = Report::query()->withoutGlobalScope(Report::NOT_WITHDRAWN)->where('moderation_case_id', $case->id)->min('readers_at_report');
+        $readers = is_numeric($atReport) ? min($today, (int) $atReport) : $today;
 
-        $others = $conversation->participants()->whereKeyNot((int) $case->author_id)->count();
-
-        return $others <= (int) $case->reports_count;
+        return $readers <= (int) $case->reports_count;
     }
 
     /**
@@ -1260,13 +1259,15 @@ final class ExportUser implements ExportsUsers
             'reactions.json' => 'your reactions to posts, comments and messages',
             'resources.json' => 'the community resources that you curated, with the captured text (Markdown)',
             'uploads.json' => 'your uploaded images',
-            'reports.json' => 'the reports that you sent (the item, the reason, your text and the result), the reports about your content and your profile (the item, the reason, the date and the result, never who reported or their text), and the decisions of the team of a community that removed your content or removed you from the community (what was done, the rule, the note of the team, whether a report started it, the date and the copy of your content), and the decisions that you made as a person of the team of a community (the item, what was done, the rule, your note and the date, never the author, the content or who reported; the member of a profile is left out)',
+            'reports.json' => 'the reports that you sent (the item, the reason, your text and the result; a report that you withdrew while the operator keeps its case has the result "withdrawn" and the date of the withdraw), the reports about your content and your profile (the item, the reason, the date and the result, never who reported or their text), and the decisions of the team of a community that removed your content or removed you from the community (what was done, the rule, the note of the team, whether a report started it, the date and the copy of your content), and the decisions that you made as a person of the team of a community (the item, what was done, the rule, your note and the date, never the author, the content or who reported; the member of a profile is left out)',
         ];
         foreach ($jsonFiles as $name) {
             $lines[] = $name.': '.$descriptions[$name];
         }
         $lines[] = 'files/avatar.*: your avatar';
         $lines[] = 'files/uploads/: your uploaded images, named after their cuid (see uploads.json)';
+        $lines[] = '';
+        $lines[] = 'A report that you withdrew while the operator keeps its case, for a contest or a request of an authority, stays with the case and in reports.json until the operator releases the case.';
         $lines[] = '';
         $lines[] = 'Left out:';
         $lines[] = '';
@@ -1275,7 +1276,7 @@ final class ExportUser implements ExportsUsers
         $lines[] = '3. The internal numeric identifiers and the HTML that Knowii derives from the Markdown.';
         // The instance can have no privacy policy (#1653): then the sentence does not point to one
         $lines[] = '4. Logs and backups. They hold the identifier of your account at most, and they expire'.(LegalPages::exists('privacy-policy') ? ' as the privacy policy says.' : ' after a time.');
-        $lines[] = '5. Who reported your content or your profile, and what they wrote. A report on a case that is still open, and a report on a direct message whose reporters are all the other people of its conversation, or whose conversation is gone, are left out: telling it would show who reported.';
+        $lines[] = '5. Who reported your content or your profile, and what they wrote. A report on a case that is still open is left out. So is a report on an item that only you and the people who reported it could read, at the time of the report or today (for example a direct message between two people, or a post in a space of two people), and a report on an item whose conversation or space is gone: telling it would show who reported.';
 
         return implode("\n", $lines)."\n";
     }

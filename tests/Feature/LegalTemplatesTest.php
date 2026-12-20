@@ -89,7 +89,9 @@ test('the templates tell about the reports of content, with the period of the co
 
     expect(File::get($folder.'/policy.md'))
         ->toContain('and the decisions of the team of a community about your content or your membership, with the rule and the note of the team, and, when you are in the team of a community, the decisions that you make there, with the rule and your note.')
-        ->toContain('the decisions about your content, and, when you are in the team of a community, the decisions that you made there (the item, what was done, the rule, your note and the date). It never says who reported.')
+        ->toContain('the decisions about your content, and, when you are in the team of a community, the decisions that you made there (the kind of item, the item except when it is a member profile, what was done, the rule, your note and the date). It never says who reported.')
+        ->toContain('Your data export holds the reports that you sent (also a report that you withdrew while we keep its case for a contest or a request of an authority)')
+        ->toContain('So is a report on an item that only you and the people who reported it could read, at the time of the report or today, such as a direct message between two people, and a report on an item whose conversation or space is gone.')
         ->toContain('A report of illegal content also goes to {{operator}}, without your name.')
         ->toContain('Reports and decisions: while a report waits for a decision, and 365 days at most; then {{retention.reports}} after the decision')
         ->toContain('When you delete your account, the text of your reports is deleted, or, while a contest or a request of an authority about a report is open, when it ends;')
