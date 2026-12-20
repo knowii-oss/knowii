@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Enums\KnowiiSpaceNotificationLevel;
 use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
 use App\Models\Community;
 use App\Models\Space;
 use App\Models\SpaceGroup;
@@ -12,45 +13,118 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use LogicException;
 
 /**
- * The navigation of a community: its space groups and spaces, in order, limited to what the user may see.
+ * The space groups and spaces of a community, in order. Two lists (#1421, ADR 0082):
+ *
+ * - `for()`: the spaces that the user reads (`SpacePolicy::view`). Every reader of "the spaces I read" uses it: the
+ *   recent resources and the next events of the home, the notification levels, the public tree.
+ * - `forNavigation()`: the same spaces plus the spaces that the user sees locked (`SpacePolicy::viewLocked`), serialized.
+ *   Only the navigation uses it; a test lists its callers.
+ *
+ * @phpstan-type NavigationValue scalar|null|array<array-key, scalar|null|array<array-key, scalar|null|array<array-key, scalar|null|array<array-key, scalar|null>>>>
  */
 final class SpaceTree
 {
     /**
+     * The transient attribute that marks a space that the reader sees locked. Only `SpaceGroupResource` reads it
+     */
+    public const string LOCKED_MARKER = 'navigation_locked';
+
+    /**
+     * The spaces that the user reads, in their groups
+     *
      * @return Collection<int, SpaceGroup>
      */
     public static function for(Community $community, ?User $user): Collection
     {
+        return self::build($community, $user, false);
+    }
+
+    /**
+     * The navigation (#1421, ADR 0082): the spaces that the user reads, with their dots and counts, and in their place in
+     * the order of the managers the spaces that the user sees locked, as their locked shape only. A space group that holds
+     * only locked spaces shows; one whose spaces are all hidden from the member does not. The answer is serialized, never
+     * models, so that no reader of spaces can take it as its input.
+     *
+     * @return list<array<string, NavigationValue>>
+     */
+    public static function forNavigation(Community $community, ?User $user, Request $request): array
+    {
+        $groups = self::build($community, $user, true);
+
+        $data = json_decode(json_encode($groups->toResourceCollection()->resolve($request), JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+        if (! is_array($data) || ! array_is_list($data)) {
+            throw new LogicException('The navigation must serialize to a list');
+        }
+
+        /** @var list<array<string, NavigationValue>> $data */
+        return $data;
+    }
+
+    /**
+     * @return Collection<int, SpaceGroup>
+     */
+    private static function build(Community $community, ?User $user, bool $withLocked): Collection
+    {
         $canManage = $user !== null && Gate::forUser($user)->check('manageSpaces', $community);
+        $member = $user !== null && $user->belongsToCommunity($community);
 
         $groups = $community->spaceGroups()->with(['accessGroups', 'spaces.accessGroups'])->get();
 
+        /** @var array<int, Collection<int, Space>> $allSpaces the spaces of each group, in the order of the managers */
+        $allSpaces = [];
+        /** @var array<int, true> $shown the ids of the spaces that the user reads or sees locked */
+        $shown = [];
+
         foreach ($groups as $group) {
-            $visible = $group->spaces
-                ->filter(function (Space $space) use ($community, $group, $user): bool {
-                    // Avoid a query per space in the policy
-                    $space->setRelation('community', $community);
-                    $space->setRelation('spaceGroup', $group);
+            $allSpaces[$group->id] = $group->spaces;
+            $readable = [];
 
-                    return Gate::forUser($user)->check('view', $space);
-                })
-                ->values();
+            foreach ($group->spaces as $space) {
+                // Avoid a query per space in the policy
+                $space->setRelation('community', $community);
+                $space->setRelation('spaceGroup', $group);
 
-            $group->setRelation('spaces', $visible);
+                if (Gate::forUser($user)->check('view', $space)) {
+                    $readable[] = $space;
+                    $shown[$space->id] = true;
+                } elseif ($withLocked && $member && self::showsLocked($user, $space)) {
+                    $space->setAttribute(self::LOCKED_MARKER, true);
+                    $shown[$space->id] = true;
+                }
+            }
+
+            $group->setRelation('spaces', new Collection($readable));
         }
 
-        if ($user !== null && $user->belongsToCommunity($community)) {
+        // The dots and the counts: on the readable spaces only, before the locked ones come in
+        if ($member) {
             self::countUnreadMessages($groups, $user);
             self::markNewContent($groups, $community, $user);
         }
 
+        if ($withLocked) {
+            foreach ($groups as $group) {
+                $group->setRelation('spaces', $allSpaces[$group->id]->filter(static fn (Space $space): bool => isset($shown[$space->id]))->values());
+            }
+        }
+
         // Members do not need empty groups. Managers see them, to fill them.
         return $canManage ? $groups : $groups->filter(fn (SpaceGroup $group) => $group->spaces->isNotEmpty())->values();
+    }
+
+    /**
+     * Whether the member sees the space locked. The policy is asked only for a space that its managers show locked
+     */
+    private static function showsLocked(User $user, Space $space): bool
+    {
+        return $space->show_locked && $space->visibility === KnowiiSpaceVisibility::Groups && Gate::forUser($user)->check('viewLocked', $space);
     }
 
     /**

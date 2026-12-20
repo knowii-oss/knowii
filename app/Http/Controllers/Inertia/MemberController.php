@@ -83,7 +83,7 @@ class MemberController extends Controller
         // WARNING: aligned with the props of Pages/Members/Index.tsx
         return Jetstream::inertia()->render($request, 'Members/Index', [
             'community' => static fn () => $community->toResource()->withLargeFields(),
-            'spaceGroups' => static fn () => SpaceTree::for($community, $request->user())->toResourceCollection(),
+            'spaceGroups' => static fn () => SpaceTree::forNavigation($community, $request->user(), $request),
             'members' => static fn (): array => $directory()['members'],
             'sort' => static fn (): string => $directory()['sort'],
             'query' => static fn (): string => $directory()['query'],
@@ -117,7 +117,7 @@ class MemberController extends Controller
         // WARNING: aligned with the props of Pages/Members/Show.tsx
         return Jetstream::inertia()->render($request, 'Members/Show', [
             'community' => $community->toResource()->withLargeFields(),
-            'spaceGroups' => SpaceTree::for($community, $request->user())->toResourceCollection(),
+            'spaceGroups' => SpaceTree::forNavigation($community, $request->user(), $request),
             'member' => $member->toResource(MemberProfileResource::class),
             'memberTags' => (MemberTagsOfMembers::for($community, [$member], $viewer)[$member->id] ?? new Collection)->toResourceCollection(),
             'messaging' => [

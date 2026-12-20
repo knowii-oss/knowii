@@ -59,7 +59,7 @@ class PageController extends Controller
         return Jetstream::inertia()->render($request, 'SpacePages/Show', [
             'community' => $community->toResource()->withLargeFields(),
             'space' => $space->toResource()->withLargeFields(),
-            'spaceGroups' => SpaceTree::for($community, $request->user())->toResourceCollection(),
+            'spaceGroups' => SpaceTree::forNavigation($community, $request->user(), $request),
             // The Markdown source is for the reader who may edit the page (ADR 0044): every reader gets the HTML
             'page' => $page->toResource()->withLargeFields()->withSource(Gate::check('managePages', $space)),
             'previous' => $neighbour($pages->get($index - 1)),

@@ -50,6 +50,9 @@ class SpaceResource extends AbstractKnowiiJsonResource
             'has_new' => $this->when($this->hasMarker('has_new'), fn () => $this->marker('has_new')),
             'notification_level' => $this->when($this->hasMarker('notification_level'), fn () => $this->marker('notification_level')),
             'space_group_cuid' => $this->relationLoaded('spaceGroup') ? $this->spaceGroup->cuid : $this->spaceGroup()->value('cuid'),
+            // A space that the reader reads; the navigation gives a space that the reader sees locked with LockedSpaceResource
+            // (`locked: true`, #1421, ADR 0082)
+            'locked' => false,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

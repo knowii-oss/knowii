@@ -45,7 +45,7 @@ class EventController extends Controller
         return Jetstream::inertia()->render($request, 'Events/Show', [
             'community' => $community->toResource()->withLargeFields(),
             'space' => $space->toResource()->withLargeFields(),
-            'spaceGroups' => SpaceTree::for($community, $user)->toResourceCollection(),
+            'spaceGroups' => SpaceTree::forNavigation($community, $user, $request),
             // The resource cuts the meeting address and the place for the readers who may not see them. The Markdown sources are
             // for the reader who may change the event (ADR 0044): every reader gets the HTML
             'event' => $event->toResource()->withLargeFields()->withSource(Gate::check('update', $event)),
@@ -109,7 +109,7 @@ class EventController extends Controller
         return Jetstream::inertia()->render($request, 'Events/Form', [
             'community' => $community->toResource()->withLargeFields(),
             'space' => $space->toResource()->withLargeFields(),
-            'spaceGroups' => SpaceTree::for($community, $user)->toResourceCollection(),
+            'spaceGroups' => SpaceTree::forNavigation($community, $user, $request),
             // Null: a new event
             'event' => $event?->toResource()->withLargeFields(),
             // The zones that the server accepts: the form offers no other one
