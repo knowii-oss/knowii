@@ -471,7 +471,7 @@ test('locked: a space shown locked stays out of the public page, the pages of a 
         $response = publicPageAs($reader, $url)->assertOk();
         $text = (string) $response->getContent().json_encode($response->headers->all());
         foreach ([$this->hiddenGroups->cuid, $this->hiddenGroups->slug, 'SECRET-GROUPS-SPACE', 'SECRET-ACCESS-GROUP', '"locked":true', '&quot;locked&quot;:true'] as $marker) {
-            expect($text)->not->toContain($marker, "{$what}: {$marker}");
+            expect(str_contains($text, $marker))->toBeFalse("{$what}: {$marker}");
         }
     }
     foreach ([...publicPageApiUrls(), 'space groups with locked' => $spaceGroups.'?include=locked'] as $url) {
