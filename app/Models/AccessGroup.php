@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $community_id
  * @property string $name
  * @property ?string $description
+ * @property bool $for_new_members Every new member gets this group (#1398, ADR 0083): never on a group that an entitlement rule feeds
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Community $community
@@ -36,12 +37,30 @@ class AccessGroup extends Model
     /**
      * @var list<string>
      */
-    protected $fillable = ['cuid', 'community_id', 'name', 'description'];
+    protected $fillable = ['cuid', 'community_id', 'name', 'description', 'for_new_members'];
 
     /**
      * @var list<string>
      */
     protected $hidden = ['id', 'community_id'];
+
+    /**
+     * @return array<string, string>
+     */
+    final public function casts(): array
+    {
+        return [
+            'for_new_members' => 'boolean',
+        ];
+    }
+
+    /**
+     * Whether every new member gets this group (#1398, ADR 0083). A model built in memory does not hold the column yet: no.
+     */
+    final public function isForNewMembers(): bool
+    {
+        return filter_var($this->getAttributes()['for_new_members'] ?? false, FILTER_VALIDATE_BOOLEAN);
+    }
 
     /**
      * @return BelongsTo<Community, covariant $this>

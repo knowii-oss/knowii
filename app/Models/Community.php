@@ -40,9 +40,11 @@ use Illuminate\Support\Facades\DB;
  * @property bool $indexing_enabled Search engines may index the public spaces: off by default (#1487)
  * @property ?Carbon $dpa_accepted_at When the owner accepted the data processing agreement; null for a personal community (#1353), and when the instance had no agreement text (#1653)
  * @property ?Carbon $dpa_version The `updated` date of the agreement at that time; null when it is not known (#1353)
+ * @property ?int $landing_space_id Where a new member lands after a join, or null for the community home (#1398, ADR 0083)
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property int $owner_id
+ * @property-read ?Space $landingSpace
  * @property-read \Illuminate\Database\Eloquent\Collection<int, User> $users
  * @property-read \Illuminate\Database\Eloquent\Collection<int, SpaceGroup> $spaceGroups
  * @property-read \Illuminate\Database\Eloquent\Collection<int, Space> $spaces
@@ -108,6 +110,7 @@ class Community extends Model
         'indexing_enabled',
         'dpa_accepted_at',
         'dpa_version',
+        'landing_space_id',
     ];
 
     /**
@@ -119,6 +122,7 @@ class Community extends Model
         'id',
         'invitations',
         'owner_id',
+        'landing_space_id',
     ];
 
     /**
@@ -312,6 +316,17 @@ class Community extends Model
     final public function accessGroups(): HasMany
     {
         return $this->hasMany(AccessGroup::class);
+    }
+
+    /**
+     * The landing space of the setting "New members" (#1398, ADR 0083): where a new member lands after a join that starts
+     * with no page. A reader of it checks its type and the access of the member again.
+     *
+     * @return BelongsTo<Space, covariant $this>
+     */
+    final public function landingSpace(): BelongsTo
+    {
+        return $this->belongsTo(Space::class, 'landing_space_id');
     }
 
     /**
