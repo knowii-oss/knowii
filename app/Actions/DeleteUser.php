@@ -11,6 +11,7 @@ use App\Enums\KnowiiAccountDeletionProof;
 use App\Exceptions\BusinessException;
 use App\Models\CommunityInvitation;
 use App\Models\InvitationImportRow;
+use App\Models\Report;
 use App\Models\User;
 use App\Support\AccountDeletion;
 use App\Support\LiveConnections;
@@ -154,6 +155,10 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
 
         // Remove tokens
         $user->tokens()->delete();
+
+        // The reports that the account sent stay as notices of "Deleted member", with their reason and without their text
+        // (#1394, ADR 0081). The cases about the content of the account keep their copy until their period ends
+        Report::query()->where('reporter_id', $user->id)->update(['text' => null]);
 
         // The conversations of the member, by the rule of a leave (ADR 0028 point 6), without its line: the rows of the
         // conversations are locked, and a conversation that has nobody left once the account goes is deleted with its
