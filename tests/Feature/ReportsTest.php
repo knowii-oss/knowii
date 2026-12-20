@@ -1,0 +1,467 @@
+<?php
+
+use App\Actions\Reports\ReportContent;
+use App\Actions\Reports\WithdrawReport;
+use App\Constants;
+use App\Contracts\Reports\ReportsContent;
+use App\Contracts\Reports\WithdrawsReports;
+use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiModerationCaseStatus;
+use App\Enums\KnowiiReportItemKind;
+use App\Enums\KnowiiReportReason;
+use App\Enums\KnowiiSpacePostingPolicy;
+use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
+use App\Exceptions\BusinessException;
+use App\Mail\IllegalContentReported;
+use App\Models\ChatMessage;
+use App\Models\Comment;
+use App\Models\Community;
+use App\Models\CommunityResource;
+use App\Models\Conversation;
+use App\Models\Event as EventModel;
+use App\Models\ModerationCase;
+use App\Models\Post;
+use App\Models\Report;
+use App\Models\Resource;
+use App\Models\Space;
+use App\Models\SpaceGroup;
+use App\Models\User;
+use App\Support\ModerationCases;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\ValidationException;
+
+/*
+ * A member reports an item (#1394, ADR 0081, slice R1 of the reports design): each kind, the order of the refusals, the
+ * case and its copy, one person counts once, a kept item, the daily limit, the mail to the operator, and the withdraw.
+ */
+
+const RPT_AUTHOR_NAME = 'Aurelia Authorname';
+
+const RPT_REPORTER_NAME = 'Rufus Reportername';
+
+beforeEach(function () {
+    Mail::fake();
+    config(['legal.operator' => 'Example Ltd (Ireland)', 'legal.contact_email' => 'operator@example.com', 'legal.operator_account' => '']);
+    $this->c = communityWithMembers();
+    $community = $this->c['community'];
+    // The author and the reporter are plain members: no right comes from a role
+    $this->author = User::factory()->withUserProfile()->create(['name' => RPT_AUTHOR_NAME]);
+    $this->reporter = User::factory()->withUserProfile()->create(['name' => RPT_REPORTER_NAME]);
+    foreach ([$this->author, $this->reporter] as $user) {
+        $community->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Member]);
+    }
+    $this->author->profile->forceFill(['headline' => 'Gardener', 'bio' => "Two lines\nof a bio", 'phone' => '+32 2 000 00 00'])->save();
+
+    $group = SpaceGroup::factory()->create(['community_id' => $community->id]);
+    $space = fn (KnowiiSpaceType $type, KnowiiSpaceVisibility $visibility = KnowiiSpaceVisibility::Members) => Space::factory()->inGroup($group)
+        ->create(['type' => $type, 'visibility' => $visibility, 'posting_policy' => KnowiiSpacePostingPolicy::Members]);
+    $this->discussion = $space(KnowiiSpaceType::Discussion);
+    $this->public = $space(KnowiiSpaceType::Discussion, KnowiiSpaceVisibility::Public);
+    $this->hidden = $space(KnowiiSpaceType::Discussion, KnowiiSpaceVisibility::Groups);
+    $this->chat = $space(KnowiiSpaceType::Chat);
+    $this->resources = $space(KnowiiSpaceType::Resources);
+    $this->events = $space(KnowiiSpaceType::Events);
+});
+
+/**
+ * An item of the given kind, written by the given person (the author by default), in the space of its kind
+ *
+ * @return array{0: KnowiiReportItemKind, 1: Post|Comment|ChatMessage|CommunityResource|User}
+ */
+function rptItem(string $kind, ?User $author = null, ?Space $space = null): array
+{
+    $author ??= test()->author;
+
+    return match ($kind) {
+        'post' => [KnowiiReportItemKind::Post, Post::factory()->inSpace($space ?? test()->discussion)->create(['author_id' => $author->id, 'title' => 'A loud post', 'body' => "Buy **now**\nat a link"])],
+        'comment' => [KnowiiReportItemKind::Comment, Comment::factory()->onPost(Post::factory()->inSpace($space ?? test()->discussion)->create())->create(['author_id' => $author->id, 'body' => 'A rude comment'])],
+        'comment of an event' => [KnowiiReportItemKind::Comment, Comment::factory()->onEvent(EventModel::factory()->inSpace(test()->events)->create())->create(['author_id' => $author->id, 'body' => 'A rude comment on an event'])],
+        'chat message' => [KnowiiReportItemKind::ChatMessage, ChatMessage::factory()->inSpace($space ?? test()->chat)->create(['author_id' => $author->id, 'body' => 'A rude message'])],
+        'resource' => [KnowiiReportItemKind::Resource, CommunityResource::factory()->create([
+            'space_id' => ($space ?? test()->resources)->id, 'community_id' => test()->c['community']->id, 'curator_id' => $author->profile->id,
+            'name' => 'A scam site', 'description' => 'It sells nothing', 'resource_id' => Resource::factory()->create(['url' => 'https://scam.example/offer'])->id,
+        ])],
+        'profile' => [KnowiiReportItemKind::Profile, $author],
+    };
+}
+
+/**
+ * @param  array<string, mixed>  $fields
+ */
+function rptReport(User $user, KnowiiReportItemKind $kind, Post|Comment|ChatMessage|CommunityResource|User $item, array $fields = [], ?Community $community = null): Report
+{
+    return app(ReportsContent::class)->report($user, $community ?? test()->c['community'], [
+        'item_kind' => $kind->value, 'item_cuid' => $item->cuid, 'reason' => 'spam', ...$fields,
+    ]);
+}
+
+const RPT_KINDS = ['post', 'comment', 'comment of an event', 'chat message', 'resource', 'profile'];
+
+test('a member reports an item of each kind: the first report opens its case, with a copy of the item and its author', function (string $name) {
+    [$kind, $item] = rptItem($name);
+
+    $report = rptReport($this->reporter, $kind, $item, ['reason' => 'harassment', 'text' => "It attacks\na member"]);
+
+    expect($report->wasRecentlyCreated)->toBeTrue()
+        ->and($report->reason)->toBe(KnowiiReportReason::Harassment)
+        ->and($report->text)->toBe("It attacks\na member")
+        ->and($report->good_faith)->toBeFalse()
+        ->and($report->reporter_id)->toBe($this->reporter->id);
+    $case = $report->moderationCase;
+    expect($case->status)->toBe(KnowiiModerationCaseStatus::Open)
+        ->and($case->item_kind)->toBe($kind)
+        ->and($case->item_cuid)->toBe($item->cuid)
+        ->and($case->{$kind->column()})->toBe($item->id)
+        ->and($case->author_id)->toBe($this->author->id)
+        ->and($case->community_id)->toBe($this->c['community']->id)
+        ->and($case->content_copied_at)->not->toBeNull()
+        ->and($case->content_copy)->not->toBe('')
+        ->and(ModerationCases::hasOpenCase($this->c['community'], $kind, $item->cuid))->toBeTrue();
+    // The space of the item scopes the team that reads the case; a profile has none
+    expect($case->space_id)->toBe($kind === KnowiiReportItemKind::Profile ? null : match ($name) {
+        'comment of an event' => $this->events->id,
+        'chat message' => $this->chat->id,
+        'resource' => $this->resources->id,
+        default => $this->discussion->id,
+    });
+})->with(RPT_KINDS);
+
+test('the copy holds what the reporters saw: the title and the source, the address of a resource, the visible fields of a profile', function () {
+    [, $post] = rptItem('post');
+    [, $resource] = rptItem('resource');
+
+    $postCase = rptReport($this->reporter, KnowiiReportItemKind::Post, $post)->moderationCase;
+    $resourceCase = rptReport($this->reporter, KnowiiReportItemKind::Resource, $resource)->moderationCase;
+    $profileCase = rptReport($this->reporter, KnowiiReportItemKind::Profile, $this->author)->moderationCase;
+
+    expect($postCase->content_title)->toBe('A loud post')
+        ->and($postCase->content_copy)->toBe("Buy **now**\nat a link")
+        ->and($resourceCase->content_title)->toBe('A scam site')
+        ->and($resourceCase->content_copy)->toBe("It sells nothing\n\nAddress: https://scam.example/offer")
+        ->and($profileCase->content_title)->toBe(RPT_AUTHOR_NAME)
+        ->and($profileCase->content_copy)->toContain('Username: '.$this->author->username)
+        ->and($profileCase->content_copy)->toContain('Headline: Gardener')
+        ->and($profileCase->content_copy)->toContain("Bio: Two lines\nof a bio")
+        // The phone is hidden by default, and the email address is never shown
+        ->and($profileCase->content_copy)->not->toContain('+32')
+        ->and($profileCase->content_copy)->not->toContain($this->author->email);
+});
+
+test('the case keeps its copy and its author when the item changes or becomes a marker', function () {
+    [, $post] = rptItem('post');
+    $case = rptReport($this->reporter, KnowiiReportItemKind::Post, $post)->moderationCase;
+
+    $post->update(['body' => 'Nothing to see', 'edited_at' => now()]);
+    $post->update(['author_id' => null, 'deleted_at' => now(), 'body' => '']);
+
+    $case->refresh();
+    expect($case->content_copy)->toBe("Buy **now**\nat a link")
+        ->and($case->author_id)->toBe($this->author->id);
+});
+
+test('the resource of a resource without a curator has no author', function () {
+    [, $resource] = rptItem('resource');
+    $resource->update(['curator_id' => null]);
+
+    expect(rptReport($this->reporter, KnowiiReportItemKind::Resource, $resource)->moderationCase->author_id)->toBeNull();
+});
+
+test('a second person joins the open case; the same person counts once and changes nothing', function () {
+    [, $post] = rptItem('post');
+    $first = rptReport($this->reporter, KnowiiReportItemKind::Post, $post);
+
+    $again = rptReport($this->reporter, KnowiiReportItemKind::Post, $post, ['reason' => 'illegal', 'text' => 'Other words', 'good_faith' => true]);
+    $other = rptReport($this->c['member'], KnowiiReportItemKind::Post, $post);
+
+    expect($again->wasRecentlyCreated)->toBeFalse()
+        ->and($again->id)->toBe($first->id)
+        ->and($again->fresh()?->reason)->toBe(KnowiiReportReason::Spam)
+        ->and($other->moderation_case_id)->toBe($first->moderation_case_id)
+        ->and(ModerationCase::query()->count())->toBe(1)
+        ->and(Report::query()->count())->toBe(2)
+        ->and(RateLimiter::attempts(ReportContent::dailyKey($this->reporter, $this->c['community'])))->toBe(1);
+    // The second report "Against the law" of the same person changes nothing, so no mail goes
+    Mail::assertNothingQueued();
+});
+
+test('every role reports, the team too, and a block changes nothing', function () {
+    [, $adminPost] = rptItem('post', $this->c['admin']);
+    [, $moderatorPost] = rptItem('post', $this->c['moderator']);
+    $this->author->blockedUsers()->attach($this->reporter->id);
+
+    expect(rptReport($this->c['moderator'], KnowiiReportItemKind::Post, $adminPost)->wasRecentlyCreated)->toBeTrue()
+        ->and(rptReport($this->c['member'], KnowiiReportItemKind::Post, $moderatorPost)->wasRecentlyCreated)->toBeTrue()
+        ->and(rptReport($this->c['owner'], KnowiiReportItemKind::Profile, $this->c['admin'])->wasRecentlyCreated)->toBeTrue()
+        ->and(rptReport($this->reporter, KnowiiReportItemKind::Profile, $this->author)->wasRecentlyCreated)->toBeTrue();
+});
+
+test('a person who cannot read the item gets the answer of an item that does not exist', function (Closure $make) {
+    [$user, $kind, $cuid, $community] = $make();
+
+    expect(fn () => app(ReportsContent::class)->report($user, $community ?? $this->c['community'], ['item_kind' => $kind, 'item_cuid' => $cuid, 'reason' => 'spam']))
+        ->toThrow(ModelNotFoundException::class);
+    expect(ModerationCase::query()->count())->toBe(0);
+})->with([
+    'an item that does not exist' => [fn () => [test()->reporter, 'post', 'nothing-has-this-cuid', null]],
+    'a post of a space for some groups' => [fn () => [test()->reporter, 'post', rptItem('post', null, test()->hidden)[1]->cuid, null]],
+    'a comment of a post of a space for some groups' => [fn () => [test()->reporter, 'comment', rptItem('comment', null, test()->hidden)[1]->cuid, null]],
+    'a post of a space for members, for a person who is not a member' => [fn () => [test()->c['outsider'], 'post', rptItem('post')[1]->cuid, null]],
+    'the profile of a member, for a person who is not a member' => [fn () => [test()->c['outsider'], 'profile', test()->author->cuid, null]],
+    'the profile of a person who is not a member' => [fn () => [test()->reporter, 'profile', test()->c['outsider']->cuid, null]],
+    'a post of another community' => [fn () => [test()->reporter, 'post', Post::factory()->create(['author_id' => test()->author->id])->cuid, null]],
+    'a post, through another community' => [fn () => [test()->reporter, 'post', rptItem('post')[1]->cuid, communityWithMembers()['community']]],
+    'a post sent as a comment' => [fn () => [test()->reporter, 'comment', rptItem('post')[1]->cuid, null]],
+    'a direct message sent as a chat message' => [function () {
+        $conversation = Conversation::query()->create(['community_id' => test()->c['community']->id, 'created_by' => test()->author->id]);
+        $message = ChatMessage::factory()->create(['space_id' => null, 'conversation_id' => $conversation->id, 'community_id' => test()->c['community']->id, 'author_id' => test()->author->id]);
+
+        return [test()->reporter, 'chat_message', $message->cuid, null];
+    }],
+    'a direct message, before the reports of direct messages' => [function () {
+        $conversation = Conversation::query()->create(['community_id' => test()->c['community']->id, 'created_by' => test()->author->id]);
+        $message = ChatMessage::factory()->create(['space_id' => null, 'conversation_id' => $conversation->id, 'community_id' => test()->c['community']->id, 'author_id' => test()->author->id]);
+
+        return [test()->reporter, 'direct_message', $message->cuid, null];
+    }],
+    'the own item in a space that the person cannot read' => [fn () => [test()->author, 'post', rptItem('post', null, test()->hidden)[1]->cuid, null]],
+    'a marker in a space that the person cannot read' => [function () {
+        $post = rptItem('post', null, test()->hidden)[1];
+        $post->update(['deleted_at' => now(), 'author_id' => null, 'body' => '']);
+
+        return [test()->reporter, 'post', $post->cuid, null];
+    }],
+]);
+
+test('a person who reads the item and is not a member is refused (403)', function () {
+    [, $post] = rptItem('post', null, $this->public);
+
+    expect(fn () => rptReport($this->c['outsider'], KnowiiReportItemKind::Post, $post))->toThrow(AuthorizationException::class);
+});
+
+test('the own item, a marker and the content of the owner are refused (422), and nothing is stored', function (Closure $make, string $words) {
+    [$user, $kind, $item] = $make();
+
+    expect(fn () => rptReport($user, $kind, $item))->toThrow(BusinessException::class, $words);
+    expect(ModerationCase::query()->count())->toBe(0);
+})->with([
+    'the own post' => [fn () => [test()->author, ...rptItem('post')], 'You cannot report your own post.'],
+    'the own profile' => [fn () => [test()->author, ...rptItem('profile')], 'You cannot report your own profile.'],
+    'the own resource' => [fn () => [test()->author, ...rptItem('resource')], 'You cannot report your own resource.'],
+    'a marker of a post' => [function () {
+        [$kind, $post] = rptItem('post');
+        $post->update(['deleted_at' => now(), 'author_id' => null, 'body' => '']);
+
+        return [test()->reporter, $kind, $post];
+    }, 'This post is no longer there.'],
+    'a marker of a chat message' => [function () {
+        [$kind, $message] = rptItem('chat message');
+        $message->update(['deleted_at' => now(), 'author_id' => null, 'body' => '']);
+
+        return [test()->reporter, $kind, $message];
+    }, 'This chat message is no longer there.'],
+    'a post of the owner' => [fn () => [test()->reporter, ...rptItem('post', test()->c['owner'])], 'runs this community, so its team cannot decide on what they write. To report it, write to Example Ltd (Ireland), who runs this platform: operator@example.com.'],
+    'a resource that the owner curates' => [fn () => [test()->reporter, ...rptItem('resource', test()->c['owner'])], 'write to Example Ltd (Ireland)'],
+    'the profile of the owner' => [fn () => [test()->c['admin'], KnowiiReportItemKind::Profile, test()->c['owner']], 'write to Example Ltd (Ireland)'],
+]);
+
+test('the words for the content of the owner say when the owner also runs the platform', function () {
+    [, $post] = rptItem('post', $this->c['owner']);
+
+    expect(fn () => rptReport($this->reporter, KnowiiReportItemKind::Post, $post))->not->toThrow(BusinessException::class, 'also runs this platform')
+        ->toThrow(BusinessException::class, $this->c['owner']->name.' runs this community');
+
+    config(['legal.operator_account' => mb_strtoupper($this->c['owner']->email)]);
+    expect(fn () => rptReport($this->reporter, KnowiiReportItemKind::Post, $post))
+        ->toThrow(BusinessException::class, 'The owner of this community also runs this platform. Your email goes to them.');
+});
+
+test('the fields: a reason from the list, a text for "Against the law" and "Something else", the statement of good faith for "Against the law"', function (array $fields, string $key) {
+    [, $post] = rptItem('post');
+
+    try {
+        rptReport($this->reporter, KnowiiReportItemKind::Post, $post, $fields);
+        $this->fail('The report was stored');
+    } catch (ValidationException $e) {
+        expect(array_keys($e->errors()))->toBe([$key]);
+    }
+    expect(ModerationCase::query()->count())->toBe(0);
+})->with([
+    'no reason' => [['reason' => null], 'reason'],
+    'a reason that is not in the list' => [['reason' => 'rude'], 'reason'],
+    '"Against the law" without a text' => [['reason' => 'illegal', 'good_faith' => true], 'text'],
+    '"Against the law" with a text of spaces only' => [['reason' => 'illegal', 'text' => " \n ", 'good_faith' => true], 'text'],
+    '"Against the law" without the statement of good faith' => [['reason' => 'illegal', 'text' => 'It names a home address'], 'good_faith'],
+    '"Something else" without a text' => [['reason' => 'other'], 'text'],
+    'a text that is too long' => [['text' => str_repeat('a', Constants::REPORT_TEXT_MAX_LENGTH + 1)], 'text'],
+]);
+
+test('a field that names no item is a field error', function (array $fields, string $key) {
+    try {
+        app(ReportsContent::class)->report($this->reporter, $this->c['community'], ['reason' => 'spam', ...$fields]);
+        $this->fail('The report was stored');
+    } catch (ValidationException $e) {
+        expect(array_keys($e->errors()))->toBe([$key]);
+    }
+})->with([
+    'no kind' => [['item_cuid' => 'abc'], 'item_kind'],
+    'a kind that does not exist' => [['item_kind' => 'page', 'item_cuid' => 'abc'], 'item_kind'],
+    'no cuid' => [['item_kind' => 'post'], 'item_cuid'],
+]);
+
+test('the text keeps its lines and loses the characters that change the direction of the text', function () {
+    [, $post] = rptItem('post');
+
+    $report = rptReport($this->reporter, KnowiiReportItemKind::Post, $post, ['text' => "First line\r\nSecond \u{202E}line"]);
+
+    expect($report->text)->toBe("First line\nSecond line");
+});
+
+test('after the team kept a post, the same person reports it again only once it was edited after the decision', function () {
+    [, $post] = rptItem('post');
+    $case = rptReport($this->reporter, KnowiiReportItemKind::Post, $post)->moderationCase;
+    $case->forceFill(['status' => 'decided', 'content_action' => 'kept', 'decided_at' => now(), 'closed_at' => now()])->save();
+    $this->travel(1)->minutes();
+
+    expect(fn () => rptReport($this->reporter, KnowiiReportItemKind::Post, $post))->toThrow(BusinessException::class, 'The team kept this post after your report. You can report it again if it changes.');
+    // Another person reports it: a new case
+    expect(rptReport($this->c['member'], KnowiiReportItemKind::Post, $post)->moderation_case_id)->not->toBe($case->id);
+
+    $post->update(['body' => 'Changed', 'edited_at' => now()]);
+    expect(rptReport($this->reporter, KnowiiReportItemKind::Post, $post)->wasRecentlyCreated)->toBeTrue();
+});
+
+test('an edit before the decision does not open a new report after "Keep"', function () {
+    [, $post] = rptItem('post');
+    $case = rptReport($this->reporter, KnowiiReportItemKind::Post, $post)->moderationCase;
+    $post->update(['body' => 'Changed', 'edited_at' => now()]);
+    $this->travel(1)->minutes();
+    $case->forceFill(['status' => 'decided', 'content_action' => 'kept', 'decided_at' => now(), 'closed_at' => now()])->save();
+
+    expect(fn () => rptReport($this->reporter, KnowiiReportItemKind::Post, $post))->toThrow(BusinessException::class, 'The team kept this post');
+});
+
+test('after the team kept a resource or a profile, a new report needs another copy: they have no time of edit', function (string $name, Closure $change) {
+    [$kind, $item] = rptItem($name);
+    $case = rptReport($this->reporter, $kind, $item)->moderationCase;
+    $case->forceFill(['status' => 'decided', 'content_action' => 'kept', 'decided_at' => now(), 'closed_at' => now()])->save();
+
+    // A change that the reporters do not see moves `updated_at`, not the copy
+    $item instanceof CommunityResource ? $item->update(['is_featured' => ! $item->is_featured]) : $item->profile->forceFill(['phone' => '+32 2 111 11 11'])->save();
+    expect(fn () => rptReport($this->reporter, $kind, $item->fresh()))->toThrow(BusinessException::class, 'The team kept this '.$kind->label());
+
+    $change($item);
+    expect(rptReport($this->reporter, $kind, $item->fresh())->wasRecentlyCreated)->toBeTrue();
+})->with([
+    'a resource' => ['resource', fn (CommunityResource $resource) => $resource->update(['description' => 'It sells something else'])],
+    'a profile' => ['profile', fn (User $user) => $user->profile->forceFill(['headline' => 'Seller'])->save()],
+]);
+
+test('after a removal, nothing stops a new report', function () {
+    [, $post] = rptItem('post');
+    $case = rptReport($this->reporter, KnowiiReportItemKind::Post, $post)->moderationCase;
+    $case->forceFill(['status' => 'decided', 'content_action' => 'removed', 'ground' => 'policy_spam', 'decided_at' => now(), 'closed_at' => now()])->save();
+
+    expect(rptReport($this->reporter, KnowiiReportItemKind::Post, $post)->wasRecentlyCreated)->toBeTrue();
+});
+
+test('a member sends 10 new reports a day in a community: a withdrawn report counts, a second report does not', function () {
+    $posts = collect(range(1, Constants::REPORTS_PER_DAY + 1))->map(fn () => rptItem('post')[1]);
+    $first = rptReport($this->reporter, KnowiiReportItemKind::Post, $posts[0]);
+    app(WithdrawsReports::class)->withdraw($this->reporter, $this->c['community'], $first);
+    foreach ($posts->slice(1, Constants::REPORTS_PER_DAY - 1) as $post) {
+        rptReport($this->reporter, KnowiiReportItemKind::Post, $post);
+        // The same report again: it creates nothing, so it does not count
+        rptReport($this->reporter, KnowiiReportItemKind::Post, $post);
+    }
+
+    expect(fn () => rptReport($this->reporter, KnowiiReportItemKind::Post, $posts->last()))->toThrow(ThrottleRequestsException::class)
+        // A second report on an open case still answers
+        ->and(rptReport($this->reporter, KnowiiReportItemKind::Post, $posts[1])->wasRecentlyCreated)->toBeFalse();
+
+    // Another community has its own count, and the count ends after 24 hours
+    $other = communityWithMembers();
+    $other['community']->users()->attach($this->reporter, ['role' => KnowiiCommunityMemberRole::Member]);
+    $this->reporter->unsetRelation('communities');
+    $elsewhere = Post::factory()->inSpace(Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $other['community']->id]))->create())->create();
+    expect(rptReport($this->reporter, KnowiiReportItemKind::Post, $elsewhere, [], $other['community'])->wasRecentlyCreated)->toBeTrue();
+    $this->travel(ReportContent::DAY_SECONDS + 1)->seconds();
+    expect(rptReport($this->reporter, KnowiiReportItemKind::Post, $posts->last())->wasRecentlyCreated)->toBeTrue();
+});
+
+test('a report "Against the law" mails the operator, without the name, the username or the cuid of the reporter', function () {
+    [, $post] = rptItem('post');
+
+    $report = rptReport($this->reporter, KnowiiReportItemKind::Post, $post, ['reason' => 'illegal', 'text' => 'It names the home address of a person.', 'good_faith' => true]);
+
+    expect($report->good_faith)->toBeTrue();
+    Mail::assertQueued(IllegalContentReported::class, function (IllegalContentReported $mail) use ($report, $post): bool {
+        $rendered = $mail->render();
+        foreach ([$this->reporter->name, $this->reporter->username, $this->reporter->cuid, $this->reporter->email] as $secret) {
+            expect($rendered)->not->toContain($secret)
+                ->and(implode(' ', [$mail->communityName, $mail->itemKind, $mail->itemUrl, $mail->reportText, $mail->caseCuid]))->not->toContain($secret);
+        }
+
+        return $mail->hasTo('operator@example.com')
+            && $mail->caseCuid === $report->moderationCase->cuid
+            && $mail->reportText === 'It names the home address of a person.'
+            && str_contains($mail->itemUrl, '/post/'.$post->slug)
+            && $mail->itemKind === 'post';
+    });
+});
+
+test('the other reasons mail nobody', function (string $reason) {
+    [, $post] = rptItem('post');
+
+    rptReport($this->reporter, KnowiiReportItemKind::Post, $post, ['reason' => $reason, 'text' => 'Words']);
+
+    Mail::assertNothingQueued();
+})->with(['spam', 'harassment', 'rules', 'other']);
+
+test('a reporter withdraws their report: the last report takes the case with it', function () {
+    [, $post] = rptItem('post');
+    $mine = rptReport($this->reporter, KnowiiReportItemKind::Post, $post);
+    $theirs = rptReport($this->c['member'], KnowiiReportItemKind::Post, $post);
+
+    app(WithdrawsReports::class)->withdraw($this->reporter, $this->c['community'], $mine);
+    expect(Report::query()->whereKey($mine->id)->exists())->toBeFalse()
+        ->and(ModerationCase::query()->whereKey($theirs->moderation_case_id)->exists())->toBeTrue();
+
+    app(WithdrawsReports::class)->withdraw($this->c['member'], $this->c['community'], $theirs);
+    expect(ModerationCase::query()->count())->toBe(0)
+        ->and(ModerationCases::hasOpenCase($this->c['community'], KnowiiReportItemKind::Post, $post->cuid))->toBeFalse();
+});
+
+test('a report of another person or of another community is the answer of a report that does not exist', function () {
+    [, $post] = rptItem('post');
+    $theirs = rptReport($this->c['member'], KnowiiReportItemKind::Post, $post);
+
+    expect(fn () => app(WithdrawsReports::class)->withdraw($this->reporter, $this->c['community'], $theirs))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => app(WithdrawsReports::class)->withdraw($this->c['member'], communityWithMembers()['community'], $theirs))->toThrow(ModelNotFoundException::class)
+        ->and(Report::query()->whereKey($theirs->id)->exists())->toBeTrue();
+});
+
+test('a closed case keeps its reports', function () {
+    [, $post] = rptItem('post');
+    $mine = rptReport($this->reporter, KnowiiReportItemKind::Post, $post);
+    $mine->moderationCase->forceFill(['status' => 'decided', 'content_action' => 'kept', 'decided_at' => now(), 'closed_at' => now()])->save();
+
+    expect(fn () => app(WithdrawsReports::class)->withdraw($this->reporter, $this->c['community'], $mine))->toThrow(BusinessException::class, WithdrawReport::CLOSED_MESSAGE)
+        ->and(Report::query()->whereKey($mine->id)->exists())->toBeTrue();
+});
+
+test('a report after the withdraw of the last report opens a new case', function () {
+    [, $post] = rptItem('post');
+    $mine = rptReport($this->reporter, KnowiiReportItemKind::Post, $post);
+    $firstCase = $mine->moderation_case_id;
+    app(WithdrawsReports::class)->withdraw($this->reporter, $this->c['community'], $mine);
+
+    $again = rptReport($this->reporter, KnowiiReportItemKind::Post, $post);
+
+    expect($again->wasRecentlyCreated)->toBeTrue()
+        ->and($again->moderation_case_id)->not->toBe($firstCase);
+});

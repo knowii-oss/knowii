@@ -57,6 +57,13 @@ return [
     'postal_address' => trim((string) env('LEGAL_POSTAL_ADDRESS', '')),
 
     /*
+    | Optional: the email address of the account of the operator on this instance (#1394, ADR 0081). A report on the content
+    | of the owner of a community goes to the operator by email; when this account owns that community, the answer says
+    | that the owner also runs the platform. Empty: no account is the operator's.
+    */
+    'operator_account' => trim((string) env('LEGAL_OPERATOR_ACCOUNT', '')),
+
+    /*
     | The folder of the legal texts and of subprocessors.json. No fallback: a file that is not there does not exist.
     */
     'path' => storage_path('app/legal'),

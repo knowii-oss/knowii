@@ -3,6 +3,7 @@
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiModeratorPermission;
+use App\Enums\KnowiiReportItemKind;
 use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
@@ -11,10 +12,13 @@ use App\Models\Comment;
 use App\Models\Community;
 use App\Models\Event;
 use App\Models\EventAnswer;
+use App\Models\ModerationCase;
 use App\Models\Post;
+use App\Models\Report;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\ReportableItems;
 use Illuminate\Support\Facades\Gate;
 
 /*
@@ -351,6 +355,35 @@ test('comment abilities per role', function (string $ability, array $allowed) {
     'edit: the author only' => ['update', ['member']],
     'delete: the author and the moderators' => ['delete', ['owner', 'admin', 'moderator', 'member']],
 ]);
+
+test('report abilities per role (#1394, ADR 0081)', function (string $item, array $allowed) {
+    $items = [
+        // The member wrote the post: everyone who reads it reports it, its author does not
+        'post' => fn () => ReportableItems::find($this->c['community'], KnowiiReportItemKind::Post, $this->post->cuid),
+        // The moderator wrote a post of a public space: an outsider reads it, and is not a member
+        'public post' => fn () => ReportableItems::find($this->c['community'], KnowiiReportItemKind::Post, $this->publicPost->cuid),
+        'profile of the admin' => fn () => ReportableItems::find($this->c['community'], KnowiiReportItemKind::Profile, $this->c['admin']->cuid),
+        // The team of a community does not decide on its owner: the operator does
+        'profile of the owner' => fn () => ReportableItems::find($this->c['community'], KnowiiReportItemKind::Profile, $this->c['owner']->cuid),
+    ];
+
+    expectAllowedRoles($this->c, 'create', [Report::class, $items[$item]()], $allowed);
+})->with([
+    'a post of a member' => ['post', ['owner', 'admin', 'moderator']],
+    'a post of a moderator in a public space' => ['public post', ['owner', 'admin', 'member']],
+    'the profile of an admin' => ['profile of the admin', ['owner', 'moderator', 'member']],
+    'the profile of the owner' => ['profile of the owner', []],
+]);
+
+test('withdraw a report: its reporter, while the case is open (#1394, ADR 0081)', function () {
+    $case = ModerationCase::factory()->onPost($this->post)->create();
+    $report = Report::factory()->on($case)->by($this->c['moderator'])->create();
+
+    expectAllowedRoles($this->c, 'delete', [$report], ['moderator']);
+
+    $case->forceFill(['status' => 'decided', 'content_action' => 'kept', 'decided_at' => now(), 'closed_at' => now()])->save();
+    expectAllowedRoles($this->c, 'delete', [$report->fresh()], []);
+});
 
 test('an author who left the community can no longer edit or delete their post and comment', function () {
     $this->c['community']->users()->detach($this->c['member']);

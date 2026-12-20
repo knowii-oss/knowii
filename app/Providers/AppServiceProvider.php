@@ -109,6 +109,9 @@ use App\Actions\Quizzes\AttemptQuiz;
 use App\Actions\Quizzes\DeleteQuiz;
 use App\Actions\Quizzes\SaveQuiz;
 use App\Actions\Reactions\ToggleReaction;
+use App\Actions\Reports\CloseModerationCases;
+use App\Actions\Reports\ReportContent;
+use App\Actions\Reports\WithdrawReport;
 use App\Actions\Resources\CaptureResourcePage;
 use App\Actions\Resources\CreateCommunityResource;
 use App\Actions\Resources\DeleteCommunityResource;
@@ -248,6 +251,9 @@ use App\Contracts\Quizzes\SavesQuizzes;
 use App\Contracts\Reactions\TogglesReactions;
 use App\Contracts\Realtime\EndsLiveConnections;
 use App\Contracts\Realtime\ReadsPresenceChannels;
+use App\Contracts\Reports\ClosesModerationCases;
+use App\Contracts\Reports\ReportsContent;
+use App\Contracts\Reports\WithdrawsReports;
 use App\Contracts\Resources\CapturesResourcePages;
 use App\Contracts\Resources\CreatesCommunityResources;
 use App\Contracts\Resources\DeletesCommunityResources;
@@ -478,6 +484,10 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(AnswersEvents::class, AnswerEvent::class);
         // The reminders of the events for the members who said Yes (#1482, ADR 0080)
         app()->singleton(RemindsEvents::class, RemindEvents::class);
+        // Reports and moderation cases (#1394, ADR 0081)
+        app()->singleton(ReportsContent::class, ReportContent::class);
+        app()->singleton(WithdrawsReports::class, WithdrawReport::class);
+        app()->singleton(ClosesModerationCases::class, CloseModerationCases::class);
         app()->singleton(UpdatesPosts::class, UpdatePost::class);
         app()->singleton(DeletesPosts::class, DeletePost::class);
         app()->singleton(PinsPosts::class, PinPost::class);
@@ -567,6 +577,12 @@ class AppServiceProvider extends ServiceProvider
         // Answers to events (#1515): a member changes their mind a few times, not hundreds of times
         RateLimiter::for('event-answers', static function (Request $request) {
             return Limit::perMinute(Constants::EVENT_ANSWERS_PER_MINUTE)->by(self::rateLimitKey($request));
+        });
+
+        // Reports of content per member (#1394, ADR 0081). ReportContent counts the daily limit of a community itself: only a
+        // stored report counts there
+        RateLimiter::for('reports', static function (Request $request) {
+            return Limit::perMinute(Constants::REPORTS_PER_MINUTE)->by(self::rateLimitKey($request));
         });
 
         // The calendar files of events (#1515): per member, like the answers

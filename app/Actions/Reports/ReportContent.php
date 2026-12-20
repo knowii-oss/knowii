@@ -1,0 +1,280 @@
+<?php
+
+namespace App\Actions\Reports;
+
+use App\Constants;
+use App\Contracts\Reports\ReportsContent;
+use App\Enums\KnowiiModerationCaseStatus;
+use App\Enums\KnowiiModerationContentAction;
+use App\Enums\KnowiiReportItemKind;
+use App\Enums\KnowiiReportReason;
+use App\Exceptions\BusinessException;
+use App\Mail\IllegalContentReported;
+use App\Models\Community;
+use App\Models\ModerationCase;
+use App\Models\Report;
+use App\Models\User;
+use App\Support\PlainText;
+use App\Support\ReportableItem;
+use App\Support\ReportableItems;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Visus\Cuid2\Cuid2;
+
+/**
+ * A member reports an item of a community (#1394, ADR 0081, slice R1 of the reports design).
+ *
+ * The answers, in this order: a field that names no item (400); an item that does not exist in the community, or that
+ * the person cannot read (404, the same answer: a report tells nothing about an item that the person cannot see); a person
+ * who reads the item and is not a member (403); the own item, a marker, and the content of the owner of the community
+ * (422, nothing is stored); the other fields (400); a second report on the open case of the item (the first report,
+ * unchanged); a new report on an item that the team kept after a report of the same person, and that did not change since
+ * (422); the daily limit (429); a new report.
+ *
+ * The first report of an item opens its case, with a copy of the item and its author: the case keeps them when the
+ * author edits or deletes the item. The partial unique index keeps one open case per item when two first reports arrive at
+ * once, and the lock of the row of the case orders the reports, the withdraws and the second click of one person.
+ *
+ * The log lines hold the cuids of the community and of the case only: never the reporter, the reason or the text.
+ */
+class ReportContent implements ReportsContent
+{
+    public const string ALREADY_KEPT_MESSAGE = 'The team kept this :kind after your report. You can report it again if it changes.';
+
+    /**
+     * The daily count: a new report of the account in the community counts for this many seconds
+     */
+    public const int DAY_SECONDS = 86400;
+
+    final public function report(User $user, Community $community, array $input): Report
+    {
+        Log::info('Processing request to report content', ['community' => $community->cuid]);
+
+        /** @var array{item_kind: string, item_cuid: string} $target */
+        $target = Validator::make($input, [
+            'item_kind' => ['required', 'string', Rule::enum(KnowiiReportItemKind::class)],
+            'item_cuid' => ['required', 'string', 'max:255'],
+        ])->validate();
+        $kind = KnowiiReportItemKind::from($target['item_kind']);
+
+        $item = ReportableItems::find($community, $kind, $target['item_cuid']);
+        if ($item === null || ! ReportableItems::readable($user, $item)) {
+            throw (new ModelNotFoundException)->setModel(Report::class, [$target['item_cuid']]);
+        }
+        self::assertReportable($user, $item);
+
+        PlainText::clean($input, [], ['text']);
+        /** @var array{reason: string, text?: string|null, good_faith?: bool} $validated */
+        $validated = Validator::make($input, [
+            'reason' => ['required', 'string', Rule::enum(KnowiiReportReason::class)],
+            'text' => ['nullable', 'string', 'max:'.Constants::REPORT_TEXT_MAX_LENGTH, Rule::requiredIf(fn () => KnowiiReportReason::tryFrom(is_string($input['reason'] ?? null) ? $input['reason'] : '')?->needsText() === true)],
+            'good_faith' => ['boolean', 'accepted_if:reason,'.KnowiiReportReason::Illegal->value],
+        ], [
+            'text.required' => 'Say what is wrong.',
+            'good_faith.accepted_if' => 'Confirm that your report is correct and complete.',
+        ])->validate();
+        $reason = KnowiiReportReason::from($validated['reason']);
+
+        $report = DB::transaction(function () use ($user, $community, $item, $reason, $validated): Report {
+            $case = self::openCase($community, $item);
+            if ($case !== null) {
+                $existing = Report::query()->where('moderation_case_id', $case->id)->where('reporter_id', $user->id)->first();
+                if ($existing !== null) {
+                    return $existing;
+                }
+            }
+
+            self::assertChangedSinceKept($user, $community, $item);
+            self::assertUnderDailyLimit($user, $community);
+
+            if ($case === null) {
+                $case = self::createCase($community, $item);
+            }
+
+            return Report::query()->create([
+                'community_id' => $community->id,
+                'moderation_case_id' => $case->id,
+                'reporter_id' => $user->id,
+                'reason' => $reason,
+                'text' => $validated['text'] ?? null,
+                'good_faith' => $reason === KnowiiReportReason::Illegal && ($validated['good_faith'] ?? false),
+            ]);
+        });
+
+        $report->load(['moderationCase', 'community']);
+        if (! $report->wasRecentlyCreated) {
+            Log::info('Content reported already by the same person', ['community' => $community->cuid, 'case' => $report->moderationCase->cuid]);
+
+            return $report;
+        }
+
+        RateLimiter::hit(self::dailyKey($user, $community), self::DAY_SECONDS);
+        Log::info('Content reported', ['community' => $community->cuid, 'case' => $report->moderationCase->cuid]);
+
+        if ($reason === KnowiiReportReason::Illegal) {
+            self::tellOperator($community, $item, $report);
+        }
+
+        return $report;
+    }
+
+    /**
+     * The refusals that need no field, then the policy, which holds the whole rule
+     */
+    private static function assertReportable(User $user, ReportableItem $item): void
+    {
+        if (! $user->belongsToCommunity($item->community)) {
+            throw new AuthorizationException('Only the members of the community report its content');
+        }
+        if ($item->authorId === $user->id) {
+            throw new BusinessException('You cannot report your own '.$item->kind->label().'.');
+        }
+        if ($item->isMarker) {
+            throw new BusinessException('This '.$item->kind->label().' is no longer there.');
+        }
+        if ($item->isOwnersContent()) {
+            throw new BusinessException(self::ownersContentMessage($item));
+        }
+        Gate::forUser($user)->authorize('create', [Report::class, $item]);
+    }
+
+    /**
+     * The team of a community cannot decide on what its owner writes: the person writes to the operator (decision 7 of the
+     * reports design). When the configuration names the owner as the account of the operator, the words say it.
+     */
+    public static function ownersContentMessage(ReportableItem $item): string
+    {
+        $operator = (string) config('legal.operator');
+        $message = ':name runs this community, so its team cannot decide on what they write. To report it, write to :operator, who runs this platform: :contact.';
+        $owner = $item->community->owner;
+        $words = str_replace(
+            [':name', ':operator', ':contact'],
+            [$owner->name, $operator, (string) config('legal.contact_email')],
+            $message,
+        );
+
+        $operatorAccount = mb_strtolower(trim((string) config('legal.operator_account')));
+        if ($operatorAccount !== '' && $operatorAccount === mb_strtolower($owner->email)) {
+            $words .= ' The owner of this community also runs this platform. Your email goes to them.';
+        }
+
+        return $words;
+    }
+
+    /**
+     * The open case of the item, locked until the end of the transaction, or null
+     */
+    private static function openCase(Community $community, ReportableItem $item): ?ModerationCase
+    {
+        return ModerationCase::query()
+            ->where('community_id', $community->id)
+            ->where('item_kind', $item->kind->value)
+            ->where('item_cuid', $item->cuid())
+            ->where('status', KnowiiModerationCaseStatus::Open->value)
+            ->lockForUpdate()
+            ->first();
+    }
+
+    /**
+     * The first report of an item: its case, with the copy and the author of this moment. Two first reports at once meet
+     * the partial unique index: the second insert does nothing, and both read the one open case, locked.
+     */
+    private static function createCase(Community $community, ReportableItem $item): ModerationCase
+    {
+        DB::table('moderation_cases')->insertOrIgnore([
+            'cuid' => (new Cuid2(24))->toString(),
+            'community_id' => $community->id,
+            'item_kind' => $item->kind->value,
+            ...$item->column(),
+            'item_cuid' => $item->cuid(),
+            'space_id' => $item->spaceId,
+            'conversation_id' => $item->conversationId,
+            'author_id' => $item->authorId,
+            'source' => 'report',
+            'status' => KnowiiModerationCaseStatus::Open->value,
+            'content_title' => $item->title !== null ? mb_substr($item->title, 0, 255) : null,
+            'content_copy' => $item->copy,
+            'content_copied_at' => now(),
+            'member_removed' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return self::openCase($community, $item)
+            ?? throw (new ModelNotFoundException)->setModel(ModerationCase::class, [$item->cuid()]);
+    }
+
+    /**
+     * After the team kept an item that the person reported, a new report of the same person needs a change of the item
+     * (decision 5 of the reports design): for a post, a comment and a message, an edit after the decision; for a resource
+     * and a profile, which have no time of edit, a copy that differs from the copy of the kept case (ADR 0081, point 14)
+     */
+    private static function assertChangedSinceKept(User $user, Community $community, ReportableItem $item): void
+    {
+        $kept = ModerationCase::query()
+            ->where('community_id', $community->id)
+            ->where('item_kind', $item->kind->value)
+            ->where('item_cuid', $item->cuid())
+            ->where('status', KnowiiModerationCaseStatus::Decided->value)
+            ->whereHas('reports', fn ($reports) => $reports->where('reporter_id', $user->id))
+            ->latest('decided_at')
+            ->latest('id')
+            ->first();
+        if ($kept === null || $kept->content_action !== KnowiiModerationContentAction::Kept || $kept->decided_at === null) {
+            return;
+        }
+
+        $changed = $item->hasEditTime
+            ? $item->editedAt !== null && $item->editedAt->greaterThan($kept->decided_at)
+            : $kept->content_title !== ($item->title !== null ? mb_substr($item->title, 0, 255) : null) || $kept->content_copy !== $item->copy;
+        if (! $changed) {
+            throw new BusinessException(str_replace(':kind', $item->kind->label(), self::ALREADY_KEPT_MESSAGE));
+        }
+    }
+
+    /**
+     * 10 new reports a day in one community (section 9 of the reports design). Only a stored report counts: a second
+     * report on the same case and a refusal do not. A withdrawn report still counts
+     */
+    private static function assertUnderDailyLimit(User $user, Community $community): void
+    {
+        $key = self::dailyKey($user, $community);
+        if (RateLimiter::tooManyAttempts($key, Constants::REPORTS_PER_DAY)) {
+            throw new ThrottleRequestsException('Too Many Attempts.', null, ['Retry-After' => (string) max(1, RateLimiter::availableIn($key))]);
+        }
+    }
+
+    public static function dailyKey(User $user, Community $community): string
+    {
+        return 'reports-daily:'.$user->id.':'.$community->id;
+    }
+
+    /**
+     * A report "Against the law" is a notice to the operator too (decision 23 of the reports design): one mail to its
+     * contact address, without the name, the username or the cuid of the reporter. The case stays in the queue of the
+     * community.
+     */
+    private static function tellOperator(Community $community, ReportableItem $item, Report $report): void
+    {
+        $contact = (string) config('legal.contact_email');
+        if ($contact === '') {
+            return;
+        }
+
+        Mail::to($contact)->queue((new IllegalContentReported(
+            communityName: $community->name,
+            itemKind: $item->kind->label(),
+            itemUrl: $item->pageUrl,
+            reportText: (string) $report->text,
+            caseCuid: $report->moderationCase->cuid,
+        ))->recordDelivery());
+    }
+}

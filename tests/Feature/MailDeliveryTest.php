@@ -17,6 +17,7 @@ use App\Mail\CommunityInvitation;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\ConfirmNewEmailAddress;
 use App\Mail\EmailAddressChanged;
+use App\Mail\IllegalContentReported;
 use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
 use App\Mail\NotificationMail;
@@ -141,6 +142,7 @@ test('the kinds of the mails (#1478)', function () {
         ->and(MailKinds::of(CommunityOwnershipTransferred::class))->toBe(KnowiiMailKind::Account)
         ->and(MailKinds::of(EmailAddressChanged::class))->toBe(KnowiiMailKind::Account)
         ->and(MailKinds::of(MailBudgetAlert::class))->toBe(KnowiiMailKind::Operator)
+        ->and(MailKinds::of(IllegalContentReported::class))->toBe(KnowiiMailKind::Operator)
         ->and(MailKinds::of(TestNotificationMail::class))->toBeNull();
 });
 

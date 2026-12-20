@@ -1,0 +1,217 @@
+<?php
+
+namespace App\Support;
+
+use App\Constants;
+use App\Enums\KnowiiReportItemKind;
+use App\Models\ChatMessage;
+use App\Models\Comment;
+use App\Models\Community;
+use App\Models\CommunityResource;
+use App\Models\Event;
+use App\Models\Post;
+use App\Models\User;
+use Illuminate\Support\Facades\Gate;
+
+/**
+ * The only place that knows the kinds of items that a member reports (#1394, ADR 0081): it finds an item of a kind in a
+ * community, tells whether a person can read it, and reads its author, its space, its copy and the address of its page.
+ * A new kind (an event, with its host as the author) is one case of KnowiiReportItemKind, one branch in find() and one in
+ * readable(), and its column in `moderation_cases`.
+ */
+final class ReportableItems
+{
+    /**
+     * The labels of the profile fields in the copy of a profile, in the order of the member page
+     */
+    private const array PROFILE_FIELDS = [
+        'headline' => 'Headline',
+        'bio' => 'Bio',
+        'location' => 'Location',
+        'phone' => 'Phone',
+    ];
+
+    /**
+     * The item of this kind and cuid in the community, or null. A chat message of a conversation (a direct message) is not
+     * a `chat_message`, and the kind `direct_message` finds nothing until the reports of direct messages (slice R2c). A
+     * profile is the one of a member of the community.
+     */
+    public static function find(Community $community, KnowiiReportItemKind $kind, string $cuid): ?ReportableItem
+    {
+        return match ($kind) {
+            KnowiiReportItemKind::Post => self::post(Post::query()->where('community_id', $community->id)->where('cuid', $cuid)->first(), $community),
+            KnowiiReportItemKind::Comment => self::comment(Comment::query()->where('community_id', $community->id)->where('cuid', $cuid)->first(), $community),
+            KnowiiReportItemKind::ChatMessage => self::chatMessage(ChatMessage::query()->where('community_id', $community->id)->whereNotNull('space_id')->where('cuid', $cuid)->first(), $community),
+            KnowiiReportItemKind::DirectMessage => null,
+            KnowiiReportItemKind::Resource => self::resource(CommunityResource::query()->where('community_id', $community->id)->where('cuid', $cuid)->first(), $community),
+            KnowiiReportItemKind::Profile => self::profile(User::query()->with('profile')->where('cuid', $cuid)->first(), $community),
+        };
+    }
+
+    /**
+     * Whether the person reads the item, with the rule of its page. A profile is read by the members of the community only
+     * (the member directory, ADR 0056).
+     */
+    public static function readable(User $user, ReportableItem $item): bool
+    {
+        $gate = Gate::forUser($user);
+
+        return match (true) {
+            $item->model instanceof Post, $item->model instanceof Comment, $item->model instanceof CommunityResource => $gate->allows('view', $item->model),
+            $item->model instanceof ChatMessage => $item->model->space !== null && $gate->allows('view', $item->model->space),
+            $item->model instanceof User => $user->belongsToCommunity($item->community),
+        };
+    }
+
+    private static function post(?Post $post, Community $community): ?ReportableItem
+    {
+        if ($post === null) {
+            return null;
+        }
+
+        return new ReportableItem(
+            kind: KnowiiReportItemKind::Post,
+            model: $post,
+            community: $community,
+            spaceId: $post->space_id,
+            conversationId: null,
+            authorId: $post->author_id,
+            isMarker: $post->isDeleted(),
+            title: $post->title,
+            copy: $post->body,
+            editedAt: $post->edited_at,
+            hasEditTime: true,
+            pageUrl: route('posts.show', ['communitySlug' => $community->slug, 'spaceSlug' => $post->space->slug, 'postSlug' => $post->slug]),
+        );
+    }
+
+    private static function comment(?Comment $comment, Community $community): ?ReportableItem
+    {
+        if ($comment === null) {
+            return null;
+        }
+        $subject = $comment->subject();
+
+        return new ReportableItem(
+            kind: KnowiiReportItemKind::Comment,
+            model: $comment,
+            community: $community,
+            spaceId: $subject->space_id,
+            conversationId: null,
+            authorId: $comment->author_id,
+            isMarker: $comment->isDeleted(),
+            title: null,
+            copy: $comment->body,
+            editedAt: $comment->edited_at,
+            hasEditTime: true,
+            pageUrl: self::subjectUrl($subject, $community),
+        );
+    }
+
+    private static function chatMessage(?ChatMessage $message, Community $community): ?ReportableItem
+    {
+        if ($message === null || $message->space === null) {
+            return null;
+        }
+
+        return new ReportableItem(
+            kind: KnowiiReportItemKind::ChatMessage,
+            model: $message,
+            community: $community,
+            spaceId: $message->space_id,
+            conversationId: null,
+            authorId: $message->author_id,
+            isMarker: $message->isDeleted() || $message->isNotice(),
+            title: null,
+            copy: $message->body,
+            editedAt: $message->edited_at,
+            hasEditTime: true,
+            pageUrl: route('spaces.show', ['communitySlug' => $community->slug, 'spaceSlug' => $message->space->slug]),
+        );
+    }
+
+    private static function resource(?CommunityResource $resource, Community $community): ?ReportableItem
+    {
+        if ($resource === null) {
+            return null;
+        }
+        // The address lives on the link (`resources.url`), which every community that adds it shares (ADR 0081, point 10)
+        $lines = array_values(array_filter([
+            (string) $resource->description,
+            $resource->resource->url !== null && $resource->resource->url !== '' ? 'Address: '.$resource->resource->url : '',
+        ], static fn (string $line): bool => $line !== ''));
+
+        return new ReportableItem(
+            kind: KnowiiReportItemKind::Resource,
+            model: $resource,
+            community: $community,
+            spaceId: $resource->space_id,
+            conversationId: null,
+            // The curator is a profile: its user is the author. A resource without a curator has none
+            authorId: $resource->curator?->user_id,
+            isMarker: false,
+            title: $resource->name,
+            copy: implode("\n\n", $lines),
+            editedAt: null,
+            hasEditTime: false,
+            pageUrl: route('resources.show', ['communitySlug' => $community->slug, 'spaceSlug' => $resource->space->slug, 'resourceSlug' => $resource->slug]),
+        );
+    }
+
+    private static function profile(?User $user, Community $community): ?ReportableItem
+    {
+        if ($user === null || ! $user->belongsToCommunity($community)) {
+            return null;
+        }
+
+        return new ReportableItem(
+            kind: KnowiiReportItemKind::Profile,
+            model: $user,
+            community: $community,
+            spaceId: null,
+            conversationId: null,
+            authorId: $user->id,
+            isMarker: false,
+            title: $user->name,
+            copy: self::profileCopy($user),
+            editedAt: null,
+            hasEditTime: false,
+            pageUrl: route('members.show', ['communitySlug' => $community->slug, 'username' => $user->username]),
+        );
+    }
+
+    /**
+     * What the other members see on the member page (the cut of MemberProfileResource, ADR 0020), one field a line. The
+     * email address is never in it.
+     */
+    private static function profileCopy(User $user): string
+    {
+        $lines = ['Username: '.$user->username];
+        $profile = $user->profile;
+        if ($profile !== null) {
+            foreach (self::PROFILE_FIELDS as $field => $label) {
+                if ($profile->showsField($field)) {
+                    $lines[] = $label.': '.$profile->getAttribute($field);
+                }
+            }
+            foreach (Constants::SOCIAL_MEDIA_LINK_PROPERTIES as $field) {
+                if ($profile->showsField($field)) {
+                    $lines[] = 'Link: '.$profile->getAttribute($field);
+                }
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+
+    private static function subjectUrl(Post|CommunityResource|Event $subject, Community $community): string
+    {
+        $parameters = ['communitySlug' => $community->slug, 'spaceSlug' => $subject->space->slug];
+
+        return match (true) {
+            $subject instanceof Post => route('posts.show', [...$parameters, 'postSlug' => $subject->slug]),
+            $subject instanceof CommunityResource => route('resources.show', [...$parameters, 'resourceSlug' => $subject->slug]),
+            $subject instanceof Event => route('events.show', [...$parameters, 'eventSlug' => $subject->slug]),
+        };
+    }
+}
