@@ -5,6 +5,7 @@ namespace App\Actions\Spaces;
 use App\Contracts\Spaces\UpdatesSpaces;
 use App\Enums\KnowiiSpaceNotificationLevel;
 use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Jobs\PruneUnviewableNotifications;
 use App\Models\Space;
@@ -85,6 +86,12 @@ class UpdateSpace implements UpdatesSpaces
                 if (array_key_exists($field, $validated)) {
                     $changes[$field] = $validated[$field];
                 }
+            }
+
+            // A space that leaves "groups" stops showing locked in the same write (#1421, ADR 0082): the check of the
+            // database refuses a space that shows locked without the visibility "groups". Its lock screen stays as a draft
+            if (array_key_exists('visibility', $changes) && $changes['visibility'] !== KnowiiSpaceVisibility::Groups->value) {
+                $changes['show_locked'] = false;
             }
 
             if (array_key_exists('space_group_cuid', $validated) && $validated['space_group_cuid'] !== $space->spaceGroup->cuid) {
