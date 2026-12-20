@@ -28,6 +28,7 @@ export * from './LoadMoreButton';
 export * from './MarkdownContent';
 export * from './MarkdownEditor';
 export * from './markdown-format';
+export * from './NewDot';
 export * from './NoAccessPanel';
 export * from './DropdownMenu';
 export * from './PasswordInput';
