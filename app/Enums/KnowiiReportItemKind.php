@@ -33,6 +33,28 @@ enum KnowiiReportItemKind: string
     }
 
     /**
+     * Whether an item of this kind lives in a space: its case goes only to the people of the team who read the space. A
+     * direct message and a profile have no space (slice R2a of the reports design)
+     */
+    public function inSpace(): bool
+    {
+        return match ($this) {
+            self::Post, self::Comment, self::ChatMessage, self::Resource => true,
+            self::DirectMessage, self::Profile => false,
+        };
+    }
+
+    /**
+     * The kinds whose items have no space
+     *
+     * @return list<string>
+     */
+    public static function withoutSpace(): array
+    {
+        return array_values(array_map(static fn (self $kind): string => $kind->value, array_filter(self::cases(), static fn (self $kind): bool => ! $kind->inSpace())));
+    }
+
+    /**
      * The word of the kind in a sentence: "This post is no longer there."
      */
     public function label(): string

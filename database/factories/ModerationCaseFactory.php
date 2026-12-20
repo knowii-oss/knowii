@@ -6,6 +6,7 @@ use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiModerationGround;
 use App\Enums\KnowiiReportItemKind;
+use App\Models\Community;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\User;
@@ -50,6 +51,24 @@ class ModerationCaseFactory extends Factory
             'author_id' => $post->author_id,
             'content_title' => $post->title,
             'content_copy' => $post->body,
+        ]);
+    }
+
+    /**
+     * An open case on the profile of a member: no space
+     */
+    final public function onProfile(User $user, Community $community): static
+    {
+        return $this->state(fn () => [
+            'item_kind' => KnowiiReportItemKind::Profile,
+            'post_id' => null,
+            'profile_user_id' => $user->id,
+            'community_id' => $community->id,
+            'item_cuid' => $user->cuid,
+            'space_id' => null,
+            'author_id' => $user->id,
+            'content_title' => $user->name,
+            'content_copy' => 'Username: '.$user->username,
         ]);
     }
 

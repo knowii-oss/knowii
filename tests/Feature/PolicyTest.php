@@ -422,6 +422,13 @@ test('withdraw a report: its reporter, while the case is open (#1394, ADR 0081)'
     expectAllowedRoles($this->c, 'delete', [$report->fresh()], []);
 });
 
+test('the queue of moderation cases and its cases: the team with "delete content", above the rank of the author (#1394, slice R2a)', function () {
+    expectAllowedRoles($this->c, 'viewAny', [ModerationCase::class, $this->c['community']], POLICY_MODERATORS);
+    // The member wrote the post; the moderator wrote the public post
+    expectAllowedRoles($this->c, 'view', [ModerationCase::factory()->onPost($this->post)->create()], POLICY_MODERATORS);
+    expectAllowedRoles($this->c, 'view', [ModerationCase::factory()->onPost($this->publicPost)->create()], ['owner', 'admin']);
+});
+
 test('an author who left the community can no longer edit or delete their post and comment', function () {
     $this->c['community']->users()->detach($this->c['member']);
     $author = User::findOrFail($this->c['member']->id);

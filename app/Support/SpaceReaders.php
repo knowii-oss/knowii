@@ -14,8 +14,9 @@ use Illuminate\Database\Query\JoinClause;
  * admin, or a member of an access group of the space or of its space group (ADR 0025, ADR 0041). A person who is not a
  * member never passes, also in a public space: the answers that count and "My events" are for members.
  *
- * Two uses, one rule: `EventAnswer::scopeOfReaders` (the user is a column of each row of the answers) and
- * `Event::scopeReadableBy` (one user). EventAnswersTest and UserEventsApiTest hold each use together with the policy.
+ * Three uses, one rule: `EventAnswer::scopeOfReaders` (the user is a column of each row of the answers),
+ * `Event::scopeReadableBy` (one user) and `ModerationCase::scopeDecidableBy` (one moderator, #1394). EventAnswersTest,
+ * UserEventsApiTest and ModerationCaseAccessTest hold each use together with the policy.
  */
 final class SpaceReaders
 {
