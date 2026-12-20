@@ -1,6 +1,6 @@
 # Locked spaces design for the Knowii Platform (2026-12-19)
 
-Status: APPROVED on 2026-12-19 (the four questions of section 10 answered as recommended); slices 1, 2 and 3 built (slice 3 with points 1 and 2 of #1579). The release test of the screens is [release-test.md](release-test.md). Reviewed once against the code on 2026-12-19. Tracking issue: #1421. Decision record: [ADR 0082](../../adr/0082-a-space-for-access-groups-can-show-locked.md); it replaces point 5 of [ADR 0025](../../adr/0025-access-groups.md). The slice of the navigation entries needs point 1 of #1579, or builds it.
+Status: APPROVED on 2026-12-19 (the four questions of section 10 answered as recommended); all four slices built (slice 3 with points 1 and 2 of #1579). The release test of the screens is [release-test.md](release-test.md). Reviewed once against the code on 2026-12-19. Tracking issue: #1421. Decision record: [ADR 0082](../../adr/0082-a-space-for-access-groups-can-show-locked.md); it replaces point 5 of [ADR 0025](../../adr/0025-access-groups.md). The slice of the navigation entries needs point 1 of #1579, or builds it.
 
 This design covers points 1, 2 and 5 of #1421, the reduced scope that the owner decided on 2026-12-19: the setting and the lock in the navigation, the lock screen with its ways in, and the tests that a locked space gives nothing else away. Point 3 (the outline of a course on the lock screen) and point 4 (the lock screen for visitors of a public community) come later; section 9 says where each one attaches.
 
@@ -260,7 +260,7 @@ Places where the answer rests on a feature that is not built yet: row 9 (search)
 1. With point 1 of #1579 (no lock on a space that the member reads), built there or in the slice of the entries. The entry shows the emoji of the space (or of its type), the name, and the lock at the end. No dot and no count, ever.
 2. It is a working link to the address of the space, which shows the lock page. Its accessible name is "<name of the space>, locked": the lock icon is `aria-hidden`, and the word is visually hidden text. It is not `aria-disabled`: it leads somewhere.
 3. On the lock page, the entry has `aria-current="page"` and the current style of the navigation.
-4. A locked link space shows the lock page, never its address.
+4. A locked link space shows the lock page, never its address. Without an emoji of its own it shows no emoji: the emoji of the type of a link space says that it opens a page outside Knowii.
 5. Both themes, forced colors (the lock has its text alternative, so no meaning rests on the icon), brand tokens only, 44 px targets on small screens (rules.md, Front-end rule 9).
 
 ### 6.2 The lock page (`Spaces/Locked`)
