@@ -92,6 +92,16 @@ class CommunityPolicy
     }
 
     /**
+     * Choose the access groups that every new member gets and the landing space, the setting "New members" (#1398, ADR
+     * 0083): owner and admins, like who can join and the invite links. A mark gives a group to anyone who joins, by every
+     * way in. The action refuses a change in a personal community: nobody joins it.
+     */
+    final public function manageOnboarding(User $user, Community $community): bool
+    {
+        return CommunityRoles::isOwnerOrAdmin($user, $community);
+    }
+
+    /**
      * Let search engines index the public spaces of the community (#1487, ADR 0044): owner and admins, like who can
      * join. The action refuses a personal community: it has no public space.
      */

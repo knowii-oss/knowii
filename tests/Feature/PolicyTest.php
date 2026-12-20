@@ -80,6 +80,7 @@ test('community abilities per role', function (string $ability, array $allowed) 
     'manageModeratorPermissions' => ['manageModeratorPermissions', ['owner', 'admin']],
     'manageJoinPolicy' => ['manageJoinPolicy', ['owner', 'admin']],
     'manageIndexing' => ['manageIndexing', ['owner', 'admin']],
+    'manageOnboarding' => ['manageOnboarding', ['owner', 'admin']],
     'addCommunityMember' => ['addCommunityMember', ['owner', 'admin']],
     'updateCommunityMember' => ['updateCommunityMember', ['owner', 'admin']],
     'removeCommunityMember' => ['removeCommunityMember', ['owner', 'admin']],
