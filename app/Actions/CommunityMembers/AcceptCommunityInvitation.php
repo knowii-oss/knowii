@@ -98,6 +98,10 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
             $locked->delete();
         }, 3);
 
+        // The memberships and the access groups of this request are loaded again: the person is a member from now on, with
+        // the groups that the invitation gave (#1398, design 3.11.1)
+        $user->unsetRelation('communities')->unsetRelation('accessGroups');
+
         Log::info('Community invitation accepted', ['community' => $community->cuid, 'member' => $user->cuid]);
         CommunityMembersChanged::dispatch($community->cuid);
         // A community with entitlement rules gives the person their groups at once (#1386, ADR 0047)

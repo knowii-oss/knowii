@@ -4,7 +4,9 @@ namespace App\Support;
 
 use App\Constants;
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiSpaceType;
 use App\Models\Community;
+use App\Models\Space;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
@@ -23,7 +25,7 @@ use Illuminate\Support\Facades\URL;
  * gives null, without an error: the person then lands as before (the address of the session, else the dashboard).
  *
  * The class holds no state and writes to no table. It chooses an address only: the page answers with its own rules, and
- * nobody joins a community here.
+ * nobody joins a community here. afterJoin() chooses the first page after a join (#1398, ADR 0083), beside remember().
  */
 final class Landing
 {
@@ -38,6 +40,11 @@ final class Landing
      * The home of a community: the landing when the page of the link is not for this person
      */
     public const string HOME_ROUTE = 'communities.show';
+
+    /**
+     * The page of a space: the landing space of a community after a join (#1398)
+     */
+    public const string SPACE_ROUTE = 'spaces.show';
 
     /**
      * The link of an invitation (ADR 0019): the session that holds it keeps it
@@ -107,6 +114,43 @@ final class Landing
         $page = self::pageOf(self::routeOf($address));
 
         return $page === null ? null : route($page['name'], $page['parameters'], false);
+    }
+
+    /**
+     * The page after a join (#1398, ADR 0083, design 3.11), after the commit of the join: a path, in this order:
+     *
+     * 1. The page that the person opened (`$from`), when it is a page of ROUTES in a space of this community, other than
+     *    the home, and the member now reads that space (`SpacePolicy::view`).
+     * 2. The landing space of the community, when it is not a link space and the member reads it.
+     * 3. The home of the community.
+     *
+     * It asks `view` only: a member never lands on a page without access or on a lock page. The memberships and the access
+     * groups of the account are read again first, so the groups that the join gave count. It writes nothing.
+     */
+    public static function afterJoin(User $member, Community $community, ?string $from = null): string
+    {
+        $member->unsetRelation('communities')->unsetRelation('accessGroups');
+        $gate = Gate::forUser($member);
+
+        $page = self::pageOf(self::routeOf($from));
+        $spaceSlug = $page['parameters'][self::SPACE_PARAMETER] ?? null;
+        if ($page !== null && $page['name'] !== self::HOME_ROUTE && $spaceSlug !== null && ($page['parameters'][self::COMMUNITY_PARAMETER] ?? null) === $community->slug) {
+            $space = Space::query()->where('community_id', $community->id)->where('slug', $spaceSlug)->first();
+            if ($space !== null && $gate->allows('view', $space)) {
+                return route($page['name'], $page['parameters'], false);
+            }
+        }
+
+        // The setting as it is stored now
+        $landing = Space::query()
+            ->where('community_id', $community->id)
+            ->whereIn('id', Community::query()->whereKey($community->id)->select('landing_space_id'))
+            ->first();
+        if ($landing !== null && $landing->type !== KnowiiSpaceType::Link && $gate->allows('view', $landing)) {
+            return route(self::SPACE_ROUTE, [self::COMMUNITY_PARAMETER => $community->slug, self::SPACE_PARAMETER => $landing->slug], false);
+        }
+
+        return route(self::HOME_ROUTE, [self::COMMUNITY_PARAMETER => $community->slug], false);
     }
 
     /**
