@@ -16,10 +16,10 @@ The export is a copy of personal data: names, email addresses, posts, files. Han
 
    The command prints the absolute path of one zip file, under `exports/` of the `local` disk: `community-<slug>-<YYYYMMDD-HHMMSS>.zip`.
 
-4. Do not add `--with-direct-messages` by default. Direct messages are private between their participants. Use the option only when the owner asks for them in the request and you decided that the request is valid (for example, a legal duty of the owner). Then run `php artisan communities:export gardeners --with-direct-messages`.
+4. Do not add `--with-direct-messages` by default. Direct messages are private between their participants. The option also adds the reports on direct messages to `moderation.json`. Use the option only when the owner asks for them in the request and you decided that the request is valid (for example, a legal duty of the owner). Then run `php artisan communities:export gardeners --with-direct-messages`.
 5. Open the zip file and read `README.txt`. Check that the files you expect are there. Do not read the content for other reasons.
 6. Send the file to the owner through a link that expires (for example a file sharing link that ends after a few days, with a password sent in another message). Never attach the file to an email.
-7. Tell the owner that the file contains the email addresses of the members, and that the owner is responsible for it from then on.
+7. Tell the owner that the file contains the email addresses of the members and, in `moderation.json`, who reported what, and that the owner is responsible for it from then on.
 8. The file stays on the server for `RETENTION_EXPORTS_DAYS` days (7 by default). Then `retention:prune` deletes it. If the owner confirms the download earlier, delete the file yourself.
 
 ## Check
