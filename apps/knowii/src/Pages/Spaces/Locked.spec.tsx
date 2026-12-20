@@ -115,6 +115,39 @@ describe('The lock page (#1421, design 6.2)', () => {
     }
   });
 
+  it('follows a rename of the space that the reload of the navigation brings, in the heading and the breadcrumb', () => {
+    render(
+      <AppDataProvider>
+        <LockedSpacePage
+          community={community}
+          spaceGroups={[]}
+          space={{ ...lockScreen.space, name: 'Expert course' }}
+          lockScreen={lockScreen}
+        />
+      </AppDataProvider>,
+    );
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Expert course' })).toBeInTheDocument();
+    expect(layout.title).toBe('Expert course - Atlas Garden');
+    expect(screen.queryByText('Advanced course')).toBeNull();
+  });
+
+  it('keeps a written title after a rename, with the new name of the space under it', () => {
+    render(
+      <AppDataProvider>
+        <LockedSpacePage
+          community={community}
+          spaceGroups={[]}
+          space={{ ...lockScreen.space, name: 'Expert course' }}
+          lockScreen={{ ...lockScreen, title: 'Join the course' }}
+        />
+      </AppDataProvider>,
+    );
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Join the course' })).toBeInTheDocument();
+    expect(screen.getByText('Expert course')).toBeInTheDocument();
+  });
+
   it('offers no "Join", no composer and no count: the reader is a member already', () => {
     renderPage();
 
