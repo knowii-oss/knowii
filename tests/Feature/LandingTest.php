@@ -1289,6 +1289,27 @@ test('a sign-in link of a member who may not read the space lands on the home of
     $this->assertAuthenticatedAs($c['member']);
 });
 
+test('a sign-in link of a member who sees the space locked lands on the address, for an item that exists or not (#1421)', function (string $item, bool $shownLocked) {
+    $c = landingCommunity();
+    $group = SpaceGroup::query()->where('community_id', $c['community']->id)->firstOrFail();
+    $space = Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Discussion, 'visibility' => KnowiiSpaceVisibility::Groups, 'name' => 'Members room', 'slug' => 'members-room', 'show_locked' => $shownLocked]);
+    $post = Post::factory()->inSpace($space)->create(['title' => 'A paid post']);
+    $address = LANDING_GROUPS_SPACE.'/post/'.($item === 'a post that exists' ? $post->slug : 'no-such-post');
+
+    landingNewBrowser();
+    $this->get($address)->assertRedirect(route('login'));
+    $this->post('/login/link', ['email' => $c['member']->email])->assertRedirect(route('login'));
+    $token = landingTokenOfTheMail();
+
+    landingNewBrowser();
+    $this->post('/login/link/'.$token)->assertRedirect(URL::to($shownLocked ? $address : LANDING_HOME));
+    $this->assertAuthenticatedAs($c['member']);
+})->with([
+    'a post that exists, shown locked' => ['a post that exists', true],
+    'a post that does not exist, shown locked' => ['a post that does not exist', true],
+    'a post that exists, hidden' => ['a post that exists', false],
+]);
+
 test('a session that holds a page of a community wins over the landing of the sign-in link', function () {
     $c = landingCommunity();
     landingCommunity('Second Harbour', 'second-harbour');

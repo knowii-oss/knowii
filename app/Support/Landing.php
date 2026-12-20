@@ -245,7 +245,8 @@ final class Landing
         if ($page['name'] !== self::HOME_ROUTE && $spaceSlug !== null) {
             $space = $community->spaces()->where('slug', $spaceSlug)->first();
 
-            if ($space !== null && Gate::forUser($user)->allows('view', $space)) {
+            // A member who sees the space locked lands on its lock page (#1421)
+            if ($space !== null && Gate::forUser($user)->any(['view', 'viewLocked'], $space)) {
                 $target = route($page['name'], $page['parameters']);
             }
         }
