@@ -12,12 +12,13 @@ User ──< CommunityMember >── Community ──< SpaceGroup ──< Space
  │                               │                         ├──< ChatMessage (thread replies: parent)
  │                               │                         ├──< Page (ordered; lessons in course spaces)
  │                               │                         ├──< CommunityResource ──> Resource (resources spaces; comments as on posts, #1034)
- │                               │                         └──< Event ──> host (User), cover (Upload) (events spaces, #1513)
+ │                               │                         ├──< Event ──> host (User), cover (Upload) (events spaces, #1513)
+ │                               │                         └── SpaceLockScreen (one per space: what the members without access read, #1421)
  │                               ├──< Conversation ──< ConversationParticipant (direct messages)
  │                               │         └──< DirectMessage
  │                               └──< CommunityInvitation
  ├── UserProfile
- └── Reactions, Mentions, Uploads (one nullable foreign key per kind of item: post, comment, message, page, event; ADR 0014)
+ └── Reactions, Mentions, Uploads (one nullable foreign key per kind of item: post, comment, message, page, event, and a lock screen for the uploads; ADR 0014)
 ```
 
 State on 2026-11-09: users, profiles, communities, members, invitations, space groups and spaces ([ADR 0012](../adr/0012-space-groups-and-typed-spaces.md)), resources spaces ([ADR 0015](../adr/0015-resources-space-type.md)), posts, comments (one level of replies), reactions, mentions, member pages and image uploads exist. The rest of the content of the spaces (chat messages, pages, conversations) is built for the MVP (milestones M1 to M4, see the GitHub milestones). This diagram shows the target of the MVP. Each feature updates this paragraph when it ships.
