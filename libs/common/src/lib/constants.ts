@@ -208,6 +208,13 @@ export const MAX_LENGTH_EVENT_NOTES = 20000;
 // The limit of places of an event (#1515): it counts the Yes answers
 export const MIN_EVENT_CAPACITY = 1;
 export const MAX_EVENT_CAPACITY = 5000;
+// Reports and moderation cases (#1394, ADR 0081). WARNING: aligned with Constants.php
+export const REPORT_TEXT_MAX_LENGTH = 1000;
+export const MODERATION_NOTE_MAX_LENGTH = 1000;
+export const REPORTS_PER_DAY = 10;
+export const REPORTS_PER_MINUTE = 5;
+export const REPORT_MESSAGE_CONTEXT = 5;
+export const MODERATION_CASE_MAX_OPEN_DAYS = 365;
 // The events of one page of the list of an events space (#1514). WARNING: aligned with SpaceController::EVENTS_PER_PAGE
 export const EVENTS_PER_PAGE = 20;
 // The names of one load of the list of the answers of an event, for its host, the owner and the admins (#1515)
