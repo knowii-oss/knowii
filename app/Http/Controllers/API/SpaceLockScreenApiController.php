@@ -34,7 +34,8 @@ class SpaceLockScreenApiController extends Controller
      * (the locked shape of the space: `cuid`, `name`, `slug`, `emoji`, `type`, `space_group_cuid` and `locked`, always
      * true), `title` (the name of the space when no title is written), `body_html` (the text, rendered without mention
      * links and without video players; empty when there is none), `image` (`url`, `width`, `height`, `srcset` (null when
-     * the upload has no smaller version), `alt`; null when there is no image) and `ways_in` (a list of `name`, `text` and
+     * the upload has no smaller version), `sizes` (the `sizes` of the image, null without `srcset`), `alt`; null when there
+     * is no image) and `ways_in` (a list of `name`, `text` and
      * `url`, in their order). The people who write it also get `body` (the Markdown source), `image_upload_cuid`,
      * `show_locked` and `updated_at` (null when nothing was written yet). A member who reads the space and does not write
      * its lock screen gets 404: there is no lock screen for them.

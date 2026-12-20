@@ -18,6 +18,7 @@ use App\Models\SpaceLockScreen;
 use App\Models\Upload;
 use App\Models\User;
 use App\Support\Markdown;
+use App\Support\MarkdownUploads\StoredImage;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
@@ -386,6 +387,20 @@ function lockScreenPath(Community $community, string $spaceCuid): string
     return ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_LOCK_SCREEN, [ApiRoutes::PARAM_COMMUNITY => $community->cuid, ApiRoutes::PARAM_LOCKED_SPACE => $spaceCuid]);
 }
 
+test('a large image gives its srcset with the sizes of a single image, the one value of the server (#1421)', function () {
+    $image = app(UploadsImages::class)->upload($this->c['owner'], $this->c['community'], [
+        'file' => UploadedFile::fake()->image('offer.jpg', 1500, 800),
+        'alt' => 'The offer',
+    ]);
+    lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['image_upload_cuid' => $image->cuid, 'image_alt' => 'The offer']));
+
+    $data = $this->actingAs($this->c['member'])->getJson(lockScreenPath($this->c['community'], $this->course->cuid))->assertOk()->json('data.image');
+
+    expect($data['srcset'])->toBe(StoredImage::of($image->fresh() ?? $image)->srcset())
+        ->and($data['srcset'])->not->toBeNull()
+        ->and($data['sizes'])->toBe(StoredImage::SIZES_SINGLE);
+});
+
 test('the writers read the lock screen with its source, its image, its switch and its date', function () {
     $image = lockScreenImage($this->c['owner'], $this->c['community']);
     lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['image_upload_cuid' => $image->cuid, 'image_alt' => 'Three members at work', 'body' => '**Six weeks**']));
@@ -396,7 +411,7 @@ test('the writers read the lock screen with its source, its image, its switch an
         ->and($data['title'])->toBe('The advanced course')
         ->and($data['body'])->toBe('**Six weeks**')
         ->and($data['body_html'])->toBe('<p><strong>Six weeks</strong></p>')
-        ->and($data['image'])->toBe(['url' => $image->url(), 'width' => 40, 'height' => 40, 'srcset' => null, 'alt' => 'Three members at work'])
+        ->and($data['image'])->toBe(['url' => $image->url(), 'width' => 40, 'height' => 40, 'srcset' => null, 'sizes' => null, 'alt' => 'Three members at work'])
         ->and($data['image_upload_cuid'])->toBe($image->cuid)
         ->and($data['show_locked'])->toBeTrue()
         ->and($data['updated_at'])->not->toBeNull()

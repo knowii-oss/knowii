@@ -12,9 +12,6 @@ export interface LockScreenProps {
   communitySlug: string;
 }
 
-// The sizes of the image: the readable width of a page at most (StoredImage::SIZES_SINGLE)
-const IMAGE_SIZES = '(min-width: 48rem) 48rem, 100vw';
-
 /**
  * The lock screen of a space (#1421, ADR 0082, design 6.2): what a member without access reads about a space that its
  * managers show locked, and the ways in. Only what the managers wrote for it, and the locked shape of the space: never
@@ -50,7 +47,8 @@ export function LockScreen({ lockScreen, communitySlug }: LockScreenProps) {
           alt={lockScreen.image.alt}
           width={lockScreen.image.width}
           height={lockScreen.image.height}
-          {...(lockScreen.image.srcset ? { srcSet: lockScreen.image.srcset, sizes: IMAGE_SIZES } : {})}
+          // The server gives the sizes with the srcset: one value for every single image
+          {...(lockScreen.image.srcset && lockScreen.image.sizes ? { srcSet: lockScreen.image.srcset, sizes: lockScreen.image.sizes } : {})}
           className="h-auto w-full rounded-xl border border-border"
         />
       )}

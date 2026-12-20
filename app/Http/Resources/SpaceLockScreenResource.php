@@ -30,6 +30,7 @@ class SpaceLockScreenResource extends AbstractKnowiiJsonResource
         $lockScreen = $this->resource;
         $space = $lockScreen->space;
         $image = $lockScreen->image_upload_id === null ? null : $lockScreen->image;
+        $srcset = $image === null ? null : StoredImage::of($image)->srcset();
         $writer = $this->serializeLargeFields && self::writes($request, $space);
 
         return [
@@ -43,7 +44,10 @@ class SpaceLockScreenResource extends AbstractKnowiiJsonResource
                 'width' => $image->width,
                 'height' => $image->height,
                 // Null when the upload has no smaller version
-                'srcset' => StoredImage::of($image)->srcset(),
+                'srcset' => $srcset,
+                // The width that the image takes on the page, for the browser to choose in `srcset`: the one value of the
+                // server for a single image. Null without `srcset`
+                'sizes' => $srcset === null ? null : StoredImage::SIZES_SINGLE,
                 // Empty: a decorative image
                 'alt' => $lockScreen->image_alt ?? '',
             ],
