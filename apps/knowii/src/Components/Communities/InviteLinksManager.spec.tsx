@@ -297,8 +297,11 @@ describe('InviteLinksManager (#1391)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: /Access groups and tags/ }));
     const picker = await screen.findByRole('dialog', { name: 'Access groups and tags' });
     const paid = within(picker).getByRole('checkbox', { name: 'Paid' });
-    expect(paid).toBeDisabled();
-    expect(paid).toHaveAccessibleDescription(INVITE_LINK_WORDS.fedByRuleShort);
+    // The link stores the group: it shows on the link, it can be removed, and the note says that an entitlement gives it
+    // (#1798)
+    expect(paid).toBeEnabled();
+    expect(paid).toBeChecked();
+    expect(paid).toHaveAccessibleDescription('An entitlement gives this group. The link does not give it.');
     await userEvent.click(within(picker).getByRole('button', { name: 'Done' }));
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -306,11 +309,11 @@ describe('InviteLinksManager (#1391)', () => {
     expect(update.mock.calls[0]?.[2]).toEqual({ name: 'Course buyers 2026', max_uses: 100 });
   });
 
-  it('drops only the groups known as fed by a rule when the groups change, and keeps a group that the list does not know', async () => {
+  it('keeps the stored groups when the groups change, also a group that a rule feeds and a group that the list does not know (#1798)', async () => {
     vi.spyOn(knowiiApiClient.communities.accessGroups, 'list').mockResolvedValue({
       ok: true,
       message: '',
-      data: [group('g2', 'Paid', ['example.paid']), group('g3', 'Team')],
+      data: [group('g2', 'Paid', ['example.paid']), group('g3', 'Team'), group('g4', 'Premium', ['example.premium'])],
     });
     const update = vi.spyOn(knowiiApiClient.communities.inviteLinks, 'update').mockResolvedValue({ ok: true, message: '', data: buyers });
     renderManager();
@@ -319,14 +322,51 @@ describe('InviteLinksManager (#1391)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Edit the invite link "Course buyers"' });
     await userEvent.click(within(dialog).getByRole('button', { name: /Access groups and tags/ }));
     const picker = await screen.findByRole('dialog', { name: 'Access groups and tags' });
+    // A group that a rule feeds and that the link does not store cannot be checked
+    const premium = within(picker).getByRole('checkbox', { name: 'Premium' });
+    expect(premium).toBeDisabled();
+    expect(premium).toHaveAccessibleDescription(INVITE_LINK_WORDS.fedByRuleShort);
     await userEvent.click(within(picker).getByRole('checkbox', { name: 'Team' }));
     await userEvent.click(within(picker).getByRole('button', { name: 'Done' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(update).toHaveBeenCalledOnce());
-    // g1 is not in the list of the choices: it stays (the server checks it); g2 is fed by a rule: it goes
-    expect([...(update.mock.calls[0]?.[2].access_groups ?? [])].sort()).toEqual(['g1', 'g3']);
+    // g1 is not in the list of the choices: it stays (the server checks it); g2 is fed by a rule and stored: it stays too
+    expect([...(update.mock.calls[0]?.[2].access_groups ?? [])].sort()).toEqual(['g1', 'g2', 'g3']);
     expect(update.mock.calls[0]?.[2]).not.toHaveProperty('member_tags');
+  });
+
+  it('removes a stored group that a rule feeds when it is cleared, and then cannot give it again (#1798)', async () => {
+    vi.spyOn(knowiiApiClient.communities.accessGroups, 'list').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: [group('g1', 'Cohort'), group('g2', 'Paid', ['example.paid'])],
+    });
+    const saved = { ...buyers, access_groups: [{ cuid: 'g1', name: 'Cohort', fed_by_rule: false }] };
+    const update = vi.spyOn(knowiiApiClient.communities.inviteLinks, 'update').mockResolvedValue({ ok: true, message: '', data: saved });
+    renderManager();
+
+    await userEvent.click(within(await rowOf('Course buyers')).getByRole('button', { name: 'Edit the link Course buyers' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Edit the invite link "Course buyers"' });
+    await userEvent.click(within(dialog).getByRole('button', { name: /Access groups and tags/ }));
+    let picker = await screen.findByRole('dialog', { name: 'Access groups and tags' });
+    await userEvent.click(within(picker).getByRole('checkbox', { name: 'Paid' }));
+    await userEvent.click(within(picker).getByRole('button', { name: 'Done' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(update).toHaveBeenCalledOnce());
+    expect(update.mock.calls[0]?.[2].access_groups).toEqual(['g1']);
+
+    // The next edit of the saved link: the group is not on it, and cannot be checked
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit the invite link "Course buyers"' })).toBeNull());
+    await userEvent.click(within(await rowOf('Course buyers')).getByRole('button', { name: 'Edit the link Course buyers' }));
+    dialog = await screen.findByRole('dialog', { name: 'Edit the invite link "Course buyers"' });
+    await userEvent.click(within(dialog).getByRole('button', { name: /Access groups and tags/ }));
+    picker = await screen.findByRole('dialog', { name: 'Access groups and tags' });
+    const paid = within(picker).getByRole('checkbox', { name: 'Paid' });
+    expect(paid).toBeDisabled();
+    expect(paid).not.toBeChecked();
+    expect(paid).toHaveAccessibleDescription(INVITE_LINK_WORDS.fedByRuleShort);
   });
 
   it('says in the question of a delete how many people joined, in words for 0, 1 and more', () => {

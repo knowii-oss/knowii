@@ -16,7 +16,7 @@ import {
 } from '@knowii/common';
 import { FaCopy } from 'react-icons/fa6';
 import { Button, Dialog, DialogCloseButton, InputError, InputLabel, TextInput, useAccountTimeZone } from '@/Components/ui';
-import type { InvitationGrants } from '@/Components/Communities/InvitationGrantsPicker';
+import type { AccessGroupNote, InvitationGrants } from '@/Components/Communities/InvitationGrantsPicker';
 import { InvitationGrantsPicker, NO_INVITATION_GRANTS } from '@/Components/Communities/InvitationGrantsPicker';
 import { INVITE_LINK_WORDS } from './invite-link-words';
 import { useCopyInviteLink } from './use-copy-invite-link';
@@ -129,6 +129,9 @@ export function InviteLinkFormDialog({
   const fedByRule = (cuid: string): boolean =>
     accessGroups.some((group) => group.cuid === cuid && group.fedByRule) ||
     (link?.access_groups.some((group) => group.cuid === cuid && group.fed_by_rule) ?? false);
+  // A group that the link stores can stay on it or go, also when a rule feeds it: the server refuses only a group that a
+  // save adds, so a group with a rule that a save removes cannot come back (#1798)
+  const stored = (cuid: string): boolean => link?.access_groups.some((group) => group.cuid === cuid) ?? false;
   const [grantsError, setGrantsError] = useState<string | null>(null);
   // The link that the create made: the dialog shows its address
   const [created, setCreated] = useState<InviteLink | null>(null);
@@ -154,9 +157,9 @@ export function InviteLinkFormDialog({
     const maxText = values.max_uses.trim();
     const body: InviteLinkForm = {
       name: values.name,
-      // Only a group known as fed by a rule leaves the list: a group that the choices do not know (a list that did not
-      // load) stays, and the server checks it
-      access_groups: grants.accessGroups.filter((cuid) => !fedByRule(cuid)),
+      // The picker cannot add a group with a rule that the link does not store, and a group that the choices do not know
+      // (a list that did not load) stays: the server checks the list
+      access_groups: grants.accessGroups,
       member_tags: grants.memberTags,
       expires_at: expiresAt,
       max_uses: maxText === '' ? null : Number(maxText),
@@ -220,7 +223,14 @@ export function InviteLinkFormDialog({
     onClose();
   });
 
-  const refusal = (group: InvitationAccessGroup): string | null => (fedByRule(group.cuid) ? INVITE_LINK_WORDS.fedByRuleShort : null);
+  const note = (group: InvitationAccessGroup): AccessGroupNote | null => {
+    if (!fedByRule(group.cuid)) {
+      return null;
+    }
+    return stored(group.cuid)
+      ? { text: INVITE_LINK_WORDS.fedByRuleStored, canCheck: true }
+      : { text: INVITE_LINK_WORDS.fedByRuleShort, canCheck: false };
+  };
 
   const busy = form.formState.isSubmitting;
 
@@ -308,7 +318,7 @@ export function InviteLinkFormDialog({
               setGrantsChanged(true);
               setGrantsError(null);
             }}
-            accessGroupRefusal={refusal}
+            accessGroupNote={note}
             description={INVITE_LINK_WORDS.pickerDescription}
             tagLimitText={INVITE_LINK_WORDS.tagLimit}
             aria-describedby={warningId}

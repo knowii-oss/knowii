@@ -534,6 +534,46 @@ test('an update cannot give a group that a rule feeds', function () {
         ->toThrow(ValidationException::class, 'A link cannot give a group that a rule on an entitlement feeds');
 });
 
+test('an update keeps a group that a rule feeds and that the link stores, and refuses only a group that the request adds (#1798)', function () {
+    $link = ilLink($this->community, [$this->cohort, $this->team], [], ['max_uses' => 5]);
+    AccessGroupRule::query()->create(['access_group_id' => $this->team->id, 'entitlement_key' => 'example.paid']);
+    $paid = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Qxlink Paid']);
+    AccessGroupRule::query()->create(['access_group_id' => $paid->id, 'entitlement_key' => 'example.other']);
+    $update = fn (array $input): InviteLink => app(UpdatesInviteLinks::class)->update($this->c['owner'], $link->fresh(), $input);
+
+    // The same groups again, with a new limit of uses
+    $saved = $update(['access_groups' => [$this->cohort->cuid, $this->team->cuid], 'max_uses' => 7]);
+    expect($saved->max_uses)->toBe(7)
+        ->and($saved->accessGroups->pluck('cuid')->sort()->values()->all())->toBe(collect([$this->cohort->cuid, $this->team->cuid])->sort()->values()->all());
+
+    // A group without a rule removed: the stored group with a rule stays
+    expect($update(['access_groups' => [$this->team->cuid]])->accessGroups->pluck('cuid')->all())->toBe([$this->team->cuid]);
+
+    // A new group with a rule is refused, also next to the stored one, and nothing changes
+    expect(fn () => $update(['access_groups' => [$this->team->cuid, $paid->cuid], 'max_uses' => 9]))
+        ->toThrow(ValidationException::class, 'A link cannot give a group that a rule on an entitlement feeds');
+    expect($link->fresh()?->max_uses)->toBe(7)
+        ->and($link->fresh()?->accessGroups->pluck('cuid')->all())->toBe([$this->team->cuid]);
+
+    // A stored group with a rule that the request removes leaves the link, and cannot come back
+    expect($update(['access_groups' => []])->accessGroups)->toHaveCount(0);
+    expect(fn () => $update(['access_groups' => [$this->team->cuid]]))
+        ->toThrow(ValidationException::class, 'A link cannot give a group that a rule on an entitlement feeds');
+});
+
+test('a group with a rule that another link stores is still a group that an update adds (#1798)', function () {
+    $paid = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Qxlink Paid']);
+    $other = ilLink($this->community, [$paid]);
+    $link = ilLink($this->community, [$this->cohort], [], ['max_uses' => 5]);
+    AccessGroupRule::query()->create(['access_group_id' => $paid->id, 'entitlement_key' => 'example.paid']);
+
+    expect(fn () => app(UpdatesInviteLinks::class)->update($this->c['owner'], $link, ['access_groups' => [$this->cohort->cuid, $paid->cuid], 'max_uses' => 9]))
+        ->toThrow(ValidationException::class, 'A link cannot give a group that a rule on an entitlement feeds');
+    expect($link->fresh()?->max_uses)->toBe(5)
+        ->and($link->fresh()?->accessGroups->pluck('cuid')->all())->toBe([$this->cohort->cuid])
+        ->and($other->fresh()?->accessGroups->pluck('cuid')->all())->toBe([$paid->cuid]);
+});
+
 test('a delete stops the link and takes its list of who joined, and the members keep their groups and tags', function () {
     $link = ilLink($this->community, [$this->cohort], [$this->buyer]);
     ilJoin($this->newcomer, $link->token);

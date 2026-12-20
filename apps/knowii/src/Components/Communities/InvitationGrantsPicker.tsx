@@ -15,6 +15,14 @@ export interface InvitationGrants {
 
 export const NO_INVITATION_GRANTS: InvitationGrants = { accessGroups: [], memberTags: [] };
 
+/**
+ * The note next to a group of the picker, and whether its box can be checked
+ */
+export interface AccessGroupNote {
+  text: string;
+  canCheck: boolean;
+}
+
 export interface InvitationGrantsPickerProps {
   /**
    * The access groups of the community
@@ -35,10 +43,11 @@ export interface InvitationGrantsPickerProps {
   value: InvitationGrants;
   onChange: (value: InvitationGrants) => void;
   /**
-   * Why a group cannot be chosen, or null when it can (an invite link refuses a group that a rule feeds, #1391). The
-   * box of such a group is not in the choice, and the reason shows next to it.
+   * A note next to a group, or null. `canCheck` false: the group cannot be chosen (an invite link refuses a group that a
+   * rule feeds, #1391), its box is off and disabled, and the note says why. `canCheck` true: the box works as the others
+   * (a group with a rule that the link already stores can stay or go, #1798), and the note only explains it.
    */
-  accessGroupRefusal?: ((group: InvitationAccessGroup) => string | null) | undefined;
+  accessGroupNote?: ((group: InvitationAccessGroup) => AccessGroupNote | null) | undefined;
   /**
    * The words that name what holds the choice, in place of those of an invitation (an invite link, #1391): the text
    * under the title of the dialog, and the text at the limit of the tags
@@ -71,7 +80,7 @@ export function InvitationGrantsPicker({
   canGiveMemberTags,
   value,
   onChange,
-  accessGroupRefusal,
+  accessGroupNote,
   description = INVITATION_WORDS.pickerDescription,
   tagLimitText = INVITATION_WORDS.tagLimit,
   'aria-describedby': describedBy,
@@ -135,23 +144,24 @@ export function InvitationGrantsPicker({
               <ul className="flex flex-col gap-1">
                 {groups.map((group) => {
                   const boxId = `${id}-group-${group.cuid}`;
-                  const refusal = accessGroupRefusal?.(group) ?? null;
-                  const refusalId = `${boxId}-refusal`;
+                  const note = accessGroupNote?.(group) ?? null;
+                  const canCheck = note === null || note.canCheck;
+                  const noteId = `${boxId}-note`;
                   return (
                     <li key={group.cuid}>
                       <label htmlFor={boxId} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-1 hover:bg-overlay/5">
                         <Checkbox
                           id={boxId}
-                          checked={refusal === null && chosenGroups.includes(group.cuid)}
-                          disabled={refusal !== null}
-                          aria-describedby={refusal === null ? undefined : refusalId}
+                          checked={canCheck && chosenGroups.includes(group.cuid)}
+                          disabled={!canCheck}
+                          aria-describedby={note === null ? undefined : noteId}
                           onChange={(event) => toggleGroup(group.cuid, event.target.checked)}
                         />
                         <span className="min-w-0 break-words">{group.name}</span>
                       </label>
-                      {refusal !== null && (
-                        <p id={refusalId} className="ml-10 text-sm text-muted">
-                          {refusal}
+                      {note !== null && (
+                        <p id={noteId} className="ml-10 text-sm text-muted">
+                          {note.text}
                         </p>
                       )}
                     </li>

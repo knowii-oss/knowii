@@ -17,7 +17,7 @@ class UpdateInviteLink implements UpdatesInviteLinks
      * Change an invite link (#1391, ADR 0062): the owner and the admins. Only the fields of the request change; `access_groups`
      * and `member_tags` replace the lists. Turning it off stops it at once, on again it works again. A maximum at or below
      * the number of joins makes it full. A change of the groups or the tags changes nothing for the people who joined
-     * before.
+     * before. A group that a rule on an entitlement feeds stays when the link stores it, and cannot be added (#1798).
      */
     final public function update(User $user, InviteLink $link, array $input): InviteLink
     {
@@ -42,7 +42,7 @@ class UpdateInviteLink implements UpdatesInviteLinks
 
         $setsGroups = array_key_exists(InvitationGrants::FIELD_ACCESS_GROUPS, $input);
         $setsTags = array_key_exists(InvitationGrants::FIELD_MEMBER_TAGS, $input);
-        $grants = InviteLinkInputRules::grants($user, $community, $input);
+        $grants = InviteLinkInputRules::grants($user, $community, $input, $link);
 
         DB::transaction(static function () use ($link, $changes, $grants, $setsGroups, $setsTags) {
             if ($changes !== []) {

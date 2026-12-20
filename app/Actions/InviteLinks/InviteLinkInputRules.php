@@ -6,6 +6,7 @@ use App\Constants;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Models\AccessGroup;
 use App\Models\Community;
+use App\Models\InviteLink;
 use App\Models\MemberTag;
 use App\Models\User;
 use App\Rules\WholeNumber;
@@ -21,7 +22,8 @@ use Illuminate\Validation\ValidationException;
  * The fields of an invite link (#1391, ADR 0062). WARNING: aligned with inviteLinkFormSchema (invite-link.schema.ts)
  *
  * The groups and the tags go through InvitationGrants (#1390): the same lists, limits and rights as an invitation. A
- * group that a rule on an entitlement feeds is refused: a link would be a free pass to it.
+ * group that a rule on an entitlement feeds is refused when the request adds it: a paid group follows what a person
+ * owns. A group that the link already stores can stay (#1798): a join through the link leaves it out.
  */
 final class InviteLinkInputRules
 {
@@ -98,7 +100,8 @@ final class InviteLinkInputRules
 
     /**
      * The groups and the tags of the request, read by InvitationGrants with its rights, and no group with a rule on an
-     * entitlement. The check reads the stored rules, whether the feature of ADR 0047 is on or not.
+     * entitlement that the request adds: a group that the link (of a change) already stores stays (#1798). The check
+     * reads the stored rules, whether the feature of ADR 0047 is on or not.
      *
      * @param  array<mixed>  $input
      * @return array{access_groups: Collection<int, AccessGroup>, member_tags: Collection<int, MemberTag>}
@@ -106,12 +109,16 @@ final class InviteLinkInputRules
      * @throws AuthorizationException
      * @throws ValidationException
      */
-    public static function grants(User $user, Community $community, array $input): array
+    public static function grants(User $user, Community $community, array $input, ?InviteLink $link = null): array
     {
         $grants = InvitationGrants::read($user, $community, $input, InvitationGrants::HOLDER_INVITE_LINK);
 
         $groups = $grants[InvitationGrants::FIELD_ACCESS_GROUPS];
-        if ($groups->isNotEmpty() && AccessGroup::query()->whereKey($groups->modelKeys())->whereHas('rules')->exists()) {
+        $added = AccessGroup::query()->whereKey($groups->modelKeys())->whereHas('rules');
+        if ($link !== null) {
+            $added->whereNotIn('id', $link->accessGroups()->select('access_groups.id'));
+        }
+        if ($groups->isNotEmpty() && $added->exists()) {
             throw ValidationException::withMessages([InvitationGrants::FIELD_ACCESS_GROUPS => InviteLinkTexts::FED_BY_RULE]);
         }
 

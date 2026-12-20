@@ -123,13 +123,43 @@ describe('InvitationGrantsPicker (#1390)', () => {
   });
 
   it('gives the reason next to a group that cannot be chosen (#1391), and the box is off', async () => {
-    render(<Harness accessGroupRefusal={(group) => (group.cuid === 'g2' ? 'A rule gives this group' : null)} />);
+    render(
+      <Harness
+        initial={{ accessGroups: ['g2'], memberTags: [] }}
+        accessGroupNote={(group) => (group.cuid === 'g2' ? { text: 'A rule gives this group', canCheck: false } : null)}
+      />,
+    );
 
-    await userEvent.click(screen.getByRole('button', { name: INVITATION_WORDS.pickerButton }));
+    await userEvent.click(screen.getByRole('button', { name: INVITATION_WORDS.pickerButtonWithCount(1) }));
     const dialog = await screen.findByRole('dialog');
     const box = within(dialog).getByRole('checkbox', { name: 'paid' });
     expect(box).toBeDisabled();
+    expect(box).not.toBeChecked();
     expect(box).toHaveAccessibleDescription('A rule gives this group');
+  });
+
+  it('shows a note that does not block next to a group that can stay: the box is checked, and can be cleared and checked again (#1798)', async () => {
+    let last: InvitationGrants | null = null;
+    render(
+      <Harness
+        initial={{ accessGroups: ['g2'], memberTags: [] }}
+        onValue={(value) => (last = value)}
+        accessGroupNote={(group) => (group.cuid === 'g2' ? { text: 'An entitlement gives this group', canCheck: true } : null)}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: INVITATION_WORDS.pickerButtonWithCount(1) }));
+    const dialog = await screen.findByRole('dialog');
+    const box = within(dialog).getByRole('checkbox', { name: 'paid' });
+    expect(box).toBeEnabled();
+    expect(box).toBeChecked();
+    expect(box).toHaveAccessibleDescription('An entitlement gives this group');
+
+    await userEvent.click(box);
+    expect(box).not.toBeChecked();
+    expect(last).toEqual({ accessGroups: [], memberTags: [] });
+    await userEvent.click(box);
+    expect(box).toBeChecked();
   });
 });
 
