@@ -220,6 +220,9 @@ test('a case that the person may not read answers as a case that does not exist'
     $elsewhereSpace = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $elsewhere['community']->id]))->create(['type' => KnowiiSpaceType::Discussion]);
     $otherCommunityPost = Post::factory()->inSpace($elsewhereSpace)->create(['author_id' => $elsewhere['member']->id]);
     $ofOtherCommunity = ModerationCase::factory()->onPost($otherCommunityPost)->create();
+    // The admin of this community decides in the other one too: the case is theirs to read, under its own address only
+    $elsewhere['community']->users()->attach($this->c['admin'], ['role' => KnowiiCommunityMemberRole::Admin]);
+    mcpVisit($this->c['admin'], 'moderation-cases.show', ['moderationCase' => $ofOtherCommunity->cuid, 'communitySlug' => $elsewhere['community']->slug])->assertOk();
 
     mcpVisit($this->c['moderator'], 'moderation-cases.show', ['moderationCase' => 'nothing-has-this-cuid'])->assertNotFound();
     $answers = [
@@ -256,4 +259,28 @@ test('the answer of a decision names the next open case, so that the page offers
         ->assertJsonPath('data.result', 'Kept')
         ->assertJsonPath('data.next_case_cuid', $next->cuid)
         ->assertJsonPath('data.can_remove_member', false);
+});
+
+test('the count of open reports in an answer of the API needs moderation:read with a token; a session has it', function () {
+    mcpCase($this->c['member']);
+    $path = ApiRoutes::path(ApiRoutes::COMMUNITY, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid]);
+
+    Sanctum::actingAs($this->c['moderator'], ['communities:read']);
+    expect($this->getJson($path)->assertOk()->json('data'))->not->toHaveKey('open_moderation_cases');
+
+    Sanctum::actingAs($this->c['moderator'], ['communities:read', 'moderation:read']);
+    expect($this->getJson($path)->assertOk()->json('data.open_moderation_cases'))->toBe(1);
+
+    expect(mcpPage(mcpVisit($this->c['moderator'], 'members.index'))['props']['community']['open_moderation_cases'])->toBe(1);
+});
+
+test('can_remove_member with a token needs the ability of the decision route that removes a member', function () {
+    $case = mcpCase($this->c['member']);
+    $path = ApiRoutes::path(ApiRoutes::COMMUNITY_MODERATION_CASE, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_MODERATION_CASE => $case->cuid]);
+
+    Sanctum::actingAs($this->c['admin'], ['moderation:read']);
+    $this->getJson($path)->assertOk()->assertJsonPath('data.can_remove_member', false);
+
+    Sanctum::actingAs($this->c['admin'], ['moderation:read', 'communities:write']);
+    $this->getJson($path)->assertOk()->assertJsonPath('data.can_remove_member', true);
 });

@@ -50,7 +50,7 @@ final class ModerationCases
     /**
      * The person may remove the author of the case from the community (the box "Also remove <name> from the community"):
      * the right "manage members", a rank above the author, and an author who is still a member. DecideModerationCase checks
-     * the same before it changes anything; a token also needs `communities:write` there.
+     * the same before it changes anything. A token also needs `communities:write`, the ability of the removal of a member.
      */
     public static function mayRemoveAuthor(User $user, ModerationCase $case): bool
     {
@@ -59,6 +59,7 @@ final class ModerationCases
         $membership = $author !== null ? $community->getMemberById($author->id) : null;
 
         return $membership !== null
+            && InvitationGrants::tokenAllows($user, 'communities:write')
             && Gate::forUser($user)->allows('removeCommunityMember', $community)
             && CommunityRoles::canActOn($user, $community, $membership->role);
     }
@@ -68,7 +69,11 @@ final class ModerationCases
      */
     public static function nextOpenCase(User $user, ModerationCase $case): ?string
     {
-        $cuid = self::queue($user, $case->community, 'open')->whereKeyNot($case->id)->value('cuid');
+        $cuid = ModerationCase::query()->decidableBy($user, $case->community)
+            ->where('status', KnowiiModerationCaseStatus::Open->value)
+            ->whereKeyNot($case->id)
+            ->orderBy('created_at')->orderBy('id')
+            ->value('cuid');
 
         return is_string($cuid) ? $cuid : null;
     }
