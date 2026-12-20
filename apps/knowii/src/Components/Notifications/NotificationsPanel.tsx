@@ -51,8 +51,8 @@ interface UndoState {
   older: boolean;
 }
 
-// "<what> muted. Its notifications are deleted for good. Undo": what to do to take the mute back (#1497). The server
-// deletes the open lines of what is muted (ADR 0042): "Undo" gives back the level or the state, never the lines (#1794).
+// "<what> muted. Its unread notifications are deleted for good. Undo": what to do to take the mute back (#1497). The server
+// deletes the unread lines of what is muted (ADR 0042): "Undo" gives back the level or the state, never the lines (#1794).
 interface MuteState {
   // What is muted: "Thread", or the name of the space
   what: string;
@@ -641,7 +641,7 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
           </>
         ) : muted ? (
           <>
-            {muted.what} muted. Its notifications are deleted for good.{' '}
+            {muted.what} muted. Its unread notifications are deleted for good.{' '}
             <button
               ref={muteUndoButton}
               type="button"
