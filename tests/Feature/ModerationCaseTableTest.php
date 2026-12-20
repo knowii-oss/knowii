@@ -112,6 +112,14 @@ test('a profile case that removed the member reads "Removed from the community"'
     expect($case->refresh()->resultForReporter())->toBe(KnowiiReportResult::RemovedFromCommunity);
 });
 
+test('the queue has its indexes: the closed cases of a community by their close, and the cases of one item', function () {
+    $definitions = collect(DB::select("SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'moderation_cases'"))
+        ->mapWithKeys(static fn (object $row): array => [$row->indexname => $row->indexdef]);
+
+    expect($definitions->get('moderation_cases_closed_queue_index'))->toBe("CREATE INDEX moderation_cases_closed_queue_index ON public.moderation_cases USING btree (community_id, closed_at DESC, id DESC) WHERE ((status)::text <> 'open'::text)")
+        ->and($definitions->get('moderation_cases_item_index'))->toBe('CREATE INDEX moderation_cases_item_index ON public.moderation_cases USING btree (community_id, item_kind, item_cuid)');
+});
+
 /**
  * Runs a statement that the database refuses, in a savepoint: the refusal must not end the transaction of the test
  */
