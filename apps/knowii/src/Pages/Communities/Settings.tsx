@@ -1,6 +1,6 @@
 import AppLayout from '@/Layouts/AppLayout';
 import type { Community, CommunityPermissions, CommunityRole, Space, SpaceGroup } from '@knowii/common';
-import { COMMUNITY_URL, DASHBOARD_URL, SPACE_URL, secondFactorIsOn, useSocket, useTypedPage } from '@knowii/common';
+import { COMMUNITY_URL, DASHBOARD_URL, LOCK_SCREEN_EDIT_URL, SPACE_URL, secondFactorIsOn, useSocket, useTypedPage } from '@knowii/common';
 import { breadcrumbHome } from '../../Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { AccessGroupsManager } from '@/Components/Communities/AccessGroupsManager';
@@ -51,6 +51,8 @@ export default function CommunitySettingsPage(props: Props) {
 
   // The toast after a new space opens it (#1576)
   const spaceHref = (space: Space) => route(SPACE_URL, { communitySlug: props.community.slug, spaceSlug: space.slug });
+  // The lock screen editor of a space for access groups (#1421, design 6.3)
+  const lockScreenHref = (space: Space) => route(LOCK_SCREEN_EDIT_URL, { communitySlug: props.community.slug, spaceSlug: space.slug });
 
   useSocket({
     channel: {
@@ -140,6 +142,7 @@ export default function CommunitySettingsPage(props: Props) {
           spaceGroups={props.spaceGroups}
           onChanged={reloadSpaceTree}
           spaceHref={spaceHref}
+          lockScreenHref={lockScreenHref}
           personalCommunity={props.community.visibility === 'personal'}
         />
       )}

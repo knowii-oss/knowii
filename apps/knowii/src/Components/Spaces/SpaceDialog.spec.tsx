@@ -367,3 +367,82 @@ describe('SpaceDialog in a personal community', () => {
     expect(await screen.findByRole('option', { name: 'Public: anyone can read' })).toBeInTheDocument();
   });
 });
+
+describe('SpaceDialog: members without access (#1421, design 6.3)', () => {
+  const lockable: Space = {
+    cuid: 's1',
+    name: 'Advanced course',
+    slug: 'advanced-course',
+    description: '',
+    emoji: '',
+    type: 'course',
+    visibility: 'groups',
+    posting_policy: 'members',
+    position: 1,
+    space_group_cuid: 'sg1',
+    access_groups: [{ cuid: 'g1', name: 'Paid members' }],
+    show_locked: false,
+  } as Space;
+
+  function renderLockable(space: Space | undefined, personalCommunity = false) {
+    render(
+      <AppDataProvider>
+        <SpaceDialog
+          open
+          communityCuid="c1"
+          spaceGroups={spaceGroups}
+          space={space}
+          defaultSpaceGroupCuid="sg1"
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+          personalCommunity={personalCommunity}
+          lockScreenHref={(item) => `/community/atlas/space/${item.slug}/lock-screen`}
+        />
+      </AppDataProvider>,
+    );
+  }
+
+  it('says under the access groups that members without access do not see the space, with the link to the lock screen editor', async () => {
+    renderLockable(lockable);
+
+    const groups = await screen.findByRole('group', { name: 'Access groups that can read' });
+    expect(within(groups).getByText(/^Members without access do not see this space\./)).toBeInTheDocument();
+    const link = within(groups).getByRole('link', { name: 'Edit the lock screen' });
+    expect(link).toHaveAttribute('href', '/community/atlas/space/advanced-course/lock-screen');
+    // 44 px on small screens
+    expect(link).toHaveClass('touch-target');
+  });
+
+  it('says that they see it with a lock when the switch is on', async () => {
+    renderLockable({ ...lockable, show_locked: true });
+
+    const groups = await screen.findByRole('group', { name: 'Access groups that can read' });
+    expect(within(groups).getByText(/^Members without access see this space with a lock\./)).toBeInTheDocument();
+    expect(within(groups).queryByText(/do not see this space/)).toBeNull();
+  });
+
+  it('says nothing for another visibility, and nothing in a personal community', async () => {
+    renderLockable({ ...lockable, visibility: 'members' });
+    await screen.findByRole('dialog');
+    expect(screen.queryByText(/Members without access/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Edit the lock screen' })).toBeNull();
+  });
+
+  it('says nothing in a personal community', async () => {
+    renderLockable(lockable, true);
+    await screen.findByRole('group', { name: 'Access groups that can read' });
+    expect(screen.queryByText(/Members without access/)).toBeNull();
+  });
+
+  it('offers no link for a new space: it has no address yet', async () => {
+    renderLockable(undefined);
+    const dialog = await screen.findByRole('dialog', { name: 'New space' });
+
+    await userEvent.click(within(dialog).getByRole('button', { name: /Who can read/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Access groups only' }));
+
+    const groups = await within(dialog).findByRole('group', { name: 'Access groups that can read' });
+    expect(within(groups).getByText('Members without access do not see this space.')).toBeInTheDocument();
+    expect(within(groups).queryByRole('link')).toBeNull();
+  });
+});

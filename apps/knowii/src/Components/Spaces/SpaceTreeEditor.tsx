@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Space, SpaceGroup } from '@knowii/common';
 import { knowiiApiClient, moveItem, SPACE_TYPE_LABELS, SPACE_VISIBILITY_LABELS, useAppData } from '@knowii/common';
 import { FaArrowDown, FaArrowUp, FaPen, FaPlus, FaTrash } from 'react-icons/fa6';
-import { Button, Card, CardBody, CardHeader, Dialog, EmptyState } from '@/Components/ui';
+import { Badge, Button, Card, CardBody, CardHeader, Dialog, EmptyState } from '@/Components/ui';
 import { SpaceDialog } from './SpaceDialog';
 import { SpaceGroupDialog } from './SpaceGroupDialog';
 
@@ -18,6 +18,10 @@ export interface SpaceTreeEditorProps {
    */
   spaceHref?: ((space: Space) => string) | undefined;
   /**
+   * The address of the lock screen editor of a space, for the link of the space form (#1421, design 6.3)
+   */
+  lockScreenHref?: ((space: Space) => string) | undefined;
+  /**
    * A personal community: its spaces are never public
    */
   personalCommunity?: boolean | undefined;
@@ -29,7 +33,14 @@ type PendingDeletion = { kind: 'group'; spaceGroup: SpaceGroup } | { kind: 'spac
  * Lets community admins build the navigation: space groups and spaces, created, edited, moved and deleted.
  * Reordering uses buttons (keyboard and screen reader friendly), not drag and drop.
  */
-export function SpaceTreeEditor({ communityCuid, spaceGroups, onChanged, spaceHref, personalCommunity }: SpaceTreeEditorProps) {
+export function SpaceTreeEditor({
+  communityCuid,
+  spaceGroups,
+  onChanged,
+  spaceHref,
+  lockScreenHref,
+  personalCommunity,
+}: SpaceTreeEditorProps) {
   const { showToast } = useAppData();
   const [groupDialog, setGroupDialog] = useState<{ open: boolean; spaceGroup?: SpaceGroup | undefined }>({ open: false });
   const [spaceDialog, setSpaceDialog] = useState<{ open: boolean; space?: Space | undefined; spaceGroupCuid?: string | undefined }>({
@@ -211,6 +222,12 @@ export function SpaceTreeEditor({ communityCuid, spaceGroups, onChanged, spaceHr
                           {SPACE_TYPE_LABELS[space.type].name} · {SPACE_VISIBILITY_LABELS[space.visibility]}
                           {space.posting_policy === 'moderators' ? ' · Moderators post' : ''}
                         </span>
+                        {/* The members without access see it with a lock (#1421, design 6.3): said in words */}
+                        {space.show_locked === true && (
+                          <span className="ml-2">
+                            <Badge variant="info">Shown locked</Badge>
+                          </span>
+                        )}
                       </span>
                       <span className="flex gap-1">
                         <Button
@@ -280,6 +297,7 @@ export function SpaceTreeEditor({ communityCuid, spaceGroups, onChanged, spaceHr
         onClose={() => setSpaceDialog({ open: false })}
         onSaved={onChanged}
         spaceHref={spaceHref}
+        lockScreenHref={lockScreenHref}
         personalCommunity={personalCommunity}
       />
 
