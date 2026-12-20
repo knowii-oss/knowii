@@ -248,6 +248,22 @@ test('two deciders at once: the second one reads the locked row, not the case th
         ->and($case->refresh()->decided_by)->toBe($this->c['moderator']->id);
 });
 
+test('a decided case that the person may not read answers as a case that does not exist, without who decided', function () {
+    [$ofMember] = mcdReported('post');
+    $otherModerator = User::factory()->withUserProfile()->create();
+    $this->c['community']->users()->attach($otherModerator, ['role' => KnowiiCommunityMemberRole::Moderator]);
+    [$ofModerator] = mcdReported('post', $otherModerator);
+    mcdDecide($this->c['admin'], $ofMember->cuid, ['content_action' => 'kept'])->assertOk();
+    mcdDecide($this->c['admin'], $ofModerator->cuid, ['content_action' => 'kept'])->assertOk();
+    $missing = mcdDecide($this->c['moderator'], 'nothing-has-this-cuid', ['content_action' => 'kept'])->assertNotFound();
+
+    foreach ([[$this->c['member'], $ofMember], [$this->c['moderator'], $ofModerator]] as [$person, $case]) {
+        $answer = mcdDecide($person, $case->cuid, ['content_action' => 'kept'])->assertNotFound();
+        expect($answer->json())->toBe($missing->json())
+            ->and(str_contains((string) $answer->getContent(), $this->c['admin']->name))->toBeFalse('the answer names who decided');
+    }
+});
+
 test('a case that closed without a decision answers 409 too', function () {
     [$case, $post] = mcdReported('post');
     $case->forceFill(['status' => 'gone', 'content_title' => null, 'content_copy' => null, 'closed_at' => now()])->save();
@@ -274,6 +290,7 @@ test('the rule and the note: required for a removal, the note for two rules, and
     'a note on a keep' => [['content_action' => 'kept', 'note' => 'Nothing wrong here']],
     'the replies on a keep' => [['content_action' => 'kept', 'delete_replies' => true]],
     'remove_member that is not a boolean' => [['content_action' => 'kept', 'remove_member' => 'maybe']],
+    'a removal of the member without a rule' => [['content_action' => 'kept', 'remove_member' => true]],
 ]);
 
 test('a chat message and a resource have no option for their replies', function (string $kind) {
