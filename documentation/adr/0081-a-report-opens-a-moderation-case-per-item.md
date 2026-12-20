@@ -4,7 +4,7 @@
 - Date: 2026-12-20
 - Issue: #1394 (slice R1 of the [reports design](../design/reports/design.md); R1b, R2a, R2b, R2c, R3, R4 and R5 follow)
 - Pull request: #1797 (the number is written at the merge)
-- Amends: [0014](0014-explicit-foreign-keys-instead-of-polymorphic-relations.md) (one check and one delete rule, for `moderation_cases` only), and announces the amendment of [0028](0028-direct-messages.md) point 3 that slice R2c writes
+- Amends: [0014](0014-explicit-foreign-keys-instead-of-polymorphic-relations.md) (one check and one delete rule, for `moderation_cases` only), and [0028](0028-direct-messages.md) point 3 (written with slice R2c)
 
 ## Context
 
@@ -58,7 +58,7 @@ Three facts of the code shape the data:
 
 1. `ModerationCases::hasOpenCase()` tells the mail layer (#1480, #1393) that an item is under an open report.
 2. The serialization of a case for the team (`ModerationCaseResource`) and for the author (`ModerationDecisionResource`) comes with R2a and R2b: no R1 route returns a case. R1 serializes a report for its reporter only.
-3. Slice R2c writes the amendment of ADR 0028 point 3 in that record: a direct message is removed as a marker through a decision of the team only.
+3. Slice R2c wrote the amendment of ADR 0028 point 3 in that record: a direct message is removed as a marker through a decision of the team only (`DeletesChatMessages::removeByDecision()`), and the team reads the window of section 5.3 of the design on the case, never the conversation.
 4. Nothing marks a reported item for its readers: a report changes nothing on the screens until a person decides.
 
 ## Alternatives considered

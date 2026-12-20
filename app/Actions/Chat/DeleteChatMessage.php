@@ -4,9 +4,12 @@ namespace App\Actions\Chat;
 
 use App\Contracts\Chat\DeletesChatMessages;
 use App\Contracts\Notifications\PrunesNotifications;
+use App\Enums\KnowiiReportItemKind;
 use App\Models\ChatMessage;
+use App\Models\ModerationCase;
 use App\Models\User;
 use App\Support\ChatMessageEvents;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -14,6 +17,10 @@ use Illuminate\Support\Facades\Log;
 /**
  * The author, or a member who moderates the space, deletes a message (#1185). The message stays as a marker
  * ("This message was deleted"), so its thread keeps its place; its text, mentions, reactions and image usages go.
+ *
+ * Nobody but its author deletes a direct message through its conversation. The team of the community removes one
+ * reported direct message through its decision on the case only (#1394, ADR 0028 point 3 as amended by slice R2c of the
+ * reports design): removeByDecision().
  */
 class DeleteChatMessage implements DeletesChatMessages
 {
@@ -21,6 +28,24 @@ class DeleteChatMessage implements DeletesChatMessages
     {
         Gate::forUser($user)->authorize('delete', $message);
 
+        self::leaveMarker($message);
+    }
+
+    final public function removeByDecision(User $user, ChatMessage $message, ModerationCase $case): void
+    {
+        $ofThisMessage = $case->item_kind === KnowiiReportItemKind::DirectMessage
+            && $case->chat_message_id === $message->id
+            && $case->community_id === $message->community_id
+            && $message->isDirectMessage();
+        if (! $ofThisMessage || ! $case->isOpen() || $message->isDeleted() || $message->isNotice() || ! Gate::forUser($user)->allows('decide', $case)) {
+            throw new AuthorizationException('This message can only be removed through a decision on its open report');
+        }
+
+        self::leaveMarker($message);
+    }
+
+    private static function leaveMarker(ChatMessage $message): void
+    {
         DB::transaction(static function () use ($message) {
             $message->update(['body' => '', 'body_html' => '', 'deleted_at' => now()]);
             $message->mentions()->delete();

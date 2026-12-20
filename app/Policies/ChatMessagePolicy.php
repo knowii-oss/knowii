@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\Gate;
  * messages, while still a member of the community who can read the space (#1324); the members who moderate the space
  * delete any message. Direct messages (#1186) follow their conversation: the participants who can write react, the
  * author edits while they may still write in the conversation (ConversationPolicy::send) and deletes while they read
- * it, nobody moderates. The line that says that a member left a group (ADR 0028) takes no edit, delete or reaction.
+ * it; nobody else deletes it here: the team removes a reported direct message through its decision on the case only
+ * (ADR 0028 point 3, DeletesChatMessages::removeByDecision()). The line that says that a member left a group (ADR 0028) takes no edit, delete or reaction.
  */
 class ChatMessagePolicy
 {
