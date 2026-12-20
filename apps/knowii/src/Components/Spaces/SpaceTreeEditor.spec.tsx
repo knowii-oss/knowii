@@ -170,3 +170,28 @@ describe('SpaceTreeEditor', () => {
     expect(screen.getByRole('dialog', { name: 'Delete Welcome?' })).toBeInTheDocument();
   });
 });
+
+describe('SpaceTreeEditor: the spaces shown locked (#1421, design 6.3)', () => {
+  it('marks a space that members without access see with a lock, in words, and no other space', () => {
+    const [first, ...rest] = groups;
+    const marked: SpaceGroup[] = [
+      {
+        ...(first as SpaceGroup),
+        spaces: (first?.spaces ?? []).map((space) =>
+          space.cuid === 'intros' ? { ...space, visibility: 'groups' as const, show_locked: true } : space,
+        ),
+      },
+      ...rest,
+    ];
+    render(
+      <AppDataProvider>
+        <SpaceTreeEditor communityCuid="community" spaceGroups={marked} onChanged={vi.fn()} />
+      </AppDataProvider>,
+    );
+
+    const rows = within(screen.getByRole('list', { name: 'Spaces of Start Here' })).getAllByRole('listitem');
+    expect(rows[1]).toHaveTextContent('Shown locked');
+    expect(rows[0]).not.toHaveTextContent('Shown locked');
+    expect(screen.getAllByText('Shown locked')).toHaveLength(1);
+  });
+});

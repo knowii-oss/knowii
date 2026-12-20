@@ -21,7 +21,18 @@ import {
 } from '@knowii/common';
 import { useEffect, useMemo, useState } from 'react';
 import { PUBLIC_CHAT_SPACE_FORM_NOTE, PUBLIC_SPACE_FORM_WARNING } from './PublicSpaceNotice';
-import { Button, Checkbox, Dialog, DialogCloseButton, InputError, InputLabel, Select, Textarea, TextInput } from '@/Components/ui';
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  DialogCloseButton,
+  InputError,
+  InputLabel,
+  Select,
+  Textarea,
+  TextInput,
+  useToolkit,
+} from '@/Components/ui';
 
 export interface SpaceDialogProps {
   open: boolean;
@@ -42,7 +53,18 @@ export interface SpaceDialogProps {
    * A personal community: its spaces are never public, so the form does not offer "Public" (the server refuses it).
    */
   personalCommunity?: boolean | undefined;
+  /**
+   * The address of the lock screen editor of a space (#1421, design 6.3). Given: the form of a space for access groups
+   * links to it
+   */
+  lockScreenHref?: ((space: Space) => string) | undefined;
 }
+
+export const LOCK_LINE_WORDS = {
+  hidden: 'Members without access do not see this space.',
+  locked: 'Members without access see this space with a lock.',
+  edit: 'Edit the lock screen',
+} as const;
 
 const typeOptions = SPACE_TYPES.map((type) => ({
   value: type,
@@ -94,8 +116,10 @@ export function SpaceDialog({
   onSaved,
   spaceHref,
   personalCommunity = false,
+  lockScreenHref,
 }: SpaceDialogProps) {
   const { showToast } = useAppData();
+  const { linkComponent: ToolkitLink } = useToolkit();
   // The access groups of the community, for a "groups" space (#1241)
   const [accessGroups, setAccessGroups] = useState<AccessGroup[] | null>(null);
   // A group given to the space group counts for the rule "a groups space needs a group" (#1422)
@@ -451,6 +475,24 @@ export function SpaceDialog({
                   </ul>
                 )}
               </div>
+            )}
+            {/* Who sees the space without access (#1421, design 6.3): the saved switch, and its editor. Not in a personal
+                community, where a space has one reader */}
+            {!personalCommunity && (
+              <p className="mt-3 text-sm">
+                {space?.show_locked === true ? LOCK_LINE_WORDS.locked : LOCK_LINE_WORDS.hidden}
+                {space && lockScreenHref && (
+                  <>
+                    {' '}
+                    <ToolkitLink
+                      href={lockScreenHref(space)}
+                      className="touch-target font-bold text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      {LOCK_LINE_WORDS.edit}
+                    </ToolkitLink>
+                  </>
+                )}
+              </p>
             )}
           </fieldset>
         )}
