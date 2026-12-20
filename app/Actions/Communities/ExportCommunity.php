@@ -911,7 +911,7 @@ final class ExportCommunity implements ExportsCommunities
             'course-materials.json' => 'the course materials (links and files)',
             'uploads.json' => 'the uploaded images',
             'lock-screens.json' => 'the lock screens of the spaces: what the managers write for the members who cannot read a space (Markdown), its image and its ways in',
-            'moderation.json' => 'the reports of the members and the decisions of the team: for each reported item its kind and cuid, its author, the state, what the team did (the action on the content, whether it removed the member, the rule and the note to the author), who decided, the dates and the copy of the content as it was at the first report, with each report (who reported, the reason, the text, the statement of good faith and the date)',
+            'moderation.json' => 'the reports of the members and the decisions of the team: for each reported item its kind and cuid, its author, the state, what the team did (the action on the content, whether it removed the member, the rule and the note to the author), who decided, the dates and the copy of the content (for a profile, the fields that members could see) as it was at the first report, with each report (who reported, the reason, the text, the statement of good faith and the date)',
             'conversations.json' => 'the direct messages, with their participants, and the lines that say that a member left a group (notice "left")',
         ];
         foreach ($jsonFiles as $name) {
@@ -926,7 +926,7 @@ final class ExportCommunity implements ExportsCommunities
             ? '1. Nothing of the direct messages: they are included, because the operator asked for them.'
             : '1. The direct messages, the reactions to them and the reports on them: they are private between their participants.';
         $lines[] = '2. The internal numeric identifiers, the password hashes, the tokens, the two-factor secrets and the HTML that Knowii derives from the Markdown.';
-        $lines[] = '3. The data of other communities, the avatars and profile fields of the members, the mentions and the read markers.';
+        $lines[] = '3. The data of other communities, the avatars and profile fields of the members (a reported profile has its copy in moderation.json), the mentions and the read markers.';
         $lines[] = '4. The reports about the content and the profile of the owner: an author never reads who reported them. The owner gets the reports about their content in the export of their own data.';
 
         return implode("\n", $lines)."\n";

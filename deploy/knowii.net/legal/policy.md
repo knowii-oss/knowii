@@ -112,7 +112,7 @@ We make no automated decisions about you, and we do no profiling.
 
 For data in a community, you can also contact its owner.
 
-Your data export holds the reports that you sent, the reports about your content with their result, and the decisions about your content. It never says who reported. A report that is not decided yet, or a report on a direct message between two people, is left out while it would show who reported.
+Your data export holds the reports that you sent, the reports about your content with their result, and the decisions about your content. It never says who reported. A report that is not decided yet, or a report on a direct message whose reporters are all the other people of the conversation, is left out while it would show who reported.
 
 If you think that we do not respect your rights, you can file a complaint with the Belgian Data Protection Authority (Autorité de protection des données / Gegevensbeschermingsautoriteit, rue de la Presse 35, 1000 Brussels, [www.dataprotectionauthority.be](https://www.dataprotectionauthority.be)).
 
