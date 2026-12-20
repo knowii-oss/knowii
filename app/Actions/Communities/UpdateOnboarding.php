@@ -2,6 +2,7 @@
 
 namespace App\Actions\Communities;
 
+use App\Constants;
 use App\Contracts\Communities\UpdatesOnboarding;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiSpaceType;
@@ -42,11 +43,6 @@ class UpdateOnboarding implements UpdatesOnboarding
     public const string NOT_A_CUID = 'Name it by its cuid';
 
     /**
-     * A cuid: lower case letters and digits, a letter first (GeneratesCuid makes 24 of them)
-     */
-    public const string CUID_PATTERN = '/\A[a-z][a-z0-9]{1,31}\z/';
-
-    /**
      * Replace the setting "New members" of a shared community (PUT, #1398, ADR 0083): the access groups that every new
      * member gets (the mark `for_new_members`) and the landing space. The owner and the admins. A change applies to the
      * joins from now on and never to the members who are already here.
@@ -75,8 +71,8 @@ class UpdateOnboarding implements UpdatesOnboarding
         /** @var array{access_groups: list<string>, landing_space: string|null} $validated */
         $validated = Validator::make($input, [
             self::FIELD_ACCESS_GROUPS => ['present', 'array', 'list', 'max:'.InvitationGrants::MAX_RAW_ACCESS_GROUPS],
-            self::FIELD_ACCESS_GROUPS.'.*' => ['bail', 'string', 'regex:'.self::CUID_PATTERN],
-            self::FIELD_LANDING_SPACE => ['present', 'nullable', 'bail', 'string', 'regex:'.self::CUID_PATTERN],
+            self::FIELD_ACCESS_GROUPS.'.*' => ['bail', 'string', 'regex:'.Constants::CUID_PATTERN],
+            self::FIELD_LANDING_SPACE => ['present', 'nullable', 'bail', 'string', 'regex:'.Constants::CUID_PATTERN],
         ], [
             self::FIELD_ACCESS_GROUPS.'.*.regex' => self::NOT_A_CUID,
             self::FIELD_LANDING_SPACE.'.regex' => self::NOT_A_CUID,

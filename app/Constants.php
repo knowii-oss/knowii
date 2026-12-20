@@ -43,6 +43,9 @@ class Constants
 
     public const int MAX_LENGTH_SLUG = 128;
 
+    // A cuid as an input names a row: lower case letters and digits, a letter first (GeneratesCuid makes 24 of them)
+    public const string CUID_PATTERN = '/\A[a-z][a-z0-9]{1,31}\z/';
+
     public const int MIN_LENGTH_COMMUNITY_NAME = 3;
 
     public const int MAX_LENGTH_COMMUNITY_NAME = 64;
