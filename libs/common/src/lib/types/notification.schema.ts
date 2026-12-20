@@ -189,16 +189,23 @@ export const EVENT_ANSWER_KINDS: readonly NotificationKind[] = [
 ];
 
 /**
+ * The word of the marker of an unread line, shown before its sentence: no sentence starts with it (#1799)
+ */
+export const NOTIFICATION_NEW_MARKER = 'New';
+
+/**
  * One sentence from the kind, the authors and the live counts (#1484, #1497, design 2.5):
  *
  * 1. "Anna replied to your post", "Marc mentioned you in Open discussion", "Anna commented on your event" (#1516)
- * 2. "3 new replies in <title>", "Ben posted in <space>: <title>", "4 new posts in <space>", "New messages in <space>",
+ * 2. "3 new replies in <title>", "Ben posted in <space>: <title>", "4 new posts in <space>", "Messages in <space>",
  *    "Lesson <title> of <course> is out"
  * 3. "Tue 18 Nov, 17:00 Central European Standard Time: <title>" for a new event (#1513), in the zone of the account (else
  *    of the browser)
  * 4. For an event that the member answered (#1482): "Moved: <title>. New time: <start>", "Place or meeting address changed:
  *    <title>", "Cancelled: <title>", "Back on: <title>, <start>"; "Tomorrow, 17:00 Central European Standard Time: <title>"
  *    for a reminder (the day in words when it is today or tomorrow); "The replay of <title> is ready". No name, no count.
+ *
+ * No sentence starts with the word of the marker of an unread line (`NOTIFICATION_NEW_MARKER`, #1799).
  */
 export function notificationSentence(notification: Notification, zone?: string | null): string {
   const who = notificationActorNames(notification);
@@ -225,7 +232,7 @@ export function notificationSentence(notification: Notification, zone?: string |
       }
       return title ? `${who} posted in ${space}: ${title}` : `${who} posted in ${space}`;
     case 'space_chat':
-      return `New messages in ${space}`;
+      return `Messages in ${space}`;
     case 'lesson_new':
       if (count > 1) {
         return `${count} new lessons in ${space}`;
@@ -235,7 +242,7 @@ export function notificationSentence(notification: Notification, zone?: string |
       if (notification.event_starts_at && title) {
         return `${formatEventStart(notification.event_starts_at, zone)}: ${title}`;
       }
-      return `New event in ${space}`;
+      return `An event in ${space}`;
     case 'event_changed':
     case 'event_reminder_24h':
     case 'event_reminder_1h':

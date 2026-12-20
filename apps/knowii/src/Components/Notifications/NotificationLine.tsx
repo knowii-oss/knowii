@@ -6,6 +6,7 @@ import type { Notification } from '@knowii/common';
 import {
   EVENT_ANSWER_KINDS,
   formatFullDateTime,
+  NOTIFICATION_NEW_MARKER,
   notificationReasonSentence,
   notificationSentence,
   notificationSentenceHasTitle,
@@ -96,7 +97,7 @@ export function NotificationLine(props: NotificationLineProps) {
   const newWord = isNew && (
     <>
       <span className="mr-1 inline-block rounded border border-primary px-1.5 py-px align-middle text-xs font-bold uppercase">
-        New
+        {NOTIFICATION_NEW_MARKER}
       </span>{' '}
     </>
   );

@@ -3,7 +3,10 @@ import {
   catchUpLineDetail,
   catchUpLineHeadline,
   catchUpSchema,
+  eventChangeSchema,
   FOLLOWING_KINDS,
+  NOTIFICATION_NEW_MARKER,
+  notificationKindSchema,
   notificationActorNames,
   notificationBellName,
   notificationReasonSentence,
@@ -133,6 +136,34 @@ describe('notificationSentence (#1484)', () => {
     expect(FOLLOWING_KINDS).not.toContain('event_comment');
   });
 
+  it('never starts a sentence with the word of the "New" marker, for every kind and every state of a line (#1799)', () => {
+    const marker = NOTIFICATION_NEW_MARKER.toLowerCase();
+    const variants: Partial<Notification>[] = [
+      {},
+      { items_count: 1, title: null },
+      { items_count: 5 },
+      { items_count: 5, title: null },
+      { actor: null, actors: [] },
+      { space: null },
+      { event_starts_at: new Date('2026-11-18T16:00:00Z') },
+      { event_starts_at: new Date('2026-11-18T16:00:00Z'), title: null },
+      { event_starts_at: null, title: null },
+      { can_join: true, event_starts_at: new Date('2026-11-18T16:00:00Z') },
+      ...eventChangeSchema.options.map((change) => ({ event_change: change, event_starts_at: new Date('2026-11-18T16:00:00Z') })),
+      { event_change: null },
+    ];
+    let checked = 0;
+    for (const kind of notificationKindSchema.options) {
+      for (const variant of variants) {
+        const sentence = notificationSentence(notification({ kind, ...variant }), 'Europe/Brussels');
+        expect(sentence, `${kind} ${JSON.stringify(variant)}`).not.toBe('');
+        expect(sentence.split(/\s+/)[0]?.toLowerCase(), `${kind}: ${sentence}`).not.toBe(marker);
+        checked += 1;
+      }
+    }
+    expect(checked).toBe(notificationKindSchema.options.length * variants.length);
+  });
+
   it('uses the last author when the bundle has no list, and "Deleted member" without an author', () => {
     expect(notificationActorNames(notification({ actors: [], actor: person('Zoe') }))).toBe('Zoe');
     expect(notificationSentence(notification({ actors: [], actor: null }))).toBe('Deleted member replied to your post');
@@ -182,7 +213,7 @@ describe('the "Following" kinds (#1497)', () => {
     );
     expect(notificationSentence(level2({ kind: 'space_post', items_count: 1 }))).toBe('Anna posted in Open discussion: Notes workflow');
     expect(notificationSentence(level2({ kind: 'space_post', items_count: 4 }))).toBe('4 new posts in Open discussion');
-    expect(notificationSentence(level2({ kind: 'space_chat', items_count: 9, title: null }))).toBe('New messages in Open discussion');
+    expect(notificationSentence(level2({ kind: 'space_chat', items_count: 9, title: null }))).toBe('Messages in Open discussion');
     expect(
       notificationSentence(
         level2({ kind: 'lesson_new', items_count: 1, title: 'Lesson one', space: { cuid: 's2', slug: 'c', name: 'Course' } }),
@@ -210,7 +241,7 @@ describe('the "Following" kinds (#1497)', () => {
     expect(notificationSentenceHasTitle(event)).toBe(true);
     expect(notificationShowsItem(event)).toBe(true);
     expect(FOLLOWING_KINDS).toContain('event_new');
-    expect(notificationSentence({ ...event, event_starts_at: null })).toBe('New event in Office hours');
+    expect(notificationSentence({ ...event, event_starts_at: null })).toBe('An event in Office hours');
     expect(
       notificationSchema
         .parse({
