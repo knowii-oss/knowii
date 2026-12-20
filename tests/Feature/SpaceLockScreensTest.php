@@ -305,6 +305,28 @@ test('a space that leaves "groups" stops showing locked in the same write, and k
     expect($back->show_locked)->toBeFalse();
 })->with(['members', 'public']);
 
+test('a change of visibility and a switch at the same moment both answer: the space that leaves "groups" stops showing locked', function () {
+    // The first manager read the space before the second one turned the switch on
+    $readBefore = $this->course->fresh();
+    lockScreenWrite($this->c['owner'], $this->course, lockScreenInput());
+
+    $space = app(UpdatesSpaces::class)->update($this->c['admin'], $readBefore, ['visibility' => 'members']);
+
+    expect($space->show_locked)->toBeFalse()
+        ->and($this->course->fresh()?->show_locked)->toBeFalse()
+        ->and($this->course->fresh()?->visibility)->toBe(KnowiiSpaceVisibility::Members);
+});
+
+test('a switch and a change of visibility at the same moment both answer: the switch on a space that left "groups" is refused by the rule', function () {
+    // The first manager read the space before the second one made it a space for members
+    $readBefore = $this->course->fresh();
+    app(UpdatesSpaces::class)->update($this->c['admin'], $this->course->fresh(), ['visibility' => 'members']);
+
+    expect(lockScreenErrors(fn () => app(UpdatesSpaceLockScreens::class)->update($this->c['owner'], $readBefore, lockScreenInput())))->toBe(['show_locked'])
+        ->and(SpaceLockScreen::query()->count())->toBe(0)
+        ->and($this->course->fresh()?->show_locked)->toBeFalse();
+});
+
 test('a change that keeps "groups" keeps the switch', function () {
     lockScreenWrite($this->c['owner'], $this->course, lockScreenInput());
 
