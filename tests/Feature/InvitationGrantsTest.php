@@ -466,9 +466,10 @@ test('a member with 20 tags joins; the 21st tag is skipped with one log line wit
     $invitation = grantsInvitation($this->community, 'qx-grace@example.com', [$this->paid], [$this->founder]);
     Log::spy();
 
-    $community = app(AcceptsCommunityInvitations::class)->accept($grace, $invitation);
+    $accepted = app(AcceptsCommunityInvitations::class)->accept($grace, $invitation);
 
-    expect($community->id)->toBe($this->community->id)
+    expect($accepted->community->id)->toBe($this->community->id)
+        ->and($accepted->joined)->toBeFalse()
         ->and($this->founder->members()->whereKey($grace->id)->exists())->toBeFalse()
         ->and($this->paid->members()->whereKey($grace->id)->exists())->toBeTrue()
         ->and(CommunityInvitation::query()->whereKey($invitation->id)->exists())->toBeFalse();
