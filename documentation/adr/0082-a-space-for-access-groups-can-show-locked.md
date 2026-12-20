@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-19
 - Issue: #1421
-- Pull request: #NNNN (the number is written at the merge)
+- Pull request: #1796
 - Design: [Locked spaces](../design/locked-spaces/design.md)
 - Amends: [0025](0025-access-groups.md) (point 5 is replaced; alternative 3 is taken), [0012](0012-space-groups-and-typed-spaces.md) (point 8: the navigation), [0011](0011-rest-api-design-guide.md) (point 10: the lock screen routes)
 
