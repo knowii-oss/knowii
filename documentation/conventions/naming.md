@@ -27,7 +27,7 @@ Names are in English. One concept has one name everywhere: in the database, the 
 | hidden member            | unlisted member, private member                   | A member whom the other members do not find in the member list, by their own choice (`users.show_in_member_list`, ADR 0063)                                                                        |
 | notification email group | list, topic, subscription                         | What "Stop emails like this" stops: replies and mentions, direct messages, important news, the weekly summary, events (`KnowiiNotificationEmailGroup`, ADR 0054)                                   |
 | upload                   | attachment, file                                  | A file a member sent (images first)                                                                                                                                                                |
-| report                   | flag, complaint, notice (in the code)             | The notice of one person about one item: a row of `reports` (`App\Models\Report`, ADR 0081). The screens also say "report" for a moderation case                                                   |
+| report                   | flag, complaint                                   | The notice of one person about one item: a row of `reports` (`App\Models\Report`, ADR 0081). The screens also say "report" for a moderation case                                                   |
 | moderation case          | ticket, review, report (in the code)              | One reported item, the reports of people on it and the decision of the team (`App\Models\ModerationCase`, ADR 0081). The screens say "report": the queue "Reports", a case page "Report on a post" |
 
 ## PHP
