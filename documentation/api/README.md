@@ -50,6 +50,8 @@ A personal API token (created on the "API tokens" page of the user menu) has abi
 | `invitations:write` | Invite many people from a file: upload, send, send again, delete an import (not in the default set). A single invitation keeps `communities:write` |
 | `invite-links:read`  | Read the invite links of a community and who joined through them (not in the default set) |
 | `invite-links:write` | Create, change and delete the invite links of a community (not in the default set) |
+| `reports:read` | Read the reports that you sent, in every community, with the result for each item (not in the default set) |
+| `reports:write` | Report a post, a comment, a chat message, a resource or a member profile, and withdraw your report while it is open (not in the default set) |
 | `identities:read`   | Read the provider accounts that you connected to sign in: the issuer, a label and the dates, never the identifier at the provider (not in the default set) |
 | `identities:write`  | Disconnect a provider account (not in the default set)                |
 | `entitlements:read` | Read the entitlement keys that the sign-in provider reported for you and the date of the last check (not in the default set) |
@@ -301,6 +303,18 @@ A delete by the author keeps what other people wrote (#1565, [ADR 0050](../adr/0
 | `DELETE /v1/communities/{community}/spaces/{space}/posts/{post}` | The author or a moderator deletes a post. With comments of other people, the post stays as a marker (no title, no text, no author, the slug `deleted-{cuid}`, not pinned) with every comment: 200 and a message. The lists skip it; `GET .../posts/{post}` returns it with `deleted_at`. Otherwise it goes with its comments: 204. Body `delete_comments` (a boolean, optional): true deletes the post and its whole discussion, for the moderators of the space only (403 for the others). A marker is not deleted again without it (403). 400 for a value that is not a boolean. Needs `posts:write` |
 
 A marker whose last reply goes stays, like a deleted chat message.
+
+## Reports
+
+A member reports an item of a community to the team that may decide on it (#1394, [ADR 0081](../adr/0081-a-report-opens-a-moderation-case-per-item.md)). The first report of an item opens its moderation case, with a copy of the item as it was then; a later report of another person joins the open case, and one person counts once. Nothing marks a reported item for its readers.
+
+| Route | What it does |
+| ----- | ------------ |
+| `POST /v1/communities/{community}/reports` | Body `item_kind` (`post`, `comment`, `chat_message`, `resource`, `profile`), `item_cuid` (the cuid of the member for a profile), `reason` (`spam`, `harassment`, `rules`, `illegal`, `other`), `text` (up to 1000 characters; required with `illegal` and `other`), `good_faith` (must be true with `illegal`). 201 with the new report, 200 with your earlier report on the same open case. The answers, in this order: 400 for `item_kind` or `item_cuid`; 404 for an item that does not exist in the community or that you cannot read (the same answer); 403 when you read it and are not a member; 422 for your own item, a deleted item and the content of the owner of the community (the message names the address of the operator); 400 for the other fields; 200; 422 for an item that the team kept after your report and that did not change since; 429 after 10 new reports in 24 hours in the community. A report `illegal` also mails the operator, without your name. Limiter `reports`, 5 a minute. Needs `reports:write` |
+| `DELETE /v1/communities/{community}/reports/{report}` | Withdraw your report while its case is open: 204; the case goes with its last report. 404 for a report of another person, 422 for a closed case. Needs `reports:write` |
+| `GET /v1/user/reports` | Your reports in every community, newest first, with `result`: `open`, `removed`, `kept`, `gone`, `not_decided` or `removed_from_community`. `limit` and `offset`. Needs `reports:read` |
+
+"Changed since the team kept it" reads the time of the last edit of a post, a comment or a message, and compares the copy for a resource and a profile, which have no time of edit.
 
 ## Keep it current
 

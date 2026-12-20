@@ -228,6 +228,10 @@ class JetstreamServiceProvider extends ServiceProvider
             // Invite links (#1391, ADR 0062): never in the default set, a link opens the community to anyone who holds it
             'invite-links:read',
             'invite-links:write',
+            // Reports of content (#1394, ADR 0081): never in the default set, a token that reads posts does not report in the name
+            // of the member
+            'reports:read',
+            'reports:write',
         ];
 
         Jetstream::permissions($allPermissions);

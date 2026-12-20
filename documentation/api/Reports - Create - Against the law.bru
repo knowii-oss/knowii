@@ -1,0 +1,30 @@
+meta {
+  name: Reports - Create - Against the law
+  type: http
+  seq: 243
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/reports
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "item_kind": "comment",
+    "item_cuid": "<cuid of a comment of another member>",
+    "reason": "illegal",
+    "text": "It gives the home address of a person, without their consent.",
+    "good_faith": true
+  }
+}
+
+docs {
+  Reports an item as against the law (#1394, ADR 0081): the text is required (400 "Say what is wrong."), and good_faith must be true ("I believe that this report is correct and complete", 400 otherwise). The report goes to the team of the community, and one mail goes to the contact address of the operator, without your name. Ability reports:write.
+}

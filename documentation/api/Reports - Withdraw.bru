@@ -1,0 +1,19 @@
+meta {
+  name: Reports - Withdraw
+  type: http
+  seq: 244
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/reports/<cuid of your report>
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Withdraws your report while its case is open (#1394, ADR 0081): 204. When it was the last report of the case, the case and its copy of the item go too. A report of another person answers 404; a report whose case is closed answers 422, "This report is closed. It can no longer be withdrawn." The report still counts in your daily limit. Ability reports:write.
+}

@@ -1,0 +1,19 @@
+meta {
+  name: Reports - Mine
+  type: http
+  seq: 245
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/user/reports?limit=10&offset=0
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The reports that you sent, in every community, newest first (#1394, ADR 0081): the community, item_kind and item_cuid, the reason, your text, good_faith, and result: open, removed, kept, gone (the item went before a decision), not_decided, or removed_from_community (a profile). Never another reporter, the number of reports, the rule, the note or who decided. Offset pagination. Ability reports:read.
+}

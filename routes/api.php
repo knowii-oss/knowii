@@ -37,6 +37,7 @@ use App\Http\Controllers\API\PingApiController;
 use App\Http\Controllers\API\PostApiController;
 use App\Http\Controllers\API\QuizApiController;
 use App\Http\Controllers\API\ReactionApiController;
+use App\Http\Controllers\API\ReportApiController;
 use App\Http\Controllers\API\SpaceApiController;
 use App\Http\Controllers\API\SpaceGroupApiController;
 use App\Http\Controllers\API\SpaceLockScreenApiController;
@@ -129,6 +130,8 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         // "My events" (#1515, ADR 0053): the events that the member answered Yes or Replay only, and the ones they host, in all
         // their communities. Only the events of the spaces that the member can read today
         Route::get(ApiRoutes::USER_EVENTS, [UserEventApiController::class, 'index'])->middleware('ability:events:read');
+        // The reports that the member sent, in every community (#1394, ADR 0081): own rows only, the ability is not in the default set
+        Route::get(ApiRoutes::USER_REPORTS, [ReportApiController::class, 'index'])->middleware('ability:reports:read');
         Route::post(ApiRoutes::USERS_IS_USERNAME_AVAILABLE, [UserApiController::class, 'isUsernameAvailable'])->middleware('ability:user:read');
 
         // The communities of the current member (#828)
@@ -323,6 +326,9 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         // The people whom a manager removed cannot join again by themselves, until a manager lifts it (#1486)
         Route::get(ApiRoutes::COMMUNITY_JOIN_BLOCKS, [CommunityJoinBlockApiController::class, 'index'])->middleware('ability:communities:read');
         Route::delete(ApiRoutes::COMMUNITY_JOIN_BLOCK, [CommunityJoinBlockApiController::class, 'destroy'])->middleware('ability:communities:write');
+        // A member reports an item of the community, and withdraws their report (#1394, ADR 0081). The action counts the daily limit
+        Route::post(ApiRoutes::COMMUNITY_REPORTS, [ReportApiController::class, 'store'])->middleware('ability:reports:write')->middleware('throttle:reports');
+        Route::delete(ApiRoutes::COMMUNITY_REPORT, [ReportApiController::class, 'destroy'])->middleware('ability:reports:write');
 
         // Access groups (#1241, ADR 0025). scopeBindings: a group of another community gives a 404
         Route::scopeBindings()->group(function () {
