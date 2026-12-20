@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Community } from '@knowii/common';
+import type { Community, NavigationSpaceGroup } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { fakeEcho } from '@/test-utils/fake-echo';
 import { CommunityShell } from './CommunityShell';
@@ -104,6 +104,34 @@ describe('CommunityShell for a visitor (#1387)', () => {
   });
 });
 
+// A space group with a public space: the globe shows to a member only (#1579)
+const publicGroups: NavigationSpaceGroup[] = [
+  {
+    cuid: 'talk',
+    name: 'Talk',
+    position: 0,
+    created_at: new Date(),
+    updated_at: new Date(),
+    spaces: [
+      {
+        cuid: 'open',
+        name: 'Open talk',
+        slug: 'open-talk',
+        description: '',
+        emoji: '',
+        type: 'discussion',
+        visibility: 'public',
+        posting_policy: 'members',
+        position: 0,
+        space_group_cuid: 'talk',
+        locked: false,
+        created_at: new Date(),
+        updated_at: new Date(),
+      },
+    ],
+  },
+];
+
 describe('the links of a member above the spaces: "Messages" and "Members" (#1186, #148)', () => {
   // The addresses of the pages, as the routes of the application build them
   const routes: Record<string, string> = {
@@ -137,10 +165,13 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     signedIn.url = '/';
   });
 
-  function renderFor(changes: Partial<Community> = {}) {
+  function renderFor(changes: Partial<Community> = {}, spaceGroups: NavigationSpaceGroup[] = []) {
     return render(
       <AppDataProvider>
-        <CommunityShell community={{ ...community, is_member: true, visibility: 'private', ...changes } as Community} spaceGroups={[]}>
+        <CommunityShell
+          community={{ ...community, is_member: true, visibility: 'private', ...changes } as Community}
+          spaceGroups={spaceGroups}
+        >
           <p>Content</p>
         </CommunityShell>
       </AppDataProvider>,
@@ -238,6 +269,37 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
       expect(members).not.toHaveClass('font-bold');
     },
   );
+
+  it('gives "Messages" and "Members" 44 px on small screens, like the entries of the spaces (Front-end rule 9)', async () => {
+    renderFor({}, publicGroups);
+
+    const drawer = await openDrawer();
+    for (const name of ['Messages', 'Members', 'Open talk, visitors can read this']) {
+      expect(within(drawer).getByRole('link', { name })).toHaveClass('min-h-11', 'md:min-h-0');
+    }
+  });
+
+  it('shows the globe of a public space to a member (#1579)', () => {
+    renderFor({}, publicGroups);
+
+    expect(within(sidebar()).getByRole('link', { name: 'Open talk, visitors can read this' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a visitor', null, { is_member: false }],
+    ['a signed-in person who is not a member', { cuid: 'u1', show_online_status: true }, { is_member: false }],
+    [
+      'the owner of a personal community, whose spaces are for the owner only',
+      { cuid: 'u1', show_online_status: true },
+      { visibility: 'personal' as const },
+    ],
+  ])('shows no globe to %s', (_who, user, changes) => {
+    signedIn.user = user;
+    renderFor(changes, publicGroups);
+
+    expect(within(sidebar()).getByRole('link', { name: 'Open talk' })).toBeInTheDocument();
+    expect(screen.queryByText(/visitors can read this/)).toBeNull();
+  });
 
   it('keeps the count of the unread messages on "Messages", and marks it on the pages of the messages', () => {
     signedIn.url = '/community/tests/messages/abc';
