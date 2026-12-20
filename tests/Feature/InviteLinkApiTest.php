@@ -286,7 +286,7 @@ test('a person whom a manager removed gets 422 with the text of the block', func
     CommunityJoinBlock::query()->create(['community_id' => $this->community->id, 'user_id' => $this->newcomer->id]);
 
     ilapiAs($this->newcomer)->postJson(ilapiTokenPath($this->link->token, ApiRoutes::INVITE_LINK_MEMBERSHIP))
-        ->assertStatus(422)->assertJsonPath('message', 'You cannot join this community by yourself. Ask its managers for an invitation.');
+        ->assertStatus(422)->assertJsonPath('message', 'You cannot join this community by yourself. Ask the team for an invitation.');
 });
 
 test('every link that does not work gives the same 404 as an unknown token, on the read and on the join', function (string $case) {

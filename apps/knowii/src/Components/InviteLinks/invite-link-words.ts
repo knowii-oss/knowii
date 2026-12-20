@@ -98,7 +98,7 @@ export const INVITE_LINK_WORDS = {
   welcome: (community: string) => `Welcome to ${community}`,
   alreadyMember: 'You are already a member of this community.',
   openCommunity: 'Open the community',
-  blocked: 'You cannot join this community by yourself. Ask its managers for an invitation.',
+  blocked: 'You cannot join this community by yourself. Ask the team for an invitation.',
   unusableTitle: 'This invite link does not work',
   // WARNING: aligned with InviteLinkTexts::UNUSABLE (the answer of the API)
   unusableMessage: 'This invite link does not work. Ask the person who gave it to you for a new one.',

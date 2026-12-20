@@ -237,7 +237,7 @@ A shared community is by invitation (`join_policy` `invitation`, the default) or
 | Route | What it does |
 | ----- | ------------ |
 | `PATCH /v1/communities/{community}/join-policy` | Change who can join (owner and admins). Body: `join_policy`. Never for a personal community (400) |
-| `POST /v1/communities/{community}/membership` | Join an open community by yourself, as a member. 201 with the community as a member sees it, and `metadata.hidden_from_member_list` (whether the join hid you because an invitation of your address carried that choice, #1396). 422 with a message when the community is by invitation, you are a member, or a manager removed you ("You cannot join this community by yourself. Ask its managers for an invitation."). Needs a verified address (403 without). Limited to 10 a minute per person |
+| `POST /v1/communities/{community}/membership` | Join an open community by yourself, as a member. 201 with the community as a member sees it, and `metadata.hidden_from_member_list` (whether the join hid you because an invitation of your address carried that choice, #1396). 422 with a message when the community is by invitation, you are a member, or a manager removed you ("You cannot join this community by yourself. Ask the team for an invitation."). Needs a verified address (403 without). Limited to 10 a minute per person |
 | `GET /v1/communities/{community}/join-blocks` | The people whom a manager removed (owner, admins, moderators with `manage_members`) |
 | `DELETE /v1/communities/{community}/join-blocks/{member}` | "May join again": the person can join by themselves again (same managers). 204, or 404 without a block |
 

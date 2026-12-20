@@ -23,7 +23,7 @@ final class InviteLinkTexts
 
     public const string ALREADY_MEMBER = 'You are already a member of this community';
 
-    public const string BLOCKED = 'You cannot join this community by yourself. Ask its managers for an invitation.';
+    public const string BLOCKED = 'You cannot join this community by yourself. Ask the team for an invitation.';
 
     // The join of the page when this browser opened another invite link after the page loaded (another tab): the page
     // now shows the newer link

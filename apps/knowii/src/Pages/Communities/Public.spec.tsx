@@ -71,10 +71,10 @@ function renderPage(posts: NewestPost[] = newestPosts) {
   render(<PublicCommunityPage community={community} spaceGroups={[] as SpaceGroup[]} newestPosts={posts} nextEvents={[]} />);
 }
 
-const BY_INVITATION = 'This community is by invitation. Ask a member for an invitation.';
+const BY_INVITATION = 'This community is by invitation. Ask the team for an invitation.';
 
 describe('The public community page (#1485)', () => {
-  it('shows the name, the description, and to a visitor of a community by invitation the invitation text and "Sign in", no "Sign up" (#1578)', () => {
+  it('shows the name, the description, and to a visitor of a community by invitation the invitation text, with no "Sign in" in the body (the top bar has it) and no "Sign up" (#1578, #1594)', () => {
     page.user = null;
     renderPage();
 
@@ -82,8 +82,7 @@ describe('The public community page (#1485)', () => {
     expect(screen.getByText('A place to learn')).toBeInTheDocument();
     const slot = document.querySelector('[data-slot="join"]') as HTMLElement;
     expect(within(slot).getByText(BY_INVITATION)).toBeInTheDocument();
-    expect(within(slot).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
-    expect(screen.getAllByRole('link', { name: 'Sign in' })).toHaveLength(1);
+    expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
     expect(screen.queryByRole('link', { name: /Sign up/ })).toBeNull();
   });
 
@@ -184,7 +183,8 @@ describe('The public community page (#1485)', () => {
     renderPage();
 
     expect(screen.queryByText(/[0-9]+ members?/i)).toBeNull();
-    expect(screen.queryByText(/team/i)).toBeNull();
+    // The invitation line names the team as a group (#1594), never its people
+    expect(screen.queryAllByText(/team/i).map((element) => element.textContent)).toEqual([BY_INVITATION]);
   });
 });
 

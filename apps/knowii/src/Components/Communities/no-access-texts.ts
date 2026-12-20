@@ -22,7 +22,7 @@ export const NO_ACCESS_GENERAL_REASON =
 /**
  * The next step in a community by invitation
  */
-export const NO_ACCESS_BY_INVITATION = 'This community is by invitation. Ask a member for an invitation.';
+export const NO_ACCESS_BY_INVITATION = 'This community is by invitation. Ask the team for an invitation.';
 
 /**
  * The link to the public page of the community

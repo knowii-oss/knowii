@@ -45,7 +45,7 @@ export const ByInvitation: Story = {
   args: {
     children: (
       <>
-        <p>This community is by invitation. Ask a member for an invitation.</p>
+        <p>This community is by invitation. Ask the team for an invitation.</p>
         <a href="#community" className={buttonClasses({ variant: 'secondary' })}>
           Go to the community page
         </a>

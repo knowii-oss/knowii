@@ -111,8 +111,8 @@ function JoinButton({ community, label, focusAfterJoin }: JoinCommunityProps) {
  * The way in of a community (#1486, ADR 0044), for someone who is not a member. In an open community, a signed-in person
  * presses "Join <community>", a visitor gets "Sign up to join <community>" and "Sign in" (the sign-up or the sign-in
  * comes back to the page that they were reading, where one click joins: nothing joins by itself). In a community by
- * invitation, both read that it is by invitation; a visitor also gets "Sign in" for the members, and no "Sign up": an
- * account does not let them in (#1578). Shows nothing for a member.
+ * invitation, both read that it is by invitation, with no button: an account does not let them in (#1578), and a member
+ * signs in with the "Sign in" of the top bar (#1594). Shows nothing for a member.
  *
  * A person whom a manager removed also sees "Join"; the server refuses the join, and its message shows under the button.
  */
@@ -124,16 +124,7 @@ export function JoinCommunity({ community, label, focusAfterJoin }: JoinCommunit
   }
 
   if (community.join_policy !== 'open') {
-    return (
-      <div className="flex flex-col items-start gap-2">
-        <p className="text-sm">{NO_ACCESS_BY_INVITATION}</p>
-        {!user && (
-          <LinkButton href={route(LOGIN_URL)} variant="secondary">
-            Sign in
-          </LinkButton>
-        )}
-      </div>
-    );
+    return <p className="text-sm">{NO_ACCESS_BY_INVITATION}</p>;
   }
 
   if (!user) {

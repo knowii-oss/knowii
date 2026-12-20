@@ -48,7 +48,7 @@ const community = (changes: Partial<Community> = {}) =>
     ...changes,
   }) as Community;
 
-const BY_INVITATION = 'This community is by invitation. Ask a member for an invitation.';
+const BY_INVITATION = 'This community is by invitation. Ask the team for an invitation.';
 
 function renderSection(options: { visitor: boolean; community: Community; canComment?: boolean; closed?: boolean; comments?: Comment[] }) {
   page.user = options.visitor ? null : { cuid: 'u9' };

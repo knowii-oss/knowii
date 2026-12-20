@@ -37,7 +37,7 @@ class JoinCommunity implements JoinsCommunities
             $locked = Community::query()->whereKey($community->id)->lockForUpdate()->firstOrFail();
 
             if (! $locked->isOpen()) {
-                throw new BusinessException('This community is by invitation only. Ask its managers for an invitation');
+                throw new BusinessException('This community is by invitation only. Ask the team for an invitation.');
             }
 
             if ($user->belongsToCommunity($locked)) {
@@ -45,7 +45,7 @@ class JoinCommunity implements JoinsCommunities
             }
 
             if ($locked->joinBlocks()->where('user_id', $user->id)->exists()) {
-                throw new BusinessException('You cannot join this community by yourself. Ask its managers for an invitation.');
+                throw new BusinessException('You cannot join this community by yourself. Ask the team for an invitation.');
             }
 
             $locked->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Member]);

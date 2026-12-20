@@ -76,12 +76,12 @@ describe('SpacePage, the way in of an open community (#1486)', () => {
     expect(within(header).getByRole('link', { name: 'Sign in' })).toBeInTheDocument();
   });
 
-  it('says that a community by invitation is by invitation, with "Sign in" and no "Sign up" (#1578)', () => {
+  it('says that a community by invitation is by invitation, with no "Sign in" in the body (the top bar has it) and no "Sign up" (#1578, #1594)', () => {
     renderPage({ ...props.community, join_policy: 'invitation', is_member: false } as Community);
 
     const header = screen.getByRole('banner');
-    expect(within(header).getByText('This community is by invitation. Ask a member for an invitation.')).toBeInTheDocument();
-    expect(within(header).getByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+    expect(within(header).getByText('This community is by invitation. Ask the team for an invitation.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
     expect(screen.queryByRole('link', { name: /Sign up/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Join/ })).toBeNull();
   });
