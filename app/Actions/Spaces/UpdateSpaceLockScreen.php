@@ -1,0 +1,129 @@
+<?php
+
+namespace App\Actions\Spaces;
+
+use App\Constants;
+use App\Contracts\Spaces\UpdatesSpaceLockScreens;
+use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiSpaceVisibility;
+use App\Events\Spaces\SpaceTreeChanged;
+use App\Models\Space;
+use App\Models\SpaceLockScreen;
+use App\Models\Upload;
+use App\Models\User;
+use App\Support\Markdown;
+use App\Support\PlainText;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Replaces the lock screen of a space and the switch "Show to members without access, with a lock" in one write (#1421,
+ * ADR 0082). The switch is accepted on a space for access groups of a shared community only; the text is stored on any
+ * space, as a draft while the switch is off. The text is Markdown, rendered without mention links and without video
+ * players: the members without access read it.
+ */
+class UpdateSpaceLockScreen implements UpdatesSpaceLockScreens
+{
+    public const string SHOW_LOCKED_MESSAGE = 'Only a space for access groups can show locked';
+
+    public const string IMAGE_MESSAGE = 'Choose an image uploaded in this community';
+
+    final public function update(User $user, Space $space, array $input): SpaceLockScreen
+    {
+        Log::info('Processing request to update the lock screen of a space', ['space' => $space->cuid]);
+
+        $community = $space->community;
+
+        // The people who manage the spaces and read this one (#1325)
+        Gate::forUser($user)->authorize('manageLockScreen', $space);
+
+        PlainText::clean($input, ['title', 'image_alt']);
+        if (is_array($input['ways_in'] ?? null)) {
+            $input['ways_in'] = array_map(static function ($wayIn) {
+                if (is_array($wayIn)) {
+                    PlainText::clean($wayIn, ['name', 'text']);
+                }
+
+                return $wayIn;
+            }, $input['ways_in']);
+        }
+
+        /** @var array{show_locked: bool, title?: string|null, body?: string|null, image_upload_cuid?: string|null, image_alt?: string|null, ways_in?: list<array{name: string, text: string|null, url: string}>} $validated */
+        $validated = Validator::make($input, [
+            'show_locked' => ['required', 'boolean:strict'],
+            'title' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_LOCK_SCREEN_TITLE],
+            'body' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_LOCK_SCREEN_BODY],
+            'image_upload_cuid' => ['sometimes', 'nullable', 'string'],
+            'image_alt' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_LOCK_SCREEN_IMAGE_ALT],
+            // The whole list, in its order: a missing list is an empty one
+            'ways_in' => ['sometimes', 'array', 'list', 'max:'.Constants::MAX_LOCK_SCREEN_WAYS_IN],
+            // Exactly a name, a short text and an address: no other key
+            'ways_in.*' => ['array:name,text,url'],
+            'ways_in.*.name' => ['required', 'string', 'max:'.Constants::MAX_LENGTH_WAY_IN_NAME],
+            'ways_in.*.text' => ['present', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_WAY_IN_TEXT],
+            'ways_in.*.url' => ['required', 'string', 'url:http,https', 'max:'.Constants::MAX_LENGTH_SPACE_URL],
+        ])->validate();
+
+        $showLocked = $validated['show_locked'];
+        if ($showLocked && ($space->visibility !== KnowiiSpaceVisibility::Groups || $community->visibility === KnowiiCommunityVisibility::Personal)) {
+            throw ValidationException::withMessages(['show_locked' => self::SHOW_LOCKED_MESSAGE]);
+        }
+
+        $imageId = self::imageId($space, $validated['image_upload_cuid'] ?? null);
+        $body = blank($validated['body'] ?? null) ? null : (string) $validated['body'];
+        $waysIn = array_map(static fn (array $wayIn): array => [
+            'name' => $wayIn['name'],
+            'text' => $wayIn['text'] ?? '',
+            'url' => trim($wayIn['url']),
+        ], $validated['ways_in'] ?? []);
+
+        $changed = $space->show_locked !== $showLocked;
+
+        $lockScreen = DB::transaction(function () use ($space, $community, $validated, $body, $imageId, $waysIn, $showLocked): SpaceLockScreen {
+            $lockScreen = SpaceLockScreen::query()->firstOrNew(['space_id' => $space->id], ['community_id' => $community->id]);
+            $lockScreen->fill([
+                'title' => $validated['title'] ?? null,
+                'body' => $body,
+                'body_html' => $body === null ? null : Markdown::render($body, videos: false),
+                'image_upload_id' => $imageId,
+                'image_alt' => $validated['image_alt'] ?? null,
+                'ways_in' => $waysIn,
+            ]);
+            $lockScreen->save();
+            $lockScreen->syncUploads();
+
+            $space->update(['show_locked' => $showLocked]);
+
+            return $lockScreen;
+        });
+
+        // The navigation of the members without access changes; nobody gains or loses a read, so no live connection ends
+        if ($changed) {
+            SpaceTreeChanged::dispatch($community->cuid);
+        }
+
+        Log::info('Lock screen of a space updated', ['space' => $space->cuid, 'show_locked' => $showLocked]);
+
+        return $lockScreen->setRelation('space', $space);
+    }
+
+    /**
+     * The image: an upload of the same community (from `POST communities/{community}/uploads`). Null removes it.
+     */
+    private static function imageId(Space $space, ?string $cuid): ?int
+    {
+        if ($cuid === null || trim($cuid) === '') {
+            return null;
+        }
+
+        $id = Upload::query()->where('cuid', $cuid)->where('community_id', $space->community_id)->value('id');
+        if (! is_int($id)) {
+            throw ValidationException::withMessages(['image_upload_cuid' => self::IMAGE_MESSAGE]);
+        }
+
+        return $id;
+    }
+}

@@ -1,0 +1,285 @@
+<?php
+
+use App\Contracts\Spaces\UpdatesSpaceLockScreens;
+use App\Contracts\Uploads\UploadsImages;
+use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
+use App\Events\Spaces\SpaceTreeChanged;
+use App\Models\AccessGroup;
+use App\Models\Community;
+use App\Models\Space;
+use App\Models\SpaceGroup;
+use App\Models\SpaceLockScreen;
+use App\Models\Upload;
+use App\Models\User;
+use App\Support\Markdown;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+
+/*
+ * The lock screen of a space for access groups (#1421, ADR 0082, slice 1): what its managers write for the members without
+ * access, and the switch that shows the space locked. No member reads it yet: the lock page and the navigation come later.
+ */
+
+beforeEach(function () {
+    Event::fake([SpaceTreeChanged::class]);
+    Storage::fake('public');
+    $this->c = communityWithMembers();
+    $community = $this->c['community'];
+    $this->paid = AccessGroup::query()->create(['community_id' => $community->id, 'name' => 'Paid members']);
+    $this->group = SpaceGroup::factory()->create(['community_id' => $community->id]);
+    // A course of the paid members; the moderator is one of them, the member is not
+    $this->course = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Groups, 'name' => 'Advanced course']);
+    $this->course->accessGroups()->attach($this->paid);
+    $this->paid->members()->attach($this->c['moderator']);
+    $this->membersSpace = Space::factory()->inGroup($this->group)->create(['visibility' => KnowiiSpaceVisibility::Members]);
+});
+
+/**
+ * @param  array<string, mixed>  $input
+ */
+function lockScreenWrite(User $user, Space $space, array $input): SpaceLockScreen
+{
+    return app(UpdatesSpaceLockScreens::class)->update(User::query()->findOrFail($user->id), $space->fresh() ?? $space, $input);
+}
+
+function lockScreenImage(User $user, Community $community): Upload
+{
+    return app(UploadsImages::class)->upload($user, $community, [
+        'file' => UploadedFile::fake()->image('offer.jpg', 40, 40),
+        'alt' => 'The offer',
+    ]);
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function lockScreenInput(array $changes = []): array
+{
+    return [
+        'show_locked' => true,
+        'title' => 'The advanced course',
+        'body' => 'Six weeks of practice. See the [plan](https://example.com/plan).',
+        'image_upload_cuid' => null,
+        'image_alt' => null,
+        'ways_in' => [
+            ['name' => 'Buy the course', 'text' => 'Lifetime access', 'url' => 'https://shop.example.com/course'],
+            ['name' => 'Join the yearly plan', 'text' => '', 'url' => 'http://example.com/yearly'],
+        ],
+        ...$changes,
+    ];
+}
+
+function lockScreenErrors(callable $write): array
+{
+    try {
+        $write();
+    } catch (ValidationException $e) {
+        return array_keys($e->errors());
+    }
+
+    return [];
+}
+
+test('the owner writes the lock screen and shows the space locked, in one write', function () {
+    $lockScreen = lockScreenWrite($this->c['owner'], $this->course, lockScreenInput());
+
+    expect($lockScreen->title)->toBe('The advanced course')
+        ->and($lockScreen->body)->toBe('Six weeks of practice. See the [plan](https://example.com/plan).')
+        ->and($lockScreen->body_html)->toContain('<a rel="nofollow noopener noreferrer" target="_blank" href="https://example.com/plan">plan</a>')
+        ->and($lockScreen->ways_in)->toBe([
+            ['name' => 'Buy the course', 'text' => 'Lifetime access', 'url' => 'https://shop.example.com/course'],
+            ['name' => 'Join the yearly plan', 'text' => '', 'url' => 'http://example.com/yearly'],
+        ])
+        ->and($lockScreen->space_id)->toBe($this->course->id)
+        ->and($lockScreen->community_id)->toBe($this->c['community']->id)
+        ->and($this->course->fresh()?->show_locked)->toBeTrue();
+    Event::assertDispatched(SpaceTreeChanged::class, 1);
+
+    // A second write replaces the same row
+    lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['title' => null, 'body' => null, 'ways_in' => []]));
+    $row = SpaceLockScreen::query()->where('space_id', $this->course->id)->sole();
+    expect($row->title)->toBeNull()
+        ->and($row->body)->toBeNull()
+        ->and($row->body_html)->toBeNull()
+        ->and($row->ways_in)->toBe([]);
+    // The switch did not change: no second event
+    Event::assertDispatched(SpaceTreeChanged::class, 1);
+});
+
+test('the people who manage spaces and read the space write the lock screen; the others are refused', function (string $role, bool $allowed) {
+    $this->c['community']->update(['moderator_permissions' => [...$this->c['community']->moderatorPermissions(), 'manage_spaces' => true]]);
+    if ($role === 'moderator outside the group') {
+        $this->paid->members()->detach($this->c['moderator']);
+        $role = 'moderator';
+    }
+
+    $write = fn () => lockScreenWrite($this->c[$role], $this->course, lockScreenInput());
+
+    if ($allowed) {
+        expect($write()->exists)->toBeTrue();
+    } else {
+        expect($write)->toThrow(AuthorizationException::class);
+        expect(SpaceLockScreen::query()->count())->toBe(0)
+            ->and($this->course->fresh()?->show_locked)->toBeFalse();
+    }
+})->with([
+    'the owner' => ['owner', true],
+    'an admin' => ['admin', true],
+    'a moderator with the right, in the group' => ['moderator', true],
+    'a moderator with the right, outside the group' => ['moderator outside the group', false],
+    'a member' => ['member', false],
+    'a person who is not a member' => ['outsider', false],
+]);
+
+test('a moderator without the right "manage spaces" does not write the lock screen, even inside the group', function () {
+    expect(fn () => lockScreenWrite($this->c['moderator'], $this->course, lockScreenInput()))->toThrow(AuthorizationException::class);
+});
+
+test('the switch is refused on a space that is not for access groups, and the text is stored there as a draft', function () {
+    expect(lockScreenErrors(fn () => lockScreenWrite($this->c['owner'], $this->membersSpace, lockScreenInput())))->toBe(['show_locked']);
+    expect(SpaceLockScreen::query()->count())->toBe(0);
+
+    $draft = lockScreenWrite($this->c['owner'], $this->membersSpace, lockScreenInput(['show_locked' => false]));
+    expect($draft->title)->toBe('The advanced course')
+        ->and($this->membersSpace->fresh()?->show_locked)->toBeFalse();
+    Event::assertNotDispatched(SpaceTreeChanged::class);
+});
+
+test('the switch is refused in a personal community', function () {
+    $owner = User::factory()->withUserProfile()->create();
+    $community = Community::factory()->create(['owner_id' => $owner->id, 'visibility' => KnowiiCommunityVisibility::Personal]);
+    $group = AccessGroup::query()->create(['community_id' => $community->id, 'name' => 'Me']);
+    $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $community->id]))->create(['visibility' => KnowiiSpaceVisibility::Groups]);
+    $space->accessGroups()->attach($group);
+
+    expect(lockScreenErrors(fn () => lockScreenWrite($owner, $space, lockScreenInput())))->toBe(['show_locked']);
+    expect(lockScreenWrite($owner, $space, lockScreenInput(['show_locked' => false]))->exists)->toBeTrue();
+});
+
+test('the switch is a strict boolean and is required', function (array $changes) {
+    expect(lockScreenErrors(fn () => lockScreenWrite($this->c['owner'], $this->course, lockScreenInput($changes))))->toBe(['show_locked']);
+})->with([
+    'a string' => [['show_locked' => 'true']],
+    'a number' => [['show_locked' => 1]],
+    'missing' => [['show_locked' => null]],
+]);
+
+test('the limits of the texts are the constants', function (string $field, int $length) {
+    $at = str_repeat('a', $length);
+    $over = str_repeat('a', $length + 1);
+    $input = static fn (string $value): array => str_starts_with($field, 'ways_in')
+        ? lockScreenInput(['ways_in' => [['name' => 'Buy', 'text' => '', 'url' => 'https://example.com/buy', explode('.', $field)[2] => $value]]])
+        : lockScreenInput([$field => $value]);
+
+    expect(lockScreenErrors(fn () => lockScreenWrite($this->c['owner'], $this->course, $input($at))))->toBe([])
+        ->and(lockScreenErrors(fn () => lockScreenWrite($this->c['owner'], $this->course, $input($over))))->toBe([$field]);
+})->with([
+    'the title' => ['title', 100],
+    'the text' => ['body', 5000],
+    'the image text' => ['image_alt', 125],
+    'the name of a way in' => ['ways_in.0.name', 80],
+    'the short text of a way in' => ['ways_in.0.text', 200],
+]);
+
+test('a way in has exactly a name, a short text and an http or https address; five at most', function (array $wayIn, string $field) {
+    expect(lockScreenErrors(fn () => lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['ways_in' => [$wayIn]]))))->toContain($field);
+})->with([
+    'another key' => [['name' => 'Buy', 'text' => '', 'url' => 'https://example.com', 'price' => '10'], 'ways_in.0'],
+    'no short text key' => [['name' => 'Buy', 'url' => 'https://example.com'], 'ways_in.0.text'],
+    'no name' => [['name' => '', 'text' => '', 'url' => 'https://example.com'], 'ways_in.0.name'],
+    'no address' => [['name' => 'Buy', 'text' => ''], 'ways_in.0.url'],
+    'an address that is not http' => [['name' => 'Buy', 'text' => '', 'url' => 'javascript:alert(1)'], 'ways_in.0.url'],
+    'an ftp address' => [['name' => 'Buy', 'text' => '', 'url' => 'ftp://example.com/file'], 'ways_in.0.url'],
+    'an address too long' => [['name' => 'Buy', 'text' => '', 'url' => 'https://example.com/'.str_repeat('a', 2030)], 'ways_in.0.url'],
+    'not a list item' => [['Buy'], 'ways_in.0'],
+]);
+
+test('six ways in are refused, five are kept in their order', function () {
+    $ways = array_map(static fn (int $i): array => ['name' => "Way {$i}", 'text' => '', 'url' => "https://example.com/{$i}"], range(1, 6));
+
+    expect(lockScreenErrors(fn () => lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['ways_in' => $ways]))))->toBe(['ways_in']);
+
+    $kept = lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['ways_in' => array_slice($ways, 0, 5)]));
+    expect(array_column($kept->ways_in, 'name'))->toBe(['Way 1', 'Way 2', 'Way 3', 'Way 4', 'Way 5']);
+});
+
+test('an empty short text of a way in is stored as an empty string', function () {
+    $lockScreen = lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['ways_in' => [['name' => 'Buy', 'text' => null, 'url' => 'https://example.com/buy']]]));
+
+    // JSONB keeps the keys in its own order: the resource gives them in the order of the API
+    expect($lockScreen->fresh()?->ways_in)->toEqual([['name' => 'Buy', 'text' => '', 'url' => 'https://example.com/buy']]);
+});
+
+test('the text is rendered without mention links, without video players, with the rules of every text', function () {
+    $image = lockScreenImage($this->c['owner'], $this->c['community']);
+    $host = parse_url((string) config('app.url'), PHP_URL_HOST);
+    $body = implode("\n\n", [
+        "Ask @{$this->c['admin']->username} for help.",
+        'https://youtu.be/dQw4w9WgXcQ',
+        "![The offer]({$image->url()})",
+        '![A photo](https://images.example.com/photo.jpg)',
+        "[Our rules](https://{$host}/community/rules) and [the shop](https://shop.example.com)",
+        '<script>alert(1)</script>',
+    ]);
+
+    $html = (string) lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['body' => $body]))->body_html;
+
+    expect($html)->toContain('Ask @'.$this->c['admin']->username.' for help.')
+        ->not->toContain('class="mention"')
+        ->not->toContain('video-embed')
+        ->toContain('href="https://youtu.be/dQw4w9WgXcQ"')
+        // An upload gets its size; an http image stays an image
+        ->toContain('src="'.$image->url().'"')
+        ->toContain('width="40"')
+        ->toContain('src="https://images.example.com/photo.jpg"')
+        // A link of the instance opens in the same tab; another site in a new one, without the address of the page
+        ->toContain('<a href="https://'.$host.'/community/rules">Our rules</a>')
+        ->toContain('<a rel="nofollow noopener noreferrer" target="_blank" href="https://shop.example.com">the shop</a>')
+        ->not->toContain('<script>')
+        ->toContain('&lt;script&gt;')
+        ->and($html)->toBe(Markdown::render($body, videos: false));
+});
+
+test('the image is an upload of the same community', function () {
+    $other = communityWithMembers();
+    $foreign = lockScreenImage($other['owner'], $other['community']);
+
+    expect(lockScreenErrors(fn () => lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['image_upload_cuid' => $foreign->cuid]))))->toBe(['image_upload_cuid'])
+        ->and(lockScreenErrors(fn () => lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['image_upload_cuid' => 'nothing-has-this-cuid']))))->toBe(['image_upload_cuid']);
+
+    $own = lockScreenImage($this->c['owner'], $this->c['community']);
+    $lockScreen = lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['image_upload_cuid' => $own->cuid, 'image_alt' => 'Three members at work']));
+    expect($lockScreen->image_upload_id)->toBe($own->id)
+        ->and($lockScreen->image_alt)->toBe('Three members at work');
+});
+
+test('uploads:prune keeps the image and the images of the text, and deletes them after the space is gone', function () {
+    $image = lockScreenImage($this->c['owner'], $this->c['community']);
+    $inBody = lockScreenImage($this->c['owner'], $this->c['community']);
+    $lockScreen = lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['image_upload_cuid' => $image->cuid, 'body' => "![A photo]({$inBody->url()})"]));
+    expect($lockScreen->uploadUsages()->pluck('upload_id')->sort()->values()->all())->toBe(collect([$image->id, $inBody->id])->sort()->values()->all());
+    Upload::query()->whereKey([$image->id, $inBody->id])->update(['created_at' => now()->subDays(30)]);
+
+    $this->artisan('uploads:prune')->assertSuccessful();
+    expect(Upload::query()->whereKey([$image->id, $inBody->id])->count())->toBe(2);
+
+    // Without the image and the text, nothing keeps them
+    lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['image_upload_cuid' => null, 'body' => null]));
+    expect($lockScreen->uploadUsages()->count())->toBe(0);
+
+    lockScreenWrite($this->c['owner'], $this->course, lockScreenInput(['image_upload_cuid' => $image->cuid]));
+    $this->course->delete();
+    expect(SpaceLockScreen::query()->count())->toBe(0);
+    $this->artisan('uploads:prune')->assertSuccessful();
+    expect(Upload::query()->whereKey([$image->id, $inBody->id])->count())->toBe(0);
+});
+
+test('the database holds the rule: a space that is not for access groups never shows locked', function () {
+    expect(fn () => $this->membersSpace->update(['show_locked' => true]))->toThrow(QueryException::class);
+});

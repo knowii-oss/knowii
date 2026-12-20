@@ -99,6 +99,23 @@ test('space abilities per role', function (string $ability, string $space, array
     'moderate a space' => ['moderate', 'membersSpace', POLICY_MODERATORS],
 ]);
 
+test('write the lock screen of a space for access groups: manage spaces and read the space (#1421, ADR 0082)', function (bool $manageSpaces, bool $inGroup, array $allowed) {
+    $community = $this->c['community'];
+    $community->update(['moderator_permissions' => [...$community->moderatorPermissions(), 'manage_spaces' => $manageSpaces]]);
+    $group = AccessGroup::query()->create(['community_id' => $community->id, 'name' => 'Paid members']);
+    $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $community->id]))->create(['visibility' => KnowiiSpaceVisibility::Groups]);
+    $space->accessGroups()->attach($group);
+    if ($inGroup) {
+        $group->members()->attach([$this->c['moderator']->id, $this->c['member']->id]);
+    }
+
+    expectAllowedRoles($this->c, 'manageLockScreen', [$space->fresh()], $allowed);
+})->with([
+    'default rights, the moderator and the member in the group' => [false, true, ['owner', 'admin']],
+    'the moderator with "manage spaces", in the group' => [true, true, ['owner', 'admin', 'moderator']],
+    'the moderator with "manage spaces", outside the group' => [true, false, ['owner', 'admin']],
+]);
+
 test('post abilities per role', function (string $ability, string $post, array $allowed) {
     expectAllowedRoles($this->c, $ability, [$this->{$post}], $allowed);
 })->with([

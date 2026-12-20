@@ -18,6 +18,7 @@ use App\Contracts\Resources\CreatesCommunityResources;
 use App\Contracts\SpaceGroups\CreatesSpaceGroups;
 use App\Contracts\SpaceGroups\UpdatesSpaceGroups;
 use App\Contracts\Spaces\CreatesSpaces;
+use App\Contracts\Spaces\UpdatesSpaceLockScreens;
 use App\Contracts\Spaces\UpdatesSpaces;
 use App\Contracts\Uploads\UploadsImages;
 use App\Enums\KnowiiCaptureStatus;
@@ -137,6 +138,27 @@ function plainTextStored(string $field, string $text): array
             $created = app(CreatesEvents::class)->create($owner, plainTextSpace(KnowiiSpaceType::Events), [...$event, $key => $text]);
 
             return ['created' => $created->{$key}, 'updated' => app(UpdatesEvents::class)->update($owner, $created, [$key => $two])->{$key}];
+        case 'the title of a lock screen':
+        case 'the text of the image of a lock screen':
+        case 'the name of a way in of a lock screen':
+        case 'the short text of a way in of a lock screen':
+            // A draft on any space (#1421, ADR 0082): the switch stays off
+            $write = static function (Space $space, string $value) use ($owner, $field): array {
+                $wayIn = ['name' => 'Buy', 'text' => '', 'url' => 'https://example.com/buy'];
+                $input = match ($field) {
+                    'the title of a lock screen' => ['title' => $value],
+                    'the text of the image of a lock screen' => ['image_alt' => $value],
+                    'the name of a way in of a lock screen' => ['ways_in' => [[...$wayIn, 'name' => $value]]],
+                    default => ['ways_in' => [[...$wayIn, 'text' => $value]]],
+                };
+                $lockScreen = app(UpdatesSpaceLockScreens::class)->update($owner, $space, ['show_locked' => false, ...$input]);
+
+                return [$lockScreen->title, $lockScreen->image_alt, $lockScreen->ways_in[0]['name'] ?? null, $lockScreen->ways_in[0]['text'] ?? null];
+            };
+            $index = array_search($field, ['the title of a lock screen', 'the text of the image of a lock screen', 'the name of a way in of a lock screen', 'the short text of a way in of a lock screen'], true);
+            $space = plainTextSpace(KnowiiSpaceType::Pages);
+
+            return ['created' => $write($space, $text)[$index], 'updated' => $write($space, $two)[$index]];
         case 'the title of a course material':
             $created = app(CreatesCourseMaterials::class)->create($owner, plainTextSpace(KnowiiSpaceType::Course), ['kind' => 'link', 'title' => $text, 'url' => 'https://example.com/template']);
 
@@ -186,6 +208,10 @@ dataset('one-line fields', [
     'the title of an event',
     'the place of an event',
     'the text of the cover of an event',
+    'the title of a lock screen',
+    'the text of the image of a lock screen',
+    'the name of a way in of a lock screen',
+    'the short text of a way in of a lock screen',
     'the title of a course material',
     'the name of the file of a course material',
     'the name of a resource',

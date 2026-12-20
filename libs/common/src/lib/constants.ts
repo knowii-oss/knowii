@@ -181,6 +181,14 @@ export const MAX_LENGTH_SPACE_DESCRIPTION = 255;
 export const MAX_LENGTH_SPACE_EMOJI = 16;
 // Link spaces (#1294). WARNING: aligned with MAX_LENGTH_SPACE_URL (Constants.php)
 export const MAX_LENGTH_SPACE_URL = 2048;
+// The lock screen of a space (#1421, ADR 0082); a way in links to an address of MAX_LENGTH_SPACE_URL at most.
+// WARNING: aligned with Constants.php
+export const MAX_LENGTH_LOCK_SCREEN_TITLE = 100;
+export const MAX_LENGTH_LOCK_SCREEN_BODY = 5000;
+export const MAX_LENGTH_LOCK_SCREEN_IMAGE_ALT = 125;
+export const MAX_LOCK_SCREEN_WAYS_IN = 5;
+export const MAX_LENGTH_WAY_IN_NAME = 80;
+export const MAX_LENGTH_WAY_IN_TEXT = 200;
 
 // Posts. WARNING: aligned with Constants.php and SpaceController::POSTS_PER_PAGE
 export const MIN_LENGTH_POST_TITLE = 3;
