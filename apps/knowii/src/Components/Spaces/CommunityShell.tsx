@@ -7,14 +7,16 @@ import {
   knowiiApiClient,
   MEMBERS_URL,
   MESSAGES_URL,
+  MODERATION_CASES_URL,
   SPACE_URL,
   usePresence,
   useSocket,
   useTypedPage,
 } from '@knowii/common';
-import { FaBars, FaEnvelope, FaUsers } from 'react-icons/fa6';
+import { FaBars, FaEnvelope, FaFlag, FaUsers } from 'react-icons/fa6';
 import { Button, cn, CountBadge, Drawer, isCurrentUrl } from '@/Components/ui';
 import { OnlineMembers } from '@/Components/Presence/OnlineMembers';
+import { MODERATION_WORDS } from '@/Components/Moderation/moderation-words';
 import { SpaceNavigation } from './SpaceNavigation';
 
 export interface CommunityShellProps {
@@ -33,7 +35,8 @@ export interface CommunityShellProps {
  * Community pages: the space navigation in a sidebar (desktop) or a drawer (mobile), next to the content.
  * The navigation reloads when the space tree of the community changes (SpaceTreeChanged event). Members see who is
  * online under it (#1187), and get two links above the spaces: their messages (#1186) and the member directory (#148).
- * A visitor (nobody signed in, #1387) gets a static page: no channel, no presence, and none of the two links.
+ * The people who decide on reports get a third one, "Reports", with the count of the open reports that they may decide
+ * on (#1394, reports design 6.4 point 1); the count follows the live updates of their queue. A visitor (nobody signed in, #1387) gets a static page: no channel, no presence, and none of the two links.
  */
 export function CommunityShell({ community, spaceGroups, activeSpaceCuid, contentWidth = 'wide', children }: CommunityShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -49,6 +52,12 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
   // The member directory (#148). The page of one member is another address ("/member/..."): the link is not marked there
   const membersHref = route(MEMBERS_URL, { communitySlug: community.slug });
   const onMembersPage = isCurrentUrl(membersHref, pageUrl);
+  // The queue of the team (#1394): for the people who read it only, the server gives the count to them alone. A personal
+  // community has nobody to report
+  const showsReports = isMember && community.open_moderation_cases !== undefined && community.visibility !== 'personal';
+  const reportsHref = route(MODERATION_CASES_URL, { communitySlug: community.slug });
+  // The queue and the page of each case
+  const onReportsPage = isCurrentUrl(reportsHref, pageUrl, 'prefix');
   // A direct message arrived or went: the unread count of the navigation follows (#1186). The messages page reloads it itself
   const userChannel = useMemo(() => ({ type: 'user' as const, userCuid: user?.cuid ?? '' }), [user?.cuid]);
   useSocket({
@@ -61,6 +70,17 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
     },
     // A visitor opens no connection at all (#1387)
     enabled: !!user,
+  });
+  // The queue of the person changed in this community (#1394, design 8.3): the count of "Reports" loads again
+  useSocket({
+    channel: userChannel,
+    event: 'moderation_cases.changed',
+    callback: (_event, payload) => {
+      if (payload.community_cuid === community.cuid) {
+        router.reload({ only: ['community'] });
+      }
+    },
+    enabled: showsReports,
   });
   // The links of a member above the spaces: the messages, then the member directory. A personal community has one
   // member: it gets no directory link
@@ -83,6 +103,17 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
           label="Members"
           onNavigate={() => setDrawerOpen(false)}
         />
+      )}
+      {showsReports && (
+        <MemberAreaLink
+          href={reportsHref}
+          active={onReportsPage}
+          icon={<FaFlag aria-hidden="true" className="w-5 shrink-0" />}
+          label={MODERATION_WORDS.menuLabel}
+          onNavigate={() => setDrawerOpen(false)}
+        >
+          <CountBadge count={community.open_moderation_cases ?? 0} label={MODERATION_WORDS.menuCountLabel} />
+        </MemberAreaLink>
       )}
     </div>
   ) : null;

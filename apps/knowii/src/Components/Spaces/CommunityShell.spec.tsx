@@ -3,7 +3,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Community, NavigationSpaceGroup } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
-import { fakeEcho } from '@/test-utils/fake-echo';
+import { router } from '@inertiajs/react';
+import { emitSocketEvent, fakeEcho } from '@/test-utils/fake-echo';
 import { CommunityShell } from './CommunityShell';
 
 // The user of the page: null for a visitor. And the address of the page that is open
@@ -138,6 +139,7 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     'messages.index': '/community/tests/messages',
     'members.index': '/community/tests/members',
     'members.show': '/community/tests/member/ada',
+    'moderation-cases.index': '/community/tests/reports',
     'spaces.show': '/community/tests/space/general',
   };
   let previousRoute: unknown;
@@ -333,5 +335,48 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     expect(messages).toHaveAttribute('aria-current', 'page');
     // "Members" has no count
     expect(within(sidebar()).getByRole('link', { name: 'Members' })).toHaveTextContent(/^Members$/);
+  });
+
+  it('shows "Reports" with the count of open reports to a person who decides, after "Members", and marks it on the queue and its cases', () => {
+    signedIn.url = '/community/tests/reports/m1';
+    renderFor({ open_moderation_cases: 3 });
+
+    const links = within(sidebar())
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+    expect(links.slice(0, 3)).toEqual(['Messages', 'Members', 'Reports3 open']);
+    const reports = within(sidebar()).getByRole('link', { name: /Reports/ });
+    expect(reports).toHaveAccessibleName(/^Reports\s*3 open$/);
+    expect(reports).toHaveAttribute('href', '/community/tests/reports');
+    expect(reports).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('shows "Reports" without a number when nothing is open', () => {
+    renderFor({ open_moderation_cases: 0 });
+
+    const reports = within(sidebar()).getByRole('link', { name: 'Reports' });
+    expect(reports).toHaveTextContent(/^Reports$/);
+    expect(reports).not.toHaveAttribute('aria-current');
+  });
+
+  it('does not show "Reports" to a person who does not decide (no count from the server), nor in a personal community', () => {
+    const { unmount } = renderFor();
+    expect(within(sidebar()).queryByRole('link', { name: /Reports/ })).not.toBeInTheDocument();
+    unmount();
+
+    renderFor({ open_moderation_cases: 1, visibility: 'personal' });
+    expect(within(sidebar()).queryByRole('link', { name: /Reports/ })).not.toBeInTheDocument();
+  });
+
+  it('loads the count again when the queue of the person changes in this community, not in another one', () => {
+    const reload = vi.mocked(router.reload);
+    reload.mockClear();
+    renderFor({ open_moderation_cases: 1 });
+
+    emitSocketEvent('user.u1', 'moderation_cases.changed', { community_cuid: 'other' });
+    expect(reload).not.toHaveBeenCalled();
+
+    emitSocketEvent('user.u1', 'moderation_cases.changed', { community_cuid: 'c1' });
+    expect(reload).toHaveBeenCalledWith({ only: ['community'] });
   });
 });
