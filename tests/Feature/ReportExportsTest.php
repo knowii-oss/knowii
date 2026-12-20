@@ -179,6 +179,36 @@ test('the export of an author leaves out an open report and a report on a direct
         ->and(json_encode($reports))->not->toContain($this->ana->cuid)->not->toContain($this->ben->cuid)->not->toContain($this->carl->cuid)->not->toContain('Qxrex');
 });
 
+test('the export of a person of the team lists the decisions that they made, without the author, the copy or a reporter', function () {
+    $removed = rexPostCase($this->author, $this->space, KnowiiModerationContentAction::Removed, [[$this->ana, 'Qxrex words of Ana']], $this->carl);
+    $removed->forceFill(['ground' => KnowiiModerationGround::CommunityRules, 'note' => 'Qxrex rule 3: no selling.', 'member_removed' => true])->save();
+    $kept = rexPostCase($this->ben, $this->space, KnowiiModerationContentAction::Kept, [[$this->ana, 'Qxrex kept words']], $this->carl);
+    // The decision of another person of the team, and an open case
+    rexPostCase($this->author, $this->space, KnowiiModerationContentAction::Kept, [[$this->ben, 'Qxrex other words']], $this->owner);
+    rexPostCase($this->author, $this->space, null, [[$this->ana, 'Qxrex open words']]);
+
+    $files = rexRun('users:export', ['email' => $this->carl->email]);
+    $made = collect(json_decode($files['reports.json'], true)['decisions_you_made'])->keyBy('item');
+
+    expect($made->keys()->sort()->values()->all())->toBe(collect([$removed->item_cuid, $kept->item_cuid])->sort()->values()->all())
+        ->and(array_keys($made[$removed->item_cuid]))->toBe(['cuid', 'community', 'community_slug', 'item_kind', 'item', 'content_action', 'member_removed', 'ground', 'note', 'decided_at'])
+        ->and($made[$removed->item_cuid])->toMatchArray([
+            'cuid' => $removed->cuid, 'community' => $this->community->cuid, 'item_kind' => 'post', 'content_action' => 'removed', 'member_removed' => true,
+            'ground' => 'community_rules', 'note' => 'Qxrex rule 3: no selling.',
+        ])
+        ->and($made[$removed->item_cuid]['decided_at'])->not->toBeNull()
+        ->and($made[$kept->item_cuid])->toMatchArray(['content_action' => 'kept', 'ground' => null, 'note' => null])
+        ->and($files['README.txt'])->toContain('the decisions that you made as a person of the team of a community (the item, what was done, the rule, your note and the date, never the author, the content or who reported)');
+
+    $reports = $files['reports.json'];
+    foreach ([$this->author, $this->ben, $this->ana, $this->owner] as $person) {
+        expect(str_contains($reports, $person->cuid))->toBeFalse('reports.json names '.$person->cuid);
+    }
+    foreach (['Qxrex words of Ana', 'Qxrex kept words', 'Qxrex other words', 'Qxrex open words', (string) $removed->content_copy] as $text) {
+        expect(str_contains($reports, $text))->toBeFalse('reports.json holds '.$text);
+    }
+});
+
 test('the community export holds the cases with their reporters and texts, and a case of a direct message only with the option', function () {
     $removed = rexPostCase($this->author, $this->space, KnowiiModerationContentAction::Removed, [[$this->ana, 'Qxrex words of Ana'], [$this->ben, 'Qxrex words of Ben']], $this->owner);
     $open = rexPostCase($this->author, $this->space, null, [[$this->carl, 'Qxrex open words of Carl']]);

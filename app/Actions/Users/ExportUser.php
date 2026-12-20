@@ -154,6 +154,7 @@ final class ExportUser implements ExportsUsers
                     'reports_you_sent' => $this->reportsSent($user),
                     'reports_about_you' => $this->reportsAboutYou($user),
                     'decisions_about_you' => $this->decisionsAboutYou($user),
+                    'decisions_you_made' => $this->decisionsYouMade($user),
                 ]],
             ];
 
@@ -1042,6 +1043,31 @@ final class ExportUser implements ExportsUsers
     }
 
     /**
+     * The decisions that the member made as a person of the team of a community (#1394, section 10.3 of the reports
+     * design): the item, what was done, the rule, their own note and the date. Never the author, the copy of the content or
+     * who reported: they are data of other people.
+     *
+     * @return Generator<int, Row>
+     */
+    private function decisionsYouMade(User $user): Generator
+    {
+        $cases = ModerationCase::query()->where('decided_by', $user->id)->where('status', KnowiiModerationCaseStatus::Decided);
+        foreach ($cases->lazyById(self::CHUNK) as $case) {
+            yield [
+                'cuid' => $case->cuid,
+                ...$this->place($case->community_id, null),
+                'item_kind' => $case->item_kind->value,
+                'item' => $case->item_cuid,
+                'content_action' => $case->content_action?->value,
+                'member_removed' => $case->member_removed,
+                'ground' => $case->ground?->value,
+                'note' => $case->note,
+                'decided_at' => $this->date($case->decided_at),
+            ];
+        }
+    }
+
+    /**
      * The community of an item (cuid and slug), and its space when it has one
      *
      * @return array<string, string|null>
@@ -1233,7 +1259,7 @@ final class ExportUser implements ExportsUsers
             'reactions.json' => 'your reactions to posts, comments and messages',
             'resources.json' => 'the community resources that you curated, with the captured text (Markdown)',
             'uploads.json' => 'your uploaded images',
-            'reports.json' => 'the reports that you sent (the item, the reason, your text and the result), the reports about your content and your profile (the item, the reason, the date and the result, never who reported or their text), and the decisions of the team of a community that removed your content or removed you from the community (what was done, the rule, the note of the team, whether a report started it, the date and the copy of your content)',
+            'reports.json' => 'the reports that you sent (the item, the reason, your text and the result), the reports about your content and your profile (the item, the reason, the date and the result, never who reported or their text), and the decisions of the team of a community that removed your content or removed you from the community (what was done, the rule, the note of the team, whether a report started it, the date and the copy of your content), and the decisions that you made as a person of the team of a community (the item, what was done, the rule, your note and the date, never the author, the content or who reported)',
         ];
         foreach ($jsonFiles as $name) {
             $lines[] = $name.': '.$descriptions[$name];
