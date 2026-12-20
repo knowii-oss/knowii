@@ -436,7 +436,12 @@ test('the lock screen answers each reader as its rule says', function (string $r
         default => $this->c[$reader],
     };
 
-    $this->actingAs(User::query()->findOrFail($user->id))->getJson(lockScreenPath($this->c['community'], $this->course->cuid))->assertStatus($status);
+    $response = $this->actingAs(User::query()->findOrFail($user->id))->getJson(lockScreenPath($this->c['community'], $this->course->cuid))->assertStatus($status);
+
+    // A reader who sees the space locked gets the reader shape, also a moderator who manages the spaces: writing it asks `view`
+    if ($status === 200 && in_array($reader, ['a moderator with "manage spaces" outside the group', 'member'], true)) {
+        expect(array_keys($response->json('data')))->toBe(['space', 'title', 'body_html', 'image', 'ways_in']);
+    }
 })->with([
     'the owner' => ['owner', true, 200],
     'an admin' => ['admin', true, 200],
