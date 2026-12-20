@@ -11,7 +11,7 @@ import {
   REPORT_REASONS,
   REPORT_RESULT_LABELS,
   REPORT_RESULTS,
-  moderationCaseDecisionInputSchema,
+  moderationCaseDecisionInputSchemaFor,
   moderationCaseSchema,
   moderationDecisionSchema,
   reportSchema,
@@ -175,28 +175,82 @@ describe('moderationCaseSchema (#1394)', () => {
   });
 });
 
-describe('moderationCaseDecisionInputSchema (#1394)', () => {
+describe('moderationCaseDecisionInputSchemaFor (#1394)', () => {
   it('takes a keep, and a removal with its rule', () => {
-    expect(moderationCaseDecisionInputSchema.safeParse({ content_action: 'kept' }).success).toBe(true);
-    expect(moderationCaseDecisionInputSchema.safeParse({ content_action: 'removed', ground: 'policy_spam' }).success).toBe(true);
+    expect(moderationCaseDecisionInputSchemaFor('post').safeParse({ content_action: 'kept' }).success).toBe(true);
+    expect(moderationCaseDecisionInputSchemaFor('post').safeParse({ content_action: 'removed', ground: 'policy_spam' }).success).toBe(true);
     expect(
-      moderationCaseDecisionInputSchema.safeParse({ content_action: 'kept', remove_member: true, ground: 'policy_impersonation' }).success,
+      moderationCaseDecisionInputSchemaFor('post').safeParse({
+        content_action: 'kept',
+        remove_member: true,
+        ground: 'policy_impersonation',
+      }).success,
     ).toBe(true);
   });
 
   it('refuses what the server refuses', () => {
-    expect(moderationCaseDecisionInputSchema.safeParse({ content_action: 'removed_with_replies', ground: 'policy_spam' }).success).toBe(
-      false,
-    );
-    expect(moderationCaseDecisionInputSchema.safeParse({ content_action: 'removed' }).success).toBe(false);
-    expect(moderationCaseDecisionInputSchema.safeParse({ content_action: 'removed', ground: 'policy_illegal', note: '  ' }).success).toBe(
-      false,
-    );
-    expect(moderationCaseDecisionInputSchema.safeParse({ content_action: 'removed', ground: 'community_rules' }).success).toBe(false);
-    expect(moderationCaseDecisionInputSchema.safeParse({ content_action: 'kept', ground: 'policy_spam' }).success).toBe(false);
-    expect(moderationCaseDecisionInputSchema.safeParse({ content_action: 'kept', note: 'Fine' }).success).toBe(false);
     expect(
-      moderationCaseDecisionInputSchema.safeParse({ content_action: 'removed', ground: 'policy_spam', note: 'a'.repeat(1001) }).success,
+      moderationCaseDecisionInputSchemaFor('post').safeParse({ content_action: 'removed_with_replies', ground: 'policy_spam' }).success,
     ).toBe(false);
+    expect(moderationCaseDecisionInputSchemaFor('post').safeParse({ content_action: 'removed' }).success).toBe(false);
+    expect(
+      moderationCaseDecisionInputSchemaFor('post').safeParse({ content_action: 'removed', ground: 'policy_illegal', note: '  ' }).success,
+    ).toBe(false);
+    expect(moderationCaseDecisionInputSchemaFor('post').safeParse({ content_action: 'removed', ground: 'community_rules' }).success).toBe(
+      false,
+    );
+    expect(moderationCaseDecisionInputSchemaFor('post').safeParse({ content_action: 'kept', ground: 'policy_spam' }).success).toBe(false);
+    expect(moderationCaseDecisionInputSchemaFor('post').safeParse({ content_action: 'kept', note: 'Fine' }).success).toBe(false);
+    expect(
+      moderationCaseDecisionInputSchemaFor('post').safeParse({ content_action: 'removed', ground: 'policy_spam', note: 'a'.repeat(1001) })
+        .success,
+    ).toBe(false);
+  });
+
+  it('takes the replies with the removal of a post or a comment only', () => {
+    for (const kind of ['post', 'comment'] as const) {
+      expect(
+        moderationCaseDecisionInputSchemaFor(kind).safeParse({ content_action: 'removed', delete_replies: true, ground: 'policy_spam' })
+          .success,
+      ).toBe(true);
+    }
+    for (const kind of ['chat_message', 'direct_message', 'resource'] as const) {
+      const parsed = moderationCaseDecisionInputSchemaFor(kind).safeParse({
+        content_action: 'removed',
+        delete_replies: true,
+        ground: 'policy_spam',
+      });
+      expect(parsed.success).toBe(false);
+      expect(parsed.error?.issues[0]?.path).toEqual(['delete_replies']);
+    }
+  });
+
+  it('refuses the replies on a keep, as the server does', () => {
+    const parsed = moderationCaseDecisionInputSchemaFor('post').safeParse({ content_action: 'kept', delete_replies: true });
+
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues.map((issue) => issue.message)).toEqual([
+      'Only the removal of a post or a comment also deletes its replies.',
+    ]);
+    expect(moderationCaseDecisionInputSchemaFor('post').safeParse({ content_action: 'kept', delete_replies: false }).success).toBe(true);
+  });
+
+  it('keeps a profile: the action on it is the removal of the member', () => {
+    const removed = moderationCaseDecisionInputSchemaFor('profile').safeParse({
+      content_action: 'removed',
+      ground: 'policy_impersonation',
+    });
+
+    expect(removed.success).toBe(false);
+    expect(removed.error?.issues[0]?.path).toEqual(['content_action']);
+    expect(removed.error?.issues[0]?.message).toBe('A profile is kept. To act on it, remove the member from the community.');
+    expect(moderationCaseDecisionInputSchemaFor('profile').safeParse({ content_action: 'kept' }).success).toBe(true);
+    expect(
+      moderationCaseDecisionInputSchemaFor('profile').safeParse({
+        content_action: 'kept',
+        remove_member: true,
+        ground: 'policy_impersonation',
+      }).success,
+    ).toBe(true);
   });
 });
