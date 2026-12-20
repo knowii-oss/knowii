@@ -49,7 +49,7 @@ Three facts of the code shape the data:
 
 ### Data
 
-18. Every night, `retention:prune` closes an open case whose item is gone or became a marker as `gone`, and clears its copy. It deletes a closed case `retention.reports_days` (190 by default) after `closed_at`, with its reports, unless the case is held.
+18. Every night, `retention:prune` closes an open case whose item is gone or became a marker as `gone`, and clears its copy. It deletes a closed case `retention.reports_days` (190 by default) after `closed_at`, with its reports, unless the case is held. An open case that nobody may decide, or that is open for more than 365 days, closes as `not_decided` without its copy. A case that the operator holds stays as it is: neither close nor the delete touches it.
 19. The deletion of an account clears the text of the reports that it sent, in the transaction of the deletion. `reporter_id`, `author_id` and `decided_by` become null.
 20. The operator is the controller of the reports and the decisions: it processes them for its own duties under the Digital Services Act (the data processing agreement says so). The team of a community decides on them in the community.
 21. Token abilities `reports:read` and `reports:write`, never in the default set of a new token.
