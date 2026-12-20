@@ -58,8 +58,9 @@ class JoinCommunity implements JoinsCommunities
             CarriedMemberListChoice::applyAtJoin($locked, $user);
         });
 
-        // The memberships of this request are loaded again: the person is a member from now on
-        $user->unsetRelation('communities');
+        // The memberships and the access groups of this request are loaded again: the person is a member from now on, with
+        // the groups that the join gave (#1398, design 3.11.1)
+        $user->unsetRelation('communities')->unsetRelation('accessGroups');
 
         Log::info('Member joined the community', ['community' => $community->cuid, 'member' => $user->cuid]);
         CommunityMembersChanged::dispatch($community->cuid);
