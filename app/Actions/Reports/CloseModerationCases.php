@@ -7,6 +7,7 @@ use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiReportItemKind;
 use App\Models\ModerationCase;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -41,7 +42,7 @@ class CloseModerationCases implements ClosesModerationCases
                             $item->whereNull($column);
                             $table = self::MARKER_TABLES[$kind->value] ?? null;
                             if ($table !== null) {
-                                $item->orWhereExists(fn ($marker) => $marker->select(DB::raw(1))->from($table)
+                                $item->orWhereExists(fn (QueryBuilder $marker) => $marker->select(DB::raw(1))->from($table)
                                     ->whereColumn("{$table}.id", "moderation_cases.{$column}")->whereNotNull("{$table}.deleted_at"));
                             }
                         });
