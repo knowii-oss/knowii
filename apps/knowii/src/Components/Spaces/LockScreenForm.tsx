@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Path } from 'react-hook-form';
+import type { FieldErrors, Path } from 'react-hook-form';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { FaImage, FaTrash } from 'react-icons/fa6';
 import type { Community, LockScreenForm as LockScreenFormValues, Space, SpaceLockScreen } from '@knowii/common';
 import {
   ACCEPTED_IMAGE_TYPES,
+  characterCount,
   knowiiApiClient,
   lockScreenFormSchema,
   lockScreenFormValues,
@@ -38,7 +39,7 @@ export const LOCK_SCREEN_WORDS = {
   switchLabel: 'Show this space to members without access, with a lock',
   switchName: (name: string, slug: string) => `Members without access see the name ${name} and the address .../space/${slug}.`,
   readers: 'Every member of the community who cannot open this space reads this page. Write nothing that is only for the members inside.',
-  draft: 'Only a space for access groups can show locked. What you write here stays a draft.',
+  draft: 'Only a space for access groups can be shown with a lock. What you write here stays a draft.',
   title: 'Title',
   titleHint: 'Empty: the name of the space.',
   text: 'Text',
@@ -55,6 +56,8 @@ export const LOCK_SCREEN_WORDS = {
   imageUploadAlt: 'The image of a lock screen',
   save: 'Save',
   checkFields: 'Check the fields with a problem.',
+  // The fields with a problem, named as the screen shows them: the focus stays on "Save" (design 6.4 point 6)
+  checkNamedFields: (names: string[]) => `Check ${names.length === 1 ? '1 field' : `${names.length} fields`}: ${names.join(', ')}.`,
   preview: 'Preview',
   previewHint: 'What a member without access sees.',
   previewFailed: 'The preview of the text is not available. Try again in a moment.',
@@ -83,6 +86,54 @@ export interface LockScreenFormProps {
    * A space for access groups of a shared community: the switch is offered. Otherwise the text is a draft
    */
   canShowLocked: boolean;
+}
+
+const WAY_IN_FIELD_NAMES: Record<string, string> = { name: 'the name', text: 'the short text', url: 'the link' };
+const FIELD_ORDER = ['show_locked', 'title', 'body', 'image_upload_cuid', 'image_alt', 'ways_in'];
+
+/**
+ * The name of a field as the screen shows it, from its path (`ways_in.1.url` is "the link of way in 2")
+ */
+export function lockScreenFieldName(path: string): string {
+  const [field, index, part] = path.split('.');
+  if (field === 'ways_in' && index !== undefined) {
+    const wayIn = `way in ${Number(index) + 1}`;
+    return part === undefined ? wayIn : `${WAY_IN_FIELD_NAMES[part] ?? part} of ${wayIn}`;
+  }
+  const names: Record<string, string> = {
+    show_locked: 'the switch',
+    title: 'Title',
+    body: 'Text',
+    image_upload_cuid: 'Image',
+    image_alt: 'Image description',
+    ways_in: 'Ways in',
+  };
+  return names[field ?? ''] ?? path;
+}
+
+/**
+ * The paths of the fields of a form with an error, in the order of the screen
+ */
+function errorPaths(errors: FieldErrors<LockScreenFormValues>): string[] {
+  const paths: string[] = [];
+  for (const field of FIELD_ORDER) {
+    const error = errors[field as keyof LockScreenFormValues];
+    if (!error) {
+      continue;
+    }
+    if (field === 'ways_in' && Array.isArray(error)) {
+      error.forEach((wayIn: Record<string, unknown> | undefined, index: number) => {
+        for (const part of ['name', 'text', 'url']) {
+          if (wayIn?.[part]) {
+            paths.push(`ways_in.${index}.${part}`);
+          }
+        }
+      });
+    } else {
+      paths.push(field);
+    }
+  }
+  return paths;
 }
 
 function imageOf(lockScreen: SpaceLockScreen): LockScreenImage | null {
@@ -202,7 +253,7 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
         return;
       }
       // The errors of the server next to their fields: the keys are the paths of the form (`ways_in.2.url`)
-      let shown = false;
+      const shown: string[] = [];
       for (const [key, messages] of Object.entries(result.errors)) {
         const message = messages[0];
         if (!message) {
@@ -210,15 +261,24 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
         }
         if (key === 'image_upload_cuid') {
           setImageError(message);
-          shown = true;
+          shown.push(key);
         } else if (/^(show_locked|title|body|image_alt|ways_in(\.\d+(\.(name|text|url))?)?)$/.test(key)) {
           form.setError(key as Path<LockScreenFormValues>, { message });
-          shown = true;
+          shown.push(key);
         }
       }
-      setSaveState({ status: 'error', message: shown ? LOCK_SCREEN_WORDS.checkFields : result.message });
+      setSaveState({
+        status: 'error',
+        message: shown.length > 0 ? LOCK_SCREEN_WORDS.checkNamedFields(shown.map(lockScreenFieldName)) : result.message,
+      });
     },
-    () => setSaveState({ status: 'error', message: LOCK_SCREEN_WORDS.checkFields }),
+    (errors) => {
+      const paths = errorPaths(errors);
+      setSaveState({
+        status: 'error',
+        message: paths.length > 0 ? LOCK_SCREEN_WORDS.checkNamedFields(paths.map(lockScreenFieldName)) : LOCK_SCREEN_WORDS.checkFields,
+      });
+    },
   );
 
   const describedBy = (...ids: (string | false | undefined)[]) => ids.filter(Boolean).join(' ') || undefined;
@@ -288,7 +348,6 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
             id="lock-screen-title-field"
             wrapperClassName="mt-1"
             placeholder={space.name}
-            maxLength={MAX_LENGTH_LOCK_SCREEN_TITLE}
             invalid={!!errors.title}
             aria-describedby={describedBy(errors.title && 'lock-screen-title-error', 'lock-screen-title-hint', 'lock-screen-title-count')}
             {...form.register('title')}
@@ -296,7 +355,7 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
           <p id="lock-screen-title-hint" className="mt-1 text-xs text-muted">
             {LOCK_SCREEN_WORDS.titleHint}
           </p>
-          <CharacterCount id="lock-screen-title-count" length={(values.title ?? '').length} max={MAX_LENGTH_LOCK_SCREEN_TITLE} />
+          <CharacterCount id="lock-screen-title-count" length={characterCount(values.title ?? '')} max={MAX_LENGTH_LOCK_SCREEN_TITLE} />
           <InputError id="lock-screen-title-error" className="mt-1" message={errors.title?.message} />
         </div>
 
@@ -314,7 +373,6 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
                   onBlur={field.onBlur}
                   renderPreview={renderPreview}
                   rows={POST_EDITOR_ROWS}
-                  maxLength={MAX_LENGTH_LOCK_SCREEN_BODY}
                   invalid={!!errors.body}
                   images={images}
                   aria-describedby={describedBy(errors.body && 'lock-screen-body-error', 'lock-screen-body-count')}
@@ -322,7 +380,7 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
               )}
             />
           </div>
-          <CharacterCount id="lock-screen-body-count" length={body.length} max={MAX_LENGTH_LOCK_SCREEN_BODY} className="mt-1" />
+          <CharacterCount id="lock-screen-body-count" length={characterCount(body)} max={MAX_LENGTH_LOCK_SCREEN_BODY} className="mt-1" />
           <InputError id="lock-screen-body-error" className="mt-1" message={errors.body?.message} />
         </div>
 
@@ -385,7 +443,6 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
             <TextInput
               id="lock-screen-image-alt"
               wrapperClassName="mt-1"
-              maxLength={MAX_LENGTH_LOCK_SCREEN_IMAGE_ALT}
               invalid={!!errors.image_alt}
               aria-describedby={describedBy(
                 errors.image_alt && 'lock-screen-image-alt-error',
@@ -399,7 +456,7 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
             </p>
             <CharacterCount
               id="lock-screen-image-alt-count"
-              length={(values.image_alt ?? '').length}
+              length={characterCount(values.image_alt ?? '')}
               max={MAX_LENGTH_LOCK_SCREEN_IMAGE_ALT}
             />
             <InputError id="lock-screen-image-alt-error" className="mt-1" message={errors.image_alt?.message} />

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
@@ -58,7 +58,7 @@ describe('the ways in of the lock screen editor (#1421, design 6.4 point 3, 6.5 
     expect(link).toHaveAccessibleDescription(
       'Any address that starts with http:// or https://. If it is an invite link of this community, a member who opens it joins what the link gives.',
     );
-    expect(nameOf(1)).toHaveAccessibleDescription('6 of 80 characters');
+    expect(nameOf(1)).toHaveAccessibleDescription('6 of 80 characters.');
     expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
   });
 
@@ -94,9 +94,21 @@ describe('the ways in of the lock screen editor (#1421, design 6.4 point 3, 6.5 
     render(<Harness waysIn={[wayIn('One'), wayIn('Two'), wayIn('Three')]} />);
 
     screen.getByRole('button', { name: 'Move way in 1 down' }).focus();
+    // A node that React moves can lose the focus in a browser, and jsdom keeps it. The editor must give it back itself:
+    // the calls of focus() made once the list shows the new order, without the one that React makes in its commit
+    const original = HTMLElement.prototype.focus;
+    const focusedAfterMove: HTMLElement[] = [];
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
+      if (names()[0] === 'Two' && !(new Error().stack ?? '').includes('flushMutationEffects')) {
+        focusedAfterMove.push(this);
+      }
+      original.call(this, options);
+    });
     await userEvent.keyboard('{Enter}');
 
     expect(names()).toEqual(['Two', 'One', 'Three']);
+    await waitFor(() => expect(focusedAfterMove).toContain(screen.getByRole('button', { name: 'Move way in 2 down' })));
+    focus.mockRestore();
     // The moved way in is now the second one: its "Move down" keeps the focus, so Enter moves it again
     await waitFor(() => expect(screen.getByRole('button', { name: 'Move way in 2 down' })).toHaveFocus());
     await userEvent.keyboard('{Enter}');

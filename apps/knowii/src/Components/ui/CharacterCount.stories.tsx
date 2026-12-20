@@ -25,7 +25,7 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const count = canvasElement.querySelector('#count');
     await expect(count).toHaveTextContent('12 / 100');
-    await expect(within(canvasElement).getByText('12 of 100 characters')).toHaveClass('sr-only');
+    await expect(within(canvasElement).getByText('12 of 100 characters.')).toHaveClass('sr-only');
     // Far from the limit: nothing is said while typing
     await expect(canvasElement.querySelector('[aria-live="polite"]')).toBeEmptyDOMElement();
   },
@@ -72,7 +72,7 @@ export const UnderAField: Story = {
   args: { max: 20 },
   play: async ({ canvasElement }) => {
     const field = within(canvasElement).getByRole('textbox', { name: 'Title' });
-    await expect(field).toHaveAccessibleDescription('0 of 20 characters');
+    await expect(field).toHaveAccessibleDescription('0 of 20 characters.');
     await userEvent.type(field, 'Hello');
     await expect(canvasElement.querySelector('#story-title-count')).toHaveTextContent('5 / 20');
   },

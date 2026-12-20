@@ -4,7 +4,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { Community, Space, SpaceLockScreen } from '@knowii/common';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient, MAX_UPLOAD_SIZE_BYTES } from '@knowii/common';
 import { LockScreenForm } from './LockScreenForm';
 
 const inertia = vi.hoisted(() => ({ listeners: [] as unknown[] }));
@@ -183,14 +183,18 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
   });
 
-  it('counts the characters of the title against its limit', () => {
+  it('counts the characters of the title against its limit, an emoji as one, as the server counts them', async () => {
     renderForm(full);
 
-    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveAccessibleDescription(
-      'Empty: the name of the space. 24 of 100 characters',
-    );
-    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveAttribute('maxlength', '100');
-    expect(screen.getByRole('textbox', { name: 'Image description' })).toHaveAttribute('maxlength', '125');
+    const title = screen.getByRole('textbox', { name: 'Title' });
+    expect(title).toHaveAccessibleDescription('Empty: the name of the space. 24 of 100 characters.');
+    // No limit of the browser: it counts UTF-16 units, and would cut a title of emoji at half of what the server takes
+    expect(title).not.toHaveAttribute('maxlength');
+    expect(screen.getByRole('textbox', { name: 'Image description' })).not.toHaveAttribute('maxlength');
+
+    await userEvent.clear(title);
+    await userEvent.type(title, '🎓🎓');
+    expect(title).toHaveAccessibleDescription('Empty: the name of the space. 2 of 100 characters.');
   });
 
   it('a space that cannot show locked: no switch, and the note that the text is a draft', async () => {
@@ -198,7 +202,7 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
 
     expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.getByRole('note')).toHaveTextContent(
-      'Only a space for access groups can show locked. What you write here stays a draft.',
+      'Only a space for access groups can be shown with a lock. What you write here stays a draft.',
     );
     expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
   });
@@ -225,6 +229,7 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     expect(
       await screen.findByText('The preview of the text is not available. Try again in a moment.', {}, { timeout: 2000 }),
     ).toBeInTheDocument();
+    expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
   });
 
   it('saves the switch and the lock screen with one PUT: "Save" is busy and keeps the focus, then "Saved"', async () => {
@@ -245,6 +250,7 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
 
     await waitFor(() => expect(save()).toHaveAttribute('aria-busy', 'true'));
     expect(save()).toHaveFocus();
+    expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
     expect(update).toHaveBeenCalledWith('c1', 's1', {
       show_locked: true,
       title: 'Join us',
@@ -268,6 +274,7 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     expect(await screen.findByText('Saved')).toBeInTheDocument();
     expect(save()).not.toHaveAttribute('aria-busy', 'true');
     expect(save()).toHaveFocus();
+    expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
     // Saved: the page no longer asks before it is left
     await waitFor(() => expect(inertia.listeners).toHaveLength(0));
   });
@@ -278,7 +285,7 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
       status: 400,
       message: 'The request is invalid',
       errors: {
-        show_locked: ['Only a space for access groups can show locked'],
+        show_locked: ['Only a space for access groups can be shown with a lock'],
         title: ['The title is too long'],
         'ways_in.1.url': ['Use an address that starts with http:// or https://'],
       },
@@ -291,7 +298,7 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     const alerts = await screen.findAllByRole('alert');
     expect(alerts.map((alert) => alert.textContent)).toEqual(
       expect.arrayContaining([
-        'Only a space for access groups can show locked',
+        'Only a space for access groups can be shown with a lock',
         'The title is too long',
         'Use an address that starts with http:// or https://',
       ]),
@@ -301,7 +308,8 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     expect(secondLink).toHaveAccessibleDescription(/^Use an address that starts with http:\/\/ or https:\/\//);
     expect(screen.getByRole('textbox', { name: 'Title' })).toHaveAttribute('aria-invalid', 'true');
     expect(save()).toHaveFocus();
-    expect(screen.getByText('Check the fields with a problem.')).toBeInTheDocument();
+    // The status names the fields, as the screen shows them
+    expect(screen.getByText('Check 3 fields: the switch, Title, the link of way in 2.')).toBeInTheDocument();
     expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
   });
 
@@ -318,8 +326,31 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
 
     expect(await screen.findByText('Use an address that starts with http:// or https://')).toHaveAttribute('role', 'alert');
     expect(screen.getByText('Enter the name of the way in')).toHaveAttribute('role', 'alert');
+    expect(screen.getByText('Check 2 fields: the name of way in 1, the link of way in 1.')).toBeInTheDocument();
     expect(update).not.toHaveBeenCalled();
     expect(save()).toHaveFocus();
+    expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
+  });
+
+  it.each([
+    ['a file that is not an image', new File(['%PDF'], 'offer.pdf', { type: 'application/pdf' }), 'Choose a JPEG, PNG, WebP or GIF image.'],
+    [
+      'an image over the limit',
+      new File([new Uint8Array(MAX_UPLOAD_SIZE_BYTES + 1)], 'huge.png', { type: 'image/png' }),
+      `The image is too large (maximum ${MAX_UPLOAD_SIZE_BYTES / (1024 * 1024)} MB).`,
+    ],
+  ])('refuses %s before any upload, with an alert next to the button', async (_what, file, message) => {
+    const upload = vi.spyOn(knowiiApiClient.communities.uploads, 'image');
+    const { container } = renderForm();
+
+    await userEvent.upload(container.querySelector('#lock-screen-image-file') as HTMLInputElement, file, { applyAccept: false });
+
+    const alert = await screen.findByText(message);
+    expect(alert).toHaveAttribute('role', 'alert');
+    // The button names the alert in its description
+    expect(screen.getByRole('button', { name: 'Choose an image' }).getAttribute('aria-describedby')).toContain(alert.id);
+    expect(upload).not.toHaveBeenCalled();
+    expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
   });
 
   it('uploads a chosen image and sends its upload; "Remove the image" sends none and gives the focus to "Choose an image"', async () => {

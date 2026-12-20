@@ -2,7 +2,13 @@ import { useEffect, useRef } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 import { useFieldArray, useWatch } from 'react-hook-form';
 import type { LockScreenForm } from '@knowii/common';
-import { MAX_LENGTH_SPACE_URL, MAX_LENGTH_WAY_IN_NAME, MAX_LENGTH_WAY_IN_TEXT, MAX_LOCK_SCREEN_WAYS_IN } from '@knowii/common';
+import {
+  characterCount,
+  MAX_LENGTH_SPACE_URL,
+  MAX_LENGTH_WAY_IN_NAME,
+  MAX_LENGTH_WAY_IN_TEXT,
+  MAX_LOCK_SCREEN_WAYS_IN,
+} from '@knowii/common';
 import { FaArrowDown, FaArrowUp, FaPlus, FaTrash } from 'react-icons/fa6';
 import { Button, CharacterCount, InputError, InputLabel, TextInput, useFocusAfterRender } from '@/Components/ui';
 
@@ -98,13 +104,17 @@ export function WaysInFields({ form }: WaysInFieldsProps) {
                     <TextInput
                       id={`${base}-name`}
                       wrapperClassName="mt-1"
-                      maxLength={MAX_LENGTH_WAY_IN_NAME}
                       required
                       invalid={!!itemErrors?.name}
                       aria-describedby={describedBy(itemErrors?.name && `${base}-name-error`, `${base}-name-count`)}
                       {...form.register(`ways_in.${index}.name`)}
                     />
-                    <CharacterCount id={`${base}-name-count`} length={value.name.length} max={MAX_LENGTH_WAY_IN_NAME} className="mt-1" />
+                    <CharacterCount
+                      id={`${base}-name-count`}
+                      length={characterCount(value.name)}
+                      max={MAX_LENGTH_WAY_IN_NAME}
+                      className="mt-1"
+                    />
                     <InputError id={`${base}-name-error`} className="mt-1" message={itemErrors?.name?.message} />
                   </div>
                   <div>
@@ -112,12 +122,16 @@ export function WaysInFields({ form }: WaysInFieldsProps) {
                     <TextInput
                       id={`${base}-text`}
                       wrapperClassName="mt-1"
-                      maxLength={MAX_LENGTH_WAY_IN_TEXT}
                       invalid={!!itemErrors?.text}
                       aria-describedby={describedBy(itemErrors?.text && `${base}-text-error`, `${base}-text-count`)}
                       {...form.register(`ways_in.${index}.text`)}
                     />
-                    <CharacterCount id={`${base}-text-count`} length={value.text.length} max={MAX_LENGTH_WAY_IN_TEXT} className="mt-1" />
+                    <CharacterCount
+                      id={`${base}-text-count`}
+                      length={characterCount(value.text)}
+                      max={MAX_LENGTH_WAY_IN_TEXT}
+                      className="mt-1"
+                    />
                     <InputError id={`${base}-text-error`} className="mt-1" message={itemErrors?.text?.message} />
                   </div>
                   <div>

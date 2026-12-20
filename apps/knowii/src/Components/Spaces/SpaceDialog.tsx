@@ -481,7 +481,8 @@ export function SpaceDialog({
             {!personalCommunity && (
               <p className="mt-3 text-sm">
                 {space?.show_locked === true ? LOCK_LINE_WORDS.locked : LOCK_LINE_WORDS.hidden}
-                {space && lockScreenHref && (
+                {/* The saved visibility: the editor of a space that is not for access groups yet has no switch */}
+                {space?.visibility === 'groups' && lockScreenHref && (
                   <>
                     {' '}
                     <ToolkitLink

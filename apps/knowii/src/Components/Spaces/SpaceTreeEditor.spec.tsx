@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import type { SpaceGroup } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
@@ -172,7 +173,7 @@ describe('SpaceTreeEditor', () => {
 });
 
 describe('SpaceTreeEditor: the spaces shown locked (#1421, design 6.3)', () => {
-  it('marks a space that members without access see with a lock, in words, and no other space', () => {
+  it('marks a space that members without access see with a lock, in words, and no other space', async () => {
     const [first, ...rest] = groups;
     const marked: SpaceGroup[] = [
       {
@@ -193,5 +194,7 @@ describe('SpaceTreeEditor: the spaces shown locked (#1421, design 6.3)', () => {
     expect(rows[1]).toHaveTextContent('Shown locked');
     expect(rows[0]).not.toHaveTextContent('Shown locked');
     expect(screen.getAllByText('Shown locked')).toHaveLength(1);
+    const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
+    expect(results.violations).toEqual([]);
   });
 });
