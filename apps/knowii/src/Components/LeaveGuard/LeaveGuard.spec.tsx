@@ -4,48 +4,78 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { LeaveGuard, visitLeavesPage } from './LeaveGuard';
 
-type BeforeCallback = (event: { detail: { visit: Visit }; preventDefault: () => void }) => void;
+type Listener = (event: { detail: { visit: Visit }; preventDefault: () => void }) => void;
 interface Visit {
   method: string;
   url: URL;
+  data: Record<string, unknown>;
+  headers: Record<string, string>;
+  replace: boolean;
+  preserveState: boolean;
+  preserveScroll: boolean;
+  preserveUrl: boolean;
   only: string[];
   except: string[];
+  reset: string[];
+  errorBag: string | null;
+  forceFormData: boolean;
+  queryStringArrayFormat: 'brackets' | 'indices';
+  async: boolean;
+  showProgress: boolean;
+  fresh: boolean;
 }
 
 const inertia = vi.hoisted(() => ({
-  listeners: [] as BeforeCallback[],
+  listeners: [] as Array<{ type: string; callback: unknown }>,
   visit: vi.fn(),
 }));
 
 vi.mock('@inertiajs/react', () => ({
   router: {
-    on: (_type: string, callback: BeforeCallback) => {
-      inertia.listeners.push(callback);
+    on: (type: string, callback: unknown) => {
+      const entry = { type, callback };
+      inertia.listeners.push(entry);
       return () => {
-        inertia.listeners = inertia.listeners.filter((listener) => listener !== callback);
+        inertia.listeners = inertia.listeners.filter((listener) => listener !== entry);
       };
     },
     visit: inertia.visit,
   },
 }));
 
-const here = () => new URL(window.location.href);
+const AXE_OPTIONS = { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } };
 
-/**
- * An Inertia visit as the router starts it: true when a listener stopped it
- */
-function startVisit(changes: Partial<Visit> = {}): boolean {
-  const visit: Visit = {
+function visitOf(changes: Partial<Visit> = {}): Visit {
+  return {
     method: 'get',
     url: new URL('/community/atlas/members', window.location.origin),
+    data: {},
+    headers: {},
+    replace: false,
+    preserveState: true,
+    preserveScroll: false,
+    preserveUrl: false,
     only: [],
     except: [],
+    reset: [],
+    errorBag: null,
+    forceFormData: false,
+    queryStringArrayFormat: 'brackets',
+    async: false,
+    showProgress: true,
+    fresh: false,
     ...changes,
   };
+}
+
+/**
+ * A visit of the router as it starts: true when a listener stopped it
+ */
+function startVisit(visit: Visit = visitOf()): boolean {
   let prevented = false;
   act(() => {
-    for (const listener of inertia.listeners) {
-      listener({ detail: { visit }, preventDefault: () => (prevented = true) });
+    for (const listener of inertia.listeners.filter((entry) => entry.type === 'before')) {
+      (listener.callback as Listener)({ detail: { visit }, preventDefault: () => (prevented = true) });
     }
   });
   return prevented;
@@ -63,40 +93,78 @@ afterEach(() => {
 });
 
 describe('LeaveGuard (#1421, design 6.4 point 7)', () => {
-  it('asks "Discard your changes?" before a visit to another page, with the focus on "Keep editing"', async () => {
+  it('stops a plain link and asks "Discard your changes?", with the focus on "Keep editing"', async () => {
     const { baseElement } = render(<LeaveGuard when={true} />);
 
     expect(startVisit()).toBe(true);
 
-    const question = await screen.findByRole('dialog', { name: 'Discard your changes?' });
-    expect(question).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Discard your changes?' })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Keep editing' })).toHaveFocus());
-    const results = await axe.run(baseElement, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
-    expect(results.violations).toEqual([]);
+    expect((await axe.run(baseElement, AXE_OPTIONS)).violations).toEqual([]);
   });
 
-  it('"Keep editing" stays on the page; "Discard" goes on with the visit, without a second question', async () => {
+  it('"Keep editing" stays on the page: no visit runs', async () => {
     render(<LeaveGuard when={true} />);
 
     startVisit();
     await userEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Discard your changes?' })).toBeNull());
     expect(inertia.visit).not.toHaveBeenCalled();
+  });
 
-    startVisit();
+  it('"Discard" goes on with the same plain link, with its options, and without a second question', async () => {
+    render(<LeaveGuard when={true} />);
+
+    startVisit(visitOf({ preserveState: true, replace: true }));
     await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
-    expect(inertia.visit).toHaveBeenCalledWith(`${window.location.origin}/community/atlas/members`, expect.any(Object));
+
+    expect(inertia.visit).toHaveBeenCalledTimes(1);
+    expect(inertia.visit).toHaveBeenCalledWith(
+      `${window.location.origin}/community/atlas/members`,
+      expect.objectContaining({ method: 'get', preserveState: true, replace: true, only: [], except: [] }),
+    );
     // The visit of "Discard" passes
     expect(startVisit()).toBe(false);
   });
 
-  it('lets the reload of the navigation and a reload of the same address pass, and asks for a request that sends data', () => {
+  it('"Discard" sends a visit with another method as it was: its method, its data and its headers', async () => {
     render(<LeaveGuard when={true} />);
 
-    expect(startVisit({ only: ['spaceGroups', 'space'], url: here() })).toBe(false);
-    expect(startVisit({ except: ['lockScreen'], url: here() })).toBe(false);
-    expect(startVisit({ url: here() })).toBe(false);
-    expect(startVisit({ method: 'post', url: new URL('/logout', window.location.origin) })).toBe(true);
+    const post = visitOf({
+      method: 'post',
+      url: new URL('/invite', window.location.origin),
+      data: { choice: 'join' },
+      headers: { 'X-Example': 'yes' },
+      preserveScroll: true,
+    });
+    expect(startVisit(post)).toBe(true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+
+    expect(inertia.visit).toHaveBeenCalledWith(
+      `${window.location.origin}/invite`,
+      expect.objectContaining({ method: 'post', data: { choice: 'join' }, headers: { 'X-Example': 'yes' }, preserveScroll: true }),
+    );
+  });
+
+  it('"Log out" stops before it starts, and after "Discard" stays a POST to the address of the log out', async () => {
+    render(<LeaveGuard when={true} />);
+
+    expect(startVisit(visitOf({ method: 'post', url: new URL('/logout', window.location.origin) }))).toBe(true);
+    expect(inertia.visit).not.toHaveBeenCalled();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+
+    expect(inertia.visit).toHaveBeenCalledWith(`${window.location.origin}/logout`, expect.objectContaining({ method: 'post' }));
+  });
+
+  it('lets the partial reload of the navigation pass, and asks for a full visit of the same address, which mounts the page again', () => {
+    render(<LeaveGuard when={true} />);
+    const here = new URL(window.location.href);
+
+    expect(startVisit(visitOf({ only: ['spaceGroups', 'space'], url: here }))).toBe(false);
+    expect(startVisit(visitOf({ except: ['lockScreen'], url: here }))).toBe(false);
+    expect(startVisit(visitOf({ url: here }))).toBe(true);
   });
 
   it('asks the standard question of the browser on a reload or a closed tab, only with changes', () => {
@@ -113,13 +181,9 @@ describe('LeaveGuard (#1421, design 6.4 point 7)', () => {
     expect(inertia.listeners).toEqual([]);
   });
 
-  it('tells a visit that leaves the page from one that keeps it', () => {
-    const current = window.location;
-    const at = (path: string) => new URL(path, current.origin);
-
-    expect(visitLeavesPage({ method: 'get', url: at('/elsewhere'), only: [], except: [] }, current)).toBe(true);
-    expect(visitLeavesPage({ method: 'get', url: at(`${current.pathname}?page=2`), only: [], except: [] }, current)).toBe(true);
-    expect(visitLeavesPage({ method: 'get', url: at(current.pathname), only: [], except: [] }, current)).toBe(false);
-    expect(visitLeavesPage({ method: 'get', url: at('/elsewhere'), only: ['space'], except: [] }, current)).toBe(false);
+  it('tells a visit that leaves the page from a partial reload', () => {
+    expect(visitLeavesPage({ only: [], except: [] })).toBe(true);
+    expect(visitLeavesPage({ only: ['space'], except: [] })).toBe(false);
+    expect(visitLeavesPage({ only: [], except: ['lockScreen'] })).toBe(false);
   });
 });

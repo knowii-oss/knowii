@@ -17,6 +17,20 @@ const page = vi.hoisted(() => ({
   },
 }));
 
+// The listeners of the events of the router
+const routerListeners = vi.hoisted(() => [] as Array<{ type: string; callback: unknown }>);
+
+/**
+ * The router starts a visit: its "start" listeners run
+ */
+function startVisit(method: string, path: string) {
+  for (const entry of routerListeners.filter((listener) => listener.type === 'start')) {
+    (entry.callback as (event: { detail: { visit: { method: string; url: URL } } }) => void)({
+      detail: { visit: { method, url: new URL(path, window.location.origin) } },
+    });
+  }
+}
+
 vi.mock('@inertiajs/react', () => ({
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
     <a href={href} {...props}>
@@ -24,7 +38,17 @@ vi.mock('@inertiajs/react', () => ({
     </a>
   ),
   Head: () => null,
-  router: { reload: vi.fn(), visit: vi.fn() },
+  router: {
+    reload: vi.fn(),
+    visit: vi.fn(),
+    on: (type: string, callback: unknown) => {
+      const entry = { type, callback };
+      routerListeners.push(entry);
+      return () => {
+        routerListeners.splice(routerListeners.indexOf(entry), 1);
+      };
+    },
+  },
   usePage: () => ({
     props: {
       auth: { user: page.user },
@@ -187,7 +211,7 @@ describe('AppLayout for a member (#1476)', () => {
     expect(screen.queryByRole('menuitem', { name: 'Catch up' })).toBeNull();
   });
 
-  it('removes every text that the member did not send, and only theirs, on "Log out" (#1622)', async () => {
+  it('removes every text that the member did not send, and only theirs, when "Log out" starts (#1622, #1421)', async () => {
     page.user = member;
     vi.spyOn(knowiiApiClient.notifications, 'count').mockResolvedValue({ ok: true, message: '', data: { count: 0, messages: 0 } });
     const text = { fields: { title: 'Draft', body: 'Not sent' }, changedAt: Date.now(), base: null };
@@ -198,6 +222,14 @@ describe('AppLayout for a member (#1476)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Open the user menu' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Log out' }));
+    // The click alone removes nothing: a page with unsaved changes can stop the log out before it starts (LeaveGuard)
+    expect(readKeptText({ account: 'u1', kind: 'post', place: 's1' })).not.toBeNull();
+    // Another visit that starts removes nothing
+    startVisit('get', '/logout');
+    startVisit('post', '/community/tests');
+    expect(readKeptText({ account: 'u1', kind: 'post', place: 's1' })).not.toBeNull();
+
+    startVisit('post', '/logout');
 
     expect(readKeptText({ account: 'u1', kind: 'post', place: 's1' })).toBeNull();
     expect(readKeptText({ account: 'u1', kind: 'page', place: 'p1' })).toBeNull();

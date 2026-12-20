@@ -17,25 +17,75 @@ export interface LeaveGuardProps {
 }
 
 /**
- * Whether a visit leaves the page that the person edits. A partial reload (the navigation of `CommunityShell` after a
- * change of the space tree) and a reload of the same address keep the page and its form: they pass
+ * The options of a visit of the router, as `router.visit()` takes them
  */
-export function visitLeavesPage(visit: { method: string; url: URL; only: string[]; except: string[] }, current: Location): boolean {
-  if (visit.only.length > 0 || visit.except.length > 0) {
-    return false;
-  }
-  return visit.method !== 'get' || visit.url.pathname !== current.pathname || visit.url.search !== current.search;
+type VisitOptions = NonNullable<Parameters<typeof router.visit>[1]>;
+
+/**
+ * A visit that the guard stopped: its address and the options that make it the same visit again
+ */
+export interface StoppedVisit {
+  href: string;
+  options: VisitOptions;
 }
 
 /**
- * Asks before a page with unsaved changes is left (#1421, design 6.4 point 7): a link of the page, of the navigation or
- * of the header (an Inertia visit) opens the question "Discard your changes?". "Keep editing" has the focus and keeps the
- * page; "Discard" goes on with the visit. A reload, a closed tab and an address typed in the browser get the standard
- * question of the browser (`beforeunload`), whose words a page cannot choose. Without changes, nothing asks.
+ * The visit of the router as the "before" event gives it: the address, the method, the data and the options
+ */
+type PendingVisit = Parameters<Parameters<typeof router.on<'before'>>[1]>[0]['detail']['visit'];
+
+/**
+ * The same visit again: its method, its data, its headers and its options (a form post stays a post, "Log out" stays
+ * what it was). The callbacks of the link that started it are not part of the visit: an action that must run only when
+ * the visit starts listens to the "start" event of the router (as "Log out" does), so it also runs for this visit
+ */
+export function replayOf(visit: PendingVisit): StoppedVisit {
+  return {
+    href: visit.url.href,
+    options: {
+      method: visit.method,
+      data: visit.data,
+      headers: visit.headers,
+      replace: visit.replace,
+      preserveState: visit.preserveState,
+      preserveScroll: visit.preserveScroll,
+      preserveUrl: visit.preserveUrl,
+      only: visit.only,
+      except: visit.except,
+      reset: visit.reset,
+      errorBag: visit.errorBag,
+      forceFormData: visit.forceFormData,
+      queryStringArrayFormat: visit.queryStringArrayFormat,
+      async: visit.async,
+      showProgress: visit.showProgress,
+      fresh: visit.fresh,
+    },
+  };
+}
+
+/**
+ * Whether a visit leaves the page that the person edits. Only a partial reload (the navigation of `CommunityShell` after
+ * a change of the space tree) keeps the page and its form: it passes. Any other visit, a full visit of the same address
+ * too, mounts the page again and loses the changes
+ */
+export function visitLeavesPage(visit: { only: string[]; except: string[] }): boolean {
+  return visit.only.length === 0 && visit.except.length === 0;
+}
+
+/**
+ * Asks before a page with unsaved changes is left (#1421, design 6.4 point 7). A visit of the router (a link of the page,
+ * of the navigation or of the header, "Log out") stops before it starts, and the question "Discard your changes?" opens.
+ * "Keep editing" has the focus and keeps the page: nothing of the visit ran. "Discard" sends the same visit again, with its
+ * method, its data and its options. A reload, a closed tab and an address typed in the browser get the standard question
+ * of the browser (`beforeunload`), whose words a page cannot choose. Without changes, nothing asks.
+ *
+ * A known limit: the Back and Forward buttons of the browser leave the page without a question. The router changes the
+ * page from its history without a "before" event, and the browser sends no `beforeunload` for a step in the history of
+ * the same document.
  */
 export function LeaveGuard({ when }: LeaveGuardProps) {
-  // The address of the visit that waits for the answer
-  const [pending, setPending] = useState<string | null>(null);
+  // The visit that waits for the answer
+  const [pending, setPending] = useState<StoppedVisit | null>(null);
   // "Discard": the next visit goes on without a question
   const leaving = useRef(false);
 
@@ -51,11 +101,11 @@ export function LeaveGuard({ when }: LeaveGuardProps) {
     window.addEventListener('beforeunload', onBeforeUnload);
     const stop = router.on('before', (event) => {
       const { visit } = event.detail;
-      if (leaving.current || !visitLeavesPage(visit, window.location)) {
+      if (leaving.current || !visitLeavesPage(visit)) {
         return;
       }
       event.preventDefault();
-      setPending(visit.url.href);
+      setPending(replayOf(visit));
     });
 
     return () => {
@@ -65,11 +115,12 @@ export function LeaveGuard({ when }: LeaveGuardProps) {
   }, [when]);
 
   const discard = () => {
-    const url = pending;
+    const visit = pending;
     setPending(null);
-    if (url !== null) {
+    if (visit !== null) {
       leaving.current = true;
-      router.visit(url, {
+      router.visit(visit.href, {
+        ...visit.options,
         onFinish: () => {
           leaving.current = false;
         },
