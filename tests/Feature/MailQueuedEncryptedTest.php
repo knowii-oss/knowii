@@ -109,7 +109,7 @@ function mailQueuedCase(string $class): Closure
         case FinishSignUp::class:
             return $queue(new FinishSignUp(str_repeat('a1', 32), 60));
         case IllegalContentReported::class:
-            return $queue(new IllegalContentReported('Notes', 'post', 'https://knowii.test/community/notes/space/talk/post/a-post', 'It names a home address.', 'case-cuid'));
+            return $queue(new IllegalContentReported('Notes', 'post', 'https://knowii.test/community/notes/space/talk/post/a-post', 'item-cuid', 'It names a home address.', 'case-cuid'));
         case MagicLink::class:
             return $queue(new MagicLink(str_repeat('b2', 32)));
         case ProofLink::class:

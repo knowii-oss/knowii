@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Constants;
+use App\Models\User;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
@@ -49,6 +50,17 @@ final class AccountMailCaps
 
         // Over the cap: the first request after the gap takes the one mail, and begins the next gap
         return RateLimiter::increment($gapKey, $gapSeconds) === 1;
+    }
+
+    /**
+     * Takes a place of the daily cap of the mails "Against the law" that one account causes to the operator, over all its
+     * communities (#1394, ADR 0081): false when the account caused MailSettings::illegalReportsPerAccountPerDay() of them in
+     * the last 24 hours, and the mail must not go. The report itself is stored either way. The count is kept under the id
+     * of the account, since the recipient is always the operator.
+     */
+    public static function takeIllegalReport(User $user): bool
+    {
+        return RateLimiter::increment('account-mails:illegal-report:'.$user->id, 86400) <= MailSettings::illegalReportsPerAccountPerDay();
     }
 
     private static function key(string $prefix, string $kind, #[\SensitiveParameter] string $address): string

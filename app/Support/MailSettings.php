@@ -16,6 +16,8 @@ final class MailSettings
 
     private const int INVITATIONS_PER_DAY_DEFAULT = 1000;
 
+    private const int ILLEGAL_REPORTS_PER_DAY_DEFAULT = 10;
+
     /**
      * The queue of the notification mail: MAIL_QUEUE, `mail` when it is empty
      */
@@ -85,6 +87,17 @@ final class MailSettings
         $cap = self::integer('mail.invitations.per_instance_per_day', self::INVITATIONS_PER_DAY_DEFAULT);
 
         return $cap >= 1 ? $cap : self::INVITATIONS_PER_DAY_DEFAULT;
+    }
+
+    /**
+     * The mails "Against the law" to the operator that one account causes in 24 hours, over all its communities (#1394, ADR
+     * 0081): MAIL_ILLEGAL_REPORTS_PER_ACCOUNT_PER_DAY, at least 1, default 10 (also for an empty or a wrong value)
+     */
+    public static function illegalReportsPerAccountPerDay(): int
+    {
+        $cap = self::integer('mail.illegal_reports.per_account_per_day', self::ILLEGAL_REPORTS_PER_DAY_DEFAULT);
+
+        return $cap >= 1 ? $cap : self::ILLEGAL_REPORTS_PER_DAY_DEFAULT;
     }
 
     /**

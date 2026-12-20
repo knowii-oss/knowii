@@ -14,6 +14,8 @@ use App\Models\Community;
 use App\Models\ModerationCase;
 use App\Models\Report;
 use App\Models\User;
+use App\Support\AccountMailCaps;
+use App\Support\InstanceValues;
 use App\Support\PlainText;
 use App\Support\ReportableItem;
 use App\Support\ReportableItems;
@@ -85,19 +87,24 @@ class ReportContent implements ReportsContent
 
         $report = DB::transaction(function () use ($user, $community, $item, $reason, $validated): Report {
             $case = self::openCase($community, $item);
-            if ($case !== null) {
-                $existing = Report::query()->where('moderation_case_id', $case->id)->where('reporter_id', $user->id)->first();
+            $existing = $case !== null ? self::reportOf($user, $case) : null;
+            if ($existing !== null) {
+                return $existing;
+            }
+
+            self::assertChangedSinceKept($user, $community, $item);
+
+            if ($case === null) {
+                // Another request of the same person can open the case first: its report is then the answer
+                $case = self::createCase($community, $item);
+                $existing = self::reportOf($user, $case);
                 if ($existing !== null) {
                     return $existing;
                 }
             }
 
-            self::assertChangedSinceKept($user, $community, $item);
-            self::assertUnderDailyLimit($user, $community);
-
-            if ($case === null) {
-                $case = self::createCase($community, $item);
-            }
+            // The place of the daily limit is taken last, in one step: two new reports at once never both take the last one
+            self::takeDailyPlace($user, $community);
 
             return Report::query()->create([
                 'community_id' => $community->id,
@@ -116,11 +123,10 @@ class ReportContent implements ReportsContent
             return $report;
         }
 
-        RateLimiter::hit(self::dailyKey($user, $community), self::DAY_SECONDS);
         Log::info('Content reported', ['community' => $community->cuid, 'case' => $report->moderationCase->cuid]);
 
         if ($reason === KnowiiReportReason::Illegal) {
-            self::tellOperator($community, $item, $report);
+            self::tellOperator($user, $community, $item, $report);
         }
 
         return $report;
@@ -161,12 +167,21 @@ class ReportContent implements ReportsContent
             $message,
         );
 
-        $operatorAccount = mb_strtolower(trim(config()->string('legal.operator_account', '')));
-        if ($operatorAccount !== '' && $operatorAccount === mb_strtolower($owner->email)) {
+        $operatorAccount = InstanceValues::operatorAccount();
+        if ($operatorAccount !== null && $operatorAccount === mb_strtolower($owner->email)) {
             $words .= ' The owner of this community also runs this platform. Your email goes to them.';
         }
 
         return $words;
+    }
+
+    /**
+     * The report of the person on the case: the case is locked, so the report of another request of the same person is
+     * there once it is committed
+     */
+    private static function reportOf(User $user, ModerationCase $case): ?Report
+    {
+        return Report::query()->where('moderation_case_id', $case->id)->where('reporter_id', $user->id)->first();
     }
 
     /**
@@ -241,13 +256,14 @@ class ReportContent implements ReportsContent
     }
 
     /**
-     * 10 new reports a day in one community (section 9 of the reports design). Only a stored report counts: a second
-     * report on the same case and a refusal do not. A withdrawn report still counts
+     * 10 new reports a day in one community (section 9 of the reports design). Only a new report takes a place: a second
+     * report on the same case and the refusals before it do not. A withdrawn report keeps its place. The count and the
+     * check are one step, so two requests at once never both take the last place
      */
-    private static function assertUnderDailyLimit(User $user, Community $community): void
+    private static function takeDailyPlace(User $user, Community $community): void
     {
         $key = self::dailyKey($user, $community);
-        if (RateLimiter::tooManyAttempts($key, Constants::REPORTS_PER_DAY)) {
+        if (RateLimiter::increment($key, self::DAY_SECONDS) > Constants::REPORTS_PER_DAY) {
             throw new ThrottleRequestsException('Too Many Attempts.', null, ['Retry-After' => (string) max(1, RateLimiter::availableIn($key))]);
         }
     }
@@ -260,12 +276,19 @@ class ReportContent implements ReportsContent
     /**
      * A report "Against the law" is a notice to the operator too (decision 23 of the reports design): one mail to its
      * contact address, without the name, the username or the cuid of the reporter. The case stays in the queue of the
-     * community.
+     * community. One account causes at most MailSettings::illegalReportsPerAccountPerDay() of these mails in 24 hours, over
+     * all its communities: a report over that number is stored and reaches the team without the mail, and its answer is the
+     * same.
      */
-    private static function tellOperator(Community $community, ReportableItem $item, Report $report): void
+    private static function tellOperator(User $user, Community $community, ReportableItem $item, Report $report): void
     {
         $contact = config()->string('legal.contact_email', '');
         if ($contact === '') {
+            return;
+        }
+        if (! AccountMailCaps::takeIllegalReport($user)) {
+            Log::info('Mail of a report against the law not sent: daily cap of the account', ['community' => $community->cuid, 'case' => $report->moderationCase->cuid]);
+
             return;
         }
 
@@ -273,6 +296,7 @@ class ReportContent implements ReportsContent
             communityName: $community->name,
             itemKind: $item->kind->label(),
             itemUrl: $item->pageUrl,
+            itemCuid: $item->cuid(),
             reportText: (string) $report->text,
             caseCuid: $report->moderationCase->cuid,
         ))->recordDelivery());

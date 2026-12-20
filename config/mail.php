@@ -171,4 +171,11 @@ return [
         'per_instance_per_day' => env('MAIL_INVITATIONS_PER_INSTANCE_PER_DAY', 1000),
     ],
 
+    // The mails "Against the law" to the operator (#1394, ADR 0081): one account causes at most this many in 24 hours, over
+    // all its communities. A report over that number is stored and reaches the team of its community, without the mail. A
+    // whole number of at least 1, else 10
+    'illegal_reports' => [
+        'per_account_per_day' => env('MAIL_ILLEGAL_REPORTS_PER_ACCOUNT_PER_DAY', 10),
+    ],
+
 ];

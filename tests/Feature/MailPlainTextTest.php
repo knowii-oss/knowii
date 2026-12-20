@@ -126,7 +126,7 @@ function mailPlainTextCase(string $class): array
             $url = 'https://knowii.test/community/notes/space/talk/post/a-post';
 
             return [
-                'send' => $to(new IllegalContentReported(MAIL_PLAIN_TEXT_TYPED, 'post', $url, MAIL_PLAIN_TEXT_TYPED, 'case-cuid')),
+                'send' => $to(new IllegalContentReported(MAIL_PLAIN_TEXT_TYPED, 'post', $url, 'item-cuid', MAIL_PLAIN_TEXT_TYPED, 'case-cuid')),
                 // The sentence of the community and the words of the report
                 'values' => 2,
                 'subject' => 'A report of illegal content in '.MAIL_PLAIN_TEXT_PRINTED,

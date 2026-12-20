@@ -32,6 +32,8 @@ use App\Support\ModerationCases;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
@@ -67,6 +69,8 @@ beforeEach(function () {
     $this->chat = $space(KnowiiSpaceType::Chat);
     $this->resources = $space(KnowiiSpaceType::Resources);
     $this->events = $space(KnowiiSpaceType::Events);
+    $this->hiddenChat = $space(KnowiiSpaceType::Chat, KnowiiSpaceVisibility::Groups);
+    $this->hiddenResources = $space(KnowiiSpaceType::Resources, KnowiiSpaceVisibility::Groups);
 });
 
 /**
@@ -236,6 +240,9 @@ test('a person who cannot read the item gets the answer of an item that does not
 
         return [test()->reporter, 'post', $post->cuid, null];
     }],
+    'a chat message of a chat space for some groups' => [fn () => [test()->reporter, 'chat_message', rptItem('chat message', null, test()->hiddenChat)[1]->cuid, null]],
+    'a resource of a resources space for some groups' => [fn () => [test()->reporter, 'resource', rptItem('resource', null, test()->hiddenResources)[1]->cuid, null]],
+    'a comment of a draft event, for a member who is not its host' => [fn () => [test()->reporter, 'comment', Comment::factory()->onEvent(EventModel::factory()->inSpace(test()->events)->draft()->create())->create(['author_id' => test()->author->id])->cuid, null]],
 ]);
 
 test('a person who reads the item and is not a member is refused (403)', function () {
@@ -253,6 +260,8 @@ test('the own item, a marker and the content of the owner are refused (422), and
     'the own post' => [fn () => [test()->author, ...rptItem('post')], 'You cannot report your own post.'],
     'the own profile' => [fn () => [test()->author, ...rptItem('profile')], 'You cannot report your own profile.'],
     'the own resource' => [fn () => [test()->author, ...rptItem('resource')], 'You cannot report your own resource.'],
+    'the own comment' => [fn () => [test()->author, ...rptItem('comment')], 'You cannot report your own comment.'],
+    'the own chat message' => [fn () => [test()->author, ...rptItem('chat message')], 'You cannot report your own chat message.'],
     'a marker of a post' => [function () {
         [$kind, $post] = rptItem('post');
         $post->update(['deleted_at' => now(), 'author_id' => null, 'body' => '']);
@@ -268,6 +277,8 @@ test('the own item, a marker and the content of the owner are refused (422), and
     'a post of the owner' => [fn () => [test()->reporter, ...rptItem('post', test()->c['owner'])], 'runs this community, so its team cannot decide on what they write. To report it, write to Example Ltd (Ireland), who runs this platform: operator@example.com.'],
     'a resource that the owner curates' => [fn () => [test()->reporter, ...rptItem('resource', test()->c['owner'])], 'write to Example Ltd (Ireland)'],
     'the profile of the owner' => [fn () => [test()->c['admin'], KnowiiReportItemKind::Profile, test()->c['owner']], 'write to Example Ltd (Ireland)'],
+    'a comment of the owner' => [fn () => [test()->reporter, ...rptItem('comment', test()->c['owner'])], 'write to Example Ltd (Ireland)'],
+    'a chat message of the owner' => [fn () => [test()->reporter, ...rptItem('chat message', test()->c['owner'])], 'write to Example Ltd (Ireland)'],
 ]);
 
 test('the words for the content of the owner say when the owner also runs the platform', function () {
@@ -411,8 +422,102 @@ test('a report "Against the law" mails the operator, without the name, the usern
             && $mail->caseCuid === $report->moderationCase->cuid
             && $mail->reportText === 'It names the home address of a person.'
             && str_contains($mail->itemUrl, '/post/'.$post->slug)
-            && $mail->itemKind === 'post';
+            && $mail->itemKind === 'post'
+            && $mail->itemCuid === $post->cuid;
     });
+});
+
+test('one account causes at most 10 mails "Against the law" to the operator in 24 hours over all its communities; a report over that number is stored without the mail', function () {
+    $other = communityWithMembers();
+    $other['community']->users()->attach($this->reporter, ['role' => KnowiiCommunityMemberRole::Member]);
+    $this->reporter->unsetRelation('communities');
+    $otherSpace = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $other['community']->id]))->create();
+    $illegal = ['reason' => 'illegal', 'text' => 'It names a home address.', 'good_faith' => true];
+
+    foreach (range(1, 6) as $i) {
+        rptReport($this->reporter, KnowiiReportItemKind::Post, rptItem('post')[1], $illegal);
+        rptReport($this->reporter, KnowiiReportItemKind::Post, Post::factory()->inSpace($otherSpace)->create(), $illegal, $other['community']);
+    }
+
+    expect(Report::query()->where('reporter_id', $this->reporter->id)->count())->toBe(12)
+        ->and(ModerationCase::query()->where('status', 'open')->count())->toBe(12);
+    Mail::assertQueuedCount(10);
+
+    // Another account has its own count, and the count ends after 24 hours
+    rptReport($this->c['member'], KnowiiReportItemKind::Post, rptItem('post')[1], $illegal);
+    Mail::assertQueuedCount(11);
+    $this->travel(ReportContent::DAY_SECONDS + 1)->seconds();
+    rptReport($this->reporter, KnowiiReportItemKind::Post, rptItem('post')[1], $illegal);
+    Mail::assertQueuedCount(12);
+});
+
+test('the number of mails "Against the law" per account comes from the configuration', function () {
+    config(['mail.illegal_reports.per_account_per_day' => 2]);
+    $illegal = ['reason' => 'illegal', 'text' => 'It names a home address.', 'good_faith' => true];
+
+    foreach (range(1, 3) as $i) {
+        expect(rptReport($this->reporter, KnowiiReportItemKind::Post, rptItem('post')[1], $illegal)->wasRecentlyCreated)->toBeTrue();
+    }
+
+    Mail::assertQueuedCount(2);
+});
+
+test('two requests of one person at the same moment on an item without an open case store one report and answer it twice', function () {
+    [, $post] = rptItem('post');
+    $fired = false;
+    // The other request of the same person opens the case and stores its report after this one read that the item has no
+    // open case, and before this one opens it
+    DB::listen(function ($query) use (&$fired, $post) {
+        if ($fired || ! str_contains($query->sql, '"status" = ?') || ! in_array('decided', $query->bindings, true)) {
+            return;
+        }
+        $fired = true;
+        $case = ModerationCase::factory()->onPost($post)->create();
+        Report::factory()->on($case)->by($this->reporter)->create();
+    });
+
+    $report = rptReport($this->reporter, KnowiiReportItemKind::Post, $post);
+
+    expect($fired)->toBeTrue()
+        ->and($report->wasRecentlyCreated)->toBeFalse()
+        ->and(Report::query()->where('reporter_id', $this->reporter->id)->count())->toBe(1)
+        ->and(ModerationCase::query()->count())->toBe(1)
+        ->and(RateLimiter::attempts(ReportContent::dailyKey($this->reporter, $this->c['community'])))->toBe(0);
+});
+
+test('the daily limit holds when two new reports of one person arrive at the same moment', function () {
+    $key = ReportContent::dailyKey($this->reporter, $this->c['community']);
+    RateLimiter::increment($key, ReportContent::DAY_SECONDS, Constants::REPORTS_PER_DAY - 1);
+    $second = rptItem('post')[1];
+    $refused = null;
+    $fired = false;
+    // The other request arrives while this one stores its report
+    DB::listen(function ($query) use (&$fired, &$refused, $second) {
+        if ($fired || ! str_starts_with($query->sql, 'insert into "reports"')) {
+            return;
+        }
+        $fired = true;
+        try {
+            rptReport($this->reporter, KnowiiReportItemKind::Post, $second);
+        } catch (ThrottleRequestsException $e) {
+            $refused = $e;
+        }
+    });
+
+    rptReport($this->reporter, KnowiiReportItemKind::Post, rptItem('post')[1]);
+
+    expect($fired)->toBeTrue()
+        ->and($refused)->toBeInstanceOf(ThrottleRequestsException::class)
+        ->and(Report::query()->where('reporter_id', $this->reporter->id)->count())->toBe(1);
+});
+
+test('a value of LEGAL_OPERATOR_ACCOUNT that is not an email address is left out, with a warning', function () {
+    Log::spy();
+    config(['legal.operator_account' => 'not an address']);
+    [, $post] = rptItem('post', $this->c['owner']);
+
+    expect(fn () => rptReport($this->reporter, KnowiiReportItemKind::Post, $post))->not->toThrow(BusinessException::class, 'also runs this platform');
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message) => str_contains($message, 'LEGAL_OPERATOR_ACCOUNT'))->once();
 });
 
 test('the other reasons mail nobody', function (string $reason) {
