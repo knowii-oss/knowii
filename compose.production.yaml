@@ -10,9 +10,10 @@
 name: ${COMPOSE_PROJECT_NAME:?Set COMPOSE_PROJECT_NAME in .env (for example knowii-acceptance), so that two environments never share a project}
 
 # The logs of every container (ADR 0030): at most 3 files of 10 MB, compressed, whatever the Docker settings of the
-# server. The log of a container goes with the container. No log line stays longer than 14 days when the containers are
-# recreated within 13 days: deploy/server/knowii-update.sh does it (KNOWII_RENEW_CONTAINERS), or the operator does it
-# another way (SELF_HOSTING.md, "Docker", "Logs"). tests/Unit/ComposeLogLimitTest.php checks that every service has it.
+# server. The log of a container goes with the container. No log line stays longer than LOG_DAILY_DAYS (14 by default,
+# the number of the privacy policy) when the containers are recreated before that: deploy/server/knowii-update.sh does
+# it (KNOWII_RENEW_CONTAINERS), or the operator does it another way (SELF_HOSTING.md, "Docker", "Logs").
+# tests/Unit/ComposeLogLimitTest.php checks that every service has it.
 x-logging: &logging
   driver: local
   options:
@@ -137,6 +138,8 @@ services:
     image: ${POSTGRES_IMAGE:-postgres:18}
     restart: unless-stopped
     logging: *logging
+    # Time for a clean shut down (a checkpoint) when the container stops or is recreated
+    stop_grace_period: 60s
     environment:
       POSTGRES_DB: ${DB_DATABASE:?Set DB_DATABASE in .env}
       POSTGRES_USER: ${DB_USERNAME:?Set DB_USERNAME in .env}
