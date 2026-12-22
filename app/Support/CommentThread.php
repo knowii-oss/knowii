@@ -7,6 +7,7 @@ use App\Models\Comment;
 use App\Models\CommunityResource;
 use App\Models\Event;
 use App\Models\Post;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 
@@ -37,9 +38,10 @@ final class CommentThread
     }
 
     /**
+     * @param  ?User  $reader  The author of a marker reads that the team removed it (ModerationCases::attachRemovals())
      * @return array{items: Collection<int, Comment>, metadata: array{totalCount: int, pagination: array<string, int|null>}}
      */
-    public static function page(Post|CommunityResource|Event $subject, Pagination $pagination): array
+    public static function page(Post|CommunityResource|Event $subject, Pagination $pagination, ?User $reader): array
     {
         $total = $subject->comments()->count();
 
@@ -78,6 +80,8 @@ final class CommentThread
                 $threads[$parent->id] = $parent;
             }
         }
+
+        ModerationCases::attachRemovals($reader, [...$rows->all(), ...array_values($threads)]);
 
         $items = new Collection;
         foreach ($replies as $threadId => $threadReplies) {

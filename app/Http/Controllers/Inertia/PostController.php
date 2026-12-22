@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Inertia;
 use App\Contracts\Notifications\MarksNotificationsSeen;
 use App\Contracts\Notifications\TracksSpaceVisits;
 use App\Support\CommentThread;
+use App\Support\ModerationCases;
 use App\Support\SpaceAccess;
 use App\Support\SpaceTree;
 use Illuminate\Http\Request;
@@ -37,7 +38,8 @@ class PostController extends Controller
         }
 
         JsonResource::withoutWrapping();
-        $comments = CommentThread::page($post, CommentThread::firstPage());
+        ModerationCases::attachRemovals($request->user(), [$post]);
+        $comments = CommentThread::page($post, CommentThread::firstPage(), $request->user());
 
         // WARNING: The props passed here must remain aligned with the props expected by the page (Pages/Posts/Show.tsx)
         return Jetstream::inertia()->render($request, 'Posts/Show', [

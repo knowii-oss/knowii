@@ -29,6 +29,24 @@ enum KnowiiModerationGround: string
     }
 
     /**
+     * The name of the rule in the statement of reasons. WARNING: aligned with MODERATION_GROUND_LABELS (report.schema.ts)
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::PolicyIllegal => 'Illegal content',
+            self::PolicyHarassment => 'Harassment and hate',
+            self::PolicyMinors => 'Sexual content involving minors',
+            self::PolicyPersonalData => 'Personal data of others',
+            self::PolicyImpersonation => 'Impersonation',
+            self::PolicySpam => 'Spam',
+            self::PolicyMalware => 'Malware and phishing',
+            self::PolicyRights => 'Content without the right to share it',
+            self::CommunityRules => 'A rule of this community',
+        };
+    }
+
+    /**
      * @return list<string>
      */
     public static function toStringArray(): array

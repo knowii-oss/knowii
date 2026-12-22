@@ -10,6 +10,7 @@ use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Models\Event;
 use App\Models\Post;
+use App\Models\Report;
 use App\Models\User;
 use App\Models\UserProfile;
 use Illuminate\Support\Facades\Gate;
@@ -64,6 +65,67 @@ final class ReportableItems
                 && InvitationGrants::tokenAllows($user, 'messages:read'),
             $item->model instanceof ChatMessage => $item->model->space !== null && $gate->allows('view', $item->model->space),
             $item->model instanceof User => $user->belongsToCommunity($item->community),
+        };
+    }
+
+    /**
+     * Sets on each report the address of its item for its reporter: only while the item exists, is not a marker, and the
+     * reporter reads it today (readable(), the policies of the pages). A former member, a participant who left the
+     * conversation and a token without `messages:read` for a direct message get null. The items of a page load together, one
+     * load for each kind. The reports have their case and their community.
+     *
+     * @param  iterable<Report>  $reports
+     */
+    public static function attachUrls(User $reporter, iterable $reports): void
+    {
+        $byKind = [];
+        foreach ($reports as $report) {
+            $byKind[$report->moderationCase->item_kind->value][] = $report;
+        }
+
+        foreach ($byKind as $value => $ofKind) {
+            $kind = KnowiiReportItemKind::from($value);
+            $ids = [];
+            foreach ($ofKind as $report) {
+                $id = $report->moderationCase->getAttribute($kind->column());
+                if (is_int($id)) {
+                    $ids[] = $id;
+                }
+            }
+            $models = match ($kind) {
+                KnowiiReportItemKind::Post => Post::query()->with('space.community')->findMany($ids),
+                KnowiiReportItemKind::Comment => Comment::query()->with(['post.space.community', 'communityResource.space.community', 'event.space.community'])->findMany($ids),
+                KnowiiReportItemKind::ChatMessage => ChatMessage::query()->with('space.community')->findMany($ids),
+                KnowiiReportItemKind::DirectMessage => ChatMessage::query()->with('conversation.community')->findMany($ids),
+                KnowiiReportItemKind::Resource => CommunityResource::query()->with(['space.community', 'resource', 'curator'])->findMany($ids),
+                KnowiiReportItemKind::Profile => User::query()->with('profile')->findMany($ids),
+            };
+            foreach ($ofKind as $report) {
+                $model = $models->find($report->moderationCase->getAttribute($kind->column()));
+                $item = match (true) {
+                    $model instanceof Post => self::post($model, $report->community),
+                    $model instanceof Comment => self::comment($model, $report->community),
+                    $model instanceof ChatMessage => $kind === KnowiiReportItemKind::DirectMessage ? self::directMessage($model, $report->community) : self::chatMessage($model, $report->community),
+                    $model instanceof CommunityResource => self::resource($model, $report->community),
+                    $model instanceof User => self::profile($model, $report->community),
+                    default => null,
+                };
+                $report->itemUrl = $item !== null && ! $item->isMarker && self::readable($reporter, $item) ? self::urlForReader($item) : null;
+            }
+        }
+    }
+
+    /**
+     * The address of the item for a person who reads it: a comment has its anchor in the page, a direct message opens its
+     * conversation
+     */
+    private static function urlForReader(ReportableItem $item): ?string
+    {
+        return match (true) {
+            // WARNING: aligned with commentAnchor() (CommentSection.tsx)
+            $item->model instanceof Comment => $item->pageUrl.'#comment-'.$item->model->cuid,
+            $item->model instanceof ChatMessage && $item->model->conversation !== null => route('messages.show', ['communitySlug' => $item->community->slug, 'conversationCuid' => $item->model->conversation->cuid]),
+            default => $item->pageUrl,
         };
     }
 

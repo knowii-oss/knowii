@@ -2,16 +2,19 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Actions\Reports\ReportContent;
 use App\Contracts\Reports\ReportsContent;
 use App\Contracts\Reports\WithdrawsReports;
 use App\Http\Controllers\Controller;
 use App\Models\Community;
 use App\Models\Report;
 use App\Support\Pagination;
+use App\Support\ReportableItems;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -47,17 +50,35 @@ class ReportApiController extends Controller
     #[BodyParameter('good_faith', description: '"I believe that this report is correct and complete": must be true with illegal', required: false, type: 'boolean', example: false)]
     final public function store(Request $request, Community $community): JsonResponse
     {
-        $report = app(ReportsContent::class)->report(
-            $request->user() ?? throw new AuthenticationException,
-            $community,
-            $request->only(['item_kind', 'item_cuid', 'reason', 'text', 'good_faith']),
-        );
+        $user = $request->user() ?? throw new AuthenticationException;
+        try {
+            $report = app(ReportsContent::class)->report(
+                $user,
+                $community,
+                $request->only(['item_kind', 'item_cuid', 'reason', 'text', 'good_faith']),
+            );
+        } catch (ThrottleRequestsException) {
+            // The daily limit of the action, in its own words: the dialog shows them (6.2 point 10 of the reports design)
+            return self::httpIssue(Response::HTTP_TOO_MANY_REQUESTS, ['Retry-After' => (string) ReportContent::dailyRetryAfter($user, $community)], ReportContent::dailyLimitMessage());
+        }
+
+        ReportableItems::attachUrls($user, [$report]);
 
         if ($report->wasRecentlyCreated) {
-            return self::created($report->toResource(), 'Thanks. The team of the community will look at it.');
+            return self::created($report->toResource(), 'Thanks. The team of '.$community->name.' will look at it. You can follow it in Your reports.');
         }
 
         return self::success('You reported this already.', null, $report->toResource());
+    }
+
+    /**
+     * The answer of the limit of reports in one minute (the rate limiter `reports`)
+     *
+     * @param  array<string, int|string>  $headers
+     */
+    final public static function tooManyInAMinute(Request $request, array $headers): JsonResponse
+    {
+        return self::httpIssue(Response::HTTP_TOO_MANY_REQUESTS, array_map(strval(...), $headers), 'You sent several reports in a short time. Wait a minute, then send again.');
     }
 
     /**
@@ -78,8 +99,9 @@ class ReportApiController extends Controller
      * The reports that you sent, in every community, newest first: the community, the kind and the cuid of the item, the
      * reason, your text, and `result`: open, removed, kept, gone (the item went before a decision), not_decided,
      * removed_from_community (a profile), or kept_member_removed (the team kept the item and removed its author from the
-     * community). Never another reporter, the rule, the note or who decided. Offset pagination
-     * (ADR 0011).
+     * community). `result_label` holds the words of the result. `item_url` is the address of the item while you can read it
+     * (a direct message: its conversation; with a token, also `messages:read`), else null: the item is gone, or you no longer
+     * have access. Never another reporter, the rule, the note or who decided. Offset pagination (ADR 0011).
      *
      * @throws AuthenticationException
      */
@@ -92,6 +114,8 @@ class ReportApiController extends Controller
         $page = Pagination::fromRequest($request)->apply(
             Report::query()->where('reporter_id', $user->id)->with(['moderationCase', 'community'])->latest()->latest('id')
         );
+
+        ReportableItems::attachUrls($user, $page['items']);
 
         return self::success('Your reports', $page['metadata'], $page['items']->toResourceCollection());
     }

@@ -144,6 +144,11 @@ class Constants
 
     public const int REPORTS_PER_MINUTE = 5;
 
+    // "Your reports" (slice R3): the rows of one page, and the longest first page, when a link opens an older decision
+    public const int USER_REPORTS_PAGE_SIZE = 20;
+
+    public const int USER_REPORTS_MAX_FIRST_PAGE = 100;
+
     // The earlier messages of the two people of a report on a direct message that the team reads (slice R2c)
     public const int REPORT_MESSAGE_CONTEXT = 5;
 

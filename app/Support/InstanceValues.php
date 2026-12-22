@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Constants;
+use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -112,6 +113,16 @@ final class InstanceValues
     }
 
     /**
+     * Whether the account is the one that the instance names as the account of its operator
+     */
+    public static function isOperatorAccount(User $user): bool
+    {
+        $address = self::operatorAccount();
+
+        return $address !== null && $address === mb_strtolower($user->email);
+    }
+
+    /**
      * The name of the publisher, or null when the instance names none
      */
     public static function publisherName(): ?string
@@ -217,11 +228,12 @@ final class InstanceValues
     /**
      * The shared Inertia prop: what the footer, the contact page and the account deletion texts show
      *
-     * @return array{contactEmail: string, publisher: string|null, footerNote: string|null, footerLinks: list<array{label: string, href: string}>, socialLinks: list<array{property: string, href: string}>}
+     * @return array{operator: string, contactEmail: string, publisher: string|null, footerNote: string|null, footerLinks: list<array{label: string, href: string}>, socialLinks: list<array{property: string, href: string}>}
      */
     public static function pageProp(): array
     {
         return [
+            'operator' => self::operator(),
             'contactEmail' => self::contactEmail(),
             'publisher' => self::publisherName(),
             'footerNote' => self::footerNote(),

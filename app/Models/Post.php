@@ -88,6 +88,12 @@ class Post extends Model
     use UsesUploads;
 
     /**
+     * The decision of the team that removed this post, for its author only: set on a marker by
+     * ModerationCases::attachRemovals(), not stored
+     */
+    public ?string $removalCaseCuid = null;
+
+    /**
      * @var list<string>
      */
     protected $fillable = [

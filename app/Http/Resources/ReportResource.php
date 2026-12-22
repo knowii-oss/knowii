@@ -41,6 +41,10 @@ class ReportResource extends AbstractKnowiiJsonResource
             'good_faith' => $report->good_faith,
             // open, removed, kept, gone, not_decided, removed_from_community (a profile) or kept_member_removed
             'result' => $case->resultForReporter(),
+            // The words of the result, as the screens show them: "Kept, and the author was removed from the community"
+            'result_label' => $case->resultForReporter()->label(),
+            // The address of the item while the reporter can read it, else null (ReportableItems::attachUrls())
+            'item_url' => $report->itemUrl,
             'created_at' => $report->created_at,
         ];
     }

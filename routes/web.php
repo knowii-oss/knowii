@@ -23,6 +23,7 @@ use App\Http\Controllers\Inertia\PostController;
 use App\Http\Controllers\Inertia\SignUpLinkController;
 use App\Http\Controllers\Inertia\SpaceController;
 use App\Http\Controllers\Inertia\SpaceLockScreenController;
+use App\Http\Controllers\Inertia\UserReportsPageController;
 use App\Http\Controllers\LegalPageController;
 use App\Http\Controllers\Mail\MailStopController;
 use App\Http\Controllers\RobotsController;
@@ -82,6 +83,9 @@ Route::middleware([
 
     // The notification settings of the member: the level of each space (#1497)
     Route::get('/user/notifications', [NotificationSettingsController::class, 'show'])->name('profile.notifications');
+
+    // "Your reports" (#1394, reports design 6.3): the reports that the person sent, and the decisions about their content
+    Route::get('/user/reports', [UserReportsPageController::class, 'index'])->name('user-reports.index');
 
     Route::get('/community/{communitySlug}/about', [CommunityController::class, 'about'])->name('communities.about');
     Route::get('/community/{communitySlug}/settings', [CommunityController::class, 'settings'])->name('communities.settings');

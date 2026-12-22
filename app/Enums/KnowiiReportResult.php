@@ -22,7 +22,7 @@ enum KnowiiReportResult: string
     case Withdrawn = 'withdrawn';
 
     /**
-     * The word of the result on the screens. WARNING: aligned with REPORT_RESULT_LABELS (report.schema.ts)
+     * The words of the result on the screens, the one source: the API sends them, and no client keeps a copy
      */
     public function label(): string
     {

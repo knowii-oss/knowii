@@ -89,6 +89,12 @@ class Report extends Model
     ];
 
     /**
+     * The address of the item for its reporter, null when there is nothing to open. Set for the reports that an answer
+     * holds (ReportableItems::attachUrls()), not stored
+     */
+    public ?string $itemUrl = null;
+
+    /**
      * @var array<string, bool>
      */
     protected $attributes = [

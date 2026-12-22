@@ -152,7 +152,7 @@ test('a request with only a token is refused on every route outside the API that
 test('the refusal is a JSON error for a request that expects JSON', function (array $abilities) {
     [, $plain] = sessionOnlyMemberWithToken($abilities);
 
-    foreach (['/dashboard', '/user/profile', '/user/api-tokens', '/notifications', '/events'] as $address) {
+    foreach (['/dashboard', '/user/profile', '/user/api-tokens', '/notifications', '/events', '/user/reports'] as $address) {
         newBrowser();
         $this->withHeader('Authorization', 'Bearer '.$plain)->getJson($address)
             ->assertForbidden()

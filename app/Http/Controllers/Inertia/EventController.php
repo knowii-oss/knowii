@@ -38,7 +38,7 @@ class EventController extends Controller
         $user = $request->user();
 
         JsonResource::withoutWrapping();
-        $comments = CommentThread::page($event, CommentThread::firstPage());
+        $comments = CommentThread::page($event, CommentThread::firstPage(), $request->user());
         $canDelete = Gate::check('delete', $event);
 
         // WARNING: The props passed here must remain aligned with the props expected by the page (Pages/Events/Show.tsx)

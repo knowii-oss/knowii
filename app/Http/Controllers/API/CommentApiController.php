@@ -39,7 +39,7 @@ class CommentApiController extends Controller
     {
         Gate::authorize('view', $post);
 
-        $page = CommentThread::page($post, CommentThread::pagination($request));
+        $page = CommentThread::page($post, CommentThread::pagination($request), $request->user());
 
         return self::success('Comments', $page['metadata'], $page['items']->toResourceCollection());
     }

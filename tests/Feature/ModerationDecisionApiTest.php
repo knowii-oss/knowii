@@ -21,7 +21,7 @@ use Laravel\Sanctum\Sanctum;
 
 const MDA_KEYS = [
     'cuid', 'community', 'item_kind', 'item_cuid', 'source', 'content_action', 'member_removed', 'ground', 'note', 'decided_at',
-    'content_title', 'content_copy', 'content_copied_at',
+    'statement', 'content_title', 'content_copy', 'content_copied_at',
 ];
 
 beforeEach(function () {
@@ -123,4 +123,69 @@ test('the copy of a removed direct message reaches a token only with messages:re
         ->and($hidden->json('data.0.content_copy'))->toBeNull()
         ->and((string) $hidden->getContent())->not->toContain('Qxmda a private line')
         ->and($shown->json('data.0.content_copy'))->toBe('Qxmda a private line');
+});
+
+/**
+ * The statement of the one decision about the member, as the API sends it
+ *
+ * @return array<string, ?string>
+ */
+function mdaStatement(array $abilities = ['reports:read', 'messages:read']): array
+{
+    config(['legal.contact_email' => 'operator@example.com']);
+    test()->c['community']->forceFill(['name' => 'Example community'])->save();
+    Sanctum::actingAs(User::query()->findOrFail(test()->c['member']->id), $abilities);
+
+    return test()->getJson(ApiRoutes::path(ApiRoutes::USER_MODERATION_DECISIONS))->assertOk()->assertJsonCount(1, 'data')->json('data.0.statement');
+}
+
+test('the statement of a removed content', function () {
+    mdaDecided($this->c['member'], KnowiiModerationContentAction::Removed, 0, ['decided_at' => '2026-12-20 10:00:00', 'ground' => KnowiiModerationGround::PolicySpam]);
+
+    expect(mdaStatement())->toBe([
+        'decision' => 'On December 20, 2026, the team of Example community removed your post "A loud post".',
+        'rule' => 'It breaks: Spam.',
+        'origin' => 'This started with a report of a member. A person of the team decided. No automated tool was used.',
+        'effect' => 'Your post is removed everywhere on the platform, for good.',
+        'contest' => 'If you think this is wrong, write to operator@example.com within six months. If the team was wrong, you can post your text again from the copy below. You can also go to a court.',
+    ]);
+});
+
+test('the statement of a removed member whose content was kept never says that the content was removed', function () {
+    mdaDecided($this->c['member'], KnowiiModerationContentAction::Kept, 0, ['decided_at' => '2026-12-20 10:00:00', 'member_removed' => true, 'source' => 'team', 'ground' => KnowiiModerationGround::CommunityRules]);
+
+    $statement = mdaStatement();
+    expect($statement)->toBe([
+        'decision' => 'On December 20, 2026, the team of Example community removed you from Example community.',
+        'rule' => 'It breaks: a rule of this community.',
+        'origin' => 'The team found it. A person of the team decided. No automated tool was used.',
+        'effect' => 'You cannot join the community again by yourself. The team can let you back.',
+        'contest' => 'If you think this is wrong, write to operator@example.com within six months. If the team was wrong, it can let you back in. You can also go to a court.',
+    ])->and(implode(' ', $statement))->not->toContain('post')->not->toContain('for good')->not->toContain('copy');
+});
+
+test('the statement of a removed content and a removed member says both', function () {
+    mdaDecided($this->c['member'], KnowiiModerationContentAction::RemovedWithReplies, 0, ['decided_at' => '2026-12-20 10:00:00', 'member_removed' => true]);
+
+    expect(mdaStatement())->toMatchArray([
+        'decision' => 'On December 20, 2026, the team of Example community removed your post "A loud post" and removed you from Example community.',
+        'effect' => 'Your post is removed everywhere on the platform, for good. You cannot join the community again by yourself. The team can let you back.',
+        'contest' => 'If you think this is wrong, write to operator@example.com within six months. If the team was wrong, it can let you back in, and you can post your text again from the copy below. You can also go to a court.',
+    ]);
+});
+
+test('the date of the statement is the day in the time zone of the reader', function () {
+    mdaDecided($this->c['member'], KnowiiModerationContentAction::Removed, 0, ['decided_at' => '2026-12-20 23:30:00']);
+    $this->c['member']->forceFill(['time_zone' => 'Europe/Brussels'])->save();
+
+    expect(mdaStatement()['decision'])->toStartWith('On December 21, 2026, ');
+});
+
+test('the statement of a removed direct message quotes its first words only to a token with messages:read', function () {
+    mdaDecided($this->c['member'], KnowiiModerationContentAction::Removed, 0, [
+        'item_kind' => KnowiiReportItemKind::DirectMessage, 'post_id' => null, 'space_id' => null, 'content_title' => null, 'content_copy' => 'Qxmda a private line',
+    ]);
+
+    expect(mdaStatement()['decision'])->toContain('removed your direct message "Qxmda a private line".')
+        ->and(implode(' ', mdaStatement(['reports:read'])))->toContain('removed your direct message.')->not->toContain('Qxmda')->not->toContain('copy below');
 });

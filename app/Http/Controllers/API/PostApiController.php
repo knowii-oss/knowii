@@ -11,6 +11,7 @@ use App\Http\Resources\NewestPostResource;
 use App\Models\Community;
 use App\Models\Post;
 use App\Models\Space;
+use App\Support\ModerationCases;
 use App\Support\NotificationFollowStates;
 use App\Support\Pagination;
 use App\Support\PublicCommunity;
@@ -87,6 +88,7 @@ class PostApiController extends Controller
     final public function show(Request $request, Community $community, Space $space, Post $post): JsonResponse
     {
         Gate::authorize('view', $post);
+        ModerationCases::attachRemovals($request->user(), [$post]);
         NotificationFollowStates::attach($request->user(), [$post]);
 
         return self::success('Post', null, $post->load(['author', 'space', 'reactions'])->toResource()->withLargeFields());

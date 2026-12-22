@@ -273,10 +273,10 @@ test('the DPA says that every sub-processor has the same obligations, in its own
 
 test('the privacy policy tells people who are not members how to use their rights (#1354)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('html', fn (string $html) => str_contains($html, '<h2>9. People who are not members</h2>')
+        ->where('html', fn (string $html) => str_contains($html, '<h2 id="people-who-are-not-members">9. People who are not members</h2>')
             && str_contains($html, 'Content in a community, such as a post or a captured article, can name people who are not members of Knowii. The owner of the community decides about that content.')
             && str_contains($html, 'we pass your request to the owner and remove the content when the law requires it.')
-            && str_contains($html, '<h2>10. Changes</h2>'))
+            && str_contains($html, '<h2 id="changes">10. Changes</h2>'))
     );
 });
 
@@ -559,4 +559,16 @@ test('the legal texts tell about the reports of content, with the period of the 
     $this->get('/dpa')->assertInertia(fn ($page) => $page
         ->where('html', fn (string $html) => str_contains($html, 'The Processor keeps the reports of content and the moderation decisions of the community, and a copy of the reported content, as the controller'))
     );
+});
+
+test('each section of a legal page has an id from its words, so that "Report content" opens its section (#1394)', function () {
+    $this->useLegalFolder(['content-policy.md' => "# Content policy\n\n## 4. How to report content\n\nA\n\n## 5. Fees & \"costs\"\n\nB\n\n## Fees costs\n\nC\n"]);
+
+    $html = (string) (LegalPages::render('content-policy')['html'] ?? '');
+
+    expect($html)->toContain('<h2 id="how-to-report-content">4. How to report content</h2>')
+        ->toContain('<h2 id="fees-costs">')
+        // A second heading with the same words gets no id: an id is unique in a page
+        ->and(substr_count($html, 'id="fees-costs"'))->toBe(1)
+        ->and(substr_count($html, '<h2'))->toBe(3);
 });

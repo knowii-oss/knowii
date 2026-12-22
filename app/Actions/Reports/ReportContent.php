@@ -54,6 +54,22 @@ class ReportContent implements ReportsContent
     public const string ALREADY_KEPT_MESSAGE = 'The team kept this :kind after your report. You can report it again if it changes.';
 
     /**
+     * The answer of the daily limit (6.2 point 10 of the reports design): the dialog shows it as it comes
+     */
+    public static function dailyLimitMessage(): string
+    {
+        return 'You sent many reports today. You can send more tomorrow, or write to '.InstanceValues::contactEmail().'.';
+    }
+
+    /**
+     * The seconds until the person can send a new report in the community again
+     */
+    public static function dailyRetryAfter(User $user, Community $community): int
+    {
+        return max(1, RateLimiter::availableIn(self::dailyKey($user, $community)));
+    }
+
+    /**
      * The daily count: a new report of the account in the community counts for this many seconds
      */
     public const int DAY_SECONDS = 86400;
@@ -173,8 +189,7 @@ class ReportContent implements ReportsContent
             $message,
         );
 
-        $operatorAccount = InstanceValues::operatorAccount();
-        if ($operatorAccount !== null && $operatorAccount === mb_strtolower($owner->email)) {
+        if (InstanceValues::isOperatorAccount($owner)) {
             $words .= ' The owner of this community also runs this platform. Your email goes to them.';
         }
 
@@ -267,7 +282,7 @@ class ReportContent implements ReportsContent
     {
         $key = self::dailyKey($user, $community);
         if (RateLimiter::increment($key, self::DAY_SECONDS) > Constants::REPORTS_PER_DAY) {
-            throw new ThrottleRequestsException('Too Many Attempts.', null, ['Retry-After' => (string) max(1, RateLimiter::availableIn($key))]);
+            throw new ThrottleRequestsException(self::dailyLimitMessage(), null, ['Retry-After' => (string) self::dailyRetryAfter($user, $community)]);
         }
     }
 

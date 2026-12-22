@@ -46,7 +46,7 @@ class EventCommentApiController extends Controller
         // A reader who cannot see the event, a visitor too: the answer of an event that does not exist
         EventPublication::assertVisible($request->user(), $event);
 
-        $page = CommentThread::page($event, CommentThread::pagination($request));
+        $page = CommentThread::page($event, CommentThread::pagination($request), $request->user());
 
         return self::success('Comments', $page['metadata'], $page['items']->toResourceCollection());
     }
