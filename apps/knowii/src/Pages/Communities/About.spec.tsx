@@ -2,8 +2,9 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
-import type { Community, CommunityMember, CommunityPermissions, CommunityRole } from '@knowii/common';
+import type { Community, CommunityMember, CommunityPermissions, CommunityRole, GettingStarted } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { gettingStartedFixture } from '@/test-utils/getting-started';
 import CommunityAboutPage from './About';
 
 vi.mock('@inertiajs/react', () => ({
@@ -14,6 +15,10 @@ vi.mock('@inertiajs/react', () => ({
   ),
   Head: () => null,
   router: { visit: vi.fn(), reload: vi.fn() },
+}));
+
+vi.mock('ziggy-js', () => ({
+  useRoute: () => (name: string, params?: Record<string, string>) => `/${name}/${Object.values(params ?? {}).join('/')}`,
 }));
 
 vi.mock('@/Layouts/AppLayout', () => ({
@@ -95,7 +100,12 @@ const none: CommunityPermissions = {
   canViewMemberTags: false,
 };
 
-function renderPage(currentRole: CommunityRole, permissions: Partial<CommunityPermissions> = {}, changes: Partial<Community> = {}) {
+function renderPage(
+  currentRole: CommunityRole,
+  permissions: Partial<CommunityPermissions> = {},
+  changes: Partial<Community> = {},
+  gettingStarted: GettingStarted | null = null,
+) {
   render(
     <AppDataProvider>
       <CommunityAboutPage
@@ -104,6 +114,7 @@ function renderPage(currentRole: CommunityRole, permissions: Partial<CommunityPe
         team={team}
         permissions={{ ...none, ...permissions }}
         currentRole={currentRole}
+        gettingStarted={gettingStarted}
       />
     </AppDataProvider>,
   );
@@ -132,6 +143,21 @@ describe('CommunityAboutPage', () => {
     const teamList = screen.getByRole('list', { name: 'Team' });
     expect(within(teamList).getByText('@olivia')).toBeInTheDocument();
     expect(screen.queryByText(/grows food on a balcony/)).not.toBeInTheDocument();
+  });
+
+  it('shows the section "Getting started" under the first card to a member who hid the card (#1398)', () => {
+    renderPage('member', {}, {}, gettingStartedFixture({ profile: true }, { card: { state: 'hidden' } }));
+
+    const regions = screen.getAllByRole('region');
+    expect(regions[0]).toHaveAccessibleName('About Tests');
+    expect(regions[1]).toHaveAccessibleName('Getting started');
+    expect(within(regions[1] as HTMLElement).getByText('1 of 3 steps done.')).toBeInTheDocument();
+  });
+
+  it('shows no section "Getting started" to anyone else (#1398)', () => {
+    renderPage('member');
+
+    expect(screen.queryByRole('region', { name: 'Getting started' })).toBeNull();
   });
 
   it('gives a member no settings control (#1135)', () => {

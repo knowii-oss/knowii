@@ -3,6 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import type { Community } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
 import DashboardPage from './Dashboard';
+import { gettingStartedFixture } from '@/test-utils/getting-started';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
 
 vi.mock('@inertiajs/react', () => ({
@@ -41,7 +42,7 @@ describe('Dashboard', () => {
   it('lists only the communities of the person: a community that another person creates never shows', () => {
     render(
       <AppDataProvider>
-        <DashboardPage communities={[community('c1', 'My own community')]} />
+        <DashboardPage communities={[community('c1', 'My own community')]} gettingStarted={null} />
       </AppDataProvider>,
     );
     expect(screen.getByText('My own community')).toBeInTheDocument();
@@ -51,5 +52,27 @@ describe('Dashboard', () => {
 
     expect(screen.queryByText('Another community')).not.toBeInTheDocument();
     expect(screen.getByText('My own community')).toBeInTheDocument();
+  });
+
+  it('shows the "Getting started" card before "My Communities" (#1398)', () => {
+    const card = gettingStartedFixture({}, { card: { community: { cuid: 'c1', name: 'Garden Club', slug: 'garden' } } });
+    const { unmount } = render(
+      <AppDataProvider>
+        <DashboardPage communities={[community('c1', 'Garden Club')]} gettingStarted={card} />
+      </AppDataProvider>,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      'Getting started in Garden Club',
+      'My Communities',
+    ]);
+    unmount();
+
+    render(
+      <AppDataProvider>
+        <DashboardPage communities={[]} gettingStarted={null} />
+      </AppDataProvider>,
+    );
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['My Communities']);
   });
 });

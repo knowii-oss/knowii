@@ -1,6 +1,6 @@
 import { Link, router } from '@inertiajs/react';
 import { FaCircleInfo, FaGear, FaUserShield, FaUsers } from 'react-icons/fa6';
-import type { Community, CommunityMember, CommunityPermissions, CommunityRole, NavigationSpaceGroup } from '@knowii/common';
+import type { Community, CommunityMember, CommunityPermissions, CommunityRole, GettingStarted, NavigationSpaceGroup } from '@knowii/common';
 import {
   COMMUNITY_ROLE_LABELS,
   COMMUNITY_SETTINGS_URL,
@@ -16,6 +16,7 @@ import {
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
+import { GettingStartedSection } from '@/Components/Communities/GettingStartedSection';
 import LeaveCommunityButton from '@/Components/Communities/LeaveCommunityButton';
 import { comeBackSentence, LEAVE_GROUP_CONVERSATIONS } from '@/Components/Communities/membership-texts';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
@@ -29,6 +30,8 @@ interface Props {
   team: CommunityMember[];
   permissions: CommunityPermissions;
   currentRole: CommunityRole;
+  // The "Getting started" card that the member hid, or null (#1398)
+  gettingStarted: GettingStarted | null;
 }
 
 /**
@@ -144,6 +147,8 @@ export default function CommunityAboutPage(props: Props) {
               </dl>
             </CardBody>
           </Card>
+
+          <GettingStartedSection key={community.cuid} card={props.gettingStarted} community={community} />
 
           <div className="grid gap-6 @3xl:grid-cols-2">
             <Card as="section" aria-labelledby="team-title">

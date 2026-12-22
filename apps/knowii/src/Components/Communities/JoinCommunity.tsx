@@ -4,6 +4,7 @@ import type { Community } from '@knowii/common';
 import { knowiiApiClient, LOGIN_URL, REGISTER_URL, USER_PROFILE_URL, useAppData, useTypedPage } from '@knowii/common';
 import { FaDoorOpen } from 'react-icons/fa6';
 import { Button, focusInView, LinkButton, Spinner } from '@/Components/ui';
+import { pageTitle } from '@/page-title';
 import {
   HIDDEN_FROM_MEMBER_LIST,
   JOIN_NOTE,
@@ -29,18 +30,6 @@ export interface JoinCommunityProps {
    * the title of the page
    */
   focusAfterJoin?: (() => HTMLElement | null | undefined) | undefined;
-}
-
-/**
- * The title of the page: the button is gone after the join, so the focus goes to the start of the content. A title is
- * not focusable by itself: it gets tabIndex -1, like the titles that the pages focus after a delete (#1565).
- */
-function pageTitle(): HTMLElement | null {
-  const title = document.querySelector<HTMLElement>('main h1') ?? document.querySelector<HTMLElement>('h1');
-  if (title && !title.hasAttribute('tabindex')) {
-    title.tabIndex = -1;
-  }
-  return title;
 }
 
 /**
