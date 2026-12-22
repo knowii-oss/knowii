@@ -24,7 +24,11 @@ export function Checkbox({ className, ref, ...props }: CheckboxProps) {
         )}
         {...props}
       />
-      <FaCheck aria-hidden="true" className="pointer-events-none absolute inset-0 m-auto hidden size-3.5 text-white peer-checked:block" />
+      {/* In forced colors the box loses its fill: the check takes the color of the text, not white on white */}
+      <FaCheck
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 m-auto hidden size-3.5 text-white peer-checked:block forced-colors:text-[CanvasText]"
+      />
     </span>
   );
 }

@@ -47,6 +47,17 @@ export const Checked: Story = {
   args: { defaultChecked: true },
 };
 
+/**
+ * A contrast theme of the system (forced colors) takes the fill of the box away: the check has the color of the text of
+ * the theme, so it shows on a light theme too. Look at it with "Emulate forced colors" of the browser.
+ */
+export const CheckedInForcedColors: Story = {
+  args: { defaultChecked: true },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('svg')).toHaveClass('forced-colors:text-[CanvasText]');
+  },
+};
+
 export const Disabled: Story = {
   args: { disabled: true },
   play: async ({ canvasElement }) => {
