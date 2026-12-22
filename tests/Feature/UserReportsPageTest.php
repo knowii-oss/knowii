@@ -3,17 +3,21 @@
 use App\ApiRoutes;
 use App\Constants;
 use App\Enums\KnowiiModerationContentAction;
+use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
+use App\Models\AccessGroup;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\CommunityResource;
 use App\Models\Conversation;
+use App\Models\Event;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\Report;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
@@ -105,6 +109,17 @@ test('the first page of the decisions grows until it holds the decision of the l
         ->and($count('&decision[]=x'))->toBe(Constants::USER_REPORTS_PAGE_SIZE);
 });
 
+test('the first page of the decisions has a longest length', function () {
+    $decisions = ModerationCase::factory()->onPost($this->post)->decided(KnowiiModerationContentAction::Removed, $this->c['admin'])
+        ->count(Constants::USER_REPORTS_MAX_FIRST_PAGE + 1)
+        ->sequence(fn (Sequence $sequence) => ['decided_at' => now()->subDays($sequence->index)])
+        ->create();
+    $count = fn (int $index): int => count(urpPage($this->c['moderator'], '?view=decisions&decision='.$decisions[$index]->cuid)->assertOk()->viewData('page')['props']['decisions']);
+
+    expect($count(Constants::USER_REPORTS_MAX_FIRST_PAGE - 1))->toBe(Constants::USER_REPORTS_MAX_FIRST_PAGE)
+        ->and($count(Constants::USER_REPORTS_MAX_FIRST_PAGE))->toBe(Constants::USER_REPORTS_PAGE_SIZE);
+});
+
 // --- The address of the item --------------------------------------------------------------------------------------------------
 
 test('the address of a post: null for a marker, an item that is gone, and a reporter who no longer reads the space', function () {
@@ -165,24 +180,88 @@ test('the address of a direct message: its conversation, for a participant only,
     $this->getJson($path)->assertOk()->assertJsonPath('data.0.item_url', null);
 });
 
-test('more reports of one kind add no query', function () {
-    $queries = function (): int {
+/**
+ * A report of the member on a new item of the kind, by its own author, in its own space (or its own conversation). The
+ * member reads a "groups" space through an access group.
+ */
+function urpReportOf(string $kind, KnowiiSpaceVisibility $visibility): void
+{
+    ['community' => $community, 'member' => $member] = test()->c;
+    $author = User::factory()->create();
+    $community->users()->attach($author->id, ['role' => 'member']);
+    $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $community->id]))->create(['visibility' => $visibility]);
+    if ($visibility === KnowiiSpaceVisibility::Groups) {
+        $group = AccessGroup::query()->create(['community_id' => $community->id, 'name' => 'Group of '.$space->slug]);
+        $group->members()->attach($member);
+        $space->accessGroups()->attach($group);
+    }
+    $post = Post::factory()->inSpace($space)->create(['author_id' => $author->id]);
+    $resource = fn () => CommunityResource::factory()->create(['community_id' => $community->id, 'space_id' => $space->id]);
+    $commentOn = fn (array $subject) => Comment::factory()->onPost($post)->create(['author_id' => $author->id, ...$subject]);
+    $message = fn (array $place) => ChatMessage::factory()->create(['community_id' => $community->id, 'author_id' => $author->id, ...$place]);
+    $talk = function () use ($community, $author, $member): Conversation {
+        $conversation = Conversation::query()->create(['community_id' => $community->id, 'created_by' => $author->id, 'direct_key' => Conversation::directKey($author, $member)]);
+        $conversation->participants()->attach([$author->id, $member->id]);
+
+        return $conversation;
+    };
+    [$itemKind, $column, $item] = match ($kind) {
+        'post' => ['post', 'post_id', $post],
+        'comment of a post' => ['comment', 'comment_id', $commentOn([])],
+        'comment of a resource' => ['comment', 'comment_id', $commentOn(['post_id' => null, 'community_resource_id' => $resource()->id])],
+        'comment of an event' => ['comment', 'comment_id', $commentOn(['post_id' => null, 'event_id' => Event::factory()->inSpace($space)->create()->id])],
+        'resource' => ['resource', 'community_resource_id', $resource()],
+        'chat message' => ['chat_message', 'chat_message_id', $message(['space_id' => $space->id])],
+        'direct message' => ['direct_message', 'chat_message_id', $message(['space_id' => null, 'conversation_id' => $talk()->id])],
+        'profile' => ['profile', 'profile_user_id', $author],
+    };
+    $case = ModerationCase::factory()->onPost($post)->create();
+    $case->forceFill(['post_id' => null, 'space_id' => in_array($itemKind, ['direct_message', 'profile'], true) ? null : $space->id,
+        'item_kind' => $itemKind, $column => $item->id, 'item_cuid' => $item->cuid])->save();
+    urpReported($case);
+}
+
+/*
+ * Lazy loading throws in the tests, and only from two models on: two reports of a kind, each with its own space and author,
+ * show each relation that the page forgets to load.
+ */
+test('two reports of a kind have their addresses, and more reports add at most the read of the rights of the reader', function (string $kind, KnowiiSpaceVisibility $visibility, int $eachItem) {
+    $queries = function (int $rows): int {
         DB::flushQueryLog();
         DB::enableQueryLog();
-        urpPage($this->c['member'])->assertOk();
+        $reports = urpPage($this->c['member'])->assertOk()->viewData('page')['props']['reports'];
         DB::disableQueryLog();
+        expect(array_filter(array_column($reports, 'item_url')))->toHaveCount($rows);
 
         return count(DB::getQueryLog());
     };
-    urpReported(ModerationCase::factory()->onPost($this->post)->create());
-    urpReported(ModerationCase::factory()->onPost(Post::factory()->inSpace($this->space)->create())->create());
-    $queries();
-    $two = $queries();
-    foreach (range(1, 5) as $i) {
-        urpReported(ModerationCase::factory()->onPost(Post::factory()->inSpace($this->space)->create())->create());
+    urpReportOf($kind, $visibility);
+    urpReportOf($kind, $visibility);
+    // The first request can fill a cache
+    $queries(2);
+    $two = $queries(2);
+    foreach (range(1, 4) as $i) {
+        urpReportOf($kind, $visibility);
     }
 
-    expect($queries())->toBe($two);
+    expect($queries(6) - $two)->toBe(4 * $eachItem);
+})->with(function () {
+    foreach (['post', 'comment of a post', 'comment of a resource', 'comment of an event', 'resource', 'chat message'] as $kind) {
+        foreach (KnowiiSpaceVisibility::cases() as $visibility) {
+            yield $kind.', '.$visibility->value => [$kind, $visibility, $visibility === KnowiiSpaceVisibility::Groups ? 1 : 0];
+        }
+    }
+    yield 'direct message' => ['direct message', KnowiiSpaceVisibility::Members, 1];
+    yield 'profile' => ['profile', KnowiiSpaceVisibility::Members, 0];
+});
+
+test('a person who left keeps the address of an item in a public space only', function () {
+    urpReportOf('post', KnowiiSpaceVisibility::Public);
+    urpReportOf('post', KnowiiSpaceVisibility::Members);
+    $this->c['community']->users()->detach($this->c['member']->id);
+
+    $urls = array_column(urpPage($this->c['member'])->assertOk()->viewData('page')['props']['reports'], 'item_url');
+    expect($urls)->toHaveCount(2)->and($urls[0])->toBeNull()->and($urls[1])->toBeString();
 });
 
 // --- The note on a marker (7.1 point 3) ---------------------------------------------------------------------------------------
@@ -221,6 +300,34 @@ test('the marker names the decision to its author only, on the page and in the A
     $this->getJson($path)->assertOk()->assertJsonMissingPath('data.0.removal_case_cuid');
 });
 
+test('the marker of a comment of a resource and of an event names the decision to its author only, on the page and in the API', function (string $kind) {
+    [$comment, $case] = urpRemovedComment();
+    $place = ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $this->space->slug];
+    $parameters = [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_SPACE => $this->space->cuid];
+    $this->space->forceFill(['type' => $kind === 'resource' ? KnowiiSpaceType::Resources : KnowiiSpaceType::Events])->save();
+    if ($kind === 'resource') {
+        $subject = CommunityResource::factory()->create(['community_id' => $this->c['community']->id, 'space_id' => $this->space->id]);
+        $comment->forceFill(['post_id' => null, 'community_resource_id' => $subject->id])->save();
+        $url = route('resources.show', [...$place, 'resourceSlug' => $subject->slug]);
+        $path = ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_RESOURCE_COMMENTS, [...$parameters, ApiRoutes::PARAM_RESOURCE => $subject->cuid]);
+    } else {
+        $subject = Event::factory()->inSpace($this->space)->create();
+        $comment->forceFill(['post_id' => null, 'event_id' => $subject->id])->save();
+        $url = route('events.show', [...$place, 'eventSlug' => $subject->slug]);
+        $path = ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENTS, [...$parameters, ApiRoutes::PARAM_EVENT => $subject->cuid]);
+    }
+
+    $this->actingAs(urpFresh($this->c['member']))->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('comments.0.removal_case_cuid', $case->cuid));
+    $this->actingAs(urpFresh($this->c['admin']))->get($url)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->has('comments', 1)->missing('comments.0.removal_case_cuid'));
+
+    Sanctum::actingAs(urpFresh($this->c['member']), [$kind.'s:read', 'reports:read']);
+    $this->getJson($path)->assertOk()->assertJsonPath('data.0.removal_case_cuid', $case->cuid);
+    Sanctum::actingAs(urpFresh($this->c['admin']), [$kind.'s:read', 'reports:read']);
+    $this->getJson($path)->assertOk()->assertJsonCount(1, 'data')->assertJsonMissingPath('data.0.removal_case_cuid');
+})->with(['resource', 'event']);
+
 test('a marker of an item that the team kept, or that its author deleted, names no decision', function () {
     urpRemovedComment(['content_action' => KnowiiModerationContentAction::Kept, 'member_removed' => true]);
     $url = route('posts.show', ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $this->space->slug, 'postSlug' => $this->post->slug]);
@@ -239,6 +346,12 @@ test('the marker of a removed post names the decision to its author', function (
 
     $this->actingAs(urpFresh($this->c['moderator']))->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('post.removal_case_cuid', $case->cuid));
     $this->actingAs(urpFresh($this->c['member']))->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->missing('post.removal_case_cuid'));
+
+    $path = ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_POST, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_SPACE => $this->space->cuid, ApiRoutes::PARAM_POST => $this->post->cuid]);
+    Sanctum::actingAs(urpFresh($this->c['moderator']), ['posts:read', 'reports:read']);
+    $this->getJson($path)->assertOk()->assertJsonPath('data.removal_case_cuid', $case->cuid);
+    Sanctum::actingAs(urpFresh($this->c['member']), ['posts:read', 'reports:read']);
+    $this->getJson($path)->assertOk()->assertJsonMissingPath('data.removal_case_cuid');
 });
 
 // --- The owner in the community (6.2 point 7) ---------------------------------------------------------------------------------

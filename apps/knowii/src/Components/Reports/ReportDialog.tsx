@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { Community, ReportForm, ReportInput } from '@knowii/common';
@@ -9,6 +9,8 @@ import {
   REPORT_REASONS_WITH_TEXT,
   REPORT_TEXT_MAX_LENGTH,
   reportFormSchema,
+  USER_REPORTS_URL,
+  useToasts,
 } from '@knowii/common';
 import { Button, CharacterCount, Checkbox, Dialog, DialogCloseButton, InputError, InputLabel, Radio, Textarea } from '@/Components/ui';
 import type { ReportTarget } from './report-context';
@@ -44,9 +46,23 @@ export interface ReportDialogProps {
 /**
  * The dialog "Report this <kind>" (#1394, reports design 6.2). It says first who sees the report. On the content of the
  * owner of the community it holds no form: its team cannot decide on it, so it gives the address of the operator.
+ *
+ * The toast of an earlier report has a link, so it stays until the person closes it. It goes when the dialog opens: at
+ * 360 px it would cover the buttons of the dialog.
  */
 export function ReportDialog(props: ReportDialogProps) {
-  const { community, target } = props;
+  const { open, community, target } = props;
+  const { toasts, dismissToast } = useToasts();
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    for (const toast of toasts) {
+      if (toast.action?.href === route(USER_REPORTS_URL)) {
+        dismissToast(toast.id);
+      }
+    }
+  }, [open, toasts, dismissToast]);
   const owner = community.owner;
   return owner !== undefined && target.author?.username === owner.username ? (
     <OwnerDialog {...props} ownerName={owner.name} />
@@ -138,7 +154,10 @@ function FormDialog({ open, community, target, operator, onClose, onAfterClose, 
       hasUnsavedChanges={text.trim() !== '' && !sending && !gone}
       footer={
         <>
-          <DialogCloseButton>{gone ? REPORT_WORDS.close : REPORT_WORDS.cancel}</DialogCloseButton>
+          {/* "Send report" had the focus and goes: a new "Close" takes it */}
+          <DialogCloseButton key={gone ? 'close' : 'cancel'} autoFocus={gone}>
+            {gone ? REPORT_WORDS.close : REPORT_WORDS.cancel}
+          </DialogCloseButton>
           {!gone && (
             <Button type="submit" form={formId} loading={sending}>
               {REPORT_WORDS.send}

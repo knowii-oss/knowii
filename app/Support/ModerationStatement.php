@@ -41,7 +41,7 @@ final class ModerationStatement
                 .' A person of the team decided. No automated tool was used.',
             'effect' => implode(' ', array_filter([
                 $contentRemoved ? 'Your '.$case->item_kind->label().' is removed everywhere on the platform, for good.' : null,
-                $memberRemoved ? 'You cannot join the community again by yourself. The team can let you back.' : null,
+                $memberRemoved ? 'The removal stops you from joining the community again by yourself, until the team lets you back.' : null,
             ])),
             'contest' => self::contest($contentRemoved && $withText, $memberRemoved),
         ];

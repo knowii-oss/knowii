@@ -13,6 +13,7 @@ use App\Models\Post;
 use App\Models\Report;
 use App\Models\User;
 use App\Models\UserProfile;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -70,9 +71,12 @@ final class ReportableItems
 
     /**
      * Sets on each report the address of its item for its reporter: only while the item exists, is not a marker, and the
-     * reporter reads it today (readable(), the policies of the pages). A former member, a participant who left the
-     * conversation and a token without `messages:read` for a direct message get null. The items of a page load together, one
-     * load for each kind. The reports have their case and their community.
+     * reporter reads it today (readable(), the policies of the pages). A person who left the community gets the address of
+     * an item in a public space only; a participant who left the conversation and a token without `messages:read` get null
+     * for a direct message. The reports have their case and their community.
+     *
+     * The items of one kind load together, with what the policies read. One query for each item stays for a direct message
+     * (its participants) and for an item in a "groups" space (the role of the reader): a page of the list bounds it.
      *
      * @param  iterable<Report>  $reports
      */
@@ -82,6 +86,9 @@ final class ReportableItems
         foreach ($reports as $report) {
             $byKind[$report->moderationCase->item_kind->value][] = $report;
         }
+
+        // What SpacePolicy::view() reads
+        $space = ['space.community', 'space.accessGroups', 'space.spaceGroup.accessGroups'];
 
         foreach ($byKind as $value => $ofKind) {
             $kind = KnowiiReportItemKind::from($value);
@@ -93,12 +100,16 @@ final class ReportableItems
                 }
             }
             $models = match ($kind) {
-                KnowiiReportItemKind::Post => Post::query()->with('space.community')->findMany($ids),
-                KnowiiReportItemKind::Comment => Comment::query()->with(['post.space.community', 'communityResource.space.community', 'event.space.community'])->findMany($ids),
-                KnowiiReportItemKind::ChatMessage => ChatMessage::query()->with('space.community')->findMany($ids),
+                KnowiiReportItemKind::Post => Post::query()->with($space)->findMany($ids),
+                KnowiiReportItemKind::Comment => Comment::query()->with([
+                    'post' => static fn (Relation $query) => $query->with($space),
+                    'communityResource' => static fn (Relation $query) => $query->with($space),
+                    'event' => static fn (Relation $query) => $query->with($space),
+                ])->findMany($ids),
+                KnowiiReportItemKind::ChatMessage => ChatMessage::query()->with(['conversation', ...$space])->findMany($ids),
                 KnowiiReportItemKind::DirectMessage => ChatMessage::query()->with('conversation.community')->findMany($ids),
-                KnowiiReportItemKind::Resource => CommunityResource::query()->with(['space.community', 'resource', 'curator'])->findMany($ids),
-                KnowiiReportItemKind::Profile => User::query()->with('profile')->findMany($ids),
+                KnowiiReportItemKind::Resource => CommunityResource::query()->with([...$space, 'resource', 'curator'])->findMany($ids),
+                KnowiiReportItemKind::Profile => User::query()->with(['profile', 'communities'])->findMany($ids),
             };
             foreach ($ofKind as $report) {
                 $model = $models->find($report->moderationCase->getAttribute($kind->column()));
