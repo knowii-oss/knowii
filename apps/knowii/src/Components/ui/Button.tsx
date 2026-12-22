@@ -18,12 +18,13 @@ export interface ButtonStyleOptions {
   iconOnly?: boolean | undefined;
 }
 
+// Forced colors take the fill away: a filled button then gets a border, so that it does not look like text
 const variantClasses: Record<ButtonVariant, string> = {
   // "Knowii Brand Style": primary = solid magenta, soft magenta shadow
-  primary: 'bg-secondary text-white shadow-glow hover:bg-secondary-hover',
+  primary: 'forced-colors:border bg-secondary text-white shadow-glow hover:bg-secondary-hover',
   // Secondary = solid subtle slate, white bold text. Never an outlined pink button.
-  secondary: 'bg-overlay/10 text-primary hover:bg-overlay/15',
-  danger: 'bg-danger text-white hover:bg-danger-hover',
+  secondary: 'forced-colors:border bg-overlay/10 text-primary hover:bg-overlay/15',
+  danger: 'forced-colors:border bg-danger text-white hover:bg-danger-hover',
   ghost: 'bg-transparent text-primary hover:bg-overlay/10',
 };
 
