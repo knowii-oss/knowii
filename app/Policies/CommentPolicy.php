@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Comment;
 use App\Models\User;
+use App\Support\CommunityRoles;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Support\Facades\Gate;
 
@@ -40,21 +41,29 @@ class CommentPolicy
     }
 
     /**
-     * The author (who can read the space), or a moderator of the space (SpacePolicy::moderate reads the space too). A
-     * marker is never deleted again this way, like a chat message (#1185): only with its replies (deleteWithReplies).
+     * The author (who can read the space), or a moderator of the space (SpacePolicy::moderate reads the space too) who
+     * ranks above the author, as in the queue of reports (#1394, ModerationCasePolicy). A marker is never deleted again this way, like a chat message (#1185): only with its replies (deleteWithReplies).
      */
     final public function delete(User $user, Comment $comment): bool
     {
         return ! $comment->isDeleted()
-            && ($this->update($user, $comment) || Gate::forUser($user)->check('moderate', $comment->subject()->space));
+            && ($this->update($user, $comment) || $this->moderates($user, $comment));
     }
 
     /**
      * Delete the comment with every reply under it, the replies of other people too (#1565, ADR 0050): a moderator of
-     * the space only, a marker included. The author alone leaves a marker for the replies of other people.
+     * the space only, a marker included, on their own comment or on the comment of a person below their rank. The author
+     * alone leaves a marker for the replies of other people. The rank of the people who replied does not count.
      */
     final public function deleteWithReplies(User $user, Comment $comment): bool
     {
-        return Gate::forUser($user)->check('moderate', $comment->subject()->space);
+        return $this->moderates($user, $comment)
+            || ($comment->author_id === $user->id && Gate::forUser($user)->check('moderate', $comment->subject()->space));
+    }
+
+    private function moderates(User $user, Comment $comment): bool
+    {
+        return Gate::forUser($user)->check('moderate', $comment->subject()->space)
+            && CommunityRoles::ranksAbove($user, $comment->author_id, $comment->community);
     }
 }

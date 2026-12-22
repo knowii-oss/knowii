@@ -43,9 +43,7 @@ class ModerationCasePolicy
             return false;
         }
 
-        $author = $case->author;
-        $authorRank = $author === null ? 0 : CommunityRoles::rankOfUser($author, $community);
-        if ($authorRank >= CommunityRoles::rankOfUser($user, $community)) {
+        if (! CommunityRoles::ranksAbove($user, $case->author_id, $community)) {
             return false;
         }
 

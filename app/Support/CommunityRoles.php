@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiModeratorPermission;
 use App\Models\Community;
+use App\Models\CommunityMember;
 use App\Models\User;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -146,6 +147,36 @@ final class CommunityRoles
         $member = $community->getMemberById($user->id);
 
         return $member === null ? 0 : self::rankOf($member->role);
+    }
+
+    /**
+     * The ranks of these users in the community, with one query: 0 for a person who is not a member
+     *
+     * @param  list<int>  $userIds
+     * @return array<int, int>
+     */
+    public static function ranksOf(Community $community, array $userIds): array
+    {
+        $ranks = array_fill_keys($userIds, 0);
+        foreach (CommunityMember::query()->where('community_id', $community->id)->whereIn('user_id', $userIds)->get(['user_id', 'role']) as $member) {
+            $ranks[$member->user_id] = self::rankOf($member->role);
+        }
+        if (array_key_exists($community->owner_id, $ranks)) {
+            $ranks[$community->owner_id] = self::rankOf(null);
+        }
+
+        return $ranks;
+    }
+
+    /**
+     * Whether the user ranks above the author of an item (#1394, decision 7 of the reports design): nobody of the team judges
+     * a person of the same or a higher rank. A deleted account (null) and a person who is not a member have rank 0.
+     */
+    public static function ranksAbove(User $user, ?int $authorId, Community $community): bool
+    {
+        $authorRank = $authorId === null ? 0 : self::ranksOf($community, [$authorId])[$authorId];
+
+        return self::rankOfUser($user, $community) > $authorRank;
     }
 
     /**

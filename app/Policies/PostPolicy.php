@@ -34,21 +34,29 @@ class PostPolicy
     }
 
     /**
-     * The author (who can read the space), or a moderator of the space (SpacePolicy::moderate reads the space too). A
-     * marker is never deleted again this way, like a chat message (#1185): only with its comments (deleteWithComments).
+     * The author (who can read the space), or a moderator of the space (SpacePolicy::moderate reads the space too) who
+     * ranks above the author, as in the queue of reports (#1394, ModerationCasePolicy). A marker is never deleted again this way, like a chat message (#1185): only with its comments (deleteWithComments).
      */
     final public function delete(User $user, Post $post): bool
     {
-        return ! $post->isDeleted() && ($this->update($user, $post) || Gate::forUser($user)->check('moderate', $post->space));
+        return ! $post->isDeleted() && ($this->update($user, $post) || $this->moderates($user, $post));
     }
 
     /**
      * Delete the post with its whole discussion, the comments of other people too (#1565, ADR 0050): a moderator of the
-     * space only, a marker included. The author alone leaves a marker for the comments of other people.
+     * space only, a marker included, on their own post or on the post of a person below their rank. The author alone leaves a
+     * marker for the comments of other people. The rank of the people who commented does not count.
      */
     final public function deleteWithComments(User $user, Post $post): bool
     {
-        return Gate::forUser($user)->check('moderate', $post->space);
+        return $this->moderates($user, $post)
+            || ($post->author_id === $user->id && Gate::forUser($user)->check('moderate', $post->space));
+    }
+
+    private function moderates(User $user, Post $post): bool
+    {
+        return Gate::forUser($user)->check('moderate', $post->space)
+            && CommunityRoles::ranksAbove($user, $post->author_id, $post->community);
     }
 
     /**
