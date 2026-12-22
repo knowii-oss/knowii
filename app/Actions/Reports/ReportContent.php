@@ -113,6 +113,10 @@ class ReportContent implements ReportsContent
             self::assertChangedSinceKept($user, $community, $item);
 
             if ($case === null) {
+                // A delete at the same moment ends first: a report never opens a case on an item that just went
+                $item = ReportableItems::lock($community, $item->kind, $item->cuid())
+                    ?? throw (new ModelNotFoundException)->setModel(Report::class, [$item->cuid()]);
+                self::assertReportable($user, $item);
                 // Another request of the same person can open the case first: its report is then the answer
                 $case = self::createCase($community, $item);
                 $existing = self::reportOf($user, $case);
@@ -134,7 +138,7 @@ class ReportContent implements ReportsContent
                 // The export of the author leaves out a report on an item that only its reporters could read
                 'readers_at_report' => ItemReaders::ofItem($item),
             ]);
-        });
+        }, TeamRemovals::ATTEMPTS);
 
         $report->load(['moderationCase', 'community']);
         if (! $report->wasRecentlyCreated) {

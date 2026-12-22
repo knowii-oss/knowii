@@ -39,7 +39,7 @@ class CommunityResourcePolicy
     /**
      * Delete the resource (#324): its curator, and a moderator of the space who ranks above the curator, as in the queue of
      * reports (#1394, ModerationCasePolicy). A resource without a curator is nobody's content: the members who manage the
-     * spaces delete it too
+     * spaces delete it too. This is the one place of the rule: the removal with a rule (TeamRemovals) asks this policy
      */
     final public function delete(User $user, CommunityResource $resource): bool
     {
@@ -48,6 +48,7 @@ class CommunityResourcePolicy
             return true;
         }
 
+        // "Manage spaces" alone does not delete the resource of another person: without the test of the curator, it does
         if ($mayChange && $resource->curator_id === null) {
             return true;
         }

@@ -7,6 +7,7 @@ use App\Enums\KnowiiReportItemKind;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
+use App\Models\CommunityMember;
 use App\Models\CommunityResource;
 use App\Models\Event;
 use App\Models\Post;
@@ -49,6 +50,23 @@ final class ReportableItems
             KnowiiReportItemKind::Resource => self::resource(CommunityResource::query()->where('community_id', $community->id)->where('cuid', $cuid)->first(), $community),
             KnowiiReportItemKind::Profile => self::profile(User::query()->with('profile')->where('cuid', $cuid)->first(), $community),
         };
+    }
+
+    /**
+     * The item as it is now, with its row locked until the end of the transaction: the membership for a profile. Null for an
+     * item that went. A delete at the same moment is over when this answers.
+     */
+    public static function lock(Community $community, KnowiiReportItemKind $kind, string $cuid): ?ReportableItem
+    {
+        $model = self::find($community, $kind, $cuid)?->model;
+        if ($model === null) {
+            return null;
+        }
+        $model instanceof User
+            ? CommunityMember::query()->where('community_id', $community->id)->where('user_id', $model->id)->lockForUpdate()->first()
+            : $model->newQuery()->whereKey($model->id)->lockForUpdate()->first();
+
+        return self::find($community, $kind, $cuid);
     }
 
     /**

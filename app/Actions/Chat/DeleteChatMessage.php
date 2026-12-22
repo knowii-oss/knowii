@@ -44,8 +44,8 @@ class DeleteChatMessage implements DeletesChatMessages
 
         TeamRemovals::assertMayDecide($user, $message->community, KnowiiReportItemKind::ChatMessage, $authorId, $message->space_id);
         TeamRemovals::remove(
-            $user, $message->community, KnowiiReportItemKind::ChatMessage, $message->cuid, $reason, KnowiiModerationContentAction::Removed, false,
-            static fn () => self::leaveMarker($message),
+            $user, $message->community, KnowiiReportItemKind::ChatMessage, $message, $reason, KnowiiModerationContentAction::Removed, false,
+            static fn (ChatMessage $locked) => self::leaveMarker($locked),
         );
     }
 

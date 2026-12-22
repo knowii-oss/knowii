@@ -62,9 +62,9 @@ class DeleteComment implements DeletesComments
         }
 
         return TeamRemovals::remove(
-            $user, $comment->community, KnowiiReportItemKind::Comment, $comment->cuid, $reason,
+            $user, $comment->community, KnowiiReportItemKind::Comment, $comment, $reason,
             $withReplies ? KnowiiModerationContentAction::RemovedWithReplies : KnowiiModerationContentAction::Removed, false,
-            static fn (): ?Comment => self::apply($user, $comment, $withReplies),
+            static fn (Comment $locked): ?Comment => self::apply($user, $locked, $withReplies),
         );
     }
 
@@ -86,6 +86,8 @@ class DeleteComment implements DeletesComments
         $deleted = SpaceContentChanged::forComment(SpaceContentChanged::COMMENT_DELETED, $comment);
 
         $marker = DB::transaction(static function () use ($user, $comment, $withReplies): bool {
+            // Another delete at the same moment ends first: this one then finds nothing (404)
+            Comment::query()->whereKey($comment->id)->lockForUpdate()->firstOrFail();
             $markers = app(LeavesMarkers::class);
             if (! $withReplies && $markers->commentsAnsweredByOthers([$comment->id], $user) !== []) {
                 $markers->markComments([$comment->id]);
@@ -96,7 +98,7 @@ class DeleteComment implements DeletesComments
             $comment->delete();
 
             return false;
-        });
+        }, TeamRemovals::ATTEMPTS);
 
         event($marker ? $updated : $deleted);
         Log::info($marker ? 'Comment deleted, its marker stays' : 'Comment deleted', ['comment' => $comment->cuid]);
