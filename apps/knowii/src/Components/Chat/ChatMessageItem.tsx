@@ -1,6 +1,7 @@
-import type { ChatMessage, ReactionTarget } from '@knowii/common';
+import type { Author, ChatMessage, ReactionTarget } from '@knowii/common';
 import { FaComments, FaPen, FaTrash } from 'react-icons/fa6';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
+import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { Avatar, Button, MarkdownContent, RelativeTime } from '@/Components/ui';
 import { ChatComposer } from './ChatComposer';
 
@@ -17,6 +18,10 @@ export interface ChatMessageItemProps {
    * block, direct messages turned off): the server refuses the edit, the delete of an own message stays.
    */
   canEditOwn?: boolean | undefined;
+  /**
+   * The people of the conversation of a direct message, for its report (#1394). Absent in a chat space
+   */
+  participants?: Author[] | undefined;
   editing: boolean;
   onEdit: (message: ChatMessage) => void;
   onCancelEdit: (message: ChatMessage) => void;
@@ -123,6 +128,23 @@ export function ChatMessageItem(props: ChatMessageItemProps) {
               <FaTrash aria-hidden="true" />
               Delete
             </Button>
+          )}
+          {!props.editing && (
+            <ReportMenu
+              label={`More actions for the message by ${authorName}`}
+              target={
+                props.participants
+                  ? {
+                      kind: 'direct_message',
+                      cuid: message.cuid,
+                      author: message.author,
+                      onlyTwoPeople: props.participants.every(
+                        (person) => person.cuid === currentUserCuid || person.cuid === message.author?.cuid,
+                      ),
+                    }
+                  : { kind: 'chat_message', cuid: message.cuid, author: message.author }
+              }
+            />
           )}
         </div>
 

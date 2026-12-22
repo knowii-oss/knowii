@@ -4,6 +4,7 @@ import { MEMBER_URL, resourceLevelSchemaOptions, resourceTypeSchemaOptions, safe
 import { FaArrowUpRightFromSquare, FaLink, FaRotateRight } from 'react-icons/fa6';
 import { Button, buttonClasses, RelativeTime } from '@/Components/ui';
 import { useIsVisitor } from '@/Components/Reader/Reader';
+import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { CaptureStatus } from './CaptureStatus';
 import { ResourceTypeIcon } from './ResourceTypeIcon';
 
@@ -67,7 +68,10 @@ export function ResourceDetails({ communitySlug, resource, shareUrl, onCaptureAg
       )}
 
       <header className="flex flex-col gap-2">
-        <h1 className="text-2xl font-extrabold">{name}</h1>
+        <div className="flex items-start justify-between gap-2">
+          <h1 className="min-w-0 text-2xl font-extrabold">{name}</h1>
+          <ReportMenu target={{ kind: 'resource', cuid: resource.cuid, author: curator ?? null }} />
+        </div>
         {host && (
           <p className="flex items-center gap-2 text-sm text-muted">
             {page.favicon_url && <img src={page.favicon_url} alt="" className="size-4 rounded-sm" />}

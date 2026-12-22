@@ -13,12 +13,13 @@ import {
   removeKeptTextsOfAccount,
   USER_NOTIFICATIONS_URL,
   USER_PROFILE_URL,
+  USER_REPORTS_URL,
   useAppData,
   useTypedPage,
 } from '@knowii/common';
 import type { ToastMessage } from '@knowii/common';
 import { useRoute } from 'ziggy-js';
-import { FaBars, FaBell, FaHome, FaKey, FaRegCalendar, FaRegClock, FaSignOutAlt, FaUser } from 'react-icons/fa';
+import { FaBars, FaBell, FaHome, FaKey, FaRegCalendar, FaRegFlag, FaRegClock, FaSignOutAlt, FaUser } from 'react-icons/fa';
 import PageHeader from '@/Components/PageHeader';
 import ApplicationMark from '@/Components/ApplicationMark';
 import Footer from '@/Components/Footer';
@@ -206,6 +207,18 @@ export default function AppLayout(props: Props) {
                   >
                     <FaRegCalendar aria-hidden="true" className="text-muted" />
                     My events
+                  </Link>
+                </DropdownMenuItem>
+                {/* "Your reports" (#1394): the reports that the member sent, and the decisions about their content */}
+                <DropdownMenuItem>
+                  <Link
+                    href={route(USER_REPORTS_URL)}
+                    preserveState={true}
+                    aria-current={isCurrentUrl(route(USER_REPORTS_URL), page.url) ? 'page' : undefined}
+                    className={cn(dropdownMenuItemClasses, 'aria-[current=page]:bg-overlay/10 aria-[current=page]:font-bold')}
+                  >
+                    <FaRegFlag aria-hidden="true" className="text-muted" />
+                    Your reports
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem>

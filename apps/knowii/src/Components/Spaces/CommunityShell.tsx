@@ -19,6 +19,7 @@ import { FaBars, FaEnvelope, FaFlag, FaUsers } from 'react-icons/fa6';
 import { Button, cn, CountBadge, Drawer, isCurrentUrl } from '@/Components/ui';
 import { OnlineMembers } from '@/Components/Presence/OnlineMembers';
 import { MODERATION_WORDS } from '@/Components/Moderation/moderation-words';
+import { ReportDialogProvider } from '@/Components/Reports/ReportDialogProvider';
 import { SpaceNavigation } from './SpaceNavigation';
 
 export interface CommunityShellProps {
@@ -181,60 +182,62 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
   );
 
   return (
-    <div className="flex flex-col gap-6 md:flex-row">
-      <aside aria-label={`${community.name} spaces`} className="hidden w-60 shrink-0 md:block">
-        <div className="sticky top-4 flex flex-col gap-6">
-          {memberLinks}
-          <SpaceNavigation
-            spaceGroups={spaceGroups}
-            activeSpaceCuid={activeSpaceCuid}
-            getSpaceHref={getSpaceHref}
-            markPublicSpaces={markPublicSpaces}
-          />
-          {isMember && (
-            <OnlineMembers
-              communitySlug={community.slug}
-              members={online.members}
-              hidden={!showsOnlineStatus}
-              headingId="online-now-sidebar"
+    <ReportDialogProvider community={community}>
+      <div className="flex flex-col gap-6 md:flex-row">
+        <aside aria-label={`${community.name} spaces`} className="hidden w-60 shrink-0 md:block">
+          <div className="sticky top-4 flex flex-col gap-6">
+            {memberLinks}
+            <SpaceNavigation
+              spaceGroups={spaceGroups}
+              activeSpaceCuid={activeSpaceCuid}
+              getSpaceHref={getSpaceHref}
+              markPublicSpaces={markPublicSpaces}
             />
-          )}
+            {isMember && (
+              <OnlineMembers
+                communitySlug={community.slug}
+                members={online.members}
+                hidden={!showsOnlineStatus}
+                headingId="online-now-sidebar"
+              />
+            )}
+          </div>
+        </aside>
+
+        <div className="md:hidden">
+          <Button variant="secondary" size="sm" onClick={() => setDrawerOpen(true)}>
+            <FaBars aria-hidden="true" />
+            Spaces
+          </Button>
+          <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title={community.name}>
+            {memberLinks && <div className="mb-5">{memberLinks}</div>}
+            <SpaceNavigation
+              spaceGroups={spaceGroups}
+              activeSpaceCuid={activeSpaceCuid}
+              getSpaceHref={getSpaceHref}
+              markPublicSpaces={markPublicSpaces}
+              onNavigate={() => setDrawerOpen(false)}
+              // The drawer is a raised surface: the ring of the new content dot takes its color
+              surface="surface"
+            />
+            {isMember && (
+              <OnlineMembers
+                communitySlug={community.slug}
+                members={online.members}
+                hidden={!showsOnlineStatus}
+                headingId="online-now-drawer"
+                className="mt-6"
+              />
+            )}
+          </Drawer>
         </div>
-      </aside>
 
-      <div className="md:hidden">
-        <Button variant="secondary" size="sm" onClick={() => setDrawerOpen(true)}>
-          <FaBars aria-hidden="true" />
-          Spaces
-        </Button>
-        <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title={community.name}>
-          {memberLinks && <div className="mb-5">{memberLinks}</div>}
-          <SpaceNavigation
-            spaceGroups={spaceGroups}
-            activeSpaceCuid={activeSpaceCuid}
-            getSpaceHref={getSpaceHref}
-            markPublicSpaces={markPublicSpaces}
-            onNavigate={() => setDrawerOpen(false)}
-            // The drawer is a raised surface: the ring of the new content dot takes its color
-            surface="surface"
-          />
-          {isMember && (
-            <OnlineMembers
-              communitySlug={community.slug}
-              members={online.members}
-              hidden={!showsOnlineStatus}
-              headingId="online-now-drawer"
-              className="mt-6"
-            />
-          )}
-        </Drawer>
+        {/* A container: the layouts inside adapt to the width left by the navigation, not to the window (#1264) */}
+        <div className="@container min-w-0 grow">
+          {contentWidth === 'readable' ? <div className="readable-width">{children}</div> : children}
+        </div>
       </div>
-
-      {/* A container: the layouts inside adapt to the width left by the navigation, not to the window (#1264) */}
-      <div className="@container min-w-0 grow">
-        {contentWidth === 'readable' ? <div className="readable-width">{children}</div> : children}
-      </div>
-    </div>
+    </ReportDialogProvider>
   );
 }
 

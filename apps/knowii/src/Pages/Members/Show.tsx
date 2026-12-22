@@ -19,6 +19,7 @@ import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { Avatar, Button, buttonClasses, Card, RelativeTime } from '@/Components/ui';
+import { ReportProfileButton } from '@/Components/Reports/ReportProfileButton';
 import { MemberTagList } from '@/Components/Members/MemberTagList';
 
 interface Props {
@@ -124,6 +125,7 @@ export default function MemberPage({ community, spaceGroups, member, memberTags 
                 <FaBan aria-hidden="true" />
                 {messaging.blockedByMe ? 'Unblock' : 'Block'}
               </Button>
+              <ReportProfileButton member={member} />
               <p id="member-block-hint" className="sr-only">
                 A blocked member cannot write to you, and you cannot write to them. They are not told.
               </p>

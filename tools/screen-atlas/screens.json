@@ -2103,6 +2103,24 @@
       "note": "\"Add to calendar\" is under the time and before the host: a plain link that downloads the calendar file of the event."
     },
     {
+      "area": "account",
+      "screen": "your-reports",
+      "state": "full",
+      "name": "Your reports: the reports that the person sent",
+      "path": "/user/reports",
+      "roles": ["member"],
+      "component": "Pages/Reports/Index.tsx"
+    },
+    {
+      "area": "account",
+      "screen": "your-reports",
+      "state": "decisions",
+      "name": "Your reports: the decisions about their content",
+      "path": "/user/reports?view=decisions",
+      "roles": ["member"],
+      "component": "Pages/Reports/Index.tsx"
+    },
+    {
       "area": "events",
       "screen": "my-events",
       "state": "full",

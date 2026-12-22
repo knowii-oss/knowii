@@ -251,6 +251,7 @@ describe('AppLayout for a member (#1476)', () => {
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
       'Catch up',
       'My events',
+      'Your reports',
       'Edit profile',
       'Notification settings',
       'API tokens',

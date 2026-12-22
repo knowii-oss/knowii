@@ -166,6 +166,7 @@ export function ConversationView(props: ConversationViewProps) {
         canModerate={false}
         // A member edits a direct message only while they may still write in the conversation
         canEditOwn={props.canSend}
+        participants={conversation.participants ?? []}
         readOnlyReason={readOnlyReason}
         presence={{
           channel: conversationPresenceChannel(conversation.cuid),

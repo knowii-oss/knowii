@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ApiResult, ChatMessage, PresenceMember } from '@knowii/common';
+import type { Author, ApiResult, ChatMessage, PresenceMember } from '@knowii/common';
 import { CONVERSATION_EVENTS, useAppData, usePresence, useSocket } from '@knowii/common';
 import { HereNowButton } from '@/Components/Presence/HereNowButton';
 import { TypingIndicator } from '@/Components/Presence/TypingIndicator';
@@ -30,6 +30,8 @@ export interface ChatRoomProps {
   canModerate: boolean;
   // False in a conversation where the member may no longer write: no "Edit" on their own messages. A chat space leaves it out
   canEditOwn?: boolean | undefined;
+  // The people of a conversation of direct messages, for the report of a message (#1394). Absent in a chat space
+  participants?: Author[] | undefined;
   // A member of the community of a chat space can follow, mute or stop following a thread (#1497)
   follow?: { spaceCuid: string } | undefined;
   // Why the member cannot write, shown instead of the field (a block, direct messages turned off)
@@ -344,6 +346,7 @@ export function ChatRoom(props: ChatRoomProps) {
     canReact: props.canReact,
     canModerate: props.canModerate,
     canEditOwn: props.canEditOwn,
+    participants: props.participants,
     onEdit: (message: ChatMessage) => setEditingCuid(message.cuid),
     onCancelEdit: (message: ChatMessage) => stopEditing(message, false),
     onSave: save,
