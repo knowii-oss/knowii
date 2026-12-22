@@ -748,6 +748,24 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Comments' })).toHaveFocus());
   });
 
+  it('shows the error of the server next to the note, and keeps the comment (#1394)', async () => {
+    vi.spyOn(knowiiApiClient.communities.comments, 'delete').mockResolvedValue({
+      ok: false,
+      status: 400,
+      message: 'Invalid',
+      errors: { note: ['The note is not good.'] },
+    });
+    renderSection({ initialComments: deletable(initial), canModerate: true });
+
+    const dialog = await openDeleteDialog('c2');
+    await chooseSpam(dialog);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(await within(dialog).findByText('The note is not good.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox')).toHaveAccessibleDescription(/The note is not good\./);
+    expect(document.getElementById('comment-c2')).toBeInTheDocument();
+  });
+
   it('puts the focus on the comment that a deleted reply answered', async () => {
     mockDelete();
     renderSection({ initialComments: [comment('c1', bob, 'First', null, [comment('r1', ada, 'Mine', 'c1')])] });

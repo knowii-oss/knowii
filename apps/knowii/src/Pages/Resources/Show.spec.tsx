@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
@@ -20,6 +20,11 @@ vi.mock('@/Components/Comments/CommentSection', () => ({ CommentSection: () => n
 
 beforeAll(() => {
   Object.defineProperty(globalThis, 'route', { value: (name: string) => `/${name}`, writable: true });
+});
+
+// jsdom has no scrollIntoView: the first field with an error scrolls into view
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
 });
 
 function renderPage(curator: CommunityResource['curator']) {
@@ -71,6 +76,24 @@ describe('ResourcePage, the delete (#324, #1394)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     expect(remove).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'r1', {});
+  });
+
+  it('shows the error of the server next to the note, and stays on the page', async () => {
+    vi.spyOn(knowiiApiClient.resources, 'delete').mockResolvedValue({
+      ok: false,
+      status: 400,
+      message: 'Invalid',
+      errors: { note: ['The note is not good.'] },
+    });
+    renderPage({ cuid: 'profile-of-bruno', name: 'Bruno', username: 'bruno' });
+
+    const dialog = await openDialog();
+    await userEvent.click(within(dialog).getByRole('button', { name: /Which rule does it break\?/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Spam' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(await within(dialog).findByText('The note is not good.')).toBeInTheDocument();
+    expect(router.visit).not.toHaveBeenCalled();
   });
 
   it('the resource of another person: the rule goes with the delete', async () => {

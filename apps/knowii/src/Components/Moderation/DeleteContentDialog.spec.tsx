@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
@@ -6,6 +6,11 @@ import type { DeleteContentDialogProps } from './DeleteContentDialog';
 import { DeleteContentDialog } from './DeleteContentDialog';
 
 const AXE_OPTIONS = { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } };
+
+// jsdom has no scrollIntoView: the first field with an error scrolls into view
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
 
 function renderDialog(changes: Partial<DeleteContentDialogProps> = {}) {
   const onDelete = vi.fn<DeleteContentDialogProps['onDelete']>().mockResolvedValue(undefined);
@@ -79,6 +84,46 @@ describe('DeleteContentDialog (#1394, reports design decision 15)', () => {
     await choose(user, 'Spam');
     await user.click(send());
     expect(await screen.findByText('The note is not good.')).toBeInTheDocument();
+  });
+
+  it('gives the focus to the first field with an error, in the middle of the screen, away from the buttons', async () => {
+    const { user } = renderDialog();
+    await user.click(send());
+    const rule = screen.getByRole('button', { name: /Which rule does it break\?/ });
+    expect(rule).toHaveFocus();
+
+    await choose(user, 'Illegal content');
+    await user.click(send());
+
+    const note = screen.getByRole('textbox');
+    expect(note).toHaveFocus();
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(note);
+    expect(Element.prototype.scrollIntoView).toHaveBeenLastCalledWith({ block: 'center' });
+  });
+
+  it('is empty again when it opens for the content of another person', async () => {
+    const dialog = (open: boolean, authorName: string) => (
+      <DeleteContentDialog
+        open={open}
+        title="Delete this post?"
+        description="This cannot be undone."
+        authorName={authorName}
+        busy={false}
+        onClose={vi.fn()}
+        onDelete={vi.fn()}
+      />
+    );
+    const user = userEvent.setup();
+    const { rerender } = render(dialog(true, 'Bruno'));
+    await choose(user, 'Illegal content');
+    await user.type(screen.getByRole('textbox'), 'About Bruno');
+
+    rerender(dialog(false, 'Bruno'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    rerender(dialog(true, 'Cleo'));
+
+    expect(await screen.findByRole('textbox', { name: 'Note to Cleo (they see it)' })).toHaveValue('');
+    expect(screen.getByRole('button', { name: /Which rule does it break\?/ })).not.toHaveTextContent('Illegal content');
   });
 
   it('asks before it closes with a typed note', async () => {

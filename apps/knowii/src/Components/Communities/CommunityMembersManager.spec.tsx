@@ -76,9 +76,14 @@ const invitation: CommunityInvitation = {
   member_tags: [],
 };
 
-const allRights = { canAddCommunityMembers: true, canUpdateCommunityMembers: true, canRemoveCommunityMembers: true };
+const allRights = {
+  canAddCommunityMembers: true,
+  canUpdateCommunityMembers: true,
+  canRemoveCommunityMembers: true,
+  canRemoveMembersForContent: true,
+};
 
-function renderManager(currentRole: CommunityRole, permissions = allRights) {
+function renderManager(currentRole: CommunityRole, permissions: Omit<typeof allRights, 'canRemoveMembersForContent'> = allRights) {
   render(
     <AppDataProvider>
       <CommunityMembersManager communityCuid="c1" communitySlug="tests" currentRole={currentRole} permissions={permissions} />
@@ -88,6 +93,8 @@ function renderManager(currentRole: CommunityRole, permissions = allRights) {
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  // jsdom has no scrollIntoView: the first field with an error scrolls into view
+  Element.prototype.scrollIntoView = vi.fn();
   vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue({ ok: true, message: '', data: page(members) });
   vi.spyOn(knowiiApiClient.communities.invitations, 'list').mockResolvedValue({ ok: true, message: '', data: page([invitation]) });
   vi.spyOn(knowiiApiClient.communities.members, 'joinBlocks').mockResolvedValue({ ok: true, message: '', data: [] });
@@ -174,6 +181,15 @@ describe('CommunityMembersManager', () => {
 
     await waitFor(() => expect(remove).toHaveBeenCalledWith('c1', 'm', {}));
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Margaret' })).not.toBeInTheDocument());
+  });
+
+  it('offers no removal because of what the member wrote without the right of the server (#1394)', async () => {
+    renderManager('moderator', { canAddCommunityMembers: true, canUpdateCommunityMembers: true, canRemoveCommunityMembers: true });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove Ursula' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove Ursula?' });
+
+    expect(within(dialog).getAllByRole('radio')).toEqual([within(dialog).getByRole('radio', { name: 'For another reason' })]);
   });
 
   it('removes a member because of what they wrote with the rule and the note, and shows the errors of the fields (#1394)', async () => {

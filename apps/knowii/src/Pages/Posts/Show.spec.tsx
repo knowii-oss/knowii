@@ -241,6 +241,23 @@ describe('PostPage, the delete that keeps the comments of other people (#1565)',
     await waitFor(() => expect(router.visit).toHaveBeenCalledWith('/spaces.show'));
   });
 
+  it('shows the error of the server next to the note, and stays on the page (#1394)', async () => {
+    vi.spyOn(knowiiApiClient.communities.posts, 'delete').mockResolvedValue({
+      ok: false,
+      status: 400,
+      message: 'Invalid',
+      errors: { note: ['The note is not good.'] },
+    });
+    renderPage([], moderator, { ...post, author: bob });
+
+    const dialog = await openDeleteDialog();
+    await chooseSpam(dialog);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(await within(dialog).findByText('The note is not good.')).toBeInTheDocument();
+    expect(router.visit).not.toHaveBeenCalled();
+  });
+
   it('shows no box to a moderator for a post without comments', async () => {
     renderPage([], moderator);
     expect(within(await openDeleteDialog()).queryByRole('checkbox')).not.toBeInTheDocument();
