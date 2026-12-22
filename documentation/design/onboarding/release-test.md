@@ -1,6 +1,6 @@
 # Onboarding of new members: the release test
 
-The release test of the [onboarding design](design.md), section 6.6, point 5. It belongs to each screen slice: a slice is done when the automated part is green, the keyboard script works without a pointer, and a person did the manual part. This file covers slice O5, the setting "New members" (#1398, [ADR 0083](../../adr/0083-new-members-get-marked-access-groups-and-a-landing-space.md)). Slice O6 adds the "Getting started" card.
+The release test of the [onboarding design](design.md), section 6.6, point 5. It belongs to each screen slice: a slice is done when the automated part is green, the keyboard script works without a pointer, and a person did the manual part. This file covers slice O5, the setting "New members", and slice O6, the "Getting started" card (#1398, [ADR 0083](../../adr/0083-new-members-get-marked-access-groups-and-a-landing-space.md)).
 
 Pass: no automated violation, and every step of the keyboard script works without a pointer.
 
@@ -8,13 +8,18 @@ Pass: no automated violation, and every step of the keyboard script works withou
 
 `npm run test:all` runs them. Each spec runs `axe-core` on the rendered screen and expects no violation. Two rules are off in the specs of the screens, by name: `color-contrast` (jsdom computes no colors: the contrast is checked in the browser) and `region` (a spec renders a part of a page, without the landmarks of the layout).
 
-| Screen                    | Spec                                                                             | States that the check covers                                                                                                                                                                                              |
-| ------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The setting "New members" | `apps/knowii/src/Components/Communities/NewMembersSetting.spec.tsx`              | Loading; a failed load; the stored setting with a group that a rule feeds; no access group; the open list of the spaces; the warning, with and without the sentence about a rule; saved; a refused group; a refused space |
-| The access groups         | `apps/knowii/src/Components/Communities/AccessGroupsManager.spec.tsx`            | A marked group beside another one; the rule editor of a marked group                                                                                                                                                      |
-| The note in a form        | `apps/knowii/src/Components/ui/Callout.stories.tsx` (through `stories.spec.tsx`) | Neutral; warning; with a title; a note that describes a field; a long text                                                                                                                                                |
+| Screen                          | Spec                                                                               | States that the check covers                                                                                                                                                                                              |
+| ------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The setting "New members"       | `apps/knowii/src/Components/Communities/NewMembersSetting.spec.tsx`                | Loading; a failed load; the stored setting with a group that a rule feeds; no access group; the open list of the spaces; the warning, with and without the sentence about a rule; saved; a refused group; a refused space |
+| The access groups               | `apps/knowii/src/Components/Communities/AccessGroupsManager.spec.tsx`              | A marked group beside another one; the rule editor of a marked group                                                                                                                                                      |
+| The note in a form              | `apps/knowii/src/Components/ui/Callout.stories.tsx` (through `stories.spec.tsx`)   | Neutral; warning; with a title; a note that describes a field; a long text                                                                                                                                                |
+| The "Getting started" card      | `apps/knowii/src/Components/Communities/GettingStartedCard.spec.tsx`               | Open with 3 steps; open with 2 steps; after "Hide"; a failed request; finished; the same on the dashboard, open and finished                                                                                              |
+| The section of the page "About" | `apps/knowii/src/Components/Communities/GettingStartedSection.spec.tsx`            | Hidden; after "Show on the community home"; a failed request                                                                                                                                                              |
+| The list of steps               | `apps/knowii/src/Components/ui/Checklist.stories.tsx` (through `stories.spec.tsx`) | Some steps done; none; all; without help; a long text                                                                                                                                                                     |
 
-`apps/knowii/src/Pages/Communities/Settings.spec.tsx` holds the place of the section, who gets it, and that each of the two sections follows a save in the other. Pest checks what the server answers: `tests/Feature/OnboardingSettingTest.php` holds the setting, its refusals and who gets the section.
+`apps/knowii/src/Pages/Communities/Settings.spec.tsx` holds the place of the section, who gets it, and that each of the two sections follows a save in the other. Pest checks what the server answers: `tests/Feature/OnboardingSettingTest.php` holds the setting, its refusals and who gets the section; `tests/Feature/GettingStartedTest.php` holds the state of the card, its steps, who gets it and the number of its queries.
+
+The specs of the pages (`Pages/Communities/Show.spec.tsx`, `Pages/Dashboard.spec.tsx`, `Pages/Communities/About.spec.tsx`) hold the place of the card and of the section.
 
 ## 2. The keyboard script
 
@@ -35,6 +40,23 @@ Do it with the keyboard only, in a desktop browser, signed in as the owner of a 
 
 A known behavior of the select: Enter on the closed select saves the form, as in the other forms. Space and the arrow keys open its list.
 
+### 2.1 The "Getting started" card
+
+Do it signed in as a person without a picture and without a headline, who just joined the community of section 2. Its landing space is a discussion space that the members read and where they may write. Open the community home. After each step, the focus must be visible.
+
+| Step | Keys                                                                                 | What must happen                                                                                                                                                |
+| ---- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Tab to the card "Getting started"                                                    | It is the first card of the page. The focus goes to "Complete your profile", "Read" with the name of the space, "Write your first post or message", then "Hide" |
+| 2    | On "Hide", Enter                                                                     | The line "Getting started is hidden..." takes the place of the card and has the focus                                                                           |
+| 3    | Tab to "About", Enter                                                                | The page "About" shows the section "Getting started" under the first card, with the count of the steps                                                          |
+| 4    | Tab to "Show on the community home", Enter                                           | The line "Shown on the community home." takes the place of the button and has the focus                                                                         |
+| 5    | Tab to "community home", Enter                                                       | The card is there again                                                                                                                                         |
+| 6    | Go back to the page "About" with the keys of the browser                             | The section "Getting started" is not there                                                                                                                      |
+| 7    | Open the dashboard. Tab to the card                                                  | "Getting started in" and the name of the community, above "My Communities". "Open" and the name of the community comes before "Hide"                            |
+| 8    | Write a headline, open the landing space, write a post, then open the community home | "You are all set", with the three steps done and the button "Close"                                                                                             |
+| 9    | On "Close", Enter. Then Tab                                                          | The card is gone. The next Tab goes to the first control after the title of the page                                                                            |
+| 10   | Reload the page. Open the dashboard                                                  | No card of this community on the two pages                                                                                                                      |
+
 ## 3. What a person still does
 
 A script cannot do these. Do them before the release of a slice, and write the result in the pull request.
@@ -44,3 +66,5 @@ A script cannot do these. Do them before the release of a slice, and write the r
 3. 360 px and 1920 px, and 400% zoom at a width of 1280 px: one column, no sideways scroll; a long name of a group wraps; a long name of a space is cut in the closed select and is complete in the list.
 4. Both themes: the text of the warning, the disabled checkbox with its reason, and the errors keep their contrast.
 5. Forced colors (a light and a dark contrast theme of Windows): the border of the warning, the checked and the disabled state of a checkbox, and the focus ring are visible.
+6. The "Getting started" card with NVDA and with VoiceOver: the heading, the progress, "list" with the number of steps, and for each step "Done" or "To do", its name and "link". After "Hide" and after "Show on the community home", the status line is read once.
+7. The card and the section at 360 px, 1920 px and 400% zoom, in both themes and in forced colors: no sideways scroll, a long name of a space or of a community wraps, each link and button is 44 px high at 360 px, and a step that is done and a step to do differ without their color.
