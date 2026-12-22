@@ -122,7 +122,8 @@ final class GettingStarted
                     'cuid' => $landing->cuid,
                     'name' => $landing->name,
                     'slug' => $landing->slug,
-                    // The step "first post" links to this space when the member may write there
+                    // The step "first post" links to this space when it is a discussion or a chat space and the member may write there
+                    'type' => $landing->type->value,
                     'can_contribute' => $member->can('contribute', $landing),
                 ],
             ];
@@ -134,11 +135,12 @@ final class GettingStarted
     }
 
     /**
-     * A picture, or a headline that is not blank, as they are stored now. Both belong to the account
+     * A picture, or a headline that is not blank. Both belong to the account. The picture comes from the account of the
+     * request, which is already read
      */
     private static function completedProfile(User $member): bool
     {
-        if (User::query()->whereKey($member->id)->whereNotNull('avatar_path')->exists()) {
+        if ($member->avatar_url !== null) {
             return true;
         }
 
@@ -150,14 +152,15 @@ final class GettingStarted
     /**
      * Whether a post, a comment or a chat message of the community (a direct message too) names the member as its author.
      * A deleted post or comment names nobody. A deleted chat message keeps its author, so it counts (design 3.15.4). The
-     * notice of a leave is no message.
+     * notice of a leave is no message. One query asks for the three.
      */
     private static function wroteIn(User $member, Community $community): bool
     {
         $own = ['author_id' => $member->id, 'community_id' => $community->id];
 
-        return Post::query()->where($own)->exists()
-            || Comment::query()->where($own)->exists()
-            || ChatMessage::query()->where($own)->whereNull('notice')->exists();
+        return User::query()->whereKey($member->id)->where(static fn (Builder $written): Builder => $written
+            ->whereExists(Post::query()->where($own))
+            ->orWhereExists(Comment::query()->where($own))
+            ->orWhereExists(ChatMessage::query()->where($own)->whereNull('notice')))->exists();
     }
 }

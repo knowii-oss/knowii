@@ -9,7 +9,7 @@ use App\Models\Community;
  * The "Getting started" card of one membership (#1398, ADR 0083), as GettingStarted reads it. GettingStartedResource gives
  * it to the member, and to nobody else.
  *
- * @phpstan-type LandingStep array{cuid: string, name: string, slug: string, can_contribute: bool}
+ * @phpstan-type LandingStep array{cuid: string, name: string, slug: string, type: string, can_contribute: bool}
  * @phpstan-type Step array{key: string, done: bool, space?: LandingStep}
  */
 final readonly class GettingStartedCard

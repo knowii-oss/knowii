@@ -264,7 +264,7 @@ A person who joins a community gets the card "Getting started", with two or thre
 
 | Route | What it does |
 | ----- | ------------ |
-| `GET /v1/communities/{community}/getting-started` | The card of the caller: `state`, `steps` (each with `key` and `done`), `done_count`, `total` and `all_done`. The keys: `profile` (a picture or a headline), `landing_space` (a visit of the landing space; only when the community has one that the caller reads; with `space`: `cuid`, `name`, `slug`, `can_contribute`) and `first_post` (a post, a comment or a message in the community). It writes nothing. Ability `user:read` |
+| `GET /v1/communities/{community}/getting-started` | The card of the caller: `state`, `steps` (each with `key` and `done`), `done_count`, `total` and `all_done`. The keys: `profile` (a picture or a headline), `landing_space` (a visit of the landing space; only when the community has one that the caller reads; with `space`: `cuid`, `name`, `slug`, `type`, `can_contribute`) and `first_post` (a post, a comment or a message in the community). It writes nothing. Ability `user:read` |
 | `PATCH /v1/communities/{community}/getting-started` | Body `{"state": "hidden"}`: `hidden`, `open` or `done`. Answers the card. Ability `user:write` |
 | `GET /v1/user/getting-started` | The open cards of the caller, the newest join first, each with `state` and `community` (`cuid`, `name`, `slug`). Only the first card holds `steps`, `done_count`, `total` and `all_done`. Ability `user:read` |
 
