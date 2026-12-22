@@ -118,7 +118,7 @@ afterEach(() => {
   inertia.listeners = [];
 });
 
-function ui(props: { refreshKey?: number; onSaved?: () => void; spaceGroups?: SpaceGroup[] } = {}) {
+function ui(props: { refreshKey?: number; onSaved?: () => void; onOutdated?: () => void; spaceGroups?: SpaceGroup[] } = {}) {
   return (
     <AppDataProvider>
       <main>
@@ -437,6 +437,48 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
       expect(box('Course members')).toBeChecked();
     });
 
+    it('both people changed the landing space: the message names the choice of the other one', async () => {
+      update.mockResolvedValueOnce({ ok: false, status: 409, message: 'No', errors: {}, current: settingOf([free], 's3') });
+      await renderSetting();
+      await choose('Welcome (Courses)');
+      get.mockReturnValue(new Promise(() => undefined));
+      await userEvent.click(save());
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        /then save again\. They chose "Free lounge" as the landing space\. Your choice replaces it when you save\.$/,
+      );
+      expect(select()).toHaveTextContent('Welcome (Courses)');
+    });
+
+    it('a stored landing space that the page does not know: the spaces load again after the 409, and the next save works', async () => {
+      const lobby = space('s9', 'Lobby', 'sg1');
+      const now: Onboarding = {
+        access_groups: [{ cuid: 'g1', name: 'Free tier', fed_by_rule: false }],
+        landing_space: { cuid: 's9', name: 'Lobby', slug: 's9', type: 'discussion', visibility: 'members' },
+      };
+      get.mockResolvedValue(ok(now));
+      update.mockResolvedValueOnce({ ok: false, status: 409, message: 'No', errors: {}, current: now });
+      const onOutdated = vi.fn();
+      const view = await renderSetting({ onOutdated });
+      await userEvent.click(box('Course members'));
+      expect(onOutdated).not.toHaveBeenCalled();
+      await userEvent.click(save());
+      await screen.findByRole('alert');
+      expect(onOutdated).toHaveBeenCalledTimes(1);
+
+      view.rerender(
+        ui({ onOutdated, spaceGroups: spaceGroups.map((item) => (item.cuid === 'sg1' ? { ...item, spaces: [lobby] } : item)) }),
+      );
+      expect(select()).toHaveTextContent('Lobby (Start here)');
+      update.mockResolvedValueOnce(ok(now));
+      await userEvent.click(save());
+      expect(update).toHaveBeenLastCalledWith('c1', {
+        access_groups: ['g1', 'g2'],
+        landing_space: 's9',
+        expected: { access_groups: ['g1'], landing_space: 's9' },
+      });
+    });
+
     it('shows a refused group next to its checkbox as an alert, keeps the other choices and the focus', async () => {
       const message = 'A group that an entitlement rule feeds cannot go to every new member';
       // The rules are off on this instance: the answer does not say that the group has one
@@ -694,7 +736,11 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
 
       expect(select()).toHaveTextContent('The community home');
       await userEvent.click(save());
-      expect(update).toHaveBeenCalledWith('c1', expect.objectContaining({ access_groups: ['g1'], landing_space: null }));
+      expect(update).toHaveBeenCalledWith('c1', {
+        access_groups: ['g1'],
+        landing_space: null,
+        expected: { access_groups: ['g1'], landing_space: null },
+      });
     });
 
     it('a load that fails later keeps the form', async () => {

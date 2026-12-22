@@ -155,6 +155,7 @@ export default function CommunitySettingsPage(props: Props) {
             spaceGroups={props.spaceGroups}
             refreshKey={accessGroupsVersion}
             onSaved={accessGroupsChanged}
+            onOutdated={reloadSpaceTree}
           />
           <Divider className="my-10" />
         </>

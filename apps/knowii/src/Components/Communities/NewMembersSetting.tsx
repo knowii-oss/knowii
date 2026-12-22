@@ -35,6 +35,10 @@ export interface NewMembersSettingProps {
    * The setting was saved: the marks of the access groups may have changed
    */
   onSaved?: () => void;
+  /**
+   * Another person changed the setting meanwhile: the spaces of the page may be old too, and load again
+   */
+  onOutdated?: () => void;
 }
 
 /**
@@ -115,7 +119,7 @@ function refusalsOf(result: Extract<ApiResult<Onboarding>, { ok: false }>, sentG
  * server refuses it with the setting of now, the form takes it in the same way, and the manager saves again. So a save does
  * not undo what another admin just saved.
  */
-export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, onSaved }: NewMembersSettingProps) {
+export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, onSaved, onOutdated }: NewMembersSettingProps) {
   const id = useId();
   const form = useForm<FormValues>({ defaultValues: { groups: [], landing: COMMUNITY_HOME } });
   const values = useWatch({ control: form.control }) as FormValues;
@@ -268,7 +272,15 @@ export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, 
     if (!result.ok) {
       if (result.current) {
         follow(valuesOf(result.current), known);
-        setRefusals({ byGroup: {}, form: ONBOARDING_WORDS.changedMeanwhile });
+        const theirs = valuesOf(result.current).landing;
+        const replacesTheirs = theirs !== known.landing && theirs !== form.getValues('landing');
+        setRefusals({
+          byGroup: {},
+          form: replacesTheirs
+            ? `${ONBOARDING_WORDS.changedMeanwhile} ${ONBOARDING_WORDS.otherLanding(result.current.landing_space?.name ?? ONBOARDING_WORDS.communityHome)}`
+            : ONBOARDING_WORDS.changedMeanwhile,
+        });
+        onOutdated?.();
       } else {
         setRefusals(refusalsOf(result, sent.groups));
       }
