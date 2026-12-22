@@ -81,6 +81,13 @@ describe('SpaceTreeEditor', () => {
     expect(screen.getAllByText(/ · Team posts$/)).toHaveLength(1);
   });
 
+  // jsdom has no layout: the class is what a test can see. At 360 px, the name breaks and the page does not scroll sideways
+  it('breaks a long name of a space', () => {
+    renderEditor();
+
+    expect(screen.getByText('Introductions')).toHaveClass('wrap-anywhere');
+  });
+
   it('moves a space down with the keyboard and saves the new order', async () => {
     const reorder = vi.spyOn(knowiiApiClient.communities.spaces, 'reorder').mockResolvedValue({ ok: true, message: '', data: [] });
     const onChanged = renderEditor();

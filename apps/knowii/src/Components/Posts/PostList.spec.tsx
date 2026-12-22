@@ -96,6 +96,15 @@ describe('PostList', () => {
     expect(screen.getByRole('link', { name: 'Second' })).toHaveAttribute('href', '/community/tests/space/general/post/second');
   });
 
+  // jsdom has no layout: the class is what a test can see. At 360 px, the name breaks and the list does not scroll sideways
+  it('breaks a long name of an author', () => {
+    renderList();
+
+    for (const line of screen.getAllByText(/^Ada ·/)) {
+      expect(line).toHaveClass('wrap-anywhere');
+    }
+  });
+
   it('loads the next page without duplicates', async () => {
     const list = vi.spyOn(knowiiApiClient.communities.posts, 'list').mockResolvedValue({
       ok: true,

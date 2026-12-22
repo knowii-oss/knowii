@@ -40,7 +40,7 @@ export function PostCard({ post, href, communityCuid, canReact }: PostCardProps)
             <ReportMenu label={`More actions for ${post.title}`} target={{ kind: 'post', cuid: post.cuid, author: post.author }} />
           )}
         </div>
-        <p className="text-xs text-muted">
+        <p className="text-xs wrap-anywhere text-muted">
           {post.author ? post.author.name : 'Deleted member'} · <RelativeTime date={post.created_at} />
           {post.edited_at && ' · edited'}
           {post.comments_count !== undefined && ` · ${post.comments_count === 1 ? '1 comment' : `${post.comments_count} comments`}`}
