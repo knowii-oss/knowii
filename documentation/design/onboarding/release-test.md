@@ -43,4 +43,4 @@ A script cannot do these. Do them before the release of a slice, and write the r
 2. VoiceOver on a phone (Safari): a swipe reaches each checkbox, the reason of a disabled one, the select, the warning and "Save" in the order of the page. Each checkbox with its label is 44 px high.
 3. 360 px and 1920 px, and 400% zoom at a width of 1280 px: one column, no sideways scroll; a long name of a group wraps; a long name of a space is cut in the closed select and is complete in the list.
 4. Both themes: the text of the warning, the disabled checkbox with its reason, and the errors keep their contrast.
-5. Forced colors (the contrast themes of Windows): the border of the warning, the checked and the disabled state of a checkbox, and the focus ring are visible.
+5. Forced colors (a light and a dark contrast theme of Windows): the border of the warning, the checked and the disabled state of a checkbox, and the focus ring are visible.

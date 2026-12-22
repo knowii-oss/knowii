@@ -543,6 +543,28 @@ describe('AccessGroupsManager and the setting "New members" (#1398, design 6.1)'
     expect(screen.queryByText('Every new member')).toBeNull();
   });
 
+  it('a load that fails later keeps the list', async () => {
+    const list = vi.mocked(knowiiApiClient.communities.accessGroups.list);
+    const manager = (refreshKey: number) => (
+      <AppDataProvider>
+        <AccessGroupsManager
+          communityCuid="c1"
+          permissions={{ canManageAccessGroups: true, canManageAccessGroupMembers: true }}
+          refreshKey={refreshKey}
+        />
+      </AppDataProvider>
+    );
+    const { rerender } = render(manager(0));
+    await screen.findByText('Free tier');
+
+    list.mockResolvedValue({ ok: false, status: 500, message: 'Failed', errors: {} });
+    await act(async () => rerender(manager(1)));
+
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Free tier')).toBeInTheDocument();
+    expect(screen.queryByText('No access groups yet')).toBeNull();
+  });
+
   it('tells the page after a create, a rename, a delete, a save of the rules and a save of the space groups', async () => {
     const api = knowiiApiClient.communities.accessGroups;
     vi.spyOn(api, 'create').mockResolvedValue({ ok: true, message: '', data: marked });

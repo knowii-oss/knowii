@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import { LeaveGuard, visitLeavesPage } from './LeaveGuard';
+import { LeaveGuard, leaveWithoutQuestion, visitLeavesPage } from './LeaveGuard';
 
 type Listener = (event: { detail: { visit: Visit }; preventDefault: () => void }) => void;
 interface Visit {
@@ -101,6 +101,20 @@ describe('LeaveGuard (#1421, design 6.4 point 7)', () => {
     expect(await screen.findByRole('dialog', { name: 'Discard your changes?' })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Keep editing' })).toHaveFocus());
     expect((await axe.run(baseElement, AXE_OPTIONS)).violations).toEqual([]);
+  });
+
+  it('leaveWithoutQuestion() passes, and the next visit is asked again', () => {
+    render(<LeaveGuard when={true} />);
+    let stopped: boolean | null = null;
+    inertia.visit.mockImplementationOnce(() => {
+      stopped = startVisit();
+    });
+
+    leaveWithoutQuestion('/dashboard', { preserveState: false });
+
+    expect(inertia.visit).toHaveBeenCalledWith('/dashboard', { preserveState: false });
+    expect(stopped).toBe(false);
+    expect(startVisit()).toBe(true);
   });
 
   it('"Keep editing" stays on the page: no visit runs', async () => {

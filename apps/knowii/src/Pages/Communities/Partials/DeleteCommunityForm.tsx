@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
 import { DASHBOARD_URL, knowiiApiClient, useAppData } from '@knowii/common';
-import { router } from '@inertiajs/react';
+import { leaveWithoutQuestion } from '@/Components/LeaveGuard/LeaveGuard';
 
 interface Props {
   communityName: string;
@@ -49,7 +49,7 @@ export default function DeleteCommunityForm(props: Props) {
       });
 
       deleteCommunityForm.reset();
-      router.visit(route(DASHBOARD_URL), {
+      leaveWithoutQuestion(route(DASHBOARD_URL), {
         preserveState: false,
       });
     } else {

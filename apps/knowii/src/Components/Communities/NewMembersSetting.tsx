@@ -61,7 +61,16 @@ interface Refusals {
 const NO_REFUSALS: Refusals = { byGroup: {} };
 
 const isFedByRule = (group: AccessGroup): boolean => (group.entitlement_keys ?? []).length > 0;
-const sameGroups = (a: string[], b: string[]): boolean => a.length === b.length && a.every((cuid, index) => cuid === b[index]);
+
+/**
+ * The marks of the server with the changes of the manager on top: a box that differs from `known` keeps its choice, every
+ * other box follows the server
+ */
+function mergeGroups(next: string[], known: string[], current: string[]): string[] {
+  const unchecked = known.filter((cuid) => !current.includes(cuid));
+  const checked = current.filter((cuid) => !known.includes(cuid));
+  return [...new Set([...next.filter((cuid) => !unchecked.includes(cuid)), ...checked])].sort();
+}
 
 function valuesOf(setting: Onboarding): FormValues {
   return {
@@ -101,14 +110,14 @@ function refusalsOf(result: Extract<ApiResult<Onboarding>, { ok: false }>, sentG
  * space where they land. The owner and the admins. One "Save" replaces both. A group that an entitlement rule feeds
  * cannot be chosen. Errors show next to their choice and the focus stays; a page with changes asks before it is left.
  *
- * When the groups change elsewhere, both load again: a field that the manager did not touch follows the server, and a
- * field with changes keeps them, so a save of the landing space does not undo the marks that another admin just saved.
+ * When the setting or the groups change elsewhere, both load again: each box, and the landing space, follows the server
+ * unless the manager changed it here. So a save does not undo what another admin just saved.
  */
 export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, onSaved }: NewMembersSettingProps) {
   const id = useId();
   const form = useForm<FormValues>({ defaultValues: { groups: [], landing: COMMUNITY_HOME } });
   const values = useWatch({ control: form.control }) as FormValues;
-  const { isDirty, isSubmitting } = form.formState;
+  const { isDirty, isSubmitting, defaultValues } = form.formState;
   // Null until the first load: no form, so a save never replaces a setting that this page did not read
   const [accessGroups, setAccessGroups] = useState<AccessGroup[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -125,12 +134,12 @@ export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, 
   const saving = useRef(false);
 
   /**
-   * Take the values of the server. A field that differs from `known` has changes of the manager: it keeps them
+   * Take the values of the server. What differs from `known` is a change of the manager: it stays, per box
    */
   const follow = useCallback(
     (next: FormValues, known: FormValues) => {
       const current = form.getValues();
-      const groups = sameGroups(current.groups, known.groups) ? next.groups : current.groups;
+      const groups = mergeGroups(next.groups, known.groups, current.groups);
       const landing = current.landing === known.landing ? next.landing : current.landing;
       stored.current = next;
       form.reset(next);
@@ -214,6 +223,16 @@ export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, 
   // A space that was deleted while the page is open: the setting is empty then, as on the server
   const landingSpace = spaces.find(({ space }) => space.cuid === values.landing)?.space;
 
+  // A space that was chosen here, not saved, and then deleted: the choice goes back to the stored space. With "The
+  // community home" in its place, a save would replace the stored space with something that nobody chose
+  const storedLanding = defaultValues?.landing ?? COMMUNITY_HOME;
+  const choiceIsGone = values.landing !== COMMUNITY_HOME && values.landing !== storedLanding && !landingSpace;
+  useEffect(() => {
+    if (choiceIsGone) {
+      form.setValue('landing', storedLanding, { shouldDirty: true });
+    }
+  }, [choiceIsGone, storedLanding, form]);
+
   const change = (field: Partial<FormValues>) => {
     if (field.groups) {
       form.setValue('groups', field.groups, { shouldDirty: true });
@@ -223,7 +242,8 @@ export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, 
       form.setValue('landing', field.landing, { shouldDirty: true });
       setRefusals((current) => ({ ...current, landing: undefined, form: undefined }));
     }
-    setSaveState({ status: 'idle' });
+    // A change during a save does not end it
+    setSaveState((current) => (current.status === 'saving' ? current : { status: 'idle' }));
   };
 
   const save = async (sent: FormValues) => {
@@ -406,7 +426,8 @@ export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, 
                 {ONBOARDING_WORDS.save}
               </Button>
               <InputError className="mt-2" message={refusals.form} />
-              <SaveStatus state={saveState} />
+              {/* "Saved" only when the server holds what the screen shows: a change made during the save is not saved */}
+              <SaveStatus state={saveState.status === 'saved' && isDirty ? { status: 'idle' } : saveState} />
             </div>
           </form>
         )}
