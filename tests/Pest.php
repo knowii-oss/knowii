@@ -15,6 +15,7 @@ use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Models\CourseMaterial;
 use App\Models\Event as EventModel;
+use App\Models\ModerationCase;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\Quiz;
@@ -27,6 +28,8 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Broadcasting\BroadcastManager;
+use Illuminate\Database\Connection;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -36,6 +39,7 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -128,6 +132,45 @@ function communityWithMembers(KnowiiCommunityVisibility $visibility = KnowiiComm
 
     /** @var array{community: Community, owner: User, admin: User, moderator: User, member: User, outsider: User} $users */
     return $users;
+}
+
+/**
+ * Runs the callback without the transaction of the test: the framework starts a transaction again after a deadlock only
+ * when it is the outer one. The rows are really stored, so they are deleted at the end.
+ */
+function withoutTestTransaction(Closure $callback): void
+{
+    $counts = static fn (): array => [User::query()->count(), DB::table('communities')->count(), DB::table('resources')->count(), ModerationCase::query()->count()];
+    DB::rollBack();
+    $before = $counts();
+    try {
+        $callback();
+    } finally {
+        DB::table('communities')->delete();
+        DB::table('resources')->delete();
+        DB::table('users')->delete();
+        $after = $counts();
+        DB::beginTransaction();
+    }
+    expect($before)->toBe([0, 0, 0, 0])->and($after)->toBe($before);
+}
+
+/**
+ * The database ends the next statement of this form with a deadlock, once
+ *
+ * @return ArrayObject<int, string>
+ */
+function deadlockOnce(string $start): ArrayObject
+{
+    $ended = new ArrayObject;
+    DB::beforeExecuting(static function (string $query, array $bindings, Connection $connection) use ($start, $ended): void {
+        if (count($ended) === 0 && str_starts_with($query, $start)) {
+            $ended->append($query);
+            throw new QueryException($connection->getName() ?? 'pgsql', $query, $bindings, new PDOException('SQLSTATE[40P01]: Deadlock detected: 7 ERROR:  deadlock detected'));
+        }
+    });
+
+    return $ended;
 }
 
 /*

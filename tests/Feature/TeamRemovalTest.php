@@ -31,10 +31,8 @@ use App\Models\User;
 use App\Support\ReportableItems;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\Access\Events\GateEvaluated;
-use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Database\QueryException;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -767,45 +765,6 @@ test('a report that arrives while the team removes the item opens no case', func
 })->with(['post', 'comment', 'chat_message', 'resource', 'profile']);
 
 /**
- * Runs the callback without the transaction of the test: the framework starts a transaction again after a deadlock only
- * when it is the outer one. The rows are really stored, so they are deleted at the end.
- */
-function trmWithoutTestTransaction(Closure $callback): void
-{
-    $counts = static fn (): array => [User::query()->count(), DB::table('communities')->count(), DB::table('resources')->count(), ModerationCase::query()->count()];
-    DB::rollBack();
-    $before = $counts();
-    try {
-        $callback();
-    } finally {
-        DB::table('communities')->delete();
-        DB::table('resources')->delete();
-        DB::table('users')->delete();
-        $after = $counts();
-        DB::beginTransaction();
-    }
-    expect($before)->toBe([0, 0, 0, 0])->and($after)->toBe($before);
-}
-
-/**
- * The database ends the next statement of this form with a deadlock, once
- *
- * @return ArrayObject<int, string>
- */
-function trmDeadlockOnce(string $start): ArrayObject
-{
-    $ended = new ArrayObject;
-    DB::beforeExecuting(static function (string $query, array $bindings, Connection $connection) use ($start, $ended): void {
-        if (count($ended) === 0 && str_starts_with($query, $start)) {
-            $ended->append($query);
-            throw new QueryException($connection->getName() ?? 'pgsql', $query, $bindings, new PDOException('SQLSTATE[40P01]: Deadlock detected: 7 ERROR:  deadlock detected'));
-        }
-    });
-
-    return $ended;
-}
-
-/**
  * The community of these tests, made again outside of the transaction of the test
  */
 function trmCommunity(): void
@@ -821,11 +780,11 @@ function trmCommunity(): void
 }
 
 test('after a deadlock the removal runs again on the item as it is now: the text of a chat message goes', function () {
-    trmWithoutTestTransaction(function (): void {
+    withoutTestTransaction(function (): void {
         trmCommunity();
         $message = trmItem('chat_message', $this->c['member']);
         // After the text was cleared
-        $ended = trmDeadlockOnce('delete from "mentions"');
+        $ended = deadlockOnce('delete from "mentions"');
 
         app(DeletesChatMessages::class)->delete($this->c['moderator'], $message, ['ground' => 'policy_spam']);
 
@@ -839,11 +798,11 @@ test('after a deadlock the removal runs again on the item as it is now: the text
 });
 
 test("after a deadlock the delete of one's own content, a decision and a report run again", function (string $kind, string $statement, string $what) {
-    trmWithoutTestTransaction(function () use ($kind, $statement, $what): void {
+    withoutTestTransaction(function () use ($kind, $statement, $what): void {
         trmCommunity();
         $item = trmItem($kind, $this->c['member']);
         $case = $what === 'a decision' ? ModerationCase::query()->findOrFail(trmReport($kind, $item->cuid)->id) : null;
-        $ended = trmDeadlockOnce($statement);
+        $ended = deadlockOnce($statement);
 
         match ($what) {
             'a decision' => app(DecidesModerationCases::class)->decide($this->c['admin'], $this->c['community'], $case ?? new ModerationCase, ['content_action' => 'removed', 'ground' => 'policy_spam']),

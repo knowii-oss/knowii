@@ -30,6 +30,12 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
     use FindsCommunityMembers;
 
     /**
+     * The transaction runs again after a deadlock or a serialization failure, up to this number of times in all, as the
+     * deletion of an account does
+     */
+    public const int ATTEMPTS = 3;
+
+    /**
      * The owner gives the community to one of its admins (#1339, ADR 0035). The new owner leaves the member table
      * (the owner is not a row of it), and the former owner becomes an admin, in one transaction. The owner confirms
      * with their password, and with the code of two-factor authentication when it is on: they cannot undo the change by
@@ -77,9 +83,10 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
         $code = $input['code'] ?? null;
         SecondFactorTries::validate($user, is_string($code) ? $code : null);
 
-        DB::transaction(static function () use ($community, $user, $newOwner): void {
-            // The community before the memberships; `for no key update`, as the change of its owner takes it
-            Community::query()->whereKey($community->id)->lock('for no key update')->first(['id']);
+        $transferred = DB::transaction(static function () use ($community, $user, $newOwner): Community {
+            // The community before the memberships; `for no key update`, as the change of its owner takes it. Each attempt
+            // changes the row that it read under the lock: a model that an undone attempt changed would hide its change
+            $locked = Community::query()->whereKey($community->id)->lock('for no key update')->firstOrFail();
             // The count again, with the row of the new owner locked as a create locks the row of its account (ADR 0077): a
             // create or another transfer of the same account at the same moment counts one after the other
             if ($community->visibility !== KnowiiCommunityVisibility::Personal) {
@@ -88,10 +95,14 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
                     throw new BusinessException(OwnedCommunities::transferMessage());
                 }
             }
-            $community->users()->detach($newOwner);
-            $community->update(['owner_id' => $newOwner->id]);
-            $community->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Admin]);
-        });
+            $locked->users()->detach($newOwner);
+            $locked->update(['owner_id' => $newOwner->id]);
+            $locked->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Admin]);
+
+            return $locked;
+        }, self::ATTEMPTS);
+        // The model of the caller tells the new owner
+        $community->setRawAttributes($transferred->getAttributes(), true);
 
         Mail::to($newOwner->email)->queue((new CommunityOwnershipTransferred($community, $user))->recordDelivery($newOwner));
 
