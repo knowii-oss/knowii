@@ -222,7 +222,8 @@ test('the page and the API of a post, a resource and an event hold can_delete of
 
 test('the page of a post and of a resource tells the delete right of its policy (#1824)', function (string $kind, string $author, bool $expected) {
     $subject = idrSubjects()[$kind];
-    $subject->forceFill([$kind === 'post' ? 'author_id' : 'curator_id' => $this->c[$author]->id])->save();
+    // The author of a post is an account, the curator of a resource is a profile
+    $subject->forceFill($kind === 'post' ? ['author_id' => $this->c[$author]->id] : ['curator_id' => $this->c[$author]->profile->id])->save();
     $slugs = ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $subject->space->slug, $kind.'Slug' => $subject->slug];
 
     $this->actingAs($this->c['moderator'])->get(route($kind.'s.show', $slugs))->assertOk()
