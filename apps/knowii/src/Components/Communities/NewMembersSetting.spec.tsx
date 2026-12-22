@@ -326,6 +326,32 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
       expect(screen.queryByText('Saved')).toBeNull();
     });
 
+    it('a change made while the save runs stays on the screen, is not "Saved", and the page still asks', async () => {
+      const request = pending<ApiResult<Onboarding>>();
+      update.mockReturnValueOnce(request.promise);
+      await renderSetting({ onSaved: vi.fn() });
+      await choose('Free lounge (Start here)');
+      await userEvent.click(save());
+      expect(screen.getByText('Saving')).toBeInTheDocument();
+
+      await userEvent.click(box('Course members'));
+      // The save still runs
+      expect(screen.getByText('Saving')).toBeInTheDocument();
+      await act(async () => request.settle(ok(settingOf([free], 's3'))));
+
+      await waitFor(() => expect(save()).not.toHaveAttribute('aria-busy', 'true'));
+      expect(box('Course members')).toBeChecked();
+      expect(select()).toHaveTextContent('Free lounge (Start here)');
+      expect(screen.queryByText('Saved')).toBeNull();
+      expect(screen.queryByText('Saving')).toBeNull();
+      expect(inertia.listeners).toHaveLength(1);
+
+      update.mockResolvedValueOnce(ok(settingOf([courses, free], 's3')));
+      await userEvent.click(save());
+      expect(update).toHaveBeenLastCalledWith('c1', { access_groups: ['g1', 'g2'], landing_space: 's3' });
+      expect(await screen.findByText('Saved')).toBeInTheDocument();
+    });
+
     it('sends null for the community home, and never a group that a rule feeds', async () => {
       get.mockResolvedValue(ok(settingOf([free, paid], 's1')));
       update.mockResolvedValue(ok(settingOf([free], null)));
@@ -385,6 +411,29 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
       await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Course members' })).toBeNull());
       expect(screen.getByRole('alert')).toHaveTextContent('No access group of the community matches');
       expect(box('Free tier')).toBeChecked();
+    });
+
+    it('shows a refusal of the whole list under the groups, tied to them', async () => {
+      update.mockResolvedValue(refused({ access_groups: ['The list is too long'] }));
+      await renderSetting();
+      await userEvent.click(save());
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('The list is too long');
+      expect(screen.getByRole('group', { name: 'Access groups for every new member' })).toHaveAccessibleDescription(
+        'Whatever the way in: an invitation, an invite link or a join by themselves. The list is too long',
+      );
+    });
+
+    it('the refusal of a space goes when another space is chosen', async () => {
+      update.mockResolvedValue(refused({ landing_space: ['No space of the community matches'] }));
+      await renderSetting();
+      await userEvent.click(save());
+      await screen.findByRole('alert');
+
+      await choose('Free lounge (Start here)');
+
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(select()).toBeValid();
     });
 
     it('shows a refused space under the select, and an error of the whole request under the button', async () => {
@@ -457,6 +506,70 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
 
       await userEvent.click(save());
       expect(update).toHaveBeenCalledWith('c1', { access_groups: ['g1', 'g2'], landing_space: 's3' });
+    });
+
+    it('each box follows the server unless it was changed here, and the save sends the merged list', async () => {
+      const alumni = group('g4', 'Alumni', { for_new_members: true });
+      const team = group('g5', 'Team');
+      list.mockResolvedValue(ok([alumni, courses, free, paid, team]));
+      get.mockResolvedValue(ok(settingOf([alumni, free], 's1')));
+      update.mockResolvedValue(ok(settingOf([courses, team], 's1')));
+      const view = await renderSetting({ refreshKey: 0 });
+      // Here: "Free tier" goes, "Team" comes. Elsewhere: "Alumni" goes, "Course members" comes
+      await userEvent.click(box('Free tier'));
+      await userEvent.click(box('Team'));
+      get.mockResolvedValue(ok(settingOf([courses, free], 's1')));
+      view.rerender(ui({ refreshKey: 1 }));
+
+      await waitFor(() => expect(box('Course members')).toBeChecked());
+      expect(box('Alumni')).not.toBeChecked();
+      expect(box('Free tier')).not.toBeChecked();
+      expect(box('Team')).toBeChecked();
+      await userEvent.click(save());
+      expect(update).toHaveBeenCalledWith('c1', { access_groups: ['g2', 'g5'], landing_space: 's1' });
+    });
+
+    it('a changed box keeps its change, and the landing space of another admin comes in', async () => {
+      const view = await renderSetting({ refreshKey: 0 });
+      await userEvent.click(box('Course members'));
+
+      get.mockResolvedValue(ok(settingOf([free], 's3')));
+      view.rerender(ui({ refreshKey: 1 }));
+
+      await waitFor(() => expect(select()).toHaveTextContent('Free lounge (Start here)'));
+      expect(box('Course members')).toBeChecked();
+    });
+
+    it('the answer of an older load does not replace a newer one', async () => {
+      update.mockResolvedValue(refused({}, 'Failed to save the setting of new members.', 500));
+      const view = await renderSetting({ refreshKey: 0 });
+      const older = pending<ApiResult<Onboarding>>();
+      get.mockReturnValueOnce(older.promise);
+      // The refusal starts a load, and a change elsewhere the next one
+      await userEvent.click(save());
+      await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+      get.mockResolvedValue(ok(settingOf([courses], 's3')));
+      view.rerender(ui({ refreshKey: 1 }));
+      await waitFor(() => expect(box('Course members')).toBeChecked());
+
+      await act(async () => older.settle(ok(settingOf([free], 's1'))));
+
+      expect(box('Course members')).toBeChecked();
+      expect(box('Free tier')).not.toBeChecked();
+      expect(select()).toHaveTextContent('Free lounge (Start here)');
+    });
+
+    it('a space that was chosen here and then deleted: the choice goes back to the stored space', async () => {
+      update.mockResolvedValue(ok(settingOf([free], 's1')));
+      const view = await renderSetting();
+      await choose('Welcome (Courses)');
+
+      view.rerender(ui({ spaceGroups: spaceGroups.slice(0, 1) }));
+
+      await waitFor(() => expect(select()).toHaveTextContent('Welcome (Start here)'));
+      expect(inertia.listeners).toHaveLength(0);
+      await userEvent.click(save());
+      expect(update).toHaveBeenCalledWith('c1', { access_groups: ['g1'], landing_space: 's1' });
     });
 
     it('a checked group that gets a rule, or that is deleted, leaves the choice', async () => {

@@ -3,6 +3,7 @@ import type { Community, CommunityPermissions, CommunityRole, Space, SpaceGroup 
 import { COMMUNITY_URL, DASHBOARD_URL, LOCK_SCREEN_EDIT_URL, SPACE_URL, secondFactorIsOn, useSocket, useTypedPage } from '@knowii/common';
 import { breadcrumbHome } from '../../Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
+import { leaveWithoutQuestion } from '@/Components/LeaveGuard/LeaveGuard';
 import { AccessGroupsManager } from '@/Components/Communities/AccessGroupsManager';
 import { router } from '@inertiajs/react';
 import type { BreadcrumbItem } from '@/Components/ui';
@@ -40,7 +41,7 @@ export default function CommunitySettingsPage(props: Props) {
     event: 'community.deleted',
     callback: (_event, _deletedCommunity) => {
       // The current community has been deleted. Can't stay here anymore
-      router.visit(route(DASHBOARD_URL), {
+      leaveWithoutQuestion(route(DASHBOARD_URL), {
         preserveState: false,
       });
     },

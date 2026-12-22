@@ -12,7 +12,8 @@ use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Support\Str;
 
 /**
- * The access groups of a community changed: a group created, renamed or deleted, a member added or removed (#1241).
+ * The access groups of a community changed: a group created, renamed or deleted, a member added or removed (#1241), or
+ * the setting "New members", its landing space too (#1398).
  *
  * The payload is small on purpose: the open settings pages load the groups again.
  */

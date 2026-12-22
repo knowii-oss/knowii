@@ -1,9 +1,13 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AccessGroup, Community, CommunityPermissions } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import CommunitySettingsPage from './Settings';
+
+// The live events that the page listens to, and the visits that a guard can stop
+const live = vi.hoisted(() => ({ handlers: new Map<string, () => void>(), before: [] as unknown[], left: vi.fn() }));
+type BeforeListener = (event: { detail: { visit: unknown }; preventDefault: () => void }) => void;
 
 vi.mock('@inertiajs/react', () => ({
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
@@ -13,7 +17,24 @@ vi.mock('@inertiajs/react', () => ({
   ),
   Head: () => null,
   usePage: () => ({ props: { auth: { user: null } } }),
-  router: { visit: vi.fn(), reload: vi.fn(), on: () => () => undefined },
+  router: {
+    // As the router: it asks the guards first, and leaves when none stops the visit
+    visit: (href: string) => {
+      let stopped = false;
+      const visit = { url: new URL(href, window.location.origin), only: [], except: [] };
+      live.before.forEach((listener) => (listener as BeforeListener)({ detail: { visit }, preventDefault: () => (stopped = true) }));
+      if (!stopped) {
+        live.left(href);
+      }
+    },
+    reload: vi.fn(),
+    on: (_type: string, callback: unknown) => {
+      live.before.push(callback);
+      return () => {
+        live.before = live.before.filter((listener) => listener !== callback);
+      };
+    },
+  },
 }));
 
 vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
@@ -25,7 +46,11 @@ beforeAll(() => {
   });
   Object.defineProperty(window, 'Echo', {
     value: {
-      private: () => ({ listen: () => undefined, stopListening: () => undefined, error: () => undefined }),
+      private: () => ({
+        listen: (event: string, handler: () => void) => live.handlers.set(event, handler),
+        stopListening: () => undefined,
+        error: () => undefined,
+      }),
       leaveChannel: () => undefined,
     },
     writable: true,
@@ -85,6 +110,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  live.left.mockReset();
 });
 
 const renderPage = (changes: Partial<CommunityPermissions> = {}) =>
@@ -120,6 +146,30 @@ describe('the section "New members" of the community settings (#1398, design 6.1
     await screen.findByText('Free tier');
     expect(screen.queryByRole('heading', { name: 'New members' })).toBeNull();
     expect(knowiiApiClient.communities.onboarding.get).not.toHaveBeenCalled();
+  });
+
+  it('a live event of the access groups loads the setting again', async () => {
+    renderPage();
+    await screen.findByRole('form', { name: 'New members' });
+    expect(screen.getByRole('checkbox', { name: 'Free tier' })).not.toBeChecked();
+
+    groups = [{ ...free, for_new_members: true }];
+    act(() => live.handlers.get('.community.access_groups.changed')?.());
+
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Free tier' })).toBeChecked());
+    expect(knowiiApiClient.communities.onboarding.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('a deleted community leaves the page without a question, also with changes that are not saved', async () => {
+    renderPage();
+    await screen.findByRole('form', { name: 'New members' });
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Free tier' }));
+    expect(live.before).toHaveLength(1);
+
+    act(() => live.handlers.get('.community.deleted')?.());
+
+    expect(live.left).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('a save shows the mark in "Access groups", and a rule saved there takes the group out of "New members"', async () => {

@@ -373,7 +373,7 @@ test('the stored setting sent back answers 200 (#1398)', function () {
     $this->putJson(onbPath($community), onbBody(array_column($stored['access_groups'], 'cuid'), $stored['landing_space']['cuid']))->assertOk();
 });
 
-test('a PUT that changes a mark tells the open pages that the access groups changed, one that changes the space only does not (#1398)', function () {
+test('a PUT that changes a mark or the landing space tells the open pages, one that changes nothing does not (#1398)', function () {
     $community = $this->c['community'];
     Event::fake([AccessGroupsChanged::class]);
 
@@ -381,7 +381,13 @@ test('a PUT that changes a mark tells the open pages that the access groups chan
     Event::assertDispatchedTimes(AccessGroupsChanged::class, 1);
 
     $this->actingAs($this->c['owner'])->putJson(onbPath($community), onbBody([$this->free->cuid], $this->welcome->cuid))->assertOk();
-    Event::assertDispatchedTimes(AccessGroupsChanged::class, 1);
+    Event::assertDispatchedTimes(AccessGroupsChanged::class, 2);
+
+    $this->actingAs($this->c['owner'])->putJson(onbPath($community), onbBody([$this->free->cuid], $this->welcome->cuid))->assertOk();
+    Event::assertDispatchedTimes(AccessGroupsChanged::class, 2);
+
+    $this->actingAs($this->c['owner'])->putJson(onbPath($community), onbBody([$this->free->cuid], null))->assertOk();
+    Event::assertDispatchedTimes(AccessGroupsChanged::class, 3);
 });
 
 test('the action of the setting is behind its contract (#1398)', function () {

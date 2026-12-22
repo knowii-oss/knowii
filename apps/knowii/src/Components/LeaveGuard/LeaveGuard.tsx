@@ -72,6 +72,22 @@ export function visitLeavesPage(visit: { only: string[]; except: string[] }): bo
   return visit.only.length === 0 && visit.except.length === 0;
 }
 
+// A visit of leaveWithoutQuestion() starts
+let passes = false;
+
+/**
+ * Leave a page whose subject is gone (a deleted community): there is nothing to keep, so no guard asks
+ */
+export function leaveWithoutQuestion(...visit: Parameters<typeof router.visit>): void {
+  passes = true;
+  try {
+    // The router asks the guards ("before") inside this call
+    router.visit(...visit);
+  } finally {
+    passes = false;
+  }
+}
+
 /**
  * Asks before a page with unsaved changes is left (#1421, design 6.4 point 7). A visit of the router (a link of the page,
  * of the navigation or of the header, "Log out") stops before it starts, and the question "Discard your changes?" opens.
@@ -110,7 +126,7 @@ export function LeaveGuard({ when }: LeaveGuardProps) {
     window.addEventListener('beforeunload', onBeforeUnload);
     const stop = router.on('before', (event) => {
       const { visit } = event.detail;
-      if (leaving.current || !visitLeavesPage(visit)) {
+      if (passes || leaving.current || !visitLeavesPage(visit)) {
         return;
       }
       event.preventDefault();

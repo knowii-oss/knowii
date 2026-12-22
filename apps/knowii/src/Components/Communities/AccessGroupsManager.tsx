@@ -559,7 +559,8 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
     let active = true;
     void knowiiApiClient.communities.accessGroups.list(communityCuid).then((result) => {
       if (active) {
-        setGroups(result.ok ? result.data : []);
+        // A failed load keeps the list that is there
+        setGroups((current) => (result.ok ? result.data : (current ?? [])));
       }
     });
     return () => {
@@ -662,7 +663,8 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
           <ul className="flex flex-col divide-y divide-border" aria-label="Access groups" aria-busy={groups === null}>
             {(groups ?? []).map((group) => (
               <li key={group.cuid} className="flex flex-wrap items-center gap-3 py-3">
-                <div className="flex min-w-0 flex-1 flex-col">
+                {/* On a small screen, the texts take the whole row and the buttons go under them */}
+                <div className="flex min-w-0 flex-1 basis-full flex-col sm:basis-0">
                   <span className="truncate font-bold">{group.name}</span>
                   {group.for_new_members && <span className="text-xs font-bold">{ONBOARDING_WORDS.marker}</span>}
                   {group.description && <span className="text-sm text-muted">{group.description}</span>}

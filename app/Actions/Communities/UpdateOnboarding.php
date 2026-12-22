@@ -80,7 +80,7 @@ class UpdateOnboarding implements UpdatesOnboarding
         $requested = $validated[self::FIELD_ACCESS_GROUPS];
         $spaceCuid = $validated[self::FIELD_LANDING_SPACE];
 
-        [$marksChanged, $space] = DB::transaction(static function () use ($user, $community, $requested, $spaceCuid): array {
+        [$changed, $space] = DB::transaction(static function () use ($user, $community, $requested, $spaceCuid): array {
             $locked = Community::query()->whereKey($community->id)->lockForUpdate()->firstOrFail(['id', 'landing_space_id']);
             $groups = AccessGroup::query()->where('community_id', $community->id)->orderBy('id')->lockForUpdate()->get();
             $byCuid = $groups->keyBy('cuid');
@@ -138,9 +138,10 @@ class UpdateOnboarding implements UpdatesOnboarding
             // The value read under the lock decides whether the column changes
             $community->setRawAttributes([...$community->getAttributes(), 'landing_space_id' => $locked->landing_space_id], true);
             $community->landing_space_id = $space?->id;
+            $landingChanged = $community->isDirty('landing_space_id');
             $community->save();
 
-            return [$marksChanged, $space];
+            return [$marksChanged || $landingChanged, $space];
         }, self::ATTEMPTS);
 
         Log::info('Setting of new members updated', [
@@ -148,7 +149,8 @@ class UpdateOnboarding implements UpdatesOnboarding
             'access_groups' => count(array_unique($requested)),
             'landing_space' => $space?->cuid,
         ]);
-        if ($marksChanged) {
+        // The open settings pages load the setting again, also when only the landing space changed
+        if ($changed) {
             AccessGroupsChanged::dispatch($community->cuid);
         }
 
