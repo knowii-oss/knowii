@@ -19,7 +19,9 @@ export interface RemovalNoteProps {
  * reports design 7.1 point 3). The link opens the statement on the page "Your reports".
  */
 export function RemovalNote({ communityName, caseCuid }: RemovalNoteProps) {
-  const href = route(USER_REPORTS_URL, { [USER_REPORTS_VIEW_QUERY_PARAM]: 'decisions', [USER_REPORTS_DECISION_QUERY_PARAM]: caseCuid });
+  // The parameters in the order of the alphabet, as the server writes them in its answer: the router keeps the fragment only
+  // when both addresses are the same, and the fragment gives the focus to the decision
+  const href = route(USER_REPORTS_URL, { [USER_REPORTS_DECISION_QUERY_PARAM]: caseCuid, [USER_REPORTS_VIEW_QUERY_PARAM]: 'decisions' });
   return (
     <p className="text-sm">
       Removed by the team of {communityName}.{' '}
