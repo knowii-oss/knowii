@@ -5,6 +5,7 @@ namespace App\Actions\InviteLinks;
 use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiGettingStartedState;
 use App\Enums\KnowiiInviteLinkStatus;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Exceptions\BusinessException;
@@ -103,7 +104,8 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
                     throw new BusinessException(InviteLinkTexts::BLOCKED);
                 }
 
-                $community->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Member]);
+                // The "Getting started" card of the new member is open (#1398, ADR 0083)
+                $community->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Member, 'getting_started' => KnowiiGettingStartedState::Open]);
                 // Only the join writes the count; the time of the last change of the link stays
                 InviteLink::query()->whereKey($locked->id)->toBase()->increment('uses_count');
                 InviteLinkUse::query()->create(['invite_link_id' => $locked->id, 'user_id' => $user->id]);

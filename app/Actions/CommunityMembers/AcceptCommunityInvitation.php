@@ -4,6 +4,7 @@ namespace App\Actions\CommunityMembers;
 
 use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiGettingStartedState;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Exceptions\BusinessException;
 use App\Models\Community;
@@ -82,7 +83,8 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
             $user->unsetRelation('communities');
             $joins = ! $user->belongsToCommunity($community);
             if ($joins) {
-                $community->users()->attach($user, ['role' => $locked->role]);
+                // The "Getting started" card of the new member is open (#1398, ADR 0083); a member already keeps their state
+                $community->users()->attach($user, ['role' => $locked->role, 'getting_started' => KnowiiGettingStartedState::Open]);
                 // A person who becomes a member now also gets the access groups of every new member (#1398, ADR 0083),
                 // whatever the role; a group that the invitation gives too counts once
                 $groups = $groups->merge(NewMemberGrants::lockDefaults($community));

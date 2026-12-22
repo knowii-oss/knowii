@@ -106,6 +106,9 @@ final class ApiRoutes
     // Show or hide the current user in the member list of their communities (#1466)
     public const USER_MEMBER_LIST = 'user/member-list';
 
+    // The open "Getting started" cards of the current user (#1398, ADR 0083)
+    public const USER_GETTING_STARTED = 'user/getting-started';
+
     // The time zone and the notification choices of the current user (#1476, ADR 0048)
     public const USER_TIME_ZONE = 'user/time-zone';
 
@@ -164,6 +167,9 @@ final class ApiRoutes
 
     // The setting "New members" (#1398, ADR 0083): the access groups of every new member and the landing space
     public const COMMUNITY_ONBOARDING = self::COMMUNITY.'/onboarding';
+
+    // The "Getting started" card of the current member in the community (#1398, ADR 0083)
+    public const COMMUNITY_GETTING_STARTED = self::COMMUNITY.'/getting-started';
 
     // Search engines may index the public spaces of the community (#1487)
     public const COMMUNITY_INDEXING = self::COMMUNITY.'/indexing';

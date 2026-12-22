@@ -1,0 +1,163 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\KnowiiGettingStartedState;
+use App\Models\ChatMessage;
+use App\Models\Comment;
+use App\Models\Community;
+use App\Models\CommunityMember;
+use App\Models\Post;
+use App\Models\SpaceVisit;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
+
+/**
+ * Reads the "Getting started" card of a member (#1398, ADR 0083, design 3.14 to 3.16). Only the state is stored, on the
+ * membership (`community_members.getting_started`). The steps are read from the data that exists, as it is now, with a
+ * number of queries that does not depend on the number of spaces. This class writes nothing: UpdateGettingStarted does.
+ *
+ * @phpstan-import-type Step from GettingStartedCard
+ */
+final class GettingStarted
+{
+    public const string STEP_PROFILE = 'profile';
+
+    public const string STEP_LANDING_SPACE = 'landing_space';
+
+    public const string STEP_FIRST_POST = 'first_post';
+
+    /**
+     * The stored state of the card, or null: no membership (a person outside, the owner), or a membership without a card
+     */
+    public static function stateOf(User $member, Community $community): ?KnowiiGettingStartedState
+    {
+        return CommunityMember::query()->where('community_id', $community->id)->where('user_id', $member->id)->first()?->getting_started;
+    }
+
+    /**
+     * The card of the member in the community with its steps, in any state, or null without a card
+     */
+    public static function of(User $member, Community $community): ?GettingStartedCard
+    {
+        $state = self::stateOf($member, $community);
+
+        return $state === null ? null : new GettingStartedCard($state, self::steps($member, $community));
+    }
+
+    /**
+     * The card of the member in the community when it is open, else null: the steps of another card are not read
+     */
+    public static function openIn(User $member, Community $community): ?GettingStartedCard
+    {
+        return self::stateOf($member, $community) === KnowiiGettingStartedState::Open
+            ? new GettingStartedCard(KnowiiGettingStartedState::Open, self::steps($member, $community))
+            : null;
+    }
+
+    /**
+     * The card of the member in the community when they hid it, else null: the page "About" shows it again
+     */
+    public static function hiddenIn(User $member, Community $community): ?GettingStartedCard
+    {
+        return self::stateOf($member, $community) === KnowiiGettingStartedState::Hidden
+            ? new GettingStartedCard(KnowiiGettingStartedState::Hidden, self::steps($member, $community))
+            : null;
+    }
+
+    /**
+     * The open cards of the account, the newest join first, each with its community. Only the first one holds its steps:
+     * the queries of the steps run once, whatever the number of cards.
+     *
+     * @return list<GettingStartedCard>
+     */
+    public static function openOf(User $member): array
+    {
+        $cards = [];
+        foreach (self::openMemberships($member)->with('community')->get() as $membership) {
+            $steps = $cards === [] ? self::steps($member, $membership->community) : null;
+            $cards[] = new GettingStartedCard(KnowiiGettingStartedState::Open, $steps, $membership->community);
+        }
+
+        return $cards;
+    }
+
+    /**
+     * The community of the newest membership whose card is open: the card of the dashboard
+     */
+    public static function newestOpenCommunity(User $member): ?Community
+    {
+        return self::openMemberships($member)->with('community')->first()?->community;
+    }
+
+    /**
+     * @return Builder<CommunityMember>
+     */
+    private static function openMemberships(User $member): Builder
+    {
+        return CommunityMember::query()
+            ->where('user_id', $member->id)
+            ->where('getting_started', KnowiiGettingStartedState::Open)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+    }
+
+    /**
+     * The steps, in the order of the card. The step of the landing space is there only when the community has one that the
+     * member reads now.
+     *
+     * @return list<Step>
+     */
+    private static function steps(User $member, Community $community): array
+    {
+        $steps = [['key' => self::STEP_PROFILE, 'done' => self::completedProfile($member)]];
+
+        $landing = Landing::landingSpaceOf($member, $community);
+        if ($landing !== null) {
+            $steps[] = [
+                'key' => self::STEP_LANDING_SPACE,
+                'done' => SpaceVisit::query()->where('user_id', $member->id)->where('space_id', $landing->id)->exists(),
+                'space' => [
+                    'cuid' => $landing->cuid,
+                    'name' => $landing->name,
+                    'slug' => $landing->slug,
+                    // The step "first post" links to this space when the member may write there
+                    'can_contribute' => $member->can('contribute', $landing),
+                ],
+            ];
+        }
+
+        $steps[] = ['key' => self::STEP_FIRST_POST, 'done' => self::wroteIn($member, $community)];
+
+        return $steps;
+    }
+
+    /**
+     * A picture, or a headline that is not blank, as they are stored now. Both belong to the account
+     */
+    private static function completedProfile(User $member): bool
+    {
+        if (User::query()->whereKey($member->id)->whereNotNull('avatar_path')->exists()) {
+            return true;
+        }
+
+        $headline = $member->profile()->first(['headline'])?->headline;
+
+        return $headline !== null && Str::trim($headline) !== '';
+    }
+
+    /**
+     * Whether a post, a comment or a chat message of the community (a direct message too) names the member as its author.
+     * A deleted post or comment names nobody. A deleted chat message keeps its author, so it counts (design 3.15.4). The
+     * notice of a leave is no message.
+     */
+    private static function wroteIn(User $member, Community $community): bool
+    {
+        $own = ['author_id' => $member->id, 'community_id' => $community->id];
+
+        return Post::query()->where($own)->exists()
+            || Comment::query()->where($own)->exists()
+            || ChatMessage::query()->where($own)->whereNull('notice')->exists();
+    }
+}

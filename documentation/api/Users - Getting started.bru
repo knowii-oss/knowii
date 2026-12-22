@@ -1,0 +1,19 @@
+meta {
+  name: Users - Getting started
+  type: http
+  seq: 263
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/user/getting-started
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The open "Getting started" cards of the current user (#1398, ADR 0083), the newest join first, each with its state and its community (cuid, name, slug). Only the first card holds steps, done_count, total and all_done. It writes nothing. Needs user:read.
+}

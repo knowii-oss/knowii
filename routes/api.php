@@ -17,6 +17,7 @@ use App\Http\Controllers\API\EventAnswerApiController;
 use App\Http\Controllers\API\EventApiController;
 use App\Http\Controllers\API\EventCalendarFileApiController;
 use App\Http\Controllers\API\EventCommentApiController;
+use App\Http\Controllers\API\GettingStartedApiController;
 use App\Http\Controllers\API\IndexingApiController;
 use App\Http\Controllers\API\InvitationImportApiController;
 use App\Http\Controllers\API\InviteLinkApiController;
@@ -110,6 +111,10 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         Route::patch(ApiRoutes::USER_ONLINE_STATUS, [UserApiController::class, 'updateOnlineStatus'])->middleware('ability:user:write');
         // The member list of the communities (#1466): the team is always listed, the managers see everyone
         Route::patch(ApiRoutes::USER_MEMBER_LIST, [UserApiController::class, 'updateMemberListVisibility'])->middleware('ability:user:write');
+        // The "Getting started" cards (#1398, ADR 0083): a personal choice of the member about their own screens
+        Route::get(ApiRoutes::USER_GETTING_STARTED, [GettingStartedApiController::class, 'index'])->middleware('ability:user:read');
+        Route::get(ApiRoutes::COMMUNITY_GETTING_STARTED, [GettingStartedApiController::class, 'show'])->middleware('ability:user:read');
+        Route::patch(ApiRoutes::COMMUNITY_GETTING_STARTED, [GettingStartedApiController::class, 'update'])->middleware('ability:user:write');
         // The time zone is set by the member only, and read by the member only (#1476, ADR 0048)
         Route::put(ApiRoutes::USER_TIME_ZONE, [UserApiController::class, 'updateTimeZone'])->middleware('ability:user:write');
         Route::put(ApiRoutes::USER_NOTIFICATION_SETTINGS, [UserApiController::class, 'updateNotificationSettings'])->middleware('ability:notifications:write');

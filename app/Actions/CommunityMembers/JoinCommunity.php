@@ -4,6 +4,7 @@ namespace App\Actions\CommunityMembers;
 
 use App\Contracts\CommunityMembers\JoinsCommunities;
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiGettingStartedState;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Exceptions\BusinessException;
 use App\Models\Community;
@@ -51,7 +52,8 @@ class JoinCommunity implements JoinsCommunities
                 throw new BusinessException('You cannot join this community by yourself. Ask the team for an invitation.');
             }
 
-            $locked->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Member]);
+            // The "Getting started" card of the new member is open (#1398, ADR 0083)
+            $locked->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Member, 'getting_started' => KnowiiGettingStartedState::Open]);
             // The access groups that every new member gets, by hand (#1398, ADR 0083)
             JoinGrants::apply($locked, $user, NewMemberGrants::lockDefaults($locked), []);
             // The choice that an invitation carries applies at every way to join (#1396, ADR 0079)

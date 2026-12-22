@@ -258,6 +258,18 @@ The refusals of the `PUT` come in this order: 404 for an unknown community; 403 
 
 Each access group carries `for_new_members` on the list, the create and the update of the access groups; `PATCH` of a group does not take it. A group that an entitlement rule feeds is never marked: the first rule of a marked group (`PUT .../access-groups/{group}/rules`) clears its mark, and the mark does not come back when the last rule goes.
 
+## Getting started
+
+A person who joins a community gets the card "Getting started", with two or three first steps ([ADR 0083](../adr/0083-new-members-get-marked-access-groups-and-a-landing-space.md), #1398). A member reads and changes their own card only; no manager reads it. The state is `open`, `hidden` or `done`.
+
+| Route | What it does |
+| ----- | ------------ |
+| `GET /v1/communities/{community}/getting-started` | The card of the caller: `state`, `steps` (each with `key` and `done`), `done_count`, `total` and `all_done`. The keys: `profile` (a picture or a headline), `landing_space` (a visit of the landing space; only when the community has one that the caller reads; with `space`: `cuid`, `name`, `slug`, `can_contribute`) and `first_post` (a post, a comment or a message in the community). It writes nothing. Ability `user:read` |
+| `PATCH /v1/communities/{community}/getting-started` | Body `{"state": "hidden"}`: `hidden`, `open` or `done`. Answers the card. Ability `user:write` |
+| `GET /v1/user/getting-started` | The open cards of the caller, the newest join first, each with `state` and `community` (`cuid`, `name`, `slug`). Only the first card holds `steps`, `done_count`, `total` and `all_done`. Ability `user:read` |
+
+The steps tell the data of now; `state` alone tells that a card is finished. The refusals of the two routes of a community: 403 for a person who is not a member; 404 for a member without a card (the owner, a member from before the card). Then, for the `PATCH`: 400 for another value; 422 "Getting started is done" for a card that is done; 409 for `done` on a hidden card ("Show the card again first") or on a card with a step to do ("Some steps are not done yet").
+
 ## Indexing
 
 A shared community lets search engines index its public spaces, or not ([ADR 0044](../adr/0044-public-spaces-for-visitors.md), "Indexing", #1487). It is off by default. Members read `indexing_enabled` on `GET /v1/communities/{community}`; it is not part of the public shape.

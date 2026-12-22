@@ -27,8 +27,8 @@ test('the role of a member can be updated through the relation', function () {
     expect($community->getMemberById($member->id)?->role)->toBe(KnowiiCommunityMemberRole::Admin);
 });
 
-test('only the cuid and the role are mass assignable', function () {
-    expect((new CommunityMember)->getFillable())->toBe(['cuid', 'role']);
+test('only the cuid, the role and the state of the card are mass assignable', function () {
+    expect((new CommunityMember)->getFillable())->toBe(['cuid', 'role', 'getting_started']);
 });
 
 test('the community and the user of a membership cannot be mass assigned', function () {
