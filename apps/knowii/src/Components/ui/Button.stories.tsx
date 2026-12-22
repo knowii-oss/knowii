@@ -43,6 +43,24 @@ export const Secondary: Story = {
   args: { variant: 'secondary' },
 };
 
+/**
+ * Forced colors take the fill away: a filled button has a border there
+ */
+export const FilledInForcedColors: Story = {
+  render: () => (
+    <div className="flex flex-wrap gap-3">
+      <Button>Save</Button>
+      <Button variant="secondary">Hide</Button>
+      <Button variant="danger">Delete</Button>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    for (const button of within(canvasElement).getAllByRole('button')) {
+      await expect(button).toHaveClass('forced-colors:border');
+    }
+  },
+};
+
 export const Danger: Story = {
   args: { variant: 'danger', children: 'Delete' },
 };
