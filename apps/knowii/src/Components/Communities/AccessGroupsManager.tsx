@@ -25,6 +25,7 @@ import {
   Textarea,
   TextInput,
 } from '@/Components/ui';
+import { ONBOARDING_WORDS } from './onboarding-texts';
 
 export interface AccessGroupsManagerProps {
   communityCuid: string;
@@ -34,6 +35,11 @@ export interface AccessGroupsManagerProps {
    * Changes when the access groups changed elsewhere (real-time event): the list loads again
    */
   refreshKey?: number;
+  /**
+   * The groups, their rules or their space groups changed here: the live event does not come to the page that made the
+   * change. The page raises `refreshKey`, so this list and the other sections load the groups again (#1398)
+   */
+  onChanged?: (() => void) | undefined;
 }
 
 type FieldErrors = { name?: string | undefined; description?: string | undefined };
@@ -186,9 +192,18 @@ function GroupRulesDialog(props: { communityCuid: string; group: AccessGroup | n
           onChange={(event) => setEdited(event.target.value)}
           placeholder="example.paid"
           invalid={!!error}
-          aria-describedby={error ? 'access-group-rules-error' : undefined}
+          aria-describedby={
+            [error && 'access-group-rules-error', group?.for_new_members && 'access-group-rules-new-members'].filter(Boolean).join(' ') ||
+            undefined
+          }
         />
         <InputError id="access-group-rules-error" className="mt-2" message={error} />
+        {/* A rule takes the mark of the setting "New members" away (#1398, ADR 0083) */}
+        {group?.for_new_members && (
+          <p id="access-group-rules-new-members" className="mt-2 text-sm">
+            {ONBOARDING_WORDS.ruleClearsMark}
+          </p>
+        )}
         <p className="mt-2 text-xs text-muted">Letters, digits, dots, dashes and underscores. Leave it empty to remove every rule.</p>
       </form>
     </Dialog>
@@ -519,7 +534,7 @@ function GroupSpaceGroupsDialog(props: { communityCuid: string; group: AccessGro
  * visibility. The owner and the admins create, rename and delete groups; moderators with the "manage members" right
  * add and remove their members. The API checks every action again.
  */
-export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0 }: AccessGroupsManagerProps) {
+export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0, onChanged }: AccessGroupsManagerProps) {
   const { showToast } = useAppData();
   const [groups, setGroups] = useState<AccessGroup[] | null>(null);
   const [draft, setDraft] = useState<AccessGroupForm>({ name: '', description: '' });
@@ -552,6 +567,15 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
     };
   }, [communityCuid, refreshKey]);
 
+  // The page raises `refreshKey` and the list loads again with it; without a page that listens, the list loads itself
+  const changed = () => {
+    if (onChanged) {
+      onChanged();
+    } else {
+      void reload();
+    }
+  };
+
   const create = async () => {
     const errors = validate(draft);
     setDraftErrors(errors);
@@ -570,7 +594,7 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
     }
     setDraft({ name: '', description: '' });
     showToast({ severity: 'success', summary: `Access group ${result.data.name} created` });
-    void reload();
+    changed();
   };
 
   const save = async () => {
@@ -589,7 +613,7 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
     }
     setEditing(null);
     showToast({ severity: 'success', summary: 'Access group saved' });
-    void reload();
+    changed();
   };
 
   const destroy = async () => {
@@ -603,7 +627,7 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
     }
     showToast({ severity: 'success', summary: `Access group ${deleting.name} deleted` });
     setDeleting(null);
-    void reload();
+    changed();
   };
 
   return (
@@ -640,6 +664,7 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
               <li key={group.cuid} className="flex flex-wrap items-center gap-3 py-3">
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate font-bold">{group.name}</span>
+                  {group.for_new_members && <span className="text-xs font-bold">{ONBOARDING_WORDS.marker}</span>}
                   {group.description && <span className="text-sm text-muted">{group.description}</span>}
                   <span className="text-xs text-muted">
                     {group.members_count ?? 0} {group.members_count === 1 ? 'member' : 'members'} · {group.spaces_count ?? 0}{' '}
@@ -746,13 +771,13 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
         }
       />
 
-      <GroupRulesDialog communityCuid={communityCuid} group={rulesOf} onClose={() => setRulesOf(null)} onSaved={() => void reload()} />
+      <GroupRulesDialog communityCuid={communityCuid} group={rulesOf} onClose={() => setRulesOf(null)} onSaved={changed} />
 
       <GroupSpaceGroupsDialog
         communityCuid={communityCuid}
         group={spaceGroupsOf}
         onClose={() => setSpaceGroupsOf(null)}
-        onSaved={() => void reload()}
+        onSaved={changed}
       />
 
       <GroupMembersDialog

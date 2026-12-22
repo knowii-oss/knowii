@@ -1,0 +1,144 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { AccessGroup, Community, CommunityPermissions } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import CommunitySettingsPage from './Settings';
+
+vi.mock('@inertiajs/react', () => ({
+  Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+  Head: () => null,
+  usePage: () => ({ props: { auth: { user: null } } }),
+  router: { visit: vi.fn(), reload: vi.fn(), on: () => () => undefined },
+}));
+
+vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
+
+beforeAll(() => {
+  Object.defineProperty(globalThis, 'route', {
+    value: (name: string, params?: Record<string, string>) => `/${name}/${Object.values(params ?? {}).join('/')}`,
+    writable: true,
+  });
+  Object.defineProperty(window, 'Echo', {
+    value: {
+      private: () => ({ listen: () => undefined, stopListening: () => undefined, error: () => undefined }),
+      leaveChannel: () => undefined,
+    },
+    writable: true,
+  });
+});
+
+const community = {
+  cuid: 'c1',
+  name: 'Atlas Garden',
+  slug: 'atlas',
+  description: '',
+  visibility: 'private',
+  join_policy: 'invitation',
+  created_at: new Date(),
+  updated_at: new Date(),
+} as Community;
+
+const free: AccessGroup = {
+  cuid: 'g1',
+  name: 'Free tier',
+  description: '',
+  entitlement_keys: [],
+  for_new_members: false,
+  created_at: '',
+};
+
+// Only the sections of this spec: the others need other rights
+const permissions = {
+  canManageJoinPolicy: true,
+  canManageOnboarding: true,
+  canManageIndexing: true,
+  canManageAccessGroups: true,
+  canManageEntitlementRules: true,
+} as CommunityPermissions;
+
+// What the server holds
+let groups: AccessGroup[] = [];
+
+beforeEach(() => {
+  groups = [free];
+  const api = knowiiApiClient.communities;
+  const setting = () => ({
+    access_groups: groups.filter((group) => group.for_new_members).map(({ cuid, name }) => ({ cuid, name, fed_by_rule: false })),
+    landing_space: null,
+  });
+  vi.spyOn(api.accessGroups, 'list').mockImplementation(async () => ({ ok: true, message: '', data: groups }));
+  vi.spyOn(api.onboarding, 'get').mockImplementation(async () => ({ ok: true, message: '', data: setting() }));
+  vi.spyOn(api.onboarding, 'update').mockImplementation(async (_community, input) => {
+    groups = groups.map((group) => ({ ...group, for_new_members: input.access_groups.includes(group.cuid) }));
+    return { ok: true, message: '', data: setting() };
+  });
+  vi.spyOn(api.accessGroups.rules, 'set').mockImplementation(async (_community, cuid, keys) => {
+    groups = groups.map((group) => (group.cuid === cuid ? { ...group, entitlement_keys: keys, for_new_members: false } : group));
+    return { ok: true, message: '', data: { entitlement_keys: keys } };
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const renderPage = (changes: Partial<CommunityPermissions> = {}) =>
+  render(
+    <AppDataProvider>
+      <CommunitySettingsPage community={community} spaceGroups={[]} permissions={{ ...permissions, ...changes }} currentRole="owner" />
+    </AppDataProvider>,
+  );
+
+describe('the section "New members" of the community settings (#1398, design 6.1)', () => {
+  it('comes after "Who can join"', async () => {
+    renderPage();
+
+    await screen.findByRole('form', { name: 'New members' });
+    const titles = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+    expect(titles.indexOf('New members')).toBe(titles.indexOf('Who can join') + 1);
+  });
+
+  it.each([false, undefined])('is not there without the right of the server (%s), and nothing asks for the setting', async (right) => {
+    const denied = { ...permissions };
+    delete denied.canManageOnboarding;
+    render(
+      <AppDataProvider>
+        <CommunitySettingsPage
+          community={community}
+          spaceGroups={[]}
+          permissions={right === undefined ? denied : { ...denied, canManageOnboarding: right }}
+          currentRole="moderator"
+        />
+      </AppDataProvider>,
+    );
+
+    await screen.findByText('Free tier');
+    expect(screen.queryByRole('heading', { name: 'New members' })).toBeNull();
+    expect(knowiiApiClient.communities.onboarding.get).not.toHaveBeenCalled();
+  });
+
+  it('a save shows the mark in "Access groups", and a rule saved there takes the group out of "New members"', async () => {
+    renderPage();
+    const setting = await screen.findByRole('form', { name: 'New members' });
+    const manager = screen.getByRole('region', { name: 'Access groups' });
+
+    await userEvent.click(within(setting).getByRole('checkbox', { name: 'Free tier' }));
+    await userEvent.click(within(setting).getByRole('button', { name: 'Save' }));
+    expect(await within(manager).findByText('Every new member')).toBeInTheDocument();
+    expect(within(setting).getByText('Saved')).toBeInTheDocument();
+
+    await userEvent.click(within(manager).getByRole('button', { name: 'Entitlement rules of Free tier' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Entitlement rules of Free tier' });
+    await userEvent.type(within(dialog).getByLabelText('Entitlement keys, one per line'), 'example.free');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Free tier' })).toBeDisabled());
+    expect(screen.getByRole('checkbox', { name: 'Free tier' })).not.toBeChecked();
+    expect(screen.queryByText('Every new member')).toBeNull();
+  });
+});
