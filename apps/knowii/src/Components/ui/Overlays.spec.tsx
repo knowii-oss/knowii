@@ -66,6 +66,18 @@ describe('Dialog', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('breaks a long word in its title and in its description (#1824)', () => {
+    const word = 'N'.repeat(100);
+    render(
+      <Dialog open onClose={() => undefined} title={`Title ${word}`} description={`Text ${word}`}>
+        <p>Body</p>
+      </Dialog>,
+    );
+
+    expect(screen.getByText(`Title ${word}`)).toHaveClass('wrap-anywhere');
+    expect(screen.getByText(`Text ${word}`)).toHaveClass('wrap-anywhere');
+  });
+
   it('closes with the close button', async () => {
     const onClose = vi.fn();
     render(
