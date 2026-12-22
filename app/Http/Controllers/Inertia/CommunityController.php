@@ -232,6 +232,8 @@ class CommunityController extends Controller
             'canManageJoinPolicy' => Gate::check('manageJoinPolicy', $community),
             // Owner and admins, in a shared community (#1391, ADR 0062)
             'canManageInviteLinks' => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::check('manageInviteLinks', $community),
+            // Owner and admins, in a shared community: nobody joins a personal one (#1398, ADR 0083)
+            'canManageOnboarding' => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::check('manageOnboarding', $community),
             'canManageIndexing' => Gate::check('manageIndexing', $community),
             'canUpdateCommunity' => Gate::check('update', $community),
             'canDeleteCommunity' => Gate::check('delete', $community),

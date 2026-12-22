@@ -188,6 +188,26 @@ test('a visitor gets 401 and an unknown community 404 (#1398)', function () {
     $this->actingAs($this->c['owner'])->putJson(onbPath('nocommunityhasthiscuid000'), onbBody([], null))->assertNotFound();
 });
 
+test('the settings page tells the owner and the admins that they may change the setting, and not a moderator (#1398)', function (string $role, bool $allowed) {
+    $this->c['community']->update(['moderator_permissions' => array_map(static fn (): bool => true, KnowiiModeratorPermission::defaults())]);
+
+    $this->actingAs($this->c[$role])
+        ->get(route('communities.settings', ['communitySlug' => $this->c['community']->slug]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Communities/Settings')
+            ->where('permissions.canManageOnboarding', $allowed));
+})->with([['owner', true], ['admin', true], ['moderator', false]]);
+
+test('the settings page of a personal community offers no setting of new members (#1398)', function () {
+    $this->c['community']->update(['visibility' => KnowiiCommunityVisibility::Personal]);
+
+    $this->actingAs($this->c['owner'])
+        ->get(route('communities.settings', ['communitySlug' => $this->c['community']->slug]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('permissions.canManageOnboarding', false));
+});
+
 test('the PUT replaces the marked groups and the landing space, and answers the setting (#1398)', function (string $role) {
     $community = $this->c['community'];
     $groupsSpace = Space::factory()->inGroup($this->spaceGroup)->create(['name' => 'Paid lounge', 'type' => KnowiiSpaceType::Chat, 'visibility' => KnowiiSpaceVisibility::Groups]);
