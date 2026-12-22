@@ -53,7 +53,8 @@ use Illuminate\Validation\Validator as ValidatorInstance;
  * names its rule; the note to the author is required for "Illegal content" and "A rule of this community", and a "keep"
  * has neither: nobody reads them.
  *
- * The row of the case is locked: of two decisions at once, the second one finds the case decided. The case keeps its copy
+ * A decision that also removes the member locks the community first, before the case, as every action that writes
+ * memberships. The row of the case is locked: of two decisions at once, the second one finds the case decided. The case keeps its copy
  * and its author: they are the record of the decision. The log lines hold cuids only.
  */
 class DecideModerationCase implements DecidesModerationCases
@@ -83,6 +84,9 @@ class DecideModerationCase implements DecidesModerationCases
         $changed = ModerationCasesChanged::forCases($community, [$case]);
 
         $decided = DB::transaction(static function () use ($user, $community, $case, $decision): ModerationCase {
+            if ($decision['remove_member']) {
+                Community::query()->whereKey($community->id)->lock('for key share')->first(['id']);
+            }
             $locked = ModerationCase::query()->whereKey($case->id)->lockForUpdate()->first()
                 ?? throw (new ModelNotFoundException)->setModel(ModerationCase::class, [$case->cuid]);
             if (! $locked->isOpen()) {
