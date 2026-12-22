@@ -15,7 +15,9 @@ use App\Support\OpenIdConnect;
 use App\Support\SecretAddresses;
 use Closure;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Inertia\Middleware;
+use Inertia\Support\Header;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Tighten\Ziggy\Ziggy;
 
@@ -29,11 +31,19 @@ class HandleInertiaRequests extends Middleware
     protected $rootView = 'app';
 
     /**
-     * A page asks the browser to encrypt its history only where the browser can do it (App\Support\BrowserHistory)
+     * A page asks the browser to encrypt its history only where the browser can do it (App\Support\BrowserHistory).
+     *
+     * A visit of a browser that has the files of an earlier version gets the answer "load the page again" before the page
+     * runs: a page that nobody sees writes nothing (#1398). The parent gives the same answer, but after the page ran.
      */
     public function handle(Request $request, Closure $next)
     {
         BrowserHistory::decideEncryption($request);
+
+        Inertia::version(fn (): ?string => $this->version($request));
+        if ($request->method() === 'GET' && $request->header(Header::INERTIA) && $request->header(Header::VERSION, '') !== Inertia::getVersion()) {
+            return $this->onVersionChange($request, new SymfonyResponse);
+        }
 
         return parent::handle($request, $next);
     }
