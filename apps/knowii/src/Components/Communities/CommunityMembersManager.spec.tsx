@@ -401,7 +401,13 @@ describe('CommunityMembersManager: the groups and the tags of an invitation (#13
     members_count: 0,
     created_at: '2026-11-22T10:00:00.000000Z',
   });
-  const group = (cuid: string, name: string): AccessGroup => ({ cuid, name, description: '', created_at: '2026-11-22T10:00:00.000000Z' });
+  const group = (cuid: string, name: string): AccessGroup => ({
+    cuid,
+    name,
+    description: '',
+    for_new_members: false,
+    created_at: '2026-11-22T10:00:00.000000Z',
+  });
   const grantRights = { ...allRights, canManageAccessGroupMembers: true, canAssignMemberTags: true };
 
   beforeEach(() => {

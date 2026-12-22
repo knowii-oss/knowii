@@ -22,6 +22,7 @@ const group = (cuid: string, name: string, keys: string[] = []): AccessGroup => 
   name,
   description: '',
   entitlement_keys: keys,
+  for_new_members: false,
   created_at: '2026-11-22T10:00:00.000000Z',
 });
 

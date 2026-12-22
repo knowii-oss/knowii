@@ -80,6 +80,7 @@ describe('access groups and space groups (#1422)', () => {
     cuid,
     name,
     description: '',
+    for_new_members: false,
     created_at: '',
     space_groups: spaceGroups.map((spaceGroup) => ({ cuid: spaceGroup, name: spaceGroup })),
   });
