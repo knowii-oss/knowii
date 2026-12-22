@@ -5,6 +5,7 @@ use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\CommunityMembers\LeavesCommunities;
 use App\Contracts\CommunityMembers\RemovesCommunityMembers;
+use App\Contracts\Reports\ReportsContent;
 use App\Contracts\SpaceGroups\SetsSpaceGroupAccessGroups;
 use App\Contracts\Spaces\UpdatesSpaces;
 use App\Enums\KnowiiCommunityMemberRole;
@@ -62,6 +63,8 @@ test('the row of the community comes before the groups and the memberships', fun
     $statements = loStatements(fn () => match ($way) {
         'invite' => app(InvitesCommunityMembers::class)->invite($c['owner'], $community, ['email' => 'lo-new@example.com', 'role' => 'member', 'access_groups' => $groups]),
         'remove a member' => app(RemovesCommunityMembers::class)->remove($c['owner'], $community, $c['member']->cuid),
+        'remove a member with a rule' => app(RemovesCommunityMembers::class)->remove($c['owner'], $community, $c['member']->cuid, ['ground' => 'policy_spam', 'note' => 'Only links.']),
+        'report a profile' => app(ReportsContent::class)->report($c['admin'], $community, ['item_kind' => 'profile', 'item_cuid' => $c['member']->cuid, 'reason' => 'spam']),
         'leave' => app(LeavesCommunities::class)->leave($c['member'], $community),
         'transfer the ownership' => app(TransfersCommunityOwnership::class)->transfer($c['owner'], $community, ['member' => $c['admin']->cuid, 'password' => 'password']),
         'delete the community' => app(DeletesCommunities::class)->delete($c['owner'], $community),
@@ -74,14 +77,14 @@ test('the row of the community comes before the groups and the memberships', fun
         if (preg_match('/from "communities" where .* for (update|no key update|key share)$/', $sql) === 1) {
             $steps[] = 'community';
         } elseif (preg_match('/^(insert into|update|delete from) "(access_groups|access_group_\w+|community_members|community_invitation_access_groups)"/', $sql) === 1
-            || preg_match('/from "access_groups" where .* for (update|share|key share)$/', $sql) === 1) {
+            || preg_match('/from "(access_groups|community_members)" where .* for (update|share|key share)$/', $sql) === 1) {
             $steps[] = 'groups or memberships';
         }
     }
 
     expect($steps[0] ?? null)->toBe('community')
         ->and($steps)->toContain('groups or memberships');
-})->with(['invite', 'remove a member', 'leave', 'transfer the ownership', 'delete the community', 'delete the account of the owner', 'change the groups of a space']);
+})->with(['invite', 'remove a member', 'remove a member with a rule', 'report a profile', 'leave', 'transfer the ownership', 'delete the community', 'delete the account of the owner', 'change the groups of a space']);
 
 test('the deletion of a community locks its groups in the order of the id', function () {
     $statements = loStatements(fn () => app(DeletesCommunities::class)->delete($this->c['owner'], $this->community));

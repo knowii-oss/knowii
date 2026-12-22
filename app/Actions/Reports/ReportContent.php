@@ -104,6 +104,8 @@ class ReportContent implements ReportsContent
         $reason = KnowiiReportReason::from($validated['reason']);
 
         $report = DB::transaction(function () use ($user, $community, $item, $reason, $validated): Report {
+            // The community before the membership of a profile, as every action that locks memberships
+            Community::query()->whereKey($community->id)->lock('for key share')->first(['id']);
             $case = self::openCase($community, $item);
             $existing = $case !== null ? self::reportOf($user, $case) : null;
             if ($existing !== null) {

@@ -10,6 +10,7 @@ use App\Contracts\Reports\ReportsContent;
 use App\Contracts\Resources\DeletesCommunityResources;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiModeratorPermission;
+use App\Enums\KnowiiReportItemKind;
 use App\Enums\KnowiiReportResult;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
@@ -27,6 +28,7 @@ use App\Models\Resource;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\ReportableItems;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\Access\Events\GateEvaluated;
 use Illuminate\Database\Connection;
@@ -672,6 +674,24 @@ test('a first report that arrives before the item is locked is decided by the re
         ->and($case->source->value)->toBe('report')
         ->and($case->resultForReporter())->toBe(KnowiiReportResult::Removed);
 })->with(TRM_KINDS);
+
+test('the lock of an item gives the item as it is after the lock: an edit and a delete at the same moment count', function (bool $deleted) {
+    $post = trmItem('post', $this->c['member']);
+    $done = false;
+    // After the first read of the post and before its lock
+    DB::listen(function (QueryExecuted $query) use (&$done, $deleted, $post): void {
+        if (! $done && str_contains($query->sql, 'from "posts"') && ! str_contains($query->sql, 'for update')) {
+            $done = true;
+            $row = Post::query()->whereKey($post->id);
+            $deleted ? $row->delete() : $row->update(['body' => 'The text of now']);
+        }
+    });
+
+    $item = DB::transaction(fn () => ReportableItems::lock($this->c['community'], KnowiiReportItemKind::Post, $post->cuid));
+
+    expect($done)->toBeTrue()
+        ->and($item?->copy)->toBe($deleted ? null : 'The text of now');
+})->with(['an edit' => false, 'a delete' => true]);
 
 test('the removal of a member locks the membership before it writes the case', function () {
     $statements = [];
