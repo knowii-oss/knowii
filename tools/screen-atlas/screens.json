@@ -1292,6 +1292,16 @@
     {
       "area": "discussion",
       "screen": "post",
+      "state": "delete-dialog-team",
+      "name": "Delete the post of another person, dialog with the rule and the note",
+      "path": "/community/{garden}/space/{spaces.discussion}/post/{posts.mine}",
+      "roles": ["owner"],
+      "component": "Pages/Posts/Show.tsx",
+      "steps": [["click", "role=button[name=\"Delete\"]"], ["waitDialog"]]
+    },
+    {
+      "area": "discussion",
+      "screen": "post",
       "state": "emoji-picker",
       "name": "Post, emoji picker open",
       "path": "/community/{garden}/space/{spaces.discussion}/post/{posts.mine}",

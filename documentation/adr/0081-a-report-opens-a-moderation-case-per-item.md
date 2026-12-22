@@ -62,6 +62,7 @@ Three facts of the code shape the data:
 4. Nothing marks a reported item for its readers: a report changes nothing on the screens until a person decides.
 5. The server is the one source of the words that a reporter and an author read (slice R3): `result_label` of a report, `statement` of a decision (`App\Support\ModerationStatement`), and the answers of the limits. No client keeps a copy. The statement follows what the decision removed: the content, the member, or both.
 6. `item_url` of a report follows the right of its reporter to read the item today: `ReportableItems::attachUrls()` asks the policies of the pages at each read.
+7. A removal outside the queue is a decision too (slice R5, `App\Actions\Reports\TeamRemovals`): the delete of a post, a comment, a chat message or a resource of another person, and the removal of a member because of what they wrote, name the rule. It decides the open case of the item, or makes a case with the source `team`, decided at once, with the copy. So it needs the right to decide on a case of that author (`ModerationCasePolicy::decide`): the delete policies follow the same rank rule. One's own content, a marker and an item without an author make no case. The note is always required for a member, whose copy does not hold the text that caused the removal.
 
 ## Alternatives considered
 
