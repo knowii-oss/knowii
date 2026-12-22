@@ -423,10 +423,11 @@ test('the setting that a PUT read has the shape of the setting (#1824)', functio
     'no access groups' => [fn () => ['landing_space' => null], 'expected.access_groups'],
     'no landing space' => [fn () => ['access_groups' => []], 'expected.landing_space'],
     'an id as a group' => [fn ($t) => onbBody([(string) $t->free->id], null), 'expected.access_groups.0'],
+    'more than 100 groups' => [fn ($t) => onbBody(array_fill(0, 101, $t->free->cuid), null), 'expected.access_groups'],
     'a space that is not a cuid' => [fn () => onbBody([], 'A-SPACE'), 'expected.landing_space'],
 ]);
 
-test('the order of the refusals with the setting that the request read: the right, the shape, the 409, then the token and the rest (#1824)', function () {
+test('the order of the refusals with the setting that the request read: the right, the shape, the token, the 409, then the rest (#1824)', function () {
     $community = $this->c['community'];
     $this->free->update(['for_new_members' => true]);
     $old = ['expected' => onbBody([], null)];
@@ -434,10 +435,35 @@ test('the order of the refusals with the setting that the request read: the righ
     $this->actingAs($this->c['moderator'])->putJson(onbPath($community), [...onbBody([], null), ...$old])->assertForbidden();
     Sanctum::actingAs($this->c['owner'], ['communities:write']);
     $this->putJson(onbPath($community), ['access_groups' => 'not a list', 'landing_space' => null, ...$old])->assertStatus(400);
-    // This token cannot change the groups, and the request changes none of those that it read
-    $this->putJson(onbPath($community), [...onbBody([], $this->welcome->cuid), ...$old])->assertConflict();
-    // An unknown group
+    // This token cannot change the groups: the rights come first, whatever setting the request read
+    foreach ([$old, []] as $read) {
+        $this->putJson(onbPath($community), [...onbBody([], $this->welcome->cuid), ...$read])->assertForbidden()->assertJsonMissingPath('data.access_groups');
+    }
+    // The stored groups, and an old setting
+    $this->putJson(onbPath($community), [...onbBody([$this->free->cuid], $this->welcome->cuid), ...$old])->assertConflict();
+    // The 409 before a group that is not of the community
+    Sanctum::actingAs($this->c['owner'], ['communities:write', 'groups:write']);
     $this->putJson(onbPath($community), [...onbBody(['nogrouphasthiscuid000000'], null), ...$old])->assertConflict();
+});
+
+test('the setting is compared as it is under the lock, and the 409 holds it as it is now (#1824)', function () {
+    $community = $this->c['community'];
+    $lounge = Space::factory()->inGroup($this->spaceGroup)->create(['name' => 'Lounge', 'type' => KnowiiSpaceType::Chat]);
+    $changed = false;
+    // Another person saves after the request read the community and before its transaction
+    DB::listen(function (QueryExecuted $query) use (&$changed, $community, $lounge): void {
+        if (! $changed && str_contains($query->sql, 'from "communities" where "cuid" = ?')) {
+            $changed = true;
+            DB::table('communities')->where('id', $community->id)->update(['landing_space_id' => $lounge->id]);
+        }
+    });
+
+    $this->actingAs($this->c['owner'])
+        ->putJson(onbPath($community), [...onbBody([], $this->welcome->cuid), 'expected' => onbBody([], null)])
+        ->assertConflict()
+        ->assertJsonPath('data.landing_space.cuid', $lounge->cuid);
+    expect($changed)->toBeTrue()
+        ->and(onbStored($community)['space'])->toBe($lounge->cuid);
 });
 
 test('the stored setting sent back answers 200 (#1398)', function () {

@@ -62,11 +62,11 @@ class UpdateOnboarding implements UpdatesOnboarding
      * With `expected`, the setting that the client read, the change is saved only when the stored setting is still the same:
      * of two people who save at the same moment, the second one reads the setting of the first one (409) and decides again.
      *
-     * The order of the refusals: the right (403); the shape of the body (400); a stored setting that is not the expected
-     * one (409, before the refusals that compare the request with the stored setting); a personal API token without `groups:write`
-     * whose list of groups differs from the stored one (403); a personal community (400 on `community`); a group that is
-     * not of the community, then a group that an entitlement rule feeds (400 on its place, `access_groups.2`); a space that
-     * is not of the community or a link space (400 on `landing_space`).
+     * The order of the refusals: the right (403); the shape of the body (400); a personal API token without `groups:write`
+     * whose list of groups differs from the stored one (403); a stored setting that is not the expected one (409); a
+     * personal community (400 on `community`); a group that is not of the community, then a group that an entitlement rule
+     * feeds (400 on its place, `access_groups.2`); a space that is not of the community or a link space (400 on
+     * `landing_space`). The rights come first.
      *
      * The locks, in this order, in one transaction: the community row `FOR UPDATE` (the first lock of every join: it waits
      * for the `FOR KEY SHARE` of an invitation and of an invite link), then every access group of the community
@@ -112,14 +112,15 @@ class UpdateOnboarding implements UpdatesOnboarding
             // The stored marks and the request, both as cuids
             /** @var list<string> $stored */
             $stored = $groups->filter(static fn (AccessGroup $group): bool => $group->for_new_members)->pluck('cuid')->values()->all();
-            if ($expected !== null && ! self::isStored($expected, $stored, $locked)) {
-                throw new ConflictException(self::CHANGED_MEANWHILE);
-            }
             $wanted = array_values(array_unique($requested, SORT_STRING));
             $marksChanged = ! self::sameCuids($wanted, $stored);
 
             if ($marksChanged && ! InvitationGrants::tokenAllows($user, InvitationGrants::GROUPS_ABILITY)) {
                 throw new AuthorizationException(InvitationGrants::CANNOT_GIVE_ACCESS_GROUPS);
+            }
+            // The rights come first, then the comparison of the state
+            if ($expected !== null && ! self::isStored($expected, $stored, $locked)) {
+                throw new ConflictException(self::CHANGED_MEANWHILE);
             }
             if ($community->visibility === KnowiiCommunityVisibility::Personal) {
                 throw ValidationException::withMessages(['community' => self::PERSONAL_COMMUNITY]);
