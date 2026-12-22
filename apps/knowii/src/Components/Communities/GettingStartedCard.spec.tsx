@@ -146,6 +146,34 @@ describe('the "Getting started" card on the community home (#1398, design 6.2)',
     expect(await violations()).toEqual([]);
   });
 
+  it('changes nothing on the page that the member opened before the answer', async () => {
+    let answer: (result: ApiResult<GettingStarted>) => void = () => undefined;
+    update.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const { unmount } = render(home(gettingStartedFixture()));
+    await userEvent.click(screen.getByRole('button', { name: 'Hide' }));
+
+    unmount();
+    await act(async () => answer(saved('hidden')));
+
+    expect(inertia.replaceProp).not.toHaveBeenCalled();
+  });
+
+  it('takes the error away when the member tries again', async () => {
+    let answer: (result: ApiResult<GettingStarted>) => void = () => undefined;
+    update.mockResolvedValueOnce(refused).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    render(home(gettingStartedFixture()));
+    const button = screen.getByRole('button', { name: 'Hide' });
+    await userEvent.click(button);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+
+    await userEvent.click(button);
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    await act(async () => answer(saved('hidden')));
+    expect(screen.getByRole('status')).toHaveFocus();
+  });
+
   it('sends one request for two clicks at the same moment', async () => {
     update.mockResolvedValue(saved('hidden'));
     render(home(gettingStartedFixture()));
