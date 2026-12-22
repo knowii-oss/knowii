@@ -1,6 +1,15 @@
 import AppLayout from '@/Layouts/AppLayout';
 import type { Community, CommunityPermissions, CommunityRole, Space, SpaceGroup } from '@knowii/common';
-import { COMMUNITY_URL, DASHBOARD_URL, LOCK_SCREEN_EDIT_URL, SPACE_URL, secondFactorIsOn, useSocket, useTypedPage } from '@knowii/common';
+import {
+  COMMUNITY_URL,
+  DASHBOARD_URL,
+  LOCK_SCREEN_EDIT_URL,
+  SPACE_URL,
+  secondFactorIsOn,
+  useSocket,
+  useSocketReconnected,
+  useTypedPage,
+} from '@knowii/common';
 import { breadcrumbHome } from '../../Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { leaveWithoutQuestion } from '@/Components/LeaveGuard/LeaveGuard';
@@ -97,6 +106,12 @@ export default function CommunitySettingsPage(props: Props) {
   });
   // The event does not come to the page that made the change: "New members" and "Access groups" tell each other (#1398)
   const accessGroupsChanged = () => setAccessGroupsVersion((version) => version + 1);
+  // The delete of a group ends the live connections of the members (ADR 0075), so its events can miss this page: after a new
+  // connection, the groups and the spaces load again
+  useSocketReconnected(() => {
+    accessGroupsChanged();
+    reloadSpaceTree();
+  });
   const canSeeAccessGroups = props.permissions.canManageAccessGroups || props.permissions.canManageAccessGroupMembers;
 
   const breadcrumbItems: BreadcrumbItem[] = [

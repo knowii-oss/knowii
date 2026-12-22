@@ -3,10 +3,16 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AccessGroup, Community, CommunityPermissions } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { router } from '@inertiajs/react';
 import CommunitySettingsPage from './Settings';
 
 // The live events that the page listens to, and the visits that a guard can stop
-const live = vi.hoisted(() => ({ handlers: new Map<string, () => void>(), before: [] as unknown[], left: vi.fn() }));
+const live = vi.hoisted(() => ({
+  handlers: new Map<string, () => void>(),
+  states: new Set<(states: { previous: string; current: string }) => void>(),
+  before: [] as unknown[],
+  left: vi.fn(),
+}));
 type BeforeListener = (event: { detail: { visit: unknown }; preventDefault: () => void }) => void;
 
 vi.mock('@inertiajs/react', () => ({
@@ -52,6 +58,15 @@ beforeAll(() => {
         error: () => undefined,
       }),
       leaveChannel: () => undefined,
+      connector: {
+        pusher: {
+          connection: {
+            state: 'connected',
+            bind: (_event: string, handler: (states: { previous: string; current: string }) => void) => live.states.add(handler),
+            unbind: (_event: string, handler: (states: { previous: string; current: string }) => void) => live.states.delete(handler),
+          },
+        },
+      },
     },
     writable: true,
   });
@@ -158,6 +173,26 @@ describe('the section "New members" of the community settings (#1398, design 6.1
 
     await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Free tier' })).toBeChecked());
     expect(knowiiApiClient.communities.onboarding.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('a group that was deleted while the connection was away leaves the list when the connection comes back', async () => {
+    renderPage();
+    const setting = await screen.findByRole('form', { name: 'New members' });
+    await userEvent.click(within(setting).getByRole('checkbox', { name: 'Free tier' }));
+
+    groups = [{ ...free, cuid: 'g2', name: 'Alumni' }];
+    act(() => live.states.forEach((handler) => handler({ previous: 'connected', current: 'connecting' })));
+    expect(knowiiApiClient.communities.onboarding.get).toHaveBeenCalledTimes(1);
+    act(() => live.states.forEach((handler) => handler({ previous: 'connecting', current: 'connected' })));
+
+    // In "New members" and in "Access groups"
+    await waitFor(() => expect(screen.queryByText('Free tier')).toBeNull());
+    expect(within(setting).getByRole('checkbox', { name: 'Alumni' })).not.toBeChecked();
+    expect(within(screen.getByRole('region', { name: 'Access groups' })).getByText('Alumni')).toBeInTheDocument();
+    // The spaces of the select too
+    expect(router.reload).toHaveBeenCalledWith({ only: ['spaceGroups'] });
+    // The box of the group that went is no change of this page any more
+    expect(live.before).toHaveLength(0);
   });
 
   it('a deleted community leaves the page without a question, also with changes that are not saved', async () => {
