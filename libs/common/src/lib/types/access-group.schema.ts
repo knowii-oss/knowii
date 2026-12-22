@@ -23,6 +23,8 @@ export const accessGroupSchema = z.object({
   space_groups: z.array(z.object({ cuid: z.string(), name: z.string() })).optional(),
   // The entitlement keys that give the group (#1386, ADR 0047): only for those who manage the groups, in a community that may use rules
   entitlement_keys: z.array(z.string()).optional(),
+  // Every new member gets the group (#1398, ADR 0083): the setting "New members" writes it
+  for_new_members: z.boolean(),
   created_at: z.string(),
 });
 export type AccessGroup = z.infer<typeof accessGroupSchema>;

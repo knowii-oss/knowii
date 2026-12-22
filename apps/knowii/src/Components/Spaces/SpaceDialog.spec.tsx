@@ -23,12 +23,27 @@ beforeEach(() => {
     ok: true,
     message: '',
     data: [
-      { cuid: 'g1', name: 'Paid members', description: '', created_at: '', space_groups: [{ cuid: 'sg3', name: 'Library' }] },
-      { cuid: 'g2', name: 'Team', description: '', created_at: '', space_groups: [{ cuid: 'sg2', name: 'Courses' }] },
+      {
+        cuid: 'g1',
+        name: 'Paid members',
+        description: '',
+        for_new_members: false,
+        created_at: '',
+        space_groups: [{ cuid: 'sg3', name: 'Library' }],
+      },
+      {
+        cuid: 'g2',
+        name: 'Team',
+        description: '',
+        for_new_members: false,
+        created_at: '',
+        space_groups: [{ cuid: 'sg2', name: 'Courses' }],
+      },
       {
         cuid: 'g3',
         name: 'Alumni',
         description: '',
+        for_new_members: false,
         created_at: '',
         space_groups: [
           { cuid: 'sg2', name: 'Courses' },

@@ -45,6 +45,7 @@ import {
   COMMUNITY_MEMBER_API_PATH,
   COMMUNITY_MEMBERSHIP_API_PATH,
   COMMUNITY_JOIN_POLICY_API_PATH,
+  COMMUNITY_ONBOARDING_API_PATH,
   COMMUNITY_INDEXING_API_PATH,
   COMMUNITY_JOIN_BLOCKS_API_PATH,
   COMMUNITY_JOIN_BLOCK_API_PATH,
@@ -168,6 +169,8 @@ import type {
   AccessGroupSpaceGroup,
 } from '../types/access-group.schema';
 import { accessGroupMemberSchema, accessGroupSchema, accessGroupSpaceGroupSchema } from '../types/access-group.schema';
+import type { Onboarding, OnboardingInput } from '../types/onboarding.schema';
+import { onboardingSchema } from '../types/onboarding.schema';
 import type { MemberTag, MemberTagForm, MemberTagMemberInput } from '../types/member-tag.schema';
 import { memberTagSchema } from '../types/member-tag.schema';
 import { HttpStatus } from '../types/http-status.intf';
@@ -458,6 +461,30 @@ export const knowiiApiClient = {
       apiRequest('patch', communityPath(COMMUNITY_JOIN_POLICY_API_PATH, communityCuid), communitySchema, 'Failed to save who can join.', {
         join_policy: joinPolicy,
       }),
+    /**
+     * The setting "New members" (owner and admins, #1398, ADR 0083): the access groups that every new member gets and the
+     * landing space
+     */
+    onboarding: {
+      get: (communityCuid: string): Promise<ApiResult<Onboarding>> =>
+        apiRequest(
+          'get',
+          communityPath(COMMUNITY_ONBOARDING_API_PATH, communityCuid),
+          onboardingSchema,
+          'Failed to load the setting of new members.',
+        ),
+      /**
+       * Replace both fields. The refusal of a group keeps its place in the list (`access_groups.2`)
+       */
+      update: (communityCuid: string, input: OnboardingInput): Promise<ApiResult<Onboarding>> =>
+        apiRequest(
+          'put',
+          communityPath(COMMUNITY_ONBOARDING_API_PATH, communityCuid),
+          onboardingSchema,
+          'Failed to save the setting of new members.',
+          input,
+        ),
+    },
     /**
      * Let search engines index the public spaces of the community, or not (owner and admins, #1487). Returns the community.
      */
