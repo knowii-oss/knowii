@@ -26,5 +26,5 @@ body:json {
 docs {
   The owner gives the community to one of its admins (#1339, ADR 0035). `member` is the user cuid of the new owner, `password` is the password of the current owner, and `code` the code of their authenticator app or a recovery code when two-factor authentication is on (omit it otherwise). In one step the admin becomes the owner and the former owner becomes an admin. The new owner gets an email. Returns the community.
 
-  Errors: 400 when the password or the code is wrong or a field is missing (also after 5 wrong codes in a minute or 10 in an hour for the account), 403 for anyone but the owner and for a personal community, 404 when `member` is not a member of the community, 422 when the member is not an admin or already owns the most shared communities that one account can own here (`COMMUNITY_MAX_OWNED`, ADR 0077), 429 after 5 requests in a minute.
+  Errors: 400 when the password or the code is wrong or a field is missing (also after 5 wrong codes in a minute or 10 in an hour for the account), 403 for anyone but the owner and for a personal community, 404 when `member` is not a member of the community, 409 when the community got another owner meanwhile, 422 when the member is not an admin or already owns the most shared communities that one account can own here (`COMMUNITY_MAX_OWNED`, ADR 0077), 429 after 5 requests in a minute.
 }

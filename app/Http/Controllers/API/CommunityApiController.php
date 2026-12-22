@@ -146,7 +146,7 @@ class CommunityApiController extends Controller
      * authentication sends `code` too: a code of the authenticator app or a recovery code (a 400 on `code` when it is missing
      * or wrong; after 5 wrong codes in a minute or 10 in an hour for the account on every path, every code waits). Never for
      * a personal community. A new owner who already owns the most shared communities that one account can own here is
-     * refused (422, ADR 0077). Returns the community.
+     * refused (422, ADR 0077). 409 when the community got another owner meanwhile. Returns the community.
      *
      * @throws AuthenticationException
      */

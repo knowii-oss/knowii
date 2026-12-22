@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Communities\TransferCommunityOwnership;
 use App\ApiRoutes;
 use App\Constants;
 use App\Contracts\Communities\TransfersCommunityOwnership;
@@ -7,6 +8,8 @@ use App\Enums\KnowiiApiResponseType;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Events\CommunityMembers\CommunityMembersChanged;
+use App\Exceptions\BusinessException;
+use App\Exceptions\ConflictException;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Models\AccessGroup;
 use App\Models\Community;
@@ -16,6 +19,7 @@ use App\Support\AccountDeletion;
 use App\Support\CommunityRoles;
 use App\Support\MemberTagAssignments;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
@@ -105,6 +109,38 @@ test('after a deadlock the transfer runs again, and changes the owner and both m
     'before the change of the owner' => ['delete from "community_members"'],
     // The owner was changed in the attempt that is undone
     'after the change of the owner' => ['insert into "community_members"'],
+]);
+
+test('each attempt of the transfer reads the owner and the new owner again under the lock (#1824)', function (int $attempt, string $change, string $exception, string $message) {
+    withoutTestTransaction(function () use ($attempt, $change, $exception, $message): void {
+        $c = communityWithMembers();
+        if ($attempt === 2) {
+            deadlockOnce('insert into "community_members"');
+        }
+        // Another request that ended just before the lock of this attempt
+        $locks = 0;
+        DB::beforeExecuting(function (string $query) use (&$locks, $attempt, $change, $c): void {
+            if (! str_ends_with($query, 'for no key update') || ++$locks !== $attempt) {
+                return;
+            }
+            $membership = DB::table('community_members')->where('community_id', $c['community']->id)->where('user_id', $c['admin']->id);
+            match ($change) {
+                'another owner' => DB::table('communities')->where('id', $c['community']->id)->update(['owner_id' => $c['outsider']->id]),
+                'another role' => $membership->update(['role' => 'moderator']),
+                'removed' => $membership->delete(),
+            };
+        });
+
+        expect(fn () => app(TransfersCommunityOwnership::class)->transfer($c['owner'], $c['community'], ownershipBody($c['admin'])))->toThrow($exception, $message);
+
+        expect($locks)->toBe($attempt)
+            ->and($c['community']->fresh()->owner_id)->toBe($c['owner']->id);
+        Mail::assertNothingQueued();
+    });
+})->with([1, 2])->with([
+    'another owner' => ['another owner', ConflictException::class, TransferCommunityOwnership::OTHER_OWNER],
+    'another role' => ['another role', BusinessException::class, TransferCommunityOwnership::NOT_AN_ADMIN],
+    'removed' => ['removed', BusinessException::class, TransferCommunityOwnership::NOT_AN_ADMIN],
 ]);
 
 test('after the transfer the new owner has the rights of the owner and the former owner those of an admin (#1339)', function () {
