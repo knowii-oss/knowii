@@ -195,6 +195,24 @@ describe('the section "New members" of the community settings (#1398, design 6.1
     expect(live.before).toHaveLength(0);
   });
 
+  it('another person changed the setting meanwhile: the spaces load again', async () => {
+    renderPage();
+    const setting = await screen.findByRole('form', { name: 'New members' });
+    vi.mocked(router.reload).mockClear();
+    vi.mocked(knowiiApiClient.communities.onboarding.update).mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      message: 'No',
+      errors: {},
+      current: { access_groups: [], landing_space: null },
+    });
+    await userEvent.click(within(setting).getByRole('checkbox', { name: 'Free tier' }));
+    await userEvent.click(within(setting).getByRole('button', { name: 'Save' }));
+
+    await within(setting).findByRole('alert');
+    expect(router.reload).toHaveBeenCalledWith({ only: ['spaceGroups'] });
+  });
+
   it('a deleted community leaves the page without a question, also with changes that are not saved', async () => {
     renderPage();
     await screen.findByRole('form', { name: 'New members' });

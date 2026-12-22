@@ -28,6 +28,8 @@ export const ONBOARDING_WORDS = {
   /** Another person saved the setting while the form was open: the screen took it in */
   changedMeanwhile:
     'Someone else changed this setting in the meantime. You now see their changes, and what you changed yourself is still here. Check the setting, then save again.',
+  /** Both people changed the landing space: the choice of this person stays, and the message names the other one */
+  otherLanding: (space: string) => `They chose "${space}" as the landing space. Your choice replaces it when you save.`,
 
   marker: 'Every new member',
   ruleClearsMark:
