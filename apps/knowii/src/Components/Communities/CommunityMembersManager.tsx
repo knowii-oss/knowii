@@ -35,6 +35,7 @@ import {
   CardBody,
   CardHeader,
   EmptyState,
+  focusInView,
   InputError,
   InputLabel,
   LinkButton,
@@ -125,6 +126,11 @@ export function CommunityMembersManager({
   // The member whose tags the dialog shows (#1389)
   const [taggedMember, setTaggedMember] = useState<CommunityMember | null>(null);
   const requestId = useRef(0);
+  // The row that gets the focus once the removal dialog is closed, or the title of the list ('title'): the button that
+  // opened the dialog is gone with its row
+  const focusAfterRemoval = useRef<string | null>(null);
+  const membersRef = useRef<HTMLUListElement>(null);
+  const titleRef = useRef<HTMLSpanElement>(null);
 
   const loadMembers = useCallback(
     async (offset: number, search: string) => {
@@ -319,9 +325,27 @@ export function CommunityMembersManager({
       return;
     }
     showToast({ severity: 'success', summary: `${pendingRemoval.name} was removed` });
+    const index = members.findIndex((item) => item.cuid === pendingRemoval.cuid);
+    focusAfterRemoval.current = (members[index + 1] ?? members[index - 1])?.cuid ?? 'title';
     setMembers((current) => current.filter((item) => item.cuid !== pendingRemoval.cuid));
     setPendingRemoval(null);
     void loadJoinBlocks();
+  };
+
+  const afterRemovalDialog = () => {
+    setRemovalName('');
+    const target = focusAfterRemoval.current;
+    focusAfterRemoval.current = null;
+    if (target !== null) {
+      // After the unmount of the dialog: Headless UI then gives the focus to the last element it knew, in a microtask
+      window.setTimeout(() => {
+        const rows = Array.from(membersRef.current?.querySelectorAll<HTMLElement>('[data-member]') ?? []);
+        const element = rows.find((row) => row.dataset['member'] === target) ?? titleRef.current;
+        if (element) {
+          focusInView(element);
+        }
+      }, 0);
+    }
   };
 
   const liftJoinBlock = async (block: CommunityJoinBlock) => {
@@ -355,7 +379,14 @@ export function CommunityMembersManager({
   return (
     <div className="flex flex-col gap-6">
       <Card aria-labelledby="members-title">
-        <CardHeader title={<span id="members-title">Members</span>} icon={<FaUsers aria-hidden="true" />} />
+        <CardHeader
+          title={
+            <span id="members-title" ref={titleRef} tabIndex={-1}>
+              Members
+            </span>
+          }
+          icon={<FaUsers aria-hidden="true" />}
+        />
         <CardBody className="flex flex-col gap-6">
           {canInvite && (
             <form
@@ -434,13 +465,18 @@ export function CommunityMembersManager({
           {!loading && members.length === 0 ? (
             <EmptyState title={query === '' ? 'No members yet' : 'No member matches this search'} />
           ) : (
-            <ul className="flex flex-col divide-y divide-border" aria-label="Members" aria-busy={loading}>
+            <ul ref={membersRef} className="flex flex-col divide-y divide-border" aria-label="Members" aria-busy={loading}>
               {members.map((member) => {
                 const manageable = canActOnRole(currentRole, member.role);
                 const canChangeRole = permissions.canUpdateCommunityMembers && manageable;
                 const canRemove = permissions.canRemoveCommunityMembers && manageable;
                 return (
-                  <li key={member.cuid} className="flex flex-wrap items-center gap-3 py-3">
+                  <li
+                    key={member.cuid}
+                    data-member={member.cuid}
+                    tabIndex={-1}
+                    className="flex flex-wrap items-center gap-3 py-3 focus-visible:outline-2 focus-visible:outline-primary"
+                  >
                     <Avatar name={member.name} imageUrl={member.avatar_url} size="sm" />
                     <div className="flex min-w-0 flex-1 basis-48 flex-col">
                       <Link
@@ -629,7 +665,7 @@ export function CommunityMembersManager({
         mayRemoveForContent={permissions.canRemoveMembersForContent === true}
         busy={busy}
         onClose={() => setPendingRemoval(null)}
-        onAfterClose={() => setRemovalName('')}
+        onAfterClose={afterRemovalDialog}
         onRemove={confirmRemoval}
       />
     </div>
