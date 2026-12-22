@@ -44,16 +44,19 @@ class RemoveCommunityMember implements RemovesCommunityMembers
             throw new AuthorizationException('You cannot remove this member');
         }
 
+        // A removal with a rule is a decision: the right comes before the fields
+        if (($input['ground'] ?? null) !== null) {
+            TeamRemovals::assertMayDecide($user, $community, KnowiiReportItemKind::Profile, $target->id, null);
+        }
         $reason = RemovalReason::forMember($input);
-        $remove = static function () use ($community, $target): void {
-            $community->removeUser($target);
-            CommunityJoinBlock::query()->firstOrCreate(['community_id' => $community->id, 'user_id' => $target->id]);
+        $remove = static function (User $member) use ($community): void {
+            $community->removeUser($member);
+            CommunityJoinBlock::query()->firstOrCreate(['community_id' => $community->id, 'user_id' => $member->id]);
         };
         if ($reason === null) {
-            DB::transaction($remove);
+            DB::transaction(static fn () => $remove($target));
         } else {
-            TeamRemovals::assertMayDecide($user, $community, KnowiiReportItemKind::Profile, $target->id, null);
-            TeamRemovals::remove($user, $community, KnowiiReportItemKind::Profile, $target->cuid, $reason, KnowiiModerationContentAction::Kept, true, $remove);
+            TeamRemovals::remove($user, $community, KnowiiReportItemKind::Profile, $target, $reason, KnowiiModerationContentAction::Kept, true, $remove);
         }
 
         Log::info('Community member removed', ['community' => $community->cuid, 'member' => $target->cuid]);

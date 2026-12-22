@@ -115,6 +115,14 @@ test('a direct message: its author only, never the team', function () {
     ChatMessage::factory()->create(['space_id' => null, 'conversation_id' => $conversation->id, 'community_id' => $this->c['community']->id, 'author_id' => $this->c['member']->id]);
     $path = ApiRoutes::path(ApiRoutes::COMMUNITY_CONVERSATION_MESSAGES, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_CONVERSATION => $conversation->cuid]);
 
+    // The line "left the conversation" of the same person is not a message to delete
+    $notice = ChatMessage::factory()->create(['space_id' => null, 'conversation_id' => $conversation->id, 'community_id' => $this->c['community']->id, 'author_id' => $this->c['member']->id]);
+    $notice->forceFill(['notice' => ChatMessage::NOTICE_LEFT, 'body' => '', 'body_html' => ''])->save();
+    $line = ChatMessage::query()->findOrFail($notice->id);
+    ItemDeleteRights::attach($this->c['member'], [$line]);
+    expect($line->isNotice())->toBeTrue()->and($line->canDelete)->toBeFalse();
+    $notice->delete();
+
     $this->actingAs($this->c['member'])->getJson($path)->assertOk()->assertJsonPath('data.0.can_delete', true);
     $this->actingAs($this->c['owner'])->getJson($path)->assertOk()->assertJsonPath('data.0.can_delete', false);
 });

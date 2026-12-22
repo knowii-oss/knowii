@@ -57,9 +57,9 @@ class DeletePost implements DeletesPosts
         }
 
         return TeamRemovals::remove(
-            $user, $post->community, KnowiiReportItemKind::Post, $post->cuid, $reason,
+            $user, $post->community, KnowiiReportItemKind::Post, $post, $reason,
             $withComments ? KnowiiModerationContentAction::RemovedWithReplies : KnowiiModerationContentAction::Removed, false,
-            static fn (): ?Post => self::apply($user, $post, $withComments),
+            static fn (Post $locked): ?Post => self::apply($user, $locked, $withComments),
         );
     }
 
@@ -78,6 +78,8 @@ class DeletePost implements DeletesPosts
         $deleted = SpaceContentChanged::forPost(SpaceContentChanged::POST_DELETED, $post);
 
         $marker = DB::transaction(static function () use ($user, $post, $withComments): bool {
+            // Another delete at the same moment ends first: this one then finds nothing (404)
+            Post::query()->whereKey($post->id)->lockForUpdate()->firstOrFail();
             $markers = app(LeavesMarkers::class);
             if (! $withComments && $markers->postsAnsweredByOthers([$post->id], $user) !== []) {
                 $markers->markPosts([$post->id]);
@@ -88,7 +90,7 @@ class DeletePost implements DeletesPosts
             $post->delete();
 
             return false;
-        });
+        }, TeamRemovals::ATTEMPTS);
 
         event($marker ? $updated : $deleted);
         Log::info($marker ? 'Post deleted, its marker stays' : 'Post deleted', ['post' => $post->cuid]);

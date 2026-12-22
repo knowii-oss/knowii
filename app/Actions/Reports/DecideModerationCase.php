@@ -106,7 +106,7 @@ class DecideModerationCase implements DecidesModerationCases
             ModerationDecisions::save($locked, $user, $decision['content_action'], $decision['remove_member'], $decision['reason']);
 
             return $locked;
-        });
+        }, TeamRemovals::ATTEMPTS);
 
         Log::info('Moderation case decided', ['community' => $community->cuid, 'case' => $decided->cuid]);
         if ($changed !== null) {

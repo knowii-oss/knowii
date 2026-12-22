@@ -14,6 +14,7 @@ use App\Enums\KnowiiReportResult;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Events\ModerationCases\ModerationCasesChanged;
+use App\Exceptions\BusinessException;
 use App\Exceptions\ConflictException;
 use App\Models\ChatMessage;
 use App\Models\Comment;
@@ -28,8 +29,10 @@ use App\Models\SpaceGroup;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\Access\Events\GateEvaluated;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\QueryException;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -258,7 +261,7 @@ test('each kind: an open report, held or not, is decided by the delete', functio
 test('each kind: a decision in the queue at the same moment as the delete stands alone', function (string $kind) {
     $item = trmItem($kind, $this->c['member']);
     $openCase = ModerationCase::query()->findOrFail(trmReport(trmKind($kind), $item->cuid)->id);
-    trmBetweenCheckAndLock(fn () => app(DecidesModerationCases::class)->decide($this->c['admin'], $this->c['community'], $openCase, ['content_action' => 'removed', 'ground' => 'policy_malware']));
+    trmBetweenCheckAndLock(fn () => app(DecidesModerationCases::class)->decide($this->c['admin'], $this->c['community'], $openCase, ['content_action' => 'removed', 'ground' => 'policy_malware']), $kind === 'resource' ? 'delete' : 'decide');
 
     // The item is gone (404), or a marker (403)
     expect(trmDelete($this->c['moderator'], $item, ['ground' => 'policy_spam'])->status())->toBe($item instanceof ChatMessage ? 403 : 404);
@@ -414,13 +417,14 @@ test('a person who may not delete content gets the same answer for a resource wi
 });
 
 /**
- * Runs the callback once, after the check of the right to decide and before the transaction that locks the case
+ * Runs the callback once, after the check of the right and before the transaction that locks the case. The check of a
+ * resource and of one's own content is the policy of the delete, the check of the others is the right to decide
  */
-function trmBetweenCheckAndLock(Closure $callback): void
+function trmBetweenCheckAndLock(Closure $callback, string $ability = 'decide'): void
 {
     $done = false;
-    Event::listen(GateEvaluated::class, function (GateEvaluated $event) use (&$done, $callback): void {
-        if (! $done && $event->ability === 'decide') {
+    Event::listen(GateEvaluated::class, function (GateEvaluated $event) use (&$done, $callback, $ability): void {
+        if (! $done && $event->ability === $ability) {
             $done = true;
             $callback();
         }
@@ -431,7 +435,7 @@ test('a decision in the queue at the same moment as the delete: one decision sta
     $resource = trmItem('resource', $this->c['member']);
     $case = trmReport('resource', $resource->cuid);
     $openCase = ModerationCase::query()->findOrFail($case->id);
-    trmBetweenCheckAndLock(fn () => app(DecidesModerationCases::class)->decide($this->c['admin'], $this->c['community'], $openCase, ['content_action' => 'removed', 'ground' => 'policy_malware']));
+    trmBetweenCheckAndLock(fn () => app(DecidesModerationCases::class)->decide($this->c['admin'], $this->c['community'], $openCase, ['content_action' => 'removed', 'ground' => 'policy_malware']), 'delete');
 
     expect(fn () => app(DeletesCommunityResources::class)->delete($this->c['moderator'], $resource, ['ground' => 'policy_spam']))->toThrow(ModelNotFoundException::class)
         ->and(ModerationCase::query()->count())->toBe(1)
@@ -443,7 +447,7 @@ test('a "keep" in the queue at the same moment as the delete: both stand, each w
     $resource = trmItem('resource', $this->c['member']);
     $case = trmReport('resource', $resource->cuid);
     $openCase = ModerationCase::query()->findOrFail($case->id);
-    trmBetweenCheckAndLock(fn () => app(DecidesModerationCases::class)->decide($this->c['admin'], $this->c['community'], $openCase, ['content_action' => 'kept']));
+    trmBetweenCheckAndLock(fn () => app(DecidesModerationCases::class)->decide($this->c['admin'], $this->c['community'], $openCase, ['content_action' => 'kept']), 'delete');
 
     app(DeletesCommunityResources::class)->delete($this->c['moderator'], $resource, ['ground' => 'policy_spam']);
 
@@ -463,7 +467,7 @@ test('a decision in the queue after the delete reads the locked case and gets th
 
 test('two deletes at once make one case', function () {
     $resource = trmItem('resource', $this->c['member']);
-    trmBetweenCheckAndLock(fn () => app(DeletesCommunityResources::class)->delete($this->c['admin'], CommunityResource::query()->findOrFail($resource->id), ['ground' => 'policy_spam']));
+    trmBetweenCheckAndLock(fn () => app(DeletesCommunityResources::class)->delete($this->c['admin'], CommunityResource::query()->findOrFail($resource->id), ['ground' => 'policy_spam']), 'delete');
 
     expect(fn () => app(DeletesCommunityResources::class)->delete($this->c['moderator'], $resource, ['ground' => 'policy_malware']))->toThrow(ModelNotFoundException::class)
         ->and(ModerationCase::query()->sole()->decided_by)->toBe($this->c['admin']->id);
@@ -627,3 +631,214 @@ test('the actions refuse a person without the right before their first log line'
     }
     expect($log->getArrayCopy())->toBe([]);
 });
+
+test('the right is read again under the lock: a right that goes at the same moment stops the removal', function (string $kind, bool $reported) {
+    $item = trmItem($kind, $this->c['member']);
+    $case = $reported ? ModerationCase::query()->findOrFail(trmReport(trmKind($kind), $item->cuid)->id) : null;
+    trmBetweenCheckAndLock(fn () => trmModerators(['delete_content' => false]), $kind === 'resource' ? 'delete' : 'decide');
+
+    trmDelete($this->c['moderator'], $item, ['ground' => 'policy_spam'])->assertStatus(422);
+
+    expect(trmRemoved($item))->toBeFalse()
+        ->and(ModerationCase::query()->where('status', 'decided')->count())->toBe(0)
+        ->and($case?->refresh()->isOpen())->toBe($reported ? true : null);
+})->with(TRM_KINDS)->with(['without a report' => false, 'with an open report' => true]);
+
+test('the right on a member is read again under the lock', function () {
+    $moderator = trmModerators(['manage_members' => true]);
+    trmBetweenCheckAndLock(fn () => trmModerators(['manage_members' => true, 'delete_content' => false]));
+
+    trmRemoveMember($moderator, $this->c['member'], ['ground' => 'policy_spam', 'note' => 'Only links.'])->assertStatus(422);
+
+    expect($this->c['member']->fresh()?->belongsToCommunity($this->c['community']))->toBeTrue()
+        ->and(ModerationCase::query()->count())->toBe(0);
+});
+
+test('a first report that arrives before the item is locked is decided by the removal', function (string $kind) {
+    $item = trmItem($kind, $this->c['member']);
+    $done = false;
+    // The removal read that the item has no open case; the report is stored before the lock of the item
+    DB::listen(function (QueryExecuted $query) use (&$done, $kind, $item): void {
+        if (! $done && preg_match('/^select .* from "moderation_cases" .* for update$/', $query->sql) === 1) {
+            $done = true;
+            trmReport(trmKind($kind), $item->cuid);
+        }
+    });
+
+    trmDelete($this->c['moderator'], $item, ['ground' => 'policy_spam'])->assertSuccessful();
+
+    $case = ModerationCase::query()->sole();
+    expect($done)->toBeTrue()
+        ->and($case->source->value)->toBe('report')
+        ->and($case->resultForReporter())->toBe(KnowiiReportResult::Removed);
+})->with(TRM_KINDS);
+
+test('the removal of a member locks the membership before it writes the case', function () {
+    $statements = [];
+    DB::listen(function (QueryExecuted $query) use (&$statements): void {
+        $statements[] = strtolower($query->sql);
+    });
+
+    trmRemoveMember($this->c['admin'], $this->c['member'], ['ground' => 'policy_spam', 'note' => 'Only links.'])->assertNoContent();
+
+    $first = static fn (string $pattern): int => array_key_first(preg_grep($pattern, $statements) ?: []) ?? -1;
+    $lock = $first('/^select .* from "community_members" .* for update$/');
+    expect($lock)->toBeGreaterThan(-1)
+        ->and($first('/^insert into "moderation_cases"/'))->toBeGreaterThan($lock);
+});
+
+test('a decision on a comment of an event that the person no longer sees removes nothing', function () {
+    $comment = trmItem('event_comment', $this->c['member']);
+    $case = trmReport('comment', $comment->cuid);
+    $comment->event?->forceFill(['state' => 'draft'])->save();
+
+    expect(fn () => app(DeletesComments::class)->removeByDecision($this->c['moderator'], $comment->fresh() ?? $comment, $case))->toThrow(ModelNotFoundException::class)
+        ->and($comment->fresh())->not->toBeNull();
+});
+
+test('the note is cleaned like every plain text: no space at the end and no character that turns the text around', function () {
+    $note = "\u{202E}Same link  ";
+
+    trmDelete($this->c['moderator'], trmItem('post', $this->c['member']), ['ground' => 'policy_spam', 'note' => $note])->assertSuccessful();
+    trmRemoveMember($this->c['admin'], $this->c['member'], ['ground' => 'policy_spam', 'note' => $note])->assertNoContent();
+
+    expect(ModerationCase::query()->pluck('note')->all())->toBe(['Same link', 'Same link']);
+});
+
+test('the right to delete content comes before the fields of the removal of a member', function () {
+    $moderator = trmModerators(['delete_content' => false, 'manage_members' => true]);
+
+    trmRemoveMember($moderator, $this->c['member'], ['ground' => 'policy_spam'])->assertStatus(422);
+    trmRemoveMember($moderator, $this->c['member'], ['ground' => 'too_loud', 'note' => 'Insults'])->assertStatus(422);
+
+    expect($this->c['member']->fresh()?->belongsToCommunity($this->c['community']))->toBeTrue();
+});
+
+test("one's own content that goes at the same moment is no longer there", function (string $kind) {
+    $item = trmItem($kind, $this->c['member']);
+    trmBetweenCheckAndLock(fn () => $item->newQuery()->whereKey($item->id)->delete(), 'delete');
+
+    trmDelete($this->c['member'], $item)->assertNotFound();
+})->with(['post', 'comment', 'resource']);
+
+test('a report that arrives while the team removes the item opens no case', function (string $kind) {
+    $item = $kind === 'profile' ? $this->c['member'] : trmItem($kind, $this->c['member']);
+    $done = false;
+    // The report read the item and that it has no open case; the removal ends before the report locks the item
+    DB::listen(function (QueryExecuted $query) use (&$done, $item): void {
+        if ($done || ! str_contains($query->sql, 'from "moderation_cases"') || ! in_array('decided', $query->bindings, true)) {
+            return;
+        }
+        $done = true;
+        $reason = ['ground' => 'policy_spam', 'note' => 'Only links.'];
+        match (true) {
+            $item instanceof Post => app(DeletesPosts::class)->delete($this->c['admin'], $item, $reason),
+            $item instanceof Comment => app(DeletesComments::class)->delete($this->c['admin'], $item, $reason),
+            $item instanceof ChatMessage => app(DeletesChatMessages::class)->delete($this->c['admin'], $item, $reason),
+            $item instanceof CommunityResource => app(DeletesCommunityResources::class)->delete($this->c['admin'], $item, $reason),
+            $item instanceof User => app(RemovesCommunityMembers::class)->remove($this->c['admin'], $this->c['community'], $item->cuid, $reason),
+        };
+    });
+
+    // A chat message stays as a marker: "no longer there" (422). The others are gone (404)
+    expect(fn () => trmReport($kind, $item->cuid))->toThrow($kind === 'chat_message' ? BusinessException::class : ModelNotFoundException::class)
+        ->and($done)->toBeTrue()
+        ->and(ModerationCase::query()->where('status', 'open')->count())->toBe(0);
+})->with(['post', 'comment', 'chat_message', 'resource', 'profile']);
+
+/**
+ * Runs the callback without the transaction of the test: the framework starts a transaction again after a deadlock only
+ * when it is the outer one. The rows are really stored, so they are deleted at the end.
+ */
+function trmWithoutTestTransaction(Closure $callback): void
+{
+    $counts = static fn (): array => [User::query()->count(), DB::table('communities')->count(), DB::table('resources')->count(), ModerationCase::query()->count()];
+    DB::rollBack();
+    $before = $counts();
+    try {
+        $callback();
+    } finally {
+        DB::table('communities')->delete();
+        DB::table('resources')->delete();
+        DB::table('users')->delete();
+        $after = $counts();
+        DB::beginTransaction();
+    }
+    expect($before)->toBe([0, 0, 0, 0])->and($after)->toBe($before);
+}
+
+/**
+ * The database ends the next statement of this form with a deadlock, once
+ *
+ * @return ArrayObject<int, string>
+ */
+function trmDeadlockOnce(string $start): ArrayObject
+{
+    $ended = new ArrayObject;
+    DB::beforeExecuting(static function (string $query, array $bindings, Connection $connection) use ($start, $ended): void {
+        if (count($ended) === 0 && str_starts_with($query, $start)) {
+            $ended->append($query);
+            throw new QueryException($connection->getName() ?? 'pgsql', $query, $bindings, new PDOException('SQLSTATE[40P01]: Deadlock detected: 7 ERROR:  deadlock detected'));
+        }
+    });
+
+    return $ended;
+}
+
+/**
+ * The community of these tests, made again outside of the transaction of the test
+ */
+function trmCommunity(): void
+{
+    $test = test();
+    $test->c = communityWithMembers();
+    $test->reporter = User::factory()->withUserProfile()->create();
+    $test->c['community']->users()->attach($test->reporter, ['role' => KnowiiCommunityMemberRole::Member]);
+    $group = SpaceGroup::factory()->create(['community_id' => $test->c['community']->id]);
+    foreach (['discussion' => KnowiiSpaceType::Discussion, 'chat' => KnowiiSpaceType::Chat, 'resources' => KnowiiSpaceType::Resources] as $name => $type) {
+        $test->{$name} = Space::factory()->inGroup($group)->create(['type' => $type, 'visibility' => KnowiiSpaceVisibility::Members]);
+    }
+}
+
+test('after a deadlock the removal runs again on the item as it is now: the text of a chat message goes', function () {
+    trmWithoutTestTransaction(function (): void {
+        trmCommunity();
+        $message = trmItem('chat_message', $this->c['member']);
+        // After the text was cleared
+        $ended = trmDeadlockOnce('delete from "mentions"');
+
+        app(DeletesChatMessages::class)->delete($this->c['moderator'], $message, ['ground' => 'policy_spam']);
+
+        $stored = ChatMessage::query()->findOrFail($message->id);
+        expect($ended)->toHaveCount(1)
+            ->and($stored->body)->toBe('')
+            ->and($stored->body_html)->toBe('')
+            ->and($stored->isDeleted())->toBeTrue()
+            ->and(ModerationCase::query()->sole()->content_action?->value)->toBe('removed');
+    });
+});
+
+test("after a deadlock the delete of one's own content, a decision and a report run again", function (string $kind, string $statement, string $what) {
+    trmWithoutTestTransaction(function () use ($kind, $statement, $what): void {
+        trmCommunity();
+        $item = trmItem($kind, $this->c['member']);
+        $case = $what === 'a decision' ? ModerationCase::query()->findOrFail(trmReport($kind, $item->cuid)->id) : null;
+        $ended = trmDeadlockOnce($statement);
+
+        match ($what) {
+            'a decision' => app(DecidesModerationCases::class)->decide($this->c['admin'], $this->c['community'], $case ?? new ModerationCase, ['content_action' => 'removed', 'ground' => 'policy_spam']),
+            'a report' => trmReport($kind, $item->cuid),
+            default => trmDelete($this->c['member'], $item)->assertSuccessful(),
+        };
+
+        expect($ended)->toHaveCount(1)
+            ->and(trmRemoved($item))->toBe($what !== 'a report')
+            ->and(ModerationCase::query()->count())->toBe($what === 'the own delete' ? 0 : 1);
+    });
+})->with([
+    'an own post' => ['post', 'delete from "posts"', 'the own delete'],
+    'an own comment' => ['comment', 'delete from "comments"', 'the own delete'],
+    'an own resource' => ['resource', 'delete from "community_resources"', 'the own delete'],
+    'a decision' => ['post', 'delete from "posts"', 'a decision'],
+    'a report' => ['post', 'insert into "reports"', 'a report'],
+]);

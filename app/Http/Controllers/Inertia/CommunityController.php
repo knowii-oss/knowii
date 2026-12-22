@@ -10,6 +10,7 @@ use App\Http\Resources\GettingStartedResource;
 use App\Http\Resources\MemberWithRoleResource;
 use App\Http\Resources\NewestPostResource;
 use App\Models\Community;
+use App\Models\ModerationCase;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
@@ -242,6 +243,8 @@ class CommunityController extends Controller
             'canAddCommunityMembers' => Gate::check('addCommunityMember', $community),
             'canUpdateCommunityMembers' => Gate::check('updateCommunityMember', $community),
             'canRemoveCommunityMembers' => Gate::check('removeCommunityMember', $community),
+            // The removal of a member because of what they wrote is a decision (#1394): the people of the queue
+            'canRemoveMembersForContent' => Gate::check('removeCommunityMember', $community) && Gate::check('viewAny', [ModerationCase::class, $community]),
 
             'canManageAccessGroups' => Gate::check('manageAccessGroups', $community),
             'canManageAccessGroupMembers' => Gate::check('manageAccessGroupMembers', $community),

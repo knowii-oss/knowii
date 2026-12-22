@@ -13,13 +13,15 @@ use App\Models\ModerationCase;
 use App\Models\User;
 use App\Support\ContentFiles;
 use App\Support\RemovalReason;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
 /**
  * The curator, or a moderator of the space who ranks above the curator, deletes a resource (#324, #1394); a resource
- * without a curator also goes with the members who manage the spaces. The database deletes its comments, reactions and captures by cascade; the files go after the commit: the captured article
- * images, and the shared page with its cover and icon when no other community uses it (#1265).
+ * without a curator also goes with the members who manage the spaces. The database deletes its comments, reactions and
+ * captures by cascade; the files go after the commit: the captured article images, and the shared page with its cover and
+ * icon when no other community uses it (#1265).
  *
  * The delete of the resource of another person names the rule and makes a decided case, or decides the open report on it
  * (#1394, TeamRemovals): the curator reads a statement.
@@ -32,16 +34,15 @@ class DeleteCommunityResource implements DeletesCommunityResources
         // The person who added it reads why (#1394). A resource without a curator has nobody to tell
         $curatorId = $resource->curator?->user_id;
         $reason = RemovalReason::forContent($input, $curatorId !== null && $curatorId !== $user->id);
-        if ($reason === null || $curatorId === null) {
+        if ($reason === null) {
             self::apply($user, $resource);
 
             return;
         }
 
-        TeamRemovals::assertMayDecide($user, $resource->community, KnowiiReportItemKind::Resource, $curatorId, $resource->space_id);
         TeamRemovals::remove(
-            $user, $resource->community, KnowiiReportItemKind::Resource, $resource->cuid, $reason, KnowiiModerationContentAction::Removed, false,
-            static fn () => self::apply($user, $resource),
+            $user, $resource->community, KnowiiReportItemKind::Resource, $resource, $reason, KnowiiModerationContentAction::Removed, false,
+            static fn (CommunityResource $locked) => self::apply($user, $locked),
         );
     }
 
@@ -59,7 +60,11 @@ class DeleteCommunityResource implements DeletesCommunityResources
         $event = new CommunityResourceDeleted($resource);
         $files = ContentFiles::ofCommunityResource($resource);
 
-        $resource->delete();
+        DB::transaction(static function () use ($resource): void {
+            // Another delete at the same moment ends first: this one then finds nothing (404)
+            CommunityResource::query()->whereKey($resource->id)->lockForUpdate()->firstOrFail();
+            $resource->delete();
+        }, TeamRemovals::ATTEMPTS);
         $files->deleteAfterCommit();
         event($event);
 
