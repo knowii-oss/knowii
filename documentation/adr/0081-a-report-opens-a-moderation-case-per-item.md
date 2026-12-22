@@ -60,6 +60,8 @@ Three facts of the code shape the data:
 2. The serialization of a case for the team (`ModerationCaseResource`) and for the author (`ModerationDecisionResource`) comes with R2a and R2b: no R1 route returns a case. R1 serializes a report for its reporter only.
 3. Slice R2c wrote the amendment of ADR 0028 point 3 in that record: a direct message is removed as a marker through a decision of the team only (`DeletesChatMessages::removeByDecision()`), and the team reads the window of section 5.3 of the design on the case, never the conversation. The window shows while the case is open; a closed case has none. With a token, the text of a direct message on the case routes and in the decisions about a person needs `messages:read` too (ADR 0028, point 8); without it, these fields are null.
 4. Nothing marks a reported item for its readers: a report changes nothing on the screens until a person decides.
+5. The server is the one source of the words that a reporter and an author read (slice R3): `result_label` of a report, `statement` of a decision (`App\Support\ModerationStatement`), and the answers of the limits. No client keeps a copy. The statement follows what the decision removed: the content, the member, or both.
+6. `item_url` of a report follows the right of its reporter to read the item today: `ReportableItems::attachUrls()` asks the policies of the pages at each read.
 
 ## Alternatives considered
 
