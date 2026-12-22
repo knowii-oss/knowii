@@ -9,6 +9,7 @@ export * from './Card';
 export * from './CharacterCount';
 export * from './CardGroup';
 export * from './Checkbox';
+export * from './Checklist';
 export * from './cn';
 export * from './Collapsible';
 export * from './Combobox';
