@@ -9,6 +9,11 @@ import { paginationSchema } from '../types/post.schema';
 export type ApiResult<T> =
   { ok: true; message: string; data: T } | { ok: false; status: number; message: string; errors: Record<string, string[]> };
 
+/**
+ * Result of a change that names the state it replaces: a 409 also holds the state of now, when the server sent it
+ */
+export type ApiReplaceResult<T> = Extract<ApiResult<T>, { ok: true }> | (Extract<ApiResult<T>, { ok: false }> & { current?: T });
+
 export type ApiMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
 
 const jsonHeaders: Record<string, string> = {
@@ -57,7 +62,7 @@ export function fieldErrors(value: unknown): Record<string, string[]> {
  */
 type ApiAnswer =
   | { ok: true; status: number; message: string; envelope: Record<string, unknown> | null }
-  | { ok: false; status: number; message: string; errors: Record<string, string[]> };
+  | { ok: false; status: number; message: string; errors: Record<string, string[]>; envelope: Record<string, unknown> | null };
 
 /**
  * Send one request to the Knowii API (session cookie, JSON or a FormData) and read the envelope of the answer. Never throws.
@@ -82,13 +87,20 @@ async function callApi(method: ApiMethod, url: string, failureMessage: string, b
     const message = typeof envelope['message'] === 'string' && envelope['message'] !== '' ? envelope['message'] : failureMessage;
 
     if (!response.ok) {
-      return { ok: false, status: response.status, message, errors: fieldErrors(envelope['errors']) };
+      return { ok: false, status: response.status, message, errors: fieldErrors(envelope['errors']), envelope };
     }
 
     return { ok: true, status: response.status, message, envelope };
   } catch {
-    return { ok: false, status: 0, message: failureMessage, errors: {} };
+    return { ok: false, status: 0, message: failureMessage, errors: {}, envelope: null };
   }
+}
+
+/**
+ * The refusal that a caller gets: without the envelope
+ */
+function refusalOf({ status, message, errors }: Extract<ApiAnswer, { ok: false }>): Extract<ApiResult<never>, { ok: false }> {
+  return { ok: false, status, message, errors };
 }
 
 /**
@@ -105,7 +117,7 @@ export async function apiRequest<T>(
 ): Promise<ApiResult<T>> {
   const answer = await callApi(method, url, failureMessage, body, signal);
   if (!answer.ok) {
-    return answer;
+    return refusalOf(answer);
   }
   if (answer.envelope === null || schema === null) {
     return { ok: true, message: answer.message, data: undefined as T };
@@ -117,6 +129,28 @@ export async function apiRequest<T>(
   }
 
   return { ok: true, message: answer.message, data: parsed.data };
+}
+
+/**
+ * `apiRequest()` for a change that names the state it replaces: when another person changed that state first, the 409 holds
+ * the state of now in `data`, and the result holds it in `current`.
+ */
+export async function apiReplaceRequest<T>(
+  method: ApiMethod,
+  url: string,
+  schema: z.ZodType<T>,
+  failureMessage: string,
+  body: unknown,
+): Promise<ApiReplaceResult<T>> {
+  const answer = await callApi(method, url, failureMessage, body);
+  const parsed = schema.safeParse(answer.envelope?.['data']);
+  if (!answer.ok) {
+    return { ...refusalOf(answer), ...(answer.status === HttpStatus.CONFLICT && parsed.success ? { current: parsed.data } : {}) };
+  }
+
+  return parsed.success
+    ? { ok: true, message: answer.message, data: parsed.data }
+    : { ok: false, status: answer.status, message: failureMessage, errors: {} };
 }
 
 /**
@@ -133,7 +167,7 @@ export async function apiRequestWith<T, M>(
 ): Promise<ApiResult<{ data: T; metadata: M }>> {
   const answer = await callApi(method, url, failureMessage, body);
   if (!answer.ok) {
-    return answer;
+    return refusalOf(answer);
   }
 
   const data = schema.safeParse(answer.envelope?.['data']);
@@ -172,7 +206,7 @@ export async function apiPageRequestWith<T, M>(
 ): Promise<ApiResult<Paginated<T> & { metadata: M }>> {
   const answer = await callApi('get', url, failureMessage, undefined, signal);
   if (!answer.ok) {
-    return answer;
+    return refusalOf(answer);
   }
 
   const envelope = z

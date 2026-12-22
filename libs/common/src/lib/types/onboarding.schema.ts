@@ -26,4 +26,8 @@ export type Onboarding = z.infer<typeof onboardingSchema>;
 export interface OnboardingInput {
   access_groups: string[];
   landing_space: string | null;
+  /**
+   * The setting that the client read before the change: the API answers 409 when the stored one is no longer the same
+   */
+  expected?: { access_groups: string[]; landing_space: string | null };
 }

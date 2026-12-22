@@ -304,7 +304,7 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
       await choose('Free lounge (Start here)');
       await userEvent.click(save());
 
-      expect(update).toHaveBeenCalledWith('c1', { access_groups: ['g1', 'g2'], landing_space: 's3' });
+      expect(update).toHaveBeenCalledWith('c1', expect.objectContaining({ access_groups: ['g1', 'g2'], landing_space: 's3' }));
       expect(save()).toHaveAttribute('aria-busy', 'true');
       expect(save()).toHaveFocus();
       // A second press while it is busy sends nothing
@@ -348,7 +348,7 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
 
       update.mockResolvedValueOnce(ok(settingOf([courses, free], 's3')));
       await userEvent.click(save());
-      expect(update).toHaveBeenLastCalledWith('c1', { access_groups: ['g1', 'g2'], landing_space: 's3' });
+      expect(update).toHaveBeenLastCalledWith('c1', expect.objectContaining({ access_groups: ['g1', 'g2'], landing_space: 's3' }));
       expect(await screen.findByText('Saved')).toBeInTheDocument();
     });
 
@@ -360,7 +360,81 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
       await choose('The community home');
       await userEvent.click(save());
 
-      expect(update).toHaveBeenCalledWith('c1', { access_groups: ['g1'], landing_space: null });
+      expect(update).toHaveBeenCalledWith('c1', expect.objectContaining({ access_groups: ['g1'], landing_space: null }));
+    });
+
+    it('sends the setting that the page read last, with null for the community home', async () => {
+      update.mockResolvedValueOnce(ok(settingOf([courses, free], null))).mockResolvedValueOnce(ok(settingOf([courses], null)));
+      await renderSetting({ onSaved: vi.fn() });
+      await userEvent.click(box('Course members'));
+      await choose('The community home');
+      await userEvent.click(save());
+      expect(update).toHaveBeenLastCalledWith('c1', {
+        access_groups: ['g1', 'g2'],
+        landing_space: null,
+        expected: { access_groups: ['g1'], landing_space: 's1' },
+      });
+      expect(await screen.findByText('Saved')).toBeInTheDocument();
+
+      // The answer of a save is a setting that the page read
+      await userEvent.click(box('Free tier'));
+      await userEvent.click(save());
+      expect(update).toHaveBeenLastCalledWith('c1', {
+        access_groups: ['g2'],
+        landing_space: null,
+        expected: { access_groups: ['g1', 'g2'], landing_space: null },
+      });
+    });
+
+    it('another admin saved first: takes their changes, keeps the ones made here, and asks to save again', async () => {
+      const team = group('g5', 'Team');
+      list.mockResolvedValue(ok([courses, free, paid, team]));
+      const now = settingOf([courses], 's3');
+      update.mockResolvedValueOnce({ ok: false, status: 409, message: 'Another person changed this setting', errors: {}, current: now });
+      const onSaved = vi.fn();
+      await renderSetting({ onSaved });
+      // Here: "Team" comes. Elsewhere: "Free tier" goes, "Course members" comes, and another landing space
+      await userEvent.click(box('Team'));
+      get.mockResolvedValue(ok(now));
+      await userEvent.click(save());
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Someone else changed this setting in the meantime. You now see their changes, and what you changed yourself is still here. Check the setting, then save again.',
+      );
+      expect(box('Team')).toBeChecked();
+      expect(box('Course members')).toBeChecked();
+      expect(box('Free tier')).not.toBeChecked();
+      expect(select()).toHaveTextContent('Free lounge (Start here)');
+      expect(save()).toHaveFocus();
+      expect(screen.queryByText('Saved')).toBeNull();
+      expect(onSaved).not.toHaveBeenCalled();
+      expect(inertia.listeners).toHaveLength(1);
+      await expectNoViolation();
+
+      // The next save names the setting of now
+      update.mockResolvedValueOnce(ok(settingOf([courses, team], 's3')));
+      await userEvent.click(save());
+      expect(update).toHaveBeenLastCalledWith('c1', {
+        access_groups: ['g2', 'g5'],
+        landing_space: 's3',
+        expected: { access_groups: ['g2'], landing_space: 's3' },
+      });
+      expect(await screen.findByText('Saved')).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('another admin saved first: a landing space chosen here stays, and the groups follow', async () => {
+      const now = settingOf([courses, free], null);
+      update.mockResolvedValueOnce({ ok: false, status: 409, message: 'Another person changed this setting', errors: {}, current: now });
+      await renderSetting();
+      await choose('Free lounge (Start here)');
+      // The answer itself holds the setting of now: the form does not wait for another load
+      get.mockReturnValue(new Promise(() => undefined));
+      await userEvent.click(save());
+
+      await screen.findByRole('alert');
+      expect(select()).toHaveTextContent('Free lounge (Start here)');
+      expect(box('Course members')).toBeChecked();
     });
 
     it('shows a refused group next to its checkbox as an alert, keeps the other choices and the focus', async () => {
@@ -379,7 +453,7 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
       await userEvent.click(save());
 
       expect(await screen.findByRole('alert')).toHaveTextContent(message);
-      expect(update).toHaveBeenCalledWith('c1', { access_groups: ['g1', 'g2', 'g3'], landing_space: 's3' });
+      expect(update).toHaveBeenCalledWith('c1', expect.objectContaining({ access_groups: ['g1', 'g2', 'g3'], landing_space: 's3' }));
       expect(box('Paid members')).toHaveAccessibleDescription(message);
       expect(box('Paid members')).toBeInvalid();
       expect(box('Course members')).toBeValid();
@@ -505,7 +579,7 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
       expect(inertia.listeners).toHaveLength(1);
 
       await userEvent.click(save());
-      expect(update).toHaveBeenCalledWith('c1', { access_groups: ['g1', 'g2'], landing_space: 's3' });
+      expect(update).toHaveBeenCalledWith('c1', expect.objectContaining({ access_groups: ['g1', 'g2'], landing_space: 's3' }));
     });
 
     it('each box follows the server unless it was changed here, and the save sends the merged list', async () => {
@@ -526,7 +600,7 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
       expect(box('Free tier')).not.toBeChecked();
       expect(box('Team')).toBeChecked();
       await userEvent.click(save());
-      expect(update).toHaveBeenCalledWith('c1', { access_groups: ['g2', 'g5'], landing_space: 's1' });
+      expect(update).toHaveBeenCalledWith('c1', expect.objectContaining({ access_groups: ['g2', 'g5'], landing_space: 's1' }));
     });
 
     it('a changed box keeps its change, and the landing space of another admin comes in', async () => {
@@ -569,7 +643,7 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
       await waitFor(() => expect(select()).toHaveTextContent('Welcome (Start here)'));
       expect(inertia.listeners).toHaveLength(0);
       await userEvent.click(save());
-      expect(update).toHaveBeenCalledWith('c1', { access_groups: ['g1'], landing_space: 's1' });
+      expect(update).toHaveBeenCalledWith('c1', expect.objectContaining({ access_groups: ['g1'], landing_space: 's1' }));
     });
 
     it('a checked group that gets a rule, or that is deleted, leaves the choice', async () => {
@@ -590,7 +664,7 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
       expect(screen.queryByRole('checkbox', { name: 'Alumni' })).toBeNull();
       expect(box('Free tier')).toBeChecked();
       await userEvent.click(save());
-      expect(update).toHaveBeenCalledWith('c1', { access_groups: ['g1'], landing_space: null });
+      expect(update).toHaveBeenCalledWith('c1', expect.objectContaining({ access_groups: ['g1'], landing_space: null }));
     });
 
     it('a load that runs during a save does not change the form', async () => {
@@ -620,7 +694,7 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
 
       expect(select()).toHaveTextContent('The community home');
       await userEvent.click(save());
-      expect(update).toHaveBeenCalledWith('c1', { access_groups: ['g1'], landing_space: null });
+      expect(update).toHaveBeenCalledWith('c1', expect.objectContaining({ access_groups: ['g1'], landing_space: null }));
     });
 
     it('a load that fails later keeps the form', async () => {
@@ -659,7 +733,7 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
     expect(save()).toHaveFocus();
     await userEvent.keyboard('{Enter}');
 
-    expect(update).toHaveBeenCalledWith('c1', { access_groups: ['g1', 'g2'], landing_space: 's3' });
+    expect(update).toHaveBeenCalledWith('c1', expect.objectContaining({ access_groups: ['g1', 'g2'], landing_space: 's3' }));
     expect(await screen.findByText('Saved')).toBeInTheDocument();
     expect(save()).toHaveFocus();
   });

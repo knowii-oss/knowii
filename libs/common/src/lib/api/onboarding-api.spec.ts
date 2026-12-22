@@ -46,6 +46,23 @@ describe('the calls of the setting "New members" (#1398, ADR 0083)', () => {
     expect(JSON.parse(callOf(fetchMock).options.body ?? '')).toEqual({ access_groups: [], landing_space: null });
   });
 
+  it('sends the setting that it read, and a 409 gives the setting of now', async () => {
+    const refusal = { message: 'Another person changed this setting', data: setting };
+    const fetchMock = answer(refusal, 409);
+    const input = { access_groups: [], landing_space: null, expected: { access_groups: ['g2'], landing_space: null } };
+
+    const result = await knowiiApiClient.communities.onboarding.update('c1', input);
+
+    expect(JSON.parse(callOf(fetchMock).options.body ?? '')).toEqual(input);
+    expect(result).toEqual({ ok: false, status: 409, message: refusal.message, errors: {}, current: setting });
+
+    // Only a 409 holds it
+    answer(refusal, 422);
+    expect(await knowiiApiClient.communities.onboarding.update('c1', input)).not.toHaveProperty('current');
+    answer({ message: refusal.message }, 409);
+    expect(await knowiiApiClient.communities.onboarding.update('c1', input)).not.toHaveProperty('current');
+  });
+
   it('keeps the place of a refused group in the list', async () => {
     answer({ message: 'The request is invalid', errors: { 'access_groups.1': ['No'], landing_space: ['Not this one'] } }, 400);
 
