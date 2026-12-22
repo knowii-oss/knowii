@@ -427,6 +427,20 @@ test('a page load stores done once, shows the finished card one last time, and t
     expect(cardState())->toBe('done');
 })->with(['/community/harbour-of-cards', '/dashboard']);
 
+test('a visit of a browser with an earlier version does not finish the card: the full load that follows shows it', function (string $path) {
+    cardJoin();
+    cardCompleteEveryStep();
+    $user = User::query()->findOrFail($this->person->id);
+
+    $this->actingAs($user)->get($path, ['X-Inertia' => 'true', 'X-Inertia-Version' => 'an-earlier-version'])
+        ->assertConflict()->assertHeader('X-Inertia-Location', url($path));
+    expect(cardState())->toBe('open');
+
+    $this->flushHeaders();
+    cardPage($path)->assertInertia(fn (AssertableInertia $page) => $page->where('gettingStarted.state', 'done')->where('gettingStarted.all_done', true));
+    expect(cardState())->toBe('done');
+})->with(['/community/harbour-of-cards', '/dashboard']);
+
 test('a reload of other props does not finish the card', function (string $path, string $component, string $props) {
     cardJoin();
     cardCompleteEveryStep();
