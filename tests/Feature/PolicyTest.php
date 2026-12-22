@@ -12,6 +12,7 @@ use App\Models\AccessGroup;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
+use App\Models\CommunityResource;
 use App\Models\Conversation;
 use App\Models\Event;
 use App\Models\EventAnswer;
@@ -166,7 +167,8 @@ test('post abilities per role', function (string $ability, string $post, array $
     'view a post of a public space' => ['view', 'publicPost', POLICY_ALL_ROLES],
     'edit: the author only' => ['update', 'post', ['member']],
     'delete: the author and the moderators' => ['delete', 'post', ['owner', 'admin', 'moderator', 'member']],
-    'delete a post of a moderator: the moderators only' => ['delete', 'publicPost', POLICY_MODERATORS],
+    'delete a post of a moderator: its author and the people who rank above' => ['delete', 'publicPost', POLICY_MODERATORS],
+    'delete a post with its comments: the moderators' => ['deleteWithComments', 'post', POLICY_MODERATORS],
     'comment' => ['comment', 'post', POLICY_MEMBERS],
     'comment on a public post: members only' => ['comment', 'publicPost', POLICY_MEMBERS],
     'react' => ['react', 'post', POLICY_MEMBERS],
@@ -422,6 +424,52 @@ test('report abilities per role (#1394, ADR 0081)', function (string $item, arra
     'the profile of the owner' => ['profile of the owner', []],
     'a direct message: its other participants only' => ['direct message', ['admin', 'moderator']],
 ]);
+
+test('the team deletes the content of the people below their rank only, as in the queue (#1394, slice R5)', function (string $author, array $allowed) {
+    $community = $this->c['community'];
+    $community->update(['moderator_permissions' => [...KnowiiModeratorPermission::defaults(), 'manage_spaces' => true]]);
+    // The author is a second person of the role: nobody deletes the content of a person of the same rank
+    $person = match ($author) {
+        'owner' => $this->c['owner'],
+        'deleted account' => null,
+        default => User::factory()->withUserProfile()->create(),
+    };
+    $role = KnowiiCommunityMemberRole::tryFrom($author);
+    if ($person !== null && $role !== null) {
+        $community->users()->attach($person, ['role' => $role]);
+    }
+    $group = SpaceGroup::factory()->create(['community_id' => $community->id]);
+    $chat = Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Chat, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $resources = Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Resources, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $post = Post::factory()->inSpace($this->membersSpace)->create(['author_id' => $person?->id]);
+    $comment = Comment::factory()->onPost($this->post)->create(['author_id' => $person?->id]);
+    $resource = CommunityResource::factory()->create(['space_id' => $resources->id, 'community_id' => $community->id, 'curator_id' => $person?->profile->id]);
+
+    // The owner writes the content and deletes it as its author
+    expectAllowedRoles($this->c, 'delete', [$post->fresh()], $allowed);
+    expectAllowedRoles($this->c, 'deleteWithComments', [$post->fresh()], $allowed);
+    expectAllowedRoles($this->c, 'delete', [$comment->fresh()], $allowed);
+    expectAllowedRoles($this->c, 'deleteWithReplies', [$comment->fresh()], $allowed);
+    expectAllowedRoles($this->c, 'delete', [ChatMessage::factory()->inSpace($chat)->create(['author_id' => $person?->id])], $allowed);
+    expectAllowedRoles($this->c, 'delete', [$resource->fresh()], $allowed);
+})->with([
+    'the owner' => ['owner', ['owner']],
+    'an admin' => ['admin', ['owner']],
+    'a moderator' => ['moderator', ['owner', 'admin']],
+    'a member' => ['member', POLICY_MODERATORS],
+    'a person who left' => ['former member', POLICY_MODERATORS],
+    'a deleted account' => ['deleted account', POLICY_MODERATORS],
+]);
+
+test('a moderator who only manages the spaces deletes the resources of the people below their rank (#1394, slice R5)', function () {
+    $community = $this->c['community'];
+    $community->update(['moderator_permissions' => [...KnowiiModeratorPermission::defaults(), 'manage_spaces' => true, 'delete_content' => false]]);
+    $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $community->id]))->create(['type' => KnowiiSpaceType::Resources, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $of = fn (User $curator) => CommunityResource::factory()->create(['space_id' => $space->id, 'community_id' => $community->id, 'curator_id' => $curator->profile->id])->fresh();
+
+    expectAllowedRoles($this->c, 'delete', [$of($this->c['member'])], POLICY_MEMBERS);
+    expectAllowedRoles($this->c, 'delete', [$of($this->c['admin'])], ['owner', 'admin']);
+});
 
 test('withdraw a report: its reporter, while the case is open (#1394, ADR 0081)', function () {
     $case = ModerationCase::factory()->onPost($this->post)->create();

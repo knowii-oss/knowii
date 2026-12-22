@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\CommunityResource;
 use App\Models\User;
+use App\Support\CommunityRoles;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Support\Facades\Gate;
 
@@ -36,11 +37,18 @@ class CommunityResourcePolicy
     }
 
     /**
-     * Delete the resource (#324): the members who change it, and the moderators of the space (like posts)
+     * Delete the resource (#324): its curator, and the members who manage the spaces or moderate the space (like posts),
+     * when they rank above the curator (#1394)
      */
     final public function delete(User $user, CommunityResource $resource): bool
     {
-        return $this->update($user, $resource) || Gate::forUser($user)->check('moderate', $resource->space);
+        $mayChange = $this->update($user, $resource);
+        if ($mayChange && self::isCurator($user, $resource)) {
+            return true;
+        }
+
+        return ($mayChange || Gate::forUser($user)->check('moderate', $resource->space))
+            && CommunityRoles::ranksAbove($user, $resource->curator?->user_id, $resource->community);
     }
 
     /**
@@ -53,8 +61,11 @@ class CommunityResourcePolicy
             return false;
         }
 
-        $isCurator = $resource->curator_id !== null && $resource->curator_id === $user->profile->id;
+        return self::isCurator($user, $resource) || Gate::forUser($user)->check('manageSpaces', $resource->community);
+    }
 
-        return $isCurator || Gate::forUser($user)->check('manageSpaces', $resource->community);
+    private static function isCurator(User $user, CommunityResource $resource): bool
+    {
+        return $resource->curator_id !== null && $resource->curator_id === $user->profile->id;
     }
 }

@@ -24,6 +24,8 @@ export const chatMessageSchema = z.object({
   created_at: z.coerce.date(),
   // What the current member chose for the thread of a first-level message (#1497): following, muted, stopped, or null
   follow_state: followStateSchema.nullable().optional(),
+  // Whether the reader may delete it: their own, or one of a person below their rank in a space that they moderate (#1394)
+  can_delete: z.boolean().optional(),
 });
 
 export type ChatMessage = z.infer<typeof chatMessageSchema>;

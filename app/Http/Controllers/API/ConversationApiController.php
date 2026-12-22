@@ -16,6 +16,7 @@ use App\Models\Community;
 use App\Models\Conversation;
 use App\Models\User;
 use App\Support\Conversations;
+use App\Support\ItemDeleteRights;
 use App\Support\Pagination;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
@@ -109,6 +110,7 @@ class ConversationApiController extends Controller
         $items = $query->orderByDesc('id')->limit(Constants::CHAT_MESSAGES_PER_PAGE + 1)->get();
         $hasMore = $items->count() > Constants::CHAT_MESSAGES_PER_PAGE;
         $page = $items->take(Constants::CHAT_MESSAGES_PER_PAGE)->reverse()->values();
+        ItemDeleteRights::attach($request->user(), $page);
 
         return self::success('Messages', ['has_more' => $hasMore], $page->toResourceCollection());
     }
@@ -116,9 +118,10 @@ class ConversationApiController extends Controller
     /**
      * One message (a live update loads it again).
      */
-    final public function message(Community $community, Conversation $conversation, ChatMessage $message): JsonResponse
+    final public function message(Request $request, Community $community, Conversation $conversation, ChatMessage $message): JsonResponse
     {
         Gate::authorize('view', $conversation);
+        ItemDeleteRights::attach($request->user(), [$message]);
 
         return self::success('Message', null, $message->load(['author', 'reactions'])->toResource());
     }
@@ -132,6 +135,7 @@ class ConversationApiController extends Controller
     final public function send(Request $request, Community $community, Conversation $conversation): JsonResponse
     {
         $message = app(SendsDirectMessages::class)->send($request->user() ?? throw new AuthenticationException, $conversation, $request->only(['body']));
+        ItemDeleteRights::attach($request->user(), [$message]);
 
         return self::created($message->load(['author', 'reactions'])->toResource(), 'Message sent');
     }
@@ -145,6 +149,7 @@ class ConversationApiController extends Controller
     final public function updateMessage(Request $request, Community $community, Conversation $conversation, ChatMessage $message): JsonResponse
     {
         $message = app(UpdatesChatMessages::class)->update($request->user() ?? throw new AuthenticationException, $message, $request->only(['body']));
+        ItemDeleteRights::attach($request->user(), [$message]);
 
         return self::success('Message updated', null, $message->load(['author', 'reactions'])->toResource());
     }

@@ -53,6 +53,11 @@ class ChatMessage extends Model
     use GeneratesCuid;
 
     /**
+     * Whether the reader may delete the message: set for the messages of an answer (ItemDeleteRights::attach()), not stored
+     */
+    public ?bool $canDelete = null;
+
+    /**
      * The notice of the line that says that its author left the group conversation (ADR 0028)
      */
     public const string NOTICE_LEFT = 'left';

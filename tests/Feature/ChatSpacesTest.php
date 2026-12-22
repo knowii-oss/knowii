@@ -2,6 +2,7 @@
 
 use App\ApiRoutes;
 use App\Contracts\Uploads\UploadsImages;
+use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
@@ -120,8 +121,10 @@ test('an author who left the community no longer edits or deletes their message,
         ->and($message->fresh()->isDeleted())->toBeFalse();
 });
 
-test('moderators delete any message; other members do not (#1185)', function (string $who, int $status) {
-    $message = ChatMessage::factory()->inSpace($this->space)->create(['author_id' => $this->c['owner']->id]);
+test('moderators delete the messages of the members; other members do not (#1185)', function (string $who, int $status) {
+    $author = User::factory()->withUserProfile()->create();
+    $this->c['community']->users()->attach($author, ['role' => KnowiiCommunityMemberRole::Member]);
+    $message = ChatMessage::factory()->inSpace($this->space)->create(['author_id' => $author->id]);
 
     $this->actingAs($this->c[$who])->deleteJson(chatPath($this->space, $message))->assertStatus($status);
 })->with([

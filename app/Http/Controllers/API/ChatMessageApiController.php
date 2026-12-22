@@ -13,6 +13,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ChatMessage;
 use App\Models\Community;
 use App\Models\Space;
+use App\Support\ItemDeleteRights;
 use App\Support\NotificationFollowStates;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
@@ -52,6 +53,7 @@ class ChatMessageApiController extends Controller
         $page = $items->take(Constants::CHAT_MESSAGES_PER_PAGE)->reverse()->values();
         // The follow state of the current member for the threads of the page, with one query (#1475)
         NotificationFollowStates::attach($request->user(), $page);
+        ItemDeleteRights::attach($request->user(), $page);
 
         return self::success('Messages', ['has_more' => $hasMore], $page->toResourceCollection());
     }
@@ -63,6 +65,7 @@ class ChatMessageApiController extends Controller
     {
         Gate::authorize('view', $space);
         NotificationFollowStates::attach($request->user(), [$message]);
+        ItemDeleteRights::attach($request->user(), [$message]);
 
         return self::success('Message', null, $message->load(['author', 'reactions', 'parent'])->toResource());
     }
@@ -77,10 +80,12 @@ class ChatMessageApiController extends Controller
             throw new BusinessException('Threads start at a first-level message');
         }
         NotificationFollowStates::attach($request->user(), [$message]);
+        $replies = $message->replies()->with(['author', 'reactions'])->get();
+        ItemDeleteRights::attach($request->user(), [$message, ...$replies]);
 
         return self::success('Thread', null, [
             'message' => $message->load(['author', 'reactions'])->toResource()->toArray(request()),
-            'replies' => $message->replies()->with(['author', 'reactions'])->get()->toResourceCollection()->toArray(request()),
+            'replies' => $replies->toResourceCollection()->toArray(request()),
         ]);
     }
 
@@ -96,6 +101,7 @@ class ChatMessageApiController extends Controller
         $message = app(CreatesChatMessages::class)->create($request->user() ?? throw new AuthenticationException, $space, $request->only(['body', 'parent_cuid']));
 
         NotificationFollowStates::attach($request->user(), [$message]);
+        ItemDeleteRights::attach($request->user(), [$message]);
 
         return self::created($message->load(['author', 'reactions', 'parent'])->toResource(), 'Message sent');
     }
@@ -111,6 +117,7 @@ class ChatMessageApiController extends Controller
         $message = app(UpdatesChatMessages::class)->update($request->user() ?? throw new AuthenticationException, $message, $request->only(['body']));
 
         NotificationFollowStates::attach($request->user(), [$message]);
+        ItemDeleteRights::attach($request->user(), [$message]);
 
         return self::success('Message updated', null, $message->load(['author', 'reactions', 'parent'])->toResource());
     }
