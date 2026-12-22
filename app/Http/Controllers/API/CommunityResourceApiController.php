@@ -89,8 +89,8 @@ class CommunityResourceApiController extends Controller
     }
 
     /**
-     * Delete a resource with its comments, reactions and captured content (#324): the curator, a member who manages the
-     * spaces, or a moderator of the space. A person who did not add the resource must rank above the member who added it
+     * Delete a resource with its comments, reactions and captured content (#324): the curator, or a moderator of
+     * the space; for a resource without a curator, also a member who manages the spaces. A person who did not add the resource must rank above the member who added it
      * (403), and names the rule that it breaks: that member reads the rule and the note in "Decisions about your content",
      * without the name of the person who deleted it. The curator gives no rule for their own resource (400).
      *

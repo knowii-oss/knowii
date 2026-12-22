@@ -82,6 +82,7 @@ final class CommentThread
         }
 
         ModerationCases::attachRemovals($reader, [...$rows->all(), ...array_values($threads)]);
+        ItemDeleteRights::attachToComments($reader, [...$rows->all(), ...array_values($threads)], $subject);
 
         $items = new Collection;
         foreach ($replies as $threadId => $threadReplies) {

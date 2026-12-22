@@ -115,13 +115,18 @@ class PostApiController extends Controller
      * comment: the answer is 200, and the post page shows "This post was deleted" with the discussion (the lists skip
      * it). Any other post goes with its comments: the answer is 204. `delete_comments` (moderators only, 403 for the
      * others) deletes the post and its whole discussion, a marker too. A marker cannot be deleted again without it (403).
+     * A person who deletes the post of another member must rank above them (403) and names the rule that it breaks: the
+     * author reads the rule and the note in "Decisions about your content", without the name of the person who deleted it.
+     * For your own post, a marker and the post of a deleted account, leave both out (400).
      *
      * @throws AuthenticationException
      */
     #[BodyParameter('delete_comments', description: 'Also delete every comment and reply, the ones of other people too (moderators of the space only). Without it, a post that has comments of other people stays as a marker', required: false, type: 'bool', example: false)]
+    #[BodyParameter('ground', description: 'The rule that the post breaks, required for the post of another member: policy_illegal, policy_harassment, policy_minors, policy_personal_data, policy_impersonation, policy_spam, policy_malware, policy_rights or community_rules', required: false, type: 'string', example: 'policy_spam')]
+    #[BodyParameter('note', description: 'A note to the author, who reads it (up to 1,000 characters). Required with policy_illegal and community_rules', required: false, type: 'string')]
     final public function destroy(Request $request, Community $community, Space $space, Post $post): JsonResponse|Response
     {
-        $marker = app(DeletesPosts::class)->delete($request->user() ?? throw new AuthenticationException, $post, $request->only(['delete_comments']));
+        $marker = app(DeletesPosts::class)->delete($request->user() ?? throw new AuthenticationException, $post, $request->only(['delete_comments', 'ground', 'note']));
 
         return $marker === null ? self::deleted() : self::success('Post deleted, its comments stay');
     }

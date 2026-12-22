@@ -39,6 +39,9 @@ class CommentResource extends AbstractKnowiiJsonResource
             // A marker that a decision of the team left, for its author only ("Removed by the team. See why"): the cuid of the
             // decision. No other reader gets the key (ModerationCases::attachRemovals())
             'removal_case_cuid' => $this->when($comment->removalCaseCuid !== null, $comment->removalCaseCuid),
+            // Whether the reader may delete it: their own comment, or a comment of a person below their rank in a space that they
+            // moderate (#1394). False for a marker, which goes only with its replies. Set for a whole page (ItemDeleteRights)
+            'can_delete' => $this->when($comment->canDelete !== null, $comment->canDelete),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

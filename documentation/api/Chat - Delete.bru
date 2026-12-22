@@ -6,14 +6,24 @@ meta {
 
 delete {
   url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of a chat space>/messages/<cuid of a message>
-  body: none
+  body: json
   auth: none
 }
 
 headers {
   Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "ground": "policy_spam",
+    "note": "The same link in every channel"
+  }
 }
 
 docs {
   The author, or a member who moderates the space, deletes a message. It stays as a marker without text and author. Ability chat:write.
+
+  `ground` and `note` (#1394) go with the message of another member: `ground` (required) is the rule that it breaks (policy_illegal, policy_harassment, policy_minors, policy_personal_data, policy_impersonation, policy_spam, policy_malware, policy_rights or community_rules); `note` (up to 1,000 characters) is required with policy_illegal and community_rules. The author reads both in "Decisions about your content" (GET /user/moderation-decisions), without the name of the person who deleted it. A report that is open on the message is decided at the same time. For your own message, a marker or the message of a deleted account, leave both out (400). The person must rank above the author (403).
 }

@@ -104,7 +104,7 @@ test('the author or a moderator deletes a post, other members cannot', function 
     expect(fn () => app(DeletesPosts::class)->delete($this->c['outsider'], $post))->toThrow(AuthorizationException::class);
 
     app(DeletesPosts::class)->delete($this->c['member'], $post);
-    app(DeletesPosts::class)->delete($this->c['moderator'], $other);
+    app(DeletesPosts::class)->delete($this->c['moderator'], $other, ['ground' => 'policy_spam']);
 
     expect(Post::count())->toBe(0);
 });

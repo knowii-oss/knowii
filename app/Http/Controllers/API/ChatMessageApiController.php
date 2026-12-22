@@ -124,12 +124,17 @@ class ChatMessageApiController extends Controller
 
     /**
      * The author or a member who moderates the space deletes a message. It stays as a marker.
+     * A person who deletes the message of another member must rank above them (403) and names the rule that it breaks: the
+     * author reads the rule and the note in "Decisions about your content", without the name of the person who deleted it.
+     * For your own message and the message of a deleted account, leave both out (400).
      *
      * @throws AuthenticationException
      */
+    #[BodyParameter('ground', description: 'The rule that the message breaks, required for the message of another member: policy_illegal, policy_harassment, policy_minors, policy_personal_data, policy_impersonation, policy_spam, policy_malware, policy_rights or community_rules', required: false, type: 'string', example: 'policy_spam')]
+    #[BodyParameter('note', description: 'A note to the author, who reads it (up to 1,000 characters). Required with policy_illegal and community_rules', required: false, type: 'string')]
     final public function destroy(Request $request, Community $community, Space $space, ChatMessage $message): JsonResponse
     {
-        app(DeletesChatMessages::class)->delete($request->user() ?? throw new AuthenticationException, $message);
+        app(DeletesChatMessages::class)->delete($request->user() ?? throw new AuthenticationException, $message, $request->only(['ground', 'note']));
 
         return self::success('Message deleted');
     }

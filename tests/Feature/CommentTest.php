@@ -91,7 +91,7 @@ test('the author or a moderator deletes a comment, its own replies go with it an
     app(DeletesComments::class)->delete($this->c['member'], $top);
     expect($this->post->comments()->count())->toBe(1);
 
-    app(DeletesComments::class)->delete($this->c['moderator'], $other);
+    app(DeletesComments::class)->delete($this->c['moderator'], $other, ['ground' => 'policy_spam']);
     expect($this->post->comments()->count())->toBe(0);
 });
 

@@ -52,7 +52,7 @@ class RemoveCommunityMember implements RemovesCommunityMembers
         if ($reason === null) {
             DB::transaction($remove);
         } else {
-            TeamRemovals::assertMayDecideOpenCase($user, $community, KnowiiReportItemKind::Profile, $target->cuid);
+            TeamRemovals::assertMayDecide($user, $community, KnowiiReportItemKind::Profile, $target->id, null);
             TeamRemovals::remove($user, $community, KnowiiReportItemKind::Profile, $target->cuid, $reason, KnowiiModerationContentAction::Kept, true, $remove);
         }
 

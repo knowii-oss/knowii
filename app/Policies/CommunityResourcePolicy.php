@@ -37,8 +37,9 @@ class CommunityResourcePolicy
     }
 
     /**
-     * Delete the resource (#324): its curator, and the members who manage the spaces or moderate the space (like posts),
-     * when they rank above the curator (#1394)
+     * Delete the resource (#324): its curator, and a moderator of the space who ranks above the curator, as in the queue of
+     * reports (#1394, ModerationCasePolicy). A resource without a curator is nobody's content: the members who manage the
+     * spaces delete it too
      */
     final public function delete(User $user, CommunityResource $resource): bool
     {
@@ -47,7 +48,11 @@ class CommunityResourcePolicy
             return true;
         }
 
-        return ($mayChange || Gate::forUser($user)->check('moderate', $resource->space))
+        if ($mayChange && $resource->curator_id === null) {
+            return true;
+        }
+
+        return Gate::forUser($user)->check('moderate', $resource->space)
             && CommunityRoles::ranksAbove($user, $resource->curator?->user_id, $resource->community);
     }
 

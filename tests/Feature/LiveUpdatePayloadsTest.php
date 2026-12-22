@@ -209,7 +209,7 @@ test('the live update of a delete does not name the person who deleted', functio
     $message = $this->actingAs($this->c['member'])->postJson(liveUpdateApi(ApiRoutes::COMMUNITY_SPACE_MESSAGES, [ApiRoutes::PARAM_SPACE => $chat->cuid]), ['body' => 'A message of the member'])->assertCreated()->json('data.cuid');
 
     Event::fake([SpaceContentChanged::class]);
-    $this->actingAs($this->c['moderator'])->deleteJson(liveUpdateApi(ApiRoutes::COMMUNITY_SPACE_MESSAGE, [ApiRoutes::PARAM_SPACE => $chat->cuid, ApiRoutes::PARAM_MESSAGE => $message]))->assertSuccessful();
+    $this->actingAs($this->c['moderator'])->deleteJson(liveUpdateApi(ApiRoutes::COMMUNITY_SPACE_MESSAGE, [ApiRoutes::PARAM_SPACE => $chat->cuid, ApiRoutes::PARAM_MESSAGE => $message]), ['ground' => 'policy_spam'])->assertSuccessful();
 
     $event = Event::dispatched(SpaceContentChanged::class)->map(fn (array $arguments) => $arguments[0])->sole(fn (SpaceContentChanged $event) => $event->name === SpaceContentChanged::MESSAGE_DELETED);
     expect($event->broadcastWith())->toBe(['space_cuid' => $chat->cuid, 'message_cuid' => $message, 'parent_cuid' => null])
