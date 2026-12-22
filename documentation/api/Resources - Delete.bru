@@ -6,14 +6,26 @@ meta {
 
 delete {
   url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/z40cggggsksggkgskkwocock/resources/<cuid of a resource>
-  body: none
+  body: json
   auth: none
 }
 
 headers {
   Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "ground": "policy_spam",
+    "note": "The same link in every space"
+  }
 }
 
 docs {
   Deletes a resource with its comments, reactions and captured content (#324). Returns 204. The curator, a member who manages the spaces of the community, or a moderator of the space (403 otherwise). The shared page and its images go too when no other community uses it. The space channel announces community.resource.deleted. Token ability: resources:write.
+
+  `ground` and `note` (#1394) go with the resource of another member: `ground` (required) is the rule that it breaks (policy_illegal, policy_harassment, policy_minors, policy_personal_data, policy_impersonation, policy_spam, policy_malware, policy_rights or community_rules); `note` (up to 1,000 characters) is required with policy_illegal and community_rules. The member who added the resource reads both in "Decisions about your content" (GET /user/moderation-decisions), without the name of the person who deleted it. A report that is open on the resource is decided at the same time. On your own resource, or on a resource without a curator, leave both out (400).
+
+  The person must rank above the member who added it (403). 422 when the person may not decide on the content of the community: another person of the team does it.
 }

@@ -6,14 +6,24 @@ meta {
 
 delete {
   url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/members/<member user cuid>
-  body: none
+  body: json
   auth: none
 }
 
 headers {
   Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "ground": "policy_harassment",
+    "note": "Insults in three comments on Monday."
+  }
 }
 
 docs {
   Removes a member from the community (#1242), within the role hierarchy of Members - Change role. What they wrote stays. They leave its group conversations; the others read that they left. Returns 204. The person cannot join the community again by themselves, even when it is open, until they accept an invitation or a manager lets them join again (Members - May join again, #1486).
+
+  `ground` and `note` (#1394): give both when you remove the member because of what they wrote or of their profile. `ground` is the rule (policy_illegal, policy_harassment, policy_minors, policy_personal_data, policy_impersonation, policy_spam, policy_malware, policy_rights or community_rules). `note` (up to 1,000 characters) is always required with it: the removed member reads the rule and the note in "Decisions about your content" (GET /user/moderation-decisions), without your name. Without `ground`, the removal is for another reason: no statement. A note without a rule is a 400.
 }

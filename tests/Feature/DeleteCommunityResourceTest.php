@@ -52,9 +52,9 @@ test('the curator deletes a resource with its comments and captured files; the s
     Event::assertDispatched(CommunityResourceDeleted::class, fn (CommunityResourceDeleted $event) => $event->broadcastWith() === ['community_cuid' => $this->c['community']->cuid, 'space_cuid' => $this->space->cuid, 'resource_cuid' => $this->resource->cuid]);
 });
 
-test('owners, admins and moderators of the space delete any resource; other members and outsiders cannot', function () {
-    $this->actingAs($this->c['admin'])->deleteJson(deletableResourcePath(CommunityResource::factory()->create(['space_id' => $this->space->id])))->assertNoContent();
-    $this->actingAs($this->c['moderator'])->deleteJson(deletableResourcePath(CommunityResource::factory()->create(['space_id' => $this->space->id])))->assertNoContent();
+test('admins and moderators of the space delete the resources of the people below their rank; other members and outsiders cannot', function () {
+    $this->actingAs($this->c['admin'])->deleteJson(deletableResourcePath(CommunityResource::factory()->create(['space_id' => $this->space->id])), ['ground' => 'policy_spam'])->assertNoContent();
+    $this->actingAs($this->c['moderator'])->deleteJson(deletableResourcePath(CommunityResource::factory()->create(['space_id' => $this->space->id])), ['ground' => 'policy_spam'])->assertNoContent();
 
     $other = CommunityResource::factory()->create(['space_id' => $this->space->id, 'curator_id' => $this->c['admin']->profile->id]);
     $this->actingAs($this->c['member'])->deleteJson(deletableResourcePath($other))->assertForbidden();

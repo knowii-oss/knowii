@@ -2,9 +2,11 @@
 
 namespace App\Actions\Posts;
 
+use App\Actions\Reports\ModerationDecisions;
 use App\Contracts\Content\LeavesMarkers;
 use App\Contracts\Posts\DeletesPosts;
 use App\Events\Spaces\SpaceContentChanged;
+use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -26,8 +28,6 @@ class DeletePost implements DeletesPosts
 {
     final public function delete(User $user, Post $post, array $input = []): ?Post
     {
-        Log::info('Processing request to delete a post', ['post' => $post->cuid, 'by' => $user->cuid]);
-
         $gate = Gate::forUser($user);
         if ($gate->none(['delete', 'deleteWithComments'], $post)) {
             throw new AuthorizationException;
@@ -37,7 +37,20 @@ class DeletePost implements DeletesPosts
         $validated = Validator::make($input, ['delete_comments' => ['sometimes', 'boolean']])->validate();
         $withComments = filter_var($validated['delete_comments'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $gate->authorize($withComments ? 'deleteWithComments' : 'delete', $post);
+        Log::info('Processing request to delete a post', ['post' => $post->cuid, 'by' => $user->cuid]);
 
+        return self::apply($user, $post, $withComments);
+    }
+
+    final public function removeByDecision(User $user, Post $post, ModerationCase $case, bool $withComments = false): void
+    {
+        ModerationDecisions::assertRemoves($user, $case, $post);
+
+        self::apply($user, $post, $withComments);
+    }
+
+    private static function apply(User $user, Post $post, bool $withComments): ?Post
+    {
         // Built before the delete: the event names the space of the post. A marker is an update of the post: the open
         // post page loads it again and shows the marker, the lists drop it
         $updated = SpaceContentChanged::forPost(SpaceContentChanged::POST_UPDATED, $post);

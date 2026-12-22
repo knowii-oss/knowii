@@ -3,10 +3,12 @@
 namespace App\Actions\Comments;
 
 use App\Actions\Events\EventComments;
+use App\Actions\Reports\ModerationDecisions;
 use App\Contracts\Comments\DeletesComments;
 use App\Contracts\Content\LeavesMarkers;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Models\Comment;
+use App\Models\ModerationCase;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -27,8 +29,6 @@ class DeleteComment implements DeletesComments
 {
     final public function delete(User $user, Comment $comment, array $input = []): ?Comment
     {
-        Log::info('Processing request to delete a comment', ['comment' => $comment->cuid, 'by' => $user->cuid]);
-
         // A comment of an event gives the answers of the other routes of the event first (#1516)
         if ($comment->event_id !== null && $comment->event !== null) {
             EventComments::assertAllowed($user, $comment->event, false);
@@ -42,7 +42,23 @@ class DeleteComment implements DeletesComments
         $validated = Validator::make($input, ['delete_replies' => ['sometimes', 'boolean']])->validate();
         $withReplies = filter_var($validated['delete_replies'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $gate->authorize($withReplies ? 'deleteWithReplies' : 'delete', $comment);
+        Log::info('Processing request to delete a comment', ['comment' => $comment->cuid, 'by' => $user->cuid]);
 
+        return self::apply($user, $comment, $withReplies);
+    }
+
+    final public function removeByDecision(User $user, Comment $comment, ModerationCase $case, bool $withReplies = false): void
+    {
+        if ($comment->event_id !== null && $comment->event !== null) {
+            EventComments::assertAllowed($user, $comment->event, false);
+        }
+        ModerationDecisions::assertRemoves($user, $case, $comment);
+
+        self::apply($user, $comment, $withReplies);
+    }
+
+    private static function apply(User $user, Comment $comment, bool $withReplies): ?Comment
+    {
         // Built before the delete: the event names the subject of the comment. A marker is an update of the comment: the
         // open pages load the comments again and show it
         $updated = SpaceContentChanged::forComment(SpaceContentChanged::COMMENT_UPDATED, $comment);
