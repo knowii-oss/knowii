@@ -136,14 +136,14 @@ trait ApiResponses
 
     /**
      * Return a business issue response for a state that another person changed first (409 Conflict): the message tells
-     * the reader what changed.
+     * the reader what changed. `data` can hold the state of now, in the shape of a success.
      *
      * @param  array<string, array<int, string>>  $errorDetails
      * @param  array<string, bool|int|string|array<string, int|null>|null>|null  $metadata
      */
-    final public static function conflictIssue(string $message, array $errorDetails = [], ?array $metadata = null): JsonResponse
+    final public static function conflictIssue(string $message, array $errorDetails = [], ?array $metadata = null, ?JsonResource $data = null): JsonResponse
     {
-        $knowiiResponse = new KnowiiApiResponse(KnowiiApiResponseCategory::Business, KnowiiApiResponseType::BusinessIssue, $message, $metadata, null, $errorDetails);
+        $knowiiResponse = new KnowiiApiResponse(KnowiiApiResponseCategory::Business, KnowiiApiResponseType::BusinessIssue, $message, $metadata, $data, $errorDetails);
 
         return response()->json($knowiiResponse->jsonSerialize(), Response::HTTP_CONFLICT);
     }

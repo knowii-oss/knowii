@@ -25,6 +25,9 @@ export const ONBOARDING_WORDS = {
     'A group that a rule gives comes after the join, within seconds when the member linked their account, else during the night.',
 
   save: 'Save',
+  /** Another person saved the setting while the form was open: the screen took it in */
+  changedMeanwhile:
+    'Someone else changed this setting in the meantime. You now see their changes, and what you changed yourself is still here. Check the setting, then save again.',
 
   marker: 'Every new member',
   ruleClearsMark:

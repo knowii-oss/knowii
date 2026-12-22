@@ -364,6 +364,82 @@ test('the setting compares access groups by their cuid, and takes only well-form
     expect(onbStored($community)['groups'])->toBe(['Free tier', 'Paid members']);
 });
 
+test('a PUT that names the setting it read is refused when another person changed it since: 409 with the stored setting (#1824)', function (Closure $change) {
+    $community = $this->c['community'];
+    $this->free->update(['for_new_members' => true]);
+    $community->update(['landing_space_id' => $this->welcome->id]);
+    $expected = onbBody([$this->free->cuid], $this->welcome->cuid);
+    $change($this);
+    $stored = onbStored($community);
+    $setting = $this->actingAs($this->c['admin'])->getJson(onbPath($community))->json('data');
+    Event::fake([AccessGroupsChanged::class]);
+
+    $this->actingAs($this->c['owner'])
+        ->putJson(onbPath($community), [...onbBody([$this->free->cuid, $this->paid->cuid], $this->welcome->cuid), 'expected' => $expected])
+        ->assertConflict()
+        ->assertJsonPath('message', UpdateOnboarding::CHANGED_MEANWHILE)
+        ->assertJsonPath('data', $setting);
+
+    // Nothing was saved, and no page loads again
+    expect(onbStored($community))->toBe($stored);
+    Event::assertNotDispatched(AccessGroupsChanged::class);
+})->with([
+    'another group' => [fn ($t) => $t->paid->update(['for_new_members' => true])],
+    'a group less' => [fn ($t) => $t->free->update(['for_new_members' => false])],
+    'a deleted group' => [fn ($t) => $t->free->delete()],
+    'no landing space' => [fn ($t) => $t->c['community']->update(['landing_space_id' => null])],
+    'another landing space' => [fn ($t) => $t->c['community']->update(['landing_space_id' => Space::factory()->inGroup($t->spaceGroup)->create(['type' => KnowiiSpaceType::Chat])->id])],
+]);
+
+test('a PUT that names the stored setting is saved, whatever the order of its groups (#1824)', function () {
+    $community = $this->c['community'];
+    // The empty setting
+    $this->actingAs($this->c['owner'])
+        ->putJson(onbPath($community), [...onbBody([$this->free->cuid, $this->paid->cuid], $this->welcome->cuid), 'expected' => onbBody([], null)])
+        ->assertOk();
+
+    $this->actingAs($this->c['owner'])
+        ->putJson(onbPath($community), [...onbBody([$this->free->cuid], null), 'expected' => onbBody([$this->paid->cuid, $this->free->cuid, $this->paid->cuid], $this->welcome->cuid)])
+        ->assertOk()
+        ->assertJsonPath('data.landing_space', null);
+    expect(onbStored($community))->toBe(['groups' => ['Free tier'], 'space' => null]);
+
+    // Without it, the request replaces what is stored
+    $this->actingAs($this->c['owner'])->putJson(onbPath($community), onbBody([$this->paid->cuid], null))->assertOk();
+    expect(onbStored($community)['groups'])->toBe(['Paid members']);
+});
+
+test('the setting that a PUT read has the shape of the setting (#1824)', function (Closure $expected, string $field) {
+    $response = $this->actingAs($this->c['owner'])->putJson(onbPath($this->c['community']), [...onbBody([$this->free->cuid], null), 'expected' => $expected($this)]);
+
+    // A value that is no setting also misses its two fields
+    $response->assertStatus(400)->assertJsonPath('type', KnowiiApiResponseType::ValidationIssue->value);
+    expect(array_keys($response->json('errors'))[0])->toBe($field)
+        ->and(onbStored($this->c['community'])['groups'])->toBe([]);
+})->with([
+    'null' => [fn () => null, 'expected'],
+    'a string' => [fn () => 'the setting', 'expected'],
+    'another field' => [fn () => [...onbBody([], null), 'name' => 'x'], 'expected'],
+    'no access groups' => [fn () => ['landing_space' => null], 'expected.access_groups'],
+    'no landing space' => [fn () => ['access_groups' => []], 'expected.landing_space'],
+    'an id as a group' => [fn ($t) => onbBody([(string) $t->free->id], null), 'expected.access_groups.0'],
+    'a space that is not a cuid' => [fn () => onbBody([], 'A-SPACE'), 'expected.landing_space'],
+]);
+
+test('the order of the refusals with the setting that the request read: the right, the shape, the 409, then the token and the rest (#1824)', function () {
+    $community = $this->c['community'];
+    $this->free->update(['for_new_members' => true]);
+    $old = ['expected' => onbBody([], null)];
+
+    $this->actingAs($this->c['moderator'])->putJson(onbPath($community), [...onbBody([], null), ...$old])->assertForbidden();
+    Sanctum::actingAs($this->c['owner'], ['communities:write']);
+    $this->putJson(onbPath($community), ['access_groups' => 'not a list', 'landing_space' => null, ...$old])->assertStatus(400);
+    // This token cannot change the groups, and the request changes none of those that it read
+    $this->putJson(onbPath($community), [...onbBody([], $this->welcome->cuid), ...$old])->assertConflict();
+    // An unknown group
+    $this->putJson(onbPath($community), [...onbBody(['nogrouphasthiscuid000000'], null), ...$old])->assertConflict();
+});
+
 test('the stored setting sent back answers 200 (#1398)', function () {
     $community = $this->c['community'];
     $this->actingAs($this->c['owner'])->putJson(onbPath($community), onbBody([$this->free->cuid], $this->welcome->cuid))->assertOk();

@@ -7,6 +7,7 @@ use App\Contracts\Communities\UpdatesOnboarding;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiSpaceType;
 use App\Events\AccessGroups\AccessGroupsChanged;
+use App\Exceptions\ConflictException;
 use App\Models\AccessGroup;
 use App\Models\AccessGroupRule;
 use App\Models\Community;
@@ -26,6 +27,13 @@ class UpdateOnboarding implements UpdatesOnboarding
 
     public const string FIELD_LANDING_SPACE = 'landing_space';
 
+    /**
+     * The setting that the client read before the change. Optional: without it, the request replaces what is stored
+     */
+    public const string FIELD_EXPECTED = 'expected';
+
+    public const string CHANGED_MEANWHILE = 'Another person changed this setting in the meantime. Nothing was saved';
+
     public const string PERSONAL_COMMUNITY = 'Nobody joins a personal community';
 
     public const string FED_BY_RULE = 'A group that an entitlement rule feeds cannot go to every new member';
@@ -40,6 +48,10 @@ class UpdateOnboarding implements UpdatesOnboarding
      */
     public const int ATTEMPTS = 3;
 
+    private const string EXPECTED_ACCESS_GROUPS = self::FIELD_EXPECTED.'.'.self::FIELD_ACCESS_GROUPS;
+
+    private const string EXPECTED_LANDING_SPACE = self::FIELD_EXPECTED.'.'.self::FIELD_LANDING_SPACE;
+
     public const string NOT_A_CUID = 'Name it by its cuid';
 
     /**
@@ -47,7 +59,11 @@ class UpdateOnboarding implements UpdatesOnboarding
      * member gets (the mark `for_new_members`) and the landing space. The owner and the admins. A change applies to the
      * joins from now on and never to the members who are already here.
      *
-     * The order of the refusals: the right (403); the shape of the body (400); a personal API token without `groups:write`
+     * With `expected`, the setting that the client read, the change is saved only when the stored setting is still the same:
+     * of two people who save at the same moment, the second one reads the setting of the first one (409) and decides again.
+     *
+     * The order of the refusals: the right (403); the shape of the body (400); a stored setting that is not the expected
+     * one (409, before the refusals that compare the request with the stored setting); a personal API token without `groups:write`
      * whose list of groups differs from the stored one (403); a personal community (400 on `community`); a group that is
      * not of the community, then a group that an entitlement rule feeds (400 on its place, `access_groups.2`); a space that
      * is not of the community or a link space (400 on `landing_space`).
@@ -60,6 +76,7 @@ class UpdateOnboarding implements UpdatesOnboarding
      * mark that this transaction wrote.
      *
      * @throws AuthorizationException
+     * @throws ConflictException
      * @throws ValidationException
      */
     final public function update(User $user, Community $community, array $input): Community
@@ -68,19 +85,26 @@ class UpdateOnboarding implements UpdatesOnboarding
 
         // The raw list is capped before its items are read: twice the limit of the groups leaves room for duplicates. Each
         // item is a cuid, so the setting compares access groups by their cuid
-        /** @var array{access_groups: list<string>, landing_space: string|null} $validated */
+        /** @var array{access_groups: list<string>, landing_space: string|null, expected?: array{access_groups: list<string>, landing_space: string|null}} $validated */
         $validated = Validator::make($input, [
             self::FIELD_ACCESS_GROUPS => ['present', 'array', 'list', 'max:'.InvitationGrants::MAX_RAW_ACCESS_GROUPS],
             self::FIELD_ACCESS_GROUPS.'.*' => ['bail', 'string', 'regex:'.Constants::CUID_PATTERN],
             self::FIELD_LANDING_SPACE => ['present', 'nullable', 'bail', 'string', 'regex:'.Constants::CUID_PATTERN],
+            self::FIELD_EXPECTED => ['sometimes', 'array:'.self::FIELD_ACCESS_GROUPS.','.self::FIELD_LANDING_SPACE],
+            self::EXPECTED_ACCESS_GROUPS => ['present_with:'.self::FIELD_EXPECTED, 'array', 'list', 'max:'.InvitationGrants::MAX_RAW_ACCESS_GROUPS],
+            self::EXPECTED_ACCESS_GROUPS.'.*' => ['bail', 'string', 'regex:'.Constants::CUID_PATTERN],
+            self::EXPECTED_LANDING_SPACE => ['present_with:'.self::FIELD_EXPECTED, 'nullable', 'bail', 'string', 'regex:'.Constants::CUID_PATTERN],
         ], [
             self::FIELD_ACCESS_GROUPS.'.*.regex' => self::NOT_A_CUID,
             self::FIELD_LANDING_SPACE.'.regex' => self::NOT_A_CUID,
+            self::EXPECTED_ACCESS_GROUPS.'.*.regex' => self::NOT_A_CUID,
+            self::EXPECTED_LANDING_SPACE.'.regex' => self::NOT_A_CUID,
         ])->validate();
         $requested = $validated[self::FIELD_ACCESS_GROUPS];
         $spaceCuid = $validated[self::FIELD_LANDING_SPACE];
+        $expected = $validated[self::FIELD_EXPECTED] ?? null;
 
-        [$changed, $space] = DB::transaction(static function () use ($user, $community, $requested, $spaceCuid): array {
+        [$changed, $space] = DB::transaction(static function () use ($user, $community, $requested, $spaceCuid, $expected): array {
             $locked = Community::query()->whereKey($community->id)->lockForUpdate()->firstOrFail(['id', 'landing_space_id']);
             $groups = AccessGroup::query()->where('community_id', $community->id)->orderBy('id')->lockForUpdate()->get();
             $byCuid = $groups->keyBy('cuid');
@@ -88,6 +112,9 @@ class UpdateOnboarding implements UpdatesOnboarding
             // The stored marks and the request, both as cuids
             /** @var list<string> $stored */
             $stored = $groups->filter(static fn (AccessGroup $group): bool => $group->for_new_members)->pluck('cuid')->values()->all();
+            if ($expected !== null && ! self::isStored($expected, $stored, $locked)) {
+                throw new ConflictException(self::CHANGED_MEANWHILE);
+            }
             $wanted = array_values(array_unique($requested, SORT_STRING));
             $marksChanged = ! self::sameCuids($wanted, $stored);
 
@@ -155,6 +182,20 @@ class UpdateOnboarding implements UpdatesOnboarding
         }
 
         return $community;
+    }
+
+    /**
+     * Whether the setting that the client read is the stored one, read under the lock of the community
+     *
+     * @param  array{access_groups: list<string>, landing_space: string|null}  $expected
+     * @param  list<string>  $storedGroups
+     */
+    private static function isStored(array $expected, array $storedGroups, Community $locked): bool
+    {
+        $landingSpace = $locked->landing_space_id === null ? null : Space::query()->whereKey($locked->landing_space_id)->value('cuid');
+
+        return $expected[self::FIELD_LANDING_SPACE] === $landingSpace
+            && self::sameCuids(array_values(array_unique($expected[self::FIELD_ACCESS_GROUPS], SORT_STRING)), $storedGroups);
     }
 
     /**

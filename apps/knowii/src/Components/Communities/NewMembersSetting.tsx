@@ -111,7 +111,9 @@ function refusalsOf(result: Extract<ApiResult<Onboarding>, { ok: false }>, sentG
  * cannot be chosen. Errors show next to their choice and the focus stays; a page with changes asks before it is left.
  *
  * When the setting or the groups change elsewhere, both load again: each box, and the landing space, follows the server
- * unless the manager changed it here. So a save does not undo what another admin just saved.
+ * unless the manager changed it here. A save names the setting that this page read: when another admin saved meanwhile, the
+ * server refuses it with the setting of now, the form takes it in the same way, and the manager saves again. So a save does
+ * not undo what another admin just saved.
  */
 export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, onSaved }: NewMembersSettingProps) {
   const id = useId();
@@ -250,17 +252,28 @@ export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, 
     saving.current = true;
     setRefusals(NO_REFUSALS);
     setSaveState({ status: 'saving' });
+    const known = stored.current;
     const result = await knowiiApiClient.communities.onboarding.update(communityCuid, {
       access_groups: sent.groups,
       landing_space: landingSpace?.cuid ?? null,
+      expected: {
+        access_groups: known.groups,
+        // As the select: a space that is no longer in the page is the community home
+        landing_space: spaces.some(({ space }) => space.cuid === known.landing) ? known.landing : null,
+      },
     });
     saving.current = false;
     // A load that started before the end of the save may hold the setting of before it
     turn.current += 1;
     if (!result.ok) {
-      setRefusals(refusalsOf(result, sent.groups));
+      if (result.current) {
+        follow(valuesOf(result.current), known);
+        setRefusals({ byGroup: {}, form: ONBOARDING_WORDS.changedMeanwhile });
+      } else {
+        setRefusals(refusalsOf(result, sent.groups));
+      }
       setSaveState({ status: 'idle' });
-      // The refusal can come from a change that this page did not see (a deleted group, a new rule)
+      // The refusal can come from a change that this page did not see (a deleted group, a new rule, another save)
       void read().then(take);
       return;
     }

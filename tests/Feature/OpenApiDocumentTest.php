@@ -147,7 +147,10 @@ test('the setting of new members is documented, with both fields required (#1398
     $onboarding = openApiDocument()['paths']['/v1/communities/{community}/onboarding'] ?? [];
 
     expect($onboarding)->toHaveKeys(['get', 'put'])
-        ->and($onboarding['put']['requestBody']['content']['application/json']['schema']['required'] ?? [])->toEqualCanonicalizing(['access_groups', 'landing_space']);
+        ->and($onboarding['put']['requestBody']['content']['application/json']['schema']['required'] ?? [])->toEqualCanonicalizing(['access_groups', 'landing_space'])
+        // The setting that the client read, optional, and the answer when it is no longer the stored one (#1824)
+        ->and($onboarding['put']['requestBody']['content']['application/json']['schema']['properties']['expected']['required'] ?? [])->toEqualCanonicalizing(['access_groups', 'landing_space'])
+        ->and($onboarding['put']['responses']['409']['content']['application/json']['schema']['properties']['data']['$ref'] ?? null)->toBe('#/components/schemas/OnboardingResource');
 });
 
 test('the "Getting started" card is documented, with its three states (#1398)', function () {

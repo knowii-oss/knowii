@@ -184,8 +184,8 @@ import { onboardingSchema } from '../types/onboarding.schema';
 import type { MemberTag, MemberTagForm, MemberTagMemberInput } from '../types/member-tag.schema';
 import { memberTagSchema } from '../types/member-tag.schema';
 import { HttpStatus } from '../types/http-status.intf';
-import type { ApiResult } from './api-result';
-import { apiPageRequest, apiPageRequestWith, apiPath, apiRequest, apiRequestWith, fieldErrors } from './api-result';
+import type { ApiReplaceResult, ApiResult } from './api-result';
+import { apiPageRequest, apiPageRequestWith, apiPath, apiReplaceRequest, apiRequest, apiRequestWith, fieldErrors } from './api-result';
 import type { EventRequest, EventScope, EventUpdateRequest } from './communities/event-request.schema';
 import type { EventState, SpaceEvent } from '../types/event.schema';
 import { eventSchema } from '../types/event.schema';
@@ -489,10 +489,11 @@ export const knowiiApiClient = {
           'Failed to load the setting of new members.',
         ),
       /**
-       * Replace both fields. The refusal of a group keeps its place in the list (`access_groups.2`)
+       * Replace both fields. The refusal of a group keeps its place in the list (`access_groups.2`). With `expected`, a
+       * setting that another person changed meanwhile is refused (409), and `current` holds it
        */
-      update: (communityCuid: string, input: OnboardingInput): Promise<ApiResult<Onboarding>> =>
-        apiRequest(
+      update: (communityCuid: string, input: OnboardingInput): Promise<ApiReplaceResult<Onboarding>> =>
+        apiReplaceRequest(
           'put',
           communityPath(COMMUNITY_ONBOARDING_API_PATH, communityCuid),
           onboardingSchema,
