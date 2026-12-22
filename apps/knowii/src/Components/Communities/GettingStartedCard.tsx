@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import type { Community, GettingStarted, GettingStartedStep, SpaceType } from '@knowii/common';
 import { COMMUNITY_ABOUT_URL, COMMUNITY_URL, knowiiApiClient, SPACE_URL, USER_PROFILE_URL } from '@knowii/common';
@@ -53,8 +53,16 @@ export function GettingStartedCard({ card: loaded, community: pageCommunity }: G
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const running = useRef(false);
+  const mounted = useRef(true);
   const status = useRef<HTMLParagraphElement>(null);
   const focusAfterRender = useFocusAfterRender();
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const kept = cardToKeep(card, loaded);
   if (kept !== card) {
@@ -77,6 +85,10 @@ export function GettingStartedCard({ card: loaded, community: pageCommunity }: G
     setBusy(true);
     setError(undefined);
     const result = await knowiiApiClient.communities.gettingStarted.update(community.cuid, 'hidden');
+    // The member opened another page meanwhile: its props are not the ones of this card
+    if (!mounted.current) {
+      return;
+    }
     running.current = false;
     setBusy(false);
     if (!result.ok) {

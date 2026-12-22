@@ -85,6 +85,34 @@ describe('the section "Getting started" of the page "About" (#1398, design 6.4)'
     expect(screen.getByRole('status')).toHaveFocus();
   });
 
+  it('changes nothing on the page that the member opened before the answer', async () => {
+    let answer: (result: ApiResult<GettingStarted>) => void = () => undefined;
+    update.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const { unmount } = render(<GettingStartedSection card={hidden} community={community} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Show on the community home' }));
+
+    unmount();
+    await act(async () => answer(saved('open')));
+
+    expect(inertia.replaceProp).not.toHaveBeenCalled();
+  });
+
+  it('takes the error away when the member tries again', async () => {
+    let answer: (result: ApiResult<GettingStarted>) => void = () => undefined;
+    update.mockResolvedValueOnce(refused).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    render(<GettingStartedSection card={hidden} community={community} />);
+    const button = screen.getByRole('button', { name: 'Show on the community home' });
+    await userEvent.click(button);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+
+    await userEvent.click(button);
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    await act(async () => answer(saved('open')));
+    expect(screen.getByRole('status')).toHaveFocus();
+  });
+
   it('sends one request for two clicks at the same moment', async () => {
     update.mockResolvedValue(saved('open'));
     render(<GettingStartedSection card={hidden} community={community} />);

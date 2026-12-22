@@ -14,7 +14,7 @@ vi.mock('@inertiajs/react', () => ({
     </a>
   ),
   Head: () => null,
-  router: { visit: vi.fn(), reload: vi.fn() },
+  router: { visit: vi.fn(), reload: vi.fn(), replaceProp: vi.fn() },
 }));
 
 vi.mock('ziggy-js', () => ({
@@ -152,6 +152,31 @@ describe('CommunityAboutPage', () => {
     expect(regions[0]).toHaveAccessibleName('About Tests');
     expect(regions[1]).toHaveAccessibleName('Getting started');
     expect(within(regions[1] as HTMLElement).getByText('1 of 3 steps done.')).toBeInTheDocument();
+  });
+
+  it('drops the status line of a community when the page shows another one (#1398)', async () => {
+    Element.prototype.scrollIntoView = () => undefined;
+    const card = gettingStartedFixture({}, { card: { state: 'hidden' } });
+    vi.spyOn(knowiiApiClient.communities.gettingStarted, 'update').mockResolvedValue({ ok: true, message: '', data: card });
+    const page = (shown: Community, gettingStarted: GettingStarted | null) => (
+      <AppDataProvider>
+        <CommunityAboutPage
+          community={shown}
+          spaceGroups={[]}
+          team={team}
+          permissions={none}
+          currentRole="member"
+          gettingStarted={gettingStarted}
+        />
+      </AppDataProvider>
+    );
+    const { rerender } = render(page(community, card));
+    await userEvent.click(screen.getByRole('button', { name: 'Show on the community home' }));
+    rerender(page(community, null));
+    expect(await screen.findByText(/^Shown on the/)).toBeInTheDocument();
+
+    rerender(page({ ...community, cuid: 'c2', slug: 'kitchen', name: 'Kitchen' }, null));
+    expect(screen.queryByRole('region', { name: 'Getting started' })).toBeNull();
   });
 
   it('shows no section "Getting started" to anyone else (#1398)', () => {

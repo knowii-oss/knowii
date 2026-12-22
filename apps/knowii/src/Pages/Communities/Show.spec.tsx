@@ -135,6 +135,28 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     ]);
   });
 
+  it('drops the finished card of a community when the page shows another one (#1398)', () => {
+    shared.props = { communityCount: 1, catchUp: null };
+    const page = (shown: Community, gettingStarted: GettingStarted | null) => (
+      <NotificationsProvider userCuid="u1">
+        <CommunityPage
+          community={shown}
+          permissions={permissions}
+          recentResources={[]}
+          nextEvents={[]}
+          spaceGroups={[]}
+          gettingStarted={gettingStarted}
+        />
+      </NotificationsProvider>
+    );
+    const { rerender } = render(page(community, gettingStartedFixture({}, { card: { state: 'done' } })));
+    rerender(page(community, null));
+    expect(screen.getByRole('region', { name: 'You are all set' })).toBeInTheDocument();
+
+    rerender(page({ ...community, cuid: 'c2', slug: 'kitchen', name: 'Kitchen' }, null));
+    expect(screen.queryByRole('region', { name: 'You are all set' })).toBeNull();
+  });
+
   describe('"Next events" (#1514, design 6.7 point 1)', () => {
     it('shows the block after the "Catch up" card and before "Recent Resources", with a line per event', async () => {
       shared.props = { communityCount: 1, catchUp: null };
