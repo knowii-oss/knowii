@@ -21,6 +21,7 @@ import {
   USER_AVATAR_API_PATH,
   USER_BLOCKS_API_PATH,
   USER_FREQUENT_EMOJI_API_PATH,
+  USER_GETTING_STARTED_API_PATH,
   USER_EVENTS_API_PATH,
   CONVERSATION_API_PARAM_CONVERSATION,
   COMMUNITY_CONVERSATIONS_API_PATH,
@@ -50,6 +51,7 @@ import {
   COMMUNITY_MEMBER_API_PATH,
   COMMUNITY_MEMBERSHIP_API_PATH,
   COMMUNITY_JOIN_POLICY_API_PATH,
+  COMMUNITY_GETTING_STARTED_API_PATH,
   COMMUNITY_ONBOARDING_API_PATH,
   COMMUNITY_INDEXING_API_PATH,
   COMMUNITY_JOIN_BLOCKS_API_PATH,
@@ -174,6 +176,8 @@ import type {
   AccessGroupSpaceGroup,
 } from '../types/access-group.schema';
 import { accessGroupMemberSchema, accessGroupSchema, accessGroupSpaceGroupSchema } from '../types/access-group.schema';
+import type { GettingStarted, GettingStartedState } from '../types/getting-started.schema';
+import { gettingStartedSchema } from '../types/getting-started.schema';
 import type { Onboarding, OnboardingInput } from '../types/onboarding.schema';
 import { onboardingSchema } from '../types/onboarding.schema';
 import type { MemberTag, MemberTagForm, MemberTagMemberInput } from '../types/member-tag.schema';
@@ -488,6 +492,30 @@ export const knowiiApiClient = {
           onboardingSchema,
           'Failed to save the setting of new members.',
           input,
+        ),
+    },
+    /**
+     * The "Getting started" card of the current member in the community (#1398, ADR 0083). A read writes nothing
+     */
+    gettingStarted: {
+      get: (communityCuid: string): Promise<ApiResult<GettingStarted>> =>
+        apiRequest(
+          'get',
+          communityPath(COMMUNITY_GETTING_STARTED_API_PATH, communityCuid),
+          gettingStartedSchema,
+          'Failed to load the first steps.',
+        ),
+      /**
+       * Hide the card, show it again or finish it. A finished card takes no other state (422), and `done` needs an open card
+       * whose steps are all done (409)
+       */
+      update: (communityCuid: string, state: GettingStartedState): Promise<ApiResult<GettingStarted>> =>
+        apiRequest(
+          'patch',
+          communityPath(COMMUNITY_GETTING_STARTED_API_PATH, communityCuid),
+          gettingStartedSchema,
+          'Failed to save your choice. Try again.',
+          { state },
         ),
     },
     /**
@@ -2024,6 +2052,11 @@ export const knowiiApiClient = {
       unblock: (userCuid: string): Promise<ApiResult<unknown>> =>
         apiRequest('delete', `${USER_BLOCKS_API_PATH}/${encodeURIComponent(userCuid)}`, null, 'Failed to unblock the member.'),
     },
+    /**
+     * The open "Getting started" cards of the current member (#1398), the newest join first. Only the first one has its steps
+     */
+    gettingStarted: (): Promise<ApiResult<GettingStarted[]>> =>
+      apiRequest('get', USER_GETTING_STARTED_API_PATH, z.array(gettingStartedSchema), 'Failed to load the first steps.'),
     /**
      * "My events" of the current member (#1515): the events that they answered Yes or Replay only and the ones they host,
      * in all their communities. `upcoming`: their drafts first, then the next start first. `past`: the newest start
