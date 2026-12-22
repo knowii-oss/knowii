@@ -2,30 +2,26 @@ import { useId, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import type { ModerationCase, ModerationCaseDecisionInput, ModerationGround } from '@knowii/common';
+import type { ModerationCase, ModerationCaseDecisionInput } from '@knowii/common';
 import {
   knowiiApiClient,
-  MODERATION_GROUND_LABELS,
-  MODERATION_GROUNDS,
   MODERATION_KINDS_WITH_REPLIES,
-  MODERATION_NOTE_MAX_LENGTH,
   moderationCaseDecisionInputSchemaFor,
-  moderationGroundNeedsNote,
   moderationGroundSchema,
 } from '@knowii/common';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
-import { Button, CharacterCount, Checkbox, Dialog, InputError, InputLabel, Radio, Select, Textarea } from '@/Components/ui';
+import { Button, Checkbox, Dialog, InputError, Radio } from '@/Components/ui';
 import {
   authorName,
   formerMemberText,
   MODERATION_WORDS,
-  noteLabel,
   removeLabel,
   removeMemberLabel,
   removeMemberQuestion,
   repliesLabel,
   threatLine,
 } from './moderation-words';
+import { RemovalRuleFields } from './RemovalRuleFields';
 
 export interface ModerationDecisionFormProps {
   /**
@@ -143,11 +139,8 @@ export function ModerationDecisionForm({
 
   const action = watch('action');
   const removeMember = watch('remove_member');
-  const ground = watch('ground');
-  const note = watch('note');
   const removesContent = kind !== 'profile' && action === 'remove';
   const removes = removesContent || (kind === 'profile' ? action === 'remove' : canRemoveMember && removeMember);
-  const noteRequired = ground !== null && moderationGroundNeedsNote(ground);
 
   const send = async (input: ModerationCaseDecisionInput) => {
     if (saving) {
@@ -194,17 +187,9 @@ export function ModerationDecisionForm({
   });
 
   const question = removeMemberQuestion(name, communityName);
-  const groundOptions = useMemo(() => MODERATION_GROUNDS.map((value) => ({ value, label: MODERATION_GROUND_LABELS[value] })), []);
   const errors = formState.errors;
   const fieldIds = {
     action: `${id}-action-error`,
-    ground: `${id}-ground`,
-    groundLabel: `${id}-ground-label`,
-    groundError: `${id}-ground-error`,
-    note: `${id}-note`,
-    noteHint: `${id}-note-hint`,
-    noteCount: `${id}-note-count`,
-    noteError: `${id}-note-error`,
     replies: `${id}-replies-error`,
     member: `${id}-member-error`,
   };
@@ -261,41 +246,26 @@ export function ModerationDecisionForm({
               <InputError id={fieldIds.replies} message={errors.delete_replies?.message} />
             </div>
           )}
-          <div className="flex flex-col gap-1">
-            <InputLabel id={fieldIds.groundLabel} htmlFor={fieldIds.ground} value={`${MODERATION_WORDS.whichRule} (required)`} />
-            <Controller
-              control={control}
-              name="ground"
-              render={({ field }) => (
-                <Select<ModerationGround>
-                  id={fieldIds.ground}
-                  options={groundOptions}
-                  value={field.value}
-                  onChange={field.onChange}
-                  placeholder={MODERATION_WORDS.chooseRule}
-                  invalid={!!errors.ground}
-                  aria-describedby={errors.ground ? fieldIds.groundError : undefined}
-                />
-              )}
-            />
-            <InputError id={fieldIds.groundError} message={errors.ground?.message} />
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <InputLabel htmlFor={fieldIds.note} value={noteLabel(name, noteRequired)} />
-            <p id={fieldIds.noteHint} className="text-sm text-muted">
-              {MODERATION_WORDS.noteHint}
-            </p>
-            <Textarea
-              id={fieldIds.note}
-              rows={4}
-              invalid={!!errors.note}
-              aria-describedby={[fieldIds.noteHint, fieldIds.noteCount, errors.note ? fieldIds.noteError : null].filter(Boolean).join(' ')}
-              {...register('note')}
-            />
-            <CharacterCount id={fieldIds.noteCount} length={note.length} max={MODERATION_NOTE_MAX_LENGTH} />
-            <InputError id={fieldIds.noteError} message={errors.note?.message} />
-          </div>
+          <Controller
+            control={control}
+            name="ground"
+            render={({ field: groundField }) => (
+              <Controller
+                control={control}
+                name="note"
+                render={({ field: noteField }) => (
+                  <RemovalRuleFields
+                    name={name}
+                    ground={groundField.value}
+                    onGroundChange={groundField.onChange}
+                    note={noteField.value}
+                    onNoteChange={noteField.onChange}
+                    errors={{ ground: errors.ground?.message, note: errors.note?.message }}
+                  />
+                )}
+              />
+            )}
+          />
         </fieldset>
       )}
 
