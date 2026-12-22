@@ -89,6 +89,11 @@ class Comment extends Model
     public ?string $removalCaseCuid = null;
 
     /**
+     * Whether the reader may delete the comment: set for the comments of an answer (ItemDeleteRights), not stored
+     */
+    public ?bool $canDelete = null;
+
+    /**
      * @var list<string>
      */
     protected $fillable = [

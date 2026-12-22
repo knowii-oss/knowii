@@ -65,7 +65,7 @@ test('authors edit their comments, moderators delete any comment (#1034)', funct
     $this->actingAs($this->c['admin'])->patchJson(resourceCommentsPath($this->resource, $comment), ['body' => 'Hijack'])->assertForbidden();
     $this->actingAs($this->c['member'])->patchJson(resourceCommentsPath($this->resource, $comment), ['body' => 'Edited'])
         ->assertOk()->assertJsonPath('data.body', 'Edited');
-    $this->actingAs($this->c['moderator'])->deleteJson(resourceCommentsPath($this->resource, $comment))->assertNoContent();
+    $this->actingAs($this->c['moderator'])->deleteJson(resourceCommentsPath($this->resource, $comment), ['ground' => 'policy_spam'])->assertNoContent();
 
     expect(Comment::query()->count())->toBe(0);
 });

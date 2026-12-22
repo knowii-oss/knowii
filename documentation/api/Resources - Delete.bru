@@ -27,5 +27,5 @@ docs {
 
   `ground` and `note` (#1394) go with the resource of another member: `ground` (required) is the rule that it breaks (policy_illegal, policy_harassment, policy_minors, policy_personal_data, policy_impersonation, policy_spam, policy_malware, policy_rights or community_rules); `note` (up to 1,000 characters) is required with policy_illegal and community_rules. The member who added the resource reads both in "Decisions about your content" (GET /user/moderation-decisions), without the name of the person who deleted it. A report that is open on the resource is decided at the same time. On your own resource, or on a resource without a curator, leave both out (400).
 
-  The person must rank above the member who added it (403). 422 when the person may not decide on the content of the community: another person of the team does it.
+  The person needs the right "delete content" and a rank above the member who added it (403).
 }

@@ -10,7 +10,8 @@ use Illuminate\Auth\Access\AuthorizationException;
 interface DeletesPosts
 {
     /**
-     * Delete a post (#1565, ADR 0050). Input: `delete_comments` (boolean, moderators only).
+     * Delete a post (#1565, ADR 0050). Input: `delete_comments` (boolean, moderators only), `ground` and
+     * `note` for the post of another person only (#1394): the author reads them in their statement.
      *
      * @param  array<mixed>  $input
      * @return Post|null The marker that stays for the comments of other people, or null when the post is gone

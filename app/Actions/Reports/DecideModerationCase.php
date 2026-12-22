@@ -214,8 +214,7 @@ class DecideModerationCase implements DecidesModerationCases
         match (true) {
             $model instanceof Post => app(DeletesPosts::class)->removeByDecision($user, $model, $case, $withReplies),
             $model instanceof Comment => app(DeletesComments::class)->removeByDecision($user, $model, $case, $withReplies),
-            $model instanceof ChatMessage && $model->isDirectMessage() => app(DeletesChatMessages::class)->removeByDecision($user, $model, $case),
-            $model instanceof ChatMessage => app(DeletesChatMessages::class)->delete($user, $model),
+            $model instanceof ChatMessage => app(DeletesChatMessages::class)->removeByDecision($user, $model, $case),
             $model instanceof CommunityResource => app(DeletesCommunityResources::class)->removeByDecision($user, $model, $case),
             // A profile is never removed as content: the validation refuses it
             $model instanceof User => null,

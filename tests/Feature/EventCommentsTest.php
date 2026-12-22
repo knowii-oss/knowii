@@ -114,7 +114,8 @@ function ecmStatuses(?string $reader, EventModel $event): array
     $run('react', fn () => test()->postJson(ecmPath($event, $comment, '/reactions'), ['emoji' => '👍']));
     $run('who reacted', fn () => test()->getJson(ecmPath($event, $comment, '/reactions')));
     $run('update', fn () => test()->patchJson(ecmPath($event, $comment), ['body' => 'Changed']));
-    $run('delete', fn () => test()->deleteJson(ecmPath($event, $comment)));
+    // The author gives no rule; a person of the team names it (#1394)
+    $run('delete', fn () => test()->deleteJson(ecmPath($event, $comment), $reader === 'member' ? [] : ['ground' => 'policy_spam']));
 
     return $statuses;
 }

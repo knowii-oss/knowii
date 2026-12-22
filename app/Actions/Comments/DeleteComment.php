@@ -4,12 +4,16 @@ namespace App\Actions\Comments;
 
 use App\Actions\Events\EventComments;
 use App\Actions\Reports\ModerationDecisions;
+use App\Actions\Reports\TeamRemovals;
 use App\Contracts\Comments\DeletesComments;
 use App\Contracts\Content\LeavesMarkers;
+use App\Enums\KnowiiModerationContentAction;
+use App\Enums\KnowiiReportItemKind;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Models\Comment;
 use App\Models\ModerationCase;
 use App\Models\User;
+use App\Support\RemovalReason;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -24,6 +28,9 @@ use Illuminate\Support\Facades\Validator;
  * With `delete_replies`, a person who moderates the space deletes the comment and every reply under it, a marker too
  * (`CommentPolicy::deleteWithReplies`). A marker whose last reply goes stays, like a chat message (#1185): nobody
  * deletes it again without `delete_replies`.
+ *
+ * The delete of the comment of another person names the rule and makes a decided case, or decides the open report on it (#1394,
+ * TeamRemovals): the author reads a statement.
  */
 class DeleteComment implements DeletesComments
 {
@@ -42,9 +49,23 @@ class DeleteComment implements DeletesComments
         $validated = Validator::make($input, ['delete_replies' => ['sometimes', 'boolean']])->validate();
         $withReplies = filter_var($validated['delete_replies'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $gate->authorize($withReplies ? 'deleteWithReplies' : 'delete', $comment);
+        // The author reads why (#1394). A marker and a deleted account have nobody to tell
+        $authorId = $comment->isDeleted() ? null : $comment->author_id;
+        $reason = RemovalReason::forContent($input, $authorId !== null && $authorId !== $user->id);
+        if ($reason !== null && $authorId !== null) {
+            TeamRemovals::assertMayDecide($user, $comment->community, KnowiiReportItemKind::Comment, $authorId, $comment->subject()->space_id);
+        }
         Log::info('Processing request to delete a comment', ['comment' => $comment->cuid, 'by' => $user->cuid]);
 
-        return self::apply($user, $comment, $withReplies);
+        if ($reason === null) {
+            return self::apply($user, $comment, $withReplies);
+        }
+
+        return TeamRemovals::remove(
+            $user, $comment->community, KnowiiReportItemKind::Comment, $comment->cuid, $reason,
+            $withReplies ? KnowiiModerationContentAction::RemovedWithReplies : KnowiiModerationContentAction::Removed, false,
+            static fn (): ?Comment => self::apply($user, $comment, $withReplies),
+        );
     }
 
     final public function removeByDecision(User $user, Comment $comment, ModerationCase $case, bool $withReplies = false): void

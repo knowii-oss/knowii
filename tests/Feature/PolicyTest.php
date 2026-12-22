@@ -461,13 +461,15 @@ test('the team deletes the content of the people below their rank only, as in th
     'a deleted account' => ['deleted account', POLICY_MODERATORS],
 ]);
 
-test('a moderator who only manages the spaces deletes the resources of the people below their rank (#1394, slice R5)', function () {
+test('a moderator who only manages the spaces deletes their own resources and the ones without a curator (#1394, slice R5)', function () {
     $community = $this->c['community'];
     $community->update(['moderator_permissions' => [...KnowiiModeratorPermission::defaults(), 'manage_spaces' => true, 'delete_content' => false]]);
     $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $community->id]))->create(['type' => KnowiiSpaceType::Resources, 'visibility' => KnowiiSpaceVisibility::Members]);
-    $of = fn (User $curator) => CommunityResource::factory()->create(['space_id' => $space->id, 'community_id' => $community->id, 'curator_id' => $curator->profile->id])->fresh();
+    $of = fn (?User $curator) => CommunityResource::factory()->create(['space_id' => $space->id, 'community_id' => $community->id, 'curator_id' => $curator?->profile->id])->fresh();
 
-    expectAllowedRoles($this->c, 'delete', [$of($this->c['member'])], POLICY_MEMBERS);
+    expectAllowedRoles($this->c, 'delete', [$of($this->c['member'])], ['owner', 'admin', 'member']);
+    expectAllowedRoles($this->c, 'delete', [$of($this->c['moderator'])], POLICY_MODERATORS);
+    expectAllowedRoles($this->c, 'delete', [$of(null)], POLICY_MODERATORS);
     expectAllowedRoles($this->c, 'delete', [$of($this->c['admin'])], ['owner', 'admin']);
 });
 

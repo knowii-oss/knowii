@@ -11,6 +11,7 @@ use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Models\Space;
 use App\Support\CommentThread;
+use App\Support\ItemDeleteRights;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
@@ -55,6 +56,7 @@ class CommunityResourceCommentApiController extends Controller
     final public function store(Request $request, Community $community, Space $space, CommunityResource $resource): JsonResponse
     {
         $comment = app(CreatesComments::class)->create($request->user() ?? throw new AuthenticationException, $resource, $request->only(['body', 'parent_cuid']));
+        ItemDeleteRights::attachToComments($request->user(), [$comment]);
 
         return self::created($comment->load(['author', 'parent', 'reactions'])->toResource(), 'Comment published');
     }
@@ -68,6 +70,7 @@ class CommunityResourceCommentApiController extends Controller
     final public function update(Request $request, Community $community, Space $space, CommunityResource $resource, Comment $comment): JsonResponse
     {
         $comment = app(UpdatesComments::class)->update($request->user() ?? throw new AuthenticationException, $comment, $request->only(['body']));
+        ItemDeleteRights::attachToComments($request->user(), [$comment]);
 
         return self::success('Comment updated', null, $comment->load(['author', 'parent', 'reactions'])->toResource());
     }
@@ -77,13 +80,18 @@ class CommunityResourceCommentApiController extends Controller
      * every reply: the answer is 200, and the list shows "This comment was deleted." in its place. Any other comment goes
      * with its replies: the answer is 204. `delete_replies` (moderators only, 403 for the others) deletes the comment and
      * every reply under it, a marker too. A marker cannot be deleted again without it (403).
+     * A person who deletes the comment of another member must rank above them (403) and names the rule that it breaks: the
+     * author reads the rule and the note in "Decisions about your content", without the name of the person who deleted it.
+     * For your own comment, a marker and the comment of a deleted account, leave both out (400).
      *
      * @throws AuthenticationException
      */
     #[BodyParameter('delete_replies', description: 'Also delete every reply, the replies of other people too (moderators of the space only). Without it, a comment that has replies of other people stays as a marker', required: false, type: 'bool', example: false)]
+    #[BodyParameter('ground', description: 'The rule that the comment breaks, required for the comment of another member: policy_illegal, policy_harassment, policy_minors, policy_personal_data, policy_impersonation, policy_spam, policy_malware, policy_rights or community_rules', required: false, type: 'string', example: 'policy_spam')]
+    #[BodyParameter('note', description: 'A note to the author, who reads it (up to 1,000 characters). Required with policy_illegal and community_rules', required: false, type: 'string')]
     final public function destroy(Request $request, Community $community, Space $space, CommunityResource $resource, Comment $comment): JsonResponse|Response
     {
-        $marker = app(DeletesComments::class)->delete($request->user() ?? throw new AuthenticationException, $comment, $request->only(['delete_replies']));
+        $marker = app(DeletesComments::class)->delete($request->user() ?? throw new AuthenticationException, $comment, $request->only(['delete_replies', 'ground', 'note']));
 
         return $marker === null ? self::deleted() : self::success('Comment deleted, its replies stay');
     }

@@ -1,6 +1,7 @@
 <?php
 
 use App\ApiRoutes;
+use App\Contracts\Chat\DeletesChatMessages;
 use App\Contracts\Comments\DeletesComments;
 use App\Contracts\CommunityMembers\RemovesCommunityMembers;
 use App\Contracts\Posts\DeletesPosts;
@@ -18,6 +19,7 @@ use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\CommunityJoinBlock;
 use App\Models\CommunityResource;
+use App\Models\Event as EventModel;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\Resource;
@@ -25,6 +27,7 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Auth\Access\Events\GateEvaluated;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Log\Events\MessageLogged;
@@ -47,7 +50,16 @@ beforeEach(function () {
     $this->discussion = $space(KnowiiSpaceType::Discussion);
     $this->chat = $space(KnowiiSpaceType::Chat);
     $this->resources = $space(KnowiiSpaceType::Resources);
+    $this->events = $space(KnowiiSpaceType::Events);
 });
+
+// The deletes of what a member wrote: a comment has a route on a post, on a resource and on an event
+const TRM_KINDS = ['post', 'comment', 'resource_comment', 'event_comment', 'chat_message', 'resource'];
+
+function trmKind(string $kind): string
+{
+    return str_ends_with($kind, '_comment') ? 'comment' : $kind;
+}
 
 /**
  * An item of the kind that the person wrote
@@ -59,6 +71,8 @@ function trmItem(string $kind, User $author): Post|Comment|ChatMessage|Community
     return match ($kind) {
         'post' => Post::factory()->inSpace($test->discussion)->create(['author_id' => $author->id]),
         'comment' => Comment::factory()->onPost(Post::factory()->inSpace($test->discussion)->create(['author_id' => $test->reporter->id]))->create(['author_id' => $author->id]),
+        'resource_comment' => Comment::factory()->create(['post_id' => null, 'community_id' => $test->c['community']->id, 'author_id' => $author->id, 'community_resource_id' => trmItem('resource', $test->reporter)->id]),
+        'event_comment' => Comment::factory()->create(['post_id' => null, 'community_id' => $test->c['community']->id, 'author_id' => $author->id, 'event_id' => EventModel::factory()->inSpace($test->events)->hostedBy($test->reporter)->create()->id]),
         'chat_message' => ChatMessage::factory()->inSpace($test->chat)->create(['author_id' => $author->id]),
         'resource' => CommunityResource::factory()->create([
             'space_id' => $test->resources->id, 'community_id' => $test->c['community']->id, 'curator_id' => $author->profile->id,
@@ -78,6 +92,8 @@ function trmDelete(User $user, Post|Comment|ChatMessage|CommunityResource $item,
 
     return $test->deleteJson(match (true) {
         $item instanceof Post => ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_POST, [...$community, ApiRoutes::PARAM_SPACE => $item->space->cuid, ApiRoutes::PARAM_POST => $item->cuid]),
+        $item instanceof Comment && $item->community_resource_id !== null => ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_RESOURCE_COMMENT, [...$community, ApiRoutes::PARAM_SPACE => $test->resources->cuid, ApiRoutes::PARAM_RESOURCE => $item->communityResource->cuid, ApiRoutes::PARAM_COMMENT => $item->cuid]),
+        $item instanceof Comment && $item->event_id !== null => ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENT, [...$community, ApiRoutes::PARAM_SPACE => $test->events->cuid, ApiRoutes::PARAM_EVENT => $item->event->cuid, ApiRoutes::PARAM_COMMENT => $item->cuid]),
         $item instanceof Comment => ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_POST_COMMENT, [...$community, ApiRoutes::PARAM_SPACE => $item->post->space->cuid, ApiRoutes::PARAM_POST => $item->post->cuid, ApiRoutes::PARAM_COMMENT => $item->cuid]),
         $item instanceof ChatMessage => ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_MESSAGE, [...$community, ApiRoutes::PARAM_SPACE => $item->space->cuid, ApiRoutes::PARAM_MESSAGE => $item->cuid]),
         $item instanceof CommunityResource => ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_RESOURCE, [...$community, ApiRoutes::PARAM_SPACE => $item->space->cuid, ApiRoutes::PARAM_RESOURCE => $item->cuid]),
@@ -139,7 +155,7 @@ test('own content never makes a case and asks for no rule, also for a person of 
         expect($left === null || $left->isDeleted())->toBeTrue();
     }
     expect(ModerationCase::query()->count())->toBe(0);
-})->with(['post', 'comment', 'chat_message', 'resource']);
+})->with(TRM_KINDS);
 
 test('an own resource takes no rule, and an open report on it stays for the nightly close', function () {
     $resource = trmItem('resource', $this->c['member']);
@@ -153,6 +169,129 @@ test('an own resource takes no rule, and an open report on it stays for the nigh
     expect(ModerationCase::query()->count())->toBe(1)
         ->and($case->refresh()->isOpen())->toBeTrue();
 });
+
+/**
+ * Whether the item is gone, or a marker
+ */
+function trmRemoved(Post|Comment|ChatMessage|CommunityResource $item): bool
+{
+    $now = $item->fresh();
+
+    return $now === null || (! $now instanceof CommunityResource && $now->isDeleted());
+}
+
+test('each kind, for another person: a decided team case, and the author reads the statement', function (string $kind) {
+    $item = trmItem($kind, $this->c['member']);
+
+    trmDelete($this->c['moderator'], $item, ['ground' => 'community_rules', 'note' => 'Rule 3: no selling.'])->assertSuccessful();
+
+    $case = ModerationCase::query()->sole();
+    expect(trmRemoved($item))->toBeTrue()
+        ->and($case->source->value)->toBe('team')
+        ->and($case->status->value)->toBe('decided')
+        ->and($case->item_kind->value)->toBe(trmKind($kind))
+        ->and($case->item_cuid)->toBe($item->cuid)
+        ->and($case->author_id)->toBe($this->c['member']->id)
+        ->and($case->content_action?->value)->toBe('removed')
+        ->and((string) $case->content_copy)->not->toBe('')
+        ->and($case->decided_by)->toBe($this->c['moderator']->id);
+
+    Sanctum::actingAs($this->c['member'], ['reports:read']);
+    $answer = $this->getJson(ApiRoutes::path(ApiRoutes::USER_MODERATION_DECISIONS))->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.source', 'team')
+        ->assertJsonPath('data.0.note', 'Rule 3: no selling.')
+        ->assertJsonPath('data.0.statement.rule', 'It breaks: a rule of this community.')
+        ->assertJsonPath('data.0.statement.origin', 'The team found it. A person of the team decided. No automated tool was used.');
+    expect($answer->json('data.0.statement.decision'))->toContain('removed your '.$case->item_kind->label())
+        ->and((string) $answer->getContent())->not->toContain($this->c['moderator']->cuid)->not->toContain($this->c['moderator']->username);
+})->with(TRM_KINDS);
+
+test('each kind, for another person: no rule, a rule that needs a note, and a person without the right change nothing', function (string $kind) {
+    $item = trmItem($kind, $this->c['member']);
+    $ofAdmin = trmItem($kind, $this->c['admin']);
+    $log = trmLog();
+
+    trmDelete($this->c['moderator'], $item)->assertStatus(400)->assertJsonValidationErrorFor('ground');
+    trmDelete($this->c['moderator'], $item, ['ground' => 'policy_illegal'])->assertStatus(400)->assertJsonValidationErrorFor('note');
+    trmDelete($this->c['moderator'], $ofAdmin, ['ground' => 'policy_spam'])->assertForbidden();
+    trmDelete($this->reporter, $item, ['ground' => 'policy_spam'])->assertForbidden();
+
+    expect(trmRemoved($item))->toBeFalse()
+        ->and(trmRemoved($ofAdmin))->toBeFalse()
+        ->and(ModerationCase::query()->count())->toBe(0)
+        ->and(array_filter($log->getArrayCopy(), static fn (string $line): bool => str_contains($line, 'delete')))->toBe([]);
+})->with(TRM_KINDS);
+
+test('each kind: the author gives no rule for their own content', function (string $kind) {
+    $item = trmItem($kind, $this->c['member']);
+
+    trmDelete($this->c['member'], $item, ['ground' => 'policy_spam'])->assertStatus(400)->assertJsonValidationErrorFor('ground');
+    trmDelete($this->c['member'], $item, ['note' => 'Mine'])->assertStatus(400)->assertJsonValidationErrorFor('note');
+
+    expect(trmRemoved($item))->toBeFalse();
+})->with(TRM_KINDS);
+
+test('each kind: the content of a deleted account takes no rule and makes no case', function (string $kind) {
+    $item = trmItem($kind, $this->c['member']);
+    $item->forceFill([$item instanceof CommunityResource ? 'curator_id' : 'author_id' => null])->save();
+
+    trmDelete($this->c['moderator'], $item)->assertSuccessful();
+
+    expect(trmRemoved($item))->toBeTrue()
+        ->and(ModerationCase::query()->count())->toBe(0);
+})->with(TRM_KINDS);
+
+test('each kind: an open report, held or not, is decided by the delete', function (string $kind, bool $held) {
+    $item = trmItem($kind, $this->c['member']);
+    $case = trmReport(trmKind($kind), $item->cuid);
+    $case->forceFill(['held_at' => $held ? now() : null])->save();
+
+    trmDelete($this->c['moderator'], $item, ['ground' => 'policy_spam'])->assertSuccessful();
+
+    expect(trmRemoved($item))->toBeTrue()
+        ->and(ModerationCase::query()->sole()->id)->toBe($case->id)
+        ->and($case->refresh()->source->value)->toBe('report')
+        ->and($case->held_at !== null)->toBe($held)
+        ->and($case->resultForReporter())->toBe(KnowiiReportResult::Removed);
+})->with(TRM_KINDS)->with(['an open case' => false, 'a held case' => true]);
+
+test('each kind: a decision in the queue at the same moment as the delete stands alone', function (string $kind) {
+    $item = trmItem($kind, $this->c['member']);
+    $openCase = ModerationCase::query()->findOrFail(trmReport(trmKind($kind), $item->cuid)->id);
+    trmBetweenCheckAndLock(fn () => app(DecidesModerationCases::class)->decide($this->c['admin'], $this->c['community'], $openCase, ['content_action' => 'removed', 'ground' => 'policy_malware']));
+
+    // The item is gone (404), or a marker (403)
+    expect(trmDelete($this->c['moderator'], $item, ['ground' => 'policy_spam'])->status())->toBe($item instanceof ChatMessage ? 403 : 404);
+
+    $case = ModerationCase::query()->sole();
+    expect($case->decided_by)->toBe($this->c['admin']->id)
+        ->and($case->ground?->value)->toBe('policy_malware');
+})->with(TRM_KINDS);
+
+test('a delete with the comments or the replies says so in the case; a marker keeps the link to it for its author', function (string $kind) {
+    $delete = function (array $body) use ($kind): Post|Comment {
+        $item = trmItem($kind, $this->c['member']);
+        $post = $item instanceof Post ? $item : $item->post;
+        Comment::factory()->onPost($post)->create(['author_id' => $this->reporter->id, 'parent_id' => $item instanceof Comment ? $item->id : null]);
+        trmDelete($this->c['moderator'], $item, ['ground' => 'policy_spam', ...$body])->assertSuccessful();
+
+        return $item;
+    };
+
+    $gone = $delete([$kind === 'post' ? 'delete_comments' : 'delete_replies' => true]);
+    $marker = $delete([]);
+
+    $caseOf = fn (Post|Comment $item): ModerationCase => ModerationCase::query()->where('item_cuid', $item->cuid)->sole();
+    expect($gone->fresh())->toBeNull()
+        ->and($caseOf($gone)->content_action?->value)->toBe('removed_with_replies')
+        ->and($marker->fresh()?->isDeleted())->toBeTrue()
+        ->and($caseOf($marker)->content_action?->value)->toBe('removed')
+        ->and($caseOf($marker)->{$kind.'_id'})->toBe($marker->id);
+
+    // The delete of the marker with its discussion judges nobody
+    trmDelete($this->c['moderator'], $marker->fresh(), [$kind === 'post' ? 'delete_comments' : 'delete_replies' => true])->assertNoContent();
+    expect(ModerationCase::query()->count())->toBe(2);
+})->with(['post', 'comment']);
 
 test('a resource without a curator is deleted without a rule and without a case', function () {
     $resource = trmItem('resource', $this->c['member']);
@@ -258,34 +397,30 @@ test('a held case that a delete decided stays after its period until the operato
     expect($case->fresh()?->content_copy)->not->toBeNull();
 });
 
-test('a person who may delete the resource but not decide on its open report is refused, and the answer names no report', function () {
+test('a person who may not delete content gets the same answer for a resource with and without an open report', function () {
     $moderator = trmModerators(['delete_content' => false, 'manage_spaces' => true]);
-    $resource = trmItem('resource', $this->c['member']);
+    $reported = trmItem('resource', $this->c['member']);
     $free = trmItem('resource', $this->c['member']);
-    $case = trmReport('resource', $resource->cuid);
-    $log = trmLog();
+    $case = trmReport('resource', $reported->cuid);
 
-    $answer = trmDelete($moderator, $resource, ['ground' => 'policy_spam'])->assertStatus(422);
+    $answers = array_map(static fn (CommunityResource $resource): array => [
+        ($answer = trmDelete($moderator, $resource, ['ground' => 'policy_spam']))->status(), $answer->json('message'),
+    ], [$reported, $free]);
 
-    expect($answer->json('message'))->toBe('You cannot remove this resource. Ask a person of the team who can delete content.')
-        ->and(strtolower((string) $answer->getContent()))->not->toContain('report')
-        ->and($resource->fresh())->not->toBeNull()
+    expect($answers[0])->toBe($answers[1])
+        ->and($answers[0][0])->toBe(403)
         ->and($case->refresh()->isOpen())->toBeTrue()
-        ->and($log->getArrayCopy())->not->toContain('Resource deleted');
-
-    // Without an open report, the same person deletes it with a rule
-    trmDelete($moderator, $free, ['ground' => 'policy_spam'])->assertNoContent();
-    expect(ModerationCase::query()->where('item_cuid', $free->cuid)->sole()->source->value)->toBe('team');
+        ->and(CommunityResource::query()->whereKey([$reported->id, $free->id])->count())->toBe(2);
 });
 
 /**
- * Runs the callback once, at the first read of the cases without a lock: between the check and the lock of a removal
+ * Runs the callback once, after the check of the right to decide and before the transaction that locks the case
  */
 function trmBetweenCheckAndLock(Closure $callback): void
 {
     $done = false;
-    DB::listen(function (QueryExecuted $query) use (&$done, $callback): void {
-        if (! $done && str_starts_with($query->sql, 'select * from "moderation_cases"') && ! str_ends_with($query->sql, 'for update')) {
+    Event::listen(GateEvaluated::class, function (GateEvaluated $event) use (&$done, $callback): void {
+        if (! $done && $event->ability === 'decide') {
             $done = true;
             $callback();
         }
@@ -427,15 +562,21 @@ test('an open report on the profile: the removal with a rule decides that case',
         ->and($case->resultForReporter())->toBe(KnowiiReportResult::RemovedFromCommunity);
 });
 
-test('a person who may remove the member but not decide on the open report of the profile is refused with a rule', function () {
+test('a person who may not delete content removes a member for another reason only: the same answer with and without an open report', function () {
     $moderator = trmModerators(['delete_content' => false, 'manage_members' => true]);
     $case = trmReport('profile', $this->c['member']->cuid);
+    $body = ['ground' => 'policy_spam', 'note' => 'Only links.'];
 
-    $answer = trmRemoveMember($moderator, $this->c['member'], ['ground' => 'policy_spam', 'note' => 'Only links.'])->assertStatus(422);
+    $reported = trmRemoveMember($moderator, $this->c['member'], $body)->assertStatus(422);
+    $free = trmRemoveMember($moderator, $this->reporter, $body)->assertStatus(422);
 
-    expect($answer->json('message'))->toBe('You cannot remove this member. Ask a person of the team who can delete content.')
+    expect($reported->json('message'))->toBe('Only a person of the team who can delete content removes a member because of what they wrote or their profile.')
+        ->and($free->json('message'))->toBe($reported->json('message'))
         ->and($case->refresh()->isOpen())->toBeTrue()
-        ->and($this->c['member']->fresh()?->belongsToCommunity($this->c['community']))->toBeTrue();
+        ->and($this->c['member']->fresh()?->belongsToCommunity($this->c['community']))->toBeTrue()
+        ->and($this->reporter->fresh()?->belongsToCommunity($this->c['community']))->toBeTrue();
+
+    trmRemoveMember($moderator, $this->reporter)->assertNoContent();
 });
 
 test('a decision in the queue makes no second case, for each kind and for the member', function (string $kind) {
@@ -456,6 +597,7 @@ test('the delete for a decision takes the open case of this item only, from a pe
     $remove = fn (User $user, ModerationCase $with) => match (true) {
         $item instanceof Post => app(DeletesPosts::class)->removeByDecision($user, $item, $with),
         $item instanceof Comment => app(DeletesComments::class)->removeByDecision($user, $item, $with),
+        $item instanceof ChatMessage => app(DeletesChatMessages::class)->removeByDecision($user, $item, $with),
         $item instanceof CommunityResource => app(DeletesCommunityResources::class)->removeByDecision($user, $item, $with),
     };
 
@@ -465,17 +607,19 @@ test('the delete for a decision takes the open case of this item only, from a pe
     expect(fn () => $remove($this->c['admin'], $case))->toThrow(AuthorizationException::class)
         ->and($item->fresh())->not->toBeNull()
         ->and(array_filter($log->getArrayCopy(), static fn (string $line): bool => str_contains($line, 'deleted')))->toBe([]);
-})->with(['post', 'comment', 'resource']);
+})->with(['post', 'comment', 'chat_message', 'resource']);
 
 test('the actions refuse a person without the right before their first log line', function () {
     $post = trmItem('post', $this->c['admin']);
     $comment = trmItem('comment', $this->c['admin']);
     $resource = trmItem('resource', $this->c['admin']);
+    $message = trmItem('chat_message', $this->c['admin']);
     $log = trmLog();
 
     foreach ([
         fn () => app(DeletesPosts::class)->delete($this->c['moderator'], $post),
         fn () => app(DeletesComments::class)->delete($this->c['moderator'], $comment),
+        fn () => app(DeletesChatMessages::class)->delete($this->c['moderator'], $message),
         fn () => app(DeletesCommunityResources::class)->delete($this->c['moderator'], $resource),
         fn () => app(RemovesCommunityMembers::class)->remove($this->c['moderator'], $this->c['community'], $this->c['admin']->cuid),
     ] as $attempt) {

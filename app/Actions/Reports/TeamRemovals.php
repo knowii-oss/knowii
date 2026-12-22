@@ -32,10 +32,9 @@ use Illuminate\Support\Facades\Gate;
  */
 final class TeamRemovals
 {
-    /**
-     * The words name no report: only the people who may decide on a case learn that it exists (section 5.2 of the design)
-     */
     public const string NOT_YOURS_MESSAGE = 'You cannot remove this :kind. Ask a person of the team who can delete content.';
+
+    public const string MEMBER_NOT_YOURS_MESSAGE = 'Only a person of the team who can delete content removes a member because of what they wrote or their profile.';
 
     /**
      * A deadlock with a decision in the queue starts the removal again, this many times in all
@@ -43,14 +42,16 @@ final class TeamRemovals
     private const int ATTEMPTS = 3;
 
     /**
-     * A removal of an item under an open report decides that report: the person must be able to decide on it, as in the
-     * queue. The actions ask it before their first log line; remove() asks it again on the locked case.
+     * A removal with a rule is a decision: the person must be able to decide on this item (ModerationCasePolicy), whether a
+     * case is open or not. The actions ask it before their first log line; remove() asks it again on the locked case.
      *
      * @throws BusinessException
      */
-    public static function assertMayDecideOpenCase(User $user, Community $community, KnowiiReportItemKind $kind, string $itemCuid): void
+    public static function assertMayDecide(User $user, Community $community, KnowiiReportItemKind $kind, int $authorId, ?int $spaceId): void
     {
-        self::assertMayDecide($user, self::openCase($community, $kind, $itemCuid, false), $kind);
+        self::assertMayDecideCase($user, new ModerationCase([
+            'community_id' => $community->id, 'item_kind' => $kind, 'author_id' => $authorId, 'space_id' => $spaceId,
+        ]), $kind);
     }
 
     /**
@@ -73,13 +74,13 @@ final class TeamRemovals
         Closure $apply,
     ) {
         return DB::transaction(static function () use ($user, $community, $kind, $itemCuid, $reason, $action, $memberRemoved, $apply) {
-            $case = self::openCase($community, $kind, $itemCuid, true);
+            $case = self::openCase($community, $kind, $itemCuid);
             $item = self::lockedItem($community, $kind, $itemCuid);
             // A first report can arrive before the item is locked
-            $case ??= self::openCase($community, $kind, $itemCuid, true);
+            $case ??= self::openCase($community, $kind, $itemCuid);
 
             if ($case !== null) {
-                self::assertMayDecide($user, $case, $kind);
+                self::assertMayDecideCase($user, $case, $kind);
                 // Read before the decision: the case was in the queue of these people
                 $changed = ModerationCasesChanged::forCases($community, [$case]);
                 ModerationDecisions::save($case, $user, $action, $memberRemoved, $reason);
@@ -87,30 +88,33 @@ final class TeamRemovals
                     event($changed);
                 }
             } else {
-                ModerationDecisions::save(self::newCase($community, $item), $user, $action, $memberRemoved, $reason);
+                $case = self::newCase($community, $item);
+                self::assertMayDecideCase($user, $case, $kind);
+                ModerationDecisions::save($case, $user, $action, $memberRemoved, $reason);
             }
 
             return $apply();
         }, self::ATTEMPTS);
     }
 
-    private static function assertMayDecide(User $user, ?ModerationCase $case, KnowiiReportItemKind $kind): void
+    private static function assertMayDecideCase(User $user, ModerationCase $case, KnowiiReportItemKind $kind): void
     {
-        if ($case !== null && ! Gate::forUser($user)->allows('decide', $case)) {
-            $word = $kind === KnowiiReportItemKind::Profile ? 'member' : $kind->label();
-            throw new BusinessException(str_replace(':kind', $word, self::NOT_YOURS_MESSAGE));
+        if (! Gate::forUser($user)->allows('decide', $case)) {
+            throw new BusinessException($kind === KnowiiReportItemKind::Profile
+                ? self::MEMBER_NOT_YOURS_MESSAGE
+                : str_replace(':kind', $kind->label(), self::NOT_YOURS_MESSAGE));
         }
     }
 
-    private static function openCase(Community $community, KnowiiReportItemKind $kind, string $itemCuid, bool $lock): ?ModerationCase
+    private static function openCase(Community $community, KnowiiReportItemKind $kind, string $itemCuid): ?ModerationCase
     {
-        $query = ModerationCase::query()
+        return ModerationCase::query()
             ->where('community_id', $community->id)
             ->where('item_kind', $kind->value)
             ->where('item_cuid', $itemCuid)
-            ->where('status', KnowiiModerationCaseStatus::Open->value);
-
-        return ($lock ? $query->lockForUpdate() : $query)->first();
+            ->where('status', KnowiiModerationCaseStatus::Open->value)
+            ->lockForUpdate()
+            ->first();
     }
 
     /**

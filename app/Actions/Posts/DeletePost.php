@@ -3,12 +3,16 @@
 namespace App\Actions\Posts;
 
 use App\Actions\Reports\ModerationDecisions;
+use App\Actions\Reports\TeamRemovals;
 use App\Contracts\Content\LeavesMarkers;
 use App\Contracts\Posts\DeletesPosts;
+use App\Enums\KnowiiModerationContentAction;
+use App\Enums\KnowiiReportItemKind;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\User;
+use App\Support\RemovalReason;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -23,6 +27,9 @@ use Illuminate\Support\Facades\Validator;
  *
  * With `delete_comments`, a person who moderates the space deletes the post and its whole discussion, a marker too
  * (`PostPolicy::deleteWithComments`).
+ *
+ * The delete of the post of another person names the rule and makes a decided case, or decides the open report on it (#1394,
+ * TeamRemovals): the author reads a statement.
  */
 class DeletePost implements DeletesPosts
 {
@@ -37,9 +44,23 @@ class DeletePost implements DeletesPosts
         $validated = Validator::make($input, ['delete_comments' => ['sometimes', 'boolean']])->validate();
         $withComments = filter_var($validated['delete_comments'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $gate->authorize($withComments ? 'deleteWithComments' : 'delete', $post);
+        // The author reads why (#1394). A marker and a deleted account have nobody to tell
+        $authorId = $post->isDeleted() ? null : $post->author_id;
+        $reason = RemovalReason::forContent($input, $authorId !== null && $authorId !== $user->id);
+        if ($reason !== null && $authorId !== null) {
+            TeamRemovals::assertMayDecide($user, $post->community, KnowiiReportItemKind::Post, $authorId, $post->space_id);
+        }
         Log::info('Processing request to delete a post', ['post' => $post->cuid, 'by' => $user->cuid]);
 
-        return self::apply($user, $post, $withComments);
+        if ($reason === null) {
+            return self::apply($user, $post, $withComments);
+        }
+
+        return TeamRemovals::remove(
+            $user, $post->community, KnowiiReportItemKind::Post, $post->cuid, $reason,
+            $withComments ? KnowiiModerationContentAction::RemovedWithReplies : KnowiiModerationContentAction::Removed, false,
+            static fn (): ?Post => self::apply($user, $post, $withComments),
+        );
     }
 
     final public function removeByDecision(User $user, Post $post, ModerationCase $case, bool $withComments = false): void

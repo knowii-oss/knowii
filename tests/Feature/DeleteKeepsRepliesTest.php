@@ -189,8 +189,8 @@ test('a moderator leaves a marker by default and deletes the whole thread with d
     $gone = dkrComment($post, $this->author);
     $goneReplies = [dkrComment($post, $this->other, $gone)->id, dkrComment($post, $this->moderator, $gone)->id];
 
-    $this->actingAs($this->moderator)->deleteJson(dkrCommentPath($kept))->assertOk();
-    $this->deleteJson(dkrCommentPath($gone), ['delete_replies' => true])->assertNoContent();
+    $this->actingAs($this->moderator)->deleteJson(dkrCommentPath($kept), ['ground' => 'policy_spam'])->assertOk();
+    $this->deleteJson(dkrCommentPath($gone), ['delete_replies' => true, 'ground' => 'policy_spam'])->assertNoContent();
 
     expect(Comment::query()->findOrFail($kept->id)->deleted_at)->not->toBeNull()
         ->and(Comment::query()->whereKey($keptReply->id)->exists())->toBeTrue()
@@ -358,8 +358,8 @@ test('a moderator leaves a post marker by default and deletes the whole discussi
     $gone = dkrPost($this->space, $this->author);
     $comments = [dkrComment($gone, $this->other)->id, dkrComment($gone, $this->author)->id];
 
-    $this->actingAs($this->moderator)->deleteJson(dkrPostPath($kept))->assertOk();
-    $this->deleteJson(dkrPostPath($gone), ['delete_comments' => true])->assertNoContent();
+    $this->actingAs($this->moderator)->deleteJson(dkrPostPath($kept), ['ground' => 'policy_spam'])->assertOk();
+    $this->deleteJson(dkrPostPath($gone), ['delete_comments' => true, 'ground' => 'policy_spam'])->assertNoContent();
 
     expect(Post::query()->findOrFail($kept->id)->deleted_at)->not->toBeNull()
         ->and(Post::query()->whereKey($gone->id)->exists())->toBeFalse()

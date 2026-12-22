@@ -17,7 +17,9 @@ headers {
 
 body:json {
   {
-    "delete_replies": false
+    "delete_replies": false,
+    "ground": "policy_spam",
+    "note": "The same link in every space"
   }
 }
 
@@ -31,4 +33,6 @@ docs {
   A marker cannot be deleted again without `delete_replies` (403). A marker stays when its last reply goes, like a deleted chat message.
 
   Errors: 400 for a `delete_replies` that is not a boolean, 403 for a person who is not the author and does not moderate the space, 404 for a comment of another post.
+
+  `ground` and `note` (#1394) go with the comment of another member: `ground` (required) is the rule that it breaks (policy_illegal, policy_harassment, policy_minors, policy_personal_data, policy_impersonation, policy_spam, policy_malware, policy_rights or community_rules); `note` (up to 1,000 characters) is required with policy_illegal and community_rules. The author reads both in "Decisions about your content" (GET /user/moderation-decisions), without the name of the person who deleted it. A report that is open on the comment is decided at the same time. For your own comment, a marker or the comment of a deleted account, leave both out (400). The person must rank above the author (403).
 }

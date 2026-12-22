@@ -17,10 +17,14 @@ headers {
 
 body:json {
   {
-    "delete_replies": false
+    "delete_replies": false,
+    "ground": "policy_spam",
+    "note": "The same link in every space"
   }
 }
 
 docs {
   Deletes a comment of an event: its author or a moderator of the space, with the rules of `Comments - Delete` (#1565, ADR 0050). A comment that has replies of other people stays as a marker with every reply (200); any other comment goes with its replies (204). `delete_replies` true (moderators only, 403 for the others) deletes the comment and every reply under it. 404 for an event that you may not see. Ability events:write.
+
+  `ground` and `note` (#1394) go with the comment of another member: `ground` (required) is the rule that it breaks (policy_illegal, policy_harassment, policy_minors, policy_personal_data, policy_impersonation, policy_spam, policy_malware, policy_rights or community_rules); `note` (up to 1,000 characters) is required with policy_illegal and community_rules. The author reads both in "Decisions about your content" (GET /user/moderation-decisions), without the name of the person who deleted it. A report that is open on the comment is decided at the same time. For your own comment, a marker or the comment of a deleted account, leave both out (400). The person must rank above the author (403).
 }

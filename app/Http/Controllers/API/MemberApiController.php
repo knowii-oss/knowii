@@ -83,7 +83,8 @@ class MemberApiController extends Controller
     /**
      * Remove a member from the community, within the same role hierarchy. What they wrote stays. When you remove them
      * because of what they wrote or of their profile, give `ground` and `note`: the member reads both in "Decisions about your
-     * content", without your name. Without `ground`, the removal is for another reason and the member gets no statement.
+     * content", without your name. It needs the
+     * right "delete content" too (422). Without `ground`, the removal is for another reason and the member gets no statement.
      *
      * @throws AuthenticationException
      */

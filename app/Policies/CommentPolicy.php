@@ -42,7 +42,8 @@ class CommentPolicy
 
     /**
      * The author (who can read the space), or a moderator of the space (SpacePolicy::moderate reads the space too) who
-     * ranks above the author, as in the queue of reports (#1394, ModerationCasePolicy). A marker is never deleted again this way, like a chat message (#1185): only with its replies (deleteWithReplies).
+     * ranks above the author, as in the queue of reports (#1394, ModerationCasePolicy). A marker is never deleted again
+     * this way, like a chat message (#1185): only with its replies (deleteWithReplies).
      */
     final public function delete(User $user, Comment $comment): bool
     {

@@ -126,7 +126,7 @@ test('moderators delete the messages of the members; other members do not (#1185
     $this->c['community']->users()->attach($author, ['role' => KnowiiCommunityMemberRole::Member]);
     $message = ChatMessage::factory()->inSpace($this->space)->create(['author_id' => $author->id]);
 
-    $this->actingAs($this->c[$who])->deleteJson(chatPath($this->space, $message))->assertStatus($status);
+    $this->actingAs($this->c[$who])->deleteJson(chatPath($this->space, $message), ['ground' => 'policy_spam'])->assertStatus($status);
 })->with([
     'admin' => ['admin', 200],
     'moderator with delete_content' => ['moderator', 200],
