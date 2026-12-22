@@ -85,6 +85,8 @@ final class TeamRemovals
         Closure $apply,
     ) {
         return DB::transaction(static function () use ($user, $community, $kind, $item, $reason, $action, $memberRemoved, $apply) {
+            // The community before the membership, as every action that locks memberships
+            Community::query()->whereKey($community->id)->lock('for key share')->first(['id']);
             $case = self::openCase($community, $kind, $item->cuid);
             $locked = self::lockedItem($community, $kind, $item->cuid);
             // A first report can arrive before the item is locked

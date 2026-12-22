@@ -459,5 +459,10 @@ test('the settings page opens for moderators with the "manage members" right, wi
     $this->actingAs(freshUser($this->c['moderator']))->get($url)->assertOk()
         ->assertInertia(fn ($page) => $page->where('permissions.canRemoveCommunityMembers', true)->where('permissions.canRemoveMembersForContent', false));
 
+    // And "manage members": the right to delete content alone removes nobody
+    $this->c['community']->update(['moderator_permissions' => [...KnowiiModeratorPermission::defaults(), 'manage_spaces' => true, 'manage_members' => false, 'delete_content' => true]]);
+    $this->actingAs(freshUser($this->c['moderator']))->get($url)->assertOk()
+        ->assertInertia(fn ($page) => $page->where('permissions.canRemoveMembersForContent', false));
+
     $this->actingAs($this->c['owner'])->get($url)->assertOk()->assertInertia(fn ($page) => $page->where('currentRole', 'owner')->where('permissions.canRemoveMembersForContent', true));
 });
