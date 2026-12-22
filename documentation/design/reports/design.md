@@ -218,7 +218,7 @@ ADR 0014 asks for "exactly one" item column, deleted with its item (`cascadeOnDe
 4. A person who may not read the item gets 404 on `POST .../reports`, the same answer as an item that does not exist ("What an answer tells" in the roles document).
 5. The rank is read at each request. When the author becomes a moderator, a moderator no longer sees the case; when they leave, every decider does. A case that nobody can reach closes by decision 25.
 6. Blocks change nothing: a member who blocked a person can report them, and a blocked person can report. A report tells nobody about a block.
-7. The direct delete button follows the same rank rule (question 2, slice R5). `can_delete` on a comment and on a chat message tells the screen.
+7. The direct delete button follows the same rank rule (question 2, slice R5). `can_delete` on a comment and on a chat message tells the screen, in the props of a page and in every answer of the API.
 
 ### 5.2 Who learns what
 
