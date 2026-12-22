@@ -154,6 +154,8 @@ test('the export holds the account, the profile, the membership, the content and
         ->and($memberships['memberships'][0]['community'])->toBe($f['community']->cuid)
         ->and($memberships['memberships'][0]['community_slug'])->toBe($f['community']->slug)
         ->and($memberships['memberships'][0]['role'])->toBe('moderator')
+        // No card: a membership from before it (#1398)
+        ->and($memberships['memberships'][0])->toHaveKey('getting_started', null)
         ->and($memberships['invitations'][0]['email'])->toBe('member@example.com')
         ->and($activity['blocked_members'][0]['user'])->toBe($f['other']->cuid)
         ->and($activity['blocked_members'][0]['username'])->toBe($f['other']->username)
@@ -482,4 +484,22 @@ test('the export lists the joins of the member through an invite link, with the 
         ]])
         ->and(implode("\n", $files))->not->toContain($link->token)->not->toContain($link->token_hash)->not->toContain('Qxexport Other link')
         ->and($files['README.txt'])->toContain('the invite links through which you joined a community');
+});
+
+test('the export holds the state of the "Getting started" card of each community, and the community export does not (#1398)', function () {
+    $f = userExportFixture();
+    DB::table('community_members')->where('user_id', $f['member']->id)->update(['getting_started' => 'hidden']);
+
+    $files = runUserExport($f['member']);
+
+    expect(json_decode($files['memberships.json'], true)['memberships'][0]['getting_started'])->toBe('hidden')
+        ->and($files['README.txt'])->toContain('the state of your "Getting started" card in each (`getting_started`: open, hidden by you, or done; empty without a card)');
+
+    expect(Artisan::call('communities:export', ['slug' => $f['community']->slug]))->toBe(0);
+    $zip = new ZipArchive;
+    expect($zip->open(trim(Artisan::output())))->toBeTrue()->and($zip->numFiles)->toBeGreaterThan(1);
+    for ($index = 0; $index < $zip->numFiles; $index++) {
+        expect((string) $zip->getFromIndex($index))->not->toContain('getting_started');
+    }
+    $zip->close();
 });
