@@ -279,9 +279,24 @@ test('the landing space tells whether the member may write there, by the rule of
     cardApi('GET')->assertOk()->assertJsonPath('data.steps.1', [
         'key' => 'landing_space',
         'done' => false,
-        'space' => ['cuid' => $this->welcome->cuid, 'name' => 'Welcome', 'slug' => 'welcome', 'can_contribute' => $may],
+        'space' => ['cuid' => $this->welcome->cuid, 'name' => 'Welcome', 'slug' => 'welcome', 'type' => 'discussion', 'can_contribute' => $may],
     ]);
 })->with(['everyone posts' => [KnowiiSpacePostingPolicy::Members, true], 'the moderators post' => [KnowiiSpacePostingPolicy::Moderators, false]]);
+
+test('the landing space tells its type', function (KnowiiSpaceType $type) {
+    $this->welcome->update(['type' => $type]);
+    cardLandAt($this->welcome);
+    cardJoin();
+
+    cardApi('GET')->assertOk()->assertJsonPath('data.steps.1.space.type', $type->value);
+})->with([
+    'discussion' => [KnowiiSpaceType::Discussion],
+    'chat' => [KnowiiSpaceType::Chat],
+    'pages' => [KnowiiSpaceType::Pages],
+    'course' => [KnowiiSpaceType::Course],
+    'resources' => [KnowiiSpaceType::Resources],
+    'events' => [KnowiiSpaceType::Events],
+]);
 
 /**
  * A direct message or a notice of the author, in a conversation of the community of the test
@@ -698,3 +713,38 @@ test('the number of queries does not grow with the spaces or with the open cards
     expect(GettingStarted::openOf($this->person))->toHaveCount(3)
         ->and($count($list))->toBe($one);
 });
+
+test('an open card adds a fixed number of queries to a page', function (string $path, int $most) {
+    // The landing space opens to a group: the longest way to read the steps
+    $this->welcome->update(['visibility' => KnowiiSpaceVisibility::Groups]);
+    $group = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Free tier']);
+    $this->welcome->accessGroups()->attach($group);
+    cardLandAt($this->welcome);
+    cardJoin();
+    $group->members()->attach($this->person, ['manual' => true]);
+    // The first page of the day also records the visit
+    cardPage($path);
+    $added = static function () use ($path): int {
+        $counts = [];
+        foreach ([null, KnowiiGettingStartedState::Open] as $state) {
+            cardSetState($state);
+            $user = User::query()->findOrFail(test()->person->id);
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            test()->actingAs($user)->get($path)->assertOk()
+                ->assertInertia(static fn (AssertableInertia $page) => $state === null ? $page->where('gettingStarted', null) : $page->where('gettingStarted.state', 'open'));
+            $counts[] = count(DB::getQueryLog());
+            DB::disableQueryLog();
+        }
+
+        return $counts[1] - $counts[0];
+    };
+
+    $few = $added();
+    expect($few)->toBeLessThanOrEqual($most);
+
+    foreach (range(2, 30) as $n) {
+        cardSpace("space-{$n}")->accessGroups()->attach($group);
+    }
+    expect($added())->toBe($few);
+})->with(['the community home' => ['/community/harbour-of-cards', 9], 'the dashboard' => ['/dashboard', 12]]);

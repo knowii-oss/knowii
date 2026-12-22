@@ -161,7 +161,9 @@ final class Landing
         $landing = Space::query()
             ->where('community_id', $community->id)
             ->whereIn('id', Community::query()->whereKey($community->id)->select('landing_space_id'))
-            ->first();
+            ->first()
+            // The rules of the space read its community: the one that is already here
+            ?->setRelation('community', $community);
 
         return $landing !== null && $landing->type !== KnowiiSpaceType::Link && Gate::forUser($member)->allows('view', $landing) ? $landing : null;
     }
