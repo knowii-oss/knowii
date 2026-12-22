@@ -58,6 +58,10 @@ return [
     // date that each visit replaces, and the rows of `space_visits` are replaced at each visit and go with the membership (a member
     // who leaves or is removed) and with the account. Nothing accumulates, so `retention:prune` has no step for them.
 
+    // The state of the "Getting started" card (#1398, ADR 0083) has no period of its own: `community_members.getting_started` is
+    // one value per membership and goes with it (a member who leaves or is removed) and with the account. Nothing accumulates, so
+    // `retention:prune` has no step for it.
+
     // The proof of a new sign-in for the deletion of an account without a password (#1521, ADR 0052) has no period of its own:
     // `users.deletion_signed_in_at` is one time per account, replaced by each new proof, cleared by the deletion that uses it and
     // deleted with the account. It holds only services.oidc.fresh_sign_in_seconds. Nothing accumulates, so `retention:prune` has

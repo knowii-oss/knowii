@@ -191,7 +191,7 @@ test('the privacy policy lists the cookies and the browser storage, with the ses
 
 test('the privacy policy names the text that was not sent, kept in the browser (#1622)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-22')
         ->where('html', fn (string $html) => str_contains($html, '<td>The text of a post, a page or a lesson that you wrote and did not send</td>')
             && str_contains($html, '<td>Gives your text back after a closed tab, a reload or a crash. It stays only in your browser and is never sent to the server before you publish it</td>')
             && str_contains($html, '<td>Until you publish or discard it, until you sign out, or 7 days after your last change</td>'))
@@ -308,15 +308,15 @@ test('the privacy policy tells about notifications and how long they stay (#1474
 
 test('the privacy policy tells about the follows, the space levels and the entitlements of a sign-in account (#1505, approved 2026-11-16)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('html', fn (string $html) => str_contains($html, 'the threads that you follow or muted and the level that you chose for each space (Everything, Only what is for me, or Muted), which Knowii keeps while you are a member of the community and which you can change at any time,')
+        ->where('html', fn (string $html) => str_contains($html, 'the threads that you follow or muted and the level that you chose for each space (Everything, Only what is for me, or Muted), which Knowii keeps while you are a member of the community and which you can change at any time, the state of the &quot;Getting started&quot; card of each community that you joined (shown, hidden by you, or done),')
             && str_contains($html, 'and, when you sign in with the sign-in provider of this site, the list of what your account there gives access to, which this site reads when you sign in, when it changes, and once a night, to open or close the spaces of a community.')
-            && str_contains($html, 'Follows, mutes and space levels: while you are a member of the community.'))
+            && str_contains($html, 'Follows, mutes, space levels and the state of the &quot;Getting started&quot; card: while you are a member of the community.'))
     );
 });
 
 test('the privacy policy says that a public space is read by anyone, with the name and the picture (#1387)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-22')
         ->where('html', fn (string $html) => str_contains($html, 'What you post in a public space of a community can be read by anyone on the internet, with your name and your picture.')
             && ! str_contains($html, 'The space tells you so before you post.')));
 });
@@ -339,7 +339,7 @@ test('the privacy policy says what Knowii keeps when a manager removes a member,
 
 test('the privacy policy tells about the time zone, the last visit and the visits of spaces (#1476, approved 2026-11-16)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-22')
         ->where('html', fn (string $html) => str_contains($html, 'your time zone, which your browser gives when you sign up or which you set yourself, to show times in your zone; the date of your last visit (a date without an hour, replaced at each visit, that nobody else can see), to show you what is new since then; and your choice to show or hide pop-ups.')
             && str_contains($html, 'and when you saw it), and the date and hour of your last visit of each space, to mark the spaces that have something new for you, and, when you sign in with the sign-in provider of this site')
             && str_contains($html, 'Time zone and pop-up choice: while your account exists. Last visit date: replaced at each visit. Last visit of each space: replaced at each visit, and deleted when you leave the community.'))
@@ -348,7 +348,7 @@ test('the privacy policy tells about the time zone, the last visit and the visit
 
 test('the privacy policy says that a deleted message, post or comment with answers leaves an empty marker (#1565)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-22')
         ->where('html', fn (string $html) => str_contains($html, 'A deleted message, and a deleted post or comment that other people answered, leave an empty marker without their text.')
             && ! str_contains($html, 'This message was deleted'))
     );
@@ -358,7 +358,7 @@ test('the privacy policy says that the waitlist takes no new address, and how lo
     config(['retention.waitlist_months' => 12]);
 
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-22')
         ->where('html', fn (string $html) => str_contains($html, 'Waitlist and newsletter: your email address, if you join the newsletter, or if you joined the waitlist before it closed.')
             && str_contains($html, 'To send the newsletter emails, and the waitlist emails to the addresses given before it closed: your consent (art. 6(1)(a)).')
             && str_contains($html, 'Waitlist: it takes no new address. The addresses given before are deleted after the launch invitation, at most 12 months after you joined it.')
@@ -368,13 +368,13 @@ test('the privacy policy says that the waitlist takes no new address, and how lo
 
 test('the privacy policy names the time of a new sign-in that confirms a deletion (#1521)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-22')
         ->where('html', fn (string $html) => str_contains($html, 'the identifier of that account and the date you connected it, and the time of a new sign-in with it when you confirm the deletion of an account that has no password;')));
 });
 
 test('the privacy policy names the events and what they hold in the content of a member (#1513, approved 2026-11-17, #1516)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-22')
         ->where('html', fn (string $html) => str_contains($html, 'chat messages, direct messages, pages, lessons, events (their title, description, date, place, meeting address, replay link and notes, and who created them), and uploaded images and their alternative text.'))
     );
 });
@@ -388,14 +388,14 @@ test('the privacy policy names the replay link and the notes of events, and the 
 
 test('the privacy policy names the headline in the fields of the profile (#1688, approved 2026-11-20)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-22')
         ->where('html', fn (string $html) => str_contains($html, 'Profile: what you choose to add (headline, bio, location, phone number, links to your sites and social accounts), and which of these fields other members see. Your phone number is hidden by default.'))
     );
 });
 
 test('the privacy policy tells who sees the member list of a community, and what an entry holds (#148, approved 2026-11-20)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-22')
         ->where('html', fn (string $html) => str_contains($html, 'Members of a community see what you post in it, and the profile fields you choose to show. The members of a community see its member list: your name, your username, your picture, your headline, your role and the date you joined.')
             // The sentence of before the member directory is gone: the list is no longer for the managers only
             && ! str_contains($html, 'The owner and the administrators of a community see its member list.'))
@@ -404,7 +404,7 @@ test('the privacy policy tells who sees the member list of a community, and what
 
 test('the privacy policy tells that a member can hide from the member lists, and who still sees them (#1466, approved 2026-11-23)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-22')
         ->where('html', fn (string $html) => str_contains($html, 'and your choice to show or hide your online status, and your choice to show or hide yourself in the member lists of your communities,')
             && str_contains($html, 'The members of a community see its member list: your name, your username, your picture, your headline, your role and the date you joined. You can hide yourself from the member lists in your profile. The owner, the administrators and the moderators who manage members still see you there, with your choice, and the owner, the administrators and the moderators of a community are always in its member list.'))
     );
@@ -412,7 +412,7 @@ test('the privacy policy tells that a member can hide from the member lists, and
 
 test('the privacy policy tells about the member tags, who sees them and how long they stay (#1389, approved 2026-11-22)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-22')
         ->where('html', fn (string $html) => str_contains($html, 'your access groups, the tags that the managers of a community put on you, the lessons')
             && str_contains($html, 'The managers of a community can put tags on you, for example &quot;Founder&quot;. A tag is a short name and holds no other text.')
             && str_contains($html, 'The members of a community see the tags that its managers chose to show, on your profile and in the member list there. The owner, the administrators and the moderators who manage members see all your tags in that community. Your data export lists all of them.')
@@ -422,7 +422,7 @@ test('the privacy policy tells about the member tags, who sees them and how long
 
 test('the privacy policy tells that an invitation can carry access groups and tags (#1390, approved 2026-11-22)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-22')
         ->where('html', fn (string $html) => str_contains($html, 'the invitations sent to your email address, with the access groups and the tags that they give when you join,')
             && str_contains($html, 'when a manager of a community invites you, they give us your email address, and they can choose the access groups and the tags that you get when you join.'))
     );
@@ -430,14 +430,14 @@ test('the privacy policy tells that an invitation can carry access groups and ta
 
 test('the privacy policy tells that the move of a community can carry the choice to be hidden from its member list (#1396)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-22')
         ->where('html', fn (string $html) => str_contains($html, 'When a community moves to Knowii from another tool, its owner can ask us to import its people. With your address, the owner can then give us the choice that you made in that tool to be hidden from its member list. The managers of the community see this choice on your invitation. When you then join that community, in any way, you are hidden from the member lists of all your communities on Knowii. You can change this in your profile.'))
     );
 });
 
 test('the privacy policy tells that the managers of a community choose the access groups of every new member (#1398)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-22')
         ->where('html', fn (string $html) => str_contains($html, 'You can change this in your profile. The managers of a community can also choose access groups that every new member gets when they join.'))
     );
 });
@@ -471,7 +471,7 @@ test('the privacy policy tells about the answers to events, who sees them and ho
     config(['retention.event_answers_days' => 90]);
 
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-22')
         ->where('html', fn (string $html) => str_contains($html, 'Your answers to events (yes, replay only or no), until 90 days after the event or until you leave the community.')
             && str_contains($html, 'The host and the team of an event see who answered yes or replay only. They do not see when you open the meeting.')
             && str_contains($html, 'We do not record who attends a meeting.')
@@ -517,7 +517,7 @@ test('the privacy policy tells about the sign-up that waits for its link, and th
 
 test('the privacy policy says that a conversation of direct messages with nobody left in it is deleted with its messages (ADR 0028, 2026-12-18)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-22')
         ->where('html', fn (string $html) => str_contains($html, 'A conversation of direct messages that has nobody left in it is deleted with its messages.'))
     );
 });
@@ -526,7 +526,7 @@ test('the privacy policy and its template say that a person who leaves a communi
     $sentence = 'When you leave a community or a manager removes you from it, you leave its group conversations: the other participants see that you left, and you do not get them back if you join again.';
 
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-22')
         ->where('html', fn (string $html) => str_contains($html, $sentence))
     );
     expect((string) file_get_contents(resource_path('legal-templates/policy.md')))->toContain($sentence);

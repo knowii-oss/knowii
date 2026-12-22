@@ -140,6 +140,12 @@ test('the template of the privacy policy tells that the managers of a community 
         ->toContain('You can change this in your profile. The managers of a community can also choose access groups that every new member gets when they join.');
 });
 
+test('the template of the privacy policy tells about the state of the "Getting started" card and how long it stays (#1398)', function () {
+    expect(File::get(legalTemplatesFolder().'/policy.md'))
+        ->toContain('which you can change at any time, the state of the "Getting started" card of each community that you joined (shown, hidden by you, or done), and the notifications')
+        ->toContain('12. Follows, mutes, space levels and the state of the "Getting started" card: while you are a member of the community.');
+});
+
 test('the template of the privacy policy tells about the joins through an invite link (#1391)', function () {
     $policy = File::get(legalTemplatesFolder().'/policy.md');
 
