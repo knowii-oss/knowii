@@ -100,7 +100,7 @@ export function DeleteContentDialog(props: DeleteContentDialogProps) {
       }
     >
       {children || authorName !== null ? (
-        <div ref={fields} className="flex flex-col gap-4">
+        <div ref={fields} className="flex flex-col gap-4 wrap-anywhere">
           {children}
           {authorName !== null && (
             <>

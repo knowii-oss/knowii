@@ -151,8 +151,8 @@ export function Dialog({
             >
               <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
                 <div className="min-w-0">
-                  <DialogTitle className="flex items-center gap-2 text-lg font-extrabold">{title}</DialogTitle>
-                  {description && <Description className="mt-1 text-sm text-muted">{description}</Description>}
+                  <DialogTitle className="flex items-center gap-2 text-lg font-extrabold wrap-anywhere">{title}</DialogTitle>
+                  {description && <Description className="mt-1 text-sm wrap-anywhere text-muted">{description}</Description>}
                 </div>
                 <button
                   type="button"

@@ -41,6 +41,15 @@ describe('RemoveMemberDialog (#1394, reports design decision 15)', () => {
     expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
   });
 
+  it('breaks a long name without spaces in the title and in the text (#1824)', async () => {
+    const name = 'N'.repeat(100);
+    const { user } = renderDialog({ name });
+    await user.click(because());
+
+    expect(screen.getByRole('heading', { name: `Remove ${name}?` })).toHaveClass('wrap-anywhere');
+    expect(screen.getByText(new RegExp(`${name} will read`)).closest('form')).toHaveClass('wrap-anywhere');
+  });
+
   it('for another reason: no rule, no note', async () => {
     const { onRemove, user } = renderDialog();
     await user.click(another());

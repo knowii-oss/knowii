@@ -50,6 +50,13 @@ describe('DeleteContentDialog (#1394, reports design decision 15)', () => {
     expect(onDelete).toHaveBeenCalledExactlyOnceWith(null);
   });
 
+  it('breaks a long name without spaces (#1824)', () => {
+    const name = 'N'.repeat(100);
+    renderDialog({ authorName: name });
+
+    expect(screen.getByText(new RegExp(`${name} will read`)).parentElement).toHaveClass('wrap-anywhere');
+  });
+
   it('the content of another person: says that the author reads the note, and requires the rule', async () => {
     const { onDelete, user } = renderDialog();
     expect(screen.getByText('Bruno will read the rule and your note in their account. They will not read your name.')).toBeInTheDocument();
