@@ -2,13 +2,17 @@
 
 namespace App\Actions\CommunityMembers;
 
+use App\Actions\Reports\TeamRemovals;
 use App\Contracts\CommunityMembers\RemovesCommunityMembers;
+use App\Enums\KnowiiModerationContentAction;
+use App\Enums\KnowiiReportItemKind;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Models\Community;
 use App\Models\CommunityJoinBlock;
 use App\Models\User;
 use App\Support\CommunityRoles;
 use App\Support\LiveConnections;
+use App\Support\RemovalReason;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -23,9 +27,14 @@ class RemoveCommunityMember implements RemovesCommunityMembers
      * removed them: they cannot join the community again by themselves, even when it is open, until an invitation that
      * they accept or a manager lifts it (#1486). A member who leaves by themselves keeps that freedom.
      *
+     * With a `ground`, the removal is because of what the member wrote or of their profile (#1394, decision 15 of the reports
+     * design): it makes a decided case with the copy of the profile, or decides the open report on the profile, and the
+     * member reads a statement with the note. Without it, the removal is for another reason and makes none. A decision in
+     * the queue (DecideModerationCase) gives no `ground` here: its case holds it.
+     *
      * @throws AuthorizationException
      */
-    final public function remove(User $user, Community $community, string $memberCuid): void
+    final public function remove(User $user, Community $community, string $memberCuid, array $input = []): void
     {
         Gate::forUser($user)->authorize('removeCommunityMember', $community);
 
@@ -35,10 +44,17 @@ class RemoveCommunityMember implements RemovesCommunityMembers
             throw new AuthorizationException('You cannot remove this member');
         }
 
-        DB::transaction(static function () use ($community, $target) {
+        $reason = RemovalReason::forMember($input);
+        $remove = static function () use ($community, $target): void {
             $community->removeUser($target);
             CommunityJoinBlock::query()->firstOrCreate(['community_id' => $community->id, 'user_id' => $target->id]);
-        });
+        };
+        if ($reason === null) {
+            DB::transaction($remove);
+        } else {
+            TeamRemovals::assertMayDecideOpenCase($user, $community, KnowiiReportItemKind::Profile, $target->cuid);
+            TeamRemovals::remove($user, $community, KnowiiReportItemKind::Profile, $target->cuid, $reason, KnowiiModerationContentAction::Kept, true, $remove);
+        }
 
         Log::info('Community member removed', ['community' => $community->cuid, 'member' => $target->cuid]);
         CommunityMembersChanged::dispatch($community->cuid);

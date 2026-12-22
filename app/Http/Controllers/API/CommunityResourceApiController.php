@@ -90,13 +90,17 @@ class CommunityResourceApiController extends Controller
 
     /**
      * Delete a resource with its comments, reactions and captured content (#324): the curator, a member who manages the
-     * spaces, or a moderator of the space.
+     * spaces, or a moderator of the space. A person who did not add the resource must rank above the member who added it
+     * (403), and names the rule that it breaks: that member reads the rule and the note in "Decisions about your content",
+     * without the name of the person who deleted it. The curator gives no rule for their own resource (400).
      *
      * @throws AuthenticationException
      */
+    #[BodyParameter('ground', description: 'The rule that the resource breaks, required for the resource of another member: policy_illegal, policy_harassment, policy_minors, policy_personal_data, policy_impersonation, policy_spam, policy_malware, policy_rights or community_rules', required: false, type: 'string', example: 'policy_spam')]
+    #[BodyParameter('note', description: 'A note to the member who added it, who reads it (up to 1,000 characters). Required with policy_illegal and community_rules', required: false, type: 'string')]
     final public function destroy(Request $request, Community $community, Space $space, CommunityResource $resource): Response
     {
-        app(DeletesCommunityResources::class)->delete($request->user() ?? throw new AuthenticationException, $resource);
+        app(DeletesCommunityResources::class)->delete($request->user() ?? throw new AuthenticationException, $resource, $request->only(['ground', 'note']));
 
         return self::deleted();
     }

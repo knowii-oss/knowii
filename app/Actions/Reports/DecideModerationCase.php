@@ -2,7 +2,6 @@
 
 namespace App\Actions\Reports;
 
-use App\Constants;
 use App\Contracts\Chat\DeletesChatMessages;
 use App\Contracts\Comments\DeletesComments;
 use App\Contracts\CommunityMembers\RemovesCommunityMembers;
@@ -26,6 +25,7 @@ use App\Models\User;
 use App\Support\CommunityRoles;
 use App\Support\InvitationGrants;
 use App\Support\PlainText;
+use App\Support\RemovalReason;
 use App\Support\ReportableItem;
 use App\Support\ReportableItems;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -103,16 +103,7 @@ class DecideModerationCase implements DecidesModerationCases
                 app(RemovesCommunityMembers::class)->remove($user, $community, $locked->author->cuid);
             }
 
-            $locked->forceFill([
-                'status' => KnowiiModerationCaseStatus::Decided,
-                'content_action' => $decision['content_action'],
-                'member_removed' => $decision['remove_member'],
-                'ground' => $decision['ground'],
-                'note' => $decision['note'],
-                'decided_by' => $user->id,
-                'decided_at' => now(),
-                'closed_at' => now(),
-            ])->save();
+            ModerationDecisions::save($locked, $user, $decision['content_action'], $decision['remove_member'], $decision['reason']);
 
             return $locked;
         });
@@ -131,7 +122,7 @@ class DecideModerationCase implements DecidesModerationCases
      * two rules; a "keep" carries no rule and no note.
      *
      * @param  array<mixed>  $input
-     * @return array{content_action: KnowiiModerationContentAction, delete_replies: bool, remove_member: bool, ground: ?KnowiiModerationGround, note: ?string}
+     * @return array{content_action: KnowiiModerationContentAction, delete_replies: bool, remove_member: bool, reason: ?RemovalReason}
      */
     private static function validated(ModerationCase $case, array $input): array
     {
@@ -140,8 +131,7 @@ class DecideModerationCase implements DecidesModerationCases
             'content_action' => ['required', 'string', Rule::in([KnowiiModerationContentAction::Kept->value, KnowiiModerationContentAction::Removed->value])],
             'delete_replies' => ['sometimes', 'boolean'],
             'remove_member' => ['sometimes', 'boolean'],
-            'ground' => ['nullable', 'string', Rule::enum(KnowiiModerationGround::class)],
-            'note' => ['nullable', 'string', 'max:'.Constants::MODERATION_NOTE_MAX_LENGTH],
+            ...RemovalReason::rules(),
         ]);
         $validator->after(static function (ValidatorInstance $validator) use ($case, $input): void {
             if ($validator->errors()->isNotEmpty()) {
@@ -169,11 +159,7 @@ class DecideModerationCase implements DecidesModerationCases
 
                 return;
             }
-            if ($ground === null) {
-                $validator->errors()->add('ground', 'Choose the rule that it breaks.');
-            } elseif ($ground->needsNote() && $note === null) {
-                $validator->errors()->add('note', 'Name the law or the rule, and say why.');
-            }
+            RemovalReason::check($validator, $ground, is_string($note) ? $note : null);
         });
 
         /** @var array{content_action: string, delete_replies?: bool|int|string, remove_member?: bool|int|string, ground?: string|null, note?: string|null} $validated */
@@ -184,8 +170,7 @@ class DecideModerationCase implements DecidesModerationCases
             'content_action' => self::contentAction($validated['content_action'], filter_var($validated['delete_replies'] ?? false, FILTER_VALIDATE_BOOLEAN)),
             'delete_replies' => filter_var($validated['delete_replies'] ?? false, FILTER_VALIDATE_BOOLEAN),
             'remove_member' => filter_var($validated['remove_member'] ?? false, FILTER_VALIDATE_BOOLEAN),
-            'ground' => $ground !== null ? KnowiiModerationGround::from($ground) : null,
-            'note' => $validated['note'] ?? null,
+            'reason' => $ground !== null ? new RemovalReason(KnowiiModerationGround::from($ground), $validated['note'] ?? null) : null,
         ];
     }
 
@@ -227,11 +212,11 @@ class DecideModerationCase implements DecidesModerationCases
     {
         $model = $item->model;
         match (true) {
-            $model instanceof Post => app(DeletesPosts::class)->delete($user, $model, ['delete_comments' => $withReplies]),
-            $model instanceof Comment => app(DeletesComments::class)->delete($user, $model, ['delete_replies' => $withReplies]),
+            $model instanceof Post => app(DeletesPosts::class)->removeByDecision($user, $model, $case, $withReplies),
+            $model instanceof Comment => app(DeletesComments::class)->removeByDecision($user, $model, $case, $withReplies),
             $model instanceof ChatMessage && $model->isDirectMessage() => app(DeletesChatMessages::class)->removeByDecision($user, $model, $case),
             $model instanceof ChatMessage => app(DeletesChatMessages::class)->delete($user, $model),
-            $model instanceof CommunityResource => app(DeletesCommunityResources::class)->delete($user, $model),
+            $model instanceof CommunityResource => app(DeletesCommunityResources::class)->removeByDecision($user, $model, $case),
             // A profile is never removed as content: the validation refuses it
             $model instanceof User => null,
         };

@@ -81,13 +81,17 @@ class MemberApiController extends Controller
     }
 
     /**
-     * Remove a member from the community, within the same role hierarchy. What they wrote stays.
+     * Remove a member from the community, within the same role hierarchy. What they wrote stays. When you remove them
+     * because of what they wrote or of their profile, give `ground` and `note`: the member reads both in "Decisions about your
+     * content", without your name. Without `ground`, the removal is for another reason and the member gets no statement.
      *
      * @throws AuthenticationException
      */
+    #[BodyParameter('ground', description: 'The rule that the member broke with what they wrote or with their profile: policy_illegal, policy_harassment, policy_minors, policy_personal_data, policy_impersonation, policy_spam, policy_malware, policy_rights or community_rules. Leave it out for a removal for another reason', required: false, type: 'string', example: 'policy_harassment')]
+    #[BodyParameter('note', description: 'What they wrote, or what in their profile breaks the rule (up to 1,000 characters). The removed member reads it. Always required with ground', required: false, type: 'string', example: 'Insults in three comments on Monday.')]
     final public function destroy(Request $request, Community $community, string $member): Response
     {
-        app(RemovesCommunityMembers::class)->remove($request->user() ?? throw new AuthenticationException, $community, $member);
+        app(RemovesCommunityMembers::class)->remove($request->user() ?? throw new AuthenticationException, $community, $member, $request->only(['ground', 'note']));
 
         return self::deleted();
     }

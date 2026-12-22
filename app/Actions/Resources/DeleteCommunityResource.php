@@ -2,11 +2,17 @@
 
 namespace App\Actions\Resources;
 
+use App\Actions\Reports\ModerationDecisions;
+use App\Actions\Reports\TeamRemovals;
 use App\Contracts\Resources\DeletesCommunityResources;
+use App\Enums\KnowiiModerationContentAction;
+use App\Enums\KnowiiReportItemKind;
 use App\Events\CommunityResources\CommunityResourceDeleted;
 use App\Models\CommunityResource;
+use App\Models\ModerationCase;
 use App\Models\User;
 use App\Support\ContentFiles;
+use App\Support\RemovalReason;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
@@ -14,13 +20,40 @@ use Illuminate\Support\Facades\Log;
  * The curator, a member who manages the spaces, or a moderator of the space deletes a resource (#324). The database
  * deletes its comments, reactions and captures by cascade; the files go after the commit: the captured article
  * images, and the shared page with its cover and icon when no other community uses it (#1265).
+ *
+ * The delete of the resource of another person names the rule and makes a decided case, or decides the open report on it
+ * (#1394, TeamRemovals): the curator reads a statement.
  */
 class DeleteCommunityResource implements DeletesCommunityResources
 {
-    final public function delete(User $user, CommunityResource $resource): void
+    final public function delete(User $user, CommunityResource $resource, array $input = []): void
     {
         Gate::forUser($user)->authorize('delete', $resource);
+        // The person who added it reads why (#1394). A resource without a curator has nobody to tell
+        $curatorId = $resource->curator?->user_id;
+        $reason = RemovalReason::forContent($input, $curatorId !== null && $curatorId !== $user->id);
+        if ($reason === null) {
+            self::apply($user, $resource);
 
+            return;
+        }
+
+        TeamRemovals::assertMayDecideOpenCase($user, $resource->community, KnowiiReportItemKind::Resource, $resource->cuid);
+        TeamRemovals::remove(
+            $user, $resource->community, KnowiiReportItemKind::Resource, $resource->cuid, $reason, KnowiiModerationContentAction::Removed, false,
+            static fn () => self::apply($user, $resource),
+        );
+    }
+
+    final public function removeByDecision(User $user, CommunityResource $resource, ModerationCase $case): void
+    {
+        ModerationDecisions::assertRemoves($user, $case, $resource);
+
+        self::apply($user, $resource);
+    }
+
+    private static function apply(User $user, CommunityResource $resource): void
+    {
         // Read before the rows go: the event names the space, the cleanup reads the shared page
         $resource->loadMissing(['community', 'space']);
         $event = new CommunityResourceDeleted($resource);
