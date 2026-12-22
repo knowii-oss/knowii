@@ -18,6 +18,8 @@ class CommentResource extends AbstractKnowiiJsonResource
      */
     final public function toArray(Request $request): array
     {
+        /** @var Comment $comment */
+        $comment = $this->resource;
         $deleted = $this->isDeleted();
 
         return [
@@ -34,6 +36,9 @@ class CommentResource extends AbstractKnowiiJsonResource
             // Count per emoji and whether the current member reacted (when the reactions are loaded)
             'reactions' => $this->when($this->relationLoaded('reactions'), fn () => $deleted ? [] : $this->reactionSummary($request->user())),
             'deleted_at' => $this->deleted_at,
+            // A marker that a decision of the team left, for its author only ("Removed by the team. See why"): the cuid of the
+            // decision. No other reader gets the key (ModerationCases::attachRemovals())
+            'removal_case_cuid' => $this->when($comment->removalCaseCuid !== null, $comment->removalCaseCuid),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

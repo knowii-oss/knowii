@@ -6,6 +6,7 @@ use App\Models\Community;
 use App\Models\ModerationCase;
 use App\Models\User;
 use App\Support\Conversations;
+use App\Support\InstanceValues;
 use App\Support\InvitationGrants;
 use App\Support\ModerationCases;
 use Illuminate\Http\Request;
@@ -64,6 +65,11 @@ class CommunityResource extends AbstractKnowiiJsonResource
                 $this->serializeLargeFields,
                 fn () => Conversations::unreadTotal($user, $community),
             ),
+            // The owner, and whether the owner also runs the platform (#1394, design 6.2 point 7): the report dialog says, before
+            // a send, that the team cannot decide on the content of the owner. For a member, with the large fields only: never
+            // a visitor, a person who is not a member or a list, and never the address of the account
+            'owner' => $this->when($this->serializeLargeFields, fn () => $community->owner->toResource(AuthorResource::class)),
+            'owner_runs_platform' => $this->when($this->serializeLargeFields, fn () => InstanceValues::isOperatorAccount($community->owner)),
             // The open reports that the member may decide on (#1394, design 6.4 point 1), with the large fields: for a person
             // who reads the queue ("delete content") and, with a token, only with `moderation:read`. Absent for everyone else
             'open_moderation_cases' => $this->when(

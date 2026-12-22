@@ -39,7 +39,7 @@ class CommunityResourceCommentApiController extends Controller
     final public function index(Request $request, Community $community, Space $space, CommunityResource $resource): JsonResponse
     {
         Gate::authorize('view', $resource);
-        $page = CommentThread::page($resource, CommentThread::pagination($request));
+        $page = CommentThread::page($resource, CommentThread::pagination($request), $request->user());
 
         return self::success('Comments', $page['metadata'], $page['items']->toResourceCollection());
     }

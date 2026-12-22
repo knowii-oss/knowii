@@ -40,7 +40,7 @@ class CommunityResourceController extends Controller
         $resource = $space->resources()->where('slug', $resourceSlug)->with($isMember ? ['curator', 'resource', 'capture', 'space'] : ['curator', 'resource', 'space'])->firstOrFail();
 
         JsonResource::withoutWrapping();
-        $comments = CommentThread::page($resource, CommentThread::firstPage());
+        $comments = CommentThread::page($resource, CommentThread::firstPage(), $request->user());
 
         // WARNING: The props passed here must remain aligned with the props expected by the page (Pages/Resources/Show.tsx)
         return Jetstream::inertia()->render($request, 'Resources/Show', [

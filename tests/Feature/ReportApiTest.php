@@ -1,6 +1,7 @@
 <?php
 
 use App\ApiRoutes;
+use App\Constants;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
@@ -64,8 +65,10 @@ test('a member reports a post: 201 with the report, then 200 with the same repor
         ->assertJsonPath('data.reason', 'spam')
         ->assertJsonPath('data.text', "The same link\nin every space")
         ->assertJsonPath('data.good_faith', false)
-        ->assertJsonPath('data.result', 'open');
-    expect(array_keys($created->json('data')))->toEqualCanonicalizing(['cuid', 'community', 'item_kind', 'item_cuid', 'reason', 'text', 'good_faith', 'result', 'created_at']);
+        ->assertJsonPath('data.result', 'open')
+        ->assertJsonPath('data.result_label', 'Open')
+        ->assertJsonPath('data.item_url', route('posts.show', ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $this->space->slug, 'postSlug' => $this->post->slug]));
+    expect(array_keys($created->json('data')))->toEqualCanonicalizing(['cuid', 'community', 'item_kind', 'item_cuid', 'reason', 'text', 'good_faith', 'result', 'result_label', 'item_url', 'created_at']);
     $again->assertJsonPath('data.cuid', $report->cuid)->assertJsonPath('data.reason', 'spam')
         ->assertJsonPath('message', 'You reported this already.');
 });
@@ -116,7 +119,18 @@ test('the answers of the refusals: 400, 403, 422 and 429', function () {
         ->assertJsonPath('message', $this->c['owner']->name.' runs this community, so its team cannot decide on what they write. To report it, write to Example Ltd (Ireland), who runs this platform: operator@example.com.');
 
     RateLimiter::increment('reports-daily:'.$this->c['member']->id.':'.$this->c['community']->id, 86400, 10);
-    rpaReport(rpaPostBody())->assertStatus(429);
+    rpaReport(rpaPostBody())->assertStatus(429)->assertHeader('Retry-After')
+        ->assertJsonPath('message', 'You sent many reports today. You can send more tomorrow, or write to operator@example.com.');
+});
+
+test('the limit of reports in one minute answers in words for the dialog', function () {
+    Sanctum::actingAs($this->c['member'], ['reports:write']);
+    foreach (range(1, Constants::REPORTS_PER_MINUTE) as $i) {
+        rpaReport(rpaPostBody())->assertSuccessful();
+    }
+
+    rpaReport(rpaPostBody())->assertStatus(429)->assertHeader('Retry-After')
+        ->assertJsonPath('message', 'You sent several reports in a short time. Wait a minute, then send again.');
 });
 
 test('a report "Against the law" answers 201 and mails the operator', function () {

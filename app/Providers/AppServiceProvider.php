@@ -290,6 +290,7 @@ use App\Contracts\Users\UpdatesNotificationSettings;
 use App\Contracts\Users\UpdatesOnlineStatus;
 use App\Contracts\Users\UpdatesTimeZones;
 use App\Contracts\Users\VerifiesUsernameAvailability;
+use App\Http\Controllers\API\ReportApiController;
 use App\Http\Controllers\Inertia\MemberController;
 use App\Http\Middleware\EnsureRequestIsJson;
 use App\Http\Middleware\StartSessionWithoutTokenAddresses;
@@ -591,7 +592,9 @@ class AppServiceProvider extends ServiceProvider
         // Reports of content per member (#1394, ADR 0081). ReportContent counts the daily limit of a community itself: only a
         // stored report counts there
         RateLimiter::for('reports', static function (Request $request) {
-            return Limit::perMinute(Constants::REPORTS_PER_MINUTE)->by(self::rateLimitKey($request));
+            return Limit::perMinute(Constants::REPORTS_PER_MINUTE)->by(self::rateLimitKey($request))
+                // The dialog of a report shows these words (6.2 of the reports design)
+                ->response(ReportApiController::tooManyInAMinute(...));
         });
 
         // The calendar files of events (#1515): per member, like the answers

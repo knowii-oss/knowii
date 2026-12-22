@@ -434,6 +434,7 @@ test('a wrong social link is left out and logged', function (string $entry) {
 
 test('the pages get the values of the instance in the shared prop "instance"', function () {
     config([
+        'legal.operator' => 'Example Ltd (Ireland)',
         'legal.contact_email' => 'hello@example.com',
         'instance.publisher.name' => 'Example Ltd',
         'instance.footer.note' => 'Made in Ireland.',
@@ -442,6 +443,7 @@ test('the pages get the values of the instance in the shared prop "instance"', f
     ]);
 
     $this->get('/login')->assertOk()->assertInertia(fn ($page) => $page->where('instance', [
+        'operator' => 'Example Ltd (Ireland)',
         'contactEmail' => 'hello@example.com',
         'publisher' => 'Example Ltd',
         'footerNote' => 'Made in Ireland.',
@@ -458,11 +460,13 @@ test('the pages get the values of the instance in the shared prop "instance"', f
 
 test('an instance that sets no optional value shares empty values: the pages hide what they feed', function () {
     config([
+        'legal.operator' => 'Example Ltd (Ireland)',
         'legal.contact_email' => Constants::INSTANCE_PLACEHOLDER_CONTACT_EMAIL,
         'instance.publisher.name' => '', 'instance.footer.note' => '', 'instance.footer.links' => '', 'instance.social_links' => '',
     ]);
 
     $this->get('/login')->assertOk()->assertInertia(fn ($page) => $page->where('instance', [
+        'operator' => 'Example Ltd (Ireland)',
         'contactEmail' => 'contact@example.com',
         'publisher' => null,
         'footerNote' => null,

@@ -18,6 +18,8 @@ class PostResource extends AbstractKnowiiJsonResource
      */
     final public function toArray(Request $request): array
     {
+        /** @var Post $post */
+        $post = $this->resource;
         $deleted = $this->isDeleted();
 
         return [
@@ -43,6 +45,9 @@ class PostResource extends AbstractKnowiiJsonResource
             // for a whole page with one query (NotificationFollowStates); a resource without it has no such field
             'follow_state' => $this->when($this->relationLoaded('follow'), fn () => $this->follow?->state->value),
             'deleted_at' => $this->deleted_at,
+            // A marker that a decision of the team left, for its author only ("Removed by the team. See why"): the cuid of the
+            // decision. No other reader gets the key (ModerationCases::attachRemovals())
+            'removal_case_cuid' => $this->when($post->removalCaseCuid !== null, $post->removalCaseCuid),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

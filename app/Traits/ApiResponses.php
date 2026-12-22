@@ -153,8 +153,9 @@ trait ApiResponses
      * Keeps the status code and the headers of the HTTP exception (e.g., Allow, Retry-After).
      *
      * @param  array<string, string>  $headers
+     * @param  ?string  $message  Words that the application writes for the person (a limit of a form); null: the standard text
      */
-    final public static function httpIssue(int $statusCode, array $headers = []): JsonResponse
+    final public static function httpIssue(int $statusCode, array $headers = [], ?string $message = null): JsonResponse
     {
         [$category, $type] = match ($statusCode) {
             Response::HTTP_METHOD_NOT_ALLOWED => [KnowiiApiResponseCategory::Technical, KnowiiApiResponseType::MethodNotAllowed],
@@ -162,8 +163,8 @@ trait ApiResponses
             default => [KnowiiApiResponseCategory::Technical, KnowiiApiResponseType::HttpIssue],
         };
 
-        // WARNING: never use the exception message: it can expose internal details
-        $message = Response::$statusTexts[$statusCode] ?? 'HTTP error';
+        // WARNING: never use the message of an exception of the framework: it can expose internal details
+        $message ??= Response::$statusTexts[$statusCode] ?? 'HTTP error';
 
         $knowiiResponse = new KnowiiApiResponse($category, $type, $message, null, null, null);
 

@@ -4,6 +4,7 @@ namespace App\Support;
 
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use stdClass;
 
@@ -86,8 +87,29 @@ final class LegalPages
             // The same check as updated(): a mark of a template ("[TODO: ...]") is not shown as a date
             'updated' => self::date($meta['updated'] ?? ''),
             'draft' => in_array(strtolower($meta['draft'] ?? 'false'), ['true', 'yes', '1'], true),
-            'html' => Markdown::render(self::fillPlaceholders($markdown)),
+            'html' => self::withAnchors(Markdown::render(self::fillPlaceholders($markdown))),
         ];
+    }
+
+    /**
+     * An id on each heading of the second level, from its words without the number, so that a link opens a section:
+     * "4. How to report content" is `#how-to-report-content` (CONTENT_POLICY_REPORT_ANCHOR in constants.ts). A second heading
+     * with the same words gets none.
+     */
+    private static function withAnchors(string $html): string
+    {
+        $known = [];
+
+        return (string) preg_replace_callback('#<h2>(.*?)</h2>#s', static function (array $heading) use (&$known): string {
+            $text = html_entity_decode(strip_tags($heading[1]), ENT_QUOTES | ENT_HTML5);
+            $id = Str::slug((string) preg_replace('/^[0-9.]+ /', '', $text));
+            if ($id === '' || in_array($id, $known, true)) {
+                return $heading[0];
+            }
+            $known[] = $id;
+
+            return '<h2 id="'.$id.'">'.$heading[1].'</h2>';
+        }, $html);
     }
 
     /**

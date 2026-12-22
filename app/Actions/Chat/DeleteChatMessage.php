@@ -33,9 +33,9 @@ class DeleteChatMessage implements DeletesChatMessages
 
     final public function removeByDecision(User $user, ChatMessage $message, ModerationCase $case): void
     {
+        // The case names the message by its id: a case of another message, also of another community, is not this one
         $ofThisMessage = $case->item_kind === KnowiiReportItemKind::DirectMessage
             && $case->chat_message_id === $message->id
-            && $case->community_id === $message->community_id
             && $message->isDirectMessage();
         if (! $ofThisMessage || ! $case->isOpen() || $message->isDeleted() || $message->isNotice() || ! Gate::forUser($user)->allows('decide', $case)) {
             throw new AuthorizationException('This message can only be removed through a decision on its open report');

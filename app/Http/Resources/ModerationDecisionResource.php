@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Models\ModerationCase;
 use App\Models\User;
 use App\Support\DirectMessageWindow;
+use App\Support\ModerationStatement;
 use Illuminate\Http\Request;
 
 /**
@@ -47,7 +48,9 @@ class ModerationDecisionResource extends AbstractKnowiiJsonResource
             'ground' => $case->ground,
             'note' => $case->note,
             'decided_at' => $case->decided_at,
-            // What was removed, as it was reported: the person can post their text again from it
+            // The words of the statement of reasons (section 11.3 of the reports design), without the note and the copy
+            'statement' => ModerationStatement::of($case, $reader instanceof User ? $reader : null, $withText),
+            // The content of the decision, as it was reported: when it was removed, the person can post their text again from it
             'content_title' => $case->content_title,
             'content_copy' => $withText ? $case->content_copy : null,
             'content_copied_at' => $case->content_copied_at,

@@ -4,10 +4,13 @@ namespace App\Support;
 
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiModerationCaseStatus;
+use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiReportItemKind;
+use App\Models\Comment;
 use App\Models\Community;
 use App\Models\ModerationCase;
+use App\Models\Post;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -112,6 +115,37 @@ final class ModerationCases
             ->where('item_cuid', $itemCuid)
             ->where('status', KnowiiModerationCaseStatus::Open->value)
             ->exists();
+    }
+
+    /**
+     * "Removed by the team of <community>. See why" (7.1 point 3 of the reports design): sets on each marker of a page the
+     * decision that removed the item, for its author only, with one query at most. The marker has no author: the case knows
+     * it. A token also needs `reports:read`, the ability of the decisions about a person.
+     *
+     * @param  iterable<Post|Comment>  $items
+     */
+    public static function attachRemovals(?User $reader, iterable $items): void
+    {
+        $markers = ['post_id' => [], 'comment_id' => []];
+        foreach ($items as $item) {
+            if ($item->isDeleted()) {
+                $markers[$item instanceof Post ? 'post_id' : 'comment_id'][$item->id][] = $item;
+            }
+        }
+        if ($reader === null || ($markers['post_id'] === [] && $markers['comment_id'] === []) || ! InvitationGrants::tokenAllows($reader, 'reports:read')) {
+            return;
+        }
+
+        $cases = ModerationCase::query()->decisionsAbout($reader)
+            ->where('content_action', '!=', KnowiiModerationContentAction::Kept->value)
+            ->where(static fn (Builder $item) => $item->whereIn('post_id', array_keys($markers['post_id']))->orWhereIn('comment_id', array_keys($markers['comment_id'])))
+            ->get(['id', 'cuid', 'post_id', 'comment_id']);
+        foreach ($cases as $case) {
+            $removed = $case->post_id !== null ? $markers['post_id'][$case->post_id] ?? [] : $markers['comment_id'][$case->comment_id ?? 0] ?? [];
+            foreach ($removed as $marker) {
+                $marker->removalCaseCuid = $case->cuid;
+            }
+        }
     }
 
     /**
