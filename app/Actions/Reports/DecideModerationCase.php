@@ -54,8 +54,8 @@ use Illuminate\Validation\Validator as ValidatorInstance;
  * has neither: nobody reads them.
  *
  * A decision that also removes the member locks the community first, before the case, as every action that writes
- * memberships. The row of the case is locked: of two decisions at once, the second one finds the case decided. The case keeps its copy
- * and its author: they are the record of the decision. The log lines hold cuids only.
+ * memberships. The row of the case is locked: of two decisions at once, the second one finds the case decided. The case
+ * keeps its copy and its author: they are the record of the decision. The log lines hold cuids only.
  */
 class DecideModerationCase implements DecidesModerationCases
 {
