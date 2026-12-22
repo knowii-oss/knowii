@@ -1,0 +1,319 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link } from '@inertiajs/react';
+import type { ModerationDecision, Paginated, Report } from '@knowii/common';
+import {
+  knowiiApiClient,
+  REPORT_ITEM_KIND_LABELS,
+  REPORT_REASON_LABELS,
+  useAppData,
+  USER_REPORTS_PAGE_SIZE,
+  USER_REPORTS_URL,
+  USER_REPORTS_VIEW_QUERY_PARAM,
+  useTypedPage,
+} from '@knowii/common';
+import { FaFlag } from 'react-icons/fa6';
+import AppLayout from '@/Layouts/AppLayout';
+import { breadcrumbHome } from '@/Components/BreadcrumbHome';
+import { caseDate } from '@/Components/Moderation/moderation-words';
+import { decisionAnchor } from '@/Components/Reports/RemovalNote';
+import { kindInCommunity, notDecidedText, REPORT_WORDS } from '@/Components/Reports/report-words';
+import {
+  Button,
+  Dialog,
+  EmptyState,
+  focusInView,
+  LinkTabs,
+  LoadMoreButton,
+  useAccountTimeZone,
+  useFocusAfterRender,
+} from '@/Components/ui';
+
+interface Props {
+  // WARNING: aligned with UserReportsPageController::index
+  view: 'sent' | 'decisions';
+  // The first page of the open view; the other list is empty
+  reports: Report[];
+  decisions: ModerationDecision[];
+  // The offset of "Load more", null at the end of the list
+  nextOffset: number | null;
+}
+
+const linkClasses =
+  'touch-target w-fit rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+const rowClasses =
+  'flex scroll-mt-24 flex-col gap-2 rounded-lg border border-border p-4 outline-none focus:outline-2 focus:outline-offset-2 focus:outline-solid focus:outline-primary';
+
+const reportAnchor = (cuid: string) => `report-${cuid}`;
+
+/**
+ * "Your reports" (#1394, reports design 6.3): the reports that the person sent, with the result in the words of the server
+ * and "Withdraw" while a report is open; and the decisions about their content or their membership, each with its statement
+ * of reasons (section 11.3) and the copy of the content. In every community, also one that they left.
+ */
+export default function UserReportsPage({ view, reports, decisions, nextOffset }: Props) {
+  const showsDecisions = view === 'decisions';
+  return (
+    <AppLayout
+      browserPageTitle={REPORT_WORDS.yourReports}
+      breadcrumbItems={[{ label: REPORT_WORDS.yourReports }]}
+      breadcrumbHome={breadcrumbHome()}
+      contentWidth="form"
+    >
+      <div className="flex flex-col gap-6">
+        <h1 id="your-reports-title" tabIndex={-1} className="w-fit rounded-sm text-2xl font-extrabold focus-visible:outline-primary">
+          {REPORT_WORDS.yourReports}
+        </h1>
+        <LinkTabs
+          ariaLabel={REPORT_WORDS.viewsLabel}
+          items={[
+            { label: REPORT_WORDS.sent, href: route(USER_REPORTS_URL), current: !showsDecisions },
+            {
+              label: REPORT_WORDS.decisions,
+              href: route(USER_REPORTS_URL, { [USER_REPORTS_VIEW_QUERY_PARAM]: 'decisions' }),
+              current: showsDecisions,
+            },
+          ]}
+        />
+        {showsDecisions ? (
+          <DecisionList key="decisions" decisions={decisions} nextOffset={nextOffset} />
+        ) : (
+          <SentList key="sent" reports={reports} nextOffset={nextOffset} />
+        )}
+      </div>
+    </AppLayout>
+  );
+}
+
+/**
+ * The rows of a list with "Load more": the focus goes to the first new row
+ */
+function useRows<T extends { cuid: string }>(
+  first: T[],
+  firstNextOffset: number | null,
+  load: (limit: number, offset: number) => Promise<{ ok: true; data: Paginated<T> } | { ok: false; message: string }>,
+  anchor: (cuid: string) => string,
+) {
+  const [items, setItems] = useState(first);
+  const [nextOffset, setNextOffset] = useState(firstNextOffset);
+  const [loaded, setLoaded] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const focusAfterRender = useFocusAfterRender();
+
+  // The server sent the page again (another visit): the list starts again
+  const [shown, setShown] = useState(first);
+  if (shown !== first) {
+    setShown(first);
+    setItems(first);
+    setNextOffset(firstNextOffset);
+    setLoaded(null);
+    setError(null);
+  }
+
+  const loadMore = async () => {
+    if (loading || nextOffset === null) {
+      return;
+    }
+    setLoading(true);
+    const result = await load(USER_REPORTS_PAGE_SIZE, nextOffset);
+    setLoading(false);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    const known = new Set(items.map((item) => item.cuid));
+    const added = result.data.items.filter((item) => !known.has(item.cuid));
+    setItems([...items, ...added]);
+    setNextOffset(result.data.pagination.nextOffset);
+    setLoaded(added.length);
+    setError(null);
+    const target = added[0];
+    if (target) {
+      focusAfterRender(() => document.getElementById(anchor(target.cuid)));
+    }
+  };
+
+  /**
+   * Takes a row away. The next pages move up by one row
+   */
+  const remove = (cuid: string) => {
+    setItems((current) => current.filter((item) => item.cuid !== cuid));
+    setNextOffset((offset) => (offset === null ? null : offset - 1));
+  };
+
+  return { items, nextOffset, loaded, error, loading, loadMore, remove };
+}
+
+function MoreRows({ rows }: { rows: Pick<ReturnType<typeof useRows>, 'loaded' | 'error' | 'loading' | 'loadMore' | 'nextOffset'> }) {
+  return (
+    <>
+      <p role="status" aria-live="polite" className="sr-only">
+        {rows.loaded !== null ? `${rows.loaded} more loaded` : ''}
+      </p>
+      {rows.error !== null && (
+        <p role="alert" className="text-center text-sm text-danger-text">
+          {rows.error}
+        </p>
+      )}
+      {rows.nextOffset !== null && (
+        <LoadMoreButton onClick={() => void rows.loadMore()} loading={rows.loading}>
+          {REPORT_WORDS.loadMore}
+        </LoadMoreButton>
+      )}
+    </>
+  );
+}
+
+function SentList({ reports, nextOffset }: { reports: Report[]; nextOffset: number | null }) {
+  const zone = useAccountTimeZone();
+  const { showToast } = useAppData();
+  const instance = useTypedPage().props.instance;
+  const rows = useRows(reports, nextOffset, knowiiApiClient.users.reports.list, reportAnchor);
+  const [asking, setAsking] = useState<Report | null>(null);
+  const [open, setOpen] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  // The row that gets the focus once the question is closed after a withdraw: the button that opened it is gone
+  const focusAfterClose = useRef<string | null>(null);
+
+  const withdraw = async () => {
+    if (asking === null || withdrawing) {
+      return;
+    }
+    setWithdrawing(true);
+    const result = await knowiiApiClient.communities.reports.withdraw(asking.community.cuid, asking.cuid);
+    setWithdrawing(false);
+    setOpen(false);
+    if (!result.ok) {
+      showToast({ severity: 'error', summary: result.message });
+      return;
+    }
+    const index = rows.items.findIndex((item) => item.cuid === asking.cuid);
+    const neighbour = rows.items[index + 1] ?? rows.items[index - 1];
+    focusAfterClose.current = neighbour ? reportAnchor(neighbour.cuid) : 'your-reports-title';
+    rows.remove(asking.cuid);
+    showToast({ severity: 'success', summary: REPORT_WORDS.withdrawn });
+  };
+
+  return (
+    <>
+      {rows.items.length === 0 && rows.nextOffset === null ? (
+        <EmptyState icon={<FaFlag />} title={REPORT_WORDS.noReport} />
+      ) : (
+        <ul aria-label={REPORT_WORDS.sent} className="flex flex-col gap-3">
+          {rows.items.map((report) => (
+            <li key={report.cuid} id={reportAnchor(report.cuid)} tabIndex={-1} className={rowClasses}>
+              <h2 className="font-bold wrap-anywhere">{kindInCommunity(report)}</h2>
+              <p className="flex flex-wrap gap-x-3 text-sm">
+                <span className="font-semibold">{report.result_label}</span>
+                <span className="text-muted">{caseDate(report.created_at, zone)}</span>
+              </p>
+              <p className="text-sm">{`${REPORT_WORDS.reason}: ${REPORT_REASON_LABELS[report.reason]}`}</p>
+              {report.text && <p className="text-sm whitespace-pre-wrap wrap-anywhere">{`${REPORT_WORDS.yourText}: ${report.text}`}</p>}
+              {report.result === 'not_decided' && instance?.contactEmail && (
+                <p className="text-sm">{notDecidedText(instance.operator, instance.contactEmail)}</p>
+              )}
+              {(report.item_url !== null || report.result === 'open') && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  {report.item_url !== null && (
+                    <Link href={report.item_url} className={linkClasses}>
+                      {`Open the ${REPORT_ITEM_KIND_LABELS[report.item_kind]}`}
+                    </Link>
+                  )}
+                  {report.result === 'open' && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      aria-label={`Withdraw your report: ${kindInCommunity(report)}`}
+                      onClick={() => {
+                        setAsking(report);
+                        setOpen(true);
+                      }}
+                    >
+                      {REPORT_WORDS.withdraw}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <MoreRows rows={rows} />
+      <Dialog
+        open={open}
+        onClose={() => setOpen(false)}
+        onAfterClose={() => {
+          setAsking(null);
+          const target = focusAfterClose.current;
+          focusAfterClose.current = null;
+          if (target !== null) {
+            // After the unmount of the dialog: Headless UI then gives the focus to the last element it knew, in a microtask
+            window.setTimeout(() => document.getElementById(target)?.focus(), 0);
+          }
+        }}
+        size="sm"
+        title={REPORT_WORDS.withdrawQuestion}
+        description={REPORT_WORDS.withdrawText}
+        footer={
+          <>
+            <Button variant="secondary" autoFocus onClick={() => setOpen(false)}>
+              {REPORT_WORDS.cancel}
+            </Button>
+            <Button variant="danger" loading={withdrawing} onClick={() => void withdraw()}>
+              {REPORT_WORDS.withdraw}
+            </Button>
+          </>
+        }
+      />
+    </>
+  );
+}
+
+function DecisionList({ decisions, nextOffset }: { decisions: ModerationDecision[]; nextOffset: number | null }) {
+  const rows = useRows(decisions, nextOffset, knowiiApiClient.users.moderationDecisions.list, decisionAnchor);
+
+  // "See why" of a marker opens one decision: it gets the focus
+  useEffect(() => {
+    const target = window.location.hash.startsWith(`#${decisionAnchor('')}`)
+      ? document.getElementById(window.location.hash.slice(1))
+      : null;
+    if (target) {
+      focusInView(target);
+    }
+  }, []);
+
+  return (
+    <>
+      {rows.items.length === 0 && rows.nextOffset === null ? (
+        <EmptyState icon={<FaFlag />} title={REPORT_WORDS.noDecision} />
+      ) : (
+        <ul aria-label={REPORT_WORDS.decisions} className="flex flex-col gap-4">
+          {rows.items.map((decision) => (
+            <li key={decision.cuid} id={decisionAnchor(decision.cuid)} tabIndex={-1} className={rowClasses}>
+              {/* The statement of reasons: the words of the server, as they come */}
+              <h2 className="font-bold wrap-anywhere">{decision.statement.decision}</h2>
+              {decision.statement.rule !== null && <p>{decision.statement.rule}</p>}
+              {decision.note && <p className="whitespace-pre-wrap wrap-anywhere">{`${REPORT_WORDS.note}: ${decision.note}`}</p>}
+              <p>{decision.statement.origin}</p>
+              <p>{decision.statement.effect}</p>
+              <p className="wrap-anywhere">{decision.statement.contest}</p>
+              {(decision.content_title || decision.content_copy) && (
+                <div className="flex flex-col gap-2">
+                  {/* Kept content is not "What was removed": the decision removed the member only */}
+                  <h3 className="text-sm font-semibold">
+                    {decision.content_action === 'kept' ? REPORT_WORDS.aboutHeading : REPORT_WORDS.removedHeading}
+                  </h3>
+                  {decision.content_title && <p className="font-semibold wrap-anywhere">{decision.content_title}</p>}
+                  {decision.content_copy && (
+                    <p className="rounded-lg border border-border bg-well p-3 whitespace-pre-wrap wrap-anywhere">{decision.content_copy}</p>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <MoreRows rows={rows} />
+    </>
+  );
+}

@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import type { Post } from '@knowii/common';
 import { FaThumbtack } from 'react-icons/fa6';
 import { Card, MarkdownContent, RelativeTime } from '@/Components/ui';
+import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
 
 export interface PostCardProps {
@@ -25,11 +26,20 @@ export function PostCard({ post, href, communityCuid, canReact }: PostCardProps)
             Pinned
           </p>
         )}
-        <h2 id={headingId} className="text-lg font-extrabold">
-          <Link href={href} preserveState={true} className="rounded hover:underline focus-visible:outline-2 focus-visible:outline-primary">
-            {post.title}
-          </Link>
-        </h2>
+        <div className="flex items-start justify-between gap-2">
+          <h2 id={headingId} className="min-w-0 text-lg font-extrabold">
+            <Link
+              href={href}
+              preserveState={true}
+              className="rounded hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              {post.title}
+            </Link>
+          </h2>
+          {post.deleted_at === null && (
+            <ReportMenu label={`More actions for ${post.title}`} target={{ kind: 'post', cuid: post.cuid, author: post.author }} />
+          )}
+        </div>
         <p className="text-xs text-muted">
           {post.author ? post.author.name : 'Deleted member'} · <RelativeTime date={post.created_at} />
           {post.edited_at && ' · edited'}

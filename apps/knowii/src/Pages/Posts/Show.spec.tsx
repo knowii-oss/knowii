@@ -274,3 +274,20 @@ describe('PostPage, the way to comment of a person who is not a member (#1578)',
     expect(screen.queryByText('Members see your name and profile. You can leave at any time.')).toBeNull();
   });
 });
+
+describe('the marker of a post that the team removed (#1394, reports design 7.1 point 3)', () => {
+  const marker: Post = { ...post, title: '', slug: 'deleted-p1', body_html: '', author: null, deleted_at: now };
+
+  it('links to the decision when the server sends it, to the author only', () => {
+    renderPage([comment('c1', bob)], author, { ...marker, removal_case_cuid: 'case1' });
+
+    expect(screen.getByText(/Removed by the team of Tests\./)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See why' })).toHaveAttribute('href', '/user-reports.index#decision-case1');
+  });
+
+  it('says only that the post was deleted to everyone else', () => {
+    renderPage([comment('c1', bob)], author, marker);
+
+    expect(screen.queryByText(/Removed by the team/)).not.toBeInTheDocument();
+  });
+});

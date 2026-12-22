@@ -16,6 +16,8 @@ import {
 import { CommentForm } from './CommentForm';
 import { commentBecomesMarker, commentDeletionLine, commentsAfterDeletion } from './delete-rules';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
+import { RemovalNote } from '@/Components/Reports/RemovalNote';
+import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { useIsVisitor } from '@/Components/Reader/Reader';
 import { CommentWayIn } from './CommentWayIn';
 
@@ -522,7 +524,10 @@ export function CommentSection(props: CommentSectionProps) {
         className="-mx-2 flex scroll-mt-24 flex-col gap-1 rounded-lg px-2 py-1 transition-colors duration-700 outline-none focus:outline-2 focus:outline-solid focus:outline-primary motion-reduce:transition-none data-[highlighted=true]:bg-secondary/15"
       >
         {isMarker ? (
-          <p className="text-sm text-muted italic">This comment was deleted.</p>
+          <>
+            <p className="text-sm text-muted italic">This comment was deleted.</p>
+            {comment.removal_case_cuid !== undefined && <RemovalNote communityName={community.name} caseCuid={comment.removal_case_cuid} />}
+          </>
         ) : (
           <p className="text-xs text-muted">
             <span className="font-bold text-primary">{authorName}</span> · <RelativeTime date={comment.created_at} />
@@ -589,6 +594,12 @@ export function CommentSection(props: CommentSectionProps) {
                 <FaTrash aria-hidden="true" />
                 Delete
               </Button>
+            )}
+            {!isMarker && (
+              <ReportMenu
+                label={`More actions for the comment by ${authorName}`}
+                target={{ kind: 'comment', cuid: comment.cuid, author: comment.author }}
+              />
             )}
           </div>
         )}

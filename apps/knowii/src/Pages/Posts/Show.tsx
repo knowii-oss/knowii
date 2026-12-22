@@ -29,6 +29,8 @@ import { PostComposer } from '@/Components/Posts/PostComposer';
 import { CommentSection } from '@/Components/Comments/CommentSection';
 import { countAllComments, postBecomesMarker, postDeletionLine } from '@/Components/Comments/delete-rules';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
+import { RemovalNote } from '@/Components/Reports/RemovalNote';
+import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { ThreadFollowControl } from '@/Components/Notifications/ThreadFollowControl';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { Button, Checkbox, cn, Dialog, ErrorBoundary, MarkdownContent, RelativeTime, useFocusAfterRender } from '@/Components/ui';
@@ -211,16 +213,22 @@ export default function PostPage(props: Props) {
               </p>
             )}
             {/* The focus goes to the title of the marker after the delete (#1565) */}
-            <h1
-              id="post-title"
-              tabIndex={-1}
-              className={cn(
-                'rounded-sm text-2xl font-extrabold outline-none focus:outline-2 focus:outline-offset-2 focus:outline-solid focus:outline-primary',
-                isMarker && 'text-muted italic',
-              )}
-            >
-              {postTitle}
-            </h1>
+            <div className="flex items-start justify-between gap-2">
+              <h1
+                id="post-title"
+                tabIndex={-1}
+                className={cn(
+                  'min-w-0 rounded-sm text-2xl font-extrabold outline-none focus:outline-2 focus:outline-offset-2 focus:outline-solid focus:outline-primary',
+                  isMarker && 'text-muted italic',
+                )}
+              >
+                {postTitle}
+              </h1>
+              {!isMarker && <ReportMenu target={{ kind: 'post', cuid: post.cuid, author: post.author }} />}
+            </div>
+            {isMarker && post.removal_case_cuid !== undefined && (
+              <RemovalNote communityName={community.name} caseCuid={post.removal_case_cuid} />
+            )}
             {!isMarker && (
               <p className="text-sm text-muted">
                 {post.author ? post.author.name : 'Deleted member'} · <RelativeTime date={post.created_at} />

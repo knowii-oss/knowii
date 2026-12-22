@@ -3,6 +3,7 @@ import type { CommunityResource } from '@knowii/common';
 import { getIconForResourceLevel, safeHttpUrl } from '@knowii/common';
 import { FaArrowUpRightFromSquare } from 'react-icons/fa6';
 import { buttonClasses } from '@/Components/ui';
+import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { CaptureStatus } from './CaptureStatus';
 import { ResourceTypeIcon } from './ResourceTypeIcon';
 
@@ -46,6 +47,7 @@ export function ResourceCard({ resource, href }: ResourceCardProps) {
           <FaArrowUpRightFromSquare aria-hidden="true" />
         </a>
       )}
+      <ReportMenu label={`More actions for ${name}`} target={{ kind: 'resource', cuid: resource.cuid, author: resource.curator ?? null }} />
     </div>
   );
 }
