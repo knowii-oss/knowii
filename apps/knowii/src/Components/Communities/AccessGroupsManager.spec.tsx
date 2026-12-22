@@ -2,6 +2,7 @@ import type { MockInstance } from 'vitest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import type { AccessGroup, AccessGroupMember, Author, Paginated, SpaceGroup } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
@@ -13,6 +14,7 @@ const paid: AccessGroup = {
   description: 'With a plan',
   members_count: 1,
   spaces_count: 2,
+  for_new_members: false,
   created_at: '',
 };
 const ada: Author = { cuid: 'u1', name: 'Ada Lovelace', username: 'ada-lovelace', avatar_url: null };
@@ -473,5 +475,115 @@ describe('AccessGroupsManager space groups (#1422)', () => {
 
     await screen.findByText('Paid members');
     expect(screen.queryByRole('button', { name: 'Space groups of Paid members' })).not.toBeInTheDocument();
+  });
+});
+
+describe('AccessGroupsManager and the setting "New members" (#1398, design 6.1)', () => {
+  const marked: AccessGroup = { ...paid, cuid: 'g2', name: 'Free tier', description: '', entitlement_keys: [], for_new_members: true };
+  const LINE = 'Every new member gets this group. With an entitlement rule, new members no longer get it from the setting "New members".';
+  const AXE_OPTIONS = { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } };
+  const rowOf = (name: string) => screen.getByText(name).closest('li') as HTMLElement;
+
+  beforeEach(() => {
+    vi.spyOn(knowiiApiClient.communities.accessGroups, 'list').mockResolvedValue({ ok: true, message: '', data: [marked, paid] });
+  });
+
+  it('says in words which group every new member gets, also to a reader who does not manage the groups', async () => {
+    renderManager(false, false, true);
+
+    await screen.findByText('Free tier');
+    expect(within(rowOf('Free tier')).getByText('Every new member')).toBeInTheDocument();
+    expect(within(rowOf('Paid members')).queryByText('Every new member')).toBeNull();
+    expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
+  });
+
+  it('the rule editor of a marked group says that a rule takes the mark away, tied to the field with its error', async () => {
+    renderManager(true, true, false, true);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Entitlement rules of Free tier' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Entitlement rules of Free tier' });
+    const field = within(dialog).getByLabelText('Entitlement keys, one per line');
+    expect(field).toHaveAccessibleDescription(LINE);
+    expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
+
+    await userEvent.type(field, 'bad/key');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(field).toHaveAccessibleDescription(`A key holds letters, digits, dots, dashes and underscores only ${LINE}`),
+    );
+  });
+
+  it('the rule editor of another group does not say it', async () => {
+    renderManager(true, true, false, true);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Entitlement rules of Paid members' }));
+    await screen.findByRole('dialog', { name: 'Entitlement rules of Paid members' });
+    expect(screen.queryByText(LINE)).toBeNull();
+  });
+
+  it('after a first rule, the group no longer shows the mark', async () => {
+    vi.spyOn(knowiiApiClient.communities.accessGroups.rules, 'set').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { entitlement_keys: ['example.free'] },
+    });
+    renderManager(true, true, false, true);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Entitlement rules of Free tier' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Entitlement rules of Free tier' });
+    await userEvent.type(within(dialog).getByLabelText('Entitlement keys, one per line'), 'example.free');
+    vi.spyOn(knowiiApiClient.communities.accessGroups, 'list').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: [{ ...marked, entitlement_keys: ['example.free'], for_new_members: false }, paid],
+    });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await screen.findByText('Members also come from: example.free');
+    expect(screen.queryByText('Every new member')).toBeNull();
+  });
+
+  it('tells the page after a create, a rename, a delete, a save of the rules and a save of the space groups', async () => {
+    const api = knowiiApiClient.communities.accessGroups;
+    vi.spyOn(api, 'create').mockResolvedValue({ ok: true, message: '', data: marked });
+    vi.spyOn(api, 'update').mockResolvedValue({ ok: true, message: '', data: marked });
+    vi.spyOn(api, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
+    vi.spyOn(api.rules, 'set').mockResolvedValue({ ok: true, message: '', data: { entitlement_keys: [] } });
+    vi.spyOn(api.spaceGroups, 'set').mockResolvedValue({ ok: true, message: '', data: [] });
+    vi.spyOn(knowiiApiClient.communities.spaceGroups, 'list').mockResolvedValue({ ok: true, message: '', data: [] });
+    const onChanged = vi.fn();
+    render(
+      <AppDataProvider>
+        <AccessGroupsManager
+          communityCuid="c1"
+          permissions={{
+            canManageAccessGroups: true,
+            canManageAccessGroupMembers: true,
+            canManageSpaces: true,
+            canManageEntitlementRules: true,
+          }}
+          onChanged={onChanged}
+        />
+      </AppDataProvider>,
+    );
+
+    await userEvent.type(await screen.findByLabelText('Name'), 'Team');
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+
+    const steps: Array<[string, string, string]> = [
+      ['Edit Free tier', 'Edit Free tier', 'Save'],
+      ['Entitlement rules of Free tier', 'Entitlement rules of Free tier', 'Save'],
+      ['Space groups of Free tier', 'Space groups of Free tier', 'Save'],
+      ['Delete Free tier', 'Delete Free tier?', 'Delete'],
+    ];
+    for (const [index, [button, dialogName, action]] of steps.entries()) {
+      await userEvent.click(await screen.findByRole('button', { name: button }));
+      const dialog = await screen.findByRole('dialog', { name: dialogName });
+      await waitFor(() => expect(within(dialog).getByRole('button', { name: action })).toBeEnabled());
+      await userEvent.click(within(dialog).getByRole('button', { name: action }));
+      await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(index + 2));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    }
   });
 });

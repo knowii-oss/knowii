@@ -14,6 +14,7 @@ import { SpaceTreeEditor } from '@/Components/Spaces/SpaceTreeEditor';
 import { DirectMessagesSetting } from '@/Components/Communities/DirectMessagesSetting';
 import { IndexingSetting } from '@/Components/Communities/IndexingSetting';
 import { JoinPolicySetting } from '@/Components/Communities/JoinPolicySetting';
+import { NewMembersSetting } from '@/Components/Communities/NewMembersSetting';
 import { ModeratorPermissionsForm } from '@/Components/Communities/ModeratorPermissionsForm';
 import { CommunityMembersManager } from '@/Components/Communities/CommunityMembersManager';
 import { InviteLinksManager } from '@/Components/Communities/InviteLinksManager';
@@ -93,6 +94,8 @@ export default function CommunitySettingsPage(props: Props) {
     event: 'community.access_groups.changed',
     callback: () => setAccessGroupsVersion((version) => version + 1),
   });
+  // The event does not come to the page that made the change: "New members" and "Access groups" tell each other (#1398)
+  const accessGroupsChanged = () => setAccessGroupsVersion((version) => version + 1);
   const canSeeAccessGroups = props.permissions.canManageAccessGroups || props.permissions.canManageAccessGroupMembers;
 
   const breadcrumbItems: BreadcrumbItem[] = [
@@ -124,6 +127,19 @@ export default function CommunitySettingsPage(props: Props) {
       {props.permissions.canManageJoinPolicy === true && props.community.visibility !== 'personal' && (
         <>
           <JoinPolicySetting community={props.community} onSaved={() => router.reload({ only: ['community'] })} />
+          <Divider className="my-10" />
+        </>
+      )}
+
+      {/* Owner and admins of a shared community: what every new member gets, and where they land (#1398, ADR 0083) */}
+      {props.permissions.canManageOnboarding === true && (
+        <>
+          <NewMembersSetting
+            communityCuid={props.community.cuid}
+            spaceGroups={props.spaceGroups}
+            refreshKey={accessGroupsVersion}
+            onSaved={accessGroupsChanged}
+          />
           <Divider className="my-10" />
         </>
       )}
@@ -204,7 +220,12 @@ export default function CommunitySettingsPage(props: Props) {
             props.permissions.canManageModeratorPermissions ||
             canManageMembers ||
             canSeeMemberTags) && <Divider className="my-10" />}
-          <AccessGroupsManager communityCuid={props.community.cuid} permissions={props.permissions} refreshKey={accessGroupsVersion} />
+          <AccessGroupsManager
+            communityCuid={props.community.cuid}
+            permissions={props.permissions}
+            refreshKey={accessGroupsVersion}
+            onChanged={accessGroupsChanged}
+          />
         </>
       )}
 
