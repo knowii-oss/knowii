@@ -27,6 +27,7 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\GettingStarted;
+use App\Support\GettingStartedCard;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -227,6 +228,23 @@ test('a visit of the landing space ticks its step, a visit of another space does
 
     app(TracksSpaceVisits::class)->visit($this->person, $this->welcome);
     expect(cardSteps()['landing_space'])->toBeTrue();
+});
+
+test('a visit of the landing space by another member does not tick the step', function () {
+    cardLandAt($this->welcome);
+    cardJoin();
+
+    app(TracksSpaceVisits::class)->visit($this->c['member'], $this->welcome);
+
+    expect(cardSteps()['landing_space'])->toBeFalse();
+});
+
+test('a space of another community, stored by hand, is no landing space, also for a member of both', function () {
+    $group = SpaceGroup::factory()->create(['community_id' => cardOtherCommunity('Far Harbour')->id]);
+    cardLandAt(Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Discussion, 'visibility' => KnowiiSpaceVisibility::Members]));
+    cardJoin();
+
+    expect(array_keys(cardSteps()))->toBe(['profile', 'first_post']);
 });
 
 test('the card has two steps without a landing space that the member reads', function (string $case) {
@@ -572,18 +590,34 @@ test('the refusals come in order: not a member, no card, the value, a finished c
     cardApi('PATCH', ['state' => 'closed'])->assertBadRequest();
 });
 
-test('a change locks the membership before it reads the card', function () {
+test('a change locks the membership, then reads the card, then writes', function () {
     cardJoin();
     $statements = [];
     DB::listen(static function (QueryExecuted $query) use (&$statements): void {
-        if (str_contains($query->sql, '"community_members"') && (str_contains($query->sql, 'for update') || str_starts_with($query->sql, 'update'))) {
-            $statements[] = str_starts_with($query->sql, 'update') ? 'write' : 'lock';
+        if (str_starts_with($query->sql, 'update "community_members"')) {
+            $statements[] = 'write';
+        } elseif (str_contains($query->sql, 'from "community_members"')) {
+            $statements[] = str_contains($query->sql, 'for update') ? 'lock' : 'read';
         }
     });
 
-    cardApi('PATCH', ['state' => 'hidden'])->assertOk();
+    app(UpdatesGettingStarted::class)->update($this->person, $this->community, ['state' => 'hidden']);
 
-    expect($statements)->toBe(['lock', 'write']);
+    expect(array_slice($statements, -3))->toBe(['lock', 'read', 'write']);
+});
+
+test('a change and a page load write the card of the member only', function () {
+    cardJoin();
+    $other = $this->c['member'];
+    cardSetState(KnowiiGettingStartedState::Open, $other);
+
+    cardApi('PATCH', ['state' => 'hidden'])->assertOk();
+    expect(cardState())->toBe('hidden')->and(cardState($other))->toBe('open');
+
+    cardApi('PATCH', ['state' => 'open'])->assertOk();
+    cardCompleteEveryStep();
+    cardHome()->assertInertia(fn (AssertableInertia $page) => $page->where('gettingStarted.state', 'done'));
+    expect(cardState())->toBe('done')->and(cardState($other))->toBe('open');
 });
 
 test('the open cards of the account come newest first, with the steps of the first only', function () {
@@ -606,6 +640,15 @@ test('the open cards of the account come newest first, with the steps of the fir
 
     // Another account reads its own cards only
     $this->actingAs($this->c['member'])->getJson(ApiRoutes::path(ApiRoutes::USER_GETTING_STARTED))->assertOk()->assertJsonPath('data', []);
+});
+
+test('of two joins with the same date, the later one comes first', function () {
+    $this->freezeSecond();
+    cardJoin();
+    $later = cardOtherCommunity('Later Harbour');
+
+    expect(array_map(static fn (GettingStartedCard $card): ?int => $card->community?->id, GettingStarted::openOf($this->person)))->toBe([$later->id, $this->community->id])
+        ->and(GettingStarted::newestOpenCommunity($this->person)?->id)->toBe($later->id);
 });
 
 test('no answer about the members holds the state of a card', function () {
