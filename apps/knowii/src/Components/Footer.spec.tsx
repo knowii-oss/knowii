@@ -9,12 +9,21 @@ const pageProps: {
   instance?: InstancePageProp;
   legalPages?: LegalPageSlug[];
   auth: { user: { email: string } | null };
+  community?: { is_member?: boolean };
 } = {
   auth: { user: null },
 };
 
 function instanceValues(values: Partial<InstancePageProp> = {}): InstancePageProp {
-  return { contactEmail: 'contact@example.com', publisher: null, footerNote: null, footerLinks: [], socialLinks: [], ...values };
+  return {
+    operator: 'Example Ltd',
+    contactEmail: 'contact@example.com',
+    publisher: null,
+    footerNote: null,
+    footerLinks: [],
+    socialLinks: [],
+    ...values,
+  };
 }
 
 vi.mock('@inertiajs/react', () => ({
@@ -34,6 +43,7 @@ vi.mock('@/Components/NewsletterForm', () => ({
 describe('Footer', () => {
   beforeEach(() => {
     delete pageProps.newsletter;
+    delete pageProps.community;
     pageProps.instance = instanceValues();
     // An instance with every legal text, unless a test says otherwise
     pageProps.legalPages = [...LEGAL_PAGE_SLUGS];
@@ -55,6 +65,19 @@ describe('Footer', () => {
     expect(within(legal).getByRole('link', { name: 'Security' })).toHaveAttribute('href', '/security.show');
     expect(screen.getByRole('link', { name: 'Contact us' })).toHaveAttribute('href', '/contact');
     expect(screen.getByRole('link', { name: 'Source First' })).toHaveAttribute('href', 'https://sourcefirst.com/');
+  });
+
+  it('gives "Report content" to a reader of a community who is not a member, and to no other reader (#1394)', () => {
+    const { rerender } = render(<Footer />);
+    expect(screen.queryByRole('link', { name: 'Report content' })).toBeNull();
+
+    pageProps.community = { is_member: true };
+    rerender(<Footer variant="full" />);
+    expect(screen.queryByRole('link', { name: 'Report content' })).toBeNull();
+
+    pageProps.community = { is_member: false };
+    rerender(<Footer variant="full" />);
+    expect(screen.getByRole('link', { name: 'Report content' })).toHaveAttribute('href', '/content-policy.show#how-to-report-content');
   });
 
   it('hides the newsletter form while the instance configures no list', () => {

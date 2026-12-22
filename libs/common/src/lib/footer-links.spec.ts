@@ -6,7 +6,15 @@ import type { InstancePageProp } from './types/jetstream/jetstream-inertia.intf'
 import metadata from './metadata.json';
 
 function instanceValues(values: Partial<InstancePageProp> = {}): InstancePageProp {
-  return { contactEmail: 'contact@example.com', publisher: null, footerNote: null, footerLinks: [], socialLinks: [], ...values };
+  return {
+    operator: 'Example Ltd',
+    contactEmail: 'contact@example.com',
+    publisher: null,
+    footerNote: null,
+    footerLinks: [],
+    socialLinks: [],
+    ...values,
+  };
 }
 
 const legalLinksOf = (legalPages?: readonly LegalPageSlug[] | null) =>
@@ -110,5 +118,22 @@ describe('buildFooterLinkGroups (#1653)', () => {
       label: 'Self-hosting guide',
       href: 'https://github.com/knowii-oss/knowii/blob/main/SELF_HOSTING.md',
     });
+  });
+
+  it('offers "Report content" only to a person who reads a community without being a member (#1394)', () => {
+    const reportLink = (contactEmail: string, legalPages: readonly LegalPageSlug[], reportContent: boolean) =>
+      buildFooterLinkGroups(instanceValues({ contactEmail }), legalPages, reportContent)
+        .find((group) => group.title === 'Legal')
+        ?.links.find((link) => link.label === 'Report content');
+
+    expect(reportLink('contact@example.com', LEGAL_PAGE_SLUGS, false)).toBeUndefined();
+    expect(reportLink('contact@example.com', LEGAL_PAGE_SLUGS, true)).toEqual({
+      label: 'Report content',
+      routeName: 'content-policy.show',
+      hash: 'how-to-report-content',
+    });
+    // Without a content policy: the contact page, and nothing without an address
+    expect(reportLink('contact@example.com', [], true)).toEqual({ label: 'Report content', path: '/contact' });
+    expect(reportLink('', [], true)).toBeUndefined();
   });
 });

@@ -6,6 +6,7 @@ import {
   MAX_LENGTH_COMMUNITY_NAME,
   MIN_LENGTH_COMMUNITY_NAME,
 } from '../constants';
+import { authorSchema } from './post.schema';
 import { slugSchema } from './slug.schema';
 
 const communityVisibilitySchema = z.enum(['personal', 'private', 'public'], {
@@ -103,6 +104,10 @@ export const communitySchema = baseEntitySchema
     unread_direct_messages: z.number().int().optional(),
     // The open reports that the member may decide on (#1394): pages of the community, for the people who read the queue only
     open_moderation_cases: z.number().int().optional(),
+    // The owner, and whether the owner also runs the platform (#1394): members only, on the pages of the community. The report
+    // dialog says that the team cannot decide on the content of the owner
+    owner: authorSchema.optional(),
+    owner_runs_platform: z.boolean().optional(),
   });
 
 export type Community = z.infer<typeof communitySchema>;

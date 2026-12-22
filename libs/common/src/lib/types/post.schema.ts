@@ -29,6 +29,8 @@ export const postSchema = baseEntitySchema.extend({
   edited_at: z.coerce.date().nullable(),
   // Set for the marker of a deleted post (#1344): no title, no text, no author
   deleted_at: z.coerce.date().nullable(),
+  // Only for the author of a post that a decision of the team removed (#1394): the cuid of the decision
+  removal_case_cuid: z.string().optional(),
   author: authorSchema.nullable(),
   // Comments and replies, when counted
   comments_count: z.number().int().optional(),

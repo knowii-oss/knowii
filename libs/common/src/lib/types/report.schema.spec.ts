@@ -9,7 +9,7 @@ import {
   REPORT_ITEM_KINDS,
   REPORT_REASON_LABELS,
   REPORT_REASONS,
-  REPORT_RESULT_LABELS,
+  reportFormSchema,
   REPORT_RESULTS,
   moderationCaseDecisionInputSchemaFor,
   moderationCaseSchema,
@@ -29,6 +29,7 @@ describe('moderationDecisionSchema (#1394)', () => {
     ground: 'community_rules',
     note: 'Rule 3: no selling.',
     decided_at: '2026-12-20T09:00:00.000000Z',
+    statement: { decision: 'Removed.', rule: null, origin: 'The team found it.', effect: 'For good.', contest: 'Write to us.' },
     content_title: 'A loud post',
     content_copy: 'Buy now',
     content_copied_at: '2026-12-19T09:00:00.000000Z',
@@ -71,10 +72,21 @@ describe('reportSchema (#1394)', () => {
   it('has a label for each value', () => {
     expect(Object.keys(REPORT_ITEM_KIND_LABELS)).toEqual([...REPORT_ITEM_KINDS]);
     expect(Object.keys(REPORT_REASON_LABELS)).toEqual([...REPORT_REASONS]);
-    expect(Object.keys(REPORT_RESULT_LABELS)).toEqual([...REPORT_RESULTS]);
     expect(Object.keys(MODERATION_GROUND_LABELS)).toEqual([...MODERATION_GROUNDS]);
     expect(REPORT_REASON_LABELS.illegal).toBe('Against the law');
-    expect(REPORT_RESULT_LABELS.gone).toBe('No longer there');
+  });
+
+  it('needs a reason, a text for two reasons, and the good faith for "Against the law"', () => {
+    const fields = (values: unknown) => reportFormSchema.safeParse(values).error?.issues.map((issue) => issue.path[0]) ?? [];
+
+    expect(fields({ reason: null, text: '', good_faith: false })).toEqual(['reason']);
+    for (const reason of ['spam', 'harassment', 'rules']) {
+      expect(fields({ reason, text: '', good_faith: false })).toEqual([]);
+    }
+    expect(fields({ reason: 'other', text: '  ', good_faith: false })).toEqual(['text']);
+    expect(fields({ reason: 'illegal', text: '', good_faith: false })).toEqual(['text', 'good_faith']);
+    expect(fields({ reason: 'illegal', text: 'A law', good_faith: true })).toEqual([]);
+    expect(fields({ reason: 'spam', text: 'x'.repeat(1001), good_faith: false })).toEqual(['text']);
   });
 
   it('reads a report as ReportResource.php sends it', () => {
@@ -87,6 +99,8 @@ describe('reportSchema (#1394)', () => {
       text: 'It shares the home address of a person.',
       good_faith: true,
       result: 'open',
+      result_label: 'Open',
+      item_url: null,
       created_at: '2026-12-20T09:00:00.000000Z',
     });
 
@@ -105,6 +119,8 @@ describe('reportSchema (#1394)', () => {
       text: null,
       good_faith: false,
       result: 'open',
+      result_label: 'Open',
+      item_url: null,
       created_at: '2026-12-20T09:00:00.000000Z',
     };
 
