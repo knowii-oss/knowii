@@ -1,5 +1,5 @@
 /**
- * The words of the onboarding of new members (#1398, ADR 0083, design 6.1): the setting "New members", its mark in the
+ * The words of the onboarding of new members (#1398, ADR 0083, design 6.1 to 6.4). First the setting "New members", its mark in the
  * access groups, and the line of the rule editor.
  */
 export const ONBOARDING_WORDS = {
@@ -29,4 +29,41 @@ export const ONBOARDING_WORDS = {
   marker: 'Every new member',
   ruleClearsMark:
     'Every new member gets this group. With an entitlement rule, new members no longer get it from the setting "New members".',
+} as const;
+
+/**
+ * The words of the "Getting started" card (design 6.2 and 6.3) and of its section on the page "About" (6.4)
+ */
+export const GETTING_STARTED_WORDS = {
+  title: 'Getting started',
+  titleIn: (community: string) => `Getting started in ${community}`,
+  intro: 'A few steps to find your way around. Each one ticks itself when you do it.',
+  progress: (done: number, total: number) => `${done} of ${total} done`,
+
+  profile: 'Complete your profile',
+  profileHelp: 'Add a picture or a headline so members know who you are.',
+  landingSpace: (space: string) => `Read ${space}`,
+  landingSpaceHelp: 'The team put the essentials there.',
+  firstPost: 'Write your first post or message',
+  firstPostHelp: 'Say hello, ask a question or answer someone.',
+
+  openCommunity: (community: string) => `Open ${community}`,
+
+  hide: 'Hide',
+  hideHelp: 'You can show it again from the About page.',
+  /** The status line after "Hide": `about` is a link */
+  hidden: {
+    before: 'Getting started is hidden. You can show it again from the ',
+    about: 'About',
+    after: (community: string) => ` page of ${community}.`,
+  },
+
+  allSet: 'You are all set',
+  finished: (community: string) => `You finished getting started in ${community}.`,
+  close: 'Close',
+
+  stepsDone: (done: number, total: number) => `${done} of ${total} steps done.`,
+  show: 'Show on the community home',
+  /** The status line after "Show on the community home": `home` is a link */
+  shown: { before: 'Shown on the ', home: 'community home', after: '.' },
 } as const;

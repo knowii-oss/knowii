@@ -1,10 +1,11 @@
 import AppLayout from '@/Layouts/AppLayout';
 import { useCallback, useState } from 'react';
 import CommunityBox from '@/Components/Communities/CommunityBox';
-import type { Community, CommunityVisibility } from '@knowii/common';
+import type { Community, CommunityVisibility, GettingStarted } from '@knowii/common';
 import { COMMUNITY_URL, communityVisibilityOptions } from '@knowii/common';
 import { useImmer } from 'use-immer';
 import { useRoute } from 'ziggy-js';
+import { GettingStartedCard } from '@/Components/Communities/GettingStartedCard';
 import CreateCommunityDialog from '@/Components/Communities/CreateCommunityDialog';
 import { FaHome, FaSearch } from 'react-icons/fa';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
@@ -24,6 +25,10 @@ interface Props {
    * while one more can be created
    */
   sharedCommunityLimit?: string | null;
+  /**
+   * The "Getting started" card of the newest community that has one, open or finished by this page load, or null (#1398)
+   */
+  gettingStarted: GettingStarted | null;
 }
 
 /**
@@ -75,6 +80,10 @@ export default function DashboardPage(props: Props) {
   return (
     <>
       <AppLayout browserPageTitle="Dashboard" breadcrumbItems={breadcrumbItems}>
+        <h1 className="sr-only">Dashboard</h1>
+        <div className="mb-8 empty:hidden">
+          <GettingStartedCard card={props.gettingStarted} />
+        </div>
         <h2 className="mb-6 text-center text-2xl font-extrabold sm:text-left">My Communities</h2>
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-center md:justify-start">
           <TextInput

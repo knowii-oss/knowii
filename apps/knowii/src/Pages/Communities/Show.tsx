@@ -1,11 +1,12 @@
 import AppLayout from '@/Layouts/AppLayout';
-import type { Community, CommunityPermissions, CommunityResource, SpaceEvent, NavigationSpaceGroup } from '@knowii/common';
+import type { Community, CommunityPermissions, CommunityResource, GettingStarted, SpaceEvent, NavigationSpaceGroup } from '@knowii/common';
 import { COMMUNITY_ABOUT_URL, COMMUNITY_SETTINGS_URL, DASHBOARD_URL, RESOURCE_URL, useSocket } from '@knowii/common';
 import { breadcrumbHome } from '../../Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import ResourceIcon from '@/Components/Resources/ResourceIcon';
 import { ResourceCard } from '@/Components/Resources/ResourceCard';
 import CommunityMembersIcon from '@/Components/Communities/CommunityMembersIcon';
+import { GettingStartedCard } from '@/Components/Communities/GettingStartedCard';
 import { Link, router } from '@inertiajs/react';
 import { FaCircleInfo, FaGear } from 'react-icons/fa6';
 import type { BreadcrumbItem } from '@/Components/ui';
@@ -22,6 +23,8 @@ interface Props {
   // The next upcoming events of the events spaces that the member can see, 3 at most (#1514)
   nextEvents: SpaceEvent[];
   spaceGroups: NavigationSpaceGroup[];
+  // The "Getting started" card of the member, open or finished by this page load, or null (#1398)
+  gettingStarted: GettingStarted | null;
 }
 
 export default function CommunityPage(props: Props) {
@@ -79,7 +82,10 @@ export default function CommunityPage(props: Props) {
         <div className="flex flex-col gap-6 lg:flex-row">
           {/* First Column */}
           <div className="flex flex-col gap-6 lg:w-4/5">
-            {/* "Catch up" (#1476): the first card, only after a week away and when the community has lines */}
+            {/* "Getting started" (#1398): the first card, for a new member */}
+            <GettingStartedCard key={props.community.cuid} card={props.gettingStarted} community={props.community} />
+
+            {/* "Catch up" (#1476): only after a week away and when the community has lines */}
             <CatchUpCard community={props.community} />
 
             {/* "Next events" (#1514): only when an event is planned */}

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import type { Community, CommunityPermissions, SpaceEvent } from '@knowii/common';
+import type { CatchUp, Community, CommunityPermissions, GettingStarted, SpaceEvent } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { eventFixture } from '@/test-utils/events';
+import { gettingStartedFixture } from '@/test-utils/getting-started';
 import { spyOnNotificationApi } from '@/test-utils/notifications';
 import { NotificationsProvider } from '@/Components/Notifications/NotificationsProvider';
 import CommunityPage from './Show';
@@ -34,10 +35,17 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     vi.restoreAllMocks();
   });
 
-  const renderHome = (nextEvents: SpaceEvent[] = []) =>
+  const renderHome = (nextEvents: SpaceEvent[] = [], gettingStarted: GettingStarted | null = null) =>
     render(
       <NotificationsProvider userCuid="u1">
-        <CommunityPage community={community} permissions={permissions} recentResources={[]} nextEvents={nextEvents} spaceGroups={[]} />
+        <CommunityPage
+          community={community}
+          permissions={permissions}
+          recentResources={[]}
+          nextEvents={nextEvents}
+          spaceGroups={[]}
+          gettingStarted={gettingStarted}
+        />
       </NotificationsProvider>,
     );
 
@@ -94,6 +102,37 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     renderHome();
     await screen.findByRole('heading', { name: 'Recent Resources' });
     expect(screen.queryByRole('region', { name: 'Catch up' })).toBeNull();
+  });
+
+  it('shows the "Getting started" card first, before "Catch up" (#1398)', async () => {
+    shared.props = { communityCount: 1, catchUp: { since: '2026-11-01' } };
+    vi.spyOn(knowiiApiClient.notifications, 'catchUp').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: {
+        lines: [
+          {
+            kind: 'announcement',
+            title: 'News',
+            excerpt: 'Text',
+            space: null,
+            author: null,
+            date: new Date('2026-11-14T09:00:00Z'),
+            target: {},
+          },
+        ],
+        has_more: false,
+      } as unknown as CatchUp,
+    });
+    renderHome([], gettingStartedFixture());
+
+    await screen.findByRole('region', { name: 'Catch up' });
+    expect(screen.getAllByRole('region').map((region) => region.getAttribute('data-testid'))).toEqual([
+      'getting-started-card',
+      'catch-up-card',
+      null,
+      null,
+    ]);
   });
 
   describe('"Next events" (#1514, design 6.7 point 1)', () => {
