@@ -332,6 +332,15 @@ A delete by the author keeps what other people wrote (#1565, [ADR 0050](../adr/0
 
 A marker whose last reply goes stays, like a deleted chat message.
 
+The delete of the content of another person names the rule that it breaks (#1394, [ADR 0081](../adr/0081-a-report-opens-a-moderation-case-per-item.md)): body `ground` (`policy_illegal`, `policy_harassment`, `policy_minors`, `policy_personal_data`, `policy_impersonation`, `policy_spam`, `policy_malware`, `policy_rights` or `community_rules`; 400 without it) and `note` (to the author, up to 1000 characters; required with `policy_illegal` and `community_rules`). The author reads both in `GET /v1/user/moderation-decisions`, never who deleted. An open report on the item is decided with it. A moderator deletes only the content of people with a lower rank (403). One's own content, a marker and an item without an author take no rule (400 for one's own content with a rule).
+
+| Route | What it does |
+| ----- | ------------ |
+| The four routes above, `DELETE .../spaces/{space}/messages/{message}` and `DELETE .../spaces/{space}/resources/{resource}` | `ground` and `note` for the content of another person |
+| `DELETE /v1/communities/{community}/members/{member}` | `ground` and `note` for a removal because of what the member wrote or their profile: both are required together, and you need the right "delete content" too (422). Without them, the removal is for another reason and the member gets no statement |
+
+A comment and a chat message carry `can_delete`: true when you may delete it.
+
 ## Reports
 
 A member of a community gets `owner` (the public summary of the owner) and `owner_runs_platform` (true or false) with `GET /v1/communities/{community}`: the team cannot decide on the content of the owner. A person who is not a member and the list of communities get neither. The marker of a post or a comment that a decision removed has `removal_case_cuid`, for its author only and, with a token, only with `reports:read`.

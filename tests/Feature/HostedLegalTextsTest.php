@@ -515,6 +515,15 @@ test('the privacy policy tells about the sign-up that waits for its link, and th
     );
 });
 
+test('the privacy policy and its template say what is kept when a team removes content or a member without a report (#1394)', function () {
+    $sentence = 'When the team of a community removes your content without a report, or removes you because of what you wrote or because of your profile, we keep the decision with the same kind of copy, for the same period.';
+
+    $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
+        ->where('html', fn (string $html) => str_contains($html, $sentence))
+    );
+    expect((string) file_get_contents(resource_path('legal-templates/policy.md')))->toContain($sentence);
+});
+
 test('the privacy policy says that a conversation of direct messages with nobody left in it is deleted with its messages (ADR 0028, 2026-12-18)', function () {
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
         ->where('updated', '2026-12-22')
