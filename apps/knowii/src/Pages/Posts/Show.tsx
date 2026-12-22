@@ -218,7 +218,7 @@ export default function PostPage(props: Props) {
                 id="post-title"
                 tabIndex={-1}
                 className={cn(
-                  'min-w-0 rounded-sm text-2xl font-extrabold outline-none focus:outline-2 focus:outline-offset-2 focus:outline-solid focus:outline-primary',
+                  'min-w-0 rounded-sm text-2xl wrap-anywhere font-extrabold outline-none focus:outline-2 focus:outline-offset-2 focus:outline-solid focus:outline-primary',
                   isMarker && 'text-muted italic',
                 )}
               >

@@ -1,8 +1,10 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { Community, MemberProfile, MemberTag } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
+import { ReportContext } from '@/Components/Reports/report-context';
 import MemberPage from './Show';
 
 vi.mock('@inertiajs/react', () => ({
@@ -122,6 +124,32 @@ describe('the headline on the member page (#1688)', () => {
 
     const without = renderPage();
     expect((await axe.run(without.container)).violations.map((violation) => violation.id)).toEqual([]);
+  });
+});
+
+describe('"Report" on the member page (#1394)', () => {
+  it('reports the profile', async () => {
+    const report = vi.fn();
+    render(
+      <AppDataProvider>
+        <ReportContext.Provider value={{ canReport: () => true, report }}>
+          <MemberPage
+            community={community}
+            spaceGroups={[]}
+            member={member}
+            memberTags={[]}
+            messaging={{ isSelf: false, blockedByMe: false, canMessage: true }}
+          />
+        </ReportContext.Provider>
+      </AppDataProvider>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Report' }));
+
+    expect(report).toHaveBeenCalledExactlyOnceWith(
+      { kind: 'profile', cuid: 'm1', author: { name: 'Ada Lovelace', username: 'ada' } },
+      expect.any(HTMLElement),
+    );
   });
 });
 

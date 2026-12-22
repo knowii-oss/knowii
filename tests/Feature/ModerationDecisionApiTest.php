@@ -159,7 +159,7 @@ test('the statement of a removed member whose content was kept never says that t
         'decision' => 'On December 20, 2026, the team of Example community removed you from Example community.',
         'rule' => 'It breaks: a rule of this community.',
         'origin' => 'The team found it. A person of the team decided. No automated tool was used.',
-        'effect' => 'You cannot join the community again by yourself. The team can let you back.',
+        'effect' => 'The removal stops you from joining the community again by yourself, until the team lets you back.',
         'contest' => 'If you think this is wrong, write to operator@example.com within six months. If the team was wrong, it can let you back in. You can also go to a court.',
     ])->and(implode(' ', $statement))->not->toContain('post')->not->toContain('for good')->not->toContain('copy');
 });
@@ -169,7 +169,7 @@ test('the statement of a removed content and a removed member says both', functi
 
     expect(mdaStatement())->toMatchArray([
         'decision' => 'On December 20, 2026, the team of Example community removed your post "A loud post" and removed you from Example community.',
-        'effect' => 'Your post is removed everywhere on the platform, for good. You cannot join the community again by yourself. The team can let you back.',
+        'effect' => 'Your post is removed everywhere on the platform, for good. The removal stops you from joining the community again by yourself, until the team lets you back.',
         'contest' => 'If you think this is wrong, write to operator@example.com within six months. If the team was wrong, it can let you back in, and you can post your text again from the copy below. You can also go to a court.',
     ]);
 });

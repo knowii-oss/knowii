@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
 import type { Comment, Community, Pagination, Post, PostPermissions, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { ReportContext } from '@/Components/Reports/report-context';
 import PostPage from './Show';
 
 // The comments of the page fit in one page (ADR 0073)
@@ -119,6 +120,41 @@ async function openDeleteDialog() {
   await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
   return screen.findByRole('dialog', { name: 'Delete this post?' });
 }
+
+describe('PostPage, the menu "Report this post" (#1394)', () => {
+  const report = vi.fn();
+  const inShell = (shown: Post) =>
+    render(
+      <AppDataProvider>
+        <ReportContext.Provider value={{ canReport: () => true, report }}>
+          <PostPage
+            community={{ cuid: 'c1', slug: 'tests', name: 'Tests', visibility: 'private' } as Community}
+            space={{ cuid: 's1', slug: 'talk', name: 'Talk', type: 'discussion', emoji: '💬' } as Space}
+            spaceGroups={[]}
+            post={shown}
+            comments={[]}
+            commentsPagination={ONE_PAGE([])}
+            permissions={{ ...author, canUpdatePost: false, canDeletePost: false }}
+          />
+        </ReportContext.Provider>
+      </AppDataProvider>,
+    );
+
+  it('reports the post', async () => {
+    const user = userEvent.setup();
+    inShell({ ...post, author: bob });
+
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Report this post' }));
+
+    expect(report).toHaveBeenCalledExactlyOnceWith({ kind: 'post', cuid: 'p1', author: bob }, expect.any(HTMLElement));
+  });
+
+  it('is not on a marker', () => {
+    inShell({ ...post, author: null, deleted_at: now });
+    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument();
+  });
+});
 
 describe('PostPage, the delete that keeps the comments of other people (#1565)', () => {
   afterEach(() => {

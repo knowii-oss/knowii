@@ -6,10 +6,11 @@ import type { Community, NavigationSpaceGroup } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient, useSocket } from '@knowii/common';
 import { router } from '@inertiajs/react';
 import { emitChannelRefused, emitConnectionState, emitSocketEvent, fakeEcho, resetFakeEcho } from '@/test-utils/fake-echo';
+import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { CommunityShell } from './CommunityShell';
 
 // The user of the page: null for a visitor. And the address of the page that is open
-const signedIn = vi.hoisted(() => ({ user: null as { cuid: string; show_online_status: boolean } | null, url: '/' }));
+const signedIn = vi.hoisted(() => ({ user: null as { cuid: string; username?: string; show_online_status: boolean } | null, url: '/' }));
 
 vi.mock('@inertiajs/react', () => ({
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
@@ -65,6 +66,29 @@ describe('CommunityShell (#1264)', () => {
     renderShell();
 
     expect(screen.getByRole('complementary', { name: 'Tests spaces' })).toBeInTheDocument();
+  });
+});
+
+describe('CommunityShell, the report dialog of its pages (#1394)', () => {
+  afterEach(() => {
+    signedIn.user = null;
+  });
+
+  it('lets a member report an item of the page', async () => {
+    signedIn.user = { cuid: 'u1', username: 'mo', show_online_status: false };
+    const user = userEvent.setup();
+    render(
+      <AppDataProvider>
+        <CommunityShell community={{ ...community, visibility: 'private', is_member: true }} spaceGroups={[]}>
+          <ReportMenu target={{ kind: 'post', cuid: 'p1', author: { name: 'Bruno Author', username: 'bruno' } }} />
+        </CommunityShell>
+      </AppDataProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Report this post' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Report this post' })).toHaveTextContent('Only the team of Tests sees your report');
   });
 });
 

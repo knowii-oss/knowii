@@ -102,11 +102,13 @@ describe('"Reports you sent" (#1394, design 6.3)', () => {
         report(),
         report({ cuid: 'r2', result: 'kept_member_removed', result_label: 'Words of the server', item_url: null, text: null }),
         report({ cuid: 'r3', result: 'not_decided', result_label: 'Not decided', item_url: null }),
+        report({ cuid: 'r4', item_url: null }),
       ],
     });
 
     expect(screen.getByRole('link', { name: 'Reports you sent' })).toHaveAttribute('aria-current', 'page');
     const rows = within(screen.getByRole('list', { name: 'Reports you sent' })).getAllByRole('listitem') as [
+      HTMLElement,
       HTMLElement,
       HTMLElement,
       HTMLElement,
@@ -117,7 +119,10 @@ describe('"Reports you sent" (#1394, design 6.3)', () => {
     expect(within(rows[1]).getByText('Words of the server')).toBeInTheDocument();
     expect(within(rows[1]).queryByRole('link')).not.toBeInTheDocument();
     // Only an open report can be withdrawn
-    expect(screen.getAllByRole('button', { name: /^Withdraw/ })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /^Withdraw/ })).toHaveLength(2);
+    // An open report on an item that the reader can no longer open
+    expect(within(rows[3]).getByRole('button', { name: /^Withdraw/ })).toBeInTheDocument();
+    expect(within(rows[3]).queryByText('Open the post')).not.toBeInTheDocument();
     expect(rows[2]).toHaveTextContent('You can write to Example Ltd, who runs this platform: help@example.com.');
     expect(rows[1]).not.toHaveTextContent('help@example.com');
     expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
@@ -166,6 +171,20 @@ describe('"Reports you sent" (#1394, design 6.3)', () => {
     expect(list).toHaveBeenCalledExactlyOnceWith(20, 20);
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+  });
+
+  it('loads the next rows one place earlier after a withdraw, so that no report is missed', async () => {
+    vi.spyOn(knowiiApiClient.communities.reports, 'withdraw').mockResolvedValue({ ok: true, message: '', data: undefined });
+    const list = vi.spyOn(knowiiApiClient.users.reports, 'list').mockResolvedValue(page([report({ cuid: 'r9' })], null));
+    const user = renderPage({ reports: [report(), report({ cuid: 'r2', result: 'kept', result_label: 'Kept' })], nextOffset: 20 });
+
+    await user.click(screen.getByRole('button', { name: /^Withdraw/ }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Withdraw' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Load more' }));
+
+    await waitFor(() => expect(document.getElementById('report-r9')).toHaveFocus());
+    expect(list).toHaveBeenCalledExactlyOnceWith(20, 19);
   });
 
   it('says when there is nothing', () => {

@@ -112,6 +112,8 @@ const comments = (items: Comment[]) => (
   />
 );
 
+const post = { cuid: 'p1', title: 'A loud post', body_html: '', author: bruno, deleted_at: null, space_cuid: 's1', ...dates } as Post;
+
 const resource = {
   cuid: 'r1',
   slug: 'a-page',
@@ -159,7 +161,6 @@ describe('where a member reports an item (#1394, design 6.1)', () => {
   });
 
   it('a post of a list', async () => {
-    const post = { cuid: 'p1', title: 'A loud post', body_html: '', author: bruno, deleted_at: null, space_cuid: 's1', ...dates } as Post;
     show(<PostCard post={post} href="/post" communityCuid="c1" canReact />);
     expect(await reportFrom('More actions for A loud post', 'Report this post')).toMatchObject({ kind: 'post', cuid: 'p1' });
   });
@@ -184,6 +185,7 @@ describe('where a member reports an item (#1394, design 6.1)', () => {
         {messageItem({ message: { ...message, deleted_at: dates.created_at, body: null, body_html: null, author: null } })}
         {messageItem({ message: { ...message, notice: 'left' } })}
         {comments([comment({ deleted_at: dates.created_at, author: null, body_html: '' })])}
+        <PostCard post={{ ...post, deleted_at: dates.created_at, author: null }} href="/post" communityCuid="c1" canReact />
       </>,
     );
     expect(screen.queryByRole('button', { name: /^More actions/ })).not.toBeInTheDocument();

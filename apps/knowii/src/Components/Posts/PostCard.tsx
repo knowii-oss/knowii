@@ -27,7 +27,7 @@ export function PostCard({ post, href, communityCuid, canReact }: PostCardProps)
           </p>
         )}
         <div className="flex items-start justify-between gap-2">
-          <h2 id={headingId} className="min-w-0 text-lg font-extrabold">
+          <h2 id={headingId} className="min-w-0 text-lg font-extrabold wrap-anywhere">
             <Link
               href={href}
               preserveState={true}

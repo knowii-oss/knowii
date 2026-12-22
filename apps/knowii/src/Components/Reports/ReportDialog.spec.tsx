@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { ApiResult, Community, Report } from '@knowii/common';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient, useAppData } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import type { ReportTarget } from './report-context';
 import { ReportDialogProvider } from './ReportDialogProvider';
@@ -51,15 +51,30 @@ const community = {
 } as Community;
 const post: ReportTarget = { kind: 'post', cuid: 'p1', author: bruno };
 
-function tree(target: ReportTarget | null, of: Community) {
+function OtherMessage() {
+  const { showToast } = useAppData();
+  return (
+    <button
+      type="button"
+      onClick={() => showToast({ severity: 'success', summary: 'Space created', action: { label: 'Open the space', href: '/space' } })}
+    >
+      Other message
+    </button>
+  );
+}
+
+function tree(target: ReportTarget | null, of: Community, itemStays = true) {
   return (
     <AppDataProvider>
       <main>
         <ReportDialogProvider community={of}>
           <h1>General</h1>
-          <article id="item-1" tabIndex={-1}>
-            {target && <ReportMenu target={target} />}
-          </article>
+          {itemStays && (
+            <article id="item-1" tabIndex={-1}>
+              {target && <ReportMenu target={target} />}
+            </article>
+          )}
+          <OtherMessage />
         </ReportDialogProvider>
       </main>
       <Toaster />
@@ -109,18 +124,18 @@ describe('the menu "More actions" with "Report this <kind>" (#1394, design 6.1)'
     ['in a personal community', post, { ...community, visibility: 'personal' }],
   ])('does not show %s', (_case, target, of) => {
     renderMenu(target, of);
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument();
   });
 
   it('does not show to a visitor', () => {
     page.user = null;
     renderMenu();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument();
   });
 
   it('does not show outside a community page', () => {
     render(<ReportMenu target={post} />);
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument();
   });
 });
 
@@ -236,6 +251,28 @@ describe('the report dialog (#1394, design 6.2)', () => {
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('This post is no longer there.');
     expect(within(dialog).queryByRole('button', { name: 'Send report' })).not.toBeInTheDocument();
+    // The button that had the focus is gone. The cross of the dialog is also named "Close"
+    expect(within(dialog).getByText('Close', { selector: 'button' })).toHaveFocus();
+
+    // The text cannot be sent any more: no question before the close
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('takes away the message of the last report when it opens again, so that the message does not cover its buttons', async () => {
+    vi.spyOn(knowiiApiClient.communities.reports, 'send').mockResolvedValue(answer('Thanks.'));
+    const { user, dialog } = await openDialog();
+    await user.click(within(dialog).getByRole('radio', { name: 'Spam' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Send report' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByText('Thanks.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Other message' }));
+
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(await screen.findByRole('menuitem'));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Thanks.')).not.toBeInTheDocument());
+    expect(screen.getByText('Space created')).toBeInTheDocument();
   });
 
   it('asks before it drops a text', async () => {
@@ -257,6 +294,15 @@ describe('the report dialog (#1394, design 6.2)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Send report' }));
 
     await waitFor(() => expect(document.getElementById('item-1')).toHaveFocus());
+  });
+
+  it('gives the focus to the title of the page when the button and the item are both gone', async () => {
+    const { user, view } = await openDialog();
+
+    view.rerender(tree(null, community, false));
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'General' })).toHaveFocus());
   });
 });
 
