@@ -102,7 +102,7 @@ export function RemoveMemberDialog({ open, name, mayRemoveForContent, busy, onCl
         ref={fields}
         id={`${id}-form`}
         noValidate
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-4 wrap-anywhere"
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
