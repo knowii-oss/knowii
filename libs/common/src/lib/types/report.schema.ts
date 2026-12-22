@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MODERATION_NOTE_MAX_LENGTH } from '../constants';
+import { MODERATION_NOTE_MAX_LENGTH, REPORT_TEXT_MAX_LENGTH } from '../constants';
 import { authorSchema } from './post.schema';
 
 /**
@@ -55,18 +55,6 @@ export const REPORT_RESULTS = [
 ] as const;
 export const reportResultSchema = z.enum(REPORT_RESULTS);
 export type ReportResult = z.infer<typeof reportResultSchema>;
-
-export const REPORT_RESULT_LABELS: Record<ReportResult, string> = {
-  open: 'Open',
-  removed: 'Removed',
-  kept: 'Kept',
-  gone: 'No longer there',
-  not_decided: 'Not decided',
-  removed_from_community: 'Removed from the community',
-  kept_member_removed: 'Kept, and the author was removed from the community',
-  // In the export of the reporter only: a report withdrawn from a case that the operator holds
-  withdrawn: 'Withdrawn',
-};
 
 /**
  * The state of a moderation case. WARNING: aligned with KnowiiModerationCaseStatus.php
@@ -137,9 +125,53 @@ export const reportSchema = z.object({
   text: z.string().nullable(),
   good_faith: z.boolean(),
   result: reportResultSchema,
+  // The words of the result, from the server: shown as they come
+  result_label: z.string(),
+  // The address of the item while the reporter can read it, else null
+  item_url: z.string().nullable(),
   created_at: z.coerce.date(),
 });
 export type Report = z.infer<typeof reportSchema>;
+
+/**
+ * The reasons that need a text: the team must know what is wrong. WARNING: aligned with ReportContent.php
+ */
+export const REPORT_REASONS_WITH_TEXT: readonly ReportReason[] = ['illegal', 'other'];
+
+/**
+ * The fields of the report dialog: a reason, a text (required with "Against the law" and "Something else") and the
+ * statement of good faith (required with "Against the law"). WARNING: aligned with ReportContent.php
+ */
+export const reportFormSchema = z
+  .object({
+    reason: reportReasonSchema.nullable(),
+    text: z.string().max(REPORT_TEXT_MAX_LENGTH, { error: `The text is too long (maximum ${REPORT_TEXT_MAX_LENGTH} characters)` }),
+    good_faith: z.boolean(),
+  })
+  .superRefine((values, context) => {
+    if (values.reason === null) {
+      context.addIssue({ code: 'custom', path: ['reason'], message: 'Choose a reason.' });
+      return;
+    }
+    if (REPORT_REASONS_WITH_TEXT.includes(values.reason) && values.text.trim() === '') {
+      context.addIssue({ code: 'custom', path: ['text'], message: 'Say what is wrong.' });
+    }
+    if (values.reason === 'illegal' && !values.good_faith) {
+      context.addIssue({ code: 'custom', path: ['good_faith'], message: 'Confirm that your report is correct and complete.' });
+    }
+  });
+export type ReportForm = z.infer<typeof reportFormSchema>;
+
+/**
+ * The body of a report. WARNING: aligned with ReportApiController::store
+ */
+export interface ReportInput {
+  item_kind: ReportItemKind;
+  item_cuid: string;
+  reason: ReportReason;
+  text?: string;
+  good_faith?: boolean;
+}
 
 /**
  * A report as the people who may decide on its case read it: who reported (null for a deleted account), the reason and
@@ -249,7 +281,7 @@ export type ModerationCase = z.infer<typeof moderationCaseSchema>;
 
 /**
  * A decision of the team about the content or the membership of the reader: the fields of the statement of reasons and
- * the copy of what was removed. It never holds who reported or who decided.
+ * the copy of the content. It never holds who reported or who decided.
  * WARNING: aligned with ModerationDecisionResource.php
  */
 export const moderationDecisionSchema = z.object({
@@ -267,6 +299,14 @@ export const moderationDecisionSchema = z.object({
   ground: moderationGroundSchema.nullable(),
   note: z.string().nullable(),
   decided_at: z.coerce.date(),
+  // The words of the statement of reasons, from the server: shown as they come. WARNING: aligned with ModerationStatement.php
+  statement: z.object({
+    decision: z.string(),
+    rule: z.string().nullable(),
+    origin: z.string(),
+    effect: z.string(),
+    contest: z.string(),
+  }),
   content_title: z.string().nullable(),
   content_copy: z.string().nullable(),
   content_copied_at: z.coerce.date().nullable(),

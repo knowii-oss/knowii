@@ -53,7 +53,14 @@ async function openDialog(deletion?: AccountDeletionState) {
 }
 
 beforeEach(() => {
-  pageProps.instance = { contactEmail: 'contact@example.com', publisher: null, footerNote: null, footerLinks: [], socialLinks: [] };
+  pageProps.instance = {
+    operator: 'Example Ltd',
+    contactEmail: 'contact@example.com',
+    publisher: null,
+    footerNote: null,
+    footerLinks: [],
+    socialLinks: [],
+  };
 });
 
 describe('DeleteUserForm (#1344)', () => {
@@ -247,7 +254,7 @@ describe('DeleteUserForm for an account without a password (#1521)', () => {
   });
 
   it('without a way to make the proof and without a contact address, tells to write to the operator of the site (#1653)', () => {
-    pageProps.instance = { contactEmail: '', publisher: null, footerNote: null, footerLinks: [], socialLinks: [] };
+    pageProps.instance = { operator: 'Example Ltd', contactEmail: '', publisher: null, footerNote: null, footerLinks: [], socialLinks: [] };
     render(<DeleteUserForm deletion={deletionState({ proof: 'unavailable', label: null })} />);
 
     expect(

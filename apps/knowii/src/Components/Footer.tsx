@@ -28,10 +28,19 @@ function FooterLinkItem({ link }: { link: FooterLink }) {
     );
   }
   return (
-    <Link className={footerLinkClasses} href={'path' in link ? link.path : route(link.routeName)}>
+    <Link className={footerLinkClasses} href={'path' in link ? link.path : `${route(link.routeName)}${link.hash ? `#${link.hash}` : ''}`}>
       {link.label}
     </Link>
   );
+}
+
+/**
+ * Whether the page is of a community whose reader is not a member (a visitor, a signed-in outsider): the server says it in
+ * the community of the page. No report dialog for them, so the footer gets "Report content" (#1394)
+ */
+function readsAsNonMember(props: object): boolean {
+  const community: unknown = 'community' in props ? props.community : null;
+  return typeof community === 'object' && community !== null && 'is_member' in community && community.is_member === false;
 }
 
 function slug(title: string): string {
@@ -54,7 +63,7 @@ export default function Footer({ variant = 'full' }: Props) {
   const newsletter = page.props.newsletter;
   const year = new Date().getFullYear();
   const instance = page.props.instance;
-  const linkGroups = buildFooterLinkGroups(instance, page.props.legalPages);
+  const linkGroups = buildFooterLinkGroups(instance, page.props.legalPages, readsAsNonMember(page.props));
   const legal = linkGroups.find((group) => group.title === 'Legal');
   const contactEmail = instance?.contactEmail ?? '';
 

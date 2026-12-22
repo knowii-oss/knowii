@@ -14,7 +14,14 @@ vi.mock('@/Components/Footer', () => ({ default: () => <footer /> }));
 
 describe('ContactPage (#1653)', () => {
   beforeEach(() => {
-    pageProps.instance = { contactEmail: 'hello@example.com', publisher: null, footerNote: null, footerLinks: [], socialLinks: [] };
+    pageProps.instance = {
+      operator: 'Example Ltd',
+      contactEmail: 'hello@example.com',
+      publisher: null,
+      footerNote: null,
+      footerLinks: [],
+      socialLinks: [],
+    };
   });
 
   it('shows the contact address of the instance as a mail link', () => {

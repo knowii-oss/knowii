@@ -36,6 +36,8 @@ export const PRIVACY_POLICY_URL = 'privacy-policy.show';
 export const DPA_URL = 'dpa.show';
 export const IMPRINT_URL = 'imprint.show';
 export const CONTENT_POLICY_URL = 'content-policy.show';
+// The section "How to report content" of the content policy. WARNING: aligned with LegalPages::withAnchors()
+export const CONTENT_POLICY_REPORT_ANCHOR = 'how-to-report-content';
 export const SECURITY_URL = 'security.show';
 
 /**
@@ -89,6 +91,15 @@ export const MODERATION_CASE_URL = 'moderation-cases.show';
 export const MODERATION_CASES_STATUS_QUERY_PARAM = 'status';
 // The cases of one page of the queue, and of each "Load more"
 export const MODERATION_CASES_PAGE_SIZE = 20;
+
+// "Your reports" of the account (#1394, reports design 6.3): the reports that the person sent, and the decisions about their
+// content. WARNING: aligned with routes/web.php
+export const USER_REPORTS_URL = 'user-reports.index';
+// `view=decisions`: the second list; `decision=<cuid>`: the first page holds this decision. WARNING: aligned with
+// UserReportsPageController.php
+export const USER_REPORTS_VIEW_QUERY_PARAM = 'view';
+export const USER_REPORTS_DECISION_QUERY_PARAM = 'decision';
+export const USER_REPORTS_PAGE_SIZE = 20;
 
 // Resources
 export const RESOURCE_URL = 'resources.show';
@@ -476,7 +487,8 @@ export const COMMUNITY_JOIN_BLOCKS_API_PATH = `${COMMUNITY_API_PATH}/join-blocks
 export const COMMUNITY_JOIN_BLOCK_API_PATH = `${COMMUNITY_JOIN_BLOCKS_API_PATH}/{memberCuid}`;
 // A member reports an item, and withdraws their report (#1394, ADR 0081). WARNING: aligned with ApiRoutes.php
 export const COMMUNITY_REPORTS_API_PATH = `${COMMUNITY_API_PATH}/reports`;
-export const COMMUNITY_REPORT_API_PATH = `${COMMUNITY_REPORTS_API_PATH}/{reportCuid}`;
+export const COMMUNITY_API_PARAM_REPORT = '{reportCuid}';
+export const COMMUNITY_REPORT_API_PATH = `${COMMUNITY_REPORTS_API_PATH}/${COMMUNITY_API_PARAM_REPORT}`;
 // The queue of the team (#1394). WARNING: aligned with ApiRoutes::COMMUNITY_MODERATION_CASES
 export const COMMUNITY_MODERATION_CASES_API_PATH = `${COMMUNITY_API_PATH}/moderation-cases`;
 export const COMMUNITY_MODERATION_CASES_COUNT_API_PATH = `${COMMUNITY_MODERATION_CASES_API_PATH}/count`;

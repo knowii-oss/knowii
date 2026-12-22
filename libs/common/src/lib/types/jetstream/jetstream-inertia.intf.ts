@@ -89,6 +89,10 @@ export interface StatisticsPageProp {
  */
 export interface InstancePageProp {
   /**
+   * The name of the operator: who runs this platform. Empty when the instance gives none
+   */
+  operator: string;
+  /**
    * The public contact address of the operator. Empty when the instance gives none
    */
   contactEmail: string;

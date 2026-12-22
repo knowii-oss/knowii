@@ -3,7 +3,12 @@ import {
   COMMUNITY_API_PARAM_MODERATION_CASE,
   COMMUNITY_MODERATION_CASE_API_PATH,
   COMMUNITY_MODERATION_CASE_DECISION_API_PATH,
+  COMMUNITY_API_PARAM_REPORT,
   COMMUNITY_MODERATION_CASES_API_PATH,
+  COMMUNITY_REPORT_API_PATH,
+  COMMUNITY_REPORTS_API_PATH,
+  USER_MODERATION_DECISIONS_API_PATH,
+  USER_REPORTS_API_PATH,
   COMMUNITY_MODERATION_CASES_COUNT_API_PATH,
   COMMUNITY_API_PARAM_INVITATION_IMPORT,
   COMMUNITY_INVITATION_IMPORT_API_PATH,
@@ -212,8 +217,8 @@ import { uploadSchema } from '../types/upload.schema';
 import type { CommunityResource } from '../types/community-resource.schema';
 import type { Community, CommunityJoinPolicy, ModeratorPermissions, NewCommunity } from '../types/community.schema';
 import { communitySchema } from '../types/community.schema';
-import type { ModerationCase, ModerationCaseDecisionInput } from '../types/report.schema';
-import { moderationCaseSchema } from '../types/report.schema';
+import type { ModerationCase, ModerationCaseDecisionInput, ModerationDecision, Report, ReportInput } from '../types/report.schema';
+import { moderationCaseSchema, moderationDecisionSchema, reportSchema } from '../types/report.schema';
 import { communityResourceSchema } from '../types/community-resource.schema';
 import type { ChatMessage, ChatMessageForm, ChatThread } from '../types/chat-message.schema';
 import { chatMessageSchema, chatThreadSchema } from '../types/chat-message.schema';
@@ -1383,6 +1388,30 @@ export const knowiiApiClient = {
           'Failed to cancel the invitation.',
         ),
     },
+    reports: {
+      /**
+       * Report an item of the community to its team (#1394, ADR 0081). The message of the answer is the status to show: a
+       * new report, or "You reported this already."
+       */
+      send: (communityCuid: string, input: ReportInput): Promise<ApiResult<Report>> =>
+        apiRequest(
+          'post',
+          communityPath(COMMUNITY_REPORTS_API_PATH, communityCuid),
+          reportSchema,
+          'Your report was not sent. Try again.',
+          input,
+        ),
+      /**
+       * Withdraw an own report while it is open
+       */
+      withdraw: (communityCuid: string, reportCuid: string): Promise<ApiResult<unknown>> =>
+        apiRequest(
+          'delete',
+          apiPath(COMMUNITY_REPORT_API_PATH, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [COMMUNITY_API_PARAM_REPORT]: reportCuid }),
+          null,
+          'Your report was not withdrawn. Try again.',
+        ),
+    },
     moderationCases: {
       /**
        * A page of the queue of the team (#1394, ADR 0081): the open cases that the person may decide on, oldest first, or
@@ -2006,6 +2035,24 @@ export const knowiiApiClient = {
           `${USER_EVENTS_API_PATH}?${new URLSearchParams({ scope, limit: String(limit), offset: String(offset) }).toString()}`,
           eventSchema,
           'Failed to load your events.',
+        ),
+    },
+    /**
+     * The reports that the current member sent, in all their communities, newest first (#1394)
+     */
+    reports: {
+      list: (limit: number, offset: number): Promise<ApiResult<Paginated<Report>>> =>
+        apiPageRequest(`${USER_REPORTS_API_PATH}?limit=${limit}&offset=${offset}`, reportSchema, 'Failed to load your reports.'),
+    },
+    /**
+     * The decisions of the teams about the content or the membership of the current member, newest first (#1394)
+     */
+    moderationDecisions: {
+      list: (limit: number, offset: number): Promise<ApiResult<Paginated<ModerationDecision>>> =>
+        apiPageRequest(
+          `${USER_MODERATION_DECISIONS_API_PATH}?limit=${limit}&offset=${offset}`,
+          moderationDecisionSchema,
+          'Failed to load the decisions.',
         ),
     },
     /**

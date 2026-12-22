@@ -1,12 +1,22 @@
 import metadata from './metadata.json';
-import { CONTACT_URL, CONTENT_POLICY_URL, DPA_URL, SECURITY_URL, IMPRINT_URL, PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from './constants';
+import {
+  CONTACT_URL,
+  CONTENT_POLICY_REPORT_ANCHOR,
+  CONTENT_POLICY_URL,
+  DPA_URL,
+  SECURITY_URL,
+  IMPRINT_URL,
+  PRIVACY_POLICY_URL,
+  TERMS_OF_SERVICE_URL,
+} from './constants';
 import type { LegalPageSlug } from './constants';
 import type { InstancePageProp } from './types/jetstream/jetstream-inertia.intf';
 
 /**
  * A link of the footer (#938): an external URL (`href`), a path of the app (`path`) or a named Laravel route (`routeName`)
  */
-export type FooterLink = { label: string; href: string } | { label: string; path: string } | { label: string; routeName: string };
+export type FooterLink =
+  { label: string; href: string } | { label: string; path: string } | { label: string; routeName: string; hash?: string };
 
 export interface FooterLinkGroup {
   title: string;
@@ -33,12 +43,27 @@ const legalLinks: readonly { page: LegalPageSlug; label: string; routeName: stri
  * (INSTANCE_FOOTER_LINKS), then "Contact us" when it gives a contact address. The "Legal" column holds only the pages
  * that the instance has a text for (`legalPages`, the shared prop): a page without a text answers 404. A column without a
  * link is left out, so an instance without a legal text has no "Legal" column.
+ *
+ * `reportContent`: a person who reads a community without being a member has no report dialog, so the "Legal" column gets
+ * "Report content" (#1394): the section of the content policy, or the contact page on an instance without a content policy.
  */
-export function buildFooterLinkGroups(instance?: InstancePageProp | null, legalPages?: readonly LegalPageSlug[] | null): FooterLinkGroup[] {
+export function buildFooterLinkGroups(
+  instance?: InstancePageProp | null,
+  legalPages?: readonly LegalPageSlug[] | null,
+  reportContent = false,
+): FooterLinkGroup[] {
   const communityLinks: FooterLink[] = (instance?.footerLinks ?? []).map((link) => ({ label: link.label, href: link.href }));
   if (instance?.contactEmail) {
     communityLinks.push({ label: 'Contact us', path: CONTACT_URL });
   }
+
+  const reportLinks: FooterLink[] = !reportContent
+    ? []
+    : (legalPages ?? []).includes('content-policy')
+      ? [{ label: 'Report content', routeName: CONTENT_POLICY_URL, hash: CONTENT_POLICY_REPORT_ANCHOR }]
+      : instance?.contactEmail
+        ? [{ label: 'Report content', path: CONTACT_URL }]
+        : [];
 
   const groups: FooterLinkGroup[] = [
     {
@@ -65,9 +90,12 @@ export function buildFooterLinkGroups(instance?: InstancePageProp | null, legalP
     },
     {
       title: 'Legal',
-      links: legalLinks
-        .filter((link) => (legalPages ?? []).includes(link.page))
-        .map((link) => ({ label: link.label, routeName: link.routeName })),
+      links: [
+        ...legalLinks
+          .filter((link) => (legalPages ?? []).includes(link.page))
+          .map((link) => ({ label: link.label, routeName: link.routeName })),
+        ...reportLinks,
+      ],
     },
   ];
 
