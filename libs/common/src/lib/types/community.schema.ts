@@ -153,7 +153,8 @@ export interface CommunityPermissions {
   canAddCommunityMembers: boolean;
   canUpdateCommunityMembers: boolean;
   canRemoveCommunityMembers: boolean;
-  // A removal because of what the member wrote or their profile (#1394): the people who decide on reports
+  // A removal because of what the member wrote or their profile (#1394): the people who decide on reports. Given on
+  // the page of the settings only, which has the dialog
   canRemoveMembersForContent?: boolean;
 
   // Access groups (#1241)
