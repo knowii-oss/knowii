@@ -48,7 +48,8 @@ export const SPACE_VISIBILITY_LABELS: Record<SpaceVisibility, string> = {
 
 export const SPACE_POSTING_POLICY_LABELS: Record<SpacePostingPolicy, string> = {
   members: 'All members can post',
-  moderators: 'Only moderators can post',
+  // The server also lets the owner and the admins post (SpacePolicy::contribute)
+  moderators: 'Only the team can post (owner, admins, moderators)',
 };
 
 // Letters, digits and markup are not an emoji. WARNING: aligned with SpaceInputRules.php

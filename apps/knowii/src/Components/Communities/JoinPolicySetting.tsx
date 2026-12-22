@@ -10,7 +10,7 @@ export interface JoinPolicySettingProps {
 }
 
 const OPTIONS: Array<{ value: CommunityJoinPolicy; name: string; description: string }> = [
-  { value: 'invitation', name: 'By invitation', description: 'People join when a manager invites them.' },
+  { value: 'invitation', name: 'By invitation', description: 'People join when the team invites them.' },
   { value: 'open', name: 'Open', description: COMMUNITY_OPEN_JOIN_DESCRIPTION },
 ];
 

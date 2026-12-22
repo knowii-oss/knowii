@@ -8,8 +8,9 @@ interface Props {
 }
 
 /**
- * Where the capture of a resource is (ADR 0018): nothing once it is captured, "Capturing" while the queued job runs,
- * "Capture failed" after the last try, "Link only" when the curator kept only the link (#1294). A status region, so
+ * Where the capture of a resource is (ADR 0018): nothing once it is captured, "Saving a copy of the page" while the
+ * queued job runs, "Could not save a copy of the page" after the last try, "Link only" when the member who added it kept
+ * only the link (#1294). The screens never say "capture" (#1594). A status region, so
  * screen readers hear the change.
  */
 export function CaptureStatus({ status, className }: Props) {
@@ -21,13 +22,13 @@ export function CaptureStatus({ status, className }: Props) {
             aria-hidden="true"
             className="size-3 animate-spin rounded-full border-2 border-overlay/20 border-t-secondary motion-reduce:animate-none"
           />
-          <span className="text-muted">Capturing the page…</span>
+          <span className="text-muted">Saving a copy of the page…</span>
         </>
       )}
       {status === 'failed' && (
         <>
           <FaTriangleExclamation aria-hidden="true" className="text-warning" />
-          <span className="text-muted">Capture failed</span>
+          <span className="text-muted">Could not save a copy of the page</span>
         </>
       )}
       {status === 'skipped' && (

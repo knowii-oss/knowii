@@ -31,7 +31,7 @@ use Illuminate\Validation\Rule;
  * capture. It makes no HTTP request.
  *
  * With "capture" false (#1294), Knowii never opens the page: no capture is queued, the status is "skipped", and the
- * address is not resolved either (pages behind a sign-in, sites that block bots). "Capture again" starts a capture
+ * address is not resolved either (pages behind a sign-in, sites that block bots). "Save a copy of the page" starts a capture
  * later, with the checks of a normal capture.
  */
 class CreateCommunityResource implements CreatesCommunityResources

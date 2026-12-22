@@ -1305,3 +1305,23 @@ test('the mail of a row has a row of the delivery log of its invitation; a send 
         ->and($invitation->bounce_type)->toBeNull()
         ->and(MailDelivery::query()->count())->toBe(2);
 });
+
+test('a confirm locks the groups of all its rows in the order of the id, before it writes them', function () {
+    Queue::fake();
+    AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Zinnia']);
+    AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Aster']);
+    // The order of the rows is not the order of the ids
+    $import = importFrom($this->c['owner'], $this->community, "email,access_groups\nqx-order-1@example.com,Aster\nqx-order-2@example.com,Zinnia\n");
+
+    $steps = [];
+    DB::listen(function ($query) use (&$steps) {
+        if (preg_match('/from "access_groups" where .* order by "id" asc for share$/', $query->sql) === 1) {
+            $steps[] = 'lock '.preg_match_all('/\?|\d+/', explode(' in (', $query->sql)[1]);
+        } elseif (str_starts_with($query->sql, 'insert into "community_invitation_access_groups"')) {
+            $steps[] = 'write';
+        }
+    });
+    app(ConfirmsInvitationImports::class)->confirm($this->c['owner'], $import);
+
+    expect($steps)->toBe(['lock 2', 'write', 'write']);
+});

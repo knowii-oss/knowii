@@ -1,9 +1,8 @@
-import { Link } from '@inertiajs/react';
 import type { LockedSpace, NavigationSpace, NavigationSpaceGroup, Space } from '@knowii/common';
 import { isLockedSpace, lockedSpaceEmoji, safeHttpUrl, SPACE_TYPE_LABELS } from '@knowii/common';
 import { FaArrowUpRightFromSquare, FaGlobe, FaLock } from 'react-icons/fa6';
 import type { NewDotSurface } from '@/Components/ui';
-import { cn, CountBadge, NewDot } from '@/Components/ui';
+import { cn, CountBadge, NavItem, NewDot } from '@/Components/ui';
 
 export interface SpaceNavigationProps {
   spaceGroups: NavigationSpaceGroup[];
@@ -28,14 +27,6 @@ export interface SpaceNavigationProps {
   surface?: NewDotSurface | undefined;
   className?: string;
 }
-
-const itemClasses = (active: boolean) =>
-  cn(
-    // 44 px of height on small screens (Front-end rule 9, design 6.1)
-    'flex min-h-11 items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors md:min-h-0',
-    'hover:bg-overlay/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-    active ? 'bg-overlay/15 font-bold text-primary' : 'text-primary/90',
-  );
 
 const PUBLIC_TEXT = 'Visitors can read this';
 
@@ -72,24 +63,19 @@ function LockedEntry({
   onNavigate?: (() => void) | undefined;
 }) {
   return (
-    <Link
+    <NavItem
       href={href}
       preserveState={true}
       {...(onNavigate ? { onClick: onNavigate } : {})}
-      {...(active ? { 'aria-current': 'page' as const } : {})}
-      className={itemClasses(active)}
+      current={active}
+      // A locked link space without an emoji keeps an empty slot of the same width: no "opens outside" sign (design 6.1)
+      icon={lockedSpaceEmoji(space)}
+      // The word is in the name of the link: the icon carries no meaning of its own, also in forced colors
+      end={<FaLock aria-hidden="true" className="size-3 shrink-0 text-muted" />}
     >
-      {/* A locked link space without an emoji keeps an empty slot of the same width: no "opens outside" sign (design 6.1) */}
-      <span aria-hidden="true" className="w-5 shrink-0 text-center">
-        {lockedSpaceEmoji(space)}
-      </span>
-      <span className="min-w-0 grow truncate">
-        {space.name}
-        <span className="sr-only">, locked</span>
-      </span>
-      {/* The word is in the name of the link: the icon carries no meaning of its own, also in forced colors */}
-      <FaLock aria-hidden="true" className="size-3 shrink-0 text-muted" />
-    </Link>
+      {space.name}
+      <span className="sr-only">, locked</span>
+    </NavItem>
   );
 }
 
@@ -134,47 +120,46 @@ export function SpaceNavigation({
                 if (externalUrl) {
                   return (
                     <li key={space.cuid}>
-                      <a
+                      <NavItem
                         href={externalUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        external
                         {...(onNavigate ? { onClick: onNavigate } : {})}
-                        className={itemClasses(false)}
+                        icon={space.emoji || SPACE_TYPE_LABELS.link.emoji}
+                        end={
+                          <>
+                            <FaArrowUpRightFromSquare aria-hidden="true" className="size-3 shrink-0 text-muted" />
+                            <PublicMark space={space} show={markPublicSpaces} />
+                          </>
+                        }
                       >
-                        <span aria-hidden="true" className="w-5 shrink-0 text-center">
-                          {space.emoji || SPACE_TYPE_LABELS.link.emoji}
-                        </span>
-                        <span className="min-w-0 grow truncate">
-                          {space.name} <span className="sr-only">(opens a page outside Knowii in a new tab)</span>
-                        </span>
-                        <FaArrowUpRightFromSquare aria-hidden="true" className="size-3 shrink-0 text-muted" />
-                        <PublicMark space={space} show={markPublicSpaces} />
-                      </a>
+                        {space.name} <span className="sr-only">(opens a page outside Knowii in a new tab)</span>
+                      </NavItem>
                     </li>
                   );
                 }
                 return (
                   <li key={space.cuid}>
-                    <Link
+                    <NavItem
                       href={getSpaceHref(space)}
                       preserveState={true}
                       {...(onNavigate ? { onClick: onNavigate } : {})}
-                      {...(active ? { 'aria-current': 'page' as const } : {})}
-                      className={itemClasses(active)}
+                      current={active}
+                      icon={space.emoji || SPACE_TYPE_LABELS[space.type].emoji}
+                      end={
+                        <>
+                          {/* A muted space shows nothing: no dot and no number (#1476, design 5.2) */}
+                          {space.notification_level !== 'none' && space.has_new === true && (
+                            // The text alternative is part of the name of the link; the tooltip says "New since your last visit"
+                            <NewDot label=", New content" className="shrink-0" surface={surface} />
+                          )}
+                          {/* Chat spaces (#1185): the messages that the member did not read, only at the level Everything (#1476) */}
+                          {!active && space.notification_level === 'all' && <CountBadge count={space.unread_count ?? 0} label="unread" />}
+                          <PublicMark space={space} show={markPublicSpaces} />
+                        </>
+                      }
                     >
-                      <span aria-hidden="true" className="w-5 shrink-0 text-center">
-                        {space.emoji || SPACE_TYPE_LABELS[space.type].emoji}
-                      </span>
-                      <span className="min-w-0 grow truncate">{space.name}</span>
-                      {/* A muted space shows nothing: no dot and no number (#1476, design 5.2) */}
-                      {space.notification_level !== 'none' && space.has_new === true && (
-                        // The text alternative is part of the name of the link; the tooltip says "New since your last visit"
-                        <NewDot label=", New content" className="shrink-0" surface={surface} />
-                      )}
-                      {/* Chat spaces (#1185): the messages that the member did not read, only at the level Everything (#1476) */}
-                      {!active && space.notification_level === 'all' && <CountBadge count={space.unread_count ?? 0} label="unread" />}
-                      <PublicMark space={space} show={markPublicSpaces} />
-                    </Link>
+                      {space.name}
+                    </NavItem>
                   </li>
                 );
               })}

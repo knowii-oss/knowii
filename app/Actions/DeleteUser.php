@@ -189,14 +189,14 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
      */
     final public function deleteCommunities(User $user): void
     {
-        // Remove memberships
-        $user->communities()->detach();
-
-        // Remove owned communities
+        // Remove owned communities: before the memberships, as every action takes the row of a community first
         $ownedCommunities = $user->ownedCommunities;
 
         foreach ($ownedCommunities as $community) {
             $this->deletesCommunities->delete($user, $community);
         }
+
+        // Remove memberships
+        $user->communities()->detach();
     }
 }

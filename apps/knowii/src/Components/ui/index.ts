@@ -30,6 +30,7 @@ export * from './LoadMoreButton';
 export * from './MarkdownContent';
 export * from './MarkdownEditor';
 export * from './markdown-format';
+export * from './NavItem';
 export * from './NewDot';
 export * from './NoAccessPanel';
 export * from './DropdownMenu';

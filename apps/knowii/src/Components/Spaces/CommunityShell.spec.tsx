@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import userEvent from '@testing-library/user-event';
 import type { Community, NavigationSpaceGroup } from '@knowii/common';
@@ -7,7 +7,8 @@ import { AppDataProvider, knowiiApiClient, useSocket } from '@knowii/common';
 import { router } from '@inertiajs/react';
 import { emitChannelRefused, emitConnectionState, emitSocketEvent, fakeEcho, resetFakeEcho } from '@/test-utils/fake-echo';
 import { ReportMenu } from '@/Components/Reports/ReportMenu';
-import { CommunityShell } from './CommunityShell';
+import { Toaster } from '@/Components/ui';
+import { CommunityShell, SHELL_RELOAD_GAP_MS } from './CommunityShell';
 
 // The user of the page: null for a visitor. And the address of the page that is open
 const signedIn = vi.hoisted(() => ({ user: null as { cuid: string; username?: string; show_online_status: boolean } | null, url: '/' }));
@@ -18,7 +19,7 @@ vi.mock('@inertiajs/react', () => ({
       {children}
     </a>
   ),
-  router: { reload: vi.fn() },
+  router: { reload: vi.fn(), visit: vi.fn() },
   usePage: () => ({ props: { auth: { user: signedIn.user } }, url: signedIn.url }),
 }));
 
@@ -226,7 +227,7 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     const spaces = within(sidebar()).getByRole('navigation');
     expect((links[1] as HTMLElement).compareDocumentPosition(spaces) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The icon is a decoration: the word is the name of the link
-    expect(within(sidebar()).getByRole('link', { name: 'Members' }).querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(sidebar()).getByRole('link', { name: 'Members' }).querySelector('svg')?.closest('[aria-hidden="true"]')).not.toBeNull();
   });
 
   it('shows "Members" in the drawer of a narrow screen, under "Messages", and closes the drawer on a press', async () => {
@@ -410,7 +411,7 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     expect(reload).not.toHaveBeenCalled();
 
     emitSocketEvent('user.u1', 'moderation_cases.changed', { community_cuid: 'c1' });
-    expect(reload).toHaveBeenCalledWith({ only: ['community'] });
+    expect(reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['community'] }));
   });
 });
 
@@ -488,17 +489,98 @@ describe('the shell loads its props again when the access of the member may have
     expect(lastReload()?.only).toEqual(['community', 'spaceGroups', 'space']);
   });
 
-  it('loads once for both triggers together, and again for a trigger after the end of that load', () => {
-    renderSpace();
+  describe('with many changes of the connection in a row', () => {
+    const comeBack = () => {
+      emitConnectionState('connected', 'unavailable');
+      emitConnectionState('unavailable', 'connected');
+    };
+    // The reload ends, as the router does after each answer
+    const endReload = () => lastReload()?.onFinish?.();
 
-    emitConnectionState('connected', 'unavailable');
-    emitConnectionState('unavailable', 'connected');
-    emitChannelRefused('community.c1.space.s1', 403);
-    expect(reload).toHaveBeenCalledOnce();
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
 
-    lastReload()?.onFinish?.();
-    emitChannelRefused('community.c1.space.s1', 403);
-    expect(reload).toHaveBeenCalledTimes(2);
+    it('loads at once, then once at the end of the gap for all the changes in between', () => {
+      renderSpace();
+      comeBack();
+      expect(reload).toHaveBeenCalledOnce();
+      endReload();
+
+      for (let second = 1; second <= 5; second += 1) {
+        vi.advanceTimersByTime(1000);
+        comeBack();
+      }
+      vi.advanceTimersByTime(4999);
+      expect(reload).toHaveBeenCalledOnce();
+
+      // The last reload of the series still happens, once
+      vi.advanceTimersByTime(1);
+      expect(reload).toHaveBeenCalledTimes(2);
+      endReload();
+      vi.advanceTimersByTime(60_000);
+      expect(reload).toHaveBeenCalledTimes(2);
+    });
+
+    it('counts a refusal of the channel of the open space in the same gap', () => {
+      renderSpace();
+      comeBack();
+      endReload();
+      emitChannelRefused('community.c1.space.s1', 403);
+      expect(reload).toHaveBeenCalledOnce();
+
+      vi.advanceTimersByTime(SHELL_RELOAD_GAP_MS);
+      expect(reload).toHaveBeenCalledTimes(2);
+    });
+
+    it('loads again after a reload that was still running when the connection came back', () => {
+      renderSpace();
+      comeBack();
+      vi.advanceTimersByTime(3000);
+      comeBack();
+      // Slower than the gap: two reloads never run together
+      vi.advanceTimersByTime(20_000);
+      expect(reload).toHaveBeenCalledOnce();
+
+      endReload();
+      expect(reload).toHaveBeenCalledTimes(2);
+    });
+
+    it('loads at once after a quiet time', () => {
+      renderSpace();
+      comeBack();
+      endReload();
+      vi.advanceTimersByTime(SHELL_RELOAD_GAP_MS);
+      expect(reload).toHaveBeenCalledOnce();
+
+      comeBack();
+      expect(reload).toHaveBeenCalledTimes(2);
+    });
+
+    it('loads nothing after the page went away', () => {
+      const { unmount } = renderSpace();
+      comeBack();
+      endReload();
+      comeBack();
+      unmount();
+
+      vi.advanceTimersByTime(60_000);
+      expect(reload).toHaveBeenCalledOnce();
+    });
+
+    it('loads nothing after the page went away during a reload', () => {
+      const { unmount } = renderSpace();
+      comeBack();
+      comeBack();
+      unmount();
+      endReload();
+
+      vi.advanceTimersByTime(60_000);
+      expect(reload).toHaveBeenCalledOnce();
+    });
   });
 
   it('does not load again when the channel of the open space fails for another reason than a refusal', () => {
@@ -528,5 +610,228 @@ describe('the shell loads its props again when the access of the member may have
     emitConnectionState('unavailable', 'connected');
 
     expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe('a reload that the server refuses (#1817)', () => {
+  const reload = vi.mocked(router.reload);
+  const visit = vi.mocked(router.visit);
+  let previousRoute: unknown;
+  let previousEcho: unknown;
+
+  type RefusedReload = {
+    only?: string[];
+    onSuccess?: () => void;
+    onHttpException?: (response: { status: number; data: unknown }) => unknown;
+  };
+  const reloadAt = (index: number) => reload.mock.calls.at(index)?.[0] as RefusedReload;
+
+  function renderAt(path: string) {
+    window.history.replaceState(null, '', path);
+    return render(
+      <AppDataProvider>
+        <CommunityShell
+          community={{ ...community, is_member: true, visibility: 'private', open_moderation_cases: 1 } as Community}
+          spaceGroups={[]}
+          activeSpaceCuid="s1"
+        >
+          <p>Content</p>
+        </CommunityShell>
+        <Toaster />
+      </AppDataProvider>,
+    );
+  }
+
+  const comeBack = () => {
+    emitConnectionState('connected', 'unavailable');
+    emitConnectionState('unavailable', 'connected');
+  };
+
+  beforeAll(() => {
+    previousRoute = (globalThis as { route?: unknown }).route;
+    previousEcho = (window as { Echo?: unknown }).Echo;
+    Object.defineProperty(globalThis, 'route', {
+      value: (name: string) => (name === 'communities.show' ? 'http://localhost:3000/community/tests' : '/other'),
+      writable: true,
+    });
+    Object.defineProperty(window, 'Echo', { value: fakeEcho, writable: true });
+    vi.spyOn(knowiiApiClient.communities, 'onlineMembers').mockResolvedValue({ ok: true, message: '', data: [] });
+  });
+  afterAll(() => {
+    Object.defineProperty(globalThis, 'route', { value: previousRoute, writable: true });
+    Object.defineProperty(window, 'Echo', { value: previousEcho, writable: true });
+    vi.restoreAllMocks();
+  });
+  beforeEach(() => {
+    resetFakeEcho();
+    reload.mockReset();
+    visit.mockReset();
+    signedIn.user = { cuid: 'u1', show_online_status: true };
+  });
+  afterEach(() => {
+    signedIn.user = null;
+    window.history.replaceState(null, '', '/');
+  });
+
+  it.each([
+    ['a plain 403', { status: 403, data: '<h1>403</h1>' }],
+    ['a plain 404', { status: 404, data: '<h1>404</h1>' }],
+    ['the error page', { status: 403, data: { component: 'Error', props: { status: 403 } } }],
+  ])('goes to the home of the community with a message, without the frame of the router: %s', async (_what, response) => {
+    renderAt('/community/tests/space/general');
+    comeBack();
+
+    let handled: unknown;
+    act(() => {
+      handled = reloadAt(-1).onHttpException?.(response);
+    });
+
+    expect(handled).toBe(false);
+    expect(visit).toHaveBeenCalledExactlyOnceWith('http://localhost:3000/community/tests', expect.objectContaining({ replace: true }));
+    expect(await screen.findByText('You no longer have access to this page.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['the queue of the person', 'user.u1', 'moderation_cases.changed', { community_cuid: 'c1' }],
+    ['a direct message', 'user.u1', 'conversation.message.created', {}],
+    ['the navigation', 'community.c1', 'community.space_tree.changed', {}],
+    ['the community', 'community.c1', 'community.updated', {}],
+  ])('does the same for the reload after a change of %s', (_what, channel, event, payload) => {
+    renderAt('/community/tests/reports');
+    emitSocketEvent(channel, event, payload);
+
+    act(() => {
+      expect(reloadAt(-1).onHttpException?.({ status: 403, data: '' })).toBe(false);
+    });
+
+    expect(visit).toHaveBeenCalledOnce();
+  });
+
+  it.each(['Spaces/Locked', 'Communities/NoAccess'])('lets the router show the page %s, which is a 403 answer too', (component) => {
+    renderAt('/community/tests/space/general');
+    comeBack();
+
+    expect(reloadAt(-1).onHttpException?.({ status: 403, data: { component, props: {} } })).not.toBe(false);
+    expect(visit).not.toHaveBeenCalled();
+  });
+
+  it('leaves an expired page to the router', () => {
+    renderAt('/community/tests/space/general');
+    comeBack();
+
+    expect(reloadAt(-1).onHttpException?.({ status: 419, data: '' })).not.toBe(false);
+    expect(visit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [500, '/community/tests/space/general'],
+    [503, '/community/tests/space/general'],
+    [503, '/community/tests'],
+  ])('keeps the page with a short message when the server fails: %i at %s', async (status, path) => {
+    renderAt(path);
+    comeBack();
+
+    act(() => {
+      expect(reloadAt(-1).onHttpException?.({ status, data: { component: 'Error', props: { status } } })).toBe(false);
+    });
+
+    expect(visit).not.toHaveBeenCalled();
+    expect(screen.getByText('Content')).toBeInTheDocument();
+    expect(await screen.findByText('This page could not refresh. It stays as it is.')).toBeInTheDocument();
+  });
+
+  it('says one time that the page could not refresh, and again after a reload that worked', async () => {
+    renderAt('/community/tests/space/general');
+    comeBack();
+    const messages = () => screen.queryAllByText('This page could not refresh. It stays as it is.');
+
+    act(() => {
+      reloadAt(-1).onHttpException?.({ status: 503, data: '' });
+      reloadAt(-1).onHttpException?.({ status: 503, data: '' });
+    });
+    expect(messages()).toHaveLength(1);
+
+    act(() => {
+      reloadAt(-1).onSuccess?.();
+      reloadAt(-1).onHttpException?.({ status: 503, data: '' });
+    });
+    expect(messages()).toHaveLength(2);
+  });
+
+  it('goes to the home when a refusal follows a failure of the server', () => {
+    renderAt('/community/tests/space/general');
+    comeBack();
+    act(() => {
+      reloadAt(-1).onHttpException?.({ status: 503, data: '' });
+    });
+    expect(visit).not.toHaveBeenCalled();
+
+    act(() => {
+      reloadAt(-1).onHttpException?.({ status: 403, data: '' });
+    });
+    expect(visit).toHaveBeenCalledOnce();
+  });
+
+  it('says nothing about a failure that comes when the member is on another page', () => {
+    renderAt('/community/tests/space/general');
+    comeBack();
+    window.history.replaceState(null, '', '/community/tests/members');
+
+    act(() => {
+      expect(reloadAt(-1).onHttpException?.({ status: 503, data: '' })).toBe(false);
+    });
+    expect(screen.queryByText('This page could not refresh. It stays as it is.')).toBeNull();
+  });
+
+  it('tries the home again at the next refusal when the visit to it ended without the home', () => {
+    renderAt('/community/tests/space/general');
+    comeBack();
+    act(() => {
+      reloadAt(-1).onHttpException?.({ status: 403, data: '' });
+    });
+    expect(visit).toHaveBeenCalledOnce();
+
+    act(() => {
+      (visit.mock.calls[0]?.[1] as { onFinish?: () => void }).onFinish?.();
+      reloadAt(-1).onHttpException?.({ status: 403, data: '' });
+    });
+    expect(visit).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves the refusal of the home itself to the router: there is no better page', () => {
+    renderAt('/community/tests');
+    comeBack();
+
+    expect(reloadAt(-1).onHttpException?.({ status: 404, data: '' })).not.toBe(false);
+    expect(visit).not.toHaveBeenCalled();
+  });
+
+  it('gives one message for two refused reloads, and leaves again after a reload that worked', () => {
+    renderAt('/community/tests/space/general');
+    emitSocketEvent('community.c1', 'community.space_tree.changed', {});
+    comeBack();
+
+    act(() => {
+      expect(reloadAt(0).onHttpException?.({ status: 403, data: '' })).toBe(false);
+      expect(reloadAt(1).onHttpException?.({ status: 403, data: '' })).toBe(false);
+    });
+    expect(visit).toHaveBeenCalledOnce();
+    expect(screen.getAllByText('You no longer have access to this page.')).toHaveLength(1);
+
+    act(() => {
+      reloadAt(1).onSuccess?.();
+      reloadAt(1).onHttpException?.({ status: 403, data: '' });
+    });
+    expect(visit).toHaveBeenCalledTimes(2);
+  });
+
+  it('stays quiet when the member opened another page before the answer', () => {
+    renderAt('/community/tests/space/general');
+    comeBack();
+    window.history.replaceState(null, '', '/community/tests/members');
+
+    expect(reloadAt(-1).onHttpException?.({ status: 403, data: '' })).toBe(false);
+    expect(visit).not.toHaveBeenCalled();
+    expect(screen.queryByText('You no longer have access to this page.')).toBeNull();
   });
 });

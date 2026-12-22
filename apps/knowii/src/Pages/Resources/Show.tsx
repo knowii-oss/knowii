@@ -166,7 +166,7 @@ export default function ResourcePage(props: Props) {
         onClose={() => setConfirmingDeletion(false)}
         size="sm"
         title="Delete this resource?"
-        description="Its comments, reactions and captured content are deleted too. This cannot be undone."
+        description="Its comments, its reactions and the copy of the page are deleted too. This cannot be undone."
         footer={
           <>
             <Button variant="secondary" onClick={() => setConfirmingDeletion(false)} autoFocus>

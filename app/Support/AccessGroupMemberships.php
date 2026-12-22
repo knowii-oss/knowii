@@ -78,6 +78,8 @@ final class AccessGroupMemberships
                 $rows[$existing->access_group_id] = $existing;
             }
 
+            // Each write locks the row of its group: in the order of the id, as every action that locks groups
+            sort($wantedGroupIds);
             foreach ($wantedGroupIds as $groupId) {
                 $row = $rows[$groupId] ?? null;
                 if ($row !== null && $row->by_rule) {

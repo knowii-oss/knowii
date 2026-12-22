@@ -52,13 +52,13 @@ export const SPACE_NOTIFICATION_LEVELS_ORDER: readonly SpaceNotificationLevel[] 
 export const SPACE_NOTIFICATION_LEVEL_LABELS: Record<SpaceNotificationLevel, { name: string; description: string }> = {
   all: {
     name: 'Everything',
-    description: 'You get a line for every new post or event here. In a chat space the lines are bundled, one per space.',
+    description: 'You get a notification for each new post or event here. In a chat space they are bundled, one per space.',
   },
   mine: {
     name: 'Only what is for me',
     description: 'You are told when someone replies to you, mentions you, or writes in a thread that you follow.',
   },
-  none: { name: 'Muted', description: 'You will get nothing from this space, also when someone mentions you.' },
+  none: { name: 'Muted', description: 'You will get nothing from this space, even when someone mentions you.' },
 };
 
 /**
@@ -72,7 +72,7 @@ export function spaceNotificationLevelDescription(level: SpaceNotificationLevel,
       return 'You are told when someone replies to you, mentions you, or writes in a thread that you follow, and about the events that you answered.';
     }
     if (level === 'none') {
-      return 'You will get nothing from this space, also when someone mentions you or an event that you answered is cancelled.';
+      return 'You will get nothing from this space, even when someone mentions you or an event that you answered is cancelled.';
     }
   }
   return SPACE_NOTIFICATION_LEVEL_LABELS[level].description;

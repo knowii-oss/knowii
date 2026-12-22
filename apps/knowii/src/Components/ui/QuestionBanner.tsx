@@ -3,7 +3,7 @@ import { useId } from 'react';
 
 export interface QuestionBannerProps {
   /**
-   * The question, in one sentence: "Show times in Europe/Brussels?"
+   * The question, in one sentence: "Show times in Brussels time?"
    */
   question: string;
   /**
@@ -17,7 +17,7 @@ export interface QuestionBannerProps {
 }
 
 /**
- * One plain band at the top of a page that asks one question with two answers ("Show times in Europe/Brussels?").
+ * One plain band at the top of a page that asks one question with two answers ("Show times in Brussels time?").
  *
  * Not a dialog (the page stays usable, and the person may ignore the question), not a toast (it stays until an answer),
  * and not for a message without a question. It has no close button: each answer closes it, and the component that

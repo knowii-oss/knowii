@@ -63,7 +63,7 @@ export function ResourceChangesForm({ communityCuid, spaceCuid, resource, onSave
         </div>
       </div>
       {type !== 'article' && resource.type === 'article' && resource.capture && (
-        <p className="text-xs text-muted">Only articles keep the captured text: saving another type removes it.</p>
+        <p className="text-xs text-muted">Only articles keep the copy of the page: saving another type removes it.</p>
       )}
       <div>
         <Button type="submit" size="sm" disabled={!changed} loading={saving}>

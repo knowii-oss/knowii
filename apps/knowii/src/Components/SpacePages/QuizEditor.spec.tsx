@@ -67,6 +67,7 @@ describe('QuizEditor', () => {
     const { onChanged, onClose } = renderEditor(null);
 
     expect(screen.getByRole('dialog', { name: 'Add a quiz' })).toBeInTheDocument();
+    expect(screen.getByText(/Knowii checks the answers, and they can try again\./)).toBeInTheDocument();
     expect(screen.getByLabelText('Pass mark (percent)')).toHaveValue(70);
     await userEvent.type(within(question(1)).getByLabelText('Question'), 'What is 2 + 2?');
     await userEvent.type(screen.getByLabelText('Choice 1 of question 1'), 'Three');

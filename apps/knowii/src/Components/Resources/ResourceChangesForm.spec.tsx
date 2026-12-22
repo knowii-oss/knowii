@@ -15,7 +15,7 @@ const resource = {
 } as unknown as CommunityResource;
 
 describe('ResourceChangesForm', () => {
-  it('saves only the changed field, and warns that another type removes the captured text (#1246)', async () => {
+  it('saves only the changed field, and warns that another type removes the copy of the page (#1246)', async () => {
     const update = vi.spyOn(knowiiApiClient.resources, 'update').mockResolvedValue({ ok: true, message: '', data: resource });
     const onSaved = vi.fn();
     render(
@@ -29,7 +29,7 @@ describe('ResourceChangesForm', () => {
     await userEvent.click(screen.getByLabelText('Type'));
     await userEvent.click(await screen.findByRole('option', { name: 'Video' }));
 
-    expect(screen.getByText(/Only articles keep the captured text/)).toBeInTheDocument();
+    expect(screen.getByText(/Only articles keep the copy of the page/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(update).toHaveBeenCalledWith('c1', 's1', 'r1', { type: 'video' }));

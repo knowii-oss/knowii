@@ -2,11 +2,14 @@
 
 use App\ApiRoutes;
 use App\Constants;
+use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
+use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\InviteLinks\CreatesInviteLinks;
 use App\Contracts\InviteLinks\DeletesInviteLinks;
 use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
 use App\Contracts\InviteLinks\UpdatesInviteLinks;
 use App\Enums\KnowiiCommunityJoinPolicy;
+use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiInviteLinkStatus;
 use App\Enums\KnowiiModeratorPermission;
@@ -28,6 +31,8 @@ use App\Support\CommunityRoles;
 use App\Support\InviteLinkTexts;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -573,6 +578,109 @@ test('a group with a rule that another link stores is still a group that an upda
         ->and($link->fresh()?->accessGroups->pluck('cuid')->all())->toBe([$this->cohort->cuid])
         ->and($other->fresh()?->accessGroups->pluck('cuid')->all())->toBe([$paid->cuid]);
 });
+
+test('a save locks the rows of its groups, then reads their rules, in one transaction', function (string $way) {
+    $link = $way === 'update' ? ilLink($this->community) : null;
+    $outside = DB::transactionLevel();
+
+    // The statements of the transaction on the link, on the groups and on their rules, in their order
+    $steps = [];
+    DB::listen(function (QueryExecuted $query) use (&$steps, $outside) {
+        $sql = strtolower($query->sql);
+        if (str_starts_with($sql, 'select') && str_contains($sql, '"access_group_rules"')) {
+            $steps[] = DB::transactionLevel() > $outside ? 'read the rules' : 'read the rules outside';
+        } elseif (preg_match('/from "access_groups" where .* for share$/', $sql) === 1) {
+            $steps[] = DB::transactionLevel() > $outside ? 'lock the groups' : 'lock the groups outside';
+        } elseif (preg_match('/from "communities" where .* for update$/', $sql) === 1) {
+            $steps[] = 'lock the community';
+        } elseif (preg_match('/from "invite_links" where .* for update$/', $sql) === 1) {
+            $steps[] = 'lock the link';
+        } elseif (preg_match('/^(insert into|update) "invite_links"/', $sql) === 1) {
+            $steps[] = 'write the link';
+        } elseif (str_starts_with($sql, 'insert into "invite_link_access_groups"')) {
+            $steps[] = 'write the groups';
+        }
+    });
+
+    $input = ['name' => 'Qxlink Other', 'access_groups' => [$this->cohort->cuid]];
+    $link === null ? ilCreate($this->c['owner'], $this->community, $input) : app(UpdatesInviteLinks::class)->update($this->c['owner'], $link, $input);
+
+    // What follows is the read of the saved link for the answer, after the commit
+    $save = ['lock the groups', 'read the rules', 'write the link', 'write the groups'];
+    $expected = $way === 'create' ? ['lock the community', ...$save] : ['lock the link', ...$save];
+    expect(array_slice($steps, 0, count($expected)))->toBe($expected)
+        ->and(array_slice($steps, count($expected)))->each->toBe('read the rules outside');
+})->with(['create', 'update']);
+
+test('every action that locks access groups takes the locks in one statement, in the order of the id', function (string $way) {
+    // The order of the names is not the order of the ids, and a marked group comes between two groups of the way in
+    $first = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Zinnia']);
+    $marked = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Moss', 'for_new_members' => true]);
+    $last = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Aster']);
+    $person = $this->newcomer;
+    $link = in_array($way, ['save a link', 'join through a link'], true) ? ilLink($this->community, [$last, $first]) : null;
+    $invitation = null;
+    if (str_starts_with($way, 'accept')) {
+        $invitation = $this->community->communityInvitations()->create(['email' => $person->email, 'role' => KnowiiCommunityMemberRole::Member]);
+        $invitation->accessGroups()->attach([$last->id, $first->id]);
+        if ($way === 'accept as a member') {
+            $this->community->users()->attach($person, ['role' => KnowiiCommunityMemberRole::Member]);
+        }
+    }
+
+    $locks = [];
+    DB::listen(function (QueryExecuted $query) use (&$locks) {
+        $sql = strtolower($query->sql);
+        if (str_contains($sql, 'from "access_groups"') && preg_match('/ for (share|update)$/', $sql) === 1) {
+            $locks[] = $sql;
+        }
+    });
+
+    match ($way) {
+        'save a link' => app(UpdatesInviteLinks::class)->update($this->c['owner'], $link, ['access_groups' => [$last->cuid, $first->cuid]]),
+        'invite' => app(InvitesCommunityMembers::class)->invite($this->c['owner'], $this->community, ['email' => $person->email, 'role' => 'member', 'access_groups' => [$last->cuid, $first->cuid]]),
+        'join through a link' => app(JoinsCommunitiesThroughInviteLinks::class)->join($person, $link->token),
+        default => app(AcceptsCommunityInvitations::class)->accept($person, $invitation),
+    };
+
+    expect($locks)->toHaveCount(1)
+        ->and($locks[0])->toMatch('/ order by "id" asc for share$/');
+    if (! in_array($way, ['save a link', 'invite'], true)) {
+        $expected = $way === 'accept as a member' ? [$first->id, $last->id] : [$first->id, $marked->id, $last->id];
+        expect($person->accessGroups()->pluck('access_groups.id')->sort()->values()->all())->toBe($expected);
+    }
+})->with(['save a link', 'invite', 'join through a link', 'accept as a new member', 'accept as a member']);
+
+test('a change of a link that was deleted meanwhile is not found', function () {
+    $link = ilLink($this->community);
+    InviteLink::query()->whereKey($link->id)->toBase()->delete();
+
+    app(UpdatesInviteLinks::class)->update($this->c['owner'], $link, ['access_groups' => [$this->cohort->cuid]]);
+})->throws(ModelNotFoundException::class);
+
+test('a rule that a group gets while the link is saved refuses the group, and nothing is saved', function (string $way) {
+    $link = $way === 'update' ? ilLink($this->community, [$this->cohort], [], ['max_uses' => 5]) : null;
+
+    // The rule is there when the save has its lock on the group: the save waited for the change of the rules
+    $done = false;
+    DB::listen(function (QueryExecuted $query) use (&$done) {
+        if (! $done && preg_match('/from "access_groups" where .* for share$/', strtolower($query->sql)) === 1) {
+            $done = true;
+            AccessGroupRule::query()->create(['access_group_id' => $this->team->id, 'entitlement_key' => 'example.paid']);
+        }
+    });
+
+    $input = ['access_groups' => [$this->team->cuid], 'max_uses' => 9];
+    expect(fn () => $link === null ? ilCreate($this->c['owner'], $this->community, $input) : app(UpdatesInviteLinks::class)->update($this->c['owner'], $link, $input))
+        ->toThrow(ValidationException::class, 'A link cannot give a group that a rule on an entitlement feeds');
+
+    expect($done)->toBeTrue()
+        ->and(InviteLink::query()->count())->toBe($link === null ? 0 : 1);
+    if ($link !== null) {
+        expect($link->fresh()?->max_uses)->toBe(5)
+            ->and($link->fresh()?->accessGroups->pluck('cuid')->all())->toBe([$this->cohort->cuid]);
+    }
+})->with(['create', 'update']);
 
 test('a delete stops the link and takes its list of who joined, and the members keep their groups and tags', function () {
     $link = ilLink($this->community, [$this->cohort], [$this->buyer]);

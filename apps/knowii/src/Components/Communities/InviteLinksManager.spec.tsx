@@ -131,6 +131,7 @@ describe('InviteLinksManager (#1391)', () => {
     renderManager();
 
     const row = await rowOf('Course buyers');
+    expect(within(row).getByRole('button', { name: 'Copy the link Course buyers' })).toHaveTextContent(/^Copy the link$/);
     await userEvent.click(within(row).getByRole('button', { name: 'Copy the link Course buyers' }));
     expect(writeText).toHaveBeenCalledWith(buyers.url);
     expect(await screen.findByText('Link copied')).toBeInTheDocument();

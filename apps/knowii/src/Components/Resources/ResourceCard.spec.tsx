@@ -53,6 +53,8 @@ describe('ResourceCard', () => {
     ]);
     expect(images.every((image) => image.getAttribute('alt') === '')).toBe(true);
     expect(screen.getByRole('link', { name: /^Smart notes Why it matters$/ })).toHaveAttribute('href', '/r');
+    // A long word wraps at 360 px
+    expect(screen.getByText('Smart notes')).toHaveClass('min-w-0', 'wrap-anywhere');
   });
 
   it('works without images and never links to a non-web address', () => {

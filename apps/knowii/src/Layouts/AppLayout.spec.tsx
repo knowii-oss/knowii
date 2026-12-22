@@ -275,7 +275,11 @@ describe('AppLayout for a member (#1476)', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Open the user menu' }));
 
-      expect(await screen.findByRole('menuitem', { name: 'My events' })).toHaveAttribute('aria-current', 'page');
+      const entry = await screen.findByRole('menuitem', { name: 'My events' });
+      expect(entry).toHaveAttribute('aria-current', 'page');
+      // The look of the open page in every navigation (NavItem, #1579)
+      expect(entry).toHaveClass('bg-overlay/15', 'font-bold');
+      expect(screen.getByRole('menuitem', { name: 'Edit profile' })).not.toHaveClass('font-bold');
       expect(screen.getAllByRole('menuitem')[0]).toHaveTextContent('My events');
       unmount();
     }

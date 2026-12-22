@@ -338,7 +338,7 @@ export function SpaceDialog({
                   value={field.value}
                   onChange={(value) => {
                     field.onChange(value);
-                    // A new events space starts with "Only moderators can post" (#1513): the team plans the events
+                    // A new events space starts with "Only the team can post" (#1513): the team plans the events
                     if (value === 'events' && !space) {
                       form.setValue('posting_policy', 'moderators', { shouldDirty: true });
                     }

@@ -70,7 +70,8 @@ describe('ResourceDetails', () => {
   it('shows the community name, the page title, the metadata and who added it (#1133)', () => {
     renderDetails(resource());
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Smart notes' })).toBeInTheDocument();
+    // A long word wraps at 360 px
+    expect(screen.getByRole('heading', { level: 1, name: 'Smart notes' })).toHaveClass('min-w-0', 'wrap-anywhere');
     expect(screen.getByText('How to Take Smart Notes - Example')).toBeInTheDocument();
     expect(screen.getByText('example.com')).toBeInTheDocument();
     expect(screen.getByText('6 min read')).toBeInTheDocument();
@@ -98,40 +99,48 @@ describe('ResourceDetails', () => {
     expect(screen.getByText(/Added by/)).toHaveTextContent('Added by Deleted member');
   });
 
-  it('shows a failed capture with its reason, and "Capture again" to the members who may (ADR 0018)', async () => {
+  it('shows a failed capture with its reason, and "Save a copy of the page" to the members who may (ADR 0018)', async () => {
     const onCaptureAgain = vi.fn();
     renderDetails(
       { ...resource(), capture_status: 'failed', capture_failure_reason: 'The page does not exist any more' } as CommunityResource,
       onCaptureAgain,
     );
 
-    expect(screen.getByRole('heading', { name: 'Capture failed' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Could not save a copy of the page' })).toBeInTheDocument();
     expect(screen.getByText('The page does not exist any more')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Capture again' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save a copy of the page' }));
     expect(onCaptureAgain).toHaveBeenCalledOnce();
   });
 
-  it('hides "Capture again" from the other members, and shows a running capture', () => {
+  it('hides "Save a copy of the page" from the other members, and shows a running capture', () => {
     renderDetails({ ...resource(), capture_status: 'failed', capture_failure_reason: null } as CommunityResource);
-    expect(screen.queryByRole('button', { name: 'Capture again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /copy of the page/ })).toBeNull();
   });
 
-  it('says that Knowii did not open a link kept without capture, and offers "Capture the page" (#1294)', async () => {
+  it('says that Knowii did not open a link kept without capture, and offers "Save a copy of the page" (#1294)', async () => {
     const onCaptureAgain = vi.fn();
     renderDetails({ ...resource(), capture_status: 'skipped', capture: null } as CommunityResource, onCaptureAgain);
 
-    expect(screen.getByText('Knowii did not open this page: the curator kept only the link.')).toBeInTheDocument();
+    expect(screen.getByText('Knowii did not open this page. The member who added it kept only the link.')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'From the page' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Capture again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save a new copy of the page' })).toBeNull();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Capture the page' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save a copy of the page' }));
+    expect(onCaptureAgain).toHaveBeenCalledOnce();
+  });
+
+  it('offers a new copy of a page that has one (#1247)', async () => {
+    const onCaptureAgain = vi.fn();
+    renderDetails({ ...resource(), capture_status: 'captured' } as CommunityResource, onCaptureAgain);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save a new copy of the page' }));
     expect(onCaptureAgain).toHaveBeenCalledOnce();
   });
 
   it('shows a capture that runs', () => {
     renderDetails({ ...resource(), capture_status: 'capturing', capture: null } as CommunityResource);
-    expect(screen.getByText('Capturing the page…')).toBeInTheDocument();
+    expect(screen.getByText('Saving a copy of the page…')).toBeInTheDocument();
   });
 
   it('names each type of the fixed list (#1246)', () => {

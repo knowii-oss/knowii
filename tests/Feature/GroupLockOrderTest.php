@@ -1,0 +1,133 @@
+<?php
+
+use App\Contracts\Communities\DeletesCommunities;
+use App\Contracts\Communities\TransfersCommunityOwnership;
+use App\Contracts\CommunityMembers\InvitesCommunityMembers;
+use App\Contracts\CommunityMembers\LeavesCommunities;
+use App\Contracts\CommunityMembers\RemovesCommunityMembers;
+use App\Contracts\SpaceGroups\SetsSpaceGroupAccessGroups;
+use App\Contracts\Spaces\UpdatesSpaces;
+use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiSpaceVisibility;
+use App\Models\AccessGroup;
+use App\Models\MemberTag;
+use App\Models\Space;
+use App\Models\SpaceGroup;
+use App\Support\AccessGroupMemberships;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Laravel\Jetstream\Contracts\DeletesUsers;
+
+/*
+ * The one order of the locks of an action that locks or writes access groups or memberships (documentation/conventions/
+ * rules.md, Data): the row of the community, then the groups in the order of the id.
+ */
+
+beforeEach(function () {
+    $this->c = communityWithMembers();
+    $this->community = $this->c['community'];
+    $group = fn (string $name): AccessGroup => AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => $name]);
+    // The order of the names is not the order of the ids
+    $this->first = $group('Zinnia');
+    $this->last = $group('Aster');
+});
+
+/**
+ * The statements of the action, in their order
+ *
+ * @return list<array{sql: string, bindings: array<mixed>}>
+ */
+function loStatements(Closure $action): array
+{
+    $statements = [];
+    DB::listen(function (QueryExecuted $query) use (&$statements) {
+        $statements[] = ['sql' => strtolower($query->sql), 'bindings' => $query->bindings];
+    });
+    $action();
+
+    return $statements;
+}
+
+test('the row of the community comes before the groups and the memberships', function (string $way) {
+    Mail::fake();
+    $c = $this->c;
+    $community = $this->community;
+    AccessGroupMemberships::addManual($this->first, $c['member']);
+    // The owner is a member of another community too: the deletion of the account removes that membership
+    communityWithMembers()['community']->users()->attach($c['owner'], ['role' => KnowiiCommunityMemberRole::Member]);
+    $space = Space::factory()->create(['community_id' => $community->id, 'space_group_id' => SpaceGroup::factory()->create(['community_id' => $community->id])->id, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $groups = [$this->last->cuid, $this->first->cuid];
+
+    $statements = loStatements(fn () => match ($way) {
+        'invite' => app(InvitesCommunityMembers::class)->invite($c['owner'], $community, ['email' => 'lo-new@example.com', 'role' => 'member', 'access_groups' => $groups]),
+        'remove a member' => app(RemovesCommunityMembers::class)->remove($c['owner'], $community, $c['member']->cuid),
+        'leave' => app(LeavesCommunities::class)->leave($c['member'], $community),
+        'transfer the ownership' => app(TransfersCommunityOwnership::class)->transfer($c['owner'], $community, ['member' => $c['admin']->cuid, 'password' => 'password']),
+        'delete the community' => app(DeletesCommunities::class)->delete($c['owner'], $community),
+        'delete the account of the owner' => app(DeletesUsers::class)->delete($c['owner']),
+        'change the groups of a space' => app(UpdatesSpaces::class)->update($c['owner'], $space, ['visibility' => 'groups', 'access_groups' => $groups]),
+    });
+
+    $steps = [];
+    foreach ($statements as ['sql' => $sql]) {
+        if (preg_match('/from "communities" where .* for (update|no key update|key share)$/', $sql) === 1) {
+            $steps[] = 'community';
+        } elseif (preg_match('/^(insert into|update|delete from) "(access_groups|access_group_\w+|community_members|community_invitation_access_groups)"/', $sql) === 1
+            || preg_match('/from "access_groups" where .* for (update|share|key share)$/', $sql) === 1) {
+            $steps[] = 'groups or memberships';
+        }
+    }
+
+    expect($steps[0] ?? null)->toBe('community')
+        ->and($steps)->toContain('groups or memberships');
+})->with(['invite', 'remove a member', 'leave', 'transfer the ownership', 'delete the community', 'delete the account of the owner', 'change the groups of a space']);
+
+test('the deletion of a community locks its groups in the order of the id', function () {
+    $statements = loStatements(fn () => app(DeletesCommunities::class)->delete($this->c['owner'], $this->community));
+
+    $locks = array_filter($statements, static fn (array $statement): bool => preg_match('/from "access_groups" where .* order by "id" asc for update$/', $statement['sql']) === 1);
+    expect($locks)->toHaveCount(1);
+});
+
+test('the rules give their groups to a member in the order of the id', function () {
+    $middle = $this->last;
+    $last = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Moss']);
+    $all = [$this->first->id, $middle->id, $last->id];
+
+    $statements = loStatements(fn () => AccessGroupMemberships::setByRule($this->c['member']->id, $all, [$last->id, $this->first->id, $middle->id]));
+
+    $given = [];
+    foreach ($statements as $statement) {
+        if (str_starts_with($statement['sql'], 'insert into "access_group_members"')) {
+            $given[] = array_values(array_intersect($all, $statement['bindings']))[0] ?? null;
+        }
+    }
+    expect($given)->toBe($all);
+});
+
+test('the links of a space and of a space group read their groups in the order of the id', function (string $of) {
+    $space = Space::factory()->create(['community_id' => $this->community->id, 'space_group_id' => SpaceGroup::factory()->create(['community_id' => $this->community->id])->id, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $groups = [$this->last->cuid, $this->first->cuid];
+
+    $statements = loStatements(fn () => $of === 'a space'
+        ? app(UpdatesSpaces::class)->update($this->c['owner'], $space, ['visibility' => 'groups', 'access_groups' => $groups])
+        : app(SetsSpaceGroupAccessGroups::class)->set($this->c['owner'], $space->spaceGroup, ['access_groups' => $groups]));
+
+    $reads = array_filter($statements, static fn (array $statement): bool => preg_match('/^select "id" from "access_groups" where .*"cuid" in .* order by "id" asc$/', $statement['sql']) === 1);
+    expect($reads)->toHaveCount(1);
+})->with(['a space', 'a space group']);
+
+test('an invitation locks its tags in the order of the id', function () {
+    Mail::fake();
+    $tags = [
+        MemberTag::factory()->forMembers()->create(['community_id' => $this->community->id, 'name' => 'Zinnia'])->cuid,
+        MemberTag::factory()->forMembers()->create(['community_id' => $this->community->id, 'name' => 'Aster'])->cuid,
+    ];
+
+    $statements = loStatements(fn () => app(InvitesCommunityMembers::class)->invite($this->c['owner'], $this->community, ['email' => 'lo-new@example.com', 'role' => 'member', 'member_tags' => $tags]));
+
+    $locks = array_filter($statements, static fn (array $statement): bool => preg_match('/from "member_tags" where .* for share$/', $statement['sql']) === 1);
+    expect($locks)->toHaveCount(1)
+        ->and(array_values($locks)[0]['sql'])->toEndWith(' order by "id" asc for share');
+});

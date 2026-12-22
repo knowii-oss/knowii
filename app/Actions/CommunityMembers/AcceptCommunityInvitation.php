@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Support\AcceptedInvitation;
 use App\Support\CarriedMemberListChoice;
 use App\Support\EntitlementReads;
+use App\Support\InvitationGrants;
 use App\Support\JoinGrants;
 use App\Support\NewMemberGrants;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -74,20 +75,20 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
                 throw new BusinessException(self::EXPIRED);
             }
 
-            // Read in the transaction with a shared lock: a group or a tag deleted meanwhile is skipped, and one that is
-            // read stays until the commit
-            $groups = $locked->accessGroups()->sharedLock()->get();
-            $tags = $locked->memberTags()->sharedLock()->get();
-
             // The memberships as they are stored now (a join that committed meanwhile, or a new attempt)
             $user->unsetRelation('communities');
             $joins = ! $user->belongsToCommunity($community);
+            // Read in the transaction with a shared lock: a group or a tag deleted meanwhile is skipped, and one that is
+            // read stays until the commit
             if ($joins) {
                 // The "Getting started" card of the new member is open (#1398, ADR 0083); a member already keeps their state
                 $community->users()->attach($user, ['role' => $locked->role, 'getting_started' => KnowiiGettingStartedState::Open]);
                 // A person who becomes a member now also gets the access groups of every new member (#1398, ADR 0083),
                 // whatever the role; a group that the invitation gives too counts once
-                $groups = $groups->merge(NewMemberGrants::lockDefaults($community));
+                $groups = NewMemberGrants::lockDefaults($community, array_values($locked->accessGroups->modelKeys()), givenByRuleToo: true);
+                $tags = InvitationGrants::lockPresent([], $locked->memberTags)[InvitationGrants::FIELD_MEMBER_TAGS];
+            } else {
+                ['access_groups' => $groups, 'member_tags' => $tags] = InvitationGrants::lockPresent($locked->accessGroups, $locked->memberTags);
             }
             JoinGrants::apply($community, $user, $groups, $tags);
             // The choice that an invitation carries applies at every way to join (#1396, ADR 0079): it only hides, and only

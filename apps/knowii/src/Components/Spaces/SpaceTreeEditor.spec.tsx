@@ -77,6 +77,8 @@ describe('SpaceTreeEditor', () => {
     expect(screen.getByRole('button', { name: 'Move Welcome down' })).not.toHaveAttribute('aria-disabled');
     expect(within(screen.getByRole('list', { name: 'Spaces of Start Here' })).getAllByRole('listitem')).toHaveLength(2);
     expect(screen.getByText('No spaces in this group yet.')).toBeInTheDocument();
+    // The owner and the admins post too (#1594)
+    expect(screen.getAllByText(/ · Team posts$/)).toHaveLength(1);
   });
 
   it('moves a space down with the keyboard and saves the new order', async () => {

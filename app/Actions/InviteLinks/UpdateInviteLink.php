@@ -42,15 +42,17 @@ class UpdateInviteLink implements UpdatesInviteLinks
 
         $setsGroups = array_key_exists(InvitationGrants::FIELD_ACCESS_GROUPS, $input);
         $setsTags = array_key_exists(InvitationGrants::FIELD_MEMBER_TAGS, $input);
-        $grants = InviteLinkInputRules::grants($user, $community, $input, $link);
+        $grants = InviteLinkInputRules::grants($user, $community, $input);
 
         DB::transaction(static function () use ($link, $changes, $grants, $setsGroups, $setsTags) {
+            // The link first, then its groups, as a join takes them: two saves of one link run one after the other, so the
+            // groups that the link stores do not change between the check and the write. A link deleted meanwhile is a 404
+            InviteLink::query()->whereKey($link->id)->lockForUpdate()->firstOrFail(['id']);
+            $present = InviteLinkInputRules::lockGrants($grants, $link);
             if ($changes !== []) {
                 $link->update($changes);
             }
 
-            // A group or a tag deleted since the read of the lists is left out
-            $present = InvitationGrants::lockPresent($grants[InvitationGrants::FIELD_ACCESS_GROUPS], $grants[InvitationGrants::FIELD_MEMBER_TAGS]);
             if ($setsGroups) {
                 $link->accessGroups()->sync($present[InvitationGrants::FIELD_ACCESS_GROUPS]->modelKeys());
             }

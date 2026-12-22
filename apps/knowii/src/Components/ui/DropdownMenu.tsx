@@ -59,9 +59,9 @@ export function DropdownMenu({ trigger, label, children, header, triggerClassNam
 
 /**
  * Classes of a menu entry. Give them to the element rendered inside a Headless UI <MenuItem>
- * (an Inertia <Link> or a <button>).
+ * (an Inertia <Link> or a <button>). Forced colors show no fill: the entry under the cursor gets an outline there.
  */
 export const dropdownMenuItemClasses =
-  'flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-primary data-focus:bg-overlay/10';
+  'flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-primary data-focus:bg-overlay/10 forced-colors:data-focus:outline-2 forced-colors:data-focus:-outline-offset-2';
 
 export { MenuItem as DropdownMenuItem, MenuSeparator as DropdownMenuSeparator } from '@headlessui/react';

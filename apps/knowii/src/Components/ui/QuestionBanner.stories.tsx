@@ -4,7 +4,7 @@ import { Button } from './Button';
 import { QuestionBanner } from './QuestionBanner';
 
 /**
- * One plain band at the top of a page that asks one question with two answers ("Show times in Europe/Brussels?"). The
+ * One plain band at the top of a page that asks one question with two answers ("Show times in Brussels time?"). The
  * answer that changes something comes first, as the primary button; the answer that keeps things as they are is a
  * secondary button. Each answer closes the banner: the component that shows it removes it, and remembers the answer.
  *
@@ -22,12 +22,12 @@ const meta = {
     layout: 'fullscreen',
   },
   args: {
-    question: 'Show times in Europe/Brussels?',
+    question: 'Show times in Brussels time?',
     actions: (
       <>
-        <Button size="sm">Yes, use Europe/Brussels</Button>
+        <Button size="sm">Yes</Button>
         <Button size="sm" variant="secondary">
-          Keep Europe/Lisbon
+          No, keep Lisbon time
         </Button>
       </>
     ),
@@ -40,14 +40,14 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const region = canvas.getByRole('region', { name: 'Show times in Europe/Brussels?' });
+    const region = canvas.getByRole('region', { name: 'Show times in Brussels time?' });
     // The question is text, not a heading
     await expect(within(region).queryByRole('heading')).toBeNull();
-    await expect(within(region).getByText('Show times in Europe/Brussels?').tagName).toBe('P');
+    await expect(within(region).getByText('Show times in Brussels time?').tagName).toBe('P');
     await expect(within(region).queryByRole('alert')).toBeNull();
     // Exactly the buttons that the caller gives, in their order: the banner adds none, and it has no close button
     const buttons = canvas.getAllByRole('button');
-    await expect(buttons.map((button) => button.textContent)).toEqual(['Yes, use Europe/Brussels', 'Keep Europe/Lisbon']);
+    await expect(buttons.map((button) => button.textContent)).toEqual(['Yes', 'No, keep Lisbon time']);
     for (const button of buttons) {
       await expect(region).toContainElement(button);
     }
@@ -56,9 +56,9 @@ export const Default: Story = {
     await expect(region).not.toContainElement(canvasElement.ownerDocument.activeElement as HTMLElement | null);
     // Tab reaches the two answers in their order
     await userEvent.tab();
-    await expect(within(region).getByRole('button', { name: 'Yes, use Europe/Brussels' })).toHaveFocus();
+    await expect(within(region).getByRole('button', { name: 'Yes' })).toHaveFocus();
     await userEvent.tab();
-    await expect(within(region).getByRole('button', { name: 'Keep Europe/Lisbon' })).toHaveFocus();
+    await expect(within(region).getByRole('button', { name: 'No, keep Lisbon time' })).toHaveFocus();
   },
 };
 
@@ -72,18 +72,18 @@ export const FirstAnswerBusy: Story = {
     actions: (
       <>
         <Button size="sm" aria-busy="true" aria-disabled="true">
-          Yes, use Europe/Brussels
+          Yes
         </Button>
         <Button size="sm" variant="secondary">
-          Keep Europe/Lisbon
+          No, keep Lisbon time
         </Button>
       </>
     ),
   },
   play: async ({ canvasElement }) => {
-    const region = within(canvasElement).getByRole('region', { name: 'Show times in Europe/Brussels?' });
+    const region = within(canvasElement).getByRole('region', { name: 'Show times in Brussels time?' });
     // The words of the answer are its whole name: no spinner adds "Loading" to it
-    const yes = within(region).getByRole('button', { name: 'Yes, use Europe/Brussels' });
+    const yes = within(region).getByRole('button', { name: 'Yes' });
     await expect(yes).toHaveAttribute('aria-busy', 'true');
     await expect(yes).toHaveAttribute('aria-disabled', 'true');
     await expect(yes).not.toBeDisabled();
@@ -92,7 +92,7 @@ export const FirstAnswerBusy: Story = {
     await userEvent.tab();
     await expect(yes).toHaveFocus();
     await userEvent.tab();
-    await expect(within(region).getByRole('button', { name: 'Keep Europe/Lisbon' })).toHaveFocus();
+    await expect(within(region).getByRole('button', { name: 'No, keep Lisbon time' })).toHaveFocus();
   },
 };
 
@@ -102,7 +102,7 @@ export const FirstAnswerBusy: Story = {
 export const WithError: Story = {
   args: { error: 'Not saved. Retry.' },
   play: async ({ canvasElement }) => {
-    const region = within(canvasElement).getByRole('region', { name: 'Show times in Europe/Brussels?' });
+    const region = within(canvasElement).getByRole('region', { name: 'Show times in Brussels time?' });
     const alert = within(region).getByRole('alert');
     await expect(alert).toHaveTextContent(/^Not saved\. Retry\.$/);
     // After the buttons, in the order of the page
@@ -119,12 +119,12 @@ export const WithError: Story = {
  */
 export const LongZoneNamesOnPhone: Story = {
   args: {
-    question: 'Show times in America/Argentina/Buenos_Aires?',
+    question: 'You seem to be in Buenos Aires time. Show times in Buenos Aires time (GMT-3)?',
     actions: (
       <>
-        <Button size="sm">Yes, use America/Argentina/Buenos_Aires</Button>
+        <Button size="sm">Yes</Button>
         <Button size="sm" variant="secondary">
-          Keep America/North_Dakota/New_Salem
+          No, keep Los Angeles time
         </Button>
       </>
     ),
@@ -132,6 +132,8 @@ export const LongZoneNamesOnPhone: Story = {
   },
   globals: { viewport: { value: 'phone', isRotated: false } },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('region', { name: 'Show times in America/Argentina/Buenos_Aires?' })).toBeInTheDocument();
+    await expect(
+      within(canvasElement).getByRole('region', { name: 'You seem to be in Buenos Aires time. Show times in Buenos Aires time (GMT-3)?' }),
+    ).toBeInTheDocument();
   },
 };

@@ -566,7 +566,7 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(Constants::WAITLIST_MAX_REQUESTS_PER_MINUTE)->by($request->ip());
         });
 
-        // "Capture again" (ADR 0018): each capture fetches a site
+        // "Save a copy of the page" (ADR 0018): each capture fetches a site
         RateLimiter::for('captures', static function (Request $request) {
             return Limit::perMinute(Constants::CAPTURES_PER_MINUTE)->by(self::rateLimitKey($request));
         });

@@ -13,7 +13,7 @@ export interface PostListProps {
   initialPosts: Paginated<Post>;
   canContribute: boolean;
   canReact: boolean;
-  // The member can moderate the space: the composer offers "Tell the followers of this space now" (#1497)
+  // The member can moderate the space: the composer offers "Notify now" (#1497)
   canModerate?: boolean;
 }
 

@@ -437,6 +437,8 @@ class Community extends Model
     {
         // One transaction: every step or none (it nests as a savepoint in the transaction of a caller)
         DB::transaction(function () use ($user) {
+            // The community before the memberships, as every action that locks groups or memberships
+            self::query()->whereKey($this->id)->lock('for key share')->first(['id']);
             $this->users()->detach($user);
             // A former member keeps no access group of the community (#1241)
             DB::table('access_group_members')
@@ -474,8 +476,13 @@ class Community extends Model
      */
     final public function purge(): void
     {
-        $this->users()->detach();
-        $this->delete();
+        // The community, then its groups in the order of the id, as every action that locks groups or memberships
+        DB::transaction(function () {
+            self::query()->whereKey($this->id)->lockForUpdate()->first(['id']);
+            $this->accessGroups()->orderBy('id')->lockForUpdate()->get(['id']);
+            $this->users()->detach();
+            $this->delete();
+        });
     }
 
     /**

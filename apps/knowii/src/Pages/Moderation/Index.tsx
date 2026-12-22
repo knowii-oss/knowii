@@ -15,6 +15,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
+import { isPlainRefusal, isServerFailure } from '@/Components/Spaces/refused-reload';
 import { ModerationCaseList } from '@/Components/Moderation/ModerationCaseList';
 import { MODERATION_WORDS } from '@/Components/Moderation/moderation-words';
 import type { BreadcrumbItem } from '@/Components/ui';
@@ -80,6 +81,8 @@ export default function ModerationIndexPage({ community, spaceGroups, status, ca
       if (payload.community_cuid === community.cuid && status === 'open') {
         router.reload({
           only: ['cases', 'nextOffset'],
+          // The shell reloads on the same event: it says what happened, and leaves the page when it is refused
+          onHttpException: (response) => (isPlainRefusal(response) || isServerFailure(response) ? false : undefined),
           onStart: () => setReloading(true),
           onFinish: () => setReloading(false),
         });

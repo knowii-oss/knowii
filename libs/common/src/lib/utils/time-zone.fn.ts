@@ -108,6 +108,30 @@ export function timeZoneInWords(zone: string, at: Date = new Date()): string {
 }
 
 /**
+ * A zone as a person says it: "New York time" for "America/New_York", "UTC" for UTC. A zone without a place
+ * ("Etc/GMT+5") gives its short name, "GMT-5"
+ */
+export function timeZonePlace(zone: string): string {
+  if (!zone.includes('/') || zone.startsWith('Etc/')) {
+    return timeZoneShortName(zone) ?? zone;
+  }
+  return `${(zone.split('/').at(-1) ?? zone).replaceAll('_', ' ')} time`;
+}
+
+/**
+ * The short name of a zone at an instant, as the browser gives it: "EST" or "EDT" for "America/New_York", "GMT+1" for
+ * "Europe/Brussels" in the winter. Null for a zone that the browser does not know
+ */
+export function timeZoneShortName(zone: string, at: Date = new Date()): string | null {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'short' }).formatToParts(at);
+    return parts.find((item) => item.type === 'timeZoneName')?.value ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * A zone as an entry of a list to choose from (#1666)
  */
 export interface TimeZoneOption {

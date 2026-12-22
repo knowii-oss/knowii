@@ -102,7 +102,7 @@ trait FetchUrl
 
         $left = CarbonImmutable::now()->diffInMilliseconds($this->fetchDeadline, false) / 1000;
         if ($left <= 0) {
-            throw new BusinessException('The capture took too long');
+            throw new BusinessException('The page took too long to load');
         }
 
         return min($timeout, $left);

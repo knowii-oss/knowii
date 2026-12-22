@@ -117,6 +117,12 @@ describe('SpacePage, the level of the space (#1497)', () => {
     expect(screen.queryByRole('button', { name: /^Notifications:/ })).toBeNull();
   });
 
+  it('says who can fix a link without an address (#1594)', () => {
+    renderPage({ ...props.community, is_member: true } as Community, { ...props.space, type: 'link', url: null } as Space);
+
+    expect(screen.getByText('This link has no valid address. The team can fix it.')).toBeInTheDocument();
+  });
+
   it('shows no control for a link space', async () => {
     renderPage({ ...props.community, is_member: true } as Community, { ...props.space, type: 'link', url: null } as Space);
 

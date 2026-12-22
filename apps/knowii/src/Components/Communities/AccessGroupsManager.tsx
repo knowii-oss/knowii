@@ -8,6 +8,7 @@ import {
   MAX_ENTITLEMENT_RULES_PER_GROUP,
   parseEntitlementKeys,
   useAppData,
+  useTypedPage,
 } from '@knowii/common';
 import { FaKey, FaLayerGroup, FaPen, FaTrash, FaUserLock, FaUserMinus, FaUserPlus, FaUsers } from 'react-icons/fa6';
 import {
@@ -123,6 +124,8 @@ function membershipSource(member: AccessGroupMember): string {
 function GroupRulesDialog(props: { communityCuid: string; group: AccessGroup | null; onClose: () => void; onSaved: () => void }) {
   const { communityCuid, group, onClose, onSaved } = props;
   const { showToast } = useAppData();
+  // The name that the instance gives to its sign-in provider, as on the button "Continue with ..." (#1594)
+  const provider = useTypedPage().props.oidc?.label ?? 'the sign-in provider';
   // What the manager typed; null: nothing yet, the dialog shows the current keys of the group
   const [edited, setEdited] = useState<string | null>(null);
   const [error, setError] = useState<string | undefined>(undefined);
@@ -163,7 +166,7 @@ function GroupRulesDialog(props: { communityCuid: string; group: AccessGroup | n
       onClose={close}
       size="md"
       title={`Entitlement rules of ${group?.name ?? ''}`}
-      description="A member who holds one of these keys at the sign-in provider is in this group. Members you added by hand stay in it either way."
+      description={`A member who holds one of these codes at ${provider} is in this group. Members you added by hand stay in it either way.`}
       footer={
         <>
           <Button variant="secondary" onClick={close}>
@@ -183,19 +186,21 @@ function GroupRulesDialog(props: { communityCuid: string; group: AccessGroup | n
           void save();
         }}
       >
-        <InputLabel htmlFor="access-group-rules">Entitlement keys, one per line</InputLabel>
+        <InputLabel htmlFor="access-group-rules">{`Product codes from ${provider}, one per line`}</InputLabel>
         <Textarea
           id="access-group-rules"
           data-autofocus
           wrapperClassName="mt-1"
           value={text}
           onChange={(event) => setEdited(event.target.value)}
-          placeholder="example.paid"
           invalid={!!error}
-          aria-describedby={
-            [error && 'access-group-rules-error', group?.for_new_members && 'access-group-rules-new-members'].filter(Boolean).join(' ') ||
-            undefined
-          }
+          aria-describedby={[
+            error && 'access-group-rules-error',
+            group?.for_new_members && 'access-group-rules-new-members',
+            'access-group-rules-hint',
+          ]
+            .filter(Boolean)
+            .join(' ')}
         />
         <InputError id="access-group-rules-error" className="mt-2" message={error} />
         {/* A rule takes the mark of the setting "New members" away (#1398, ADR 0083) */}
@@ -204,7 +209,9 @@ function GroupRulesDialog(props: { communityCuid: string; group: AccessGroup | n
             {ONBOARDING_WORDS.ruleClearsMark}
           </p>
         )}
-        <p className="mt-2 text-xs text-muted">Letters, digits, dots, dashes and underscores. Leave it empty to remove every rule.</p>
+        <p id="access-group-rules-hint" className="mt-2 text-xs text-muted">
+          For example: course.paid. Letters, digits, dots, dashes and underscores. Leave it empty to remove every rule.
+        </p>
       </form>
     </Dialog>
   );

@@ -110,7 +110,7 @@ describe('the default level of a space in the space form (#1497)', () => {
     expect(level()).toHaveTextContent('Only what is for me');
 
     await userEvent.click(within(dialog).getByRole('button', { name: /Who can post/ }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Only moderators can post' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Only the team can post (owner, admins, moderators)' }));
     await waitFor(() => expect(level()).toHaveTextContent('Everything'));
 
     // And back
@@ -133,7 +133,7 @@ describe('the default level of a space in the space form (#1497)', () => {
     await userEvent.click(level());
     await userEvent.click(await screen.findByRole('option', { name: 'Only what is for me' }));
     await userEvent.click(within(dialog).getByRole('button', { name: /Who can post/ }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Only moderators can post' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Only the team can post (owner, admins, moderators)' }));
     expect(level()).toHaveTextContent('Only what is for me');
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -146,7 +146,7 @@ describe('the default level of a space in the space form (#1497)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Edit Open discussion' });
 
     await userEvent.click(within(dialog).getByRole('button', { name: /Who can post/ }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Only moderators can post' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Only the team can post (owner, admins, moderators)' }));
 
     expect(within(dialog).getByRole('button', { name: /What members get by default/ })).toHaveTextContent('Only what is for me');
   });
@@ -166,7 +166,7 @@ describe('the default level of a space in the space form (#1497)', () => {
     ).toEqual(['Everything', 'Only what is for me']);
   });
 
-  it('starts a new events space with "Only moderators can post" (#1513)', async () => {
+  it('starts a new events space with "Only the team can post" (#1513)', async () => {
     renderDialog();
     const dialog = await screen.findByRole('dialog', { name: 'New space' });
     const policy = () => within(dialog).getByRole('button', { name: /Who can post/ });
@@ -175,7 +175,7 @@ describe('the default level of a space in the space form (#1497)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: /^Type/ }));
     await userEvent.click(await screen.findByRole('option', { name: /Events: Dated events/ }));
 
-    await waitFor(() => expect(policy()).toHaveTextContent('Only moderators can post'));
+    await waitFor(() => expect(policy()).toHaveTextContent('Only the team can post (owner, admins, moderators)'));
   });
 
   it('is not in the form of a new space, nor of a link space', async () => {

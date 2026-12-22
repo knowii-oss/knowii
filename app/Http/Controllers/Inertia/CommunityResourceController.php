@@ -58,7 +58,7 @@ class CommunityResourceController extends Controller
             'permissions' => [
                 'canComment' => Gate::check('comment', $resource),
                 'canModerate' => Gate::check('moderate', $space),
-                // "Capture again" (ADR 0018)
+                // "Save a copy of the page" (ADR 0018)
                 'canCapture' => Gate::check('capture', $resource),
                 // Change the type and the level (#1246)
                 'canUpdate' => Gate::check('update', $resource),

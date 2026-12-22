@@ -64,7 +64,7 @@ const EMPTY_STATES: Record<Space['type'], { title: string; description: string }
   pages: { title: 'No pages yet', description: 'The pages of this space will show here, in order.' },
   course: { title: 'No lessons yet', description: 'The lessons of this course will show here, in order.' },
   resources: { title: 'No resources yet', description: 'Curated articles will show here.' },
-  link: { title: 'No address', description: 'This link has no valid address. A member who manages the spaces can fix it.' },
+  link: { title: 'No address', description: 'This link has no valid address. The team can fix it.' },
   // The list of an events space has its own empty states, one per scope (EventList, #1514)
   events: { title: 'No events yet', description: 'The events of this space will show here.' },
 };

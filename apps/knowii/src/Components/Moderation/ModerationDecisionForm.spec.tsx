@@ -291,4 +291,28 @@ describe('the decision of the team on a report (#1394, design 6.4 point 6)', () 
 
     expect(screen.queryByText(/A threat to the life or safety/)).not.toBeInTheDocument();
   });
+
+  it('wraps a long name without a space: in the form, in its groups and in the question (#1817)', async () => {
+    const name = 'B'.repeat(105);
+    const { container } = renderForm({
+      author: { cuid: 'u9', name, username: 'bruno', avatar_url: null },
+      can_remove_member: true,
+    });
+    await userEvent.click(screen.getByRole('radio', { name: 'Remove the post' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: `Also remove ${name} from the community` }));
+
+    // The form breaks a word that is too long, and its groups are never wider than the form
+    expect(container.querySelector('form')).toHaveClass('wrap-anywhere');
+    const groups = container.querySelectorAll('fieldset');
+    expect(groups).toHaveLength(3);
+    groups.forEach((group) => expect(group).toHaveClass('min-w-0'));
+
+    await chooseRule('Spam');
+    await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+    const dialog = await screen.findByRole('dialog', { name: `Remove ${name} from Atlas Garden?` });
+    expect(within(dialog).getByText(`Remove ${name} from Atlas Garden?`)).toHaveClass('wrap-anywhere');
+    const confirm = within(dialog).getByRole('button', { name: `Remove ${name}` });
+    expect(confirm).toHaveClass('whitespace-normal', 'wrap-anywhere', 'h-auto', 'min-h-10');
+    expect(confirm).not.toHaveClass('whitespace-nowrap', 'h-10');
+  });
 });

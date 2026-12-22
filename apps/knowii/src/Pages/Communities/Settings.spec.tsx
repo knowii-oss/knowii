@@ -184,7 +184,7 @@ describe('the section "New members" of the community settings (#1398, design 6.1
 
     await userEvent.click(within(manager).getByRole('button', { name: 'Entitlement rules of Free tier' }));
     const dialog = await screen.findByRole('dialog', { name: 'Entitlement rules of Free tier' });
-    await userEvent.type(within(dialog).getByLabelText('Entitlement keys, one per line'), 'example.free');
+    await userEvent.type(within(dialog).getByLabelText('Product codes from the sign-in provider, one per line'), 'example.free');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Free tier' })).toBeDisabled());

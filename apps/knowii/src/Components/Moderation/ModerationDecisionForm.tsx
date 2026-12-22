@@ -210,12 +210,18 @@ export function ModerationDecisionForm({
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate className="flex flex-col gap-5">
+    <form
+      onSubmit={(event) => void submit(event)}
+      noValidate
+      // A name can be long and without a space (#1817): every text of the form breaks inside a word, and a group is never
+      // wider than the form (by default, a fieldset is as wide as its content)
+      className="flex flex-col gap-5 wrap-anywhere"
+    >
       <LeaveGuard when={formState.isDirty && !saving && !saved} />
 
       {formerMember && <p>{formerMemberText(name)}</p>}
 
-      <fieldset className="flex flex-col gap-2" aria-describedby={errors.action ? fieldIds.action : undefined}>
+      <fieldset className="flex min-w-0 flex-col gap-2" aria-describedby={errors.action ? fieldIds.action : undefined}>
         <legend className="mb-1 font-semibold">{MODERATION_WORDS.whatDoYouDo}</legend>
         <label className="flex min-h-11 cursor-pointer items-center gap-3 md:min-h-0">
           <Radio value="keep" {...register('action')} />
@@ -231,7 +237,7 @@ export function ModerationDecisionForm({
       </fieldset>
 
       {kind !== 'profile' && canRemoveMember && (
-        <fieldset className="flex flex-col gap-1">
+        <fieldset className="flex min-w-0 flex-col gap-1">
           <legend className="mb-1 font-semibold">{MODERATION_WORDS.memberLegend}</legend>
           <div className="flex flex-col gap-1">
             <label className="flex min-h-11 cursor-pointer items-center gap-3 md:min-h-0 text-sm">
@@ -244,7 +250,7 @@ export function ModerationDecisionForm({
       )}
 
       {removes && (
-        <fieldset className="flex flex-col gap-4">
+        <fieldset className="flex min-w-0 flex-col gap-4">
           <legend className="mb-1 font-semibold">{MODERATION_WORDS.removalLegend}</legend>
           {removesContent && offersReplies && (
             <div className="flex flex-col gap-1">
@@ -312,7 +318,7 @@ export function ModerationDecisionForm({
         open={confirming !== null}
         onClose={() => setConfirming(null)}
         size="sm"
-        title={question.title}
+        title={<span className="min-w-0 wrap-anywhere">{question.title}</span>}
         description={question.text}
         footer={
           <>
@@ -321,6 +327,8 @@ export function ModerationDecisionForm({
             </Button>
             <Button
               variant="danger"
+              // The button holds the name: it grows to more lines, never wider than the dialog
+              className="h-auto min-h-10 shrink py-2 whitespace-normal wrap-anywhere"
               onClick={() => {
                 const input = confirming;
                 setConfirming(null);

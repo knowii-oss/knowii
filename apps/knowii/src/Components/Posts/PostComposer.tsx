@@ -50,7 +50,7 @@ export function PostComposer({
     () => (markdown: string, signal: AbortSignal) => knowiiApiClient.markdown.preview(markdown, signal, communityCuid),
     [communityCuid],
   );
-  // "Tell the followers of this space now": off by default, the post tells them after 5 minutes. Null: the person did
+  // "Notify now": off by default, the members at "Everything" are told after 5 minutes. Null: the person did
   // not choose, the kept text gives the choice (#1622)
   const [notifyNowChoice, setNotifyNow] = useState<boolean | null>(null);
   const form = useForm<PostForm>({
@@ -219,9 +219,10 @@ export function PostComposer({
               aria-describedby="post-notify-now-hint"
             />
             <span>
-              <span className="font-bold">Tell the followers of this space now</span>
+              <span className="font-bold">Notify now</span>
               <span id="post-notify-now-hint" className="block text-sm text-muted">
-                Without it, the post tells them after 5 minutes. An edit or a deletion in that time tells nobody.
+                Members whose level is Everything get a notification after 5 minutes. Tick this to send it now. If you delete the post in
+                those 5 minutes, nobody gets it.
               </span>
             </span>
           </label>

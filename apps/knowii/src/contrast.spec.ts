@@ -164,6 +164,15 @@ describe.each<Theme>(['dark', 'light'])('the contrast of the %s theme', (theme) 
     expect(contrast(token(theme, 'muted'), fill)).toBeGreaterThanOrEqual(TEXT);
   });
 
+  // The entry of the open page in a menu (NavItem, #1579): the overlay at 15 %, and at 20 % under the cursor of the menu
+  it.each([15, 20])(`gives primary text ${TEXT}:1 on the open entry of a menu, with the overlay at %i %%`, (percent) => {
+    const fill: Color = {
+      rgb: blendOn({ rgb: token(theme, 'overlay').rgb, alpha: percent / 100 }, token(theme, 'surface-elevated')),
+      alpha: 1,
+    };
+    expect(contrast(token(theme, 'primary'), fill)).toBeGreaterThanOrEqual(TEXT);
+  });
+
   // The fill of the new content dot (NewDot, #1579), a graphical object: on every surface, and on a row of the navigation
   // under the pointer (the overlay at 10 %) or current (15 %)
   it.each(ALL_SURFACES)(`gives the fill of the new content dot ${GRAPHIC}:1 on %s and on its rows`, (surface) => {

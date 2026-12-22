@@ -298,7 +298,7 @@ export const API_TOKEN_PERMISSION_LABELS: Record<Permission, string> = {
   'pages:write': 'Manage the pages of page spaces',
   'resources:read': 'Read resources and their comments',
   'resources:write': 'Add resources, comment and react on them',
-  'resources:create': 'Add resources only (browser extension)',
+  'resources:create': 'Add resources only',
   'events:read': 'Read the events of events spaces',
   'events:write': 'Create, change, cancel and delete events',
   'event-answers:read': 'Read the answers to the events that you host or manage',

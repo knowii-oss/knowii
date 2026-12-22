@@ -60,7 +60,7 @@ export function CreateResourceDialog({ open, communityCuid, space, onClose, onRe
       showToast({
         severity: 'success',
         summary: 'Resource added',
-        detail: data.capture === false ? 'Knowii keeps only the link.' : 'Knowii captures the page now.',
+        detail: data.capture === false ? 'Knowii keeps only the link.' : 'Knowii saves a copy of the page now.',
       });
       onResourceCreated(result.data);
       onClose();
@@ -148,7 +148,7 @@ export function CreateResourceDialog({ open, communityCuid, space, onClose, onRe
                 <span className="font-bold">Keep only the link</span>
                 <span id="resource-link-only-hint" className="block text-xs text-muted">
                   Knowii does not open the page: no title, image or article. Use it for pages behind a sign-in or sites that block bots. You
-                  can capture the page later.
+                  can save a copy of the page later.
                 </span>
               </span>
             </label>

@@ -1,14 +1,16 @@
 import type { ReactNode } from 'react';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Link, router, usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import type { Community, NavigationSpace, NavigationSpaceGroup } from '@knowii/common';
 import {
+  COMMUNITY_URL,
   communityOnlineChannel,
   knowiiApiClient,
   MEMBERS_URL,
   MESSAGES_URL,
   MODERATION_CASES_URL,
   SPACE_URL,
+  useAppData,
   usePresence,
   useSocket,
   useSocketReconnected,
@@ -16,11 +18,19 @@ import {
   useTypedPage,
 } from '@knowii/common';
 import { FaBars, FaEnvelope, FaFlag, FaUsers } from 'react-icons/fa6';
-import { Button, cn, CountBadge, Drawer, isCurrentUrl } from '@/Components/ui';
+import { Button, CountBadge, Drawer, isCurrentUrl, NavItem } from '@/Components/ui';
 import { OnlineMembers } from '@/Components/Presence/OnlineMembers';
 import { MODERATION_WORDS } from '@/Components/Moderation/moderation-words';
 import { ReportDialogProvider } from '@/Components/Reports/ReportDialogProvider';
+import type { RefusedAnswer } from './refused-reload';
+import { isPlainRefusal, isServerFailure, LOST_ACCESS_TEXT, LOST_ACCESS_TOAST_LIFE, NOT_REFRESHED_TEXT } from './refused-reload';
 import { SpaceNavigation } from './SpaceNavigation';
+import { useSpacedRun } from './use-spaced-run';
+
+/**
+ * The minimum time between two reloads of the shell that a change of the live connection starts
+ */
+export const SHELL_RELOAD_GAP_MS = 10_000;
 
 export interface CommunityShellProps {
   community: Community;
@@ -37,7 +47,9 @@ export interface CommunityShellProps {
 /**
  * Community pages: the space navigation in a sidebar (desktop) or a drawer (mobile), next to the content.
  * The navigation reloads when the space tree of the community changes (SpaceTreeChanged event), when the live connection
- * comes back after it ended, and when the channel of the open space is refused. Members see who is
+ * comes back after it ended, and when the channel of the open space is refused. When the server refuses the open page at
+ * such a reload, the member goes to the home of the community with a short message (#1817); when the server fails, the
+ * page stays as it is. Members see who is
  * online under it (#1187), and get two links above the spaces: their messages (#1186) and the member directory (#148).
  * The people who decide on reports get a third one, "Reports", with the count of the open reports that they may decide
  * on (#1394, reports design 6.4 point 1); the count follows the live updates of their queue. A visitor (nobody signed in, #1387) gets a static page: no channel, no presence, and none of the two links.
@@ -62,6 +74,56 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
   const reportsHref = route(MODERATION_CASES_URL, { communitySlug: community.slug });
   // The queue and the page of each case
   const onReportsPage = isCurrentUrl(reportsHref, pageUrl, 'prefix');
+  // Every reload of the shell goes through here. The server may refuse the open page at a reload: the space closed for the
+  // member, or the right to read the queue went away. The member then goes to the home of the community and reads why
+  // (#1817), and the address of the refused page leaves the history. The lock page and the page without access show as
+  // they are. When the server fails, the page stays with what the person typed, and the next reload brings the props
+  const { showToast } = useAppData();
+  const homeHref = route(COMMUNITY_URL, { communitySlug: community.slug });
+  const leaving = useRef(false);
+  // The message of a failure shows once, until a reload works
+  const failed = useRef(false);
+  const reloadProps = useCallback(
+    (only: string[], onFinish?: () => void) => {
+      const path = window.location.pathname;
+      router.reload({
+        only,
+        onSuccess: () => {
+          leaving.current = false;
+          failed.current = false;
+        },
+        onHttpException: (response: RefusedAnswer) => {
+          if (isServerFailure(response)) {
+            if (!failed.current && window.location.pathname === path) {
+              failed.current = true;
+              showToast({ severity: 'warn', summary: NOT_REFRESHED_TEXT });
+            }
+            return false;
+          }
+          // The home itself is refused: the router shows the answer, there is no better page
+          if (!isPlainRefusal(response) || isCurrentUrl(homeHref, path)) {
+            return undefined;
+          }
+          // Two reloads can be refused one after the other, and the member may be on another page already: one message
+          if (!leaving.current && window.location.pathname === path) {
+            leaving.current = true;
+            showToast({ severity: 'info', summary: LOST_ACCESS_TEXT, life: LOST_ACCESS_TOAST_LIFE });
+            router.visit(homeHref, {
+              replace: true,
+              // Also when the visit failed: the next refusal then tries again. A question of the page before the visit
+              // ("Keep editing") stops it before it starts, so it gives no second message
+              onFinish: () => {
+                leaving.current = false;
+              },
+            });
+          }
+          return false;
+        },
+        ...(onFinish ? { onFinish } : {}),
+      });
+    },
+    [homeHref, showToast],
+  );
   // A direct message arrived or went: the unread count of the navigation follows (#1186). The messages page reloads it itself
   const userChannel = useMemo(() => ({ type: 'user' as const, userCuid: user?.cuid ?? '' }), [user?.cuid]);
   useSocket({
@@ -69,7 +131,7 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
     event: ['conversation.message.created', 'conversation.message.deleted'],
     callback: () => {
       if (isMember && !onMessagesPage) {
-        router.reload({ only: ['community'] });
+        reloadProps(['community']);
       }
     },
     // A visitor opens no connection at all (#1387)
@@ -81,7 +143,7 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
     event: 'moderation_cases.changed',
     callback: (_event, payload) => {
       if (payload.community_cuid === community.cuid) {
-        router.reload({ only: ['community'] });
+        reloadProps(['community']);
       }
     },
     enabled: showsReports,
@@ -90,34 +152,30 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
   // member: it gets no directory link
   const memberLinks = isMember ? (
     <div className="flex flex-col gap-1">
-      <MemberAreaLink
+      <NavItem
         href={messagesHref}
-        active={onMessagesPage}
-        icon={<FaEnvelope aria-hidden="true" className="w-5 shrink-0" />}
-        label="Messages"
-        onNavigate={() => setDrawerOpen(false)}
+        current={onMessagesPage}
+        icon={<FaEnvelope />}
+        end={<CountBadge count={community.unread_direct_messages ?? 0} label="unread" />}
+        onClick={() => setDrawerOpen(false)}
       >
-        <CountBadge count={community.unread_direct_messages ?? 0} label="unread" />
-      </MemberAreaLink>
+        Messages
+      </NavItem>
       {community.visibility !== 'personal' && (
-        <MemberAreaLink
-          href={membersHref}
-          active={onMembersPage}
-          icon={<FaUsers aria-hidden="true" className="w-5 shrink-0" />}
-          label="Members"
-          onNavigate={() => setDrawerOpen(false)}
-        />
+        <NavItem href={membersHref} current={onMembersPage} icon={<FaUsers />} onClick={() => setDrawerOpen(false)}>
+          Members
+        </NavItem>
       )}
       {showsReports && (
-        <MemberAreaLink
+        <NavItem
           href={reportsHref}
-          active={onReportsPage}
-          icon={<FaFlag aria-hidden="true" className="w-5 shrink-0" />}
-          label={MODERATION_WORDS.menuLabel}
-          onNavigate={() => setDrawerOpen(false)}
+          current={onReportsPage}
+          icon={<FaFlag />}
+          end={<CountBadge count={community.open_moderation_cases ?? 0} label={MODERATION_WORDS.menuCountLabel} />}
+          onClick={() => setDrawerOpen(false)}
         >
-          <CountBadge count={community.open_moderation_cases ?? 0} label={MODERATION_WORDS.menuCountLabel} />
-        </MemberAreaLink>
+          {MODERATION_WORDS.menuLabel}
+        </NavItem>
       )}
     </div>
   ) : null;
@@ -134,8 +192,8 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
   // The navigation changed, or the current space (renamed, moved, other visibility): load both again (#1180, #1128).
   // Inertia ignores a prop that the page does not have.
   const reloadSpaceTree = useCallback(() => {
-    router.reload({ only: ['spaceGroups', 'space'] });
-  }, []);
+    reloadProps(['spaceGroups', 'space']);
+  }, [reloadProps]);
 
   useSocket({
     channel,
@@ -146,21 +204,12 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
 
   // The access of the member may have changed while no event could come: the server ends the live connection of an
   // account whose access shrinks (ADR 0075), and the channel of the open space can then be refused. The shell loads the
-  // community, the navigation and the space again, once per burst: the server answers with the lock page, the refusal
-  // or the space as it is now
-  const reloading = useRef(false);
-  const reloadShell = useCallback(() => {
-    if (reloading.current) {
-      return;
-    }
-    reloading.current = true;
-    router.reload({
-      only: ['community', 'spaceGroups', 'space'],
-      onFinish: () => {
-        reloading.current = false;
-      },
-    });
-  }, []);
+  // community, the navigation and the space again: the server answers with the lock page, the refusal or the space as it
+  // is now. A connection that drops many times loads them once per SHELL_RELOAD_GAP_MS at most, and the last time too
+  const reloadShell = useSpacedRun(
+    useCallback((done: () => void) => reloadProps(['community', 'spaceGroups', 'space'], done), [reloadProps]),
+    SHELL_RELOAD_GAP_MS,
+  );
   useSocketReconnected(reloadShell, !!user);
   const spaceChannel = useMemo(
     () => ({ type: 'space' as const, communityCuid: community.cuid, spaceCuid: activeSpaceCuid ?? '' }),
@@ -172,7 +221,7 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
   useSocket({
     channel,
     event: 'community.updated',
-    callback: () => router.reload({ only: ['community'] }),
+    callback: () => reloadProps(['community']),
     enabled: !!user,
   });
 
@@ -238,45 +287,5 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
         </div>
       </div>
     </ReportDialogProvider>
-  );
-}
-
-interface MemberAreaLinkProps {
-  href: string;
-  /**
-   * The page of the link is open: the link gets `aria-current="page"` and the look of the open item
-   */
-  active: boolean;
-  icon: ReactNode;
-  label: string;
-  onNavigate: () => void;
-  /**
-   * What follows the label, at the end of the row: the count of the unread messages
-   */
-  children?: ReactNode;
-}
-
-/**
- * A link of a member above the spaces, with one look for all of them: the direct messages (#1186), with what the member
- * did not read, and the member directory (#148). The open one is marked by a bold text and a fill, never by a color alone.
- */
-function MemberAreaLink({ href, active, icon, label, onNavigate, children }: MemberAreaLinkProps) {
-  return (
-    <Link
-      href={href}
-      onClick={onNavigate}
-      {...(active ? { 'aria-current': 'page' as const } : {})}
-      className={cn(
-        // 44 px of height on small screens, like the entries of the spaces (Front-end rule 9). Not the utility touch-target:
-        // it sets inline-flex, which would fight flex here
-        'flex min-h-11 items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors md:min-h-0',
-        'hover:bg-overlay/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-        active ? 'bg-overlay/15 font-bold text-primary' : 'text-primary/90',
-      )}
-    >
-      {icon}
-      <span className="grow">{label}</span>
-      {children}
-    </Link>
   );
 }
