@@ -85,6 +85,28 @@ test('the owner gives the community to an admin and becomes an admin (#1339)', f
     Event::assertDispatched(CommunityMembersChanged::class, fn (CommunityMembersChanged $event) => $event->communityCuid === $community->cuid);
 });
 
+test('after a deadlock the transfer runs again, and changes the owner and both memberships (#1824)', function (string $statement) {
+    withoutTestTransaction(function () use ($statement): void {
+        $c = communityWithMembers();
+        $ended = deadlockOnce($statement);
+
+        app(TransfersCommunityOwnership::class)->transfer($c['owner'], $c['community'], ownershipBody($c['admin']));
+
+        $stored = Community::query()->findOrFail($c['community']->id);
+        expect($ended)->toHaveCount(1)
+            ->and($stored->owner_id)->toBe($c['admin']->id)
+            ->and($c['community']->owner_id)->toBe($c['admin']->id)
+            ->and($stored->users()->whereKey($c['admin']->id)->exists())->toBeFalse()
+            ->and($stored->getMemberById($c['owner']->id)?->role)->toBe(KnowiiCommunityMemberRole::Admin);
+        Mail::assertQueued(CommunityOwnershipTransferred::class, 1);
+        Event::assertDispatchedTimes(CommunityMembersChanged::class, 1);
+    });
+})->with([
+    'before the change of the owner' => ['delete from "community_members"'],
+    // The owner was changed in the attempt that is undone
+    'after the change of the owner' => ['insert into "community_members"'],
+]);
+
 test('after the transfer the new owner has the rights of the owner and the former owner those of an admin (#1339)', function () {
     $community = $this->c['community'];
     $this->actingAs($this->c['owner'])->postJson(ownershipPath($community), ownershipBody($this->c['admin']))->assertOk();
