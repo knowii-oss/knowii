@@ -12,6 +12,7 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route as RouteFacade;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
@@ -83,6 +84,25 @@ test('a read-only token reads the lock screen of a space and does not replace it
 
     Sanctum::actingAs($this->c['owner'], ['communities:write']);
     $this->putJson($path, ['show_locked' => false, 'title' => 'A draft'])->assertOk();
+});
+
+test('the "Getting started" card needs user:read to read it and user:write to change it (#1398, ADR 0083)', function () {
+    $member = $this->c['member'];
+    DB::table('community_members')->where('user_id', $member->id)->update(['getting_started' => 'open']);
+    $path = ApiRoutes::path(ApiRoutes::COMMUNITY_GETTING_STARTED, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid]);
+    $list = ApiRoutes::path(ApiRoutes::USER_GETTING_STARTED);
+
+    Sanctum::actingAs($member, ['communities:read', 'communities:write', 'user:write']);
+    $this->getJson($path)->assertForbidden();
+    $this->getJson($list)->assertForbidden();
+
+    Sanctum::actingAs($member, ['communities:read', 'communities:write', 'user:read']);
+    $this->getJson($path)->assertOk();
+    $this->getJson($list)->assertOk()->assertJsonCount(1, 'data');
+    $this->patchJson($path, ['state' => 'hidden'])->assertForbidden();
+
+    Sanctum::actingAs($member, ['user:write']);
+    $this->patchJson($path, ['state' => 'hidden'])->assertOk();
 });
 
 test('a read-only token reads the setting of new members; a change of its groups also needs groups:write (#1398, ADR 0083)', function () {

@@ -314,6 +314,8 @@ export const USER_AVATAR_API_PATH = `${API_BASE_PATH}/user/avatar`;
 export const USER_ONLINE_STATUS_API_PATH = `${API_BASE_PATH}/user/online-status`;
 // Show or hide the current user in the member list of their communities (#1466)
 export const USER_MEMBER_LIST_API_PATH = `${API_BASE_PATH}/user/member-list`;
+// The open "Getting started" cards of the current user (#1398, ADR 0083). WARNING: aligned with ApiRoutes.php
+export const USER_GETTING_STARTED_API_PATH = `${API_BASE_PATH}/user/getting-started`;
 // The members the current user blocked (#1186)
 // The time zone and the pop-up switch of the member (#1476, ADR 0048)
 export const USER_TIME_ZONE_API_PATH = `${API_BASE_PATH}/user/time-zone`;
@@ -466,6 +468,8 @@ export const COMMUNITY_MEMBERSHIP_API_PATH = `${COMMUNITY_API_PATH}/membership`;
 export const COMMUNITY_JOIN_POLICY_API_PATH = `${COMMUNITY_API_PATH}/join-policy`;
 // The setting "New members" (#1398, ADR 0083): the access groups of every new member and the landing space. WARNING: aligned with ApiRoutes.php
 export const COMMUNITY_ONBOARDING_API_PATH = `${COMMUNITY_API_PATH}/onboarding`;
+// The "Getting started" card of the current member (#1398, ADR 0083). WARNING: aligned with ApiRoutes.php
+export const COMMUNITY_GETTING_STARTED_API_PATH = `${COMMUNITY_API_PATH}/getting-started`;
 // Search engines may index the public spaces (#1487). WARNING: aligned with ApiRoutes.php
 export const COMMUNITY_INDEXING_API_PATH = `${COMMUNITY_API_PATH}/indexing`;
 export const COMMUNITY_JOIN_BLOCKS_API_PATH = `${COMMUNITY_API_PATH}/join-blocks`;

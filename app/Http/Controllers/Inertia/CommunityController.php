@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Inertia;
 
+use App\Contracts\Communities\UpdatesGettingStarted;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiNoAccessKind;
 use App\Enums\KnowiiSpaceType;
+use App\Http\Resources\GettingStartedResource;
 use App\Http\Resources\MemberWithRoleResource;
 use App\Http\Resources\NewestPostResource;
 use App\Models\Community;
@@ -14,12 +16,15 @@ use App\Models\User;
 use App\Support\CommunityMemberQuery;
 use App\Support\CommunityRoles;
 use App\Support\EventAnswers;
+use App\Support\GettingStarted;
+use App\Support\GettingStartedCard;
 use App\Support\MemberTagsOfMembers;
 use App\Support\NoAccess;
 use App\Support\OidcEntitlements;
 use App\Support\PublicCommunity;
 use App\Support\SpaceTree;
 use App\Support\UpcomingEvents;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -76,9 +81,25 @@ class CommunityController extends Controller
             // The answers of the member and the places load once for the list (#1515)
             'nextEvents' => EventAnswers::forList($nextEvents, $request->user(), $community, static fn (): array => $nextEvents->toResourceCollection()->resolve($request)),
             'spaceGroups' => SpaceTree::forNavigation($community, $request->user(), $request),
+            // The open "Getting started" card of the member, or null (#1398). A closure: a reload of other props neither
+            // reads the steps nor finishes the card
+            'gettingStarted' => static fn (): ?GettingStartedResource => self::gettingStarted($request, static fn (User $user): ?GettingStartedCard => app(UpdatesGettingStarted::class)->showOnPage($user, $community)),
 
             'permissions' => $this->getCommunityPermissions($community),
         ]);
+    }
+
+    /**
+     * The "Getting started" card of the current member for a page (#1398, ADR 0083), or null
+     *
+     * @param  Closure(User): ?GettingStartedCard  $read
+     */
+    private static function gettingStarted(Request $request, Closure $read): ?GettingStartedResource
+    {
+        $user = $request->user();
+        $card = $user instanceof User ? $read($user) : null;
+
+        return $card === null ? null : GettingStartedResource::make($card);
     }
 
     /**
@@ -126,6 +147,8 @@ class CommunityController extends Controller
             'team' => $this->team($request, $community)->toResourceCollection(MemberWithRoleResource::class),
             'permissions' => $this->getCommunityPermissions($community),
             'currentRole' => $this->currentRole($request, $community),
+            // The "Getting started" card that the member hid, to show it again; null for any other state or reader (#1398)
+            'gettingStarted' => static fn (): ?GettingStartedResource => self::gettingStarted($request, static fn (User $user): ?GettingStartedCard => GettingStarted::hiddenIn($user, $community)),
         ]);
     }
 

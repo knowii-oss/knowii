@@ -1,0 +1,26 @@
+meta {
+  name: Communities - Getting started - Change
+  type: http
+  seq: 262
+}
+
+patch {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/getting-started
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "state": "hidden"
+  }
+}
+
+docs {
+  Hides the "Getting started" card of the current member (hidden), shows it again (open) or finishes it (done) (#1398, ADR 0083). The refusals, in order: 403 for a person who is not a member; 404 for a member without a card; 400 for another value; 422 for a card that is done; 409 for done on a hidden card or on a card with a step to do. Answers the card. Needs user:write.
+}

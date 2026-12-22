@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers\Inertia;
 
+use App\Contracts\Communities\UpdatesGettingStarted;
+use App\Http\Resources\GettingStartedResource;
+use App\Models\User;
+use App\Support\GettingStarted;
 use App\Support\OwnedCommunities;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -33,6 +37,21 @@ class DashboardController extends Controller
             // The account owns the most shared communities that one account can own here (ADR 0077): the words that the
             // create dialog shows before the person types. Null while one more can be created
             'sharedCommunityLimit' => $request->user() === null ? null : OwnedCommunities::messageFor($request->user()),
+            // The "Getting started" card of the newest membership that has an open one, with its community, or null (#1398).
+            // A closure: a reload of other props neither reads the steps nor finishes the card
+            'gettingStarted' => static fn (): ?GettingStartedResource => self::gettingStarted($request->user()),
         ]);
+    }
+
+    private static function gettingStarted(?User $user): ?GettingStartedResource
+    {
+        $community = $user === null ? null : GettingStarted::newestOpenCommunity($user);
+        if ($user === null || $community === null) {
+            return null;
+        }
+
+        $card = app(UpdatesGettingStarted::class)->showOnPage($user, $community);
+
+        return $card === null ? null : GettingStartedResource::make($card->withCommunity($community));
     }
 }

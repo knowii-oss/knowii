@@ -143,16 +143,27 @@ final class Landing
             }
         }
 
-        // The setting as it is stored now
-        $landing = Space::query()
-            ->where('community_id', $community->id)
-            ->whereIn('id', Community::query()->whereKey($community->id)->select('landing_space_id'))
-            ->first();
-        if ($landing !== null && $landing->type !== KnowiiSpaceType::Link && $gate->allows('view', $landing)) {
+        $landing = self::landingSpaceOf($member, $community);
+        if ($landing !== null) {
             return route(self::SPACE_ROUTE, [self::COMMUNITY_PARAMETER => $community->slug, self::SPACE_PARAMETER => $landing->slug], false);
         }
 
         return route(self::HOME_ROUTE, [self::COMMUNITY_PARAMETER => $community->slug], false);
+    }
+
+    /**
+     * The landing space of the community for this member (#1398, design 3.11.3), as the setting is stored now: a space of
+     * this community, not a link space, that the member reads (`SpacePolicy::view`, never a space that they see locked).
+     * Else null. The first page after a join and the step "Read" of the "Getting started" card use the same rule.
+     */
+    public static function landingSpaceOf(User $member, Community $community): ?Space
+    {
+        $landing = Space::query()
+            ->where('community_id', $community->id)
+            ->whereIn('id', Community::query()->whereKey($community->id)->select('landing_space_id'))
+            ->first();
+
+        return $landing !== null && $landing->type !== KnowiiSpaceType::Link && Gate::forUser($member)->allows('view', $landing) ? $landing : null;
     }
 
     /**

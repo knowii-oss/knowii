@@ -150,6 +150,17 @@ test('the setting of new members is documented, with both fields required (#1398
         ->and($onboarding['put']['requestBody']['content']['application/json']['schema']['required'] ?? [])->toEqualCanonicalizing(['access_groups', 'landing_space']);
 });
 
+test('the "Getting started" card is documented, with its three states (#1398)', function () {
+    $paths = openApiDocument()['paths'];
+    $card = $paths['/v1/communities/{community}/getting-started'] ?? [];
+    $schema = $card['patch']['requestBody']['content']['application/json']['schema'] ?? [];
+
+    expect($card)->toHaveKeys(['get', 'patch'])
+        ->and($schema['required'] ?? [])->toBe(['state'])
+        ->and($schema['properties']['state']['enum'] ?? [])->toEqualCanonicalizing(['open', 'hidden', 'done'])
+        ->and($paths['/v1/user/getting-started'] ?? [])->toHaveKey('get');
+});
+
 test('the open join documents its optional page, and the join through an invite link takes none (#1398)', function () {
     $paths = openApiDocument()['paths'];
     $join = $paths['/v1/communities/{community}/membership']['post']['requestBody']['content']['application/json']['schema'] ?? [];

@@ -13,7 +13,7 @@ A design says what a feature does for the people who use it, and why, before it 
 | [Personal knowledge layer](personal-layer/design.md)  | Draft; not approved                           | #1525, epic #1524            |                    |
 | [Reports and the moderation queue](reports/design.md) | Approved (2026-12-19); R1 to R2c and R4 built | #1394, with #1480            | ADR 0081           |
 | [Locked spaces](locked-spaces/design.md)              | Approved (2026-12-19); all four slices built  | #1421                        | ADR 0082           |
-| [Onboarding of new members](onboarding/design.md)     | Approved (2026-12-20); O1 to O3 built         | #1398, with #1575 and #1399  | ADR 0083           |
+| [Onboarding of new members](onboarding/design.md)     | Approved (2026-12-20); O1 to O4 built         | #1398, with #1575 and #1399  | ADR 0083           |
 
 ## Rules
 

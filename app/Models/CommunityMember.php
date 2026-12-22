@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiGettingStartedState;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,9 +17,11 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
  * @property int $community_id
  * @property int $user_id
  * @property KnowiiCommunityMemberRole $role
+ * @property ?KnowiiGettingStartedState $getting_started The "Getting started" card, for the member only (#1398). Null: no card
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read User $user
+ * @property-read Community $community
  *
  * @method static \Illuminate\Database\Eloquent\Builder<static>|CommunityMember newModelQuery()
  * @method static \Illuminate\Database\Eloquent\Builder<static>|CommunityMember newQuery()
@@ -26,6 +29,7 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
  * @method static \Illuminate\Database\Eloquent\Builder<static>|CommunityMember whereCommunityId($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|CommunityMember whereCreatedAt($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|CommunityMember whereCuid($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|CommunityMember whereGettingStarted($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|CommunityMember whereId($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|CommunityMember whereRole($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|CommunityMember whereUpdatedAt($value)
@@ -61,6 +65,7 @@ class CommunityMember extends Pivot
     protected $fillable = [
         'cuid',
         'role',
+        'getting_started',
     ];
 
     /**
@@ -72,6 +77,8 @@ class CommunityMember extends Pivot
         'id',
         'community_id',
         'user_id',
+        // The member alone reads it, through GettingStartedResource
+        'getting_started',
     ];
 
     /**
@@ -83,6 +90,7 @@ class CommunityMember extends Pivot
     {
         return [
             'role' => KnowiiCommunityMemberRole::class,
+            'getting_started' => KnowiiGettingStartedState::class,
         ];
     }
 
@@ -92,6 +100,14 @@ class CommunityMember extends Pivot
     final public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return BelongsTo<Community, covariant $this>
+     */
+    final public function community(): BelongsTo
+    {
+        return $this->belongsTo(Community::class);
     }
 
     final public function getRouteKeyName(): string
