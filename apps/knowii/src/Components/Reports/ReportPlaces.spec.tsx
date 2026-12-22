@@ -196,10 +196,11 @@ describe('the marker of a comment that the team removed (design 7.1 point 3)', (
 
   it('names the team and links to the decision when the server sends it, to the author only', () => {
     show(comments([{ ...marker, removal_case_cuid: 'case1' }]));
+    // `decision` before `view`: the address that the server answers with, so the router keeps the fragment
     expect(screen.getByText(/Removed by the team of Atlas Garden\./)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'See why' })).toHaveAttribute(
       'href',
-      '/user-reports.index?view=decisions&decision=case1#decision-case1',
+      '/user-reports.index?decision=case1&view=decisions#decision-case1',
     );
   });
 
