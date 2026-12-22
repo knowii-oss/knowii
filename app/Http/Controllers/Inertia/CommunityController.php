@@ -181,12 +181,19 @@ class CommunityController extends Controller
         JsonResource::withoutWrapping();
 
         // WARNING: The props passed here must remain aligned with the props expected by the page
+        $permissions = $this->getCommunityPermissions($community);
+
         return Jetstream::inertia()->render($request, 'Communities/Settings', [
             // WARNING: The props passed here must remain aligned with the props expected by the page
             'community' => $community->toResource()->withLargeFields(),
             'spaceGroups' => SpaceTree::for($community, $request->user())->toResourceCollection(),
 
-            'permissions' => $this->getCommunityPermissions($community),
+            'permissions' => [
+                ...$permissions,
+                // The removal of a member because of what they wrote is a decision (#1394): the people of the queue. Only this
+                // page has the dialog: the other pages do not pay the query
+                'canRemoveMembersForContent' => $permissions['canRemoveCommunityMembers'] && Gate::check('viewAny', [ModerationCase::class, $community]),
+            ],
             // The member management screen offers only the roles below this one (#1242)
             'currentRole' => $this->currentRole($request, $community),
         ]);
@@ -243,8 +250,6 @@ class CommunityController extends Controller
             'canAddCommunityMembers' => Gate::check('addCommunityMember', $community),
             'canUpdateCommunityMembers' => Gate::check('updateCommunityMember', $community),
             'canRemoveCommunityMembers' => Gate::check('removeCommunityMember', $community),
-            // The removal of a member because of what they wrote is a decision (#1394): the people of the queue
-            'canRemoveMembersForContent' => Gate::check('removeCommunityMember', $community) && Gate::check('viewAny', [ModerationCase::class, $community]),
 
             'canManageAccessGroups' => Gate::check('manageAccessGroups', $community),
             'canManageAccessGroupMembers' => Gate::check('manageAccessGroupMembers', $community),
