@@ -78,7 +78,7 @@ A space has one of three levels. The word on screen is the same everywhere.
 3. A mention does not make me follow the thread. I get the mention and nothing more.
 4. A chat space is never set to "Everything" by default.
 5. The most specific choice wins: thread, then space, then the default of the space.
-6. "Mute" always means the same thing at every scope: nothing reaches me from there. The mute button says so: "You will get nothing from this space, also when someone mentions you."
+6. "Mute" always means the same thing at every scope: nothing reaches me from there. The mute button says so: "You will get nothing from this space, even when someone mentions you."
 
 ### 2.3 Defaults per kind of space
 

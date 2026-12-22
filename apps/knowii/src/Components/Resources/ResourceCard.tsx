@@ -31,7 +31,7 @@ export function ResourceCard({ resource, href }: ResourceCardProps) {
           {favicon && <img src={favicon} alt="" loading="lazy" className="size-4 shrink-0 rounded-sm" />}
           <span aria-hidden="true">{getIconForResourceLevel(resource.level)}</span>
           <ResourceTypeIcon type={resource.type} className="shrink-0 text-sm text-muted" />
-          <span className="min-w-0">{name}</span>
+          <span className="min-w-0 wrap-anywhere">{name}</span>
         </h3>
         {description && <p className="my-1 line-clamp-2 text-sm text-muted">{description}</p>}
         <CaptureStatus status={resource.capture_status} />

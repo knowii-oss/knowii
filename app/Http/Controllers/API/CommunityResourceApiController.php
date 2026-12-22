@@ -110,7 +110,7 @@ class CommunityResourceApiController extends Controller
         Gate::authorize('capture', $resource);
 
         if (in_array($resource->capture_status, [KnowiiCaptureStatus::Pending, KnowiiCaptureStatus::Capturing], true)) {
-            throw new BusinessException('The capture of this resource is already running');
+            throw new BusinessException('Knowii is already saving a copy of this page');
         }
 
         // A link added without capture (#1294): its address was never checked, and its name may still come from the URL

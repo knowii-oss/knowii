@@ -99,9 +99,8 @@ final class InviteLinkInputRules
     }
 
     /**
-     * The groups and the tags of the request, read by InvitationGrants with its rights, and no group with a rule on an
-     * entitlement that the request adds: a group that the link (of a change) already stores stays (#1798). The check
-     * reads the stored rules, whether the feature of ADR 0047 is on or not.
+     * The groups and the tags of the request, read by InvitationGrants with its rights. The save checks the groups again
+     * under a lock (`lockGrants`)
      *
      * @param  array<mixed>  $input
      * @return array{access_groups: Collection<int, AccessGroup>, member_tags: Collection<int, MemberTag>}
@@ -109,11 +108,29 @@ final class InviteLinkInputRules
      * @throws AuthorizationException
      * @throws ValidationException
      */
-    public static function grants(User $user, Community $community, array $input, ?InviteLink $link = null): array
+    public static function grants(User $user, Community $community, array $input): array
     {
-        $grants = InvitationGrants::read($user, $community, $input, InvitationGrants::HOLDER_INVITE_LINK);
+        return InvitationGrants::read($user, $community, $input, InvitationGrants::HOLDER_INVITE_LINK);
+    }
 
-        $groups = $grants[InvitationGrants::FIELD_ACCESS_GROUPS];
+    /**
+     * The groups and the tags that the save writes, called inside its transaction. The rows of the groups are locked
+     * first (InvitationGrants::lockPresent), then their rules are read: SetAccessGroupRules locks the row of a group
+     * before it writes its rules, so a rule is there before the check or waits for the save. A group or a tag deleted
+     * since the read of the lists is left out. A group with a rule on an entitlement that the request adds is refused; a
+     * group that the link (of a change) already stores stays (#1798). The check reads the stored rules, whether the
+     * feature of ADR 0047 is on or not.
+     *
+     * @param  array{access_groups: Collection<int, AccessGroup>, member_tags: Collection<int, MemberTag>}  $grants
+     * @return array{access_groups: Collection<int, AccessGroup>, member_tags: Collection<int, MemberTag>}
+     *
+     * @throws ValidationException
+     */
+    public static function lockGrants(array $grants, ?InviteLink $link = null): array
+    {
+        $present = InvitationGrants::lockPresent($grants[InvitationGrants::FIELD_ACCESS_GROUPS], $grants[InvitationGrants::FIELD_MEMBER_TAGS]);
+
+        $groups = $present[InvitationGrants::FIELD_ACCESS_GROUPS];
         $added = AccessGroup::query()->whereKey($groups->modelKeys())->whereHas('rules');
         if ($link !== null) {
             $added->whereNotIn('id', $link->accessGroups()->select('access_groups.id'));
@@ -122,7 +139,7 @@ final class InviteLinkInputRules
             throw ValidationException::withMessages([InvitationGrants::FIELD_ACCESS_GROUPS => InviteLinkTexts::FED_BY_RULE]);
         }
 
-        return $grants;
+        return $present;
     }
 
     /**

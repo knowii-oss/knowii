@@ -220,7 +220,7 @@ export function SpaceTreeEditor({
                         <span className="font-bold">{space.name}</span>
                         <span className="ml-2 text-xs text-muted">
                           {SPACE_TYPE_LABELS[space.type].name} · {SPACE_VISIBILITY_LABELS[space.visibility]}
-                          {space.posting_policy === 'moderators' ? ' · Moderators post' : ''}
+                          {space.posting_policy === 'moderators' ? ' · Team posts' : ''}
                         </span>
                         {/* The members without access see it with a lock (#1421, design 6.3): said in words */}
                         {space.show_locked === true && (

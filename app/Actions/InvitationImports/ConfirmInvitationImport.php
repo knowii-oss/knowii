@@ -15,6 +15,7 @@ use App\Models\InvitationImport;
 use App\Models\InvitationImportRow;
 use App\Models\User;
 use App\Support\CarriedMemberListChoice;
+use App\Support\InvitationGrants;
 use App\Support\InvitationImports\InvitationImportCheckedRow;
 use App\Support\InvitationImports\InvitationImportCheckInput;
 use App\Support\InvitationImports\InvitationImportChecks;
@@ -95,6 +96,13 @@ class ConfirmInvitationImport implements ConfirmsInvitationImports
             }
 
             InvitationImportMailChecks::assertCanSend($user, $community, count($valid));
+
+            // The groups of all the rows, locked once in the order of the id, before the rows write them in the order of the file
+            $groups = [];
+            foreach ($valid as [, $check]) {
+                array_push($groups, ...$check->groups);
+            }
+            InvitationGrants::lockPresent($groups, []);
 
             $queued = [];
             $now = CarbonImmutable::now();

@@ -22,15 +22,15 @@ describe('entitlementKeysError (#1386)', () => {
 
   it('refuses a character that the server refuses, a key that is too long and too many keys', () => {
     for (const key of ['two words', 'a/b', 'a:b', 'a*', '<b>', 'café']) {
-      expect(entitlementKeysError([key], 20)).toBe('A key holds letters, digits, dots, dashes and underscores only');
+      expect(entitlementKeysError([key], 20)).toBe('A code holds letters, digits, dots, dashes and underscores only');
     }
-    expect(entitlementKeysError(['a'.repeat(101)], 20)).toBe('A key is too long (maximum 100 characters)');
+    expect(entitlementKeysError(['a'.repeat(101)], 20)).toBe('A code is too long (maximum 100 characters)');
     expect(
       entitlementKeysError(
         Array.from({ length: 21 }, (_, index) => `key.${index}`),
         20,
       ),
-    ).toBe('Use at most 20 keys');
+    ).toBe('Use at most 20 codes');
   });
 });
 

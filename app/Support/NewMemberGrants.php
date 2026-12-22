@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\AccessGroup;
 use App\Models\Community;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -23,14 +24,21 @@ final class NewMemberGrants
      * it. SetAccessGroupRules locks the row of a group before it adds a rule and clears the mark: a group that gets a rule
      * meanwhile is read with its mark cleared. A group deleted meanwhile is not read.
      *
+     * A way in that gives groups of its own passes their ids: one statement locks them all, in the order of the id.
+     *
+     * @param  list<int>  $givenIds  Groups of the community that the way in gives, also without the mark
+     * @param  bool  $givenByRuleToo  Whether a given group that a rule feeds is given
      * @return Collection<int, AccessGroup>
      */
-    public static function lockDefaults(Community $community): Collection
+    public static function lockDefaults(Community $community, array $givenIds = [], bool $givenByRuleToo = false): Collection
     {
         return AccessGroup::query()
             ->where('community_id', $community->id)
-            ->where('for_new_members', true)
-            ->whereDoesntHave('rules')
+            ->where(static fn (Builder $either) => $either
+                ->where(static fn (Builder $marked) => $marked->where('for_new_members', true)->whereDoesntHave('rules'))
+                ->orWhere(static fn (Builder $given) => $given
+                    ->whereIn('id', $givenIds)
+                    ->when(! $givenByRuleToo, static fn (Builder $query) => $query->whereDoesntHave('rules'))))
             ->orderBy('id')
             ->sharedLock()
             ->get();

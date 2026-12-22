@@ -63,7 +63,7 @@ final class AccessGroupSpaceGroups
     public static function accessGroupIds(Community $community, array $cuids): array
     {
         /** @var list<int> $ids */
-        $ids = $community->accessGroups()->whereIn('cuid', $cuids)->pluck('id')->all();
+        $ids = $community->accessGroups()->whereIn('cuid', $cuids)->orderBy('id')->pluck('id')->all();
         if (count($ids) !== count($cuids)) {
             throw ValidationException::withMessages(['access_groups' => 'An access group does not exist in this community']);
         }

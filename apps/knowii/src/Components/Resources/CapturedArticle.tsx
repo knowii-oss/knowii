@@ -42,7 +42,7 @@ export function CapturedArticle({ article, excerpt }: Props) {
         The article
       </h2>
       <p className="mt-1 text-xs text-muted">
-        {article.reading_time} min read · {article.word_count.toLocaleString()} words · captured{' '}
+        {article.reading_time} min read · {article.word_count.toLocaleString()} words · copy saved{' '}
         {article.source === 'extension' ? 'from a browser' : 'by Knowii'} <RelativeTime date={article.captured_at} /> · for the members of
         this community only
       </p>

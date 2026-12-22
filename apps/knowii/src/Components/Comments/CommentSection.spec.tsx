@@ -643,7 +643,7 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
     if (!element) {
       throw new Error(`No comment ${cuid}`);
     }
-    await userEvent.click(within(element).getByRole('button', { name: /^Delete the/ }));
+    await userEvent.click(within(element).getByRole('button', { name: /^Delete (the|this empty) comment/ }));
     return screen.findByRole('dialog', { name: 'Delete this comment?' });
   }
 
@@ -738,7 +738,7 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
   it('lets only a moderator delete a marker', () => {
     const marker: Comment = { ...comment('m1', ada, '', null, [comment('r9', bob, 'Still here', 'm1')]), author: null, deleted_at: now };
     renderSection({ initialComments: [marker] });
-    expect(screen.queryByRole('button', { name: 'Delete the deleted comment' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete this empty comment' })).not.toBeInTheDocument();
   });
 
   it('deletes a marker with its replies when a moderator asks', async () => {

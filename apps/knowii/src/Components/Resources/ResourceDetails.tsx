@@ -69,7 +69,7 @@ export function ResourceDetails({ communitySlug, resource, shareUrl, onCaptureAg
 
       <header className="flex flex-col gap-2">
         <div className="flex items-start justify-between gap-2">
-          <h1 className="min-w-0 text-2xl font-extrabold">{name}</h1>
+          <h1 className="min-w-0 text-2xl font-extrabold wrap-anywhere">{name}</h1>
           <ReportMenu target={{ kind: 'resource', cuid: resource.cuid, author: curator ?? null }} />
         </div>
         {host && (
@@ -110,7 +110,7 @@ export function ResourceDetails({ communitySlug, resource, shareUrl, onCaptureAg
           {onCaptureAgain && (
             <Button variant="secondary" size="sm" onClick={onCaptureAgain} loading={captureStarting}>
               <FaRotateRight aria-hidden="true" />
-              Capture again
+              Save a copy of the page
             </Button>
           )}
         </section>
@@ -119,7 +119,7 @@ export function ResourceDetails({ communitySlug, resource, shareUrl, onCaptureAg
       {resource.capture_status === 'skipped' && (
         <p className="flex items-center gap-2 text-sm text-muted">
           <FaLink aria-hidden="true" className="shrink-0" />
-          <span>Knowii did not open this page: the curator kept only the link.</span>
+          <span>Knowii did not open this page. The member who added it kept only the link.</span>
         </p>
       )}
 
@@ -189,14 +189,14 @@ export function ResourceDetails({ communitySlug, resource, shareUrl, onCaptureAg
           // A new copy of the page, for example after the site changed it (#1247)
           <Button variant="ghost" onClick={onCaptureAgain} loading={captureStarting}>
             <FaRotateRight aria-hidden="true" />
-            Capture again
+            Save a new copy of the page
           </Button>
         )}
         {onCaptureAgain && resource.capture_status === 'skipped' && (
-          // A link kept without capture (#1294): the curator can ask for the details later
+          // A link kept without capture (#1294): the member who added it can ask for the copy later
           <Button variant="ghost" onClick={onCaptureAgain} loading={captureStarting}>
             <FaRotateRight aria-hidden="true" />
-            Capture the page
+            Save a copy of the page
           </Button>
         )}
       </div>

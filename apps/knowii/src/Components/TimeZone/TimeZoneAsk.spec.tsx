@@ -42,6 +42,7 @@ describe('the time zone of the account and of the browser (#1476, design 6.7 and
       .mockImplementation((zone) => Promise.resolve({ ok: true, message: '', data: { time_zone: zone } }));
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -95,26 +96,37 @@ describe('the time zone of the account and of the browser (#1476, design 6.7 and
       expect(container).toBeEmptyDOMElement();
     });
 
-    it('asks "Show times in <zone>?" in a plain region: not a dialog, and it never takes the focus', () => {
-      browserIn('Europe/Paris');
+    it('says why it asks, in a plain region: not a dialog, and it never takes the focus (#1594)', () => {
+      // Winter: the short name of a zone changes with the season
+      vi.useFakeTimers({ now: new Date('2026-12-22T10:00:00Z'), toFake: ['Date'] });
+      browserIn('America/New_York');
       asUser('Europe/Brussels');
       render(<TimeZoneAsk />);
 
-      const region = screen.getByRole('region', { name: 'Show times in Europe/Paris?' });
+      const region = screen.getByRole('region', {
+        name: 'You seem to be in New York time. Show times in New York time (EST)?',
+      });
       expect(region).toBeInTheDocument();
       expect(screen.queryByRole('dialog')).toBeNull();
-      expect(screen.getByRole('button', { name: 'Yes, use Europe/Paris' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Keep Europe/Brussels' })).toBeInTheDocument();
+      expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Yes', 'No, keep Brussels time']);
       expect(document.body).toHaveFocus();
     });
 
-    it('"Yes, use" saves the new zone, loads the account again and remembers the answer for the pair', async () => {
+    it('says UTC one time', () => {
+      browserIn('UTC');
+      asUser('Europe/Brussels');
+      render(<TimeZoneAsk />);
+
+      expect(screen.getByRole('region', { name: 'You seem to be in UTC. Show times in UTC?' })).toBeInTheDocument();
+    });
+
+    it('"Yes" saves the new zone, loads the account again and remembers the answer for the pair', async () => {
       browserIn('Europe/Paris');
       asUser('Europe/Brussels');
       const user = userEvent.setup();
       const { unmount } = render(<TimeZoneAsk />);
 
-      await user.click(screen.getByRole('button', { name: 'Yes, use Europe/Paris' }));
+      await user.click(screen.getByRole('button', { name: 'Yes' }));
 
       expect(save).toHaveBeenCalledWith('Europe/Paris');
       await waitFor(() => expect(screen.queryByRole('region')).toBeNull());
@@ -126,13 +138,13 @@ describe('the time zone of the account and of the browser (#1476, design 6.7 and
       expect(screen.queryByRole('region')).toBeNull();
     });
 
-    it('"Keep" changes nothing, and the question does not come back for that pair', async () => {
+    it('"No, keep" changes nothing, and the question does not come back for that pair', async () => {
       browserIn('Europe/Paris');
       asUser('Europe/Brussels');
       const user = userEvent.setup();
       const { unmount } = render(<TimeZoneAsk />);
 
-      await user.click(screen.getByRole('button', { name: 'Keep Europe/Brussels' }));
+      await user.click(screen.getByRole('button', { name: 'No, keep Brussels time' }));
 
       expect(save).not.toHaveBeenCalled();
       expect(screen.queryByRole('region')).toBeNull();
@@ -146,7 +158,7 @@ describe('the time zone of the account and of the browser (#1476, design 6.7 and
       asUser('Europe/Brussels');
       const user = userEvent.setup();
       const first = render(<TimeZoneAsk />);
-      await user.click(screen.getByRole('button', { name: 'Keep Europe/Brussels' }));
+      await user.click(screen.getByRole('button', { name: 'No, keep Brussels time' }));
       first.unmount();
 
       // Another account on the same browser
@@ -159,7 +171,7 @@ describe('the time zone of the account and of the browser (#1476, design 6.7 and
       browserIn('Asia/Tokyo');
       asUser('Europe/Brussels');
       render(<TimeZoneAsk />);
-      expect(screen.getByRole('region', { name: 'Show times in Asia/Tokyo?' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: /^You seem to be in Tokyo time\. Show times in Tokyo time/ })).toBeInTheDocument();
     });
 
     it('keeps the question and says "Not saved. Retry." when the save fails', async () => {
@@ -169,12 +181,12 @@ describe('the time zone of the account and of the browser (#1476, design 6.7 and
       const user = userEvent.setup();
       render(<TimeZoneAsk />);
 
-      await user.click(screen.getByRole('button', { name: 'Yes, use Europe/Paris' }));
+      await user.click(screen.getByRole('button', { name: 'Yes' }));
 
       expect(await screen.findByRole('alert')).toHaveTextContent('Not saved. Retry.');
       expect(screen.getByRole('region')).toBeInTheDocument();
       expect(shared.reload).not.toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: 'Yes, use Europe/Paris' })).not.toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Yes' })).not.toBeDisabled();
     });
 
     it('asks again at the next page when the storage of the browser is not available', async () => {
@@ -189,7 +201,7 @@ describe('the time zone of the account and of the browser (#1476, design 6.7 and
       const user = userEvent.setup();
       const { unmount } = render(<TimeZoneAsk />);
 
-      await user.click(screen.getByRole('button', { name: 'Keep Europe/Brussels' }));
+      await user.click(screen.getByRole('button', { name: 'No, keep Brussels time' }));
       expect(screen.queryByRole('region')).toBeNull();
       unmount();
 

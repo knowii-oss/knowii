@@ -113,8 +113,8 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
                 // Read in the transaction with a shared lock: a group or a tag deleted meanwhile is skipped. A group that a
                 // rule fed after the save of the link is not given. The access groups of every new member come with them
                 // (#1398, ADR 0083); a group that the link gives too counts once
-                $groups = $locked->accessGroups()->whereDoesntHave('rules')->sharedLock()->get()->merge(NewMemberGrants::lockDefaults($community));
-                $tags = $locked->memberTags()->sharedLock()->get();
+                $groups = NewMemberGrants::lockDefaults($community, array_values($locked->accessGroups->modelKeys()));
+                $tags = $locked->memberTags()->orderBy('member_tags.id')->sharedLock()->get();
                 JoinGrants::apply($community, $user, $groups, $tags);
                 // The choice that an invitation carries applies at every way to join (#1396, ADR 0079)
                 CarriedMemberListChoice::applyAtJoin($community, $user);

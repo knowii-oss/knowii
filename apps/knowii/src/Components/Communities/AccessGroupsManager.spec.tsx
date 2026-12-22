@@ -8,6 +8,10 @@ import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { AccessGroupsManager } from './AccessGroupsManager';
 
+// The page: the sign-in provider of the instance, or none
+const shownPage = vi.hoisted(() => ({ oidc: { label: 'Atlas Shop', error: null, status: null } as { label: string } | null }));
+vi.mock('@inertiajs/react', () => ({ usePage: () => ({ props: { oidc: shownPage.oidc }, url: '/' }) }));
+
 const paid: AccessGroup = {
   cuid: 'g1',
   name: 'Paid members',
@@ -303,7 +307,7 @@ describe('AccessGroupsManager entitlement rules (#1386)', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Entitlement rules of Paid members' }));
     const dialog = await screen.findByRole('dialog', { name: 'Entitlement rules of Paid members' });
-    const field = within(dialog).getByLabelText('Entitlement keys, one per line');
+    const field = within(dialog).getByLabelText('Product codes from Atlas Shop, one per line');
     expect(field).toHaveValue('example.paid\nexample.plus');
 
     await userEvent.clear(field);
@@ -312,6 +316,28 @@ describe('AccessGroupsManager entitlement rules (#1386)', () => {
 
     await waitFor(() => expect(set).toHaveBeenCalledWith('c1', 'g1', ['example.paid', 'example.vip']));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Entitlement rules of Paid members' })).not.toBeInTheDocument());
+  });
+
+  it('names the sign-in provider and gives an example of a code (#1594)', async () => {
+    renderManager(true, true, false, true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Entitlement rules of Paid members' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Entitlement rules of Paid members' });
+
+    expect(dialog).toHaveAccessibleDescription(/^A member who holds one of these codes at Atlas Shop is in this group\./);
+    expect(within(dialog).getByLabelText('Product codes from Atlas Shop, one per line')).toHaveAccessibleDescription(
+      /^For example: course\.paid\./,
+    );
+  });
+
+  it('says "the sign-in provider" when the page gives no name', async () => {
+    shownPage.oidc = null;
+    try {
+      renderManager(true, true, false, true);
+      await userEvent.click(await screen.findByRole('button', { name: 'Entitlement rules of Paid members' }));
+      expect(await screen.findByLabelText('Product codes from the sign-in provider, one per line')).toBeInTheDocument();
+    } finally {
+      shownPage.oidc = { label: 'Atlas Shop' };
+    }
   });
 
   it('refuses a key with a forbidden character before any request, and shows the server error', async () => {
@@ -325,11 +351,11 @@ describe('AccessGroupsManager entitlement rules (#1386)', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Entitlement rules of Paid members' }));
     const dialog = await screen.findByRole('dialog', { name: 'Entitlement rules of Paid members' });
-    const field = within(dialog).getByLabelText('Entitlement keys, one per line');
+    const field = within(dialog).getByLabelText('Product codes from Atlas Shop, one per line');
     await userEvent.clear(field);
     await userEvent.type(field, 'bad/key');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    expect(await within(dialog).findByText('A key holds letters, digits, dots, dashes and underscores only')).toBeInTheDocument();
+    expect(await within(dialog).findByText('A code holds letters, digits, dots, dashes and underscores only')).toBeInTheDocument();
     expect(set).not.toHaveBeenCalled();
 
     await userEvent.clear(field);
@@ -346,7 +372,7 @@ describe('AccessGroupsManager entitlement rules (#1386)', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Entitlement rules of Paid members' }));
     const dialog = await screen.findByRole('dialog', { name: 'Entitlement rules of Paid members' });
-    await userEvent.clear(within(dialog).getByLabelText('Entitlement keys, one per line'));
+    await userEvent.clear(within(dialog).getByLabelText('Product codes from Atlas Shop, one per line'));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(set).toHaveBeenCalledWith('c1', 'g1', []));
@@ -481,6 +507,7 @@ describe('AccessGroupsManager space groups (#1422)', () => {
 describe('AccessGroupsManager and the setting "New members" (#1398, design 6.1)', () => {
   const marked: AccessGroup = { ...paid, cuid: 'g2', name: 'Free tier', description: '', entitlement_keys: [], for_new_members: true };
   const LINE = 'Every new member gets this group. With an entitlement rule, new members no longer get it from the setting "New members".';
+  const HINT = 'For example: course.paid. Letters, digits, dots, dashes and underscores. Leave it empty to remove every rule.';
   const AXE_OPTIONS = { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } };
   const rowOf = (name: string) => screen.getByText(name).closest('li') as HTMLElement;
 
@@ -502,14 +529,14 @@ describe('AccessGroupsManager and the setting "New members" (#1398, design 6.1)'
 
     await userEvent.click(await screen.findByRole('button', { name: 'Entitlement rules of Free tier' }));
     const dialog = await screen.findByRole('dialog', { name: 'Entitlement rules of Free tier' });
-    const field = within(dialog).getByLabelText('Entitlement keys, one per line');
-    expect(field).toHaveAccessibleDescription(LINE);
+    const field = within(dialog).getByLabelText('Product codes from Atlas Shop, one per line');
+    expect(field).toHaveAccessibleDescription(`${LINE} ${HINT}`);
     expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
 
     await userEvent.type(field, 'bad/key');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() =>
-      expect(field).toHaveAccessibleDescription(`A key holds letters, digits, dots, dashes and underscores only ${LINE}`),
+      expect(field).toHaveAccessibleDescription(`A code holds letters, digits, dots, dashes and underscores only ${LINE} ${HINT}`),
     );
   });
 
@@ -531,7 +558,7 @@ describe('AccessGroupsManager and the setting "New members" (#1398, design 6.1)'
 
     await userEvent.click(await screen.findByRole('button', { name: 'Entitlement rules of Free tier' }));
     const dialog = await screen.findByRole('dialog', { name: 'Entitlement rules of Free tier' });
-    await userEvent.type(within(dialog).getByLabelText('Entitlement keys, one per line'), 'example.free');
+    await userEvent.type(within(dialog).getByLabelText('Product codes from Atlas Shop, one per line'), 'example.free');
     vi.spyOn(knowiiApiClient.communities.accessGroups, 'list').mockResolvedValue({
       ok: true,
       message: '',

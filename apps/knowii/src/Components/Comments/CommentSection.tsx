@@ -576,7 +576,7 @@ export function CommentSection(props: CommentSectionProps) {
               onClick={() => void copyLink(comment)}
             >
               <FaLink aria-hidden="true" />
-              Copy link
+              Copy the link
             </Button>
             {isAuthor && (
               <Button size="sm" variant="ghost" aria-label="Edit your comment" data-opens="edit" onClick={() => setEditing(comment.cuid)}>
@@ -588,7 +588,7 @@ export function CommentSection(props: CommentSectionProps) {
               <Button
                 size="sm"
                 variant="ghost"
-                aria-label={isMarker ? 'Delete the deleted comment' : `Delete the comment by ${authorName}`}
+                aria-label={isMarker ? 'Delete this empty comment' : `Delete the comment by ${authorName}`}
                 onClick={() => askDeletion(comment)}
               >
                 <FaTrash aria-hidden="true" />

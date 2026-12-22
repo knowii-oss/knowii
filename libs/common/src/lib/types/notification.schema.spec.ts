@@ -440,7 +440,7 @@ describe('the words of a thread and of a space level (#1497)', () => {
     expect(spaceNotificationLevelsFor('events')).toEqual(['all', 'mine', 'none']);
     expect(spaceNotificationLevelsFor('course')).toEqual(['mine', 'none']);
     expect(spaceNotificationLevelsFor('link')).toEqual([]);
-    expect(SPACE_NOTIFICATION_LEVEL_LABELS.none.description).toBe('You will get nothing from this space, also when someone mentions you.');
+    expect(SPACE_NOTIFICATION_LEVEL_LABELS.none.description).toBe('You will get nothing from this space, even when someone mentions you.');
     expect(SPACE_NOTIFICATION_LEVEL_LABELS.mine.description).toBe(
       'You are told when someone replies to you, mentions you, or writes in a thread that you follow.',
     );
@@ -449,14 +449,14 @@ describe('the words of a thread and of a space level (#1497)', () => {
       'You are told when someone replies to you, mentions you, or writes in a thread that you follow, and about the events that you answered.',
     );
     expect(spaceNotificationLevelDescription('none', 'events')).toBe(
-      'You will get nothing from this space, also when someone mentions you or an event that you answered is cancelled.',
+      'You will get nothing from this space, even when someone mentions you or an event that you answered is cancelled.',
     );
     expect(spaceNotificationLevelDescription('all', 'events')).toBe(SPACE_NOTIFICATION_LEVEL_LABELS.all.description);
     for (const type of ['discussion', 'chat', 'course', 'pages', 'resources']) {
       expect(spaceNotificationLevelDescription('mine', type)).toBe(
         'You are told when someone replies to you, mentions you, or writes in a thread that you follow.',
       );
-      expect(spaceNotificationLevelDescription('none', type)).toBe('You will get nothing from this space, also when someone mentions you.');
+      expect(spaceNotificationLevelDescription('none', type)).toBe('You will get nothing from this space, even when someone mentions you.');
     }
     expect(SPACE_NOTIFICATION_LEVEL_LABELS.all.name).toBe('Everything');
     expect(SPACE_NOTIFICATION_LEVEL_LABELS.mine.name).toBe('Only what is for me');

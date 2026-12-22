@@ -226,6 +226,21 @@ describe('the queue of the team (#1394, design 6.4 points 2 to 4)', () => {
     expect(router.reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['cases', 'nextOffset'] }));
   });
 
+  it.each([
+    [403, false],
+    [503, false],
+    [419, undefined],
+  ])('leaves a refusal and a failure of that reload to the shell: %i', (status, handled) => {
+    renderPage('open', [line('m1')]);
+    act(() => emitSocketEvent('user.u1', 'moderation_cases.changed', { community_cuid: 'c1' }));
+
+    const listReload = vi
+      .mocked(router.reload)
+      .mock.calls.map(([options]) => options)
+      .find((options) => options?.only?.includes('cases'));
+    expect(listReload?.onHttpException?.({ status, data: '', headers: {} })).toBe(handled);
+  });
+
   it('keeps the closed list as it is on a live update', () => {
     renderPage('closed', [line('m1', { status: 'decided', result: 'Removed' })]);
 

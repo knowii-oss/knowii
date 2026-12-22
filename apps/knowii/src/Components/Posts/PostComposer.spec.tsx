@@ -49,7 +49,7 @@ async function fillAndPublish(label = 'Publish') {
   await userEvent.click(within(dialog).getByRole('button', { name: label }));
 }
 
-describe('"Tell the followers of this space now" in the post composer (#1497)', () => {
+describe('"Notify now" in the post composer (#1497)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     window.localStorage.clear();
@@ -59,23 +59,25 @@ describe('"Tell the followers of this space now" in the post composer (#1497)', 
     renderComposer({ canModerate: true });
     const dialog = await screen.findByRole('dialog');
 
-    const box = within(dialog).getByRole('checkbox', { name: /Tell the followers of this space now/ });
+    const box = within(dialog).getByRole('checkbox', { name: /Notify now/ });
     expect(box).not.toBeChecked();
-    expect(within(dialog).getByText(/Without it, the post tells them after 5 minutes/)).toBeInTheDocument();
+    expect(box).toHaveAccessibleDescription(
+      'Members whose level is Everything get a notification after 5 minutes. Tick this to send it now. If you delete the post in those 5 minutes, nobody gets it.',
+    );
   });
 
   it('is not there for a member who cannot moderate the space', async () => {
     renderComposer({ canModerate: false });
     const dialog = await screen.findByRole('dialog');
 
-    expect(within(dialog).queryByRole('checkbox', { name: /Tell the followers/ })).toBeNull();
+    expect(within(dialog).queryByRole('checkbox', { name: /Notify now/ })).toBeNull();
   });
 
   it('is not there when a post is edited', async () => {
     renderComposer({ canModerate: true, post: { ...saved, body: 'Body' } });
     const dialog = await screen.findByRole('dialog');
 
-    expect(within(dialog).queryByRole('checkbox', { name: /Tell the followers/ })).toBeNull();
+    expect(within(dialog).queryByRole('checkbox', { name: /Notify now/ })).toBeNull();
   });
 
   it('sends nothing more when it is off', async () => {
@@ -92,7 +94,7 @@ describe('"Tell the followers of this space now" in the post composer (#1497)', 
     const create = vi.spyOn(knowiiApiClient.communities.posts, 'create').mockResolvedValue({ ok: true, message: '', data: saved });
     renderComposer({ canModerate: true });
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Tell the followers of this space now/ }));
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Notify now/ }));
 
     await fillAndPublish();
 
@@ -279,12 +281,12 @@ describe('the post composer keeps the text that was not sent (#1622)', () => {
     await waitFor(() => expect(within(dialog).getByLabelText('Title')).toHaveFocus());
   });
 
-  it('gives back the choice "Tell the followers of this space now" with the text', async () => {
+  it('gives back the choice "Notify now" with the text', async () => {
     keepPostText({ title: 'Kept title', body: 'Kept body', notify_now: true });
     renderComposer({ canModerate: true });
     const dialog = await screen.findByRole('dialog');
 
-    expect(within(dialog).getByRole('checkbox', { name: /Tell the followers of this space now/ })).toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: /Notify now/ })).toBeChecked();
   });
 
   it('never shows the kept text of another account', async () => {

@@ -81,7 +81,7 @@ function expiryText(expiresAt: string | null): string {
 
 /**
  * Personal API tokens (#689, ADR 0022): create a token with the abilities it needs, see it once, change its abilities,
- * delete it. Scripts and the browser extension (ADR 0018) use them.
+ * delete it. Scripts and other tools use them.
  */
 export default function ApiTokensPage({ tokens, availablePermissions, defaultPermissions, actionProof }: Props) {
   const route = useRoute();
@@ -171,7 +171,7 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
           proof.start(create);
         }}
         title="Create an API token"
-        description="Scripts, tools and the browser extension use a token instead of your password. Give each one only the permissions it needs."
+        description="Scripts and other tools use a token instead of your password. Give each one only the permissions it needs."
         renderActions={() => (
           <Button type="submit" loading={createForm.processing} disabled={createForm.data.name.trim() === ''}>
             Create
@@ -186,7 +186,7 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
             wrapperClassName="mt-1"
             value={createForm.data.name}
             onChange={(event) => createForm.setData('name', event.target.value)}
-            placeholder="For example: browser extension"
+            placeholder="For example: my backup script"
             invalid={!!createForm.errors.name}
             aria-describedby={createForm.errors.name ? 'token-name-error' : undefined}
           />

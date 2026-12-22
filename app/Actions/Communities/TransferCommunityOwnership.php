@@ -78,6 +78,8 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
         SecondFactorTries::validate($user, is_string($code) ? $code : null);
 
         DB::transaction(static function () use ($community, $user, $newOwner): void {
+            // The community before the memberships; `for no key update`, as the change of its owner takes it
+            Community::query()->whereKey($community->id)->lock('for no key update')->first(['id']);
             // The count again, with the row of the new owner locked as a create locks the row of its account (ADR 0077): a
             // create or another transfer of the same account at the same moment counts one after the other
             if ($community->visibility !== KnowiiCommunityVisibility::Personal) {

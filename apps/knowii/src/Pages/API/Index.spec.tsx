@@ -63,6 +63,13 @@ function renderPage() {
 }
 
 describe('ApiTokensPage', () => {
+  it('names scripts and other tools, not a tool that does not exist yet (#1594)', () => {
+    renderPage();
+
+    expect(screen.getByText(/^Scripts and other tools use a token instead of your password\./)).toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toHaveAttribute('placeholder', 'For example: my backup script');
+  });
+
   it('asks for the password before a new token when it was not confirmed a moment ago (ADR 0078)', async () => {
     axiosGet.mockResolvedValueOnce({ data: { confirmed: false } });
     post.mockClear();

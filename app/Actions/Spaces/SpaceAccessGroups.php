@@ -34,7 +34,7 @@ final class SpaceAccessGroups
         }
 
         $groupCuids = array_values(array_unique($groupCuids));
-        $ids = $space->community->accessGroups()->whereIn('cuid', $groupCuids)->pluck('id')->all();
+        $ids = $space->community->accessGroups()->whereIn('cuid', $groupCuids)->orderBy('id')->pluck('id')->all();
 
         if (count($ids) !== count($groupCuids)) {
             // Never trust a cuid from the client: the groups must belong to the community of the space

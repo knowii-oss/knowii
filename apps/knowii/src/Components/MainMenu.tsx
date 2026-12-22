@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link } from '@inertiajs/react';
-import { cn, isCurrentUrl } from '@/Components/ui';
+import { isCurrentUrl, NavItem } from '@/Components/ui';
 
 export interface MainMenuEntry {
   label: string;
@@ -22,34 +21,25 @@ interface Props {
 }
 
 /**
- * The entries of the main menu (#686). The entry of the open page has aria-current="page", a bar on its start side and
- * the accent color: the bar marks it without color too.
+ * The entries of the main menu (#686). The entry of the open page has the look of every navigation (`NavItem`, #1579).
  */
 export default function MainMenu({ entries, currentUrl, onNavigate }: Props) {
   return (
-    <ul className="flex w-full flex-col gap-2">
-      {entries.map((entry) => {
-        const active = isCurrentUrl(entry.href, currentUrl, entry.match);
-        return (
-          <li key={entry.href}>
-            <Link
-              href={entry.href}
-              preserveState={true}
-              onClick={onNavigate}
-              aria-current={active ? 'page' : undefined}
-              className={cn(
-                'flex items-center gap-3 rounded-lg border-l-4 px-4 py-3 text-lg font-bold transition-colors hover:bg-overlay/10',
-                active ? 'border-secondary-text bg-overlay/10 text-primary' : 'border-transparent text-muted hover:text-primary',
-              )}
-            >
-              <span aria-hidden="true" className="text-secondary-text">
-                {entry.icon}
-              </span>
-              {entry.label}
-            </Link>
-          </li>
-        );
-      })}
+    <ul className="flex w-full flex-col gap-1">
+      {entries.map((entry) => (
+        <li key={entry.href}>
+          <NavItem
+            href={entry.href}
+            preserveState={true}
+            onClick={onNavigate}
+            icon={entry.icon}
+            current={isCurrentUrl(entry.href, currentUrl, entry.match)}
+            className="px-3 py-3 text-base"
+          >
+            {entry.label}
+          </NavItem>
+        </li>
+      ))}
     </ul>
   );
 }

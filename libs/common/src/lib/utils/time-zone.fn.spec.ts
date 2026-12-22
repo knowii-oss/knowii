@@ -12,6 +12,8 @@ import {
   readsTheSameInZones,
   timeZoneInWords,
   timeZoneOptions,
+  timeZonePlace,
+  timeZoneShortName,
   toDate,
   utcOffsetLabel,
   zonedDateTimeToIso,
@@ -85,6 +87,19 @@ describe('the time zones (#1476)', () => {
   it('says a zone in words', () => {
     expect(timeZoneInWords('Europe/Brussels', new Date('2026-11-15T10:00:00Z'))).toBe('Central European Standard Time (Europe/Brussels)');
     expect(timeZoneInWords('Nowhere/Land')).toBe('Nowhere/Land');
+  });
+
+  it('names a zone as a person says it, and gives its short name at a date (#1594)', () => {
+    expect(timeZonePlace('America/New_York')).toBe('New York time');
+    expect(timeZonePlace('America/Argentina/Buenos_Aires')).toBe('Buenos Aires time');
+    // No place in the name
+    expect(timeZonePlace('UTC')).toBe('UTC');
+    expect(timeZonePlace('Etc/GMT+5')).toBe('GMT-5');
+    expect(timeZonePlace('Nowhere')).toBe('Nowhere');
+
+    expect(timeZoneShortName('America/New_York', new Date('2026-11-15T10:00:00Z'))).toBe('EST');
+    expect(timeZoneShortName('America/New_York', new Date('2026-07-15T10:00:00Z'))).toBe('EDT');
+    expect(timeZoneShortName('Nowhere/Land')).toBeNull();
   });
 
   it('shows the full date and hour in the zone given, and names the zone', () => {

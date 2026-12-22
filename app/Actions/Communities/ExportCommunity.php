@@ -904,7 +904,7 @@ final class ExportCommunity implements ExportsCommunities
             'events.json' => 'the events of the events spaces, with their host and the member who created them, their description (Markdown), times, zone, meeting address and place, and their replay link and notes (Markdown)',
             'chat-messages.json' => 'the messages of the chat spaces',
             'reactions.json' => 'the reactions to posts, comments and messages',
-            'resources.json' => 'the resources with their address and the captured text (Markdown)',
+            'resources.json' => 'the resources with their address and the saved copy of the page (Markdown)',
             'quizzes.json' => 'the quizzes with their questions and choices',
             'quiz-results.json' => 'the results of the members in the quizzes',
             'lesson-progress.json' => 'the lessons that members marked as done',

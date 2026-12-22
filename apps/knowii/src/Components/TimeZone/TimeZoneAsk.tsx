@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import { browserTimeZone, knowiiApiClient, useTypedPage } from '@knowii/common';
+import { browserTimeZone, knowiiApiClient, timeZonePlace, timeZoneShortName, useTypedPage } from '@knowii/common';
 import { Button, QuestionBanner } from '@/Components/ui';
 
 // One write without a click per page load: the account has no zone, so the zone of the browser is saved one time
@@ -36,8 +36,8 @@ function writeAnswer(key: string): void {
  * The time zone of the account and the zone of the browser (#1476, ADR 0048, design 6.7 and 9.9), for a signed-in member:
  *
  * 1. The account has no zone: the zone of the browser is saved one time, without a question. The only write without a click.
- * 2. The browser reports another zone than the account: one plain region at the top of the page asks "Show times in <zone>?"
- *    once per new zone. It is not a dialog and never takes the focus. The platform never changes the zone alone.
+ * 2. The browser reports another zone than the account: one plain region at the top of the page says why it asks and
+ *    asks once per new zone: "You seem to be in New York time. Show times in New York time (EST)?" (#1594). It is not a dialog and never takes the focus. The platform never changes the zone alone.
  *
  * It renders nothing for a visitor and when the browser gives no zone.
  */
@@ -97,16 +97,21 @@ export function TimeZoneAsk() {
     router.reload({ only: ['auth'] });
   };
 
+  const place = timeZonePlace(browserZone);
+  const shortName = timeZoneShortName(browserZone);
+  // "UTC (UTC)" says the same thing twice
+  const placeAndShortName = shortName === null || shortName === place ? place : `${place} (${shortName})`;
+
   return (
     <QuestionBanner
-      question={`Show times in ${browserZone}?`}
+      question={`You seem to be in ${place}. Show times in ${placeAndShortName}?`}
       actions={
         <>
           <Button size="sm" aria-disabled={busy || undefined} aria-busy={busy || undefined} onClick={() => void use()}>
-            Yes, use {browserZone}
+            Yes
           </Button>
           <Button size="sm" variant="secondary" onClick={() => answer()}>
-            Keep {accountZone}
+            No, keep {timeZonePlace(accountZone)}
           </Button>
         </>
       }

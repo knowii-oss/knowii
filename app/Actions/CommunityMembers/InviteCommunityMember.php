@@ -82,6 +82,8 @@ class InviteCommunityMember implements InvitesCommunityMembers
 
         /** @var CommunityInvitation $invitation */
         [$invitation, $groups, $tags] = DB::transaction(static function () use ($user, $community, $email, $role, $groups, $tags): array {
+            // The community before the groups, as every action that locks groups: the insert of the invitation takes it anyway
+            Community::query()->whereKey($community->id)->lock('for key share')->first(['id']);
             InvitationMailCaps::lock($user, $community);
             $previous = $community->communityInvitations()->whereRaw('lower(email) = ?', [$email])->lockForUpdate()->get();
             foreach ($previous as $old) {

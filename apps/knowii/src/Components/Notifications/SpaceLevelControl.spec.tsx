@@ -31,9 +31,9 @@ describe('the level of a space for the member (#1497)', () => {
         .getAllByRole('radio')
         .map((radio) => radio.closest('label')?.textContent),
     ).toEqual([
-      'EverythingYou get a line for every new post or event here. In a chat space the lines are bundled, one per space.',
+      'EverythingYou get a notification for each new post or event here. In a chat space they are bundled, one per space.',
       'Only what is for meYou are told when someone replies to you, mentions you, or writes in a thread that you follow.',
-      'MutedYou will get nothing from this space, also when someone mentions you.',
+      'MutedYou will get nothing from this space, even when someone mentions you.',
     ]);
     expect(within(group).getByRole('radio', { name: /^Only what is for me/ })).toBeChecked();
   });
@@ -46,7 +46,7 @@ describe('the level of a space for the member (#1497)', () => {
       'You are told when someone replies to you, mentions you, or writes in a thread that you follow, and about the events that you answered.',
     );
     expect(screen.getByRole('radio', { name: /^Muted/ }).closest('label')).toHaveTextContent(
-      'You will get nothing from this space, also when someone mentions you or an event that you answered is cancelled.',
+      'You will get nothing from this space, even when someone mentions you or an event that you answered is cancelled.',
     );
   });
 

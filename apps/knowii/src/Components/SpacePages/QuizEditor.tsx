@@ -162,7 +162,7 @@ export function QuizEditor({ open, communityCuid, spaceCuid, pageCuid, quiz, onC
       // without a question.
       hasUnsavedChanges={form.formState.isDirty && !form.formState.isSubmitting && !deleting}
       title={quiz ? 'Edit the quiz' : 'Add a quiz'}
-      description="Members answer after the lesson. The server grades their answers, and they can try again."
+      description="Members answer after the lesson. Knowii checks the answers, and they can try again."
       footer={
         confirmingDelete ? (
           <>

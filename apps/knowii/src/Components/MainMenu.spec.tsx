@@ -2,23 +2,6 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import MainMenu from './MainMenu';
 
-vi.mock('@inertiajs/react', () => ({
-  Link: ({
-    children,
-    href,
-    preserveState: _preserveState,
-    ...props
-  }: {
-    children: React.ReactNode;
-    href: string;
-    preserveState?: boolean;
-  }) => (
-    <a href={href} {...props}>
-      {children}
-    </a>
-  ),
-}));
-
 const entries = [
   { label: 'Dashboard', href: '/dashboard', icon: <span /> },
   { label: 'Communities', href: '/communities', icon: <span />, match: 'prefix' as const },
@@ -30,6 +13,9 @@ describe('MainMenu', () => {
 
     expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Communities' })).not.toHaveAttribute('aria-current');
+    // The look of the open page in every navigation (NavItem, #1579)
+    expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveClass('bg-overlay/15', 'font-bold');
+    expect(screen.getByRole('link', { name: 'Communities' })).not.toHaveClass('font-bold');
   });
 
   it('marks a prefix entry on a page below it', () => {

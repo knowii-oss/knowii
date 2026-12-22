@@ -101,7 +101,7 @@ function valuesOf(link: InviteLink | null, zone: string): FormInput {
  * The dialog of a new invite link and of a change (#1391, ADR 0062): the name, the access groups and the tags (the
  * picker of the invitations, where a group that a rule feeds cannot be chosen), the end in the zone of the account and
  * the maximum number of joins, with the warning under the groups and the tags. After a create, the dialog shows the
- * address with "Copy link".
+ * address with "Copy the link".
  */
 export function InviteLinkFormDialog({
   communityCuid,

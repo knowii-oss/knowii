@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { Link, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import {
   API_TOKENS_URL,
   DASHBOARD_URL,
@@ -38,7 +38,6 @@ import {
   AccountTimeZoneProvider,
   Avatar,
   Button,
-  cn,
   Drawer,
   DropdownMenu,
   DropdownMenuItem,
@@ -46,6 +45,7 @@ import {
   ErrorBoundary,
   isCurrentUrl,
   LinkButton,
+  NavItem,
 } from '@/Components/ui';
 
 // A message after a redirect explains why the member landed here: it stays longer than a usual toast
@@ -186,81 +186,80 @@ export default function AppLayout(props: Props) {
               >
                 {catchUpSince && (
                   <DropdownMenuItem>
-                    <Link
+                    <NavItem
                       href={route(NOTIFICATIONS_URL)}
                       preserveState={true}
-                      aria-current={isCurrentUrl(route(NOTIFICATIONS_URL), page.url) ? 'page' : undefined}
-                      className={cn(dropdownMenuItemClasses, 'aria-[current=page]:bg-overlay/10 aria-[current=page]:font-bold')}
+                      current={isCurrentUrl(route(NOTIFICATIONS_URL), page.url)}
+                      icon={<FaRegClock />}
+                      className={dropdownMenuItemClasses}
                     >
-                      <FaRegClock aria-hidden="true" className="text-muted" />
                       Catch up
-                    </Link>
+                    </NavItem>
                   </DropdownMenuItem>
                 )}
                 {/* "My events" (#1515): the events that the member answered and the ones they host, in all their communities */}
                 <DropdownMenuItem>
-                  <Link
+                  <NavItem
                     href={route(MY_EVENTS_URL)}
                     preserveState={true}
-                    aria-current={isCurrentUrl(route(MY_EVENTS_URL), page.url) ? 'page' : undefined}
-                    className={cn(dropdownMenuItemClasses, 'aria-[current=page]:bg-overlay/10 aria-[current=page]:font-bold')}
+                    current={isCurrentUrl(route(MY_EVENTS_URL), page.url)}
+                    icon={<FaRegCalendar />}
+                    className={dropdownMenuItemClasses}
                   >
-                    <FaRegCalendar aria-hidden="true" className="text-muted" />
                     My events
-                  </Link>
+                  </NavItem>
                 </DropdownMenuItem>
                 {/* "Your reports" (#1394): the reports that the member sent, and the decisions about their content */}
                 <DropdownMenuItem>
-                  <Link
+                  <NavItem
                     href={route(USER_REPORTS_URL)}
                     preserveState={true}
-                    aria-current={isCurrentUrl(route(USER_REPORTS_URL), page.url) ? 'page' : undefined}
-                    className={cn(dropdownMenuItemClasses, 'aria-[current=page]:bg-overlay/10 aria-[current=page]:font-bold')}
+                    current={isCurrentUrl(route(USER_REPORTS_URL), page.url)}
+                    icon={<FaRegFlag />}
+                    className={dropdownMenuItemClasses}
                   >
-                    <FaRegFlag aria-hidden="true" className="text-muted" />
                     Your reports
-                  </Link>
+                  </NavItem>
                 </DropdownMenuItem>
                 <DropdownMenuItem>
-                  <Link
+                  <NavItem
                     href={route(USER_PROFILE_URL)}
                     preserveState={true}
-                    aria-current={isCurrentUrl(route(USER_PROFILE_URL), page.url) ? 'page' : undefined}
-                    className={cn(dropdownMenuItemClasses, 'aria-[current=page]:bg-overlay/10 aria-[current=page]:font-bold')}
+                    current={isCurrentUrl(route(USER_PROFILE_URL), page.url)}
+                    icon={<FaUser />}
+                    className={dropdownMenuItemClasses}
                   >
-                    <FaUser aria-hidden="true" className="text-muted" />
                     Edit profile
-                  </Link>
+                  </NavItem>
                 </DropdownMenuItem>
                 <DropdownMenuItem>
-                  <Link
+                  <NavItem
                     href={route(USER_NOTIFICATIONS_URL)}
                     preserveState={true}
-                    aria-current={isCurrentUrl(route(USER_NOTIFICATIONS_URL), page.url) ? 'page' : undefined}
-                    className={cn(dropdownMenuItemClasses, 'aria-[current=page]:bg-overlay/10 aria-[current=page]:font-bold')}
+                    current={isCurrentUrl(route(USER_NOTIFICATIONS_URL), page.url)}
+                    icon={<FaBell />}
+                    className={dropdownMenuItemClasses}
                   >
-                    <FaBell aria-hidden="true" className="text-muted" />
                     Notification settings
-                  </Link>
+                  </NavItem>
                 </DropdownMenuItem>
                 {page.props.jetstream.hasApiFeatures && (
                   <DropdownMenuItem>
-                    <Link
+                    <NavItem
                       href={route(API_TOKENS_URL)}
                       preserveState={true}
-                      aria-current={isCurrentUrl(route(API_TOKENS_URL), page.url) ? 'page' : undefined}
-                      className={cn(dropdownMenuItemClasses, 'aria-[current=page]:bg-overlay/10 aria-[current=page]:font-bold')}
+                      current={isCurrentUrl(route(API_TOKENS_URL), page.url)}
+                      icon={<FaKey />}
+                      className={dropdownMenuItemClasses}
                     >
-                      <FaKey aria-hidden="true" className="text-muted" />
                       API tokens
-                    </Link>
+                    </NavItem>
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem>
-                  <Link href={route(LOGOUT_URL)} method="post" as="button" className={dropdownMenuItemClasses}>
-                    <FaSignOutAlt aria-hidden="true" className="text-muted" />
+                  <NavItem href={route(LOGOUT_URL)} method="post" as="button" icon={<FaSignOutAlt />} className={dropdownMenuItemClasses}>
                     Log out
-                  </Link>
+                  </NavItem>
                 </DropdownMenuItem>
               </DropdownMenu>
             </>

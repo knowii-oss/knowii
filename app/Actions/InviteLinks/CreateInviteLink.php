@@ -37,6 +37,7 @@ class CreateInviteLink implements CreatesInviteLinks
         $link = DB::transaction(static function () use ($community, $validated, $expiresAt, $grants, $token): InviteLink {
             // Two creates at once cannot pass the limit
             Community::query()->whereKey($community->id)->lockForUpdate()->first(['id']);
+            $present = InviteLinkInputRules::lockGrants($grants);
             if ($community->inviteLinks()->count() >= Constants::MAX_INVITE_LINKS_PER_COMMUNITY) {
                 throw new BusinessException(InviteLinkTexts::TOO_MANY);
             }
@@ -51,8 +52,6 @@ class CreateInviteLink implements CreatesInviteLinks
                 'max_uses' => isset($validated['max_uses']) ? (int) $validated['max_uses'] : null,
             ]);
 
-            // A group or a tag deleted since the read of the lists is left out
-            $present = InvitationGrants::lockPresent($grants[InvitationGrants::FIELD_ACCESS_GROUPS], $grants[InvitationGrants::FIELD_MEMBER_TAGS]);
             if ($present[InvitationGrants::FIELD_ACCESS_GROUPS]->isNotEmpty()) {
                 $link->accessGroups()->attach($present[InvitationGrants::FIELD_ACCESS_GROUPS]->modelKeys());
             }

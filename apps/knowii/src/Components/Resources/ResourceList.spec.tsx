@@ -167,12 +167,12 @@ describe('ResourceList', () => {
   it('follows the capture of a resource: status, then the title of the page (ADR 0018)', async () => {
     apiHolds({ ...resource('a', 'How to take smart notes'), capture_status: 'captured' } as CommunityResource);
     renderList([{ ...resource('a', 'Smart Notes Guide'), capture_status: 'pending' } as CommunityResource]);
-    expect(screen.getByText('Capturing the page…')).toBeInTheDocument();
+    expect(screen.getByText('Saving a copy of the page…')).toBeInTheDocument();
 
     act(() => handlers.get('.community.resource.updated')?.(ids('a')));
 
     expect(await screen.findByRole('heading', { name: /How to take smart notes/ })).toBeInTheDocument();
-    expect(screen.queryByText('Capturing the page…')).not.toBeInTheDocument();
+    expect(screen.queryByText('Saving a copy of the page…')).not.toBeInTheDocument();
   });
 
   it('loads the next page and skips the resources already shown (#877)', async () => {

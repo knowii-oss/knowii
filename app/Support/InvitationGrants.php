@@ -165,7 +165,8 @@ final class InvitationGrants
     /**
      * The groups and the tags of the lists that still exist, read again inside the transaction of the caller with a
      * shared lock: one that was deleted after the read of the lists is skipped, and one that is still there stays until
-     * the commit. So the write of the links never refers to a group or a tag that is gone.
+     * the commit. So the write of the links never refers to a group or a tag that is gone. The locks, and the lists, are in
+     * the order of the id, as in every action that locks groups: two actions then wait one after the other.
      *
      * @param  iterable<AccessGroup>  $groups
      * @param  iterable<MemberTag>  $tags
@@ -185,11 +186,11 @@ final class InvitationGrants
         /** @var Collection<int, AccessGroup> $presentGroups */
         $presentGroups = $groupIds === []
             ? new Collection
-            : AccessGroup::query()->whereIn('id', $groupIds)->orderByRaw('lower(name)')->orderBy('id')->sharedLock()->get();
+            : AccessGroup::query()->whereIn('id', $groupIds)->orderBy('id')->sharedLock()->get();
         /** @var Collection<int, MemberTag> $presentTags */
         $presentTags = $tagIds === []
             ? new Collection
-            : MemberTag::query()->whereIn('id', $tagIds)->orderByRaw('lower(name)')->orderBy('id')->sharedLock()->get();
+            : MemberTag::query()->whereIn('id', $tagIds)->orderBy('id')->sharedLock()->get();
 
         return [self::FIELD_ACCESS_GROUPS => $presentGroups, self::FIELD_MEMBER_TAGS => $presentTags];
     }

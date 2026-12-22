@@ -12,7 +12,7 @@ enum KnowiiCaptureStatus: string
     case Capturing = 'capturing';
     case Captured = 'captured';
     case Failed = 'failed';
-    // The curator kept only the link (#1294): Knowii never opened the page. "Capture again" starts a capture
+    // The curator kept only the link (#1294): Knowii never opened the page. "Save a copy of the page" starts a capture
     case Skipped = 'skipped';
 
     /**

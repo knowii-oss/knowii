@@ -1259,7 +1259,7 @@ final class ExportUser implements ExportsUsers
             'chat-messages.json' => 'your messages in chat spaces',
             'direct-messages.json' => 'your direct messages, with the cuid of their conversation',
             'reactions.json' => 'your reactions to posts, comments and messages',
-            'resources.json' => 'the community resources that you curated, with the captured text (Markdown)',
+            'resources.json' => 'the community resources that you added, with the saved copy of the page (Markdown)',
             'uploads.json' => 'your uploaded images',
             'reports.json' => 'the reports that you sent (the item, the reason, your text and the result; a report that you withdrew while the operator keeps its case has the result "withdrawn" and the date of the withdraw), the reports about your content and your profile (the item, the reason, the date and the result, never who reported or their text), and the decisions of the team of a community that removed your content or removed you from the community (what was done, the rule, the note of the team, whether a report started it, the date and the copy of your content), and the decisions that you made as a person of the team of a community (the item, what was done, the rule, your note and the date, never the author, the content or who reported; the member of a profile is left out)',
         ];

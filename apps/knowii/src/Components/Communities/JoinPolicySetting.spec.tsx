@@ -39,6 +39,8 @@ describe('JoinPolicySetting (#1486, #1569)', () => {
     renderSetting();
 
     expect(byInvitation()).toBeChecked();
+    // The team, not "a manager" (#1594)
+    expect(byInvitation().closest('label')).toHaveTextContent('People join when the team invites them.');
     expect(open()).not.toBeChecked();
     expect(open()).toHaveAccessibleDescription('Anyone with an account can join this community and read its members-only spaces.');
     expect(screen.getByRole('status')).toHaveTextContent('');

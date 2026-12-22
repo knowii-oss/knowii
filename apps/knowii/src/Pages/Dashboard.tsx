@@ -82,7 +82,7 @@ export default function DashboardPage(props: Props) {
             size="sm"
             icon={<FaSearch />}
             aria-label="Search communities"
-            placeholder="Search communities..."
+            placeholder="Search communities…"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             wrapperClassName="sm:grow md:max-w-xl"

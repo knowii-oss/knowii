@@ -23,7 +23,7 @@ export const INVITE_LINK_WORDS = {
   gives: 'Gives',
   givesNothing: 'Gives no access group and no tag',
   fedByRule: (group: string) => `${group}: a rule on an entitlement feeds this group, so this link does not give it.`,
-  copyLink: 'Copy link',
+  copyLink: 'Copy the link',
   copyLinkOf: (name: string) => `Copy the link ${name}`,
   linkCopied: 'Link copied',
   copyFailed: 'Could not copy the link',

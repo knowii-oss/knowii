@@ -56,14 +56,14 @@ export function parseEntitlementKeys(text: string): string[] {
  */
 export function entitlementKeysError(keys: string[], max: number): string | null {
   if (keys.length > max) {
-    return `Use at most ${max} keys`;
+    return `Use at most ${max} codes`;
   }
   for (const key of keys) {
     if (key.length > MAX_LENGTH_ENTITLEMENT_KEY) {
-      return `A key is too long (maximum ${MAX_LENGTH_ENTITLEMENT_KEY} characters)`;
+      return `A code is too long (maximum ${MAX_LENGTH_ENTITLEMENT_KEY} characters)`;
     }
     if (!ENTITLEMENT_KEY_PATTERN.test(key)) {
-      return 'A key holds letters, digits, dots, dashes and underscores only';
+      return 'A code holds letters, digits, dots, dashes and underscores only';
     }
   }
   return null;

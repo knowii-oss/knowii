@@ -225,7 +225,7 @@ class Constants
     // Images of a captured article stored by Knowii (ADR 0018): the first ones, the others become their alternative text
     public const int CAPTURE_MAX_IMAGES = 20;
 
-    // Manual captures ("Capture again") per member and per minute
+    // Manual captures ("Save a copy of the page") per member and per minute
     public const int CAPTURES_PER_MINUTE = 6;
 
     // Stored resource images (#1063): largest side in pixels
