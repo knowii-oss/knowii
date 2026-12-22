@@ -76,6 +76,20 @@ function renderSection(overrides: Partial<Parameters<typeof CommentSection>[0]> 
   return onCountChange;
 }
 
+/**
+ * The comments as the server sends them to a moderator who ranks above every author
+ */
+const deletable = (items: Comment[]): Comment[] =>
+  items.map((item) => ({ ...item, can_delete: item.deleted_at === null, replies: deletable(item.replies ?? []) }));
+
+/**
+ * Chooses "Spam" in the open delete dialog: the rule of a delete of the comment of another person (#1394)
+ */
+async function chooseSpam(dialog: HTMLElement) {
+  await userEvent.click(within(dialog).getByRole('button', { name: /Which rule does it break\?/ }));
+  await userEvent.click(await screen.findByRole('option', { name: 'Spam' }));
+}
+
 // jsdom has no scrollIntoView: the saved comment and the permalinks scroll into view (#1205, #1624)
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -97,9 +111,10 @@ describe('CommentSection', () => {
     expect(screen.getAllByRole('button', { name: /^Delete the comment by/ })).toHaveLength(1);
   });
 
-  it('lets moderators delete every comment', () => {
-    renderSection({ canModerate: true });
-    expect(screen.getAllByRole('button', { name: /^Delete the comment by/ })).toHaveLength(3);
+  it('lets moderators delete the comments that the server says, by the rank of the author (#1394)', () => {
+    const [first, second] = deletable(initial);
+    renderSection({ canModerate: true, currentUserCuid: 'mod', initialComments: [first!, { ...second!, can_delete: false }] });
+    expect(screen.getAllByRole('button', { name: /^Delete the comment by/ })).toHaveLength(2);
   });
 
   it('replies to a reply in the thread of its top-level comment', async () => {
@@ -667,7 +682,7 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
   });
 
   it('says nothing more for a comment without replies, and shows no box, also to a moderator', async () => {
-    renderSection({ canModerate: true });
+    renderSection({ canModerate: true, initialComments: deletable(initial) });
 
     const dialog = await openDeleteDialog('c2');
 
@@ -677,7 +692,7 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
 
   it('offers a moderator to delete the replies too, not ticked, and the text follows the box', async () => {
     const remove = mockDelete();
-    renderSection({ canModerate: true, currentUserCuid: 'mod' });
+    renderSection({ canModerate: true, currentUserCuid: 'mod', initialComments: deletable(initial) });
 
     const dialog = await openDeleteDialog('c1');
     const box = within(dialog).getByRole('checkbox', { name: 'Also delete the replies (1)' });
@@ -689,9 +704,15 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
     await userEvent.click(box);
     expect(dialog).toHaveAccessibleDescription('Its replies are deleted too. This cannot be undone.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Choose the rule that it breaks.');
+    expect(remove).not.toHaveBeenCalled();
+    await chooseSpam(dialog);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     expect(remove).toHaveBeenCalledWith({ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }, 'c1', {
       delete_replies: true,
+      ground: 'policy_spam',
+      note: null,
     });
     expect(screen.queryByText('A reply')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '1 comment' })).toBeInTheDocument();
@@ -716,12 +737,14 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
 
   it('puts the focus on the next comment after a comment goes, and on the title after the last one', async () => {
     mockDelete();
-    renderSection({ initialComments: [comment('c1', ada, 'First'), comment('c2', bob, 'Second')], canModerate: true });
+    renderSection({ initialComments: deletable([comment('c1', ada, 'First'), comment('c2', bob, 'Second')]), canModerate: true });
 
     await userEvent.click(within(await openDeleteDialog('c1')).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(document.getElementById('comment-c2')).toHaveFocus());
 
-    await userEvent.click(within(await openDeleteDialog('c2')).getByRole('button', { name: 'Delete' }));
+    const dialog = await openDeleteDialog('c2');
+    await chooseSpam(dialog);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Comments' })).toHaveFocus());
   });
 

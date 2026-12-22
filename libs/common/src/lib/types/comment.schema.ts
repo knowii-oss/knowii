@@ -16,6 +16,9 @@ const commentBaseSchema = baseEntitySchema.extend({
   deleted_at: z.coerce.date().nullable(),
   // Only for the author of a comment that a decision of the team removed (#1394): the cuid of the decision
   removal_case_cuid: z.string().optional(),
+  // Whether the reader may delete it: their own, or one of a person below their rank in a space that they moderate (#1394).
+  // False for a marker, which goes only with its replies
+  can_delete: z.boolean().optional(),
   author: authorSchema.nullable(),
   // null for a top-level comment
   parent_cuid: z.string().nullable(),

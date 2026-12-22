@@ -121,6 +121,14 @@ async function openDeleteDialog() {
   return screen.findByRole('dialog', { name: 'Delete this post?' });
 }
 
+/**
+ * Chooses "Spam" in the open delete dialog: the rule of a delete of the post of another person (#1394)
+ */
+async function chooseSpam(dialog: HTMLElement) {
+  await userEvent.click(within(dialog).getByRole('button', { name: /Which rule does it break\?/ }));
+  await userEvent.click(await screen.findByRole('option', { name: 'Spam' }));
+}
+
 describe('PostPage, the menu "Report this post" (#1394)', () => {
   const report = vi.fn();
   const inShell = (shown: Post) =>
@@ -175,7 +183,11 @@ describe('PostPage, the delete that keeps the comments of other people (#1565)',
 
   it('says that the own comments go too', async () => {
     renderPage([comment('c1', ada)]);
-    expect(await openDeleteDialog()).toHaveAccessibleDescription('Your comments under it are deleted too. This cannot be undone.');
+    const dialog = await openDeleteDialog();
+    expect(dialog).toHaveAccessibleDescription('Your comments under it are deleted too. This cannot be undone.');
+    // One's own post: no rule and no note (#1394)
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/Which rule/)).not.toBeInTheDocument();
   });
 
   it('says nothing more for a post without comments', async () => {
@@ -196,9 +208,15 @@ describe('PostPage, the delete that keeps the comments of other people (#1565)',
 
     await userEvent.click(box);
     expect(dialog).toHaveAccessibleDescription('Its comments are deleted too. This cannot be undone.');
+    // The author of the post is another person: they read the rule (#1394)
+    expect(dialog).toHaveTextContent('Bob will read the rule and your note in their account.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Choose the rule that it breaks.');
+    expect(remove).not.toHaveBeenCalled();
+    await chooseSpam(dialog);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
-    expect(remove).toHaveBeenCalledWith('c1', 's1', 'p1', { delete_comments: true });
+    expect(remove).toHaveBeenCalledWith('c1', 's1', 'p1', { delete_comments: true, ground: 'policy_spam', note: null });
     await waitFor(() => expect(router.visit).toHaveBeenCalledWith('/spaces.show'));
   });
 

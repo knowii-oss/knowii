@@ -169,9 +169,31 @@ describe('CommunityMembersManager', () => {
     expect(dialog).toHaveAccessibleDescription(
       'They lose access to the community. What they wrote stays. They also leave its group conversations. They cannot join again by themselves, even when the community is open: you can invite them again, or let them join again.',
     );
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'For another reason' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
 
-    await waitFor(() => expect(remove).toHaveBeenCalledWith('c1', 'm'));
+    await waitFor(() => expect(remove).toHaveBeenCalledWith('c1', 'm', {}));
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Margaret' })).not.toBeInTheDocument());
+  });
+
+  it('removes a member because of what they wrote with the rule and the note, and shows the errors of the fields (#1394)', async () => {
+    const remove = vi
+      .spyOn(knowiiApiClient.communities.members, 'remove')
+      .mockResolvedValueOnce({ ok: false, status: 400, message: 'Invalid', errors: { note: ['The note is not good.'] } })
+      .mockResolvedValue({ ok: true, message: '', data: undefined });
+    renderManager('owner');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove Margaret' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove Margaret?' });
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'Because of what they wrote or their profile' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: /Which rule does it break\?/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Harassment and hate' }));
+    await userEvent.type(within(dialog).getByRole('textbox'), 'Insults');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    expect(await within(dialog).findByText('The note is not good.')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+
+    expect(remove).toHaveBeenLastCalledWith('c1', 'm', { ground: 'policy_harassment', note: 'Insults' });
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Margaret' })).not.toBeInTheDocument());
   });
 

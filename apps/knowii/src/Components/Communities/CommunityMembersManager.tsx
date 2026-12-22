@@ -11,6 +11,7 @@ import type {
   CommunityMember,
   CommunityPermissions,
   CommunityRole,
+  MemberRemovalInput,
   MemberTag,
   Pagination,
 } from '@knowii/common';
@@ -33,7 +34,6 @@ import {
   Card,
   CardBody,
   CardHeader,
-  Dialog,
   EmptyState,
   InputError,
   InputLabel,
@@ -46,7 +46,10 @@ import {
 } from '@/Components/ui';
 import { MemberTagList } from '@/Components/Members/MemberTagList';
 import { HiddenFromListBadge } from '@/Components/Members/HiddenFromListBadge';
+import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
+import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
 import { MemberTagsDialog } from './MemberTagsDialog';
+import { RemoveMemberDialog } from './RemoveMemberDialog';
 import type { InvitationGrants } from './InvitationGrantsPicker';
 import { InvitationGrantsPicker, NO_INVITATION_GRANTS } from './InvitationGrantsPicker';
 import { INVITATION_WORDS } from './invitation-words';
@@ -116,6 +119,8 @@ export function CommunityMembersManager({
   const [grantsError, setGrantsError] = useState('');
   const [joinBlocks, setJoinBlocks] = useState<CommunityJoinBlock[]>([]);
   const [pendingRemoval, setPendingRemoval] = useState<CommunityMember | null>(null);
+  // The name stays in the dialog while it closes
+  const [removalName, setRemovalName] = useState('');
   const [busy, setBusy] = useState(false);
   // The member whose tags the dialog shows (#1389)
   const [taggedMember, setTaggedMember] = useState<CommunityMember | null>(null);
@@ -298,14 +303,18 @@ export function CommunityMembersManager({
     showToast({ severity: 'success', summary: `${member.name} is now ${COMMUNITY_ROLE_LABELS[role].toLowerCase()}` });
   };
 
-  const confirmRemoval = async () => {
+  const confirmRemoval = async (reason: MemberRemovalInput | null): Promise<RemovalErrors | void> => {
     if (!pendingRemoval) {
       return;
     }
     setBusy(true);
-    const result = await knowiiApiClient.communities.members.remove(communityCuid, pendingRemoval.cuid);
+    const result = await knowiiApiClient.communities.members.remove(communityCuid, pendingRemoval.cuid, reason ?? {});
     setBusy(false);
     if (!result.ok) {
+      const errors = removalErrorsOf(result.errors);
+      if (errors) {
+        return errors;
+      }
       showToast({ severity: 'error', summary: result.message });
       return;
     }
@@ -480,7 +489,10 @@ export function CommunityMembersManager({
                         iconOnly
                         aria-label={`Remove ${member.name}`}
                         title={`Remove ${member.name}`}
-                        onClick={() => setPendingRemoval(member)}
+                        onClick={() => {
+                          setRemovalName(member.name);
+                          setPendingRemoval(member);
+                        }}
                       >
                         <FaUserMinus aria-hidden="true" />
                       </Button>
@@ -611,22 +623,13 @@ export function CommunityMembersManager({
         <MemberTagsDialog communityCuid={communityCuid} member={taggedMember} onClose={() => setTaggedMember(null)} onChange={changeTags} />
       )}
 
-      <Dialog
+      <RemoveMemberDialog
         open={pendingRemoval !== null}
+        name={pendingRemoval?.name ?? removalName}
+        busy={busy}
         onClose={() => setPendingRemoval(null)}
-        size="sm"
-        title={`Remove ${pendingRemoval?.name ?? ''}?`}
-        description="They lose access to the community. What they wrote stays. They also leave its group conversations. They cannot join again by themselves, even when the community is open: you can invite them again, or let them join again."
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setPendingRemoval(null)} autoFocus>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={() => void confirmRemoval()} loading={busy}>
-              Remove
-            </Button>
-          </>
-        }
+        onAfterClose={() => setRemovalName('')}
+        onRemove={confirmRemoval}
       />
     </div>
   );

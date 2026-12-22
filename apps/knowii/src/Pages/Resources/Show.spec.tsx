@@ -1,0 +1,91 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { router } from '@inertiajs/react';
+import type { Community, CommunityResource, Pagination, Space } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import ResourcePage from './Show';
+
+vi.mock('@inertiajs/react', () => ({
+  router: { reload: vi.fn(), visit: vi.fn() },
+  usePage: () => ({ props: { auth: { user: { cuid: 'user-of-mo', username: 'mo' } } }, url: '/' }),
+}));
+vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
+vi.mock('@/Components/Spaces/CommunityShell', () => ({
+  CommunityShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+vi.mock('@/Components/Resources/ResourceDetails', () => ({ ResourceDetails: () => null }));
+vi.mock('@/Components/Resources/CapturedArticle', () => ({ CapturedArticle: () => null }));
+vi.mock('@/Components/Comments/CommentSection', () => ({ CommentSection: () => null }));
+
+beforeAll(() => {
+  Object.defineProperty(globalThis, 'route', { value: (name: string) => `/${name}`, writable: true });
+});
+
+function renderPage(curator: CommunityResource['curator']) {
+  render(
+    <AppDataProvider>
+      <ResourcePage
+        community={{ cuid: 'c1', slug: 'tests', name: 'Tests', visibility: 'private' } as Community}
+        space={{ cuid: 's1', slug: 'links', name: 'Links', type: 'resources', emoji: null } as unknown as Space}
+        spaceGroups={[]}
+        resource={
+          {
+            cuid: 'r1',
+            slug: 'a-page',
+            name: 'A page',
+            curator,
+            resource: { name: 'A page', excerpt: null },
+          } as unknown as CommunityResource
+        }
+        comments={[]}
+        commentsPagination={{ totalCount: 0 } as Pagination}
+        article={null}
+        permissions={{ canComment: true, canModerate: true, canCapture: false, canUpdate: false, canDelete: true }}
+      />
+    </AppDataProvider>,
+  );
+}
+
+async function openDialog() {
+  await userEvent.click(screen.getByRole('button', { name: 'Delete the resource' }));
+  return screen.findByRole('dialog', { name: 'Delete this resource?' });
+}
+
+describe('ResourcePage, the delete (#324, #1394)', () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
+  });
+
+  // The cuid of a curator is the one of their profile: the username names the person
+  it.each([
+    ["one's own resource", { cuid: 'profile-of-mo', name: 'Mo', username: 'mo' }],
+    ['a resource without a curator', null],
+  ])('%s: the short question', async (_case, curator) => {
+    const remove = vi.spyOn(knowiiApiClient.resources, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
+    renderPage(curator);
+
+    const dialog = await openDialog();
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(remove).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'r1', {});
+  });
+
+  it('the resource of another person: the rule goes with the delete', async () => {
+    const remove = vi.spyOn(knowiiApiClient.resources, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
+    renderPage({ cuid: 'profile-of-bruno', name: 'Bruno', username: 'bruno' });
+
+    const dialog = await openDialog();
+    expect(dialog).toHaveTextContent('Bruno will read the rule and your note in their account.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Choose the rule that it breaks.');
+    await userEvent.click(within(dialog).getByRole('button', { name: /Which rule does it break\?/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Spam' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(remove).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'r1', { ground: 'policy_spam', note: null });
+    await waitFor(() => expect(router.visit).toHaveBeenCalledWith('/spaces.show'));
+  });
+});

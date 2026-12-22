@@ -138,6 +138,32 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
     vi.mocked(router.reload).mockClear();
   });
 
+  it('names a removal that the team found a decision, with the copy of that day and no report', async () => {
+    renderPage({
+      ...openCase,
+      source: 'team',
+      status: 'decided',
+      result: 'Removed',
+      content_action: 'removed',
+      ground: 'policy_spam',
+      note: 'The same link in every space',
+      decided_by: ana,
+      decided_at: new Date('2026-12-18T09:00:00Z'),
+      closed_at: new Date('2026-12-18T09:00:00Z'),
+      current: null,
+      reports: [],
+      reports_count: 0,
+      reasons: [],
+      next_case_cuid: null,
+    });
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Decision on a post by Bruno Author' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'The content' })).toHaveTextContent('As it was on Dec 18, 2026');
+    expect(screen.getByRole('region', { name: 'Reports' })).toHaveTextContent('The team found it.');
+    expect(screen.getByText('Decided by Ana Admin on Dec 18, 2026: Removed.')).toBeInTheDocument();
+    await expectNoAxeViolations();
+  });
+
   it('shows the content as reported, the reports with who sent them, and the form; one h1 and an h2 per part', async () => {
     const { container } = renderPage(openCase);
 

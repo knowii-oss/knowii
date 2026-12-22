@@ -15,7 +15,6 @@ export interface ChatSpaceProps {
   currentUserCuid: string | null;
   canWrite: boolean;
   canReact: boolean;
-  canModerate: boolean;
   // A member of the community: the threads can be followed, muted or left (#1497)
   canFollow?: boolean;
   /**
@@ -52,7 +51,6 @@ export function ChatSpace(props: ChatSpaceProps) {
       currentUserCuid={props.currentUserCuid}
       canWrite={props.canWrite}
       canReact={props.canReact}
-      canModerate={props.canModerate}
       follow={props.canFollow ? { spaceCuid: space.cuid } : undefined}
       presence={{
         channel: props.presenceEnabled ? spacePresenceChannel(community.cuid, space.cuid) : null,

@@ -1,10 +1,12 @@
 import { useId, useState } from 'react';
 import type { MemberRemovalInput, ModerationGround } from '@knowii/common';
 import { memberRemovalInputSchema } from '@knowii/common';
+import { readsNote } from '@/Components/Moderation/moderation-words';
+import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { RemovalRuleFields } from '@/Components/Moderation/RemovalRuleFields';
 import { Button, Dialog, DialogCloseButton, InputError, Radio } from '@/Components/ui';
 
-export type MemberRemovalErrors = Partial<Record<'reason' | 'ground' | 'note', string>>;
+type MemberRemovalErrors = RemovalErrors & { reason?: string };
 
 export interface RemoveMemberDialogProps {
   open: boolean;
@@ -19,7 +21,7 @@ export interface RemoveMemberDialogProps {
    * The person confirmed. The reason is null for a removal for another reason: the member gets no statement. Gives the
    * errors of the server for the fields, or nothing
    */
-  onRemove: (reason: MemberRemovalInput | null) => Promise<MemberRemovalErrors | void>;
+  onRemove: (reason: MemberRemovalInput | null) => Promise<RemovalErrors | void>;
 }
 
 const EMPTY = { reason: null as 'content' | 'other' | null, ground: null as ModerationGround | null, note: '' };
@@ -112,7 +114,7 @@ export function RemoveMemberDialog({ open, name, busy, onClose, onAfterClose, on
 
         {values.reason === 'content' && (
           <>
-            <p className="text-sm">{`${name} will read the rule and your note in their account. They will not read your name.`}</p>
+            <p className="text-sm">{readsNote(name)}</p>
             <RemovalRuleFields
               name={name}
               ground={values.ground}

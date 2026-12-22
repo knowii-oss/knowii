@@ -1,5 +1,5 @@
 import AppLayout from '@/Layouts/AppLayout';
-import type { Comment, Community, CommunityResource, Pagination, Space, NavigationSpaceGroup } from '@knowii/common';
+import type { Comment, Community, CommunityResource, ContentRemovalInput, Pagination, Space, NavigationSpaceGroup } from '@knowii/common';
 import { useMemo, useState } from 'react';
 import { router } from '@inertiajs/react';
 import {
@@ -13,7 +13,10 @@ import {
   useTypedPage,
 } from '@knowii/common';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Button, Dialog } from '@/Components/ui';
+import { Button } from '@/Components/ui';
+import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
+import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
+import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
 import { FaTrash } from 'react-icons/fa6';
 import { breadcrumbHome } from '../../Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
@@ -51,6 +54,10 @@ export default function ResourcePage(props: Props) {
   const [captureStarting, setCaptureStarting] = useState(false);
   const [confirmingDeletion, setConfirmingDeletion] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // The member who added it reads why the team deletes it (#1394). Its cuid is the one of their profile: the username names
+  // the person
+  const curator = resource.curator;
+  const toldCurator = curator !== null && curator.username !== page.props.auth.user?.username ? curator.name : null;
   const spaceChannel = useMemo(
     () => ({ type: 'space' as const, communityCuid: community.cuid, spaceCuid: space.cuid }),
     [community.cuid, space.cuid],
@@ -86,11 +93,15 @@ export default function ResourcePage(props: Props) {
   };
 
   // Delete the resource (#324), then go back to the space
-  const deleteResource = async () => {
+  const deleteResource = async (reason: ContentRemovalInput | null): Promise<RemovalErrors | void> => {
     setDeleting(true);
-    const result = await knowiiApiClient.resources.delete(community.cuid, space.cuid, resource.cuid);
+    const result = await knowiiApiClient.resources.delete(community.cuid, space.cuid, resource.cuid, reason ?? {});
     setDeleting(false);
     if (!result.ok) {
+      const errors = removalErrorsOf(result.errors);
+      if (errors) {
+        return errors;
+      }
       showToast({ severity: 'error', summary: result.message });
       return;
     }
@@ -161,22 +172,14 @@ export default function ResourcePage(props: Props) {
         />
       </CommunityShell>
 
-      <Dialog
+      <DeleteContentDialog
         open={confirmingDeletion}
         onClose={() => setConfirmingDeletion(false)}
-        size="sm"
         title="Delete this resource?"
         description="Its comments, its reactions and the copy of the page are deleted too. This cannot be undone."
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setConfirmingDeletion(false)} autoFocus>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={() => void deleteResource()} loading={deleting}>
-              Delete
-            </Button>
-          </>
-        }
+        authorName={toldCurator}
+        busy={deleting}
+        onDelete={deleteResource}
       />
     </AppLayout>
   );

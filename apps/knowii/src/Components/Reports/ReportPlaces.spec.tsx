@@ -78,7 +78,6 @@ const messageItem = (props: Partial<Parameters<typeof ChatMessageItem>[0]> = {})
     reactionTargetFor={() => ({ communityCuid: 'c1', spaceCuid: 's1', messageCuid: 'm1' })}
     currentUserCuid="me"
     canReact
-    canModerate={false}
     editing={false}
     onEdit={vi.fn()}
     onCancelEdit={vi.fn()}

@@ -153,6 +153,7 @@ import {
   COMMUNITY_SPACE_MESSAGE_FOLLOW_API_PATH,
   COMMUNITY_SPACE_MESSAGE_MUTE_API_PATH,
 } from '../constants';
+import type { ContentRemovalInput, MemberRemovalInput } from '../types/removal.schema';
 import type { PingResponse } from './ping-response.schema';
 import type { InviteLink, InviteLinkForm, InviteLinkOpening, InviteLinkUpdate, InviteLinkUse } from '../types/invite-link.schema';
 import { inviteLinkOpeningSchema, inviteLinkSchema, inviteLinkUseSchema } from '../types/invite-link.schema';
@@ -427,6 +428,11 @@ const subscribeToList = async (path: string, input: JoinWaitlistRequest, failure
     return failure;
   }
 };
+
+/**
+ * The body of a delete: none when it has no field, as the short question of one's own content sends
+ */
+const bodyOrNone = <T extends object>(body: T): T | undefined => (Object.keys(body).length === 0 ? undefined : body);
 
 export const knowiiApiClient = {
   newsletter: {
@@ -721,20 +727,21 @@ export const knowiiApiClient = {
         ),
       /**
        * Delete a post (#1565): a post with comments of other people stays as a marker (load it again to show it).
-       * `delete_comments` (moderators only) deletes the post and its whole discussion.
+       * `delete_comments` (moderators only) deletes the post and its whole discussion. `ground` and `note` go with the post of
+       * another person (#1394).
        */
       delete: (
         communityCuid: string,
         spaceCuid: string,
         postCuid: string,
-        options: { delete_comments?: boolean } = {},
+        options: { delete_comments?: boolean } & Partial<ContentRemovalInput> = {},
       ): Promise<ApiResult<undefined>> =>
         apiRequest(
           'delete',
           postsPath(communityCuid, spaceCuid, postCuid, COMMUNITY_SPACE_POST_API_PATH),
           null,
           'Failed to delete the post.',
-          options.delete_comments === undefined ? undefined : { delete_comments: options.delete_comments },
+          bodyOrNone(options),
         ),
       pin: (communityCuid: string, spaceCuid: string, postCuid: string, pinned: boolean): Promise<ApiResult<Post>> =>
         apiRequest(
@@ -967,12 +974,21 @@ export const knowiiApiClient = {
           'Failed to save the message.',
           input,
         ),
-      delete: (communityCuid: string, spaceCuid: string, messageCuid: string): Promise<ApiResult<undefined>> =>
+      /**
+       * Delete a message: it stays as a marker. `reason` goes with the message of another person (#1394).
+       */
+      delete: (
+        communityCuid: string,
+        spaceCuid: string,
+        messageCuid: string,
+        reason: Partial<ContentRemovalInput> = {},
+      ): Promise<ApiResult<undefined>> =>
         apiRequest(
           'delete',
           messagesPath(communityCuid, spaceCuid, messageCuid, COMMUNITY_SPACE_MESSAGE_API_PATH),
           null,
           'Failed to delete the message.',
+          bodyOrNone(reason),
         ),
       markAsRead: (communityCuid: string, spaceCuid: string, messageCuid: string): Promise<ApiResult<undefined>> =>
         apiRequest(
@@ -1188,16 +1204,15 @@ export const knowiiApiClient = {
         apiRequest('patch', commentsPath(subject, commentCuid), commentSchema, 'Failed to save the comment.', input),
       /**
        * Delete a comment (#1565): a comment with replies of other people stays as a marker. `delete_replies`
-       * (moderators only) deletes the comment and every reply under it.
+       * (moderators only) deletes the comment and every reply under it. `ground` and `note` go with the comment of another
+       * person (#1394).
        */
-      delete: (subject: CommentSubject, commentCuid: string, options: { delete_replies?: boolean } = {}): Promise<ApiResult<undefined>> =>
-        apiRequest(
-          'delete',
-          commentsPath(subject, commentCuid),
-          null,
-          'Failed to delete the comment.',
-          options.delete_replies === undefined ? undefined : { delete_replies: options.delete_replies },
-        ),
+      delete: (
+        subject: CommentSubject,
+        commentCuid: string,
+        options: { delete_replies?: boolean } & Partial<ContentRemovalInput> = {},
+      ): Promise<ApiResult<undefined>> =>
+        apiRequest('delete', commentsPath(subject, commentCuid), null, 'Failed to delete the comment.', bodyOrNone(options)),
     },
     /**
      * The quiz of a lesson of a course space (#1335, ADR 0038): managers write it, members answer, the server grades
@@ -1619,10 +1634,11 @@ export const knowiiApiClient = {
       updateRole: (communityCuid: string, memberCuid: string, role: AssignableCommunityRole): Promise<ApiResult<CommunityMember>> =>
         apiRequest('patch', memberPath(communityCuid, memberCuid), communityMemberSchema, 'Failed to change the role.', { role }),
       /**
-       * Remove a member from the community, within the role hierarchy (#1242).
+       * Remove a member from the community, within the role hierarchy (#1242). `reason` goes with a removal because of what
+       * they wrote or of their profile (#1394): the member reads the rule and the note.
        */
-      remove: (communityCuid: string, memberCuid: string): Promise<ApiResult<void>> =>
-        apiRequest('delete', memberPath(communityCuid, memberCuid), null, 'Failed to remove the member.'),
+      remove: (communityCuid: string, memberCuid: string, reason: Partial<MemberRemovalInput> = {}): Promise<ApiResult<void>> =>
+        apiRequest('delete', memberPath(communityCuid, memberCuid), null, 'Failed to remove the member.', bodyOrNone(reason)),
       /**
        * The current person joins an open community by themselves, as a member (#1486). Every refusal is a 422 with its message.
        * `from` is the path of the page where the person pressed "Join". Returns the community as a member sees it, whether
@@ -1960,7 +1976,12 @@ export const knowiiApiClient = {
      * Delete a resource with its comments, reactions and captured content (#324): the curator, a member who manages
      * the spaces, or a moderator of the space
      */
-    delete: (communityCuid: string, spaceCuid: string, resourceCuid: string): Promise<ApiResult<unknown>> =>
+    delete: (
+      communityCuid: string,
+      spaceCuid: string,
+      resourceCuid: string,
+      reason: Partial<ContentRemovalInput> = {},
+    ): Promise<ApiResult<unknown>> =>
       apiRequest(
         'delete',
         apiPath(COMMUNITY_SPACE_RESOURCE_API_PATH, {
@@ -1970,6 +1991,7 @@ export const knowiiApiClient = {
         }),
         null,
         'Failed to delete the resource.',
+        bodyOrNone(reason),
       ),
     /**
      * Change the type or the level of a resource (#1246): the curator, or a member who manages the spaces

@@ -28,7 +28,6 @@ function renderItem(props: Partial<ChatMessageItemProps> = {}) {
       reactionTargetFor={() => ({}) as ReturnType<ChatMessageItemProps['reactionTargetFor']>}
       currentUserCuid="me"
       canReact
-      canModerate={false}
       editing={false}
       onEdit={vi.fn()}
       onCancelEdit={vi.fn()}
@@ -52,6 +51,13 @@ describe('the actions of a member on their own message', () => {
 
     expect(screen.queryByRole('button', { name: 'Edit the message by Ada Lovelace' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Delete the message by Ada Lovelace' })).toBeInTheDocument();
+  });
+
+  it('offers the delete on the message of another person when the server says so, by the rank of the author (#1394)', () => {
+    renderItem({ currentUserCuid: 'someone-else', message: { ...message, can_delete: true } });
+
+    expect(screen.getByRole('button', { name: 'Delete the message by Ada Lovelace' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Edit/ })).not.toBeInTheDocument();
   });
 
   it('offers nothing on the message of another member', () => {
