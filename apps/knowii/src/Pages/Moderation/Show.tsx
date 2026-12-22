@@ -14,6 +14,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
+import { MessageWindow } from '@/Components/Moderation/MessageWindow';
 import { ModerationDecisionForm } from '@/Components/Moderation/ModerationDecisionForm';
 import { caseDate, caseTitle, goneText, MODERATION_WORDS, reportedOn, stateLine } from '@/Components/Moderation/moderation-words';
 import type { BreadcrumbItem } from '@/Components/ui';
@@ -110,6 +111,8 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
             {moderationCase.content_copy && (
               <p className="rounded-lg border border-border bg-well p-3 whitespace-pre-wrap wrap-anywhere">{moderationCase.content_copy}</p>
             )}
+            {/* The window of a direct message (5.3): only while the case is open */}
+            {isOpen && <MessageWindow lines={moderationCase.context ?? []} date={date} />}
             {moderationCase.current?.changed && (
               <p className="text-sm">
                 <span className="font-semibold">{MODERATION_WORDS.changedSince}</span>

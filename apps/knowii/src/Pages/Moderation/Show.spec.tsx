@@ -314,4 +314,40 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
     expect(router.reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['moderationCase', 'community'] }));
     await expectNoAxeViolations();
   });
+
+  describe('the window of a direct message (design 5.3)', () => {
+    const bruno = { cuid: 'u9', name: 'Bruno Author', username: 'bruno', avatar_url: null };
+    const directMessage: ModerationCase = {
+      ...openCase,
+      item_kind: 'direct_message',
+      space: null,
+      content_title: null,
+      context: [
+        { kind: 'message', author: bruno, body: 'First line', is_deleted: false, created_at: new Date('2026-12-17T09:00:00Z') },
+        { kind: 'other', author: null, body: null, is_deleted: false, created_at: null },
+        { kind: 'message', author: bruno, body: null, is_deleted: true, created_at: new Date('2026-12-18T08:00:00Z') },
+      ],
+    };
+
+    it('shows the earlier messages in their order, with one line for the other participants', async () => {
+      renderPage(directMessage);
+
+      const lines = within(screen.getByRole('list', { name: 'Earlier messages in this conversation' })).getAllByRole('listitem');
+      expect(lines.map((line) => line.textContent)).toEqual([
+        'Bruno AuthorDec 17, 2026First line',
+        'A message of another participant',
+        'Bruno AuthorDec 18, 2026This message was deleted.',
+      ]);
+      await expectNoAxeViolations();
+    });
+
+    it('does not show for a closed case, nor without an earlier message', () => {
+      const { unmount } = renderPage({ ...directMessage, status: 'decided', result: 'Kept' });
+      expect(screen.queryByText('Earlier messages in this conversation')).not.toBeInTheDocument();
+      unmount();
+
+      renderPage({ ...directMessage, context: [] });
+      expect(screen.queryByText('Earlier messages in this conversation')).not.toBeInTheDocument();
+    });
+  });
 });
