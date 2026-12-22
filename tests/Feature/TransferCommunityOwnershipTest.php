@@ -19,6 +19,7 @@ use App\Support\AccountDeletion;
 use App\Support\CommunityRoles;
 use App\Support\MemberTagAssignments;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
@@ -142,6 +143,21 @@ test('each attempt of the transfer reads the owner and the new owner again under
     'another role' => ['another role', BusinessException::class, TransferCommunityOwnership::NOT_AN_ADMIN],
     'removed' => ['removed', BusinessException::class, TransferCommunityOwnership::NOT_AN_ADMIN],
 ]);
+
+test('the transfer reads the role of the new owner with the row locked, after the community (#1824)', function () {
+    $statements = [];
+    DB::listen(function (QueryExecuted $query) use (&$statements): void {
+        $statements[] = $query->sql;
+    });
+
+    app(TransfersCommunityOwnership::class)->transfer($this->c['owner'], $this->c['community'], ownershipBody($this->c['admin']));
+
+    $community = array_keys(preg_grep('/from "communities" where .* for no key update$/', $statements));
+    $membership = array_keys(preg_grep('/from "community_members" where .* for update$/', $statements));
+    expect($community)->toHaveCount(1)
+        ->and($membership)->toHaveCount(1)
+        ->and($membership[0])->toBeGreaterThan($community[0]);
+});
 
 test('after the transfer the new owner has the rights of the owner and the former owner those of an admin (#1339)', function () {
     $community = $this->c['community'];

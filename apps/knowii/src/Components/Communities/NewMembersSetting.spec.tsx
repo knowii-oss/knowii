@@ -401,6 +401,8 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(
         'Someone else changed this setting in the meantime. You now see their changes, and what you changed yourself is still here. Check the setting, then save again.',
       );
+      // The landing space was not changed here: there is no choice to replace
+      expect(screen.getByRole('alert')).not.toHaveTextContent('They chose');
       expect(box('Team')).toBeChecked();
       expect(box('Course members')).toBeChecked();
       expect(box('Free tier')).not.toBeChecked();
@@ -435,6 +437,17 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
       await screen.findByRole('alert');
       expect(select()).toHaveTextContent('Free lounge (Start here)');
       expect(box('Course members')).toBeChecked();
+    });
+
+    it('only the groups changed elsewhere: the message names no landing space', async () => {
+      update.mockResolvedValueOnce({ ok: false, status: 409, message: 'No', errors: {}, current: settingOf([courses], 's1') });
+      await renderSetting();
+      await choose('Free lounge (Start here)');
+      get.mockReturnValue(new Promise(() => undefined));
+      await userEvent.click(save());
+
+      expect(await screen.findByRole('alert')).not.toHaveTextContent('They chose');
+      expect(select()).toHaveTextContent('Free lounge (Start here)');
     });
 
     it('both people changed the landing space: the message names the choice of the other one', async () => {
