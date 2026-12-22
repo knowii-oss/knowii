@@ -5,6 +5,7 @@ import { contentRemovalInputSchema } from '@knowii/common';
 import { Button, Dialog, DialogCloseButton } from '@/Components/ui';
 import { readsNote } from './moderation-words';
 import type { RemovalErrors } from './removal-errors';
+import { useFocusOnError } from './removal-errors';
 import { RemovalRuleFields } from './RemovalRuleFields';
 
 export interface DeleteContentDialogProps {
@@ -39,14 +40,15 @@ const EMPTY = { ground: null as ModerationGround | null, note: '' };
  * asks for the rule and the note (#1394, decision 15 of the reports design), and says, before the send, that the author
  * reads both.
  *
- * Accessibility: a short question puts the focus on "Cancel"; errors are `role="alert"` next to their field; a typed note
- * asks "Discard your text?" before the dialog closes.
+ * Accessibility: a short question puts the focus on "Cancel"; errors are `role="alert"` next to their field, and the first
+ * field with an error gets the focus; a typed note asks "Discard your text?" before the dialog closes.
  */
 export function DeleteContentDialog(props: DeleteContentDialogProps) {
   const { open, title, description, authorName, busy, onClose, onAfterClose, onDelete, children } = props;
   const id = useId();
   const [values, setValues] = useState(EMPTY);
   const [errors, setErrors] = useState<RemovalErrors>({});
+  const fields = useFocusOnError<HTMLDivElement>(errors);
 
   const change = (changes: Partial<typeof EMPTY>) => {
     setValues((current) => ({ ...current, ...changes }));
@@ -98,7 +100,7 @@ export function DeleteContentDialog(props: DeleteContentDialogProps) {
       }
     >
       {children || authorName !== null ? (
-        <div className="flex flex-col gap-4">
+        <div ref={fields} className="flex flex-col gap-4">
           {children}
           {authorName !== null && (
             <>

@@ -62,7 +62,7 @@ export interface CommunityMembersManagerProps {
    */
   currentRole: CommunityRole;
   permissions: Pick<CommunityPermissions, 'canAddCommunityMembers' | 'canUpdateCommunityMembers' | 'canRemoveCommunityMembers'> &
-    Partial<Pick<CommunityPermissions, 'canAssignMemberTags' | 'canManageAccessGroupMembers'>>;
+    Partial<Pick<CommunityPermissions, 'canAssignMemberTags' | 'canManageAccessGroupMembers' | 'canRemoveMembersForContent'>>;
   /**
    * Changes when the members or the invitations changed elsewhere (real-time event): the lists load again
    */
@@ -626,6 +626,7 @@ export function CommunityMembersManager({
       <RemoveMemberDialog
         open={pendingRemoval !== null}
         name={pendingRemoval?.name ?? removalName}
+        mayRemoveForContent={permissions.canRemoveMembersForContent === true}
         busy={busy}
         onClose={() => setPendingRemoval(null)}
         onAfterClose={() => setRemovalName('')}

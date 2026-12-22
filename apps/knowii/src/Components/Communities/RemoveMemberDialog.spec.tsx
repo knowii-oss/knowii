@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
@@ -7,10 +7,15 @@ import { RemoveMemberDialog } from './RemoveMemberDialog';
 
 const AXE_OPTIONS = { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } };
 
+// jsdom has no scrollIntoView: the first field with an error scrolls into view
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
+
 function renderDialog(changes: Partial<RemoveMemberDialogProps> = {}) {
   const onRemove = vi.fn<RemoveMemberDialogProps['onRemove']>().mockResolvedValue(undefined);
   const onClose = vi.fn();
-  render(<RemoveMemberDialog open name="Bruno" busy={false} onClose={onClose} onRemove={onRemove} {...changes} />);
+  render(<RemoveMemberDialog open name="Bruno" mayRemoveForContent busy={false} onClose={onClose} onRemove={onRemove} {...changes} />);
   return { onRemove, onClose, user: userEvent.setup() };
 }
 
@@ -77,6 +82,53 @@ describe('RemoveMemberDialog (#1394, reports design decision 15)', () => {
     await user.click(remove());
 
     expect(await screen.findByText('The note is not good.')).toBeInTheDocument();
+  });
+
+  it('gives the focus to the first field with an error, in the middle of the screen, away from the buttons', async () => {
+    const { user } = renderDialog();
+    await user.click(remove());
+    expect(because()).toHaveFocus();
+
+    await user.click(because());
+    await chooseSpam(user);
+    await user.click(remove());
+
+    const note = screen.getByRole('textbox');
+    expect(note).toHaveFocus();
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(note);
+    expect(Element.prototype.scrollIntoView).toHaveBeenLastCalledWith({ block: 'center' });
+  });
+
+  it('shows the other reason only, chosen, when the server says that the person may not use the first one', async () => {
+    const { onRemove, user } = renderDialog({ mayRemoveForContent: false });
+    expect(screen.getAllByRole('radio')).toEqual([another()]);
+    expect(another()).toBeChecked();
+    expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
+
+    await user.click(remove());
+
+    expect(onRemove).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it('is empty again when it opens for another member', async () => {
+    const dialog = (open: boolean, name: string) => (
+      <RemoveMemberDialog open={open} name={name} mayRemoveForContent busy={false} onClose={vi.fn()} onRemove={vi.fn()} />
+    );
+    const user = userEvent.setup();
+    const { rerender } = render(dialog(true, 'Bruno'));
+    await user.click(because());
+    await chooseSpam(user);
+    await user.type(screen.getByRole('textbox'), 'About Bruno');
+
+    rerender(dialog(false, 'Bruno'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    rerender(dialog(true, 'Cleo'));
+
+    expect(await screen.findByRole('dialog', { name: 'Remove Cleo?' })).toBeInTheDocument();
+    expect(because()).not.toBeChecked();
+    await user.click(because());
+    expect(screen.getByRole('textbox')).toHaveValue('');
+    expect(screen.getByRole('button', { name: /Which rule does it break\?/ })).not.toHaveTextContent('Spam');
   });
 
   it('asks before it closes with a typed note', async () => {

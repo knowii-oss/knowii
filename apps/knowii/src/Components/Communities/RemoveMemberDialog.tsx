@@ -3,6 +3,7 @@ import type { MemberRemovalInput, ModerationGround } from '@knowii/common';
 import { memberRemovalInputSchema } from '@knowii/common';
 import { readsNote } from '@/Components/Moderation/moderation-words';
 import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
+import { useFocusOnError } from '@/Components/Moderation/removal-errors';
 import { RemovalRuleFields } from '@/Components/Moderation/RemovalRuleFields';
 import { Button, Dialog, DialogCloseButton, InputError, Radio } from '@/Components/ui';
 
@@ -14,6 +15,11 @@ export interface RemoveMemberDialogProps {
    * The name of the member
    */
   name: string;
+  /**
+   * Whether the person may remove a member because of what they wrote or of their profile, as the server says. Without it,
+   * the dialog shows the other reason only, chosen
+   */
+  mayRemoveForContent: boolean;
   busy: boolean;
   onClose: () => void;
   onAfterClose?: (() => void) | undefined;
@@ -31,13 +37,15 @@ const EMPTY = { reason: null as 'content' | 'other' | null, ground: null as Mode
  * the member wrote or of their profile needs the rule and a note, and the dialog says, before the send, that the member
  * reads both. A removal for another reason needs nothing more. Nothing is chosen in advance.
  *
- * Accessibility: the two reasons are native radios in a `fieldset`; errors are `role="alert"` next to their field; a typed
- * note asks "Discard your text?" before the dialog closes.
+ * Accessibility: the two reasons are native radios in a `fieldset`; errors are `role="alert"` next to their field, and the
+ * first field with an error gets the focus; a typed note asks "Discard your text?" before the dialog closes.
  */
-export function RemoveMemberDialog({ open, name, busy, onClose, onAfterClose, onRemove }: RemoveMemberDialogProps) {
+export function RemoveMemberDialog({ open, name, mayRemoveForContent, busy, onClose, onAfterClose, onRemove }: RemoveMemberDialogProps) {
   const id = useId();
   const [values, setValues] = useState(EMPTY);
   const [errors, setErrors] = useState<MemberRemovalErrors>({});
+  const fields = useFocusOnError<HTMLFormElement>(errors);
+  const reason = mayRemoveForContent ? values.reason : 'other';
 
   const change = (changes: Partial<typeof EMPTY>) => {
     setValues((current) => ({ ...current, ...changes }));
@@ -48,11 +56,11 @@ export function RemoveMemberDialog({ open, name, busy, onClose, onAfterClose, on
     if (busy) {
       return;
     }
-    if (values.reason === null) {
+    if (reason === null) {
       setErrors({ reason: 'Choose why you remove them.' });
       return;
     }
-    if (values.reason === 'other') {
+    if (reason === 'other') {
       setErrors((await onRemove(null)) ?? {});
       return;
     }
@@ -91,6 +99,7 @@ export function RemoveMemberDialog({ open, name, busy, onClose, onAfterClose, on
       }
     >
       <form
+        ref={fields}
         id={`${id}-form`}
         noValidate
         className="flex flex-col gap-4"
@@ -101,18 +110,25 @@ export function RemoveMemberDialog({ open, name, busy, onClose, onAfterClose, on
       >
         <fieldset className="flex flex-col gap-1" aria-describedby={errors.reason ? `${id}-reason-error` : undefined}>
           <legend className="mb-1 font-semibold">Why do you remove them? (required)</legend>
+          {mayRemoveForContent && (
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 md:min-h-0">
+              <Radio
+                name={`${id}-reason`}
+                checked={reason === 'content'}
+                data-invalid={errors.reason ? true : undefined}
+                onChange={() => change({ reason: 'content' })}
+              />
+              <span>Because of what they wrote or their profile</span>
+            </label>
+          )}
           <label className="flex min-h-11 cursor-pointer items-center gap-3 md:min-h-0">
-            <Radio name={`${id}-reason`} checked={values.reason === 'content'} onChange={() => change({ reason: 'content' })} />
-            <span>Because of what they wrote or their profile</span>
-          </label>
-          <label className="flex min-h-11 cursor-pointer items-center gap-3 md:min-h-0">
-            <Radio name={`${id}-reason`} checked={values.reason === 'other'} onChange={() => change({ reason: 'other' })} />
+            <Radio name={`${id}-reason`} checked={reason === 'other'} onChange={() => change({ reason: 'other' })} />
             <span>For another reason</span>
           </label>
           <InputError id={`${id}-reason-error`} message={errors.reason} />
         </fieldset>
 
-        {values.reason === 'content' && (
+        {reason === 'content' && (
           <>
             <p className="text-sm">{readsNote(name)}</p>
             <RemovalRuleFields

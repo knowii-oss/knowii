@@ -1973,8 +1973,8 @@ export const knowiiApiClient = {
     create: (communityCuid: string, spaceCuid: string, input: NewCommunityResource): Promise<ApiResult<CommunityResource>> =>
       apiRequest('post', resourcesPath(communityCuid, spaceCuid), communityResourceSchema, 'Failed to add the resource.', input),
     /**
-     * Delete a resource with its comments, reactions and captured content (#324): the curator, a member who manages
-     * the spaces, or a moderator of the space
+     * Delete a resource with its comments, reactions and captured content (#324): the curator, or a moderator of
+     * the space who ranks above the curator (#1394). A resource without a curator: a member who manages the spaces too
      */
     delete: (
       communityCuid: string,
