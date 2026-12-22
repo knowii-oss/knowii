@@ -17,6 +17,8 @@ use App\Support\CommentThread;
 use App\Support\ItemDeleteRights;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia;
 
 /*
  * `can_delete` of the messages of a page (#1394, slice R5 of the reports design): the answer of ChatMessagePolicy::delete,
@@ -140,6 +142,108 @@ test('every answer with a message of a chat space holds can_delete', function ()
         ->assertJsonPath('data.message.can_delete', true)
         ->assertJsonPath('data.replies.0.can_delete', false);
     $this->postJson($path(ApiRoutes::COMMUNITY_SPACE_MESSAGES), ['body' => 'Mine'])->assertCreated()->assertJsonPath('data.can_delete', true);
+});
+
+/**
+ * The page of the chat space, for this reader
+ */
+function idrChatPage(User $reader): TestResponse
+{
+    $test = test();
+
+    return $test->actingAs($reader)->get(route('spaces.show', ['communitySlug' => $test->c['community']->slug, 'spaceSlug' => $test->space->slug]))->assertOk();
+}
+
+test('the page of a chat space holds can_delete of its messages (#1824)', function () {
+    foreach (['member', 'admin'] as $author) {
+        ChatMessage::factory()->inSpace($this->space)->create(['author_id' => $this->c[$author]->id]);
+    }
+
+    foreach (['moderator' => [true, false], 'admin' => [true, true], 'owner' => [true, true], 'member' => [true, false]] as $reader => [$ofMember, $ofAdmin]) {
+        idrChatPage($this->c[$reader])->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('chat.messages.0.can_delete', $ofMember)->where('chat.messages.1.can_delete', $ofAdmin));
+    }
+});
+
+test('the page of a conversation holds can_delete of its messages (#1824)', function () {
+    $conversation = Conversation::query()->create(['community_id' => $this->c['community']->id, 'created_by' => $this->c['member']->id]);
+    $conversation->participants()->attach([$this->c['member']->id, $this->c['owner']->id]);
+    ChatMessage::factory()->create(['space_id' => null, 'conversation_id' => $conversation->id, 'community_id' => $this->c['community']->id, 'author_id' => $this->c['member']->id]);
+
+    foreach (['member' => true, 'owner' => false] as $reader => $expected) {
+        $this->actingAs($this->c[$reader])
+            ->get(route('messages.show', ['communitySlug' => $this->c['community']->slug, 'conversationCuid' => $conversation->cuid]))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('messages.items.0.can_delete', $expected));
+    }
+});
+
+test('every answer with a direct message holds can_delete (#1824)', function () {
+    $conversation = Conversation::query()->create(['community_id' => $this->c['community']->id, 'created_by' => $this->c['member']->id]);
+    $conversation->participants()->attach([$this->c['member']->id, $this->c['owner']->id]);
+    $path = ApiRoutes::path(ApiRoutes::COMMUNITY_CONVERSATION_MESSAGES, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_CONVERSATION => $conversation->cuid]);
+
+    $cuid = $this->actingAs($this->c['member'])->postJson($path, ['body' => 'Mine'])->assertCreated()->assertJsonPath('data.can_delete', true)->json('data.cuid');
+    $this->patchJson($path.'/'.$cuid, ['body' => 'Mine again'])->assertOk()->assertJsonPath('data.can_delete', true);
+    $this->getJson($path.'/'.$cuid)->assertOk()->assertJsonPath('data.can_delete', true);
+    $this->actingAs($this->c['owner'])->getJson($path.'/'.$cuid)->assertOk()->assertJsonPath('data.can_delete', false);
+});
+
+test('the older messages and a changed message of a chat space hold can_delete (#1824)', function () {
+    $older = ChatMessage::factory()->inSpace($this->space)->create(['author_id' => $this->c['member']->id]);
+    $own = ChatMessage::factory()->inSpace($this->space)->create(['author_id' => $this->c['moderator']->id]);
+    $path = ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_MESSAGES, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_SPACE => $this->space->cuid]);
+    $this->actingAs($this->c['moderator']);
+
+    $this->getJson($path.'?before='.$own->cuid)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.cuid', $older->cuid)->assertJsonPath('data.0.can_delete', true);
+    $this->patchJson($path.'/'.$own->cuid, ['body' => 'Mine again'])->assertOk()->assertJsonPath('data.can_delete', true);
+});
+
+test('the page and the API of a post, a resource and an event hold can_delete of each comment and reply (#1824)', function (string $kind) {
+    $subject = idrSubjects()[$kind];
+    $column = ['post' => 'post_id', 'resource' => 'community_resource_id', 'event' => 'event_id'][$kind];
+    $comment = fn (string $author, array $more = []): Comment => Comment::factory()->create(['community_id' => $subject->community_id, 'post_id' => null, $column => $subject->id, 'author_id' => $this->c[$author]->id, ...$more]);
+    $comment('admin', ['parent_id' => $comment('member')->id]);
+    $slugs = ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $subject->space->slug, $kind.'Slug' => $subject->slug];
+    [$list, $parameter] = [
+        'post' => [ApiRoutes::COMMUNITY_SPACE_POST_COMMENTS, ApiRoutes::PARAM_POST],
+        'resource' => [ApiRoutes::COMMUNITY_SPACE_RESOURCE_COMMENTS, ApiRoutes::PARAM_RESOURCE],
+        'event' => [ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENTS, ApiRoutes::PARAM_EVENT],
+    ][$kind];
+    $path = ApiRoutes::path($list, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_SPACE => $subject->space->cuid, $parameter => $subject->cuid]);
+    $this->actingAs($this->c['moderator']);
+
+    $this->get(route($kind.'s.show', $slugs))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('comments.0.can_delete', true)->where('comments.0.replies.0.can_delete', false));
+    $this->getJson($path)->assertOk()->assertJsonPath('data.0.can_delete', true)->assertJsonPath('data.0.replies.0.can_delete', false);
+    $cuid = $this->postJson($path, ['body' => 'Mine'])->assertCreated()->assertJsonPath('data.can_delete', true)->json('data.cuid');
+    $this->patchJson($path.'/'.$cuid, ['body' => 'Mine again'])->assertOk()->assertJsonPath('data.can_delete', true);
+})->with(['post', 'resource', 'event']);
+
+test('the page of a post and of a resource tells the delete right of its policy (#1824)', function (string $kind, string $author, bool $expected) {
+    $subject = idrSubjects()[$kind];
+    $subject->forceFill([$kind === 'post' ? 'author_id' : 'curator_id' => $this->c[$author]->id])->save();
+    $slugs = ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $subject->space->slug, $kind.'Slug' => $subject->slug];
+
+    $this->actingAs($this->c['moderator'])->get(route($kind.'s.show', $slugs))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('permissions.'.($kind === 'post' ? 'canDeletePost' : 'canDelete'), $expected));
+})->with(['post', 'resource'])->with([['member', true], ['admin', false]]);
+
+test('the page of a chat space asks the same number of queries for 2 and for 20 authors (#1824)', function () {
+    $count = function (int $authors): int {
+        ChatMessage::factory()->inSpace($this->space)->count($authors)->create(['author_id' => fn () => User::factory()]);
+        $reader = User::query()->findOrFail($this->c['moderator']->id);
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        idrChatPage($reader);
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    // The first request of a test warms the caches
+    $count(1);
+
+    expect($count(2))->toBe($count(20));
 });
 
 test('the number of queries is the same for 2 and for 20 authors', function () {

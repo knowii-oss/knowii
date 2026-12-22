@@ -10,6 +10,7 @@ use App\Models\CommunityMember;
 use App\Models\Conversation;
 use App\Models\User;
 use App\Support\Conversations;
+use App\Support\ItemDeleteRights;
 use App\Support\SpaceTree;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -112,6 +113,8 @@ class ConversationController extends Controller
 
         $value = $conversation->participants()->whereKey($user->id)->value('conversation_participants.last_read_message_id');
         $lastRead = is_numeric($value) ? (int) $value : 0;
+
+        ItemDeleteRights::attach($user, $page);
 
         return [
             'items' => $page->toResourceCollection(),

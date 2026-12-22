@@ -12,6 +12,7 @@ use App\Models\Space;
 use App\Models\User;
 use App\Support\CourseProgress;
 use App\Support\EventAnswers;
+use App\Support\ItemDeleteRights;
 use App\Support\Pagination;
 use App\Support\SpaceAccess;
 use App\Support\SpaceTree;
@@ -144,6 +145,8 @@ class SpaceController extends Controller
             $lastRead = is_numeric($value) ? (int) $value : 0;
             $firstUnread = $page->first(fn (ChatMessage $message) => $message->id > $lastRead && $message->author_id !== $user->id)?->cuid;
         }
+
+        ItemDeleteRights::attach($user, $page);
 
         return [
             'messages' => $page->toResourceCollection(),
