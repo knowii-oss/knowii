@@ -3,6 +3,7 @@ import { router } from '@inertiajs/react';
 import type {
   Comment,
   Community,
+  ContentRemovalInput,
   Pagination,
   Post,
   PostPermissions,
@@ -28,12 +29,15 @@ import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { PostComposer } from '@/Components/Posts/PostComposer';
 import { CommentSection } from '@/Components/Comments/CommentSection';
 import { countAllComments, postBecomesMarker, postDeletionLine } from '@/Components/Comments/delete-rules';
+import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
+import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
+import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
 import { RemovalNote } from '@/Components/Reports/RemovalNote';
 import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { ThreadFollowControl } from '@/Components/Notifications/ThreadFollowControl';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Button, Checkbox, cn, Dialog, ErrorBoundary, MarkdownContent, RelativeTime, useFocusAfterRender } from '@/Components/ui';
+import { Button, Checkbox, cn, ErrorBoundary, MarkdownContent, RelativeTime, useFocusAfterRender } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with PostController.php
@@ -57,6 +61,8 @@ export default function PostPage(props: Props) {
   // "Also delete the comments (N)": the moderators of the space (#1565)
   const [deleteComments, setDeleteComments] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // The author reads why the team deletes their post (#1394). It stays the same while the dialog closes on a marker
+  const [toldAuthor, setToldAuthor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // The comments of the page, for the delete dialog (#1565)
   const [comments, setComments] = useState<Comment[]>(props.comments);
@@ -155,23 +161,26 @@ export default function PostPage(props: Props) {
 
   const askDeletion = () => {
     setDeleteComments(false);
+    setToldAuthor(post.author !== null && post.author.cuid !== currentUserCuid ? post.author.name : null);
     setConfirmDelete(true);
   };
 
-  const deletePost = async () => {
+  const deletePost = async (reason: ContentRemovalInput | null): Promise<RemovalErrors | void> => {
     if (deleting) {
       return;
     }
     const withComments = deletesComments;
     setDeleting(true);
-    const result = await knowiiApiClient.communities.posts.delete(
-      community.cuid,
-      space.cuid,
-      post.cuid,
-      withComments ? { delete_comments: true } : {},
-    );
+    const result = await knowiiApiClient.communities.posts.delete(community.cuid, space.cuid, post.cuid, {
+      ...(withComments ? { delete_comments: true } : {}),
+      ...reason,
+    });
     if (!result.ok) {
       setDeleting(false);
+      const errors = removalErrorsOf(result.errors);
+      if (errors) {
+        return errors;
+      }
       showToast({ severity: 'error', summary: result.message });
       return;
     }
@@ -308,25 +317,17 @@ export default function PostPage(props: Props) {
         onSaved={setPost}
       />
 
-      <Dialog
+      <DeleteContentDialog
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
         onAfterClose={afterDeletionDialog}
-        size="sm"
+        authorName={toldAuthor}
+        busy={deleting}
+        onDelete={deletePost}
         title="Delete this post?"
         description={[postDeletionLine(post, comments, currentUserCuid, deletesComments, commentsState.complete), 'This cannot be undone.']
           .filter((line) => line !== null)
           .join(' ')}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setConfirmDelete(false)} autoFocus>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={deletePost} loading={deleting}>
-              Delete
-            </Button>
-          </>
-        }
       >
         {/* A moderator chooses to delete the comments of other people too (#1565). A marker always goes with them. */}
         {!isMarker && permissions.canDeletePostWithComments && commentCount > 0 ? (
@@ -343,7 +344,7 @@ export default function PostPage(props: Props) {
             <span className="pt-0.5">Also delete the comments ({commentCount})</span>
           </label>
         ) : null}
-      </Dialog>
+      </DeleteContentDialog>
     </AppLayout>
   );
 }

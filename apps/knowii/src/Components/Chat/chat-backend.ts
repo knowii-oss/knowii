@@ -1,4 +1,4 @@
-import type { ApiResult, ChatMessage, ChatThread, ReactionTarget } from '@knowii/common';
+import type { ApiResult, ChatMessage, ChatThread, ContentRemovalInput, ReactionTarget } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 
 /**
@@ -12,7 +12,8 @@ export interface ChatBackend {
   thread?: ((messageCuid: string) => Promise<ApiResult<ChatThread>>) | undefined;
   create: (body: string, parentCuid?: string) => Promise<ApiResult<ChatMessage>>;
   update: (messageCuid: string, body: string) => Promise<ApiResult<ChatMessage>>;
-  remove: (messageCuid: string) => Promise<ApiResult<undefined>>;
+  // The rule and the note go with the message of another person, in a chat space only (#1394)
+  remove: (messageCuid: string, reason: ContentRemovalInput | null) => Promise<ApiResult<undefined>>;
   markAsRead: (messageCuid: string) => Promise<ApiResult<undefined>>;
   reactionTarget: (messageCuid: string) => ReactionTarget;
 }
@@ -25,7 +26,7 @@ export function spaceChatBackend(communityCuid: string, spaceCuid: string): Chat
     thread: (messageCuid) => chat.thread(communityCuid, spaceCuid, messageCuid),
     create: (body, parentCuid) => chat.create(communityCuid, spaceCuid, { body, ...(parentCuid ? { parent_cuid: parentCuid } : {}) }),
     update: (messageCuid, body) => chat.update(communityCuid, spaceCuid, messageCuid, { body }),
-    remove: (messageCuid) => chat.delete(communityCuid, spaceCuid, messageCuid),
+    remove: (messageCuid, reason) => chat.delete(communityCuid, spaceCuid, messageCuid, reason ?? {}),
     markAsRead: (messageCuid) => chat.markAsRead(communityCuid, spaceCuid, messageCuid),
     reactionTarget: (messageCuid) => ({ communityCuid, spaceCuid, messageCuid }),
   };

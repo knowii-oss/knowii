@@ -43,7 +43,6 @@ function renderChat(
         currentUserCuid="me"
         canWrite
         canReact
-        canModerate={false}
         presenceEnabled={presence?.enabled ?? false}
         showsOnlineStatus={presence?.visible ?? true}
       />
@@ -229,7 +228,6 @@ describe('ChatSpace', () => {
             currentUserCuid="me"
             canWrite
             canReact
-            canModerate={false}
             presenceEnabled={false}
             showsOnlineStatus
           />
@@ -255,6 +253,44 @@ describe('ChatSpace', () => {
       await within(panel).findByText('An answer');
       await waitFor(() => expect(document.getElementById('thread-message-r1')).toHaveFocus());
     });
+  });
+
+  it("deletes one's own message after the short question, without a rule", async () => {
+    const remove = vi.spyOn(knowiiApiClient.communities.chat, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
+    vi.spyOn(knowiiApiClient.communities.chat, 'get').mockResolvedValue({ ok: false, status: 404, message: '', errors: {} });
+    renderChat([message('m1', 'Mine', 'me', { can_delete: true })]);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Delete the message by Me' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete this message?' });
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(remove).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'm1', {});
+  });
+
+  it('asks for the rule before the delete of the message of another person (#1394)', async () => {
+    const remove = vi
+      .spyOn(knowiiApiClient.communities.chat, 'delete')
+      .mockResolvedValueOnce({ ok: false, status: 400, message: 'Invalid', errors: { note: ['The note is not good.'] } })
+      .mockResolvedValue({ ok: true, message: '', data: undefined });
+    vi.spyOn(knowiiApiClient.communities.chat, 'get').mockResolvedValue({ ok: false, status: 404, message: '', errors: {} });
+    renderChat([message('m1', 'Buy now', 'ada', { can_delete: true })]);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Delete the message by Ada' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete this message?' });
+    expect(dialog).toHaveTextContent('Ada will read the rule and your note in their account.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Choose the rule that it breaks.');
+    expect(remove).not.toHaveBeenCalled();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: /Which rule does it break\?/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Spam' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect(await within(dialog).findByText('The note is not good.')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(remove).toHaveBeenLastCalledWith('c1', 's1', 'm1', { ground: 'policy_spam', note: null });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('shows a deleted message as a marker', () => {

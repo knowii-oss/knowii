@@ -20,7 +20,7 @@ export interface ModerationCaseListProps {
 /**
  * The lines of the queue of the team (#1394, reports design 6.4 point 3): a `ul`, one `li` per case, each with a heading
  * whose link opens the case. A line says the kind and the place, the author, the excerpt of the copy as plain text, how
- * many people reported and their reasons in words, and the age (the full date for a screen reader). A closed line adds
+ * many people reported and their reasons in words (or that the team found it), and the age (the full date for a screen reader). A closed line adds
  * the result, in the words of the server, and who decided. It never names who reported.
  */
 export function ModerationCaseList({ cases, communitySlug, label, busy = false }: ModerationCaseListProps) {
@@ -47,7 +47,7 @@ export function ModerationCaseList({ cases, communitySlug, label, busy = false }
               </p>
             )}
             <p className="flex flex-wrap gap-x-2 text-sm text-muted">
-              <span>{peopleReported(moderationCase.reports_count)}</span>
+              <span>{moderationCase.source === 'team' ? MODERATION_WORDS.foundByTeam : peopleReported(moderationCase.reports_count)}</span>
               {moderationCase.reasons.length > 0 && (
                 <span>{moderationCase.reasons.map((reason) => REPORT_REASON_LABELS[reason]).join(', ')}</span>
               )}

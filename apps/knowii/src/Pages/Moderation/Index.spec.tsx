@@ -166,6 +166,13 @@ describe('the queue of the team (#1394, design 6.4 points 2 to 4)', () => {
     expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
   });
 
+  it('says that the team found a removal without a report, not a number of people', () => {
+    renderPage('closed', [line('m1', { status: 'decided', source: 'team', result: 'Removed', reports_count: 0, reasons: [] })]);
+
+    expect(screen.getByText('The team found it')).toBeInTheDocument();
+    expect(screen.queryByText(/reported/)).not.toBeInTheDocument();
+  });
+
   it('says when nothing is open, and when nothing was decided', async () => {
     const { unmount } = renderPage('open', []);
     expect(screen.getByText('No open reports.')).toBeInTheDocument();

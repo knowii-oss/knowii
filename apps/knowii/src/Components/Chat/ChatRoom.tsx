@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Author, ApiResult, ChatMessage, PresenceMember } from '@knowii/common';
+import type { Author, ApiResult, ChatMessage, ContentRemovalInput, PresenceMember } from '@knowii/common';
 import { CONVERSATION_EVENTS, useAppData, usePresence, useSocket } from '@knowii/common';
+import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
+import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
+import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
 import { HereNowButton } from '@/Components/Presence/HereNowButton';
 import { TypingIndicator } from '@/Components/Presence/TypingIndicator';
-import { Button, Dialog, EmptyState, LoadMoreButton, useFocusAfterRender } from '@/Components/ui';
+import { EmptyState, LoadMoreButton, useFocusAfterRender } from '@/Components/ui';
 import { ChatComposer } from './ChatComposer';
 import { ChatMessageItem } from './ChatMessageItem';
 import { ThreadPanel } from './ThreadPanel';
@@ -27,7 +30,6 @@ export interface ChatRoomProps {
   currentUserCuid: string | null;
   canWrite: boolean;
   canReact: boolean;
-  canModerate: boolean;
   // False in a conversation where the member may no longer write: no "Edit" on their own messages. A chat space leaves it out
   canEditOwn?: boolean | undefined;
   // The people of a conversation of direct messages, for the report of a message (#1394). Absent in a chat space
@@ -78,6 +80,8 @@ export function ChatRoom(props: ChatRoomProps) {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [editingCuid, setEditingCuid] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<ChatMessage | null>(null);
+  // The author who reads why the team deletes their message (#1394). The name stays in the dialog while it closes
+  const [toldAuthor, setToldAuthor] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [threadOf, setThreadOf] = useState<ChatMessage | null>(null);
   const [replies, setReplies] = useState<ChatMessage[] | null>(null);
@@ -297,14 +301,18 @@ export function ChatRoom(props: ChatRoomProps) {
     });
   };
 
-  const confirmDelete = async () => {
+  const confirmDelete = async (reason: ContentRemovalInput | null): Promise<RemovalErrors | void> => {
     if (!toDelete) {
       return;
     }
     setDeleting(true);
-    const result = await backend.remove(toDelete.cuid);
+    const result = await backend.remove(toDelete.cuid, reason);
     setDeleting(false);
     if (!result.ok) {
+      const errors = removalErrorsOf(result.errors);
+      if (errors) {
+        return errors;
+      }
       showToast({ severity: 'error', summary: result.message });
       return;
     }
@@ -344,13 +352,15 @@ export function ChatRoom(props: ChatRoomProps) {
     reactionTargetFor: backend.reactionTarget,
     currentUserCuid,
     canReact: props.canReact,
-    canModerate: props.canModerate,
     canEditOwn: props.canEditOwn,
     participants: props.participants,
     onEdit: (message: ChatMessage) => setEditingCuid(message.cuid),
     onCancelEdit: (message: ChatMessage) => stopEditing(message, false),
     onSave: save,
-    onDelete: (message: ChatMessage) => setToDelete(message),
+    onDelete: (message: ChatMessage) => {
+      setToldAuthor(message.author !== null && message.author.cuid !== currentUserCuid ? message.author.name : null);
+      setToDelete(message);
+    },
   };
 
   return (
@@ -442,22 +452,14 @@ export function ChatRoom(props: ChatRoomProps) {
         onTypingChange={(typing) => threadOf && onTypingChange(threadOf.cuid, typing)}
       />
 
-      <Dialog
+      <DeleteContentDialog
         open={toDelete !== null}
         onClose={() => setToDelete(null)}
-        size="sm"
         title="Delete this message?"
         description="The text of the message is deleted. A marker stays in its place. This cannot be undone."
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setToDelete(null)} autoFocus>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={() => void confirmDelete()} loading={deleting}>
-              Delete
-            </Button>
-          </>
-        }
+        authorName={toldAuthor}
+        busy={deleting}
+        onDelete={confirmDelete}
       />
     </section>
   );

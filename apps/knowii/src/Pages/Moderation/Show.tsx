@@ -16,7 +16,7 @@ import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { MessageWindow } from '@/Components/Moderation/MessageWindow';
 import { ModerationDecisionForm } from '@/Components/Moderation/ModerationDecisionForm';
-import { caseDate, caseTitle, goneText, MODERATION_WORDS, reportedOn, stateLine } from '@/Components/Moderation/moderation-words';
+import { caseDate, caseTitle, copiedOn, goneText, MODERATION_WORDS, stateLine } from '@/Components/Moderation/moderation-words';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
 
@@ -105,7 +105,9 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
             <h2 id="case-content" className="text-lg font-bold">
               {MODERATION_WORDS.contentHeading}
             </h2>
-            {moderationCase.content_copied_at && <p className="text-sm text-muted">{reportedOn(date(moderationCase.content_copied_at))}</p>}
+            {moderationCase.content_copied_at && (
+              <p className="text-sm text-muted">{copiedOn(moderationCase.source, date(moderationCase.content_copied_at))}</p>
+            )}
             {kind === 'direct_message' && <p className="text-sm font-semibold">{MODERATION_WORDS.reportedMessage}</p>}
             {moderationCase.content_title && <p className="font-semibold wrap-anywhere">{moderationCase.content_title}</p>}
             {moderationCase.content_copy && (
@@ -134,7 +136,9 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
             <h2 id="case-reports" className="text-lg font-bold">
               {MODERATION_WORDS.reportsHeading}
             </h2>
-            {reports.length === 0 ? (
+            {moderationCase.source === 'team' ? (
+              <p>{`${MODERATION_WORDS.foundByTeam}.`}</p>
+            ) : reports.length === 0 ? (
               moderationCase.held && <p>{MODERATION_WORDS.heldNoReport}</p>
             ) : (
               <ul className="flex flex-col gap-3">

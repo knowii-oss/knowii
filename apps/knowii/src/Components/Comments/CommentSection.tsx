@@ -1,20 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import type { Comment, CommentSubject, Community, Pagination, SpaceContentPayload } from '@knowii/common';
+import type { Comment, CommentSubject, Community, ContentRemovalInput, Pagination, SpaceContentPayload } from '@knowii/common';
 import { knowiiApiClient, useAppData, useSocket } from '@knowii/common';
 import { FaChevronDown, FaChevronRight, FaLink, FaPen, FaReply, FaTrash } from 'react-icons/fa6';
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  ErrorBoundary,
-  LoadMoreButton,
-  MarkdownContent,
-  RelativeTime,
-  useFocusAfterRender,
-} from '@/Components/ui';
+import { Button, Checkbox, ErrorBoundary, LoadMoreButton, MarkdownContent, RelativeTime, useFocusAfterRender } from '@/Components/ui';
 import { CommentForm } from './CommentForm';
 import { commentBecomesMarker, commentDeletionLine, commentsAfterDeletion } from './delete-rules';
+import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
+import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
+import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
 import { RemovalNote } from '@/Components/Reports/RemovalNote';
 import { ReportMenu } from '@/Components/Reports/ReportMenu';
@@ -476,16 +470,23 @@ export function CommentSection(props: CommentSectionProps) {
   // A marker goes only with its replies: only a moderator sees its "Delete" (#1565)
   const deletesReplies = (target: Comment) => target.deleted_at !== null || (canModerate && deleteReplies);
 
-  const confirmDeletion = async () => {
+  const confirmDeletion = async (reason: ContentRemovalInput | null): Promise<RemovalErrors | void> => {
     const target = pendingDeletion;
     if (!target || deleting) {
       return;
     }
     const withReplies = deletesReplies(target);
     setDeleting(true);
-    const result = await knowiiApiClient.communities.comments.delete(subject, target.cuid, withReplies ? { delete_replies: true } : {});
+    const result = await knowiiApiClient.communities.comments.delete(subject, target.cuid, {
+      ...(withReplies ? { delete_replies: true } : {}),
+      ...reason,
+    });
     setDeleting(false);
     if (!result.ok) {
+      const errors = removalErrorsOf(result.errors);
+      if (errors) {
+        return errors;
+      }
       showToast({ severity: 'error', summary: result.message });
       return;
     }
@@ -584,7 +585,8 @@ export function CommentSection(props: CommentSectionProps) {
                 Edit
               </Button>
             )}
-            {(isAuthor || canModerate) && (
+            {/* A marker goes only with its replies: a moderator only. The rank decides for the others (#1394) */}
+            {(isMarker ? canModerate : (comment.can_delete ?? isAuthor)) && (
               <Button
                 size="sm"
                 variant="ghost"
@@ -737,11 +739,13 @@ export function CommentSection(props: CommentSectionProps) {
         )
       )}
 
-      <Dialog
+      <DeleteContentDialog
         open={pendingDeletion !== null}
         onClose={() => setPendingDeletion(null)}
         onAfterClose={afterDeletionDialog}
-        size="sm"
+        authorName={deletionTarget?.author && deletionTarget.author.cuid !== currentUserCuid ? deletionTarget.author.name : null}
+        busy={deleting}
+        onDelete={confirmDeletion}
         title="Delete this comment?"
         description={[
           deletionTarget ? commentDeletionLine(deletionTarget, currentUserCuid, deletesReplies(deletionTarget)) : null,
@@ -749,16 +753,6 @@ export function CommentSection(props: CommentSectionProps) {
         ]
           .filter((line) => line !== null)
           .join(' ')}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setPendingDeletion(null)} autoFocus>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={confirmDeletion} loading={deleting}>
-              Delete
-            </Button>
-          </>
-        }
       >
         {/* A moderator chooses to delete the replies of other people too (#1565). A marker always goes with them. */}
         {canModerate && deletionTarget && deletionTarget.deleted_at === null && (deletionTarget.replies?.length ?? 0) > 0 ? (
@@ -775,7 +769,7 @@ export function CommentSection(props: CommentSectionProps) {
             <span className="pt-0.5">Also delete the replies ({deletionTarget.replies?.length ?? 0})</span>
           </label>
         ) : null}
-      </Dialog>
+      </DeleteContentDialog>
     </section>
   );
 }

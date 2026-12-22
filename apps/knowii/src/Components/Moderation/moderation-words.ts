@@ -50,13 +50,14 @@ export const MODERATION_WORDS = {
   ruleLabel: 'Rule',
   noteLabel: 'Note to the author',
   textLabel: 'What they wrote',
+  foundByTeam: 'The team found it',
 } as const;
 
 /**
- * "Report on a post by Ana"
+ * "Report on a post by Ana", or "Decision on a post by Ana" when the team removed it without a report
  */
-export function caseTitle(moderationCase: Pick<ModerationCase, 'item_kind' | 'author'>): string {
-  return `Report on a ${REPORT_ITEM_KIND_LABELS[moderationCase.item_kind]} by ${authorName(moderationCase)}`;
+export function caseTitle(moderationCase: Pick<ModerationCase, 'item_kind' | 'author' | 'source'>): string {
+  return `${moderationCase.source === 'team' ? 'Decision' : 'Report'} on a ${REPORT_ITEM_KIND_LABELS[moderationCase.item_kind]} by ${authorName(moderationCase)}`;
 }
 
 export function authorName(moderationCase: Pick<ModerationCase, 'author'>): string {
@@ -136,8 +137,18 @@ export function stateLine(moderationCase: Pick<ModerationCase, 'status' | 'decid
   return `Closed on ${date}: ${moderationCase.result}.`;
 }
 
-export function reportedOn(date: string): string {
-  return `As reported on ${date}`;
+/**
+ * The day of the copy: "As reported on Dec 20, 2026", or "As it was on Dec 20, 2026" when the team found it
+ */
+export function copiedOn(source: ModerationCase['source'], date: string): string {
+  return source === 'team' ? `As it was on ${date}` : `As reported on ${date}`;
+}
+
+/**
+ * Said before the send of a removal: the person reads the rule and the note
+ */
+export function readsNote(name: string): string {
+  return `${name} will read the rule and your note in their account. They will not read your name.`;
 }
 
 /**

@@ -12,7 +12,6 @@ export interface ChatMessageItemProps {
   reactionTargetFor: (messageCuid: string) => ReactionTarget;
   currentUserCuid: string | null;
   canReact: boolean;
-  canModerate: boolean;
   /**
    * Whether the member may edit their own messages here. False in a conversation where they may no longer write (a
    * block, direct messages turned off): the server refuses the edit, the delete of an own message stays.
@@ -123,7 +122,8 @@ export function ChatMessageItem(props: ChatMessageItemProps) {
               Edit
             </Button>
           )}
-          {(own || props.canModerate) && !props.editing && (
+          {/* The author, or a moderator who ranks above the author (#1394): the server says it per message */}
+          {(message.can_delete ?? own) && !props.editing && (
             <Button variant="ghost" size="sm" onClick={() => props.onDelete(message)} aria-label={`Delete the message by ${authorName}`}>
               <FaTrash aria-hidden="true" />
               Delete

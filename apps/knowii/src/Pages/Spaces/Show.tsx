@@ -174,7 +174,6 @@ export default function SpacePage(props: Props) {
             currentUserCuid={page.props.auth.user?.cuid ?? null}
             canWrite={props.permissions.canContribute}
             canReact={props.permissions.canReact}
-            canModerate={props.permissions.canModerate}
             canFollow={community.is_member === true}
             presenceEnabled={community.is_member === true}
             showsOnlineStatus={page.props.auth.user?.show_online_status !== false}
