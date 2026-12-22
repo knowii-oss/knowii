@@ -183,6 +183,29 @@ describe('CommunityMembersManager', () => {
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Margaret' })).not.toBeInTheDocument());
   });
 
+  it.each([
+    ['the next row', () => members, 'Margaret'],
+    ['the row before, for the last one', () => members, 'Ursula'],
+    ['the title of the list, for the only one', () => members.filter((item) => item.name === 'Ursula'), 'Ursula'],
+  ])('gives the focus after a removal to %s', async (_where, shown, name) => {
+    const items = shown();
+    vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue({ ok: true, message: '', data: page(items) });
+    vi.spyOn(knowiiApiClient.communities.members, 'remove').mockResolvedValue({ ok: true, message: '', data: undefined });
+    renderManager('owner');
+    const index = items.findIndex((item) => item.name === name);
+    const neighbour = items[index + 1] ?? items[index - 1];
+
+    await userEvent.click(await screen.findByRole('button', { name: `Remove ${name}` }));
+    const dialog = await screen.findByRole('dialog', { name: `Remove ${name}?` });
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'For another reason' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(neighbour ? screen.getByRole('link', { name: neighbour.name }).closest('li') : screen.getByText('Members')).toHaveFocus(),
+    );
+  });
+
   it('offers no removal because of what the member wrote without the right of the server (#1394)', async () => {
     renderManager('moderator', { canAddCommunityMembers: true, canUpdateCommunityMembers: true, canRemoveCommunityMembers: true });
 
