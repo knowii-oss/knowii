@@ -5,6 +5,7 @@ use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\CommunityMembers\LeavesCommunities;
 use App\Contracts\CommunityMembers\RemovesCommunityMembers;
+use App\Contracts\Reports\DecidesModerationCases;
 use App\Contracts\Reports\ReportsContent;
 use App\Contracts\SpaceGroups\SetsSpaceGroupAccessGroups;
 use App\Contracts\Spaces\UpdatesSpaces;
@@ -12,6 +13,8 @@ use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\AccessGroup;
 use App\Models\MemberTag;
+use App\Models\ModerationCase;
+use App\Models\Post;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Support\AccessGroupMemberships;
@@ -22,7 +25,7 @@ use Laravel\Jetstream\Contracts\DeletesUsers;
 
 /*
  * The one order of the locks of an action that locks or writes access groups or memberships (documentation/conventions/
- * rules.md, Data): the row of the community, then the groups in the order of the id.
+ * rules.md, Data): the row of the community, then the row of a moderation case, then the groups in the order of the id.
  */
 
 beforeEach(function () {
@@ -50,7 +53,7 @@ function loStatements(Closure $action): array
     return $statements;
 }
 
-test('the row of the community comes before the groups and the memberships', function (string $way) {
+test('the row of the community comes before a moderation case, the groups and the memberships', function (string $way) {
     Mail::fake();
     $c = $this->c;
     $community = $this->community;
@@ -59,12 +62,14 @@ test('the row of the community comes before the groups and the memberships', fun
     communityWithMembers()['community']->users()->attach($c['owner'], ['role' => KnowiiCommunityMemberRole::Member]);
     $space = Space::factory()->create(['community_id' => $community->id, 'space_group_id' => SpaceGroup::factory()->create(['community_id' => $community->id])->id, 'visibility' => KnowiiSpaceVisibility::Members]);
     $groups = [$this->last->cuid, $this->first->cuid];
+    $case = ModerationCase::factory()->onPost(Post::factory()->create(['space_id' => $space->id, 'community_id' => $community->id, 'author_id' => $c['member']->id]))->create();
 
     $statements = loStatements(fn () => match ($way) {
         'invite' => app(InvitesCommunityMembers::class)->invite($c['owner'], $community, ['email' => 'lo-new@example.com', 'role' => 'member', 'access_groups' => $groups]),
         'remove a member' => app(RemovesCommunityMembers::class)->remove($c['owner'], $community, $c['member']->cuid),
         'remove a member with a rule' => app(RemovesCommunityMembers::class)->remove($c['owner'], $community, $c['member']->cuid, ['ground' => 'policy_spam', 'note' => 'Only links.']),
         'report a profile' => app(ReportsContent::class)->report($c['admin'], $community, ['item_kind' => 'profile', 'item_cuid' => $c['member']->cuid, 'reason' => 'spam']),
+        'decide a case and remove the member' => app(DecidesModerationCases::class)->decide($c['owner'], $community, $case, ['content_action' => 'kept', 'remove_member' => true, 'ground' => 'policy_spam']),
         'leave' => app(LeavesCommunities::class)->leave($c['member'], $community),
         'transfer the ownership' => app(TransfersCommunityOwnership::class)->transfer($c['owner'], $community, ['member' => $c['admin']->cuid, 'password' => 'password']),
         'delete the community' => app(DeletesCommunities::class)->delete($c['owner'], $community),
@@ -79,12 +84,17 @@ test('the row of the community comes before the groups and the memberships', fun
         } elseif (preg_match('/^(insert into|update|delete from) "(access_groups|access_group_\w+|community_members|community_invitation_access_groups)"/', $sql) === 1
             || preg_match('/from "(access_groups|community_members)" where .* for (update|share|key share)$/', $sql) === 1) {
             $steps[] = 'groups or memberships';
+        } elseif (preg_match('/from "moderation_cases" where .* for update$/', $sql) === 1) {
+            $steps[] = 'case';
         }
     }
 
     expect($steps[0] ?? null)->toBe('community')
         ->and($steps)->toContain('groups or memberships');
-})->with(['invite', 'remove a member', 'remove a member with a rule', 'report a profile', 'leave', 'transfer the ownership', 'delete the community', 'delete the account of the owner', 'change the groups of a space']);
+    if ($way === 'decide a case and remove the member') {
+        expect($steps)->toContain('case');
+    }
+})->with(['invite', 'remove a member', 'remove a member with a rule', 'report a profile', 'decide a case and remove the member', 'leave', 'transfer the ownership', 'delete the community', 'delete the account of the owner', 'change the groups of a space']);
 
 test('the deletion of a community locks its groups in the order of the id', function () {
     $statements = loStatements(fn () => app(DeletesCommunities::class)->delete($this->c['owner'], $this->community));
