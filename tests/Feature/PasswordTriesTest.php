@@ -119,8 +119,8 @@ function expectWrongPassword(string $place, TestResponse $response): void
 {
     match ($place) {
         'confirm', 'other sessions', 'deletion' => $response->assertSessionHasErrors(['password']),
-        'change' => $response->assertSessionHasErrorsIn('updatePassword', ['current_password' => 'The provided password does not match your current password.']),
-        'profile' => $response->assertSessionHasErrorsIn('updateProfileInformation', ['current_password' => 'The provided password does not match your current password.']),
+        'change' => $response->assertSessionHasErrorsIn('updatePassword', ['current_password' => 'The password is not correct. Try again.']),
+        'profile' => $response->assertSessionHasErrorsIn('updateProfileInformation', ['current_password' => 'The password is not correct. Try again.']),
         'api deletion', 'transfer' => $response->assertStatus(400)->assertJsonPath('type', KnowiiApiResponseType::ValidationIssue->value),
     };
 }

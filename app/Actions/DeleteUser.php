@@ -78,7 +78,7 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
             $locked = User::query()->whereKey($user->getKey())->lockForUpdate()->first();
             if ($locked === null || $locked->sessionVersion() !== $user->sessionVersion()) {
                 Log::warning('Account deletion refused', ['reason' => 'session_version', 'user' => $cuid]);
-                throw ValidationException::withMessages(['password' => __('The password is incorrect.')]);
+                throw ValidationException::withMessages(['password' => __('auth.password')]);
             }
 
             Log::info('Deleting user', ['user' => $cuid]);

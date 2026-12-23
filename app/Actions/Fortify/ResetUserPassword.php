@@ -45,7 +45,7 @@ class ResetUserPassword implements ResetsUserPasswords
     {
         $validator = Validator::make($input, [
             'password' => $this->passwordRules(),
-        ]);
+        ], $this->passwordMessages());
 
         $validator->validate();
 

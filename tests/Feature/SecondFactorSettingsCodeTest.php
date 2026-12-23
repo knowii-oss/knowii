@@ -163,13 +163,13 @@ test('the wrong codes of the set-up count with every other check of a code, and 
 
     for ($i = 0; $i < Constants::SECOND_FACTOR_TRIES_PER_MINUTE; $i++) {
         $this->postJson('/user/confirmed-two-factor-authentication', ['code' => '000000'])
-            ->assertJsonValidationErrors(['code' => 'The provided two factor authentication code was invalid.']);
+            ->assertJsonValidationErrors(['code' => 'This code is not correct. Enter the code that your app shows now.']);
     }
 
     // A right code waits too, and nothing is confirmed
     $refused = $this->postJson('/user/confirmed-two-factor-authentication', ['code' => app(Google2FA::class)->getCurrentOtp($secret)]);
     $refused->assertJsonValidationErrors('code');
-    expect($refused->json('errors.code.0'))->not->toBe('The provided two factor authentication code was invalid.')
+    expect($refused->json('errors.code.0'))->not->toBe('This code is not correct. Enter the code that your app shows now.')
         ->and($user->fresh()?->two_factor_confirmed_at)->toBeNull()
         ->and(session(SecondFactorSettingsCode::SESSION_KEY))->toBeNull();
 });

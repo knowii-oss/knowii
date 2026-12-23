@@ -198,8 +198,8 @@ test('every failed password sign-in checks one hash, at the cost of the configur
     $response = signInAttempt($how, $address);
 
     $how === 'web'
-        ? $response->assertSessionHasErrors(['email' => 'These credentials do not match our records.'])
-        : $response->assertStatus(401)->assertJsonPath('message', 'The provided credentials do not match our records.');
+        ? $response->assertSessionHasErrors(['email' => 'The email address or the password is not correct. Try again, or use "Forgot your password?".'])
+        : $response->assertStatus(401)->assertJsonPath('message', 'The email address or the password is not correct.');
     $this->assertGuest();
     expect($counter->costs)->toBe([(int) config('hashing.bcrypt.rounds')]);
 })->with(['web', 'api'])->with(['no account', 'an account without a password', 'a wrong password', 'the pending address of another account']);

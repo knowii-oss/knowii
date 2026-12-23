@@ -99,7 +99,7 @@ test('a wrong password is a validation error on password, with the message of th
     $this->deleteJson(deleteOwnAccountPath(), ['password' => 'wrong-password'])
         ->assertStatus(400)
         ->assertJsonPath('type', KnowiiApiResponseType::ValidationIssue->value)
-        ->assertJsonPath('errors.password.0', 'The password is incorrect.');
+        ->assertJsonPath('errors.password.0', 'The password is not correct. Try again.');
 
     expect(accountExists($this->me))->toBeTrue();
 });

@@ -637,7 +637,7 @@ test('an account that never verified an address cannot change its password: the 
 
     $this->actingAs($user->fresh())->put('/user/password', ['current_password' => FIRST_PROOF_PASSWORD, 'password' => FIRST_PROOF_NEW_PASSWORD, 'password_confirmation' => FIRST_PROOF_NEW_PASSWORD])
         ->assertRedirect()
-        ->assertSessionHasErrorsIn('updatePassword', ['current_password' => 'The provided password does not match your current password.']);
+        ->assertSessionHasErrorsIn('updatePassword', ['current_password' => 'The password is not correct. Try again.']);
 
     expect(Hash::check(FIRST_PROOF_PASSWORD, (string) $user->fresh()?->password))->toBeTrue();
 });
@@ -656,7 +656,7 @@ test('an account that never verified an address cannot turn the second factor on
     $user->forceFill(['two_factor_secret' => encrypt($secret)])->save();
     $this->post('/user/confirmed-two-factor-authentication', ['code' => (new Google2FA)->getCurrentOtp($secret)])
         ->assertRedirect()
-        ->assertSessionHasErrorsIn('confirmTwoFactorAuthentication', ['code' => 'The provided two factor authentication code was invalid.']);
+        ->assertSessionHasErrorsIn('confirmTwoFactorAuthentication', ['code' => 'This code is not correct. Enter the code that your app shows now.']);
 
     expect($user->fresh()?->two_factor_confirmed_at)->toBeNull()
         ->and($user->fresh()?->hasEnabledTwoFactorAuthentication())->toBeFalse();
@@ -1044,7 +1044,7 @@ test('a deletion whose password check read the row before a takeover deletes not
     });
 
     $this->actingAs($user)->delete(route('current-user.destroy'), ['password' => FIRST_PROOF_PASSWORD])
-        ->assertSessionHasErrors(['password' => 'The password is incorrect.']);
+        ->assertSessionHasErrors(['password' => 'The password is not correct. Try again.']);
 
     expect($done)->toBeTrue();
     $row = User::query()->find($user->id);
@@ -1071,7 +1071,7 @@ test('a deletion whose password check passed before a takeover deletes nothing: 
     });
 
     $this->actingAs($user)->delete(route('current-user.destroy'), ['password' => FIRST_PROOF_PASSWORD])
-        ->assertSessionHasErrors(['password' => 'The password is incorrect.']);
+        ->assertSessionHasErrors(['password' => 'The password is not correct. Try again.']);
 
     $row = User::query()->find($user->id);
     expect($row)->not->toBeNull()
@@ -1093,7 +1093,7 @@ test('the deletion deletes the account of a model with the version of the row, a
     $stale = User::query()->findOrFail($user->id);
     firstProofTakeOver($user->id);
 
-    expect(fn () => app(DeletesAccounts::class)->delete($stale))->toThrow(ValidationException::class, 'The password is incorrect.');
+    expect(fn () => app(DeletesAccounts::class)->delete($stale))->toThrow(ValidationException::class, 'The password is not correct. Try again.');
     expect(User::query()->whereKey($user->id)->exists())->toBeTrue();
 
     app(DeletesAccounts::class)->delete(User::query()->findOrFail($user->id));

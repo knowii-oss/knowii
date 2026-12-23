@@ -44,7 +44,7 @@ class ConfirmTwoFactorAuthentication extends FortifyConfirmTwoFactorAuthenticati
         if (! is_string($code) || ($user instanceof User && $user->addressWasNeverVerified())) {
             // The error of a wrong code, in the bag of the form (as the action of Fortify)
             throw ValidationException::withMessages([
-                'code' => [__('The provided two factor authentication code was invalid.')],
+                'code' => [__('auth.app_code')],
             ])->errorBag('confirmTwoFactorAuthentication');
         }
 
@@ -82,7 +82,7 @@ class ConfirmTwoFactorAuthentication extends FortifyConfirmTwoFactorAuthenticati
         // The wrong code that closed the step gets the words of the next code: "Too many tries" with the wait
         if (! $right) {
             throw ValidationException::withMessages([
-                'code' => [SecondFactorTries::closedWords($user) ?? __('The provided two factor authentication code was invalid.')],
+                'code' => [SecondFactorTries::closedWords($user) ?? __('auth.app_code')],
             ])->errorBag('confirmTwoFactorAuthentication');
         }
 

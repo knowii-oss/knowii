@@ -69,7 +69,7 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
         // counts. An account without a password (created by a sign-in provider) sets one first: Forgot your password?
         $storedPassword = $user->password;
         if (! PasswordTries::check($user, static fn (): bool => $storedPassword !== null && Hash::check($validated['password'], $storedPassword))) {
-            throw ValidationException::withMessages(['password' => [__('The provided password does not match your current password.')]]);
+            throw ValidationException::withMessages(['password' => [__('auth.password')]]);
         }
 
         [$newOwner, $role] = $this->findMember($community, $validated['member']);

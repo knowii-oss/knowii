@@ -60,7 +60,7 @@ class CreateNewUser implements CreatesNewUsers
             // Bot checks (#737): the Turnstile token when the instance has Turnstile keys, and a honeypot
             'turnstile_token' => ['nullable', 'string', 'max:'.Constants::MAX_LENGTH_TURNSTILE_TOKEN],
             Constants::SIGNUP_HONEYPOT_FIELD => ['nullable', 'string', 'max:255'],
-        ]);
+        ], ['name.required' => __('auth.name_missing')]);
 
         $validator->validate();
 
@@ -96,7 +96,7 @@ class CreateNewUser implements CreatesNewUsers
             'name' => ['required', 'string', 'max:'.Constants::MAX_LENGTH_USER_NAME],
             'password' => $this->passwordRules(),
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature() ? ['accepted', 'required'] : '',
-        ]);
+        ], ['name.required' => __('auth.name_missing'), ...$this->passwordMessages()]);
 
         $validator->validate();
 

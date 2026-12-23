@@ -57,7 +57,7 @@ class OtherBrowserSessionsController extends JetstreamOtherBrowserSessionsContro
         $password = $request->input('password');
         if (! $user instanceof User || ! is_string($password) || ! app(ConfirmPassword::class)($guard, $user, $password)) {
             throw ValidationException::withMessages([
-                'password' => __('The password is incorrect.'),
+                'password' => __('auth.password'),
             ]);
         }
 

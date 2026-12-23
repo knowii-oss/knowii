@@ -266,7 +266,7 @@ test('the transfer asks an owner with two-factor authentication for the code', f
         ->assertJsonPath('errors.code.0', 'Enter the code of your authenticator app or a recovery code.');
     $this->actingAs($owner)->postJson(ownershipPath($community), [...ownershipBody($this->c['admin']), 'code' => '000000'])
         ->assertStatus(400)
-        ->assertJsonPath('errors.code.0', 'The provided two factor authentication code was invalid.');
+        ->assertJsonPath('errors.code.0', 'This code is not correct. Enter the code that your app shows now, or a recovery code.');
 
     expect($community->fresh()->owner_id)->toBe($owner->id);
     Mail::assertNothingQueued();

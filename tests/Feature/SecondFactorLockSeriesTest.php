@@ -267,13 +267,13 @@ test('the web challenge, the API sign-in, the deletion of the account and the tr
     lockSeriesStartChallenge($owner, '10.6.0.1');
     lockSeriesTenWrongCodes(static fn (int $i) => lockSeriesChallenge("10.6.0.$i", ['code' => '000000'])
         ->assertRedirect('/two-factor-challenge')
-        ->assertSessionHasErrors(['code' => $i < 10 ? 'The provided two factor authentication code was invalid.' : 'Too many tries. Please wait 59 minutes, then try again.']));
+        ->assertSessionHasErrors(['code' => $i < 10 ? 'This code is not correct. Enter the code that your app shows now.' : 'Too many tries. Please wait 59 minutes, then try again.']));
     expect(lockSeriesWait($owner, $secret, '10.6.0.11'))->toBe(3539);
 
     // The second lock, through the deletion of the account: 2 hours, on every path
     $this->travelTo(Carbon::parse('2026-11-24 11:00:01'));
     lockSeriesTenWrongCodes(static fn (int $i) => expect(fn () => AccountDeletion::checkSecondFactor($owner->fresh(), '000000'))
-        ->toThrow(ValidationException::class, $i < 10 ? 'The provided two factor authentication code was invalid.' : 'Too many tries. Please wait 2 hours, then try again.'));
+        ->toThrow(ValidationException::class, $i < 10 ? 'This code is not correct. Enter the code that your app shows now, or a recovery code.' : 'Too many tries. Please wait 2 hours, then try again.'));
     expect(lockSeriesWait($owner, $secret, '10.6.1.1'))->toBe(7200);
     lockSeriesTransfer($owner, $community, $admin, lockSeriesOtp($secret))
         ->assertStatus(400)
@@ -288,7 +288,7 @@ test('the web challenge, the API sign-in, the deletion of the account and the tr
     $this->travel(7200)->seconds();
     lockSeriesTenWrongCodes(static fn (int $i) => lockSeriesTransfer($owner, $community, $admin, '000000')
         ->assertStatus(400)
-        ->assertJsonPath('errors.code.0', $i < 10 ? 'The provided two factor authentication code was invalid.' : 'Too many tries. Please wait 4 hours, then try again.'));
+        ->assertJsonPath('errors.code.0', $i < 10 ? 'This code is not correct. Enter the code that your app shows now, or a recovery code.' : 'Too many tries. Please wait 4 hours, then try again.'));
     expect(lockSeriesWait($owner, $secret, '10.6.2.1'))->toBe(4 * 3600);
 
     // The fourth lock, through the API sign-in: 8 hours, and the deletion says so
@@ -401,7 +401,7 @@ test('the web challenge, the API sign-in, the deletion of the account and the tr
     $this->travelTo(Carbon::parse('2026-11-24 11:00:00'));
     foreach (range(1, 5) as $i) {
         expect(fn () => AccountDeletion::checkSecondFactor($owner->fresh(), '000000'))
-            ->toThrow(ValidationException::class, 'The provided two factor authentication code was invalid.');
+            ->toThrow(ValidationException::class, 'This code is not correct. Enter the code that your app shows now, or a recovery code.');
     }
     $this->travel(61)->seconds();
     foreach (range(1, 4) as $i) {
