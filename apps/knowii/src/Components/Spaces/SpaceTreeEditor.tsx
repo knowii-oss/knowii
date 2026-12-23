@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { Space, SpaceGroup } from '@knowii/common';
 import { knowiiApiClient, moveItem, SPACE_TYPE_LABELS, SPACE_VISIBILITY_LABELS, useAppData } from '@knowii/common';
 import { FaArrowDown, FaArrowUp, FaPen, FaPlus, FaTrash } from 'react-icons/fa6';
-import { Badge, Button, Card, CardBody, CardHeader, Dialog, EmptyState } from '@/Components/ui';
+import { Badge, Button, Card, CardBody, CardHeader, ConfirmDialog, EmptyState } from '@/Components/ui';
+import type { ConfirmDialogProps } from '@/Components/ui';
 import { SpaceDialog } from './SpaceDialog';
 import { SpaceGroupDialog } from './SpaceGroupDialog';
 
@@ -28,6 +29,22 @@ export interface SpaceTreeEditorProps {
 }
 
 type PendingDeletion = { kind: 'group'; spaceGroup: SpaceGroup } | { kind: 'space'; space: Space };
+
+/**
+ * The question before the delete of a space group. A group with spaces keeps them: the words say what to do first.
+ */
+function groupQuestion(group: SpaceGroup): Pick<ConfirmDialogProps, 'title' | 'description' | 'cannotBeUndone'> {
+  const count = (group.spaces ?? []).length;
+  const title = `Delete ${group.name}?`;
+  if (count > 0) {
+    return { title, description: count === 1 ? 'Move or delete its space first.' : `Move or delete its ${count} spaces first.` };
+  }
+  return { title, description: `The group "${group.name}" is deleted.`, cannotBeUndone: true };
+}
+
+function spaceQuestion(name: string): Pick<ConfirmDialogProps, 'title' | 'description' | 'cannotBeUndone'> {
+  return { title: `Delete ${name}?`, description: 'The space and all its content are deleted.', cannotBeUndone: true };
+}
 
 /**
  * Lets community admins build the navigation: space groups and spaces, created, edited, moved and deleted.
@@ -112,19 +129,23 @@ export function SpaceTreeEditor({
 
   const confirmDeletion = async () => {
     if (!pendingDeletion) {
-      return;
+      return undefined;
     }
-    const deleted =
-      pendingDeletion.kind === 'group'
-        ? await run(
-            () => knowiiApiClient.communities.spaceGroups.delete(communityCuid, pendingDeletion.spaceGroup.cuid),
-            'Space group deleted',
-          )
-        : await run(() => knowiiApiClient.communities.spaces.delete(communityCuid, pendingDeletion.space.cuid), 'Space deleted');
-    if (deleted) {
-      setPendingDeletion(null);
+    const isGroup = pendingDeletion.kind === 'group';
+    const result = isGroup
+      ? await knowiiApiClient.communities.spaceGroups.delete(communityCuid, pendingDeletion.spaceGroup.cuid)
+      : await knowiiApiClient.communities.spaces.delete(communityCuid, pendingDeletion.space.cuid);
+    if (!result.ok) {
+      return result.message;
     }
+    showToast({ severity: 'success', summary: isGroup ? 'Space group deleted' : 'Space deleted' });
+    setPendingDeletion(null);
+    onChanged();
+    return undefined;
   };
+
+  // A group with spaces cannot be deleted: the server refuses it, and the dialog says it before
+  const blockedBySpaces = pendingDeletion?.kind === 'group' && (pendingDeletion.spaceGroup.spaces ?? []).length > 0;
 
   return (
     <section ref={container} aria-labelledby="space-tree-title" className="flex flex-col gap-4">
@@ -301,28 +322,14 @@ export function SpaceTreeEditor({
         personalCommunity={personalCommunity}
       />
 
-      <Dialog
+      <ConfirmDialog
         open={pendingDeletion !== null}
         onClose={() => setPendingDeletion(null)}
-        size="sm"
-        title={
-          pendingDeletion?.kind === 'group' ? `Delete ${pendingDeletion.spaceGroup.name}?` : `Delete ${pendingDeletion?.space.name ?? ''}?`
-        }
-        description={
-          pendingDeletion?.kind === 'group'
-            ? 'Only an empty space group can be deleted. Move or delete its spaces first.'
-            : 'The space and all its content are deleted. This cannot be undone.'
-        }
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setPendingDeletion(null)} autoFocus>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={confirmDeletion} loading={busy}>
-              Delete
-            </Button>
-          </>
-        }
+        {...(pendingDeletion?.kind === 'group'
+          ? groupQuestion(pendingDeletion.spaceGroup)
+          : spaceQuestion(pendingDeletion?.space.name ?? ''))}
+        confirmLabel="Delete"
+        onConfirm={blockedBySpaces ? undefined : confirmDeletion}
       />
     </section>
   );

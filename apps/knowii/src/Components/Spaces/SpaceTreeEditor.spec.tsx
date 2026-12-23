@@ -176,8 +176,40 @@ describe('SpaceTreeEditor', () => {
     expect(remove).toHaveBeenCalledWith('community', 'welcome');
     expect(onChanged).not.toHaveBeenCalled();
     expect(await screen.findByText('Not allowed')).toBeInTheDocument();
-    // The dialog stays open, so the member can cancel
+    // The error is in the dialog, and the dialog stays open, so the member can cancel
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Not allowed');
     expect(screen.getByRole('dialog', { name: 'Delete Welcome?' })).toBeInTheDocument();
+  });
+
+  it('says how many spaces a group still has, and offers no delete (#1577)', async () => {
+    const remove = vi.spyOn(knowiiApiClient.communities.spaceGroups, 'delete');
+    renderEditor();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Start Here' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Start Here?' });
+
+    expect(dialog).toHaveAccessibleDescription('Move or delete its 2 spaces first.');
+    expect(within(dialog).queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Close' })[1] as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('deletes an empty group after the question (#1577)', async () => {
+    const remove = vi
+      .spyOn(knowiiApiClient.communities.spaceGroups, 'delete')
+      .mockResolvedValue({ ok: true, message: '', data: undefined });
+    const onChanged = renderEditor();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Learn' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Learn?' });
+    expect(dialog).toHaveAccessibleDescription('The group "Learn" is deleted. This cannot be undone.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(remove).toHaveBeenCalledWith('community', 'learn');
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 });
 
