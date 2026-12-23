@@ -98,3 +98,28 @@ describe('PageList', () => {
     expect(atTop).toHaveFocus();
   });
 });
+
+describe('PageList: the question before the delete of a section (#1577)', () => {
+  it.each([
+    ['pages', 'The heading is deleted. The pages under it stay, in the same order. This cannot be undone.'],
+    ['course', 'The heading and its materials are deleted. The lessons under it stay, in the same order. This cannot be undone.'],
+  ] as const)('names the section and says what goes in a space of the type "%s"', async (type, words) => {
+    const remove = vi.spyOn(knowiiApiClient.communities.pages, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
+    const section: Page = { ...page('basics', 'The basics', 0), kind: 'section' };
+    render(
+      <AppDataProvider>
+        <PageList community={community} space={{ ...space, type }} pages={[section]} canManagePages />
+      </AppDataProvider>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Delete the section "The basics"' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete the section "The basics"?' });
+    expect(dialog).toHaveAccessibleDescription(words);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(remove).toHaveBeenCalledWith('c1', 's1', 'basics');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByText('The basics')).not.toBeInTheDocument();
+    remove.mockRestore();
+  });
+});

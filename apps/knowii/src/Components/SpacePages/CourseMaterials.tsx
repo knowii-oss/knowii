@@ -16,7 +16,7 @@ import {
   useAppData,
 } from '@knowii/common';
 import { SignInPrompt, useIsVisitor } from '@/Components/Reader/Reader';
-import { Button, Card, CardBody, CardHeader, Dialog, InputError, SegmentedControl, TextInput } from '@/Components/ui';
+import { Button, Card, CardBody, CardHeader, ConfirmDialog, Dialog, InputError, SegmentedControl, TextInput } from '@/Components/ui';
 
 /**
  * Where materials go: the whole course (pageCuid null), a section or a lesson
@@ -181,17 +181,15 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
 
   const confirmDelete = async () => {
     if (deleting === null) {
-      return;
+      return undefined;
     }
-    setBusy(true);
     const result = await knowiiApiClient.communities.materials.delete(communityCuid, spaceCuid, deleting.cuid);
-    setBusy(false);
     if (!result.ok) {
-      showToast({ severity: 'error', summary: result.message });
-      return;
+      return result.message;
     }
     setMaterials((current) => (current ?? []).filter((material) => material.cuid !== deleting.cuid));
     setDeleting(null);
+    return undefined;
   };
 
   const move = async (target: CourseMaterialTarget, index: number, by: -1 | 1) => {
@@ -495,24 +493,15 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
         </form>
       </Dialog>
 
-      <Dialog
+      <ConfirmDialog
         open={deleting !== null}
-        onClose={() => !busy && setDeleting(null)}
-        size="sm"
+        onClose={() => setDeleting(null)}
         title={`Delete "${deleting?.title ?? ''}"?`}
         description={
           deleting?.kind === 'file' ? 'The file is deleted for good. Members cannot download it any more.' : 'The link is removed.'
         }
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setDeleting(null)} autoFocus disabled={busy}>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={() => void confirmDelete()} loading={busy}>
-              Delete
-            </Button>
-          </>
-        }
+        confirmLabel="Delete"
+        onConfirm={confirmDelete}
       />
     </Card>
   );

@@ -21,7 +21,7 @@ import FormSection from '@/Components/FormSection';
 import ActionProofNotice from '@/Components/ActionProofNotice';
 import { useConfirmsPassword } from '@/Components/ConfirmsPassword';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Button, Checkbox, Dialog, Divider, InputError, InputLabel, SegmentedControl, TextInput } from '@/Components/ui';
+import { Button, Checkbox, ConfirmDialog, Dialog, Divider, InputError, InputLabel, SegmentedControl, TextInput } from '@/Components/ui';
 
 interface Props {
   tokens: ApiToken[];
@@ -141,19 +141,24 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
     });
   };
 
-  const destroy = () => {
-    if (!deleting) {
-      return;
-    }
-    router.delete(route(API_TOKENS_DESTROY_URL, { token: deleting.id }), {
-      preserveScroll: true,
-      preserveState: true,
-      onSuccess: () => {
-        setDeleting(null);
-        showToast({ severity: 'success', summary: 'Token deleted' });
-      },
+  // The promise ends with the visit: the question is busy until then
+  const destroy = () =>
+    new Promise<string | undefined>((resolve) => {
+      if (!deleting) {
+        resolve(undefined);
+        return;
+      }
+      router.delete(route(API_TOKENS_DESTROY_URL, { token: deleting.id }), {
+        preserveScroll: true,
+        preserveState: true,
+        onSuccess: () => {
+          setDeleting(null);
+          showToast({ severity: 'success', summary: 'Token deleted' });
+        },
+        onError: () => resolve('The token was not deleted. Try again later.'),
+        onFinish: () => resolve(undefined),
+      });
     });
-  };
 
   const copy = async () => {
     if (newToken) {
@@ -292,22 +297,14 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
         {managing !== null && proof.dialog}
       </Dialog>
 
-      <Dialog
+      <ConfirmDialog
         open={deleting !== null}
         onClose={() => setDeleting(null)}
-        size="sm"
         title={`Delete ${deleting?.name ?? ''}?`}
         description="The token stops working at once. Scripts that use it fail."
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setDeleting(null)} autoFocus>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={destroy}>
-              Delete
-            </Button>
-          </>
-        }
+        cannotBeUndone
+        confirmLabel="Delete"
+        onConfirm={destroy}
       />
       {managing === null && proof.dialog}
     </AppLayout>

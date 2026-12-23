@@ -16,7 +16,7 @@ import {
   FaVideo,
 } from 'react-icons/fa6';
 import { useIsVisitor } from '@/Components/Reader/Reader';
-import { Button, buttonClasses, Dialog, EmptyState } from '@/Components/ui';
+import { Button, buttonClasses, ConfirmDialog, EmptyState } from '@/Components/ui';
 import type { PageEditorMode } from './PageEditor';
 import { PageEditor } from './PageEditor';
 
@@ -45,7 +45,6 @@ export function PageList({ community, space, pages: initialPages, canManagePages
   const [source, setSource] = useState(initialPages);
   const [editor, setEditor] = useState<{ mode: PageEditorMode; page?: Page } | null>(null);
   const [toDelete, setToDelete] = useState<Page | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [moving, setMoving] = useState<string | null>(null);
   // The button to focus again after a page moved: React moves its DOM node, and the browser drops the focus (#1360)
   const movedButton = useRef<string | null>(null);
@@ -125,18 +124,16 @@ export function PageList({ community, space, pages: initialPages, canManagePages
 
   const deleteSection = async () => {
     if (!toDelete) {
-      return;
+      return undefined;
     }
-    setDeleting(true);
     const result = await knowiiApiClient.communities.pages.delete(community.cuid, space.cuid, toDelete.cuid);
-    setDeleting(false);
     if (!result.ok) {
-      showToast({ severity: 'error', summary: result.message });
-      return;
+      return result.message;
     }
     setPages((current) => current.filter((page) => page.cuid !== toDelete.cuid));
     setToDelete(null);
     showToast({ severity: 'success', summary: 'Section deleted' });
+    return undefined;
   };
 
   const moveButtons = (page: Page, index: number) => (
@@ -294,22 +291,18 @@ export function PageList({ community, space, pages: initialPages, canManagePages
         />
       )}
 
-      <Dialog
+      <ConfirmDialog
         open={toDelete !== null}
         onClose={() => setToDelete(null)}
-        size="sm"
-        title="Delete this section?"
-        description={`The heading "${toDelete?.title ?? ''}" goes. The ${noun}s under it stay, in the same order.`}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setToDelete(null)} autoFocus>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={() => void deleteSection()} loading={deleting}>
-              Delete
-            </Button>
-          </>
+        title={`Delete the section "${toDelete?.title ?? ''}"?`}
+        description={
+          isCourse
+            ? 'The heading and its materials are deleted. The lessons under it stay, in the same order.'
+            : 'The heading is deleted. The pages under it stay, in the same order.'
         }
+        cannotBeUndone
+        confirmLabel="Delete"
+        onConfirm={deleteSection}
       />
     </section>
   );

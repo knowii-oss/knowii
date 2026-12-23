@@ -19,7 +19,7 @@ import { decisionAnchor } from '@/Components/Reports/RemovalNote';
 import { kindInCommunity, notDecidedText, REPORT_WORDS } from '@/Components/Reports/report-words';
 import {
   Button,
-  Dialog,
+  ConfirmDialog,
   EmptyState,
   focusInView,
   LinkTabs,
@@ -170,28 +170,24 @@ function SentList({ reports, nextOffset }: { reports: Report[]; nextOffset: numb
   const instance = useTypedPage().props.instance;
   const rows = useRows(reports, nextOffset, knowiiApiClient.users.reports.list, reportAnchor);
   const [asking, setAsking] = useState<Report | null>(null);
-  const [open, setOpen] = useState(false);
-  const [withdrawing, setWithdrawing] = useState(false);
   // The row that gets the focus once the question is closed after a withdraw: the button that opened it is gone
   const focusAfterClose = useRef<string | null>(null);
 
   const withdraw = async () => {
-    if (asking === null || withdrawing) {
-      return;
+    if (asking === null) {
+      return undefined;
     }
-    setWithdrawing(true);
     const result = await knowiiApiClient.communities.reports.withdraw(asking.community.cuid, asking.cuid);
-    setWithdrawing(false);
-    setOpen(false);
     if (!result.ok) {
-      showToast({ severity: 'error', summary: result.message });
-      return;
+      return result.message;
     }
     const index = rows.items.findIndex((item) => item.cuid === asking.cuid);
     const neighbour = rows.items[index + 1] ?? rows.items[index - 1];
     focusAfterClose.current = neighbour ? reportAnchor(neighbour.cuid) : 'your-reports-title';
     rows.remove(asking.cuid);
     showToast({ severity: 'success', summary: REPORT_WORDS.withdrawn });
+    setAsking(null);
+    return undefined;
   };
 
   return (
@@ -224,10 +220,7 @@ function SentList({ reports, nextOffset }: { reports: Report[]; nextOffset: numb
                       size="sm"
                       variant="secondary"
                       aria-label={`Withdraw your report: ${kindInCommunity(report)}`}
-                      onClick={() => {
-                        setAsking(report);
-                        setOpen(true);
-                      }}
+                      onClick={() => setAsking(report)}
                     >
                       {REPORT_WORDS.withdraw}
                     </Button>
@@ -239,11 +232,10 @@ function SentList({ reports, nextOffset }: { reports: Report[]; nextOffset: numb
         </ul>
       )}
       <MoreRows rows={rows} />
-      <Dialog
-        open={open}
-        onClose={() => setOpen(false)}
+      <ConfirmDialog
+        open={asking !== null}
+        onClose={() => setAsking(null)}
         onAfterClose={() => {
-          setAsking(null);
           const target = focusAfterClose.current;
           focusAfterClose.current = null;
           if (target !== null) {
@@ -251,19 +243,11 @@ function SentList({ reports, nextOffset }: { reports: Report[]; nextOffset: numb
             window.setTimeout(() => document.getElementById(target)?.focus(), 0);
           }
         }}
-        size="sm"
         title={REPORT_WORDS.withdrawQuestion}
         description={REPORT_WORDS.withdrawText}
-        footer={
-          <>
-            <Button variant="secondary" autoFocus onClick={() => setOpen(false)}>
-              {REPORT_WORDS.cancel}
-            </Button>
-            <Button variant="danger" loading={withdrawing} onClick={() => void withdraw()}>
-              {REPORT_WORDS.withdraw}
-            </Button>
-          </>
-        }
+        cancelLabel={REPORT_WORDS.cancel}
+        confirmLabel={REPORT_WORDS.withdraw}
+        onConfirm={withdraw}
       />
     </>
   );

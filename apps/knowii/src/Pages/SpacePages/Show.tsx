@@ -32,7 +32,7 @@ import { LessonQuiz } from '@/Components/SpacePages/LessonQuiz';
 import { PageEditor } from '@/Components/SpacePages/PageEditor';
 import { QuizEditor } from '@/Components/SpacePages/QuizEditor';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Button, Dialog, MarkdownContent, RelativeTime } from '@/Components/ui';
+import { Button, ConfirmDialog, MarkdownContent, RelativeTime } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with PageController.php
@@ -66,7 +66,6 @@ export default function SpacePage(props: Props) {
   const [editing, setEditing] = useState(false);
   const [editingQuiz, setEditingQuiz] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(props.progress);
   const [progressSource, setProgressSource] = useState(props.progress);
   const [savingProgress, setSavingProgress] = useState(false);
@@ -124,15 +123,13 @@ export default function SpacePage(props: Props) {
   });
 
   const deletePage = async () => {
-    setBusy(true);
     const result = await knowiiApiClient.communities.pages.delete(community.cuid, space.cuid, page.cuid);
-    setBusy(false);
-    if (result.ok) {
-      showToast({ severity: 'success', summary: `${noun} deleted` });
-      router.visit(spaceHref);
-    } else {
-      showToast({ severity: 'error', summary: result.message });
+    if (!result.ok) {
+      return result.message;
     }
+    showToast({ severity: 'success', summary: `${noun} deleted` });
+    router.visit(spaceHref);
+    return undefined;
   };
 
   const setDone = async (done: boolean): Promise<boolean> => {
@@ -337,22 +334,16 @@ export default function SpacePage(props: Props) {
         />
       )}
 
-      <Dialog
+      <ConfirmDialog
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
-        size="sm"
-        title={isCourse ? 'Delete this lesson?' : 'Delete this page?'}
-        description={`The ${noun.toLowerCase()} is deleted. This cannot be undone.`}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setConfirmDelete(false)} autoFocus>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={deletePage} loading={busy}>
-              Delete
-            </Button>
-          </>
+        title={`Delete "${page.title}"?`}
+        description={
+          isCourse ? 'The lesson, its materials, its quiz and the progress of the members in it are deleted.' : 'The page is deleted.'
         }
+        cannotBeUndone
+        confirmLabel="Delete"
+        onConfirm={deletePage}
       />
     </AppLayout>
   );

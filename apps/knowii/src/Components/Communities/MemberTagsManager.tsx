@@ -29,6 +29,7 @@ import {
   Card,
   CardBody,
   CardHeader,
+  ConfirmDialog,
   Dialog,
   DialogCloseButton,
   EmptyState,
@@ -312,19 +313,17 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
 
   const confirmDelete = async () => {
     if (!deleting) {
-      return;
+      return undefined;
     }
-    setBusy(true);
     const result = await knowiiApiClient.communities.memberTags.remove(communityCuid, deleting.cuid);
-    setBusy(false);
     if (!result.ok) {
-      showError(result.message);
-      return;
+      return result.message;
     }
     showToast({ severity: 'success', summary: `Tag "${deleting.name}" deleted` });
     setTags((current) => current.filter((tag) => tag.cuid !== deleting.cuid));
     setDeleting(null);
     onChanged?.();
+    return undefined;
   };
 
   return (
@@ -426,22 +425,13 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
         </form>
       </Dialog>
 
-      <Dialog
+      <ConfirmDialog
         open={deleting !== null}
         onClose={() => setDeleting(null)}
-        size="sm"
         title={`Delete the tag "${deleting?.name ?? ''}"?`}
         description={deleteQuestion(deleting?.members_count ?? 0)}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setDeleting(null)} autoFocus>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={() => void confirmDelete()} loading={busy}>
-              Delete
-            </Button>
-          </>
-        }
+        confirmLabel="Delete"
+        onConfirm={confirmDelete}
       />
     </Card>
   );
