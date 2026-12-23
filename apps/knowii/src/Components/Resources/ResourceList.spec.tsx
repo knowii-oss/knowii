@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Community, CommunityResource, Paginated, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { VisitorProvider } from '@/Components/Reader/Reader';
 import { ResourceList } from './ResourceList';
 
 vi.mock('@inertiajs/react', () => ({
@@ -27,7 +28,7 @@ const handlers = new Map<string, (payload: unknown) => void>();
 
 beforeAll(() => {
   Object.defineProperty(globalThis, 'route', {
-    value: (_name: string, params: Record<string, string>) =>
+    value: (_name: string, params: Record<string, string> = {}) =>
       `/community/${params['communitySlug']}/space/${params['spaceSlug']}/resource/${params['resourceSlug']}`,
     writable: true,
   });
@@ -104,7 +105,7 @@ describe('ResourceList', () => {
     renderList([resource('a', 'Smart notes')]);
 
     const list = screen.getByRole('list');
-    expect(within(list).getByRole('link', { name: /^Article.*Smart notes Smart notes description$/ })).toHaveAttribute(
+    expect(within(list).getByRole('link', { name: /^Smart notes Smart notes description Beginner · Article$/ })).toHaveAttribute(
       'href',
       '/community/tests/space/cool-links/resource/a',
     );
@@ -125,6 +126,38 @@ describe('ResourceList', () => {
 
     renderList([], true);
     expect(screen.getByRole('button', { name: 'Add a resource' })).toBeInTheDocument();
+  });
+
+  it('says that the space holds links of any kind (#1592)', () => {
+    const { unmount } = renderList([]);
+    expect(screen.getByText('Useful links will show here.')).toBeInTheDocument();
+    unmount();
+
+    renderList([], true);
+    expect(screen.getByText('Share the first useful link with the community.')).toBeInTheDocument();
+  });
+
+  it('asks a visitor to sign in only where a member can add a resource (#1592)', () => {
+    const asVisitor = (postingPolicy: Space['posting_policy']) =>
+      render(
+        <AppDataProvider>
+          <VisitorProvider value={true}>
+            <ResourceList
+              community={community}
+              space={{ ...space, posting_policy: postingPolicy }}
+              initialResources={page([])}
+              canContribute={false}
+            />
+          </VisitorProvider>
+        </AppDataProvider>,
+      );
+
+    const { unmount } = asVisitor('members');
+    expect(screen.getByRole('link', { name: 'Sign in to add a resource' })).toBeInTheDocument();
+    unmount();
+
+    asVisitor('moderators');
+    expect(screen.queryByRole('link', { name: /Sign in/ })).toBeNull();
   });
 
   it('opens the dialog to add a resource with the keyboard', async () => {

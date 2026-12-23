@@ -20,7 +20,7 @@ const PROMPT_LINK_CLASSES = 'font-bold underline hover:no-underline focus-visibl
 
 interface SignInPromptProps {
   /**
-   * What signing in allows: "Sign in to reply", "Sign in to post", "Sign in to download"
+   * What signing in allows: "Sign in to reply", "Sign in to post", "Sign in to add a resource", "Sign in to download"
    */
   children: ReactNode;
   className?: string;

@@ -118,14 +118,14 @@ export function ResourceList({ community, space, initialResources, canContribute
             Add a resource
           </Button>
         )}
-        {isVisitor && space.posting_policy === 'members' && <SignInPrompt>Sign in to post</SignInPrompt>}
+        {isVisitor && space.posting_policy === 'members' && <SignInPrompt>Sign in to add a resource</SignInPrompt>}
       </div>
 
       {resources.length === 0 ? (
         <EmptyState
           icon="🔗"
           title="No resources yet"
-          description={canContribute ? 'Share the first useful article with the community.' : 'Curated articles will show here.'}
+          description={canContribute ? 'Share the first useful link with the community.' : 'Useful links will show here.'}
         />
       ) : (
         <ul className="grid grid-cols-1 gap-3 @3xl:grid-cols-2 @6xl:grid-cols-3">

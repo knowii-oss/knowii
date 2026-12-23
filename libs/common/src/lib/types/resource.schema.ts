@@ -34,14 +34,6 @@ export const resourceLevelSchemaOptions: Array<{ name: string; level: ResourceLe
   { name: 'Expert', level: 'expert', icon: '🏆' },
 ];
 
-/**
- * Get the icon for a given resource level
- * @param level
- */
-export const getIconForResourceLevel = (level: ResourceLevel): string => {
-  return (resourceLevelSchemaOptions.find((option) => option.level === level) ?? resourceLevelSchemaOptions[0])?.icon ?? '';
-};
-
 // The page that a community resource points to, shared by the communities of the instance (ADR 0018): without its own
 // dates and counters. The community resource has the dates of the entry in its community
 export const resourceSchema = identifiableSchema.extend(slugSchema.shape).extend({
