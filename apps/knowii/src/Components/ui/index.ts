@@ -13,6 +13,7 @@ export * from './Checklist';
 export * from './cn';
 export * from './Collapsible';
 export * from './Combobox';
+export * from './ConfirmDialog';
 export * from './CountBadge';
 export * from './CoverImage';
 export * from './current-url';
