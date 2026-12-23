@@ -96,12 +96,15 @@ export function Switch({ checked, onChange, label, description, status, busy = f
             'group-data-hover:border-overlay/60 group-data-checked:border-secondary group-data-checked:bg-secondary',
             'group-data-focus:outline-2 group-data-focus:outline-offset-2 group-data-focus:outline-primary',
             'group-data-disabled:opacity-60 motion-reduce:transition-none',
+            // Forced colors take a fill away, but keep a system color: the knob shows its side, and "on" has a full track
+            'forced-colors:group-data-checked:border-[color:Highlight] forced-colors:group-data-checked:bg-[Highlight]',
           )}
         >
           <span
             className={cn(
               'size-4 translate-x-1 rounded-full bg-muted transition-transform',
               'group-data-checked:translate-x-5.5 group-data-checked:bg-white',
+              'forced-colors:bg-[ButtonText] forced-colors:group-data-checked:bg-[HighlightText]',
               'group-aria-busy:animate-pulse motion-reduce:transition-none motion-reduce:group-aria-busy:animate-none',
             )}
           />

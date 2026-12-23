@@ -99,6 +99,22 @@ export const On: Story = {
   args: { checked: true },
 };
 
+/**
+ * A contrast theme of the system (forced colors) takes fills away: the knob and the track of a switch that is on have
+ * system colors there. Look at it with "Emulate forced colors" of the browser.
+ */
+export const InForcedColors: Story = {
+  args: { checked: true },
+  play: async ({ canvasElement }) => {
+    const track = within(canvasElement).getByRole('switch', { name: 'Show pop-ups' }).firstElementChild;
+    await expect(track).toHaveClass('forced-colors:group-data-checked:bg-[Highlight]');
+    await expect(track?.firstElementChild).toHaveClass(
+      'forced-colors:bg-[ButtonText]',
+      'forced-colors:group-data-checked:bg-[HighlightText]',
+    );
+  },
+};
+
 export const WithoutDescription: Story = {
   args: { description: undefined },
 };
