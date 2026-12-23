@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AccountDeletionState, InstancePageProp } from '@knowii/common';
 import { formatFullDateTime, readKeptText, writeKeptText } from '@knowii/common';
@@ -49,8 +49,11 @@ function deletionState(state: Partial<AccountDeletionState> = {}): AccountDeleti
 
 async function openDialog(deletion?: AccountDeletionState) {
   render(<DeleteUserForm deletion={deletion} />);
-  await userEvent.click(screen.getByRole('button', { name: 'Delete Account' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
 }
+
+// The button of the page has the same name as the last button of the dialog
+const dialog = () => within(screen.getByRole('dialog', { name: 'Delete your account?' }));
 
 beforeEach(() => {
   pageProps.instance = {
@@ -67,11 +70,9 @@ describe('DeleteUserForm (#1344)', () => {
   it('tells what stays and offers the box, not ticked by default', async () => {
     await openDialog();
 
-    expect(
-      screen.getByText(
-        'Your posts, comments, resources and messages stay in their communities under the name "Deleted member". Delete what you want removed before you delete your account, or tick the box below. Afterwards, write to contact@example.com to have content removed.',
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Delete your account?' })).toHaveAccessibleDescription(
+      'Your posts, comments, resources and messages stay in their communities under the name "Deleted member". Delete what you want removed before you delete your account, or tick the box below. Afterwards, write to contact@example.com to have content removed. This cannot be undone.',
+    );
     const box = screen.getByRole('checkbox', { name: 'Also delete my posts, comments and messages' });
     expect(box).not.toBeChecked();
   });
@@ -80,11 +81,9 @@ describe('DeleteUserForm (#1344)', () => {
     delete pageProps.instance;
     await openDialog();
 
-    expect(
-      screen.getByText(
-        'Your posts, comments, resources and messages stay in their communities under the name "Deleted member". Delete what you want removed before you delete your account, or tick the box below. Afterwards, write to the operator of this site to have content removed.',
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Delete your account?' })).toHaveAccessibleDescription(
+      'Your posts, comments, resources and messages stay in their communities under the name "Deleted member". Delete what you want removed before you delete your account, or tick the box below. Afterwards, write to the operator of this site to have content removed. This cannot be undone.',
+    );
   });
 
   it('with a password and two-factor authentication, asks for the code after the password', async () => {
@@ -94,7 +93,7 @@ describe('DeleteUserForm (#1344)', () => {
     expect(password).toHaveFocus();
     await userEvent.type(password, 'secret');
     await userEvent.type(screen.getByLabelText('Enter the code of your authenticator app or a recovery code.'), '123456');
-    await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+    await userEvent.click(dialog().getByRole('button', { name: 'Delete my account' }));
 
     expect(send).toHaveBeenLastCalledWith(
       '/current-user.destroy',
@@ -113,7 +112,7 @@ describe('DeleteUserForm (#1344)', () => {
     await openDialog();
 
     await userEvent.type(screen.getByLabelText(/Enter your password/), 'secret');
-    await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+    await userEvent.click(dialog().getByRole('button', { name: 'Delete my account' }));
 
     expect(send).toHaveBeenLastCalledWith(
       '/current-user.destroy',
@@ -130,7 +129,7 @@ describe('DeleteUserForm (#1344)', () => {
     box.focus();
     await userEvent.keyboard(' ');
     expect(box).toBeChecked();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+    await userEvent.click(dialog().getByRole('button', { name: 'Delete my account' }));
 
     expect(send).toHaveBeenLastCalledWith(
       '/current-user.destroy',
@@ -154,7 +153,7 @@ describe('DeleteUserForm (#1344)', () => {
     writeKeptText({ account: 'bob1', kind: 'post', place: 's1' }, text);
     await openDialog();
     await userEvent.type(screen.getByLabelText(/Enter your password/), 'secret');
-    await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+    await userEvent.click(dialog().getByRole('button', { name: 'Delete my account' }));
     expect(readKeptText({ account: 'ada1', kind: 'post', place: 's1' })).not.toBeNull();
 
     const options = send.mock.lastCall?.[2] as { onSuccess: () => void };
@@ -175,7 +174,7 @@ describe('DeleteUserForm for an account without a password (#1521)', () => {
         'Your account has no password. To confirm that it is you, sign in again with Example account. You then come back here, and you can delete your account for a few minutes.',
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Delete my account' })).not.toBeInTheDocument();
+    expect(dialog().queryByRole('button', { name: 'Delete my account' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Confirm with Example account' })).toHaveFocus();
     expect(screen.getByRole('checkbox', { name: 'Also delete my posts, comments and messages' })).not.toBeChecked();
   });
@@ -202,7 +201,7 @@ describe('DeleteUserForm for an account without a password (#1521)', () => {
     expect(screen.queryByLabelText(/Enter your password/)).not.toBeInTheDocument();
     const box = screen.getByRole('checkbox', { name: 'Also delete my posts, comments and messages' });
     expect(box).toBeChecked();
-    const final = screen.getByRole('button', { name: 'Delete my account' });
+    const final = dialog().getByRole('button', { name: 'Delete my account' });
     expect(final).toHaveFocus();
 
     await userEvent.click(final);
@@ -215,7 +214,7 @@ describe('DeleteUserForm for an account without a password (#1521)', () => {
     const code = await screen.findByLabelText('Enter the code of your authenticator app or a recovery code.');
     expect(code).toHaveFocus();
     await userEvent.type(code, '123456');
-    await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+    await userEvent.click(dialog().getByRole('button', { name: 'Delete my account' }));
 
     expect(send).toHaveBeenLastCalledWith(
       '/current-user.destroy',
@@ -239,13 +238,13 @@ describe('DeleteUserForm for an account without a password (#1521)', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete Account' })).toHaveFocus(), { timeout: 2000 });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete my account' })).toHaveFocus(), { timeout: 2000 });
   });
 
   it('without a way to make the proof, shows no button and tells whom to write to', () => {
     render(<DeleteUserForm deletion={deletionState({ proof: 'unavailable', label: null })} />);
 
-    expect(screen.queryByRole('button', { name: 'Delete Account' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete my account' })).not.toBeInTheDocument();
     expect(
       screen.getByText(
         'This account has no password and no connected sign-in account, so it cannot confirm its deletion here. Please write to contact@example.com to have it deleted.',
