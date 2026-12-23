@@ -50,6 +50,7 @@ export const Default: Story = {
     await expect(link).toHaveAttribute('href', '/communities/atlas-garden/messages');
     await expect(link).not.toHaveAttribute('aria-current');
     await expect(link).not.toHaveClass('font-bold');
+    await expect(within(link).getByText('Messages')).not.toHaveClass('forced-colors:underline');
     await expect(link).toHaveClass('min-h-11');
     // The visible focus
     await expect(link).toHaveClass('focus-visible:outline-2', 'focus-visible:outline-offset-2', 'focus-visible:outline-primary');
@@ -67,6 +68,8 @@ export const Current: Story = {
   play: async ({ canvasElement }) => {
     const link = within(canvasElement).getByRole('link', { name: 'Messages', current: 'page' });
     await expect(link).toHaveClass('bg-overlay/15', 'font-bold', 'text-primary');
+    // The mark of the open page in forced colors, where the fill is lost
+    await expect(within(link).getByText('Messages')).toHaveClass('forced-colors:underline');
   },
 };
 

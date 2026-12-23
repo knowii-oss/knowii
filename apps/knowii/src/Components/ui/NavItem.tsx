@@ -65,7 +65,8 @@ export function NavItem({ children, icon, end, current = false, external = false
           {icon}
         </span>
       )}
-      <span className="min-w-0 grow truncate">{children}</span>
+      {/* Forced colors show no fill: a line under the words marks the open page there */}
+      <span className={cn('min-w-0 grow truncate', current && 'forced-colors:underline forced-colors:underline-offset-4')}>{children}</span>
       {end}
     </>
   );

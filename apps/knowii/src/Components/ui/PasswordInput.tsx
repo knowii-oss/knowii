@@ -100,7 +100,12 @@ export function PasswordInput({
           {password && (
             <div className="mt-2">
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-overlay/10">
-                <div className={cn('h-full rounded-full transition-all duration-300', strengthBarClasses[strength])} />
+                <div
+                  className={cn(
+                    'h-full rounded-full transition-all duration-300 forced-colors:bg-[CanvasText]',
+                    strengthBarClasses[strength],
+                  )}
+                />
               </div>
               <p className="mt-1 text-xs text-muted">{strengthLabels[strength]}</p>
             </div>
