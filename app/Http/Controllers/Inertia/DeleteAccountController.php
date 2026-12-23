@@ -49,7 +49,7 @@ class DeleteAccountController extends Controller
                     Log::warning('Account deletion refused', ['reason' => 'wrong_password', 'user' => $user->cuid]);
                 }
                 throw ValidationException::withMessages([
-                    'password' => __('The password is incorrect.'),
+                    'password' => __('auth.password'),
                 ]);
             }
 

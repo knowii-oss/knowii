@@ -65,7 +65,7 @@ class LoginApiController extends Controller
             return Hash::check($input['password'], $storedPassword) ? $user : null;
         }, self::timeboxMicroseconds());
         if ($user === null) {
-            return self::authenticationIssue('The provided credentials do not match our records.');
+            return self::authenticationIssue('The email address or the password is not correct.');
         }
 
         // Like the web app, the API needs a verified email address (#1323): no session and no token before

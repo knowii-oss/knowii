@@ -203,7 +203,7 @@ test('the wrong codes of the web challenge, the API sign-in and the deletion cou
     }
     triesStartChallenge($user, '10.0.7.4');
     triesChallenge('10.0.7.4', ['code' => '000000'])->assertSessionHasErrors('code');
-    expect(fn () => AccountDeletion::checkSecondFactor($user, '000000'))->toThrow(ValidationException::class, 'The provided two factor authentication code was invalid.');
+    expect(fn () => AccountDeletion::checkSecondFactor($user, '000000'))->toThrow(ValidationException::class, 'This code is not correct. Enter the code that your app shows now, or a recovery code.');
 
     // The minute has no try left on any path
     triesApiLogin('10.0.7.5', ['email' => $user->email, 'password' => 'password', 'code' => triesOtp($secret)])->assertStatus(Response::HTTP_TOO_MANY_REQUESTS);

@@ -176,7 +176,7 @@ test('a malformed address still gets the error of the format', function () {
 
     $this->from('/forgot-password')->post('/forgot-password', ['email' => 'not-an-address'])->assertSessionHasErrors('email');
     $response = $this->postJson('/forgot-password', ['email' => 'not-an-address'])
-        ->assertJsonPath('errors.email.0', 'The email field must be a valid email address.');
+        ->assertJsonPath('errors.email.0', 'Enter a valid email address, for example name@example.com.');
     expect($response->status())->toBeGreaterThanOrEqual(400)->toBeLessThan(500);
 
     Notification::assertNothingSent();

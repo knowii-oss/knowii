@@ -46,7 +46,7 @@ class SecondFactorCodeController extends Controller
         }
         $code = $request->input('code');
         if ($code !== null && (! is_string($code) || strlen($code) > 64)) {
-            throw ValidationException::withMessages(['code' => __('The provided two factor authentication code was invalid.')]);
+            throw ValidationException::withMessages(['code' => __('auth.app_or_recovery_code')]);
         }
 
         SecondFactorTries::validate($user, $code);

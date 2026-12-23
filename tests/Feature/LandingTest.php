@@ -632,7 +632,7 @@ test('a sign-up in the same browser keeps the link of an invitation that the ses
     landingFinishSignUp($token)->assertRedirect($accept);
 });
 
-test('"Resend verification email" holds the landing of its session, and none without one', function () {
+test('"Send the verification email again" holds the landing of its session, and none without one', function () {
     landingCommunity();
     $grace = landingGrace();
 

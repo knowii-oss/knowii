@@ -235,7 +235,7 @@ class UserApiController extends Controller
         // The same check as the web (ConfirmPassword) and the same message. A wrong password counts for the session or for
         // the token of the request (App\Support\PasswordTries)
         if ($proof === KnowiiAccountDeletionProof::Password && (! is_string($input['password']) || ! app(ConfirmPassword::class)($guard, $user, $input['password']))) {
-            throw ValidationException::withMessages(['password' => __('The password is incorrect.')]);
+            throw ValidationException::withMessages(['password' => __('auth.password')]);
         }
 
         // Two-factor authentication is never skipped. A few wrong codes a minute per account, with the page

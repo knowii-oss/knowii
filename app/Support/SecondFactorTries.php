@@ -137,7 +137,7 @@ final class SecondFactorTries
                 $onWrongCode();
             }
 
-            throw ValidationException::withMessages([$field => self::closedWords($user) ?? __('The provided two factor authentication code was invalid.')]);
+            throw ValidationException::withMessages([$field => self::closedWords($user) ?? __('auth.app_or_recovery_code')]);
         }
     }
 

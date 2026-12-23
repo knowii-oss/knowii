@@ -243,8 +243,8 @@ test('the error of the server comes back to the profile form under the name of i
         ->put('/user/profile-information', ['name' => $this->member->name, 'email' => 'not-an-address', 'headline' => str_repeat('b', 81)], ['X-Inertia-Error-Bag' => 'updateProfileInformation'])
         ->assertOk()
         ->assertInertia(fn ($page) => $page->component('Profile/Show')
-            ->where('errors.updateProfileInformation.headline', 'The headline field must not be greater than 80 characters.')
-            ->where('errors.updateProfileInformation.email', 'The email field must be a valid email address.')
+            ->where('errors.updateProfileInformation.headline', 'Use at most 80 characters for the headline.')
+            ->where('errors.updateProfileInformation.email', 'Enter a valid email address, for example name@example.com.')
             ->missing('errors.headline'));
 });
 

@@ -15,4 +15,15 @@ trait PasswordValidationRules
     {
         return ['required', 'string', Password::default(), 'confirmed'];
     }
+
+    /**
+     * The message of an empty field where a person chooses a password: "Enter your password." (lang/en/validation.php) is
+     * for the password that the account has.
+     *
+     * @return array<string, string>
+     */
+    protected function passwordMessages(): array
+    {
+        return ['password.required' => __('auth.new_password_missing')];
+    }
 }

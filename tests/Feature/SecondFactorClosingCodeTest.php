@@ -80,7 +80,8 @@ function closingCodeSignedIn(): bool
 function closingCodePlace(string $place): array
 {
     $passwordConfirmed = static fn (): array => ['auth.password_confirmed_at' => now()->getTimestamp()];
-    $invalid = 'The provided two factor authentication code was invalid.';
+    $wrongAppCode = 'This code is not correct. Enter the code that your app shows now.';
+    $invalid = 'This code is not correct. Enter the code that your app shows now, or a recovery code.';
 
     switch ($place) {
         case 'web sign-in':
@@ -106,7 +107,7 @@ function closingCodePlace(string $place): array
                 'send' => $send,
                 'right' => $recovery ? static fn (): string => 'recovery-one' : static fn (): string => app(Google2FA::class)->getCurrentOtp($secret),
                 'wrongStatus' => Response::HTTP_FOUND,
-                'wrongWords' => $recovery ? 'The provided two factor recovery code was invalid.' : $invalid,
+                'wrongWords' => $recovery ? 'This recovery code is not correct, or you already used it. Enter another one.' : $wrongAppCode,
                 'closedStatus' => Response::HTTP_FOUND,
                 'notDone' => $notDone,
             ];
@@ -166,7 +167,7 @@ function closingCodePlace(string $place): array
                 'send' => $send,
                 'right' => static fn (): string => app(Google2FA::class)->getCurrentOtp($secret),
                 'wrongStatus' => Response::HTTP_BAD_REQUEST,
-                'wrongWords' => $invalid,
+                'wrongWords' => $wrongAppCode,
                 'closedStatus' => Response::HTTP_BAD_REQUEST,
                 'notDone' => static fn () => expect($user->fresh()?->two_factor_confirmed_at)->toBeNull(),
             ];

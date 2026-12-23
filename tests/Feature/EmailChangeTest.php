@@ -156,7 +156,7 @@ test('the change of the address needs the current password: a wrong one changes 
     $ada = emailChangeMember();
 
     emailChangeRequest($ada, EMAIL_CHANGE_NEW, 'not-the-password')
-        ->assertSessionHasErrorsIn('updateProfileInformation', ['current_password' => 'The provided password does not match your current password.']);
+        ->assertSessionHasErrorsIn('updateProfileInformation', ['current_password' => 'The password is not correct. Try again.']);
     emailChangeRequest($ada, EMAIL_CHANGE_NEW, null)
         ->assertSessionHasErrorsIn('updateProfileInformation', ['current_password']);
 
@@ -175,7 +175,7 @@ test('the fifth wrong password in 15 minutes ends the session, and the address d
     // The tries of the current password count for the session, with the other forms that ask for it
     // (App\Support\PasswordTries)
     foreach (range(1, Constants::PASSWORD_TRIES - 1) as $try) {
-        $form($cookies, 'wrong-'.$try)->assertSessionHasErrorsIn('updateProfileInformation', ['current_password' => 'The provided password does not match your current password.']);
+        $form($cookies, 'wrong-'.$try)->assertSessionHasErrorsIn('updateProfileInformation', ['current_password' => 'The password is not correct. Try again.']);
     }
     $form($cookies, 'wrong-again')->assertRedirect(route('login'));
     $form($cookies, EMAIL_CHANGE_PASSWORD)->assertRedirect(route('login'));
@@ -762,7 +762,7 @@ test('a correction checks the password against the row read again', function () 
     DB::table('users')->where('id', $grace->id)->update(['password' => Hash::make('another-password-of-2026')]);
 
     expect(fn () => app(UpdatesUserProfileInformation::class)->update($stale, ['name' => 'Grace Hopper', 'email' => 'other@example.com', 'current_password' => EMAIL_CHANGE_PASSWORD]))
-        ->toThrow(ValidationException::class, 'The provided password does not match your current password.');
+        ->toThrow(ValidationException::class, 'The password is not correct. Try again.');
 
     expect($grace->fresh()->email)->toBe('grace@example.com');
     Notification::assertNothingSent();

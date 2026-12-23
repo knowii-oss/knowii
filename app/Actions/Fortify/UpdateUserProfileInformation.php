@@ -83,7 +83,7 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
             // (App\Support\PasswordTries): a wrong one counts, and the fifth wrong one in 15 minutes ends the session
             ...($checksPassword ? ['current_password' => ['required', 'string', static function (string $attribute, mixed $value, Closure $fail) use ($user): void {
                 if (! PasswordTries::check($user, static fn (): bool => is_string($value) && Hash::check($value, (string) $user->password))) {
-                    $fail(__('The provided password does not match your current password.'));
+                    $fail(__('auth.password'));
                 }
             }]] : []),
             // Only when the member sends the field (#1688): a request without it keeps the stored headline
@@ -97,7 +97,7 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
             // What the other members see (#1076, ADR 0020): known fields only, unknown keys are dropped
             'field_visibility' => ['sometimes', 'array'],
             ...array_fill_keys(array_map(fn (string $field) => 'field_visibility.'.$field, ProfileFieldVisibility::fields()), ['sometimes', 'boolean']),
-        ]);
+        ], ['name.string' => __('auth.name_missing')]);
 
         $validator->validateWithBag('updateProfileInformation');
 
@@ -192,7 +192,7 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
                 return false;
             }
             if ($account->hasPassword() && (! is_string($password) || ! Hash::check($password, (string) $account->password))) {
-                throw ValidationException::withMessages(['current_password' => __('The provided password does not match your current password.')])->errorBag('updateProfileInformation');
+                throw ValidationException::withMessages(['current_password' => __('auth.password')])->errorBag('updateProfileInformation');
             }
 
             app(ChangesEmailAddresses::class)->request($account, $address);

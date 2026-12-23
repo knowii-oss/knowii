@@ -18,8 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
  * made it), the framework compares no hash; the step then checks the password against App\Support\DummyPassword, so every
  * failed sign-in costs one hash check at the cost of the application. The challenge that it begins holds the time when it
  * began (App\Http\Requests\TwoFactorLoginRequest): it ends after a few minutes. Everything else is the step of Fortify:
- * its timebox of 200 ms, the rehash on login, the event `Failed`, the limiter `login` and the error "These credentials do
- * not match our records.".
+ * its timebox of 200 ms, the rehash on login, the event `Failed`, the limiter `login` and one error for
+ * every failed sign-in (`auth.failed`).
  */
 class RedirectIfTwoFactorAuthenticatable extends FortifyRedirectIfTwoFactorAuthenticatable
 {

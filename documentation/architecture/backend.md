@@ -196,6 +196,16 @@ Shared shapes of the API envelope (`App\Traits\ApiResponses`): the metadata is `
 
 The global exception handlers are located in `bootstrap/app.php`. They must translate all exceptions to JSON when the client requests a JSON response, and for every address of the API (`api/*`): one structure for every error, in every environment (#1716); the page `Error` is for a page request and an Inertia visit. Two answers are not this JSON: the plain-text 503 of an instance that is not configured, and an `HttpResponseException` that carries its own response.
 
+### The words of an error
+
+The words of the errors that a person meets on the sign-in, sign-up and password pages are in `lang/en`: `auth.php` (a wrong password, a wrong code, an empty name), `passwords.php` (the password reset) and `validation.php` (the messages of the rules, and in `attributes` the names of the fields). The framework merges its own files under them, so a file holds only the messages that the product changes, and a rule without a message there gets the one of the framework. `lang/en.json` holds the sentences that Fortify writes in its own code.
+
+1. A message says what to do, in plain English, without blame and without the key of a field.
+2. The API gives the same validation messages as the pages.
+3. An answer of a public form never tells whether an account exists: `auth.failed`, `passwords.user` and `passwords.token` have the same words for every address.
+4. A message in `validation.custom` is for an attribute that means the same thing in every form (`email`, `terms`). When it depends on the form (`name`), the action gives the message to its validator.
+5. The code reads a message with its key (`__('auth.password')`), and a test compares it with the text that a person reads. `tests/Feature/AccountTextsTest.php` holds the texts.
+
 ## API
 
 ### Design

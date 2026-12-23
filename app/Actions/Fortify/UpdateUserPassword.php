@@ -50,16 +50,16 @@ class UpdateUserPassword implements UpdatesUserPasswords
         $validator = Validator::make($input, [
             'current_password' => ['required', 'string', static function (string $attribute, mixed $value, Closure $fail) use ($user): void {
                 if (! PasswordTries::check($user, static fn (): bool => is_string($value) && Hash::check($value, (string) $user->password))) {
-                    $fail(__('The provided password does not match your current password.'));
+                    $fail(__('auth.password'));
                 }
             }],
             'password' => $this->passwordRules(),
-        ]);
+        ], $this->passwordMessages());
 
         // The model of the request decides (ADR 0059)
         $validator->after(static function (ValidatorContract $validator) use ($user): void {
             if ($user->addressWasNeverVerified() && ! $validator->errors()->has('current_password')) {
-                $validator->errors()->add('current_password', __('The provided password does not match your current password.'));
+                $validator->errors()->add('current_password', __('auth.password'));
             }
         });
 

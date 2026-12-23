@@ -597,7 +597,7 @@ test('with two-factor authentication on, the web asks for the code after the pro
     freshCallback(freshStartProof());
 
     $this->delete('/user')->assertSessionHasErrors('code');
-    $this->delete('/user', ['code' => '000000'])->assertSessionHasErrors(['code' => 'The provided two factor authentication code was invalid.']);
+    $this->delete('/user', ['code' => '000000'])->assertSessionHasErrors(['code' => 'This code is not correct. Enter the code that your app shows now, or a recovery code.']);
     expect(freshAccountExists($this->member))->toBeTrue()->and(freshProofOf($this->member))->not->toBeNull();
 
     $this->delete('/user', ['code' => (new Google2FA)->getCurrentOtp($secret)])->assertSessionHasNoErrors();
@@ -610,7 +610,7 @@ test('with two-factor authentication on, the web limits the tries of the code', 
     freshCallback(freshStartProof());
 
     foreach (range(1, Constants::SECOND_FACTOR_TRIES_PER_MINUTE) as $try) {
-        $this->delete('/user', ['code' => '00000'.$try])->assertSessionHasErrors(['code' => 'The provided two factor authentication code was invalid.']);
+        $this->delete('/user', ['code' => '00000'.$try])->assertSessionHasErrors(['code' => 'This code is not correct. Enter the code that your app shows now, or a recovery code.']);
     }
     $this->delete('/user', ['code' => 'recovery-one'])->assertSessionHasErrors(['code' => 'Too many tries. Please wait a minute, then try again.']);
 
@@ -649,7 +649,7 @@ test('an account with a password still needs its password: a recorded proof does
 
     expect(AccountDeletion::confirmedUntil($withPassword->fresh() ?? $withPassword))->toBeNull();
 
-    $this->actingAs($withPassword)->delete('/user')->assertSessionHasErrors(['password' => 'The password is incorrect.']);
+    $this->actingAs($withPassword)->delete('/user')->assertSessionHasErrors(['password' => 'The password is not correct. Try again.']);
     Sanctum::actingAs($withPassword->fresh() ?? $withPassword, ['account:delete']);
     $this->deleteJson(ApiRoutes::path(ApiRoutes::USER))->assertStatus(400)->assertJsonValidationErrorFor('password', 'errors');
     expect(fn () => app(DeletesAccounts::class)->deleteAfterSignIn($withPassword->fresh() ?? $withPassword))->toThrow(BusinessException::class);

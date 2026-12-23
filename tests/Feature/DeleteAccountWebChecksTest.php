@@ -43,7 +43,7 @@ test('with two-factor authentication, the web deletion asks for the code after t
     expect($user->fresh())->not->toBeNull();
 
     $this->actingAs($user)->delete('/user', ['password' => 'password', 'code' => '000000'])
-        ->assertSessionHasErrors(['code' => 'The provided two factor authentication code was invalid.']);
+        ->assertSessionHasErrors(['code' => 'This code is not correct. Enter the code that your app shows now, or a recovery code.']);
     expect($user->fresh())->not->toBeNull();
 });
 
@@ -83,7 +83,7 @@ test('a wrong password never reaches the code, and the code is not asked without
     webChecksTurnOnTwoFactor($user);
 
     $this->actingAs($user)->delete('/user', ['password' => 'wrong', 'code' => 'recovery-one'])
-        ->assertSessionHasErrors(['password' => 'The password is incorrect.'])
+        ->assertSessionHasErrors(['password' => 'The password is not correct. Try again.'])
         ->assertSessionDoesntHaveErrors('code');
     expect($user->fresh())->not->toBeNull();
 
@@ -97,7 +97,7 @@ test('the fifth wrong password of the web deletion in 15 minutes ends the sessio
     $cookies = signInWithForm($user)['session'];
 
     foreach (range(1, 4) as $try) {
-        browserWith($cookies)->delete('/user', ['password' => 'wrong-'.$try])->assertSessionHasErrors(['password' => 'The password is incorrect.']);
+        browserWith($cookies)->delete('/user', ['password' => 'wrong-'.$try])->assertSessionHasErrors(['password' => 'The password is not correct. Try again.']);
     }
 
     // The fifth one ends the session (App\Support\PasswordTries): the sign-in page, also with the right password after it
@@ -119,7 +119,7 @@ test('wrong codes of the deletion that are sent at the same time give at most 5 
     // The wrong codes that the minute already counted
     foreach (range(1, $counted) as $try) {
         if ($counted > 0) {
-            expect(fn () => AccountDeletion::checkSecondFactor($user, '00000'.$try))->toThrow(ValidationException::class, 'The provided two factor authentication code was invalid.');
+            expect(fn () => AccountDeletion::checkSecondFactor($user, '00000'.$try))->toThrow(ValidationException::class, 'This code is not correct. Enter the code that your app shows now, or a recovery code.');
         }
     }
 
@@ -173,7 +173,7 @@ test('wrong codes of the deletion that are sent at the same time give at most 5 
         ->and($started)->toBe($left + 1)
         ->and(array_count_values($answers))->toBe([
             'Too many tries. Please wait a minute, then try again.' => 1,
-            'The provided two factor authentication code was invalid.' => $left,
+            'This code is not correct. Enter the code that your app shows now, or a recovery code.' => $left,
         ]);
 
     // A right code is refused too, until the minute is over: then it passes
@@ -199,7 +199,7 @@ test('a right code of the deletion uses no try, and a request without a code nei
 
     // The five tries of the minute are all there
     foreach (range(1, 5) as $try) {
-        expect(fn () => AccountDeletion::checkSecondFactor($user, '00000'.$try))->toThrow(ValidationException::class, 'The provided two factor authentication code was invalid.');
+        expect(fn () => AccountDeletion::checkSecondFactor($user, '00000'.$try))->toThrow(ValidationException::class, 'This code is not correct. Enter the code that your app shows now, or a recovery code.');
     }
     expect(fn () => AccountDeletion::checkSecondFactor($user, '000006'))->toThrow(ValidationException::class, 'Too many tries. Please wait a minute, then try again.');
 });
