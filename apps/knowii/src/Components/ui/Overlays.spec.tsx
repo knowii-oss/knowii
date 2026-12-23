@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Dialog, DialogCloseButton } from './Dialog';
 import { Drawer } from './Drawer';
@@ -434,5 +434,31 @@ describe('Select', () => {
     await userEvent.keyboard('{ArrowDown}');
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(button).toHaveTextContent('Expert'));
+  });
+
+  it('opens its list with Enter, and never sends the form', async () => {
+    const send = vi.fn((event: React.FormEvent) => event.preventDefault());
+    render(
+      <form onSubmit={send}>
+        <SelectHarness />
+        <button type="submit">Save</button>
+      </form>,
+    );
+    const button = screen.getByRole('button', { name: /Level/ });
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(await screen.findByRole('listbox')).toBeInTheDocument();
+    expect(send).not.toHaveBeenCalled();
+
+    // A second Enter chooses the option of the list, and closes it
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(button).toHaveTextContent('Beginner'));
+    await waitFor(() => expect(button).toHaveFocus());
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+
+    // A key that stays down does not open the list again and again
+    fireEvent.keyDown(button, { key: 'Enter', repeat: true });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(send).not.toHaveBeenCalled();
   });
 });
