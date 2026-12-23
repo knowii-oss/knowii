@@ -6,8 +6,9 @@ import { cn } from './cn';
 export type DotTone = 'online';
 
 const toneClasses: Record<DotTone, string> = {
-  // The ring has the color of the surface, so the dot stands out on the avatar under it
-  online: 'size-2.5 rounded-full bg-success ring-2 ring-surface',
+  // The ring has the color of the surface, so the dot stands out on the avatar under it. Forced colors drop the fill and
+  // the ring: a border that fills the shape keeps the dot, in the color of the text
+  online: 'size-2.5 rounded-full bg-success ring-2 ring-surface forced-colors:border-5 forced-colors:border-current',
 };
 
 export interface DotProps {

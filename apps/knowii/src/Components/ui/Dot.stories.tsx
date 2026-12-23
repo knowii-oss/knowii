@@ -32,6 +32,8 @@ export const Online: Story = {
     const dot = canvasElement.querySelector('span');
     await expect(dot).toHaveAttribute('aria-hidden', 'true');
     await expect(dot).toBeEmptyDOMElement();
+    // The shape in forced colors, where the fill is lost
+    await expect(dot).toHaveClass('forced-colors:border-5', 'forced-colors:border-current');
     // Nothing else is in the page: no text, no role, and the keyboard does not stop on it
     await expect(canvasElement).toHaveTextContent(/^$/);
     await expect(canvasElement.querySelectorAll('[role], [tabindex], [aria-label]')).toHaveLength(0);

@@ -48,6 +48,8 @@ export const MiddleStep: Story = {
     await expect(items[0]).not.toHaveAttribute('aria-current');
     await expect(items[2]).toHaveAttribute('aria-current', 'step');
     await expect(items[2]).not.toHaveTextContent('(completed)');
+    // The mark of the current step in forced colors, where the fill is lost
+    await expect(items[2]?.firstElementChild).toHaveClass('forced-colors:border-[color:Highlight]');
     await expect(items[3]).not.toHaveAttribute('aria-current');
   },
 };

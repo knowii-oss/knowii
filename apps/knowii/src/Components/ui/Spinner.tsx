@@ -23,7 +23,14 @@ interface SpinnerProps {
 export function Spinner({ size = 'md', label = 'Loading', className }: SpinnerProps) {
   return (
     <span role="status" className={cn('inline-flex items-center justify-center', className)}>
-      <span aria-hidden="true" className={cn('animate-spin rounded-full border-overlay/20 border-t-secondary', sizeClasses[size])} />
+      {/* Forced colors give the four sides one color: the top side takes the color of the page, so the turn shows */}
+      <span
+        aria-hidden="true"
+        className={cn(
+          'animate-spin rounded-full border-overlay/20 border-t-secondary forced-colors:border-t-[color:Canvas]',
+          sizeClasses[size],
+        )}
+      />
       <span className="sr-only">{label}</span>
     </span>
   );
