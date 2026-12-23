@@ -179,7 +179,8 @@ describe('the list of an events space (#1514, design 6.1 and 11.3)', () => {
     it('names the host, or "Deleted member" when the account of the host is gone', () => {
       renderList({ events: [eventFixture('e1', 'Weekly review'), eventFixture('e2', 'Workshop', { host: null })] });
 
-      expect(screen.getByText('Hosted by Ada Lovelace')).toBeInTheDocument();
+      // A long name breaks: jsdom has no layout, the class is what a test can see
+      expect(screen.getByText('Hosted by Ada Lovelace')).toHaveClass('wrap-anywhere');
       expect(screen.getByText('Hosted by Deleted member')).toBeInTheDocument();
       // The name of the host is text: the list has no link to a member
       expect(screen.queryByRole('link', { name: /Ada Lovelace/ })).toBeNull();

@@ -87,7 +87,14 @@ export function ConversationView(props: ConversationViewProps) {
           )}
         </div>
         {other && (
-          <Button variant="ghost" size="sm" onClick={() => void toggleBlock()} loading={busy}>
+          <Button
+            variant="ghost"
+            size="sm"
+            // The name of the member can be long: the button breaks it, and stays in the width of the screen
+            className="h-auto min-h-8 max-w-full shrink py-1 text-left whitespace-normal wrap-anywhere"
+            onClick={() => void toggleBlock()}
+            loading={busy}
+          >
             <FaBan aria-hidden="true" />
             {props.blockedByMe ? `Unblock ${other.name}` : `Block ${other.name}`}
           </Button>

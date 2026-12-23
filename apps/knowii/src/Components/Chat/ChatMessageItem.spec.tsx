@@ -38,6 +38,13 @@ function renderItem(props: Partial<ChatMessageItemProps> = {}) {
   );
 }
 
+// jsdom has no layout: the class is what a test can see
+it('breaks a long name of an author', () => {
+  renderItem();
+
+  expect(screen.getByText('Ada Lovelace')).toHaveClass('min-w-0', 'wrap-anywhere');
+});
+
 describe('the actions of a member on their own message', () => {
   it('offers the edit and the delete in a chat space', () => {
     renderItem();
@@ -72,7 +79,7 @@ describe('the line that says that a member left a group conversation (ADR 0028)'
   it('names the member who left and offers no action', () => {
     renderItem({ message: { ...message, body: '', body_html: '', notice: 'left' }, currentUserCuid: 'someone-else' });
 
-    expect(screen.getByText('Ada Lovelace left the conversation.')).toBeInTheDocument();
+    expect(screen.getByText('Ada Lovelace left the conversation.')).toHaveClass('wrap-anywhere');
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 

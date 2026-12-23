@@ -78,6 +78,7 @@ describe('ResourceDetails', () => {
     expect(screen.getByRole('img', { name: 'A notebook' })).toHaveAttribute('src', '/storage/resources/r/cover.webp');
     expect(screen.getByRole('list', { name: 'Keywords' })).toHaveTextContent('zettelkasten');
     expect(screen.getByRole('link', { name: 'Ada' })).toHaveAttribute('href', '/community/tests/member/ada');
+    expect(screen.getByText(/Added by/)).toHaveClass('wrap-anywhere');
     expect(screen.getByRole('link', { name: 'Open the article' })).toHaveAttribute('href', 'https://www.example.com/smart');
   });
 

@@ -48,7 +48,9 @@ export function ChatMessageItem(props: ChatMessageItemProps) {
   // A line of a conversation that says what happened (ADR 0028): no actions, no reactions
   if (message.notice === 'left') {
     return (
-      <p className="px-2 py-2 text-center text-sm text-muted italic">{message.author?.name ?? 'Deleted member'} left the conversation.</p>
+      <p className="px-2 py-2 text-center text-sm wrap-anywhere text-muted italic">
+        {message.author?.name ?? 'Deleted member'} left the conversation.
+      </p>
     );
   }
 
@@ -74,7 +76,7 @@ export function ChatMessageItem(props: ChatMessageItemProps) {
       <Avatar name={authorName} imageUrl={message.author?.avatar_url ?? null} size="sm" />
       <div className="flex min-w-0 grow flex-col gap-1">
         <header className="flex flex-wrap items-baseline gap-x-2 text-sm">
-          <span className="font-bold">{authorName}</span>
+          <span className="min-w-0 font-bold wrap-anywhere">{authorName}</span>
           <span className="text-xs text-muted">
             <RelativeTime date={message.created_at} />
             {message.edited_at && ' · edited'}

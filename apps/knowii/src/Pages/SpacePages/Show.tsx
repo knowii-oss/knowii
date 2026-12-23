@@ -183,7 +183,7 @@ export default function SpacePage(props: Props) {
               {progress && ` · ${progress.course.completed} of ${progress.course.total} done`}
             </p>
             <h1 className="text-2xl font-extrabold">{page.title}</h1>
-            <p className="text-xs text-muted">
+            <p className="text-xs wrap-anywhere text-muted">
               Updated <RelativeTime date={page.updated_at} />
               {page.author ? ` by ${page.author.name}` : ''}
             </p>

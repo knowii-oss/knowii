@@ -239,7 +239,7 @@ export default function PostPage(props: Props) {
               <RemovalNote communityName={community.name} caseCuid={post.removal_case_cuid} />
             )}
             {!isMarker && (
-              <p className="text-sm text-muted">
+              <p className="text-sm wrap-anywhere text-muted">
                 {post.author ? post.author.name : 'Deleted member'} · <RelativeTime date={post.created_at} />
                 {post.edited_at && (
                   <>

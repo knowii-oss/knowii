@@ -530,7 +530,7 @@ export function CommentSection(props: CommentSectionProps) {
             {comment.removal_case_cuid !== undefined && <RemovalNote communityName={community.name} caseCuid={comment.removal_case_cuid} />}
           </>
         ) : (
-          <p className="text-xs text-muted">
+          <p className="text-xs wrap-anywhere text-muted">
             <span className="font-bold text-primary">{authorName}</span> · <RelativeTime date={comment.created_at} />
             {comment.edited_at && ' · edited'}
           </p>
@@ -662,7 +662,7 @@ export function CommentSection(props: CommentSectionProps) {
               </Button>
               {isCollapsed ? (
                 <p id={threadId} className="flex min-h-8 items-center text-xs text-muted">
-                  <span className="font-bold text-primary">
+                  <span className="font-bold wrap-anywhere text-primary">
                     {comment.deleted_at !== null ? 'Deleted comment' : comment.author ? comment.author.name : 'Deleted member'}
                   </span>
                   &nbsp;· {replyCount === 0 ? 'no replies' : replyCount === 1 ? '1 reply' : `${replyCount} replies`}
