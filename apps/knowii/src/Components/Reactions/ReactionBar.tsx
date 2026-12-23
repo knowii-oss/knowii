@@ -198,7 +198,7 @@ export function ReactionBar({ target, initialReactions, canReact, itemLabel, loa
                 <p className="font-bold">
                   <span className="text-lg">{entry.emoji}</span> ({entry.members.length})
                 </p>
-                <p className="text-sm text-muted">{entry.members.map((member) => member.name).join(', ')}</p>
+                <p className="text-sm wrap-anywhere text-muted">{entry.members.map((member) => member.name).join(', ')}</p>
               </li>
             ))}
           </ul>

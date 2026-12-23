@@ -95,8 +95,8 @@ export function MemberPicker({
       </Label>
       <div className="mt-1 flex flex-wrap items-center gap-1 rounded-lg border border-border bg-well p-1 focus-within:outline-2 focus-within:outline-primary">
         {value.map((member) => (
-          <span key={member.cuid} className="flex items-center gap-1 rounded-full bg-overlay/10 py-0.5 pr-1 pl-2 text-sm">
-            {member.name}
+          <span key={member.cuid} className="flex max-w-full items-center gap-1 rounded-full bg-overlay/10 py-0.5 pr-1 pl-2 text-sm">
+            <span className="min-w-0 wrap-anywhere">{member.name}</span>
             <button
               type="button"
               aria-label={`Remove ${member.name}`}
@@ -106,7 +106,7 @@ export function MemberPicker({
                 focusAfterRender(() => inputRef.current);
               }}
               // 44 px on a touch screen (`touch-target`), 24 px from the `md` width, where the chip stays one line high
-              className="touch-target min-w-11 justify-center rounded-full hover:bg-overlay/20 focus-visible:outline-2 focus-visible:outline-primary md:size-6 md:min-w-0"
+              className="touch-target min-w-11 shrink-0 justify-center rounded-full hover:bg-overlay/20 focus-visible:outline-2 focus-visible:outline-primary md:size-6 md:min-w-0"
             >
               <FaXmark aria-hidden="true" className="size-3" />
             </button>
@@ -145,7 +145,7 @@ export function MemberPicker({
             className={({ focus }) => cn('flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm', focus && 'bg-overlay/15')}
           >
             <Avatar name={member.name} imageUrl={member.avatar_url} size="sm" />
-            <span className="font-bold">{member.name}</span>
+            <span className="min-w-0 font-bold wrap-anywhere">{member.name}</span>
             <span className="text-muted">@{member.username}</span>
           </ComboboxOption>
         ))}

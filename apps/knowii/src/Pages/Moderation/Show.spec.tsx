@@ -188,6 +188,7 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
 
     const reports = within(screen.getByRole('region', { name: 'Reports' })).getAllByRole('listitem');
     expect(within(reports[0]!).getByRole('link', { name: 'Mo Moderator' })).toHaveAttribute('href', '/members.show/atlas/mo');
+    expect(within(reports[0]!).getByRole('link', { name: 'Mo Moderator' })).toHaveClass('min-w-0', 'wrap-anywhere');
     expect(reports[0]).toHaveTextContent('Spam');
     expect(reports[0]).toHaveTextContent('You reported this');
     expect(reports[1]).toHaveTextContent('Deleted member');
@@ -364,6 +365,7 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
         'A message of another participant',
         'Bruno AuthorDec 18, 2026This message was deleted.',
       ]);
+      expect(within(lines[0]!).getByText('Bruno Author')).toHaveClass('min-w-0', 'wrap-anywhere');
       await expectNoAxeViolations();
     });
 

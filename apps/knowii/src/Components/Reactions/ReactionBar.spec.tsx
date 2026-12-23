@@ -287,7 +287,7 @@ describe('ReactionBar', () => {
     await userEvent.click(screen.getByRole('button', { name: 'See who reacted to this post' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Reactions' });
-    expect(within(dialog).getByText('Ada, Bob')).toBeInTheDocument();
+    expect(within(dialog).getByText('Ada, Bob')).toHaveClass('wrap-anywhere');
   });
 
   it('shows nothing to people who cannot react when there is no reaction', () => {

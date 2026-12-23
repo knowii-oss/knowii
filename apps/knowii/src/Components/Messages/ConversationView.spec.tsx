@@ -66,6 +66,8 @@ it('breaks a long name in the button "Block"', () => {
   renderView([me, ada]);
 
   expect(screen.getByRole('button', { name: 'Block Ada Lovelace' })).toHaveClass(
+    'h-auto',
+    'min-h-8',
     'max-w-full',
     'shrink',
     'whitespace-normal',

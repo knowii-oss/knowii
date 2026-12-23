@@ -111,11 +111,15 @@ describe('MemberPicker (#1186)', () => {
       expect.stringContaining('Ada Lovelace'),
       expect.stringContaining('Bob Marley'),
     ]);
+    // A long name breaks, in the list and in the chip
+    expect(within(options[0] as HTMLElement).getByText('Ada Lovelace')).toHaveClass('min-w-0', 'wrap-anywhere');
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(onChange).toHaveBeenCalledWith([ada]));
 
     rerender(<MemberPicker id="to" label="To" communityCuid="c1" value={[ada]} onChange={onChange} excludeCuids={['me']} max={9} />);
-    expect(screen.getByRole('button', { name: 'Remove Ada Lovelace' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Ada Lovelace' })).toHaveClass('shrink-0');
+    expect(screen.getByText('Ada Lovelace')).toHaveClass('min-w-0', 'wrap-anywhere');
+    expect(screen.getByText('Ada Lovelace').parentElement).toHaveClass('max-w-full');
     await userEvent.click(screen.getByRole('combobox', { name: 'To' }));
     await userEvent.keyboard('{Backspace}');
     expect(onChange).toHaveBeenLastCalledWith([]);
