@@ -525,6 +525,16 @@ describe('the card when the window gets the focus again: another tab may have ch
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('says why "Hide" is refused while the card is still open', async () => {
+    update.mockResolvedValue(refused);
+    get.mockResolvedValue(answer(gettingStartedFixture()));
+    render(home(gettingStartedFixture()));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Hide' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Getting started is done');
+  });
+
   it('keeps the error of "Hide" until the card changes', async () => {
     update.mockResolvedValue({ ok: false, status: 500, message: 'Try again.', errors: {} });
     get.mockResolvedValueOnce(answer(gettingStartedFixture())).mockResolvedValueOnce(answer(finished));
