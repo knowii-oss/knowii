@@ -44,17 +44,26 @@ function cardToKeep(kept: GettingStarted | null, loaded: GettingStarted | null):
  * The "Getting started" card of a new member (#1398, ADR 0083, design 6.2 and 6.3): two or three first steps that tick
  * themselves when a page loads. It renders nothing without a card. "Hide" replaces it by a status line that says where to
  * find it. A finished card shows one last time, with "Close".
+ *
+ * An open card reads its state again when the window gets the focus, like the number of the bell: another tab may have
+ * hidden it, finished it or done a step.
  */
 export function GettingStartedCard({ card: loaded, community: pageCommunity }: GettingStartedCardProps) {
   const route = useRoute();
   const id = useId();
   const [card, setCard] = useState(loaded);
+  // The prop that the card follows already: only a new one from the page replaces what the card read itself
+  const [followed, setFollowed] = useState(loaded);
   const [gone, setGone] = useState<'hidden' | 'closed' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const running = useRef(false);
   const mounted = useRef(true);
   const status = useRef<HTMLParagraphElement>(null);
+  const section = useRef<HTMLElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  // The answer of an older read never replaces a newer one, nor the choice of the member
+  const readId = useRef(0);
   const focusAfterRender = useFocusAfterRender();
 
   useEffect(() => {
@@ -64,24 +73,80 @@ export function GettingStartedCard({ card: loaded, community: pageCommunity }: G
     };
   }, []);
 
-  const kept = cardToKeep(card, loaded);
-  if (kept !== card) {
+  let kept = card;
+  if (loaded !== followed) {
+    kept = cardToKeep(card, loaded);
+    setFollowed(loaded);
     setCard(kept);
   }
 
   const community = pageCommunity ?? kept?.community;
-  if (kept === null || community === undefined || gone === 'closed') {
-    return null;
-  }
 
   // The history of the tab forgets the card too: "Back" to this page does not bring it again
   const forget = () => router.replaceProp('gettingStarted', null);
+
+  const readAgain = async () => {
+    if (running.current || kept === null || community === undefined) {
+      return;
+    }
+    const id = ++readId.current;
+    const isLast = () => mounted.current && id === readId.current;
+    const { get, update } = knowiiApiClient.communities.gettingStarted;
+    let result = await get(community.cuid);
+    // The last step was done elsewhere: the card is finished, as a page load finishes it
+    if (isLast() && result.ok && result.data.state === 'open' && result.data.all_done) {
+      result = await update(community.cuid, 'done');
+    }
+    // Without an answer the card stays: the next focus asks again
+    if (!isLast() || !result.ok) {
+      return;
+    }
+    const now = result.data;
+    const hadFocus = section.current?.contains(document.activeElement) === true;
+    if (now.state === 'hidden') {
+      setGone('hidden');
+      if (hadFocus) {
+        focusAfterRender(() => status.current);
+      }
+      forget();
+      return;
+    }
+    if (now.state === kept.state && now.done_count === kept.done_count && now.total === kept.total) {
+      return;
+    }
+    const next = { ...now, ...(kept.community ? { community: kept.community } : {}) };
+    setCard(next);
+    if (hadFocus) {
+      // "Hide" is gone from a finished card
+      focusAfterRender(() => (section.current?.contains(document.activeElement) ? null : closeButton.current));
+    }
+    router.replaceProp('gettingStarted', next);
+  };
+  const readAgainRef = useRef(readAgain);
+  useEffect(() => {
+    readAgainRef.current = readAgain;
+  });
+
+  const isOpen = kept?.state === 'open' && community !== undefined && gone === null;
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    const onFocus = () => void readAgainRef.current();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [isOpen]);
+
+  if (kept === null || community === undefined || gone === 'closed') {
+    return null;
+  }
 
   const hide = async () => {
     if (running.current) {
       return;
     }
     running.current = true;
+    readId.current += 1;
     setBusy(true);
     setError(undefined);
     const result = await knowiiApiClient.communities.gettingStarted.update(community.cuid, 'hidden');
@@ -164,6 +229,7 @@ export function GettingStartedCard({ card: loaded, community: pageCommunity }: G
 
   return (
     <section
+      ref={section}
       aria-labelledby={`${id}-title`}
       data-testid="getting-started-card"
       className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5 text-primary"
@@ -191,7 +257,7 @@ export function GettingStartedCard({ card: loaded, community: pageCommunity }: G
           </LinkButton>
         )}
         {done ? (
-          <Button variant="secondary" size="sm" className="min-h-11 md:min-h-8" onClick={close}>
+          <Button ref={closeButton} variant="secondary" size="sm" className="min-h-11 md:min-h-8" onClick={close}>
             {GETTING_STARTED_WORDS.close}
           </Button>
         ) : (

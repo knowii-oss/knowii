@@ -1,6 +1,6 @@
 import type { MockInstance } from 'vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { ApiResult, GettingStarted } from '@knowii/common';
@@ -37,9 +37,11 @@ const saved = (state: GettingStarted['state']): ApiResult<GettingStarted> => ({
 const refused: ApiResult<GettingStarted> = { ok: false, status: 422, message: 'Getting started is done', errors: {} };
 
 let update: MockInstance<typeof knowiiApiClient.communities.gettingStarted.update>;
+let get: MockInstance<typeof knowiiApiClient.communities.gettingStarted.get>;
 beforeEach(() => {
   inertia.replaceProp.mockClear();
   update = vi.spyOn(knowiiApiClient.communities.gettingStarted, 'update');
+  get = vi.spyOn(knowiiApiClient.communities.gettingStarted, 'get');
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -279,6 +281,116 @@ describe('the card when the props of the page load again', () => {
     expect(screen.getByRole('status')).toHaveFocus();
     expect(screen.getByRole('status')).toHaveTextContent('page of Garden Club.');
     expect(screen.queryByRole('region')).toBeNull();
+  });
+});
+
+describe('the card when the window gets the focus again: another tab may have changed it', () => {
+  const answer = (data: GettingStarted): ApiResult<GettingStarted> => ({ ok: true, message: '', data });
+  const windowFocus = () => act(async () => void fireEvent.focus(window));
+
+  it('becomes the status line when another tab hid the card', async () => {
+    get.mockResolvedValue(saved('hidden'));
+    render(home(gettingStartedFixture()));
+
+    await windowFocus();
+
+    expect(get).toHaveBeenCalledExactlyOnceWith('c1');
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('Getting started is hidden.');
+    // The focus was not in the card: it stays where it was
+    expect(screen.getByRole('status')).not.toHaveFocus();
+    expect(inertia.replaceProp).toHaveBeenCalledExactlyOnceWith('gettingStarted', null);
+
+    await windowFocus();
+    expect(get).toHaveBeenCalledOnce();
+  });
+
+  it('gives the focus to the status line when the focus was in the card', async () => {
+    get.mockResolvedValue(saved('hidden'));
+    render(home(gettingStartedFixture()));
+    screen.getByRole('button', { name: 'Hide' }).focus();
+
+    await windowFocus();
+
+    expect(screen.getByRole('status')).toHaveFocus();
+  });
+
+  it('shows the finished card when another tab finished it, and "Close" gets the focus of "Hide"', async () => {
+    get.mockResolvedValue(answer(finished));
+    render(dashboard(gettingStartedFixture({}, { card: { community } })));
+    screen.getByRole('button', { name: 'Hide' }).focus();
+
+    await windowFocus();
+
+    expect(screen.getByRole('region', { name: 'You are all set' })).toBeInTheDocument();
+    // The answer of the API does not name the community: the card of the dashboard keeps it
+    expect(screen.getByRole('link', { name: 'Open Garden Club' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    expect(inertia.replaceProp).toHaveBeenCalledExactlyOnceWith('gettingStarted', { ...finished, community });
+    expect(update).not.toHaveBeenCalled();
+
+    await windowFocus();
+    expect(get).toHaveBeenCalledOnce();
+  });
+
+  it('finishes the card when its last step was done in another tab', async () => {
+    get.mockResolvedValue(answer(gettingStartedFixture(allDone)));
+    update.mockResolvedValue(answer(finished));
+    render(home(gettingStartedFixture()));
+
+    await windowFocus();
+
+    expect(update).toHaveBeenCalledExactlyOnceWith('c1', 'done');
+    expect(screen.getByRole('region', { name: 'You are all set' })).toBeInTheDocument();
+  });
+
+  it('ticks the steps, also when the page renders again with its first props', async () => {
+    get.mockResolvedValue(answer(gettingStartedFixture({ profile: true })));
+    const first = gettingStartedFixture();
+    const { rerender } = render(home(first));
+
+    await windowFocus();
+    expect(screen.getByText('1 of 3 done')).toBeInTheDocument();
+    rerender(home(first));
+    expect(screen.getByText('1 of 3 done')).toBeInTheDocument();
+
+    // Nothing new: the history of the tab is not written again
+    await windowFocus();
+    expect(inertia.replaceProp).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the card when the server does not answer', async () => {
+    get.mockResolvedValue({ ok: false, status: 500, message: 'No', errors: {} });
+    render(home(gettingStartedFixture()));
+
+    await windowFocus();
+
+    expect(screen.getByRole('region', { name: 'Getting started' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(inertia.replaceProp).not.toHaveBeenCalled();
+  });
+
+  it('ignores an answer that comes after "Hide"', async () => {
+    let late: (result: ApiResult<GettingStarted>) => void = () => undefined;
+    get.mockReturnValue(new Promise((resolve) => (late = resolve)));
+    update.mockResolvedValue(saved('hidden'));
+    render(home(gettingStartedFixture()));
+
+    await windowFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveFocus());
+    await act(async () => late(answer(gettingStartedFixture({ profile: true }))));
+
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(inertia.replaceProp).toHaveBeenCalledExactlyOnceWith('gettingStarted', null);
+  });
+
+  it('asks nothing without a card', async () => {
+    render(home(null));
+
+    await windowFocus();
+
+    expect(get).not.toHaveBeenCalled();
   });
 });
 

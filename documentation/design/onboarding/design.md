@@ -191,8 +191,8 @@ Each decision has its reason and the option that was refused. Decisions 3.2 (who
 
 ### 3.19 No live update
 
-1. The card reads its steps when the page loads. A step that a member does in another tab ticks at the next load.
-2. Reason: rules.md, Architecture rule 8 (no polling), and a broadcast per step for a hint that a page load shows.
+1. The card reads its steps when the page loads. An open card reads them again when the window gets the focus, as the number of the bell does: it follows what the member did in another tab (a step, "Hide", the end of the card). When the last step was done there, the card stores `done` with the `PATCH` of 3.20.
+2. No broadcast. Reason: rules.md, Architecture rule 8 (no polling), and a broadcast per step for a hint that a page load shows.
 
 ### 3.20 API parity
 
