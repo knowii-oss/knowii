@@ -88,14 +88,14 @@ export function GettingStartedCard({ card: loaded, community: pageCommunity }: G
   const forget = () => router.replaceProp('gettingStarted', null);
 
   /**
-   * Shows the card as the server gave it now. An open card only: a finished one, and one that the member hid, stay
+   * Shows the card as the server gave it now. An open card only: a finished one stays
    */
   const follow = (now: GettingStarted) => {
     const shown = latest.current;
-    if (shown.gone !== null || shown.kept?.state !== 'open') {
+    if (shown?.state !== 'open') {
       return;
     }
-    if (now.state === 'open' && JSON.stringify(now.steps) === JSON.stringify(shown.kept.steps)) {
+    if (now.state === 'open' && JSON.stringify(now.steps) === JSON.stringify(shown.steps)) {
       return;
     }
     const hadFocus = section.current?.contains(document.activeElement) === true;
@@ -108,7 +108,7 @@ export function GettingStartedCard({ card: loaded, community: pageCommunity }: G
       forget();
       return;
     }
-    const next = { ...now, ...(shown.kept.community ? { community: shown.kept.community } : {}) };
+    const next = { ...now, ...(shown.community ? { community: shown.community } : {}) };
     setCard(next);
     if (hadFocus) {
       // "Hide" is gone from a finished card
@@ -141,10 +141,10 @@ export function GettingStartedCard({ card: loaded, community: pageCommunity }: G
     }
   };
   const readAgainRef = useRef(readAgain);
-  const latest = useRef({ kept, gone });
+  const latest = useRef(kept);
   useEffect(() => {
     readAgainRef.current = readAgain;
-    latest.current = { kept, gone };
+    latest.current = kept;
   });
 
   // Newer props of the page win over a read that runs
