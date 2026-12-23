@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { knowiiApiClient } from './knowii-api-client';
 
-function answer(status: number) {
-  const fetchMock = vi.fn().mockResolvedValue({ ok: status < 400, status, json: () => Promise.resolve({}) });
+function answer(status: number, body: unknown = {}) {
+  const fetchMock = vi.fn().mockResolvedValue({ ok: status < 400, status, json: () => Promise.resolve(body) });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
@@ -17,16 +17,30 @@ describe('the deletion of a community', () => {
 
     const deleted = await knowiiApiClient.communities.delete({ community: { cuid: 'c1' }, name: 'Knowledge Builders' });
 
-    expect(deleted).toBe(true);
+    expect(deleted.ok).toBe(true);
     expect(new URL(fetchMock.mock.calls[0]?.[0] as string, 'https://knowii.example.com').pathname).toBe('/api/v1/communities/c1');
     const options = fetchMock.mock.calls[0]?.[1] as RequestInit;
-    expect(options.method).toBe('delete');
+    expect(options.method).toBe('DELETE');
     expect(JSON.parse(options.body as string)).toEqual({ name: 'Knowledge Builders' });
   });
 
-  it('answers false when the server refuses, for example for another name', async () => {
-    answer(400);
+  it('gives the words of the server when it refuses, for example for another name', async () => {
+    answer(422, { message: 'Invalid', errors: { name: ['Give the name of the community to delete it'] } });
 
-    expect(await knowiiApiClient.communities.delete({ community: { cuid: 'c1' }, name: 'Another name' })).toBe(false);
+    expect(await knowiiApiClient.communities.delete({ community: { cuid: 'c1' }, name: 'Another name' })).toEqual({
+      ok: false,
+      status: 422,
+      message: 'Invalid',
+      errors: { name: ['Give the name of the community to delete it'] },
+    });
+  });
+
+  it('gives an error, never an exception, without a network', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+
+    expect(await knowiiApiClient.communities.delete({ community: { cuid: 'c1' }, name: 'Knowledge Builders' })).toMatchObject({
+      ok: false,
+      message: 'The community was not deleted. Try again later.',
+    });
   });
 });
