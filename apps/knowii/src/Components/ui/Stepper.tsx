@@ -24,7 +24,8 @@ export function Stepper({ steps, currentStep, className }: StepperProps) {
             <span
               className={cn(
                 'flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-bold',
-                current && 'bg-secondary text-white',
+                // Forced colors take the fill away: a thick border marks the current step there
+                current && 'bg-secondary text-white forced-colors:border-3 forced-colors:border-[color:Highlight]',
                 done && 'bg-overlay/15 text-primary',
                 !current && !done && 'border border-border-strong text-muted',
               )}
