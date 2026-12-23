@@ -158,6 +158,10 @@ export const MediumPassword: Story = {
 
 export const StrongPassword: Story = {
   args: { showStrength: true, value: 'Basil26Garden', autoComplete: 'new-password' },
+  play: async ({ canvasElement }) => {
+    // The bar keeps a fill in forced colors
+    await expect(canvasElement.querySelector('.bg-success')).toHaveClass('forced-colors:bg-[CanvasText]');
+  },
 };
 
 export const CustomStrengthLabels: Story = {
