@@ -122,11 +122,12 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
               ? 'Scan this QR code with your authenticator app, or enter the setup key. Then enter the code that the app shows.'
               : 'Two-factor authentication is on. Scan this QR code with your authenticator app, or enter the setup key.'}
           </p>
-          {/* An image, not markup: the SVG of the server never runs in the page */}
+          {/* An image, not markup: the SVG of the server never runs in the page. The white edge stays in forced colors: a
+              camera needs it around the code */}
           <img
             src={`data:image/svg+xml;base64,${btoa(qrCode)}`}
             alt="QR code to scan with your authenticator app"
-            className="size-48 rounded-lg bg-white p-2"
+            className="size-48 rounded-lg bg-white p-2 forced-color-adjust-none"
           />
           {setupKey && (
             <p className="text-sm">
