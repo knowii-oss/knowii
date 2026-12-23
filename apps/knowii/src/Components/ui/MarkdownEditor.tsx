@@ -539,7 +539,10 @@ export function MarkdownEditor({
     cn(
       'cursor-pointer rounded-t-md border-b-2 px-3 py-1.5 text-sm font-bold transition-colors',
       'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-      active ? 'border-secondary-text text-primary' : 'border-transparent text-muted hover:text-primary',
+      // Forced colors draw a transparent border: the tab that is not open takes the color of the page there
+      active
+        ? 'border-secondary-text text-primary'
+        : 'border-transparent text-muted hover:text-primary forced-colors:border-[color:Canvas]',
     );
 
   return (
@@ -793,7 +796,10 @@ export function MarkdownEditor({
                 }}
                 className={cn(
                   'flex cursor-pointer items-baseline gap-2 rounded-md px-3 py-1.5 text-sm',
-                  index === activeSuggestion ? 'bg-overlay/15 text-primary' : 'text-primary/90',
+                  // Forced colors show no fill: the active member gets an outline there
+                  index === activeSuggestion
+                    ? 'bg-overlay/15 text-primary forced-colors:outline-2 forced-colors:-outline-offset-2'
+                    : 'text-primary/90',
                 )}
               >
                 <span className="font-bold">@{suggestion.username}</span>{' '}
