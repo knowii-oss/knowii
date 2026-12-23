@@ -10,11 +10,16 @@ use App\Models\LessonProgress;
 use App\Models\Page;
 use App\Models\Space;
 use App\Models\SpaceGroup;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 
 /*
- * Course progress per member (#1304, ADR 0034).
+ * Course progress per member (#1304, ADR 0034), and the outline of the course on the lesson page (#1592).
  */
+
+// The most queries of a lesson page, for any number of lessons
+const LESSON_PAGE_MAX_QUERIES = 40;
 
 beforeEach(function () {
     $this->c = communityWithMembers();
@@ -165,4 +170,60 @@ test('the course page and the lesson page carry the progress of the member (#130
     $this->actingAs($this->c['outsider'])
         ->get(route('spaces.show', ['communitySlug' => $community->slug, 'spaceSlug' => $this->course->slug]))
         ->assertInertia(fn ($page) => $page->where('progress', null));
+});
+
+function lessonPageUrl(Space $course, Page $lesson): string
+{
+    return route('pages.show', ['communitySlug' => $course->community->slug, 'spaceSlug' => $course->slug, 'pageSlug' => $lesson->slug]);
+}
+
+test('a lesson page carries the outline that the course page shows, for each reader of the course (#1592)', function (string $reader) {
+    $this->course->update(['visibility' => KnowiiSpaceVisibility::Public]);
+    if ($reader !== 'visitor') {
+        $this->actingAs($this->c[$reader]);
+    }
+
+    $coursePage = $this->get(route('spaces.show', ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $this->course->slug]))->assertOk();
+    $lessonPage = $this->get(lessonPageUrl($this->course, $this->lessons[1]))->assertOk();
+
+    $outline = $lessonPage->inertiaProps('pages');
+    expect(array_column($outline, 'title'))->toBe(['Basics', 'One', 'Two', 'Three'])
+        ->and($outline)->toBe($coursePage->inertiaProps('pages'))
+        // The titles only, never the text of another lesson
+        ->and(array_filter(array_column($outline, 'body')))->toBe([])
+        ->and(array_filter(array_column($outline, 'body_html')))->toBe([])
+        // The count is for a member
+        ->and($lessonPage->inertiaProps('progress') !== null)->toBe(in_array($reader, ['member', 'owner'], true));
+})->with(['visitor', 'outsider', 'member', 'owner']);
+
+test('a page of a page space carries no outline (#1592)', function () {
+    $space = Space::factory()->inGroup($this->course->spaceGroup)->create(['type' => KnowiiSpaceType::Pages]);
+    $page = Page::factory()->inSpace($space)->create(['title' => 'Welcome', 'position' => 0]);
+
+    $this->actingAs($this->c['member'])->get(lessonPageUrl($space, $page))
+        ->assertOk()
+        ->assertInertia(fn ($inertia) => $inertia->where('pages', null));
+});
+
+test('a lesson page runs the same queries for 3 lessons and for 40 (#1592)', function () {
+    $queries = function (): int {
+        // A new instance: the one of the test keeps the relations that an earlier request loaded
+        $this->actingAs(User::query()->findOrFail($this->c['member']->id));
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->get(lessonPageUrl($this->course, $this->lessons[0]))->assertOk();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    // A first request fills what the application keeps for the next ones
+    $queries();
+    $few = $queries();
+
+    foreach (range(4, 40) as $number) {
+        $lesson = Page::factory()->inSpace($this->course)->create(['title' => "Lesson {$number}", 'position' => $number]);
+        LessonProgress::query()->create(['community_id' => $this->course->community_id, 'user_id' => $this->c['member']->id, 'space_id' => $this->course->id, 'page_id' => $lesson->id, 'completed_at' => now()]);
+    }
+
+    expect($queries())->toBe($few)->toBeLessThanOrEqual(LESSON_PAGE_MAX_QUERIES);
 });

@@ -18,7 +18,8 @@ use Laravel\Jetstream\Jetstream;
 
 /**
  * A page of a page space (#1179), or a lesson of a course space (#1188), with links to the previous and the next one.
- * Sections are headings: they have no page, and the navigation skips them.
+ * Sections are headings: they have no page, and the navigation skips them. A lesson also carries the outline of its
+ * course (#1592): the list that the course page shows to the same reader.
  */
 class PageController extends Controller
 {
@@ -33,7 +34,8 @@ class PageController extends Controller
             app(TracksSpaceVisits::class)->visit($request->user(), $space);
         }
 
-        $rows = $space->pages()->get(['id', 'cuid', 'kind', 'title', 'slug', 'position']);
+        // The same list as the course page (SpaceController): one query for any number of lessons
+        $rows = $space->pages()->select(Page::LIST_COLUMNS)->withExists('quiz')->get();
         $pages = $rows->reject(fn (Page $page) => $page->isSection())->values();
         $index = $pages->search(fn (Page $page) => $page->slug === $pageSlug);
         $found = $index === false ? null : $pages->get($index);
@@ -66,6 +68,8 @@ class PageController extends Controller
             'next' => $neighbour($pages->get($index + 1)),
             'position' => ['current' => $index + 1, 'total' => $pages->count()],
             'section' => $section?->title,
+            // Lessons of a course (#1592): the outline, titles only; null in a page space
+            'pages' => $space->type === KnowiiSpaceType::Course ? $rows->toResourceCollection() : null,
             'progress' => $progress,
             // Lessons of a course (#1335): the quiz as this reader may see it, with their result; null without a quiz, and for
             // a visitor: the quiz is for signed-in people (#1387)
