@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Dialog, DialogCloseButton } from './Dialog';
 import { Drawer } from './Drawer';
@@ -78,6 +78,34 @@ describe('Dialog', () => {
     expect(screen.getByText(`Text ${word}`)).toHaveClass('wrap-anywhere');
   });
 
+  it.each([
+    ['nothing', undefined],
+    ['null', null],
+    ['false', false],
+    ['an empty text', ''],
+    ['a list of nothing', [null, false]],
+  ])('has no body, so no empty band, with %s as its children (#1577)', async (_name, children) => {
+    render(
+      <Dialog open onClose={() => undefined} title="Title" footer={<Button>Cancel</Button>}>
+        {children}
+      </Dialog>,
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.querySelector('[data-slot="dialog-body"]')).toBeNull();
+    expect(dialog.querySelector('[data-slot="dialog-footer"]')).not.toHaveClass('border-t');
+  });
+
+  it('has a body with content', async () => {
+    render(
+      <Dialog open onClose={() => undefined} title="Title" footer={<Button>Cancel</Button>}>
+        {0}
+      </Dialog>,
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.querySelector('[data-slot="dialog-body"]')).toHaveTextContent('0');
+    expect(dialog.querySelector('[data-slot="dialog-footer"]')).toHaveClass('border-t');
+  });
+
   it('closes with the close button', async () => {
     const onClose = vi.fn();
     render(
@@ -87,6 +115,55 @@ describe('Dialog', () => {
     );
     await userEvent.click(await screen.findByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+// jsdom has no layout: the test gives the places. A screen of 640 px, with the sticky actions from 520 px
+describe('Dialog: an error that shows is above the sticky actions (#1577)', () => {
+  const FOOTER_TOP = 520;
+  const rect = (top: number, bottom: number) => ({ top, bottom, height: bottom - top }) as DOMRect;
+
+  async function showErrorAt(top: number, bottom: number) {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.getAttribute('role') === 'alert') {
+        return rect(top, bottom);
+      }
+      return this.getAttribute('data-slot') === 'dialog-footer' ? rect(FOOTER_TOP, 640) : rect(0, 640);
+    });
+    const dialog = (error: string | null) => (
+      <Dialog open onClose={() => undefined} title="Title" footer={<Button>Save</Button>}>
+        <p>A long form</p>
+        {error !== null && <p role="alert">{error}</p>}
+      </Dialog>
+    );
+    const { rerender } = render(dialog(null));
+    await screen.findByRole('dialog');
+    const scroller = document.querySelector('[data-slot="dialog-scroller"]') as HTMLElement;
+    scroller.scrollTop = 100;
+    rerender(dialog('Choose a rule.'));
+    // The observer of the page runs after the change
+    await act(async () => Promise.resolve());
+    return scroller.scrollTop;
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('scrolls an error that the actions cover to a place above them', async () => {
+    expect(await showErrorAt(540, 560)).toBe(100 + 560 - FOOTER_TOP + 12);
+  });
+
+  it('scrolls down to an error above the visible part', async () => {
+    expect(await showErrorAt(-50, -30)).toBe(100 - 50 - 12);
+  });
+
+  it('shows the start of an error that is higher than the free part', async () => {
+    expect(await showErrorAt(400, 1200)).toBe(100 + 400 - 12);
+  });
+
+  it('does not move for an error that is in view', async () => {
+    expect(await showErrorAt(300, 320)).toBe(100);
   });
 });
 

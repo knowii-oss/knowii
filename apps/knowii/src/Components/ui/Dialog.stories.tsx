@@ -5,6 +5,7 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { Button } from './Button';
 import type { DialogProps } from './Dialog';
 import { Dialog, DialogCloseButton } from './Dialog';
+import { InputError } from './InputError';
 import { TextInput } from './TextInput';
 
 const TRIGGER_NAME = 'Edit the space';
@@ -217,6 +218,34 @@ export const DiscardQuestion: Story = {
     await userEvent.keyboard('{Escape}');
     const question = await page.findByRole('dialog', { name: 'Discard your text?' });
     await expect(question).toHaveAccessibleDescription('You have changes that are not saved. If you close now, they are lost.');
+  },
+};
+
+/**
+ * A long form with the error of the server at its end: "Save" shows it, and the dialog scrolls it to a place above the
+ * sticky buttons (#1577). Look at it at a width of 360 px.
+ */
+function DialogWithServerError(args: DialogProps) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <DialogWithTrigger {...args} footer={<Button onClick={() => setFailed(true)}>Save</Button>}>
+      <div className="flex flex-col gap-4">
+        <NameField />
+        {Array.from({ length: 8 }, (_, index) => (
+          <p key={index}>A long text of the form. It takes more room than a small screen has, so the dialog scrolls.</p>
+        ))}
+        <InputError message={failed ? 'The space was not saved. Try again later.' : undefined} />
+      </div>
+    </DialogWithTrigger>
+  );
+}
+
+export const ErrorAtTheEnd: Story = {
+  render: (args) => <DialogWithServerError {...args} />,
+  play: async ({ canvasElement }) => {
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Edit the space' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await expect(await within(dialog).findByRole('alert')).toHaveTextContent('The space was not saved. Try again later.');
   },
 };
 
