@@ -165,6 +165,11 @@ export const Disabled: Story = {
 
 export const DisabledChecked: Story = {
   args: { disabled: true, checkedAtStart: 'small' },
+  play: async ({ canvasElement }) => {
+    // In forced colors, the dot is dimmed like the ring
+    const small = within(canvasElement).getByRole('radio', { name: 'A small garden' });
+    await expect(small.nextElementSibling).toHaveClass('forced-colors:peer-disabled:opacity-60');
+  },
 };
 
 export const LongText: Story = {
