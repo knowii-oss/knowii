@@ -47,7 +47,7 @@ describe('CreateCommunityDialog', () => {
     expect(await screen.findByText('This name is available.')).toBeInTheDocument();
     expect(check).toHaveBeenCalledTimes(1);
     expect(check).toHaveBeenCalledWith({ name: 'Gardeners' }, expect.any(AbortSignal));
-    expect(screen.getByRole('button', { name: 'Go ahead!' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Create the community' })).toBeEnabled();
   });
 
   it('blocks the creation while the name is taken (#1136)', async () => {
@@ -59,7 +59,7 @@ describe('CreateCommunityDialog', () => {
     expect(await screen.findByText('This name is already taken. Choose another one.')).toBeInTheDocument();
     expect(screen.getByLabelText('Name')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText('Name')).toHaveAttribute('aria-describedby', 'name-status');
-    expect(screen.getByRole('button', { name: 'Go ahead!' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create the community' })).toBeDisabled();
   });
 
   it('does not check a name that breaks the rules, or the name of a personal community (#1136)', async () => {
@@ -75,7 +75,7 @@ describe('CreateCommunityDialog', () => {
 
     expect(check).not.toHaveBeenCalled();
     expect(screen.queryByText(/already taken/)).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Go ahead!' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create the community' })).toBeEnabled());
   });
 
   it('lets the user create the community when the check fails: the server checks again (#1136)', async () => {
@@ -84,7 +84,7 @@ describe('CreateCommunityDialog', () => {
 
     await userEvent.type(screen.getByLabelText('Name'), 'Gardeners');
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Go ahead!' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create the community' })).toBeEnabled());
     expect(screen.queryByText('Checking the name…')).not.toBeInTheDocument();
   });
 
@@ -138,7 +138,7 @@ describe('CreateCommunityDialog', () => {
     renderDialog();
 
     await userEvent.type(screen.getByLabelText('Name'), 'Gardeners');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Go ahead!' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create the community' })).toBeEnabled());
     const form = screen.getByLabelText('Name').closest('form');
     if (!form) {
       throw new Error('form not found');
@@ -188,7 +188,7 @@ describe('CreateCommunityDialog', () => {
     const { onHide, onCommunityCreated } = renderDialog();
 
     await userEvent.type(screen.getByLabelText('Name'), 'Gardeners');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Go ahead!' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create the community' })).toBeEnabled());
     // Enter in the name field (jsdom has no implicit submission with a submit button outside the form)
     const nameField = screen.getByLabelText('Name');
     expect(nameField).toHaveFocus();
@@ -202,7 +202,7 @@ describe('CreateCommunityDialog', () => {
     expect(create).toHaveBeenCalledWith({ name: 'Gardeners', description: '', visibility: 'private' });
     expect(onCommunityCreated).toHaveBeenCalledWith(community);
     // Busy until the page is there: the focus is on the busy button, not lost with the form
-    const submit = screen.getByRole('button', { name: /Go ahead!/ });
+    const submit = screen.getByRole('button', { name: /Create the community/ });
     expect(submit).toHaveAttribute('aria-busy', 'true');
     expect(submit).toHaveFocus();
     expect(onHide).not.toHaveBeenCalled();
@@ -253,10 +253,10 @@ describe('CreateCommunityDialog', () => {
 
       await userEvent.type(screen.getByLabelText('Name'), 'Gardeners');
       await screen.findByText('This name is available.');
-      expect(screen.getByRole('button', { name: 'Go ahead!' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Create the community' })).toBeDisabled();
 
       await userEvent.click(screen.getByRole('radio', { name: /Personal/ }));
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Go ahead!' })).toBeEnabled());
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Create the community' })).toBeEnabled());
     });
 
     it('shows the words of the server in the dialog when the page was older than the limit', async () => {
@@ -270,14 +270,14 @@ describe('CreateCommunityDialog', () => {
       renderDialog();
 
       await userEvent.type(screen.getByLabelText('Name'), 'Gardeners');
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Go ahead!' })).toBeEnabled());
-      await userEvent.click(screen.getByRole('button', { name: 'Go ahead!' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Create the community' })).toBeEnabled());
+      await userEvent.click(screen.getByRole('button', { name: 'Create the community' }));
 
       const alert = await screen.findByRole('alert');
       expect(alert).toHaveTextContent(`${LIMIT} You can still create a personal community.`);
       expect(screen.getByRole('dialog')).toContainElement(alert);
       expect(screen.getByLabelText('Name')).toHaveValue('Gardeners');
-      expect(screen.getByRole('button', { name: 'Go ahead!' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Create the community' })).toBeDisabled();
     });
 
     it('says nothing of it below the limit', () => {

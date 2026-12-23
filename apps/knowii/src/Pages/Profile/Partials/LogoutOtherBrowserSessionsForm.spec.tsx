@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ActionProofState } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
@@ -41,7 +41,8 @@ describe('LogoutOtherBrowserSessionsForm (ADR 0078)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Log out other browser sessions' }));
 
-    expect(await screen.findByRole('dialog', { name: 'Log Out Other Browser Sessions' })).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: 'Sign out of other browsers?' });
+    expect(within(dialog).getByRole('button', { name: 'Sign out of other browsers' })).toBeEnabled();
     expect(routerDelete).not.toHaveBeenCalled();
   });
 
