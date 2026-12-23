@@ -72,9 +72,12 @@ describe('LogoutOtherBrowserSessionsForm (ADR 0078)', () => {
   it('asks an account with a password for its password', async () => {
     renderForm({ kind: 'password', label: null, proved_until: null, error: null, status: null });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Log out other browser sessions' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out of other browsers' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Sign out of other browsers?' });
+    expect(dialog).toHaveAccessibleDescription(
+      'Every other browser and device is signed out of your account. This browser stays signed in.',
+    );
     expect(within(dialog).getByRole('button', { name: 'Sign out of other browsers' })).toBeEnabled();
     expect(screen.getByLabelText('Enter your password to confirm.')).toBeInTheDocument();
     expect(routerDelete).not.toHaveBeenCalled();
@@ -83,7 +86,7 @@ describe('LogoutOtherBrowserSessionsForm (ADR 0078)', () => {
   it('gives an account without a password the button: a new sign-in first, then the sessions end without a password', async () => {
     renderForm({ kind: 'sign_in', label: 'Example account', proved_until: null, error: null, status: null });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Log out other browser sessions' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out of other browsers' }));
     expect(await screen.findByRole('dialog', { name: 'Confirm it is you' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Confirm with Example account' }));
     expect(routerPost).toHaveBeenCalledWith('/route/oidc.confirm', { return: 'profile' }, expect.anything());
@@ -93,7 +96,7 @@ describe('LogoutOtherBrowserSessionsForm (ADR 0078)', () => {
   it('logs the other sessions out at once while the new sign-in holds', async () => {
     renderForm({ kind: 'sign_in_link', label: null, proved_until: new Date(Date.now() + 60_000).toISOString(), error: null, status: null });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Log out other browser sessions' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out of other browsers' }));
 
     await waitFor(() =>
       expect(routerDelete).toHaveBeenCalledWith('/route/other-browser-sessions.destroy', expect.objectContaining({ preserveScroll: true })),

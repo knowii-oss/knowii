@@ -43,7 +43,7 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
       preserveScroll: true,
       onSuccess: () => {
         closeModal();
-        showToast({ severity: 'success', summary: 'Success', detail: 'Logged you out of other browser sessions.' });
+        showToast({ severity: 'success', summary: 'Success', detail: 'Your other browsers are signed out.' });
       },
       onError: () => passwordRef.current?.focus(),
       onFinish: () => form.reset(),
@@ -54,8 +54,9 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
   const logoutWithProof = () => {
     router.delete(route(DESTROY_OTHER_BROWSER_SESSIONS_URL), {
       preserveScroll: true,
-      onSuccess: () => showToast({ severity: 'success', summary: 'Success', detail: 'Logged you out of other browser sessions.' }),
-      onError: (errors) => showToast({ severity: 'error', summary: errors['proof'] ?? 'Your other browser sessions were not logged out.' }),
+      onSuccess: () => showToast({ severity: 'success', summary: 'Success', detail: 'Your other browsers are signed out.' }),
+      onError: (errors) =>
+        showToast({ severity: 'error', summary: errors['proof'] ?? 'Your other browsers are not signed out. Try again.' }),
     });
   };
 
@@ -74,7 +75,7 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
   ].join('');
 
   return (
-    <ActionSection title={'Browser Sessions'} description={'Manage and log out your active sessions on other browsers and devices.'}>
+    <ActionSection title={'Browser Sessions'} description={'See the browsers that use your account, and sign out of the other ones.'}>
       <div className="max-w-xl text-sm text-muted">{advice}</div>
 
       {/* <!-- Other Browser Sessions --> */}
@@ -114,10 +115,10 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
       <div className="mt-5 flex items-center">
         {props.proof && props.proof.kind !== 'password' ? (
           <ConfirmsPassword proof={props.proof} returnTo="profile" onConfirm={logoutWithProof}>
-            {(start) => <Button onClick={start}>Log out other browser sessions</Button>}
+            {(start) => <Button onClick={start}>Sign out of other browsers</Button>}
           </ConfirmsPassword>
         ) : (
-          <Button onClick={confirmLogout}>Log out other browser sessions</Button>
+          <Button onClick={confirmLogout}>Sign out of other browsers</Button>
         )}
       </div>
 
@@ -125,6 +126,7 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
         open={confirmingLogout}
         onClose={closeModal}
         title="Sign out of other browsers?"
+        description="Every other browser and device is signed out of your account. This browser stays signed in."
         footer={
           <>
             <Button variant="secondary" onClick={closeModal}>

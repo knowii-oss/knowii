@@ -6,7 +6,7 @@ import type { AccountDeletionState } from '@knowii/common';
 import { DELETE_USER_URL, OIDC_CONFIRM_DELETION_URL, formatFullDateTime, removeKeptTextsOfAccount, useTypedPage } from '@knowii/common';
 import { FaLock } from 'react-icons/fa';
 import ActionSection from '@/Components/ActionSection';
-import { Button, Checkbox, Dialog, InputError, PasswordInput, TextInput, useAccountTimeZone } from '@/Components/ui';
+import { Button, CANNOT_BE_UNDONE, Checkbox, Dialog, InputError, PasswordInput, TextInput, useAccountTimeZone } from '@/Components/ui';
 
 interface DeleteUserFormData {
   password: string;
@@ -131,11 +131,8 @@ export default function DeleteUserForm({ deletion }: Props) {
     </div>
   );
 
-  const whatStays = (
-    <p className="mb-4 text-sm">
-      {`Your posts, comments, resources and messages stay in their communities under the name "Deleted member". Delete what you want removed before you delete your account, or tick the box below. Afterwards, write to ${contact} to have content removed.`}
-    </p>
-  );
+  // What stays, then what nobody can undo: the description of the dialog
+  const whatStays = `Your posts, comments, resources and messages stay in their communities under the name "Deleted member". Delete what you want removed before you delete your account, or tick the box below. Afterwards, write to ${contact} to have content removed. ${CANNOT_BE_UNDONE}`;
 
   // The reason of a refusal: from the provider round trip, or from the deletion itself
   const errors: Partial<Record<string, string>> = form.errors;
@@ -233,7 +230,7 @@ export default function DeleteUserForm({ deletion }: Props) {
         <div className="max-w-xl text-sm text-muted">
           When you delete your account, we delete your profile, your avatar, your own communities, your memberships, your reactions and your
           API tokens. The posts, comments and resources that you added to the communities of other members stay, with &quot;Deleted
-          member&quot; as the author. You cannot undo this.
+          member&quot; as the author. This cannot be undone.
         </div>
 
         {proof === 'unavailable' ? (
@@ -244,7 +241,7 @@ export default function DeleteUserForm({ deletion }: Props) {
         ) : (
           <div className="mt-5 flex items-center">
             <Button ref={openButtonRef} variant="danger" onClick={confirmUserDeletion}>
-              Delete Account
+              Delete my account
             </Button>
           </div>
         )}
@@ -253,6 +250,7 @@ export default function DeleteUserForm({ deletion }: Props) {
           open={confirmingUserDeletion}
           onClose={closeModal}
           title="Delete your account?"
+          description={whatStays}
           footer={
             <>
               <Button variant="secondary" onClick={closeModal}>
@@ -263,7 +261,6 @@ export default function DeleteUserForm({ deletion }: Props) {
           }
         >
           <form id="delete-user-form" onSubmit={deleteUser}>
-            {whatStays}
             {body}
             {contentBox}
           </form>
