@@ -122,13 +122,16 @@ export default function SpacePage(props: Props) {
     },
   });
 
+  // The page is gone, and the space loads: the question stays busy
+  const [deleted, setDeleted] = useState(false);
   const deletePage = async () => {
     const result = await knowiiApiClient.communities.pages.delete(community.cuid, space.cuid, page.cuid);
     if (!result.ok) {
       return result.message;
     }
+    setDeleted(true);
     showToast({ severity: 'success', summary: `${noun} deleted` });
-    router.visit(spaceHref);
+    router.visit(spaceHref, { onFinish: () => setDeleted(false) });
     return undefined;
   };
 
@@ -344,6 +347,7 @@ export default function SpacePage(props: Props) {
         cannotBeUndone
         confirmLabel="Delete"
         onConfirm={deletePage}
+        busy={deleted}
       />
     </AppLayout>
   );

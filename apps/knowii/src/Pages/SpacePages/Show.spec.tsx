@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
 import type { Community, LessonQuiz, Page, Space } from '@knowii/common';
@@ -99,6 +99,28 @@ describe('SpacePage', () => {
 
     expect(remove).toHaveBeenCalledOnce();
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not allowed');
+    remove.mockRestore();
+  });
+
+  it('stays busy after the delete, until the space is there (#1577)', async () => {
+    vi.mocked(router.visit).mockClear();
+    const remove = vi.spyOn(knowiiApiClient.communities.pages, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
+    render(
+      <AppDataProvider>
+        <SpacePage {...props} permissions={{ canManagePages: true }} />
+      </AppDataProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const button = within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' });
+    await userEvent.click(button);
+
+    await waitFor(() => expect(router.visit).toHaveBeenCalledOnce());
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    await userEvent.click(button);
+    expect(remove).toHaveBeenCalledOnce();
+    const onFinish = vi.mocked(router.visit).mock.calls[0]?.[1]?.onFinish as (() => void) | undefined;
+    act(() => onFinish?.());
+    expect(button).not.toHaveAttribute('aria-busy', 'true');
     remove.mockRestore();
   });
 
