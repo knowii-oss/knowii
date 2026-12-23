@@ -91,8 +91,7 @@ export function Select<V extends string>({
           {selected?.icon && <span aria-hidden="true">{selected.icon}</span>}
           {selected ? selected.label : placeholder}
         </span>
-        {/* Forced colors do not change the color of an svg: the icons take the color of the text around them there */}
-        <FaChevronDown aria-hidden="true" className="size-3 shrink-0 text-muted forced-colors:text-inherit" />
+        <FaChevronDown aria-hidden="true" className="size-3 shrink-0 text-muted" />
       </ListboxButton>
       {/* The open list renders in the landmark of the button, not on the body (#1651). Portal.Group is the only export
           of the PortalGroup of Headless UI */}
@@ -117,10 +116,7 @@ export function Select<V extends string>({
             >
               {option.icon && <span aria-hidden="true">{option.icon}</span>}
               <span className="grow">{option.label}</span>
-              <FaCheck
-                aria-hidden="true"
-                className="invisible size-3 text-secondary-text group-data-selected:visible forced-colors:text-inherit"
-              />
+              <FaCheck aria-hidden="true" className="invisible size-3 text-secondary-text group-data-selected:visible" />
             </ListboxOption>
           ))}
         </ListboxOptions>

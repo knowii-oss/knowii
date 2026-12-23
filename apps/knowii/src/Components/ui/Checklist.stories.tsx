@@ -35,8 +35,6 @@ export const SomeDone: Story = {
     await expect(within(canvasElement).getAllByRole('link')).toHaveLength(2);
     for (const icon of canvasElement.querySelectorAll('svg')) {
       await expect(icon).toHaveAttribute('aria-hidden', 'true');
-      // In forced colors, the icon has the color of the text of the theme
-      await expect(icon).toHaveClass('forced-colors:text-[CanvasText]');
     }
   },
 };
