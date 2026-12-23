@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import ResetPasswordPage from './ResetPassword';
 
+// A test sets the errors of the form
+const formErrors = vi.hoisted((): { current: Record<string, string> } => ({ current: {} }));
+
 vi.mock('@inertiajs/react', async () => {
   const React = await import('react');
   return {
@@ -15,7 +18,7 @@ vi.mock('@inertiajs/react', async () => {
         post: vi.fn(),
         reset: vi.fn(),
         processing: false,
-        errors: {},
+        errors: formErrors.current,
       };
     },
   };
@@ -31,5 +34,21 @@ describe('ResetPasswordPage (ADR 0078)', () => {
       screen.getByText('At least 12 characters. Use a password that you use nowhere else. A new password also removes your API tokens.'),
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Password').getAttribute('aria-describedby')).toContain('password-hint');
+  });
+
+  it('ties each error to its field, after the hint (#1572)', () => {
+    formErrors.current = { email: 'Ask for a new one.', password: 'Choose a password.' };
+    try {
+      render(<ResetPasswordPage token="a-token" email="ada@example.com" />);
+
+      expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByLabelText('Email')).toHaveAccessibleDescription('Ask for a new one.');
+      expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByLabelText('Password')).toHaveAccessibleDescription(
+        'At least 12 characters. Use a password that you use nowhere else. A new password also removes your API tokens. Choose a password.',
+      );
+    } finally {
+      formErrors.current = {};
+    }
   });
 });

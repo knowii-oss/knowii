@@ -89,12 +89,13 @@ export default function RegisterPage({ turnstileSiteKey = null, status = null }:
               autoFocus={true}
               required
               disabled={form.processing}
-              aria-describedby="name-hint"
+              invalid={!!form.errors.name}
+              aria-describedby={form.errors.name ? 'name-hint name-error' : 'name-hint'}
             />
             <p id="name-hint" className="mt-1 text-xs text-muted">
               Shown next to what you write. In a public space, visitors see it too.
             </p>
-            <InputError className="mt-2" message={form.errors.name} />
+            <InputError id="name-error" className="mt-2" message={form.errors.name} />
           </div>
 
           {/* Email */}
@@ -110,9 +111,11 @@ export default function RegisterPage({ turnstileSiteKey = null, status = null }:
               onChange={(e) => form.setData('email', e.target.value)}
               autoComplete="username"
               required
+              invalid={!!form.errors.email}
+              aria-describedby={form.errors.email ? 'email-error' : undefined}
               disabled={form.processing}
             />
-            <InputError className="mt-2" message={form.errors.email} />
+            <InputError id="email-error" className="mt-2" message={form.errors.email} />
           </div>
 
           {/* Honeypot (#737): hidden from people and from screen readers, bots fill it in */}

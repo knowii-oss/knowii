@@ -6,6 +6,8 @@ import type * as Ui from '@/Components/ui';
 import RegisterPage from './Register';
 
 const posts: Array<[string, Record<string, unknown>]> = [];
+// A test sets the errors of the form
+const formErrors = vi.hoisted((): { current: Record<string, string> } => ({ current: {} }));
 
 vi.mock('@inertiajs/react', async () => {
   const React = await import('react');
@@ -20,7 +22,7 @@ vi.mock('@inertiajs/react', async () => {
         post: (url: string) => posts.push([url, data]),
         reset: vi.fn(),
         processing: false,
-        errors: {},
+        errors: formErrors.current,
       };
     },
   };
@@ -43,6 +45,22 @@ vi.mock('@/Components/ui', async (importOriginal) => ({
 }));
 
 describe('RegisterPage', () => {
+  it('ties each error to its field, after the hint (#1572)', () => {
+    formErrors.current = { name: 'Enter your name.', email: 'Enter an email address.' };
+    try {
+      render(<RegisterPage turnstileSiteKey={null} />);
+
+      expect(screen.getByLabelText('Name')).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByLabelText('Name')).toHaveAccessibleDescription(
+        'Shown next to what you write. In a public space, visitors see it too. Enter your name.',
+      );
+      expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByLabelText('Email')).toHaveAccessibleDescription('Enter an email address.');
+    } finally {
+      formErrors.current = {};
+    }
+  });
+
   it('says under the name who sees it, and ties the hint to the field (#1572)', () => {
     render(<RegisterPage turnstileSiteKey={null} />);
 
