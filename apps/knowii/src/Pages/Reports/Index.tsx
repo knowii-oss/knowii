@@ -141,7 +141,23 @@ function useRows<T extends { cuid: string }>(
     setNextOffset((offset) => (offset === null ? null : offset - 1));
   };
 
-  return { items, nextOffset, loaded, error, loading, loadMore, remove };
+  /**
+   * Reads the part of the list around a row again, and shows what the server gives. Answers the row of now, null when that
+   * part no longer holds it, or undefined when the server did not answer
+   */
+  const refresh = async (cuid: string): Promise<T | null | undefined> => {
+    const index = items.findIndex((item) => item.cuid === cuid);
+    // The row in the middle: it moved when rows came or went since the page loaded
+    const result = await load(USER_REPORTS_PAGE_SIZE, Math.max(0, index - USER_REPORTS_PAGE_SIZE / 2));
+    if (!result.ok) {
+      return undefined;
+    }
+    const fresh = new Map(result.data.items.map((item) => [item.cuid, item]));
+    setItems((current) => current.map((item) => fresh.get(item.cuid) ?? item));
+    return fresh.get(cuid) ?? null;
+  };
+
+  return { items, nextOffset, loaded, error, loading, loadMore, remove, refresh };
 }
 
 function MoreRows({ rows }: { rows: Pick<ReturnType<typeof useRows>, 'loaded' | 'error' | 'loading' | 'loadMore' | 'nextOffset'> }) {
@@ -178,14 +194,24 @@ function SentList({ reports, nextOffset }: { reports: Report[]; nextOffset: numb
       return undefined;
     }
     const result = await knowiiApiClient.communities.reports.withdraw(asking.community.cuid, asking.cuid);
-    if (!result.ok) {
+    // The server refused: the report may have changed since the page loaded (its case was decided). The row shows its state of now
+    const refused = !result.ok && result.status >= 400 && result.status < 500;
+    const current = refused ? await rows.refresh(asking.cuid) : undefined;
+    const decided = !!current && current.result !== 'open';
+    const goes = result.ok || (result.status === 404 && current === null);
+    if (!result.ok && !decided && !goes) {
       return result.message;
     }
-    const index = rows.items.findIndex((item) => item.cuid === asking.cuid);
-    const neighbour = rows.items[index + 1] ?? rows.items[index - 1];
-    focusAfterClose.current = neighbour ? reportAnchor(neighbour.cuid) : 'your-reports-title';
-    rows.remove(asking.cuid);
-    showToast({ severity: 'success', summary: REPORT_WORDS.withdrawn });
+    if (goes) {
+      const index = rows.items.findIndex((item) => item.cuid === asking.cuid);
+      const neighbour = rows.items[index + 1] ?? rows.items[index - 1];
+      focusAfterClose.current = neighbour ? reportAnchor(neighbour.cuid) : 'your-reports-title';
+      rows.remove(asking.cuid);
+    } else {
+      focusAfterClose.current = reportAnchor(asking.cuid);
+    }
+    // Nothing is left to ask about this report: the question closes, and the message says why
+    showToast(result.ok ? { severity: 'success', summary: REPORT_WORDS.withdrawn } : { severity: 'error', summary: result.message });
     setAsking(null);
     return undefined;
   };

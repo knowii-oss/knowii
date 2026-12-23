@@ -154,7 +154,73 @@ describe('"Reports you sent" (#1394, design 6.3)', () => {
     expect(screen.getByText('Report withdrawn')).toBeInTheDocument();
   });
 
-  it('keeps the row when the server refuses the withdraw, and says why', async () => {
+  const refuse = (status: number, message: string) =>
+    vi.spyOn(knowiiApiClient.communities.reports, 'withdraw').mockResolvedValue({ ok: false, status, message, errors: {} });
+  const withdrawFirst = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getAllByRole('button', { name: /^Withdraw/ })[0] as HTMLElement);
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Withdraw' }));
+  };
+
+  it('shows the new state of a report that was decided before the withdraw, and says why', async () => {
+    refuse(422, 'This report is closed.');
+    const decided = report({ result: 'kept', result_label: 'Kept' });
+    const list = vi.spyOn(knowiiApiClient.users.reports, 'list').mockResolvedValue(page([decided], null));
+    const user = renderPage({ reports: [report(), report({ cuid: 'r2' })] });
+
+    await withdrawFirst(user);
+
+    expect(await screen.findByText('This report is closed.')).toBeInTheDocument();
+    const row = document.getElementById('report-r1') as HTMLElement;
+    expect(within(row).getByText('Kept')).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: /^Withdraw/ })).not.toBeInTheDocument();
+    // The button that opened the question is gone: the row gets the focus
+    await waitFor(() => expect(row).toHaveFocus());
+    expect(list).toHaveBeenCalledExactlyOnceWith(20, 0);
+    expect(document.getElementById('report-r2')).not.toBeNull();
+  });
+
+  it('reads the part of a long list that holds the refused report', async () => {
+    refuse(422, 'This report is closed.');
+    const last = report({ cuid: 'r30' });
+    const list = vi
+      .spyOn(knowiiApiClient.users.reports, 'list')
+      .mockResolvedValue(page([{ ...last, result: 'kept', result_label: 'Kept' }], null));
+    const others = Array.from({ length: 30 }, (_, index) => report({ cuid: `r${index}`, result: 'removed', result_label: 'Removed' }));
+    const user = renderPage({ reports: [...others, last] });
+
+    await withdrawFirst(user);
+
+    await waitFor(() => expect(document.getElementById('report-r30')).toHaveTextContent('Kept'));
+    expect(list).toHaveBeenCalledExactlyOnceWith(20, 20);
+    expect(within(screen.getByRole('list', { name: 'Reports you sent' })).getAllByRole('listitem')).toHaveLength(31);
+  });
+
+  it('takes away a report that is no longer in the list of the server', async () => {
+    refuse(404, 'Report not found.');
+    vi.spyOn(knowiiApiClient.users.reports, 'list').mockResolvedValue(page([report({ cuid: 'r2' })], null));
+    const user = renderPage({ reports: [report(), report({ cuid: 'r2' })] });
+
+    await withdrawFirst(user);
+
+    expect(await screen.findByText('Report not found.')).toBeInTheDocument();
+    expect(document.getElementById('report-r1')).toBeNull();
+    await waitFor(() => expect(document.getElementById('report-r2')).toHaveFocus());
+  });
+
+  it('keeps the row and reads nothing when the server fails', async () => {
+    refuse(500, 'Your report was not withdrawn. Try again.');
+    const list = vi.spyOn(knowiiApiClient.users.reports, 'list');
+    const user = renderPage({ reports: [report()] });
+
+    await withdrawFirst(user);
+
+    expect(await screen.findByText('Your report was not withdrawn. Try again.')).toBeInTheDocument();
+    expect(list).not.toHaveBeenCalled();
+    expect(document.getElementById('report-r1')).toHaveTextContent('Open');
+  });
+
+  it('keeps the row when the server refuses the withdraw and the list does not load', async () => {
+    vi.spyOn(knowiiApiClient.users.reports, 'list').mockResolvedValue({ ok: false, status: 500, message: 'No list', errors: {} });
     vi.spyOn(knowiiApiClient.communities.reports, 'withdraw').mockResolvedValue({
       ok: false,
       status: 422,
