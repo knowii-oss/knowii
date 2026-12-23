@@ -53,9 +53,6 @@ export const Checked: Story = {
  */
 export const CheckedInForcedColors: Story = {
   args: { defaultChecked: true },
-  play: async ({ canvasElement }) => {
-    await expect(canvasElement.querySelector('svg')).toHaveClass('forced-colors:text-[CanvasText]');
-  },
 };
 
 export const Disabled: Story = {
@@ -67,6 +64,10 @@ export const Disabled: Story = {
 
 export const DisabledChecked: Story = {
   args: { disabled: true, defaultChecked: true },
+  play: async ({ canvasElement }) => {
+    // In forced colors, the check is dimmed like the box
+    await expect(canvasElement.querySelector('svg')).toHaveClass('forced-colors:peer-disabled:opacity-60');
+  },
 };
 
 export const LongText: Story = {
