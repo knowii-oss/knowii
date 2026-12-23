@@ -362,12 +362,12 @@ export default function UpdateProfileInformationForm(props: Props) {
                 className="simple-link cursor-pointer"
                 onClick={sendEmailVerification}
               >
-                Click here to re-send the verification email.
+                Send the verification email again
               </Link>
             </p>
             {verificationLinkSent && (
               <div role="status" className="mt-2 text-sm font-medium text-success">
-                A new verification link has been sent to your email address.
+                We sent you a new email. Open its link to verify your email address.
               </div>
             )}
           </div>

@@ -22,8 +22,8 @@ vi.mock('@knowii/common', async (importOriginal) => ({
 }));
 vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/route/${name}` }));
 
-const WRONG_PASSWORD = 'The provided password does not match your current password.';
-const SHORT_PASSWORD = 'The password field must be at least 12 characters.';
+const WRONG_PASSWORD = 'The password is not correct. Try again.';
+const SHORT_PASSWORD = 'Use at least 12 characters for the password.';
 
 const PROFILE_PAGE = {
   component: 'Profile/Show',

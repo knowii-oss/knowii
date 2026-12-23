@@ -30,10 +30,7 @@ export default function ForgotPasswordPage(props: Props) {
     <>
       <Head title="Forgot Password" />
       <AuthenticationCard>
-        <div className="mb-4 text-sm text-muted">
-          Forgot your password? No problem. Just let us know your email address and we will email you a password reset link that will allow
-          you to choose a new one.
-        </div>
+        <div className="mb-4 text-sm text-muted">Enter the email address of your account. We send you a link to choose a new password.</div>
 
         {props.status && (
           <div role="status" className="mb-4 text-sm font-medium text-success">
@@ -60,7 +57,7 @@ export default function ForgotPasswordPage(props: Props) {
           </div>
           <div className="mt-4 flex items-center justify-end">
             <Button type="submit" className="ml-4" loading={form.processing}>
-              Email password reset link
+              Email me a link
             </Button>
           </div>
         </form>

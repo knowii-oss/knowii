@@ -43,6 +43,14 @@ vi.mock('@/Components/ui', async (importOriginal) => ({
 }));
 
 describe('RegisterPage', () => {
+  it('says under the name who sees it, and ties the hint to the field (#1572)', () => {
+    render(<RegisterPage turnstileSiteKey={null} />);
+
+    expect(screen.getByLabelText('Name')).toHaveAccessibleDescription(
+      'Shown next to what you write. In a public space, visitors see it too.',
+    );
+  });
+
   it('asks only for the name and the address, with the bot check (ADR 0065)', async () => {
     render(<RegisterPage turnstileSiteKey={null} />);
 

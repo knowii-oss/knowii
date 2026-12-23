@@ -86,7 +86,10 @@ describe('ConfirmsPassword', () => {
   it('asks for a code of the second factor after the password when the action needs one (ADR 0078)', async () => {
     axiosGet.mockImplementation((url: string) => Promise.resolve({ data: { confirmed: url === '/password.confirmation' } }));
     axiosPost.mockRejectedValueOnce({
-      response: { status: 400, data: { errors: { code: ['The provided two factor authentication code was invalid.'] } } },
+      response: {
+        status: 400,
+        data: { errors: { code: ['This code is not correct. Enter the code that your app shows now, or a recovery code.'] } },
+      },
     });
     axiosPost.mockResolvedValueOnce({ data: { confirmed: true } });
     render(
@@ -99,7 +102,9 @@ describe('ConfirmsPassword', () => {
     await userEvent.type(await screen.findByLabelText('Code'), '000000');
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
-    expect(await screen.findByText('The provided two factor authentication code was invalid.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('This code is not correct. Enter the code that your app shows now, or a recovery code.'),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText('Code')).toHaveFocus();
     expect(onConfirm).not.toHaveBeenCalled();
 

@@ -48,6 +48,17 @@ const fillIn = async () => {
 };
 
 describe('FinishSignUpPage (ADR 0065)', () => {
+  it('says under the name who sees it, and under the password its rule (#1572)', () => {
+    renderValid();
+
+    expect(screen.getByLabelText('Name')).toHaveAccessibleDescription(
+      'Shown next to what you write. In a public space, visitors see it too.',
+    );
+    expect(screen.getByLabelText('Password')).toHaveAccessibleDescription(
+      'At least 12 characters. Use a password that you use nowhere else.',
+    );
+  });
+
   it('names the address, keeps the name of the form, and sends the page to its link', async () => {
     renderValid();
 
@@ -210,7 +221,7 @@ describe('FinishSignUpPage, the rule of a new password (ADR 0078)', () => {
   it('says under the password field that it needs at least 12 characters, and ties the hint to the field', () => {
     renderValid();
 
-    expect(screen.getByText('At least 12 characters.')).toBeInTheDocument();
+    expect(screen.getByText('At least 12 characters. Use a password that you use nowhere else.')).toBeInTheDocument();
     expect(screen.getByLabelText('Password').getAttribute('aria-describedby')).toContain('password-hint');
   });
 });

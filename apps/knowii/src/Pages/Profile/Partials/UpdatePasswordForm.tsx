@@ -65,7 +65,7 @@ export default function UpdatePasswordForm() {
     <FormSection
       onSubmit={updatePassword}
       title={'Update Password'}
-      description={`Ensure your account is using a long, random password to stay secure. A new password also removes your API tokens.`}
+      description="Use a long password that you use nowhere else. A new password also removes your API tokens."
       renderActions={() => (
         <Button type="submit" loading={form.processing}>
           Save

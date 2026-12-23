@@ -29,9 +29,7 @@ export default function ConfirmPasswordPage() {
       <Head title="Confirm Password" />
 
       <AuthenticationCard>
-        <div className="mb-4 text-sm text-muted">
-          This is a secure area of the application. Please confirm your password before continuing.
-        </div>
+        <div className="mb-4 text-sm text-muted">For your security, confirm your password to continue.</div>
 
         <form onSubmit={submit}>
           <div className="mt-4">

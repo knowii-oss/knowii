@@ -209,11 +209,11 @@ describe('the headline of the profile form (#1688)', () => {
   });
 
   it('shows the error of the server under the field', () => {
-    form.errors = { headline: 'The headline field must not be greater than 80 characters.' };
+    form.errors = { headline: 'Use at most 80 characters for the headline.' };
     renderForm();
 
     const error = screen.getByRole('alert');
-    expect(error).toHaveTextContent('The headline field must not be greater than 80 characters.');
+    expect(error).toHaveTextContent('Use at most 80 characters for the headline.');
     // Under the field: after the field, its hint and its switch, before the bio
     const field = screen.getByRole('textbox', { name: 'Headline' });
     const bio = screen.getByRole('textbox', { name: 'Bio' });
@@ -226,6 +226,7 @@ describe('the headline of the profile form (#1688)', () => {
 
   it('is disabled, with its switch, while the address is not verified', () => {
     renderForm({ ...user, email_verified_at: null });
+    expect(screen.getByText('Send the verification email again')).toBeInTheDocument();
 
     expect(screen.getByRole('textbox', { name: 'Headline' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: HEADLINE_SWITCH })).toBeDisabled();
@@ -239,7 +240,7 @@ describe('the headline of the profile form (#1688)', () => {
     empty.unmount();
 
     page.props.userProfile = { ...profile, headline: 'Product designer', field_visibility: { headline: false } };
-    form.errors = { headline: 'The headline field must not be greater than 80 characters.' };
+    form.errors = { headline: 'Use at most 80 characters for the headline.' };
     const withError = renderForm();
     expect(
       (await axe.run(withError.container, { rules: { region: { enabled: false } } })).violations.map((violation) => violation.id),
@@ -360,7 +361,7 @@ describe('a change of the email address (#1706)', () => {
   });
 
   it('shows the error of a wrong password under the password field', async () => {
-    form.errors = { current_password: 'The provided password does not match your current password.' };
+    form.errors = { current_password: 'The password is not correct. Try again.' };
     renderForm();
     const email = screen.getByRole('textbox', { name: 'Email' });
 
@@ -369,7 +370,7 @@ describe('a change of the email address (#1706)', () => {
 
     const password = screen.getByLabelText('Current password');
     expect(password).toHaveAttribute('aria-invalid', 'true');
-    expect(password).toHaveAccessibleDescription('The provided password does not match your current password.');
+    expect(password).toHaveAccessibleDescription('The password is not correct. Try again.');
   });
 
   it('lets an account whose address was never verified correct the address, and keeps the other fields closed', () => {

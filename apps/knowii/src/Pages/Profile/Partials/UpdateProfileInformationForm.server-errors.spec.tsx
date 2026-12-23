@@ -39,8 +39,8 @@ const user: CurrentUser = {
   created_at: new Date('2026-11-01T10:00:00Z'),
 };
 
-const HEADLINE_ERROR = 'The headline field must not be greater than 80 characters.';
-const EMAIL_ERROR = 'The email field must be a valid email address.';
+const HEADLINE_ERROR = 'Use at most 80 characters for the headline.';
+const EMAIL_ERROR = 'Enter a valid email address, for example name@example.com.';
 
 const PROFILE_PAGE = {
   component: 'Profile/Show',

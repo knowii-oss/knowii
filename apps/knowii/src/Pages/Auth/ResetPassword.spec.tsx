@@ -27,7 +27,9 @@ describe('ResetPasswordPage (ADR 0078)', () => {
   it('says that a new password has at least 12 characters and removes the API tokens, tied to the field', () => {
     render(<ResetPasswordPage token="a-token" email="ada@example.com" />);
 
-    expect(screen.getByText('At least 12 characters. A new password also removes your API tokens.')).toBeInTheDocument();
+    expect(
+      screen.getByText('At least 12 characters. Use a password that you use nowhere else. A new password also removes your API tokens.'),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText('Password').getAttribute('aria-describedby')).toContain('password-hint');
   });
 });
