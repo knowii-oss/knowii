@@ -1,10 +1,6 @@
 import { useState } from 'react';
-import { FaLock } from 'react-icons/fa';
 import ActionSection from '@/Components/ActionSection';
-import { Button, Dialog, InputError, Spinner, TextInput } from '@/Components/ui';
-import { z } from 'zod';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { Controller, useForm } from 'react-hook-form';
+import { Button, ConfirmDialog, InputLabel, TextInput } from '@/Components/ui';
 import { DASHBOARD_URL, knowiiApiClient, useAppData } from '@knowii/common';
 import { leaveWithoutQuestion } from '@/Components/LeaveGuard/LeaveGuard';
 
@@ -13,134 +9,73 @@ interface Props {
   communityCuid: string;
 }
 
-export default function DeleteCommunityForm(props: Props) {
+/**
+ * The same comparison as the server (DeleteCommunity.php): the case and the spaces around the name do not count
+ */
+function isSameName(typed: string, name: string): boolean {
+  return typed.trim().toLowerCase() === name.trim().toLowerCase();
+}
+
+/**
+ * The owner deletes the community, after a question that says what goes and asks for its name (#1577)
+ */
+export default function DeleteCommunityForm({ communityName, communityCuid }: Props) {
   const { showToast } = useAppData();
+  const [confirming, setConfirming] = useState(false);
+  const [typedName, setTypedName] = useState('');
+  // The community is gone, and the dashboard loads: the dialog stays busy
+  const [deleted, setDeleted] = useState(false);
 
-  const deleteCommunitySchema = z.object({
-    communityName: z.string().regex(new RegExp(`^${props.communityName}$`, 'i'), 'Community name must match exactly'),
-  });
-
-  type DeleteCommunityFormData = z.infer<typeof deleteCommunitySchema>;
-
-  const deleteCommunityForm = useForm<DeleteCommunityFormData>({
-    resolver: zodResolver(deleteCommunitySchema),
-    defaultValues: {
-      communityName: '',
-    },
-    mode: 'onChange',
-    reValidateMode: 'onChange',
-  });
-
-  const deleteCommunity = deleteCommunityForm.handleSubmit(async (data) => {
-    setLoading(true);
-
+  const deleteCommunity = async () => {
     // The server checks the name again: the request names the community that it deletes
-    const succeeded = await knowiiApiClient.communities.delete({
-      community: {
-        cuid: props.communityCuid,
-      },
-      name: data.communityName,
-    });
-
-    if (succeeded) {
-      showToast({
-        severity: 'success',
-        summary: 'Community deleted successfully',
-      });
-
-      deleteCommunityForm.reset();
-      leaveWithoutQuestion(route(DASHBOARD_URL), {
-        preserveState: false,
-      });
-    } else {
-      showToast({
-        severity: 'error',
-        summary: 'Failed to delete the community',
-        detail: 'Please try again later.',
-      });
+    const succeeded = await knowiiApiClient.communities.delete({ community: { cuid: communityCuid }, name: typedName });
+    if (!succeeded) {
+      return 'The community was not deleted. Try again later.';
     }
-
-    setLoading(false);
-  });
-
-  const [confirmingCommunityDeletion, setConfirmingCommunityDeletion] = useState(false);
-
-  const [loading, setLoading] = useState(false);
-
-  const confirmCommunityDeletion = () => {
-    setConfirmingCommunityDeletion(true);
-  };
-
-  const closeModal = () => {
-    setConfirmingCommunityDeletion(false);
-    deleteCommunityForm.reset();
+    setDeleted(true);
+    showToast({ severity: 'success', summary: `${communityName} deleted` });
+    leaveWithoutQuestion(route(DASHBOARD_URL), { preserveState: false, onFinish: () => setDeleted(false) });
+    return undefined;
   };
 
   return (
-    <ActionSection title={'Delete Community'} description={'Permanently delete this community.'}>
+    <ActionSection title="Delete the community" description="Permanently delete this community.">
       <div className="max-w-xl text-sm text-muted">
         Once your community is deleted, its spaces, posts, resources and interactions will all be permanently removed.
       </div>
 
       <div className="mt-5 flex items-center">
-        <Button variant="danger" onClick={confirmCommunityDeletion}>
-          Delete Community
+        <Button variant="danger" onClick={() => setConfirming(true)}>
+          Delete the community
         </Button>
       </div>
 
-      <Dialog
-        open={confirmingCommunityDeletion}
-        onClose={closeModal}
-        title="Are you sure you want to delete this community?"
-        footer={
-          <>
-            <Button variant="secondary" onClick={closeModal}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              form="delete-community-form"
-              variant="danger"
-              disabled={!deleteCommunityForm.formState.isValid}
-              loading={loading}
-            >
-              Go ahead!
-            </Button>
-          </>
-        }
+      <ConfirmDialog
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        onAfterClose={() => setTypedName('')}
+        size="md"
+        title={`Delete ${communityName}?`}
+        // WARNING: aligned with Community::purge() and the cascades of the database
+        description="All its spaces, posts, comments, chat messages, direct messages, events, pages, courses, resources and members' progress are deleted. Its members lose access."
+        cannotBeUndone
+        hasRequiredField
+        confirmLabel="Delete the community"
+        confirmDisabled={!isSameName(typedName, communityName)}
+        onConfirm={deleteCommunity}
+        busy={deleted}
       >
-        {loading ? (
-          <div className="flex flex-row items-center justify-center py-8">
-            <Spinner size="lg" label="Deleting the community" />
-          </div>
-        ) : (
-          <form id="delete-community-form" onSubmit={deleteCommunity} noValidate>
-            <label htmlFor="confirm-community-name" className="text-sm">
-              Please enter the full community name to confirm you would like to permanently delete it: "{props.communityName}".
-            </label>
-            <div className="mt-4">
-              <Controller
-                name="communityName"
-                control={deleteCommunityForm.control}
-                render={({ field }) => (
-                  <TextInput
-                    {...field}
-                    id="confirm-community-name"
-                    type="text"
-                    icon={<FaLock />}
-                    autoFocus
-                    autoComplete="off"
-                    required
-                    invalid={!!deleteCommunityForm.formState.errors.communityName}
-                    disabled={deleteCommunityForm.formState.isSubmitting || loading}
-                  />
-                )}
-              />
-              <InputError className="mt-2" message={deleteCommunityForm.formState.errors.communityName?.message} />
-            </div>
-          </form>
-        )}
-      </Dialog>
+        <InputLabel htmlFor="confirm-community-name">Type the name of the community to confirm: {communityName}</InputLabel>
+        <TextInput
+          id="confirm-community-name"
+          wrapperClassName="mt-1"
+          value={typedName}
+          onChange={(event) => setTypedName(event.target.value)}
+          autoFocus
+          autoComplete="off"
+          required
+        />
+      </ConfirmDialog>
     </ActionSection>
   );
 }

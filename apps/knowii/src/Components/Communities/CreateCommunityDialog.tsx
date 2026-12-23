@@ -158,7 +158,7 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
             disabled={!form.formState.isValid || nameBlocked || limitBlocks}
             loading={loading}
           >
-            Go ahead!
+            Create the community
           </Button>
         </>
       }

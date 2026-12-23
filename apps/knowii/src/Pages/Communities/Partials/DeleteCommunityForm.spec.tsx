@@ -1,23 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
 import DeleteCommunityForm from './DeleteCommunityForm';
 
 const { visit } = vi.hoisted(() => ({ visit: vi.fn() }));
 vi.mock('@inertiajs/react', () => ({ router: { visit } }));
 
-function renderForm() {
+const AXE_OPTIONS = { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } };
+
+function renderForm(name = 'Knowledge Builders') {
   render(
     <AppDataProvider>
-      <DeleteCommunityForm communityCuid="c1" communityName="Knowledge Builders" />
+      <DeleteCommunityForm communityCuid="c1" communityName={name} />
+      <Toaster />
     </AppDataProvider>,
   );
 }
 
 async function openDialog() {
-  await userEvent.click(screen.getByRole('button', { name: 'Delete Community' }));
-  return screen.findByRole('dialog', { name: 'Are you sure you want to delete this community?' });
+  await userEvent.click(screen.getByRole('button', { name: 'Delete the community' }));
+  return screen.findByRole('dialog', { name: 'Delete Knowledge Builders?' });
 }
 
 describe('DeleteCommunityForm', () => {
@@ -34,11 +39,34 @@ describe('DeleteCommunityForm', () => {
     vi.unstubAllGlobals();
   });
 
+  it('names the community, says what goes, and puts the focus in the field (#1577)', async () => {
+    renderForm();
+    const dialog = await openDialog();
+
+    expect(dialog).toHaveAccessibleDescription(
+      "All its spaces, posts, comments, chat messages, direct messages, events, pages, courses, resources and members' progress are deleted. Its members lose access. This cannot be undone.",
+    );
+    const field = within(dialog).getByRole('textbox', { name: 'Type the name of the community to confirm: Knowledge Builders' });
+    await waitFor(() => expect(field).toHaveFocus());
+    expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
+  });
+
+  it('accepts a name with signs, as the server does: the case and the spaces around it do not count', async () => {
+    const name = 'C++ (beginners) [2026]';
+    renderForm(name);
+    await userEvent.click(screen.getByRole('button', { name: 'Delete the community' }));
+    const dialog = await screen.findByRole('dialog', { name: `Delete ${name}?` });
+
+    await userEvent.click(within(dialog).getByRole('textbox'));
+    await userEvent.paste(' c++ (BEGINNERS) [2026] ');
+    expect(within(dialog).getByRole('button', { name: 'Delete the community' })).toBeEnabled();
+  });
+
   it('keeps the button off until the name of the community is typed', async () => {
     const remove = vi.spyOn(knowiiApiClient.communities, 'delete').mockResolvedValue(true);
     renderForm();
     const dialog = await openDialog();
-    const confirm = within(dialog).getByRole('button', { name: 'Go ahead!' });
+    const confirm = within(dialog).getByRole('button', { name: 'Delete the community' });
 
     expect(confirm).toBeDisabled();
     await userEvent.type(within(dialog).getByRole('textbox'), 'Knowledge');
@@ -52,12 +80,15 @@ describe('DeleteCommunityForm', () => {
     const dialog = await openDialog();
 
     await userEvent.type(within(dialog).getByRole('textbox'), 'knowledge builders');
-    const confirm = within(dialog).getByRole('button', { name: 'Go ahead!' });
+    const confirm = within(dialog).getByRole('button', { name: 'Delete the community' });
     await waitFor(() => expect(confirm).toBeEnabled());
     await userEvent.click(confirm);
 
     await waitFor(() => expect(remove).toHaveBeenCalledWith({ community: { cuid: 'c1' }, name: 'knowledge builders' }));
     await waitFor(() => expect(visit).toHaveBeenCalled());
+    expect(await screen.findByText('Knowledge Builders deleted')).toBeInTheDocument();
+    // The dashboard loads: the dialog stays busy
+    expect(confirm).toHaveAttribute('aria-busy', 'true');
   });
 
   it('stays on the page when the server refuses the deletion', async () => {
@@ -66,11 +97,12 @@ describe('DeleteCommunityForm', () => {
     const dialog = await openDialog();
 
     await userEvent.type(within(dialog).getByRole('textbox'), 'Knowledge Builders');
-    const confirm = within(dialog).getByRole('button', { name: 'Go ahead!' });
+    const confirm = within(dialog).getByRole('button', { name: 'Delete the community' });
     await waitFor(() => expect(confirm).toBeEnabled());
     await userEvent.click(confirm);
 
     await waitFor(() => expect(knowiiApiClient.communities.delete).toHaveBeenCalled());
     expect(visit).not.toHaveBeenCalled();
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The community was not deleted. Try again later.');
   });
 });

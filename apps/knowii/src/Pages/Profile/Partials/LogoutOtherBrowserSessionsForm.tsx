@@ -119,14 +119,14 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
       <Dialog
         open={confirmingLogout}
         onClose={closeModal}
-        title="Log Out Other Browser Sessions"
+        title="Sign out of other browsers?"
         footer={
           <>
             <Button variant="secondary" onClick={closeModal}>
               Cancel
             </Button>
             <Button type="submit" form="logout-other-sessions-form" loading={form.processing}>
-              Go ahead!
+              Sign out of other browsers
             </Button>
           </>
         }

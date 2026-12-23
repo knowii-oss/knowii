@@ -190,7 +190,7 @@ export default function DeleteUserForm({ deletion }: Props) {
     );
     finalButton = (
       <Button type="submit" form="delete-user-form" variant="danger" loading={form.processing}>
-        Go ahead!
+        Delete my account
       </Button>
     );
   } else if (confirmedUntil === null) {
@@ -252,7 +252,7 @@ export default function DeleteUserForm({ deletion }: Props) {
         <Dialog
           open={confirmingUserDeletion}
           onClose={closeModal}
-          title="Are you sure you want to delete your account?"
+          title="Delete your account?"
           footer={
             <>
               <Button variant="secondary" onClick={closeModal}>

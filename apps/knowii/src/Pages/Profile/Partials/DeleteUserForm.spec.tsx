@@ -94,7 +94,7 @@ describe('DeleteUserForm (#1344)', () => {
     expect(password).toHaveFocus();
     await userEvent.type(password, 'secret');
     await userEvent.type(screen.getByLabelText('Enter the code of your authenticator app or a recovery code.'), '123456');
-    await userEvent.click(screen.getByRole('button', { name: 'Go ahead!' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
 
     expect(send).toHaveBeenLastCalledWith(
       '/current-user.destroy',
@@ -113,7 +113,7 @@ describe('DeleteUserForm (#1344)', () => {
     await openDialog();
 
     await userEvent.type(screen.getByLabelText(/Please enter your password/), 'secret');
-    await userEvent.click(screen.getByRole('button', { name: 'Go ahead!' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
 
     expect(send).toHaveBeenLastCalledWith(
       '/current-user.destroy',
@@ -130,7 +130,7 @@ describe('DeleteUserForm (#1344)', () => {
     box.focus();
     await userEvent.keyboard(' ');
     expect(box).toBeChecked();
-    await userEvent.click(screen.getByRole('button', { name: 'Go ahead!' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
 
     expect(send).toHaveBeenLastCalledWith(
       '/current-user.destroy',
@@ -154,7 +154,7 @@ describe('DeleteUserForm (#1344)', () => {
     writeKeptText({ account: 'bob1', kind: 'post', place: 's1' }, text);
     await openDialog();
     await userEvent.type(screen.getByLabelText(/Please enter your password/), 'secret');
-    await userEvent.click(screen.getByRole('button', { name: 'Go ahead!' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
     expect(readKeptText({ account: 'ada1', kind: 'post', place: 's1' })).not.toBeNull();
 
     const options = send.mock.lastCall?.[2] as { onSuccess: () => void };
