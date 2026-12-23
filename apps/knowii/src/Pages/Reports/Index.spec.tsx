@@ -7,7 +7,15 @@ import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import UserReportsPage from './Index';
 
+const inertia = vi.hoisted(() => ({ navigated: new Set<() => void>() }));
+
 vi.mock('@inertiajs/react', () => ({
+  router: {
+    on: (_event: 'navigate', listener: () => void) => {
+      inertia.navigated.add(listener);
+      return () => inertia.navigated.delete(listener);
+    },
+  },
   Link: ({ children, href, preserveState: _state, ...props }: { children: React.ReactNode; href: string; preserveState?: boolean }) => (
     <a href={href} {...props}>
       {children}
@@ -28,6 +36,7 @@ beforeAll(() => {
     writable: true,
   });
   Element.prototype.scrollIntoView = vi.fn();
+  window.scrollTo = vi.fn();
 });
 
 afterEach(() => {
@@ -219,6 +228,42 @@ describe('"Decisions about your content" (#1394, design 6.3 and 11.3)', () => {
     renderPage({ view: 'decisions', decisions: [decision(), decision({ cuid: 'd2' })] });
 
     expect(document.getElementById('decision-d2')).toHaveFocus();
+  });
+
+  it('shows the focused decision again once the router restored the scroll position (Back and Forward)', async () => {
+    window.location.hash = '#decision-d2';
+    renderPage({ view: 'decisions', decisions: [decision(), decision({ cuid: 'd2' })] });
+    const scroll = vi.mocked((document.getElementById('decision-d2') as HTMLElement).scrollIntoView);
+    scroll.mockClear();
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+    // The router restores the position in the next frame after its event: the decision comes after it, in the same frame
+    const order: string[] = [];
+    vi.mocked(window.scrollTo).mockImplementationOnce(() => void order.push('stopped'));
+    scroll.mockImplementationOnce(() => void order.push('decision'));
+    requestAnimationFrame(() => order.push('restored'));
+    inertia.navigated.forEach((listener) => listener());
+    await frame();
+    expect(order).toEqual(['restored', 'stopped', 'decision']);
+    expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'instant' });
+
+    // Once only: a later event does not move the page
+    inertia.navigated.forEach((listener) => listener());
+    await frame();
+    expect(scroll).toHaveBeenCalledOnce();
+  });
+
+  it('does not move the page when the focus went to another place', async () => {
+    window.location.hash = '#decision-d2';
+    renderPage({ view: 'decisions', decisions: [decision(), decision({ cuid: 'd2' })] });
+    const scroll = vi.mocked((document.getElementById('decision-d2') as HTMLElement).scrollIntoView);
+    scroll.mockClear();
+
+    screen.getByRole('link', { name: 'Reports you sent' }).focus();
+    inertia.navigated.forEach((listener) => listener());
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    expect(scroll).not.toHaveBeenCalled();
   });
 
   it('says when there is nothing', () => {

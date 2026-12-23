@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import type { ModerationDecision, Paginated, Report } from '@knowii/common';
 import {
   knowiiApiClient,
@@ -41,7 +41,7 @@ interface Props {
 const linkClasses =
   'touch-target w-fit rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 const rowClasses =
-  'flex scroll-mt-24 flex-col gap-2 rounded-lg border border-border p-4 outline-none focus:outline-2 focus:outline-offset-2 focus:outline-solid focus:outline-primary';
+  'flex scroll-mt-24 scroll-mb-4 flex-col gap-2 rounded-lg border border-border p-4 outline-none focus:outline-2 focus:outline-offset-2 focus:outline-solid focus:outline-primary';
 
 const reportAnchor = (cuid: string) => `report-${cuid}`;
 
@@ -261,9 +261,27 @@ function DecisionList({ decisions, nextOffset }: { decisions: ModerationDecision
     const target = window.location.hash.startsWith(`#${decisionAnchor('')}`)
       ? document.getElementById(window.location.hash.slice(1))
       : null;
-    if (target) {
-      focusInView(target);
+    if (!target) {
+      return;
     }
+    focusInView(target);
+    // After Back, Forward or a reload, Inertia restores the old scroll position in the frame that follows its event
+    // `navigate`. The decision that has the focus comes into view after that, in the same frame
+    let frame = 0;
+    const stop = router.on('navigate', () => {
+      stop();
+      frame = window.requestAnimationFrame(() => {
+        if (document.activeElement === target) {
+          // The scroll of the page is smooth: the one of the router is stopped first, else it goes on after this one
+          window.scrollTo({ top: window.scrollY, behavior: 'instant' });
+          target.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        }
+      });
+    });
+    return () => {
+      stop();
+      window.cancelAnimationFrame(frame);
+    };
   }, []);
 
   return (
