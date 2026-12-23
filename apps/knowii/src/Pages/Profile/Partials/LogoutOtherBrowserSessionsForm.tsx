@@ -126,7 +126,7 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
         open={confirmingLogout}
         onClose={closeModal}
         title="Sign out of other browsers?"
-        description="Every other browser and device is signed out of your account. This browser stays signed in."
+        description="Every other browser is signed out of your account. This browser stays signed in."
         footer={
           <>
             <Button variant="secondary" onClick={closeModal}>

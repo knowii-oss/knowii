@@ -75,9 +75,7 @@ describe('LogoutOtherBrowserSessionsForm (ADR 0078)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sign out of other browsers' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Sign out of other browsers?' });
-    expect(dialog).toHaveAccessibleDescription(
-      'Every other browser and device is signed out of your account. This browser stays signed in.',
-    );
+    expect(dialog).toHaveAccessibleDescription('Every other browser is signed out of your account. This browser stays signed in.');
     expect(within(dialog).getByRole('button', { name: 'Sign out of other browsers' })).toBeEnabled();
     expect(screen.getByLabelText('Enter your password to confirm.')).toBeInTheDocument();
     expect(routerDelete).not.toHaveBeenCalled();
