@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, KeyboardEvent, ReactNode } from 'react';
 import { useRef } from 'react';
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions, Portal } from '@headlessui/react';
 import { FaCheck, FaChevronDown } from 'react-icons/fa';
@@ -42,13 +42,27 @@ export interface SelectProps<V extends string> {
 /**
  * The button of the select. Headless UI gives its button its own aria-describedby (empty without its Description
  * component), over the one of the props: this button takes the ids under another name (#1651).
+ *
+ * Headless UI sends the form with Enter on the closed button. Here Enter opens the list, as Space does: the button gets
+ * a Space key instead. A key that stays down opens nothing again.
  */
-function SelectButton({ describedBy, ...props }: ComponentProps<'button'> & { describedBy?: string | undefined }) {
-  return <button {...props} aria-describedby={describedBy} />;
+function SelectButton({ describedBy, onKeyDown, ...props }: ComponentProps<'button'> & { describedBy?: string | undefined }) {
+  const openWithEnter = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== 'Enter') {
+      onKeyDown?.(event);
+      return;
+    }
+    event.preventDefault();
+    if (!event.repeat) {
+      event.currentTarget.dispatchEvent(new window.KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    }
+  };
+  return <button {...props} onKeyDown={openWithEnter} aria-describedby={describedBy} />;
 }
 
 /**
- * Single-choice select built on the Headless UI Listbox (keyboard: arrows, Home/End, type-ahead, Enter, Escape)
+ * Single-choice select built on the Headless UI Listbox (keyboard: arrows, Home/End, type-ahead, Enter, Escape). Enter on the
+ * closed select opens the list and never sends the form
  */
 export function Select<V extends string>({
   id,
