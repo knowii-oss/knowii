@@ -85,6 +85,8 @@ describe('ConversationView, "Leave conversation" (ADR 0028)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Stay' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(leave).not.toHaveBeenCalled();
+    // The entry of the menu is gone: its button gets the focus (#1577)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Conversation actions' })).toHaveFocus());
   });
 
   it('leaves through the API and opens the list of the other conversations', async () => {

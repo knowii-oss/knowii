@@ -163,6 +163,23 @@ describe('an import of invitations (#1390)', () => {
     expect(screen.getByRole('list', { name: 'Progress' }).querySelector('[aria-current="step"]')).toHaveTextContent('Check');
   });
 
+  it('says that nothing undoes a discard, and shows the refusal of the server in the question (#1577)', async () => {
+    vi.spyOn(knowiiApiClient.communities.invitationImports, 'remove').mockResolvedValue({
+      ok: false,
+      status: 403,
+      message: 'Not allowed',
+      errors: {},
+    });
+    renderPage(importOf({ counts: counts({ rows: 1, valid: 1 }) }));
+    await userEvent.click(screen.getByRole('button', { name: INVITATION_WORDS.discard }));
+    const dialog = await screen.findByRole('dialog', { name: INVITATION_WORDS.discardQuestion });
+    expect(dialog).toHaveAccessibleDescription('This cannot be undone.');
+    await userEvent.click(within(dialog).getByRole('button', { name: INVITATION_WORDS.discard }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not allowed');
+    expect(router.visit).not.toHaveBeenCalled();
+  });
+
   it('asks before a discard, then goes back to the page of the imports', async () => {
     const remove = vi
       .spyOn(knowiiApiClient.communities.invitationImports, 'remove')

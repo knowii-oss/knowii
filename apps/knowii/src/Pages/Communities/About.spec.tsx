@@ -227,10 +227,13 @@ describe('CommunityAboutPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Leave this community' }));
     const dialog = await screen.findByRole('dialog', { name: 'Leave Tests?' });
     expect(leave).not.toHaveBeenCalled();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Leave' }));
+    const button = within(dialog).getByRole('button', { name: 'Leave' });
+    await userEvent.click(button);
 
     await waitFor(() => expect(leave).toHaveBeenCalledWith('c1'));
     await waitFor(() => expect(router.visit).toHaveBeenCalledWith('/dashboard/', expect.objectContaining({ preserveState: false })));
+    // The dashboard loads: the question stays busy (#1577)
+    expect(button).toHaveAttribute('aria-busy', 'true');
   });
 
   it('keeps the member on the page when leaving fails (#1338)', async () => {

@@ -381,6 +381,22 @@ describe('InviteLinksManager (#1391)', () => {
     );
   });
 
+  it('shows the refusal of the server in the question (#1577)', async () => {
+    vi.spyOn(knowiiApiClient.communities.inviteLinks, 'remove').mockResolvedValue({
+      ok: false,
+      status: 403,
+      message: 'Not allowed',
+      errors: {},
+    });
+    renderManager();
+    const row = await rowOf('Course buyers');
+    await userEvent.click(within(row).getByRole('button', { name: 'Delete the link Course buyers' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete the invite link "Course buyers"?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not allowed');
+  });
+
   it('asks before a delete with the number of members, and gives the focus back to the button on Cancel', async () => {
     const remove = vi
       .spyOn(knowiiApiClient.communities.inviteLinks, 'remove')
