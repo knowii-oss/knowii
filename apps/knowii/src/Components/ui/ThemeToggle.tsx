@@ -15,7 +15,7 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
 
   return (
     <Button variant="secondary" iconOnly aria-label={label} title={label} onClick={toggleTheme} className={className}>
-      {theme === 'dark' ? <FaSun aria-hidden="true" className="text-warning" /> : <FaMoon aria-hidden="true" />}
+      {theme === 'dark' ? <FaSun aria-hidden="true" className="text-warning forced-colors:text-inherit" /> : <FaMoon aria-hidden="true" />}
     </Button>
   );
 }
