@@ -447,8 +447,13 @@ describe('Select', () => {
     const button = screen.getByRole('button', { name: /Level/ });
     button.focus();
     await userEvent.keyboard('{Enter}');
-    expect(await screen.findByRole('listbox')).toBeInTheDocument();
+    const list = await screen.findByRole('listbox');
     expect(send).not.toHaveBeenCalled();
+
+    // The key is still down: the list stays open, and nothing is chosen
+    fireEvent.keyDown(list, { key: 'Enter', repeat: true });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(button).toHaveTextContent('Select a level');
 
     // A second Enter chooses the option of the list, and closes it
     await userEvent.keyboard('{Enter}');

@@ -44,7 +44,7 @@ export interface SelectProps<V extends string> {
  * component), over the one of the props: this button takes the ids under another name (#1651).
  *
  * Headless UI sends the form with Enter on the closed button. Here Enter opens the list, as Space does: the button gets
- * a Space key instead. A key that stays down opens nothing again.
+ * a Space key instead. A key that stays down opens nothing again, and chooses nothing in the list that it opened.
  */
 function SelectButton({ describedBy, onKeyDown, ...props }: ComponentProps<'button'> & { describedBy?: string | undefined }) {
   const openWithEnter = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -112,6 +112,13 @@ export function Select<V extends string>({
       <Portal.Group target={listTarget}>
         <ListboxOptions
           anchor={{ to: 'bottom start', gap: 4 }}
+          // Enter opened the list and is still down: the option waits for a new press
+          onKeyDownCapture={(event: KeyboardEvent) => {
+            if (event.key === 'Enter' && event.repeat) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+          }}
           transition
           className={cn(
             'z-50 w-(--button-width) min-w-48 rounded-lg border border-border bg-surface-elevated p-1 shadow-xl focus:outline-none',

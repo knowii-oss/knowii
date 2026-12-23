@@ -68,10 +68,11 @@ function LabelledSelect({ value: valueAtStart, onChange, withLabel = true, ...ar
  * four). For a few short options, use a `SegmentedControl` or radios: they show every choice at once. Give it a label
  * (`<label htmlFor={id}>`) or `aria-label`. A value that matches no option shows the placeholder.
  *
- * Accessibility: a button that opens a listbox (Headless UI). Enter, Space and the up and down arrows open the
- * list; Enter never sends the form. The arrow keys, Home, End and the first letters move in the list, Enter chooses, Escape closes, and the focus goes back to the button. `invalid` sets `aria-invalid`, and
- * `aria-describedby` links the error text. The open list renders in the landmark of the button (or in its dialog), not
- * on the body. The icons are hidden from screen readers.
+ * Accessibility: a button that opens a listbox (Headless UI). Enter, Space and the up and down arrows open the list;
+ * Enter never sends the form. The arrow keys, Home, End and the first letters move in the list, Enter chooses, Escape
+ * closes, and the focus goes back to the button. An Enter that stays down chooses nothing. `invalid` sets
+ * `aria-invalid`, and `aria-describedby` links the error text. The open list renders in the landmark of the button (or
+ * in its dialog), not on the body. The icons are hidden from screen readers.
  */
 const meta = {
   component: Select<Season>,
