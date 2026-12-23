@@ -21,7 +21,8 @@ export const Medium: Story = {
   play: async ({ canvasElement }) => {
     const status = within(canvasElement).getByRole('status');
     await expect(status).toHaveTextContent('Loading');
-    await expect(status.querySelector('[aria-hidden="true"]')).not.toBeNull();
+    // In forced colors, one side has another color than the others, so the turn shows
+    await expect(status.querySelector('[aria-hidden="true"]')?.className).toMatch(/forced-colors:border-t-/);
   },
 };
 

@@ -343,6 +343,9 @@ export const WithError: Story = {
     const field = within(canvasElement).getByRole('textbox', { name: LABEL });
     await expect(field).toHaveAttribute('aria-invalid', 'true');
     await expect(field).toHaveAccessibleDescription(`The members of Vegetables read it in the space. ${ERROR_TEXT}`);
+    // In forced colors, only the open tab shows its line: the line of the other tab has the color of the page
+    await expect(within(canvasElement).getByRole('tab', { name: 'Preview' }).className).toMatch(/forced-colors:border-\[/);
+    await expect(within(canvasElement).getByRole('tab', { name: 'Write' }).className).not.toMatch(/forced-colors:border/);
   },
 };
 
@@ -552,6 +555,9 @@ export const Mention: Story = {
       const rose = within(listbox).getByRole('option', { name: /@rose Rose Gardener/ });
       await expect(rose).toHaveAttribute('aria-selected', 'true');
       await expect(field).toHaveAttribute('aria-activedescendant', rose.id);
+      // The active member has an outline in forced colors, which show no fill
+      await expect(rose.className).toMatch(/forced-colors:outline-\d/);
+      await expect(within(listbox).getByRole('option', { name: /@rosemary/ }).className).not.toMatch(/forced-colors:outline/);
     });
 
     await step('The arrows move, and Enter inserts the active member', async () => {
