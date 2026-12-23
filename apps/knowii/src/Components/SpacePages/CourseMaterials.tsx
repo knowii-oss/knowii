@@ -16,7 +16,21 @@ import {
   useAppData,
 } from '@knowii/common';
 import { SignInPrompt, useIsVisitor } from '@/Components/Reader/Reader';
-import { Button, Card, CardBody, CardHeader, ConfirmDialog, Dialog, InputError, SegmentedControl, TextInput } from '@/Components/ui';
+import {
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  cn,
+  ConfirmDialog,
+  Dialog,
+  focusTargetClasses,
+  InputError,
+  neighbourOf,
+  SegmentedControl,
+  TextInput,
+  useFocusAfterRemoval,
+} from '@/Components/ui';
 
 /**
  * Where materials go: the whole course (pageCuid null), a section or a lesson
@@ -63,6 +77,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
   const isVisitor = useIsVisitor();
   const headingId = useId();
   const formId = useId();
+  const focus = useFocusAfterRemoval(() => document.getElementById(headingId));
 
   const [materials, setMaterials] = useState<CourseMaterial[] | null>(null);
   const [adding, setAdding] = useState<AddState | null>(null);
@@ -187,6 +202,14 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
     if (!result.ok) {
       return result.message;
     }
+    // The materials of the same course, section or lesson, in their order
+    const siblings = of({ pageCuid: deleting.page_cuid });
+    focus.removed(
+      neighbourOf(
+        siblings.map((material) => material.cuid),
+        deleting.cuid,
+      ),
+    );
     setMaterials((current) => (current ?? []).filter((material) => material.cuid !== deleting.cuid));
     setDeleting(null);
     return undefined;
@@ -213,7 +236,11 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
   const row = (target: CourseMaterialTarget, material: CourseMaterial, index: number, count: number) => {
     const link = material.kind === 'link' ? safeHttpUrl(material.url ?? '') : null;
     return (
-      <li key={material.cuid} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
+      <li
+        key={material.cuid}
+        {...focus.rowProps(material.cuid)}
+        className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2', focusTargetClasses)}
+      >
         {material.kind === 'file' ? (
           <FaFileArrowDown aria-hidden="true" className="shrink-0 text-muted" />
         ) : (
@@ -296,7 +323,14 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
 
   return (
     <Card as="section" aria-labelledby={headingId}>
-      <CardHeader title={<span id={headingId}>{title}</span>} icon={<FaFileArrowDown aria-hidden="true" />} />
+      <CardHeader
+        title={
+          <span id={headingId} tabIndex={-1} className={focusTargetClasses}>
+            {title}
+          </span>
+        }
+        icon={<FaFileArrowDown aria-hidden="true" />}
+      />
       <CardBody className="flex flex-col gap-4">
         {shown.map((target) => {
           const items = of(target);
@@ -496,6 +530,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
       <ConfirmDialog
         open={deleting !== null}
         onClose={() => setDeleting(null)}
+        onAfterClose={focus.onAfterClose}
         title={`Delete "${deleting?.title ?? ''}"?`}
         description={
           deleting?.kind === 'file' ? 'The file is deleted for good. Members cannot download it any more.' : 'The link is removed.'

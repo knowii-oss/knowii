@@ -30,6 +30,7 @@ function renderManager(canManageMemberTags = true, onChanged = vi.fn()) {
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  Element.prototype.scrollIntoView = vi.fn();
   vi.spyOn(knowiiApiClient.communities.memberTags, 'list').mockResolvedValue({ ok: true, message: '', data: [founder, onboarded] });
 });
 
@@ -185,6 +186,23 @@ describe('MemberTagsManager (#1389)', () => {
     await waitFor(() => expect(remove).toHaveBeenCalledWith('c1', 't1'));
     await waitFor(() => expect(screen.queryByText('Members, 2 members')).not.toBeInTheDocument());
     expect(onChanged).toHaveBeenCalled();
+    // The row went: the next one gets the focus (#1577)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete Onboarded' }).closest('li')).toHaveFocus());
+  });
+
+  it('shows the refusal of the server in the question (#1577)', async () => {
+    vi.spyOn(knowiiApiClient.communities.memberTags, 'remove').mockResolvedValue({
+      ok: false,
+      status: 403,
+      message: 'Not allowed',
+      errors: {},
+    });
+    renderManager();
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete Founder' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete the tag "Founder"?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not allowed');
   });
 
   it('has no automated violation (axe), with the form and the list', async () => {

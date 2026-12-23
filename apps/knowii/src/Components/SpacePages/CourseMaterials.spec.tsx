@@ -49,6 +49,7 @@ function renderMaterials(canManage: boolean, targets: CourseMaterialTarget[] = o
 describe('CourseMaterials', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    Element.prototype.scrollIntoView = vi.fn();
     vi.spyOn(knowiiApiClient.communities.materials, 'list').mockResolvedValue({
       ok: true,
       message: '',
@@ -194,6 +195,31 @@ describe('CourseMaterials', () => {
     await userEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith('c1', 'sp1', 'f1'));
     await waitFor(() => expect(screen.queryByRole('link', { name: /Cheat sheet/ })).not.toBeInTheDocument());
+  });
+
+  it('gives the focus to the material that takes the place of a deleted one, in the same section (#1577)', async () => {
+    vi.spyOn(knowiiApiClient.communities.materials, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
+    renderMaterials(true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete "Template vault"' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    // "Template vault" was the last of the course: the one before, not the first of the next section
+    await waitFor(() => expect(screen.getByRole('link', { name: /Cheat sheet/ }).closest('li')).toHaveFocus());
+  });
+
+  it('shows the refusal of the server in the question (#1577)', async () => {
+    vi.spyOn(knowiiApiClient.communities.materials, 'delete').mockResolvedValue({
+      ok: false,
+      status: 403,
+      message: 'Not allowed',
+      errors: {},
+    });
+    renderMaterials(true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete "Cheat sheet"' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete "Cheat sheet"?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not allowed');
   });
 });
 

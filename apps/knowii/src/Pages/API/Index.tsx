@@ -21,7 +21,21 @@ import FormSection from '@/Components/FormSection';
 import ActionProofNotice from '@/Components/ActionProofNotice';
 import { useConfirmsPassword } from '@/Components/ConfirmsPassword';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Button, Checkbox, ConfirmDialog, Dialog, Divider, InputError, InputLabel, SegmentedControl, TextInput } from '@/Components/ui';
+import {
+  Button,
+  Checkbox,
+  cn,
+  ConfirmDialog,
+  Dialog,
+  Divider,
+  focusTargetClasses,
+  InputError,
+  InputLabel,
+  neighbourOf,
+  SegmentedControl,
+  TextInput,
+  useFocusAfterRemoval,
+} from '@/Components/ui';
 
 interface Props {
   tokens: ApiToken[];
@@ -65,6 +79,8 @@ function proofErrorOf(errors: Partial<Record<string, string>>): string | undefin
   return errors['proof'];
 }
 
+const DELETE_FAILED = 'The token was not deleted. Try again later.';
+
 const expiryOptions = API_TOKEN_EXPIRY_CHOICES.map((value) => ({ value, label: API_TOKEN_EXPIRY_LABELS[value] }));
 
 /**
@@ -96,6 +112,8 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
   const [deleting, setDeleting] = useState<ApiToken | null>(null);
   const [newToken, setNewToken] = useState<string | null>(null);
   const nameField = useRef<HTMLInputElement>(null);
+  // Without a token left, the list and its title are gone: the form above it gets the focus
+  const focus = useFocusAfterRemoval(() => nameField.current);
   // A new token and a change of its permissions ask for the password first, or a new sign-in without one (ADR 0078)
   const proof = useConfirmsPassword({ proof: actionProof, returnTo: 'api-tokens' });
   const reopenProof = (errors: Partial<Record<string, string>>, action: () => void) => {
@@ -151,11 +169,32 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
       router.delete(route(API_TOKENS_DESTROY_URL, { token: deleting.id }), {
         preserveScroll: true,
         preserveState: true,
-        onSuccess: () => {
+        onSuccess: (page) => {
+          // An expired page (419) comes back as a page too, with the token still in its list
+          const left = (page.props as unknown as Pick<Props, 'tokens'>).tokens;
+          if (left.some((token) => token.id === deleting.id)) {
+            resolve(DELETE_FAILED);
+            return;
+          }
+          focus.removed(
+            neighbourOf(
+              tokens.map((token) => String(token.id)),
+              String(deleting.id),
+            ),
+          );
           setDeleting(null);
           showToast({ severity: 'success', summary: 'Token deleted' });
         },
-        onError: () => resolve('The token was not deleted. Try again later.'),
+        onError: (errors) => resolve(Object.values(errors)[0] ?? DELETE_FAILED),
+        // No answer, or an answer that is no page: the error shows in the question. False: the router shows nothing itself
+        onNetworkError: () => {
+          resolve(DELETE_FAILED);
+          return false;
+        },
+        onHttpException: () => {
+          resolve(DELETE_FAILED);
+          return false;
+        },
         onFinish: () => resolve(undefined),
       });
     });
@@ -234,7 +273,11 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
           >
             <ul className="flex flex-col divide-y divide-border" aria-label="Your API tokens">
               {tokens.map((token) => (
-                <li key={token.id} className="flex flex-wrap items-center gap-3 py-3">
+                <li
+                  key={token.id}
+                  {...focus.rowProps(String(token.id))}
+                  className={cn('flex flex-wrap items-center gap-3 py-3', focusTargetClasses)}
+                >
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate font-bold">{token.name}</span>
                     <span className="text-sm text-muted">
@@ -300,6 +343,7 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
       <ConfirmDialog
         open={deleting !== null}
         onClose={() => setDeleting(null)}
+        onAfterClose={focus.onAfterClose}
         title={`Delete ${deleting?.name ?? ''}?`}
         description="The token stops working at once. Scripts that use it fail."
         cannotBeUndone

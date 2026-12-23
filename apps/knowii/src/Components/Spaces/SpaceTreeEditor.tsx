@@ -2,7 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import type { Space, SpaceGroup } from '@knowii/common';
 import { knowiiApiClient, moveItem, SPACE_TYPE_LABELS, SPACE_VISIBILITY_LABELS, useAppData } from '@knowii/common';
 import { FaArrowDown, FaArrowUp, FaPen, FaPlus, FaTrash } from 'react-icons/fa6';
-import { Badge, Button, Card, CardBody, CardHeader, ConfirmDialog, EmptyState } from '@/Components/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  cn,
+  ConfirmDialog,
+  EmptyState,
+  focusTargetClasses,
+  neighbourOf,
+  useFocusAfterRemoval,
+} from '@/Components/ui';
 import type { ConfirmDialogProps } from '@/Components/ui';
 import { SpaceDialog } from './SpaceDialog';
 import { SpaceGroupDialog } from './SpaceGroupDialog';
@@ -68,6 +80,7 @@ export function SpaceTreeEditor({
   // The move button to focus again after the tree reloads: React moves its DOM node, and the browser drops the focus
   const movedButton = useRef<string | null>(null);
   const container = useRef<HTMLElement>(null);
+  const focus = useFocusAfterRemoval(() => document.getElementById('space-tree-title'));
 
   useEffect(() => {
     if (movedButton.current !== null) {
@@ -139,6 +152,19 @@ export function SpaceTreeEditor({
       return result.message;
     }
     showToast({ severity: 'success', summary: isGroup ? 'Space group deleted' : 'Space deleted' });
+    if (pendingDeletion.kind === 'group') {
+      focus.removed(
+        neighbourOf(
+          spaceGroups.map((group) => group.cuid),
+          pendingDeletion.spaceGroup.cuid,
+        ),
+      );
+    } else {
+      // The last space of a group: the group gets the focus
+      const group = spaceGroups.find((item) => item.spaces?.some((space) => space.cuid === pendingDeletion.space.cuid));
+      const cuids = (group?.spaces ?? []).map((space) => space.cuid);
+      focus.removed(neighbourOf(cuids, pendingDeletion.space.cuid) ?? group?.cuid);
+    }
     setPendingDeletion(null);
     onChanged();
     return undefined;
@@ -151,7 +177,7 @@ export function SpaceTreeEditor({
     <section ref={container} aria-labelledby="space-tree-title" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 id="space-tree-title" className="text-xl font-extrabold">
+          <h2 id="space-tree-title" tabIndex={-1} className={cn('text-xl font-extrabold', focusTargetClasses)}>
             Spaces
           </h2>
           <p className="text-sm text-muted">Space groups and spaces, in the order of the navigation.</p>
@@ -173,7 +199,7 @@ export function SpaceTreeEditor({
       {spaceGroups.map((group, groupIndex) => {
         const spaces = group.spaces ?? [];
         return (
-          <Card key={group.cuid} aria-label={`Space group ${group.name}`}>
+          <Card key={group.cuid} {...focus.rowProps(group.cuid)} className={focusTargetClasses} aria-label={`Space group ${group.name}`}>
             <CardHeader
               title={group.name}
               titleAs="h3"
@@ -233,7 +259,14 @@ export function SpaceTreeEditor({
               ) : (
                 <ul className="flex flex-col gap-2" aria-label={`Spaces of ${group.name}`}>
                   {spaces.map((space, spaceIndex) => (
-                    <li key={space.cuid} className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-well px-3 py-2">
+                    <li
+                      key={space.cuid}
+                      {...focus.rowProps(space.cuid)}
+                      className={cn(
+                        'flex flex-wrap items-center gap-2 rounded-lg border border-border bg-well px-3 py-2',
+                        focusTargetClasses,
+                      )}
+                    >
                       <span aria-hidden="true" className="w-6 text-center">
                         {space.emoji || SPACE_TYPE_LABELS[space.type].emoji}
                       </span>
@@ -325,6 +358,7 @@ export function SpaceTreeEditor({
       <ConfirmDialog
         open={pendingDeletion !== null}
         onClose={() => setPendingDeletion(null)}
+        onAfterClose={focus.onAfterClose}
         {...(pendingDeletion?.kind === 'group'
           ? groupQuestion(pendingDeletion.spaceGroup)
           : spaceQuestion(pendingDeletion?.space.name ?? ''))}

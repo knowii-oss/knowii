@@ -3,7 +3,10 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ApiToken, Permission } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
 import ApiTokensPage from './Index';
+
+const FAILED = 'The token was not deleted. Try again later.';
 
 const routerDelete = vi.fn();
 const post = vi.fn();
@@ -267,6 +270,71 @@ describe('ApiTokensPage', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     expect(routerDelete).toHaveBeenCalledWith('/api-tokens.destroy/7', expect.anything());
+  });
+
+  describe('the end of the delete of a token (#1577)', () => {
+    interface DeleteOptions {
+      onSuccess: (page: { props: { tokens: ApiToken[] } }) => void;
+      onError: (errors: Record<string, string>) => void;
+      onNetworkError: () => unknown;
+      onHttpException: () => unknown;
+      onFinish: () => void;
+    }
+
+    async function deleteToken() {
+      Element.prototype.scrollIntoView = vi.fn();
+      routerDelete.mockClear();
+      render(
+        <AppDataProvider>
+          <ApiTokensPage tokens={tokens} availablePermissions={available} defaultPermissions={['communities:read']} />
+          <Toaster />
+        </AppDataProvider>,
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Delete Extension' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Delete Extension?' });
+      expect(dialog).toHaveAccessibleDescription(/ This cannot be undone\.$/);
+      const button = within(dialog).getByRole('button', { name: 'Delete' });
+      await userEvent.click(button);
+      expect(button).toHaveAttribute('aria-busy', 'true');
+      return { dialog, button, options: routerDelete.mock.calls[0]?.[1] as DeleteOptions };
+    }
+
+    it('says "Token deleted" once the token left the list, and gives the focus to the form', async () => {
+      const { options } = await deleteToken();
+      act(() => {
+        options.onSuccess({ props: { tokens: [] } });
+        options.onFinish();
+      });
+
+      expect(await screen.findByText('Token deleted')).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.getByLabelText('Name')).toHaveFocus());
+    });
+
+    it.each<[string, (options: DeleteOptions) => unknown, string]>([
+      ['an expired page, with the token still in the list', (options) => options.onSuccess({ props: { tokens } }), FAILED],
+      ['no network', (options) => options.onNetworkError(), FAILED],
+      ['an answer that is an error', (options) => options.onHttpException(), FAILED],
+      ['a refusal with words', (options) => options.onError({ token: 'Not allowed' }), 'Not allowed'],
+      ['a refusal without words', (options) => options.onError({}), FAILED],
+    ])('shows an error and no success: %s', async (_name, end, words) => {
+      const { dialog, button, options } = await deleteToken();
+      await act(async () => {
+        // Never true or nothing for the two failures: the router would show its own error
+        expect(end(options) ?? false).toBe(false);
+        options.onFinish();
+      });
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(words);
+      expect(button).not.toHaveAttribute('aria-busy', 'true');
+      expect(screen.queryByText('Token deleted')).not.toBeInTheDocument();
+    });
+
+    it('is not busy any more when the request ends without an answer', async () => {
+      const { button, options } = await deleteToken();
+      await act(async () => options.onFinish());
+      await waitFor(() => expect(button).not.toHaveAttribute('aria-busy', 'true'));
+    });
   });
 
   it('opens the dialog of the proof again when the server refuses for want of it (ADR 0078)', async () => {

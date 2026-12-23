@@ -16,7 +16,16 @@ import {
   FaVideo,
 } from 'react-icons/fa6';
 import { useIsVisitor } from '@/Components/Reader/Reader';
-import { Button, buttonClasses, ConfirmDialog, EmptyState } from '@/Components/ui';
+import {
+  Button,
+  buttonClasses,
+  cn,
+  ConfirmDialog,
+  EmptyState,
+  focusTargetClasses,
+  neighbourOf,
+  useFocusAfterRemoval,
+} from '@/Components/ui';
 import type { PageEditorMode } from './PageEditor';
 import { PageEditor } from './PageEditor';
 
@@ -49,6 +58,8 @@ export function PageList({ community, space, pages: initialPages, canManagePages
   // The button to focus again after a page moved: React moves its DOM node, and the browser drops the focus (#1360)
   const movedButton = useRef<string | null>(null);
   const container = useRef<HTMLElement>(null);
+  // The list has no title of its own: without a row left, its region gets the focus
+  const focus = useFocusAfterRemoval(() => container.current);
 
   useEffect(() => {
     if (movedButton.current !== null) {
@@ -130,6 +141,12 @@ export function PageList({ community, space, pages: initialPages, canManagePages
     if (!result.ok) {
       return result.message;
     }
+    focus.removed(
+      neighbourOf(
+        pages.map((page) => page.cuid),
+        toDelete.cuid,
+      ),
+    );
     setPages((current) => current.filter((page) => page.cuid !== toDelete.cuid));
     setToDelete(null);
     showToast({ severity: 'success', summary: 'Section deleted' });
@@ -165,7 +182,12 @@ export function PageList({ community, space, pages: initialPages, canManagePages
   );
 
   return (
-    <section ref={container} aria-label={isCourse ? `Lessons of ${space.name}` : `Pages of ${space.name}`} className="flex flex-col gap-4">
+    <section
+      ref={container}
+      tabIndex={-1}
+      aria-label={isCourse ? `Lessons of ${space.name}` : `Pages of ${space.name}`}
+      className={cn('flex flex-col gap-4', focusTargetClasses)}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted">
           {items.length === 1 ? `1 ${noun}` : `${items.length} ${noun}s`}
@@ -211,7 +233,11 @@ export function PageList({ community, space, pages: initialPages, canManagePages
         <ol className="flex flex-col divide-y divide-border rounded-lg border border-border bg-well">
           {pages.map((page, index) =>
             page.kind === 'section' ? (
-              <li key={page.cuid} className="flex items-center gap-3 bg-overlay/5 px-4 py-2">
+              <li
+                key={page.cuid}
+                {...focus.rowProps(page.cuid)}
+                className={cn('flex items-center gap-3 bg-overlay/5 px-4 py-2', focusTargetClasses)}
+              >
                 <h2 className="min-w-0 grow text-sm font-extrabold tracking-wide uppercase">{page.title}</h2>
                 {canManagePages && (
                   <>
@@ -238,7 +264,7 @@ export function PageList({ community, space, pages: initialPages, canManagePages
                 )}
               </li>
             ) : (
-              <li key={page.cuid} className="flex items-center gap-3 px-4 py-2">
+              <li key={page.cuid} {...focus.rowProps(page.cuid)} className={cn('flex items-center gap-3 px-4 py-2', focusTargetClasses)}>
                 <span aria-hidden="true" className="w-6 shrink-0 text-right text-sm text-muted">
                   {numbers.get(page.cuid)}.
                 </span>
@@ -294,6 +320,7 @@ export function PageList({ community, space, pages: initialPages, canManagePages
       <ConfirmDialog
         open={toDelete !== null}
         onClose={() => setToDelete(null)}
+        onAfterClose={focus.onAfterClose}
         title={`Delete the section "${toDelete?.title ?? ''}"?`}
         description={
           isCourse
