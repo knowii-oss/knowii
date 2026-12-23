@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { Button } from './Button';
 import type { ConfirmDialogProps } from './ConfirmDialog';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ACTION_FAILED, ConfirmDialog } from './ConfirmDialog';
 
 const AXE_OPTIONS = { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } };
 
@@ -90,6 +90,58 @@ describe('ConfirmDialog (#1577)', () => {
 
     await act(async () => finish());
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('runs the action once when Enter comes twice in the field, and "Cancel" is off meanwhile', async () => {
+    let finish: () => void = () => undefined;
+    const onConfirm = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const dialog = await open({ onConfirm, hasRequiredField: true, children: <input aria-label="Name" autoFocus /> });
+
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Garden{Enter}');
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), '{Enter}');
+    expect(onConfirm).toHaveBeenCalledOnce();
+
+    await act(async () => finish());
+  });
+
+  it('runs nothing on a second press while it fades out', async () => {
+    const onConfirm = vi.fn();
+    const question = (isOpen: boolean) => (
+      <ConfirmDialog open={isOpen} onClose={vi.fn()} title="Remove it?" confirmLabel="Remove" onConfirm={onConfirm} />
+    );
+    const { rerender } = render(question(true));
+    const button = await screen.findByRole('button', { name: 'Remove' });
+
+    rerender(question(false));
+    expect(button).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('forgets the old error when the person confirms again', async () => {
+    const onConfirm = vi.fn<() => Promise<string>>().mockResolvedValueOnce('Not allowed');
+    onConfirm.mockReturnValueOnce(new Promise<string>(() => undefined));
+    const dialog = await open({ onConfirm });
+    const button = within(dialog).getByRole('button', { name: 'Delete the garden' });
+
+    await userEvent.click(button);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not allowed');
+    await userEvent.click(button);
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows a general error when the action ends with an exception, and can run again', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const dialog = await open({ onConfirm: () => Promise.reject(new Error('broken')) });
+    const button = within(dialog).getByRole('button', { name: 'Delete the garden' });
+
+    await userEvent.click(button);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(ACTION_FAILED);
+    expect(button).not.toHaveAttribute('aria-busy', 'true');
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
   });
 
   it('shows the error in the dialog, stays open, and forgets the error once it closes', async () => {

@@ -11,6 +11,11 @@ import { InputError } from './InputError';
  */
 export const CANNOT_BE_UNDONE = 'This cannot be undone.';
 
+/**
+ * The error of an action that ended with an exception: nobody knows more about it
+ */
+export const ACTION_FAILED = 'It did not work. Try again later.';
+
 export interface ConfirmDialogProps {
   open: boolean;
   /**
@@ -52,7 +57,7 @@ export interface ConfirmDialogProps {
   cancelLabel?: string;
   /**
    * The person confirmed. The dialog is busy until the promise ends. A text is the error: the dialog shows it and stays
-   * open. After a success the caller closes the dialog. Without onConfirm, the dialog only says why the action is not
+   * open. An exception shows a general error. After a success the caller closes the dialog. Without onConfirm, the dialog only says why the action is not
    * possible, with one button "Close".
    */
   onConfirm?: (() => string | void | Promise<string | void>) | undefined;
@@ -119,13 +124,17 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   };
 
   const confirm = async () => {
-    if (busy || confirmDisabled || !onConfirm) {
+    // While the dialog fades out, its button is still there: a second press runs nothing
+    if (!open || busy || confirmDisabled || !onConfirm) {
       return;
     }
     setPending(true);
     setError(null);
     try {
       setError((await onConfirm()) ?? null);
+    } catch (exception) {
+      console.error('[Knowii] The confirmed action failed', exception);
+      setError(ACTION_FAILED);
     } finally {
       setPending(false);
     }

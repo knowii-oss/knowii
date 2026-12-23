@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { ModerationCase } from '@knowii/common';
@@ -194,6 +194,25 @@ describe('the decision of the team on a report (#1394, design 6.4 point 6)', () 
         note: null,
       }),
     );
+  });
+
+  it('sends the decision once when the person presses the button again while the question fades out (#1577)', async () => {
+    const decide = decideReturns({ ok: true, message: '', data: decided });
+    renderForm({ can_remove_member: true });
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Also remove Bruno Author from the community' }));
+    await chooseRule('Harassment and hate');
+    await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+    const button = within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove Bruno Author' });
+
+    fireEvent.click(button);
+    // The action is over, and the question still fades out
+    await act(async () => Promise.resolve());
+    expect(button).toBeInTheDocument();
+    expect(button).not.toHaveAttribute('aria-busy', 'true');
+    fireEvent.click(button);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(decide).toHaveBeenCalledOnce();
   });
 
   it('keeps a profile, or removes its member when the person may; never removes it as content', async () => {

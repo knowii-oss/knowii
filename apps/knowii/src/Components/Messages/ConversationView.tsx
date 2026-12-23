@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type { ChatMessage, Conversation } from '@knowii/common';
 import { conversationPresenceChannel, conversationTitle, knowiiApiClient, MESSAGES_URL, useAppData } from '@knowii/common';
@@ -34,7 +34,6 @@ export function ConversationView(props: ConversationViewProps) {
   const { showToast } = useAppData();
   const [busy, setBusy] = useState(false);
   const [confirmingLeave, setConfirmingLeave] = useState(false);
-  const menuRef = useRef<HTMLSpanElement>(null);
   const backend = useMemo(() => conversationChatBackend(props.communityCuid, conversation.cuid), [props.communityCuid, conversation.cuid]);
   const title = conversationTitle(conversation, currentUserCuid);
   const other = conversation.is_direct
@@ -76,14 +75,6 @@ export function ConversationView(props: ConversationViewProps) {
     return undefined;
   };
 
-  // The dialog gives the focus back to the menu button when the element that opened it (an entry of the menu) is gone
-  const focusMenuButton = () => {
-    const active = document.activeElement;
-    if (active === null || active === document.body) {
-      menuRef.current?.querySelector<HTMLElement>('button')?.focus();
-    }
-  };
-
   return (
     <section aria-labelledby="conversation-title" className="flex flex-col gap-3">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
@@ -102,7 +93,7 @@ export function ConversationView(props: ConversationViewProps) {
           </Button>
         )}
         {!conversation.is_direct && (
-          <span ref={menuRef} data-slot="conversation-menu" className="flex">
+          <span data-slot="conversation-menu" className="flex">
             <DropdownMenu
               label="Conversation actions"
               trigger={<FaEllipsis aria-hidden="true" className="size-4" />}
@@ -120,7 +111,6 @@ export function ConversationView(props: ConversationViewProps) {
       <ConfirmDialog
         open={confirmingLeave}
         onClose={() => setConfirmingLeave(false)}
-        onAfterClose={focusMenuButton}
         title="Leave this conversation?"
         description={
           // The last person: nobody could read it after the leave, so the conversation goes with its messages (ADR 0028).

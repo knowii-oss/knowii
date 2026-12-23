@@ -26,6 +26,45 @@ function DialogHarness() {
   );
 }
 
+describe('Dialog: the space of its sticky actions (#1577)', () => {
+  it('tells the browser how high the actions are, so that a field with the focus stays above them', async () => {
+    const observed: { target: Element; run: () => void }[] = [];
+    const disconnect = vi.fn();
+    const original = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe(target: Element) {
+        observed.push({ target, run: () => this.callback([], this) });
+      }
+      unobserve() {
+        // Not needed here
+      }
+      disconnect = disconnect;
+    };
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60);
+    try {
+      const { unmount } = render(
+        <Dialog open onClose={() => undefined} title="Title" footer={<Button>Save</Button>}>
+          Content
+        </Dialog>,
+      );
+      await screen.findByRole('dialog');
+      const footer = document.querySelector('[data-slot="dialog-footer"]');
+      const watch = observed.find((entry) => entry.target === footer);
+      expect(watch).toBeDefined();
+      watch?.run();
+      expect(document.querySelector('[data-slot="dialog-scroller"]')).toHaveStyle({ scrollPaddingBottom: '72px' });
+
+      disconnect.mockClear();
+      unmount();
+      expect(disconnect).toHaveBeenCalled();
+    } finally {
+      height.mockRestore();
+      globalThis.ResizeObserver = original;
+    }
+  });
+});
+
 describe('Dialog', () => {
   it('opens as a named modal dialog and focuses the autofocus field', async () => {
     render(<DialogHarness />);
