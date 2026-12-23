@@ -38,7 +38,7 @@ function resource(images: { cover?: string | null; favicon?: string | null }, ur
 }
 
 describe('ResourceCard', () => {
-  it('shows the stored cover and icon as decorative images (#1063)', () => {
+  it('shows the stored cover as a decorative image, and no icon of the site (#1063, #1592)', () => {
     const { container } = render(
       <ResourceCard
         resource={resource({ cover: '/storage/resources/r/cover.webp', favicon: '/storage/resources/r/favicon.webp' })}
@@ -47,12 +47,9 @@ describe('ResourceCard', () => {
     );
 
     const images = Array.from(container.querySelectorAll('img'));
-    expect(images.map((image) => image.getAttribute('src'))).toEqual([
-      '/storage/resources/r/cover.webp',
-      '/storage/resources/r/favicon.webp',
-    ]);
+    expect(images.map((image) => image.getAttribute('src'))).toEqual(['/storage/resources/r/cover.webp']);
     expect(images.every((image) => image.getAttribute('alt') === '')).toBe(true);
-    expect(screen.getByRole('link', { name: /^Smart notes Why it matters$/ })).toHaveAttribute('href', '/r');
+    expect(screen.getByRole('link', { name: /^Smart notes Why it matters Beginner$/ })).toHaveAttribute('href', '/r');
     // A long word wraps at 360 px
     expect(screen.getByText('Smart notes')).toHaveClass('min-w-0', 'wrap-anywhere');
   });
@@ -61,13 +58,35 @@ describe('ResourceCard', () => {
     const { container } = render(<ResourceCard resource={resource({}, 'ftp://example.com/file')} href="/r" />);
 
     expect(container.querySelectorAll('img')).toHaveLength(0);
-    expect(screen.getByText('🌱')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /new tab/ })).not.toBeInTheDocument();
   });
 
-  it('names the type of the resource for screen readers (#1137)', () => {
-    render(<ResourceCard resource={{ ...resource({}), type: 'article' } as CommunityResource} href="/r" />);
+  const card = (fields: Partial<CommunityResource>) =>
+    render(<ResourceCard resource={{ ...resource({}), ...fields } as CommunityResource} href="/r" />);
 
-    expect(screen.getByTitle('Article')).toHaveTextContent('Article,');
+  it('shows the level and the type in one line, and only the icon of the type before the title (#1592)', () => {
+    card({ type: 'article' });
+
+    expect(screen.getByText('Beginner · Article')).toBeInTheDocument();
+    // The type is said once: the icon is decorative here
+    expect(screen.getByRole('link', { name: /^Smart notes Why it matters Beginner · Article$/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3 }).querySelectorAll('svg')).toHaveLength(1);
+    expect(screen.queryByText('🌱')).toBeNull();
+  });
+
+  it('says nothing for a resource without a level (#1592)', () => {
+    const { container } = card({ level: 'unknown', type: 'video' });
+
+    expect(screen.getByText('Video', { selector: 'p' })).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/Unknown|❓|·/);
+  });
+
+  it('says when a copy is being saved or failed, and nothing for a link without a copy (#1592)', () => {
+    const { container, unmount } = card({ type: 'article', capture_status: 'skipped' });
+    expect(container).not.toHaveTextContent('Link only');
+    unmount();
+
+    card({ type: 'article', capture_status: 'failed' });
+    expect(screen.getByRole('status')).toHaveTextContent('Could not save a copy of the page');
   });
 });

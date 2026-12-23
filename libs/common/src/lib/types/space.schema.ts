@@ -32,7 +32,7 @@ export const SPACE_TYPE_LABELS: Record<SpaceType, { name: string; description: s
   chat: { name: 'Chat', description: 'Real-time messages with threads', emoji: '⚡' },
   pages: { name: 'Pages', description: 'Ordered pages: guides, Start Here', emoji: '📄' },
   course: { name: 'Course', description: 'Ordered lessons with videos', emoji: '🎓' },
-  resources: { name: 'Resources', description: 'Curated links to articles', emoji: '🔗' },
+  resources: { name: 'Resources', description: 'Useful links: articles, videos, books, tools', emoji: '🔗' },
   // #1294, ADR 0026: a navigation item that opens a page outside Knowii
   link: { name: 'Link', description: 'Opens a page outside Knowii: website, shop, booking page', emoji: '↗️' },
   // #1513, ADR 0053: dated events with a host, a time zone and a meeting address
