@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
@@ -52,6 +52,7 @@ const props = {
   section: null,
   progress: null,
   quiz: null,
+  pages: null,
 };
 
 describe('SpacePage', () => {
@@ -284,5 +285,96 @@ describe('SpacePage', () => {
     );
     expect(screen.queryByRole('button', { name: 'Add a quiz' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Edit the quiz' })).toBeInTheDocument();
+  });
+
+  describe('the outline of the course (#1592)', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    const outlineRow = (cuid: string, title: string, kind: 'page' | 'section' = 'page') =>
+      ({ cuid, kind, title, slug: cuid, position: 0, video: null, has_quiz: false, created_at: now, updated_at: now }) as Page;
+    const pages = [
+      outlineRow('s-a', 'Basics', 'section'),
+      outlineRow('p1', 'Welcome'),
+      outlineRow('p2', 'House rules'),
+      outlineRow('p3', 'Intro'),
+    ];
+    const show = (extra: Partial<React.ComponentProps<typeof SpacePage>> = {}) =>
+      render(
+        <AppDataProvider>
+          <SpacePage {...lesson} pages={pages} {...extra} />
+        </AppDataProvider>,
+      );
+    const wideScreen = () =>
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query === '(min-width: 1920px)',
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }));
+
+    it('is a closed disclosure before the lesson on a small screen, and marks the current lesson', async () => {
+      show({ progress: { done: false, course: course(['p1'], 'p2') } });
+
+      const outline = screen.getByRole('navigation', { name: 'Course outline' });
+      expect(outline.querySelector('details')).not.toHaveAttribute('open');
+      expect(outline.compareDocumentPosition(screen.getByRole('article'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+      await userEvent.click(within(outline).getByText('Lessons (1 of 3 done)'));
+      expect(outline.querySelector('details')).toHaveAttribute('open');
+      expect(within(outline).getByText('Basics')).toBeVisible();
+      expect(within(outline).getByRole('link', { name: /^Welcome\s*\(done\)$/ })).toHaveAttribute('href', '/page/p1');
+      expect(outline.querySelectorAll('[aria-current]')).toHaveLength(1);
+      expect(within(outline).getByRole('link', { name: /^House rules/ })).toHaveAttribute('aria-current', 'page');
+      // The lesson keeps one outline of headings: the sections are not headings here
+      expect(within(outline).queryAllByRole('heading')).toHaveLength(0);
+    });
+
+    it('is a column after the lesson on a wide screen, scrolled to the current lesson', () => {
+      wideScreen();
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        const top = this.getAttribute('aria-current') === 'page' ? 900 : 100;
+        return { top, height: this.getAttribute('aria-current') === 'page' ? 20 : 400 } as DOMRect;
+      });
+      show({ progress: { done: false, course: course([], 'p1') } });
+      vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockRestore();
+
+      const outline = screen.getByRole('navigation', { name: 'Course outline' });
+      expect(outline.querySelector('details')).toBeNull();
+      expect(outline.compareDocumentPosition(screen.getByRole('article'))).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+      expect(within(outline).getByText('Lessons (0 of 3 done)')).toBeVisible();
+      // 800 px under the top of the list, less half of the free height
+      expect(within(outline).getByRole('list').parentElement?.scrollTop).toBe(610);
+    });
+
+    it('follows "Mark as done" without a reload', async () => {
+      vi.mocked(router.reload).mockClear();
+      vi.spyOn(knowiiApiClient.communities.pages, 'complete').mockResolvedValue({ ok: true, message: '', data: course(['p2'], 'p1') });
+      show({ progress: { done: false, course: course([], 'p1') } });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Mark as done' }));
+
+      const outline = screen.getByRole('navigation', { name: 'Course outline' });
+      expect(await within(outline).findByText('Lessons (1 of 3 done)')).toBeInTheDocument();
+      await userEvent.click(within(outline).getByText('Lessons (1 of 3 done)'));
+      expect(within(outline).getByRole('link', { name: /^House rules\s*\(done\)$/ })).toBeInTheDocument();
+      expect(router.reload).not.toHaveBeenCalled();
+    });
+
+    it('shows no "done" to a reader without a progress, and no editing controls to a manager', async () => {
+      show({ progress: null, permissions: { canManagePages: true } });
+
+      const outline = screen.getByRole('navigation', { name: 'Course outline' });
+      await userEvent.click(within(outline).getByText('Lessons (3)'));
+      expect(outline).not.toHaveTextContent(/done/);
+      expect(within(outline).queryAllByRole('button')).toHaveLength(0);
+    });
+
+    it('is not on a page of a page space', () => {
+      render(
+        <AppDataProvider>
+          <SpacePage {...props} permissions={{ canManagePages: false }} />
+        </AppDataProvider>,
+      );
+      expect(screen.queryByRole('navigation', { name: 'Course outline' })).toBeNull();
+    });
   });
 });

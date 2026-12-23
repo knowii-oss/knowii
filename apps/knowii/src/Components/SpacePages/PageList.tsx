@@ -2,19 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import type { Community, CourseProgress, Page, Space } from '@knowii/common';
 import { knowiiApiClient, PAGE_URL, useAppData, useSocket } from '@knowii/common';
-import {
-  FaArrowDown,
-  FaArrowRight,
-  FaArrowUp,
-  FaCircleCheck,
-  FaHeading,
-  FaListCheck,
-  FaPen,
-  FaPlus,
-  FaRegCircle,
-  FaTrash,
-  FaVideo,
-} from 'react-icons/fa6';
+import { FaArrowDown, FaArrowRight, FaArrowUp, FaHeading, FaPen, FaPlus, FaTrash } from 'react-icons/fa6';
 import { useIsVisitor } from '@/Components/Reader/Reader';
 import {
   Button,
@@ -28,6 +16,7 @@ import {
 } from '@/Components/ui';
 import type { PageEditorMode } from './PageEditor';
 import { PageEditor } from './PageEditor';
+import { PageRows } from './PageRows';
 
 export interface PageListProps {
   community: Community;
@@ -92,7 +81,6 @@ export function PageList({ community, space, pages: initialPages, canManagePages
   const href = (page: Page) => route(PAGE_URL, { communitySlug: community.slug, spaceSlug: space.slug, pageSlug: page.slug });
   const items = pages.filter((page) => page.kind !== 'section');
   const first = items[0];
-  const done = new Set(isCourse && progress ? progress.completed_lessons : []);
 
   // Where the course button leads: the first lesson, or the first one that is not done (#1304)
   const nextLesson = progress?.next_lesson ? items.find((page) => page.cuid === progress.next_lesson) : undefined;
@@ -102,10 +90,6 @@ export function PageList({ community, space, pages: initialPages, canManagePages
       : nextLesson
         ? { page: nextLesson, label: 'Continue' }
         : first && { page: first, label: 'Review the course' };
-
-  // The number of each lesson or page, sections left out
-  const numbers = new Map<string, number>();
-  items.forEach((page, index) => numbers.set(page.cuid, index + 1));
 
   const move = async (index: number, offset: -1 | 1) => {
     const target = index + offset;
@@ -181,6 +165,29 @@ export function PageList({ community, space, pages: initialPages, canManagePages
     </span>
   );
 
+  // The controls of a row: a section has no page, so it is renamed and deleted here
+  const rowActions = (page: Page, index: number) => (
+    <>
+      {page.kind === 'section' && (
+        <>
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            aria-label={`Rename the section "${page.title}"`}
+            onClick={() => setEditor({ mode: 'section', page })}
+          >
+            <FaPen aria-hidden="true" />
+          </Button>
+          <Button variant="ghost" size="sm" iconOnly aria-label={`Delete the section "${page.title}"`} onClick={() => setToDelete(page)}>
+            <FaTrash aria-hidden="true" />
+          </Button>
+        </>
+      )}
+      {moveButtons(page, index)}
+    </>
+  );
+
   return (
     <section
       ref={container}
@@ -230,72 +237,13 @@ export function PageList({ community, space, pages: initialPages, canManagePages
           }
         />
       ) : (
-        <ol className="flex flex-col divide-y divide-border rounded-lg border border-border bg-well">
-          {pages.map((page, index) =>
-            page.kind === 'section' ? (
-              <li
-                key={page.cuid}
-                {...focus.rowProps(page.cuid)}
-                className={cn('flex items-center gap-3 bg-overlay/5 px-4 py-2', focusTargetClasses)}
-              >
-                <h2 className="min-w-0 grow text-sm font-extrabold tracking-wide uppercase">{page.title}</h2>
-                {canManagePages && (
-                  <>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      aria-label={`Rename the section "${page.title}"`}
-                      onClick={() => setEditor({ mode: 'section', page })}
-                    >
-                      <FaPen aria-hidden="true" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      aria-label={`Delete the section "${page.title}"`}
-                      onClick={() => setToDelete(page)}
-                    >
-                      <FaTrash aria-hidden="true" />
-                    </Button>
-                    {moveButtons(page, index)}
-                  </>
-                )}
-              </li>
-            ) : (
-              <li key={page.cuid} {...focus.rowProps(page.cuid)} className={cn('flex items-center gap-3 px-4 py-2', focusTargetClasses)}>
-                <span aria-hidden="true" className="w-6 shrink-0 text-right text-sm text-muted">
-                  {numbers.get(page.cuid)}.
-                </span>
-                {isCourse &&
-                  progress &&
-                  (done.has(page.cuid) ? (
-                    <FaCircleCheck aria-hidden="true" className="shrink-0 text-success" />
-                  ) : (
-                    <FaRegCircle aria-hidden="true" className="shrink-0 text-muted" />
-                  ))}
-                <Link href={href(page)} className="touch-target min-w-0 grow font-bold hover:underline">
-                  {page.title}
-                  {isCourse && progress && <span className="sr-only">{done.has(page.cuid) ? ' (done)' : ' (not done)'}</span>}
-                </Link>
-                {page.video && (
-                  <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
-                    <FaVideo aria-hidden="true" />
-                    <span className="sr-only @md:not-sr-only">Video</span>
-                  </span>
-                )}
-                {page.has_quiz && (
-                  <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
-                    <FaListCheck aria-hidden="true" />
-                    <span className="sr-only @md:not-sr-only">Quiz</span>
-                  </span>
-                )}
-                {canManagePages && moveButtons(page, index)}
-              </li>
-            ),
-          )}
-        </ol>
+        <PageRows
+          pages={pages}
+          href={href}
+          progress={isCourse ? progress : null}
+          rowProps={focus.rowProps}
+          {...(canManagePages ? { actions: rowActions } : {})}
+        />
       )}
 
       {canManagePages && (

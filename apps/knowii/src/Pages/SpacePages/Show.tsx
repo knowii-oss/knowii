@@ -27,12 +27,13 @@ import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { VideoPlayer } from '@/Components/Video/VideoPlayer';
+import { CourseOutline, OUTLINE_COLUMN_QUERY } from '@/Components/SpacePages/CourseOutline';
 import { CourseMaterials } from '@/Components/SpacePages/CourseMaterials';
 import { LessonQuiz } from '@/Components/SpacePages/LessonQuiz';
 import { PageEditor } from '@/Components/SpacePages/PageEditor';
 import { QuizEditor } from '@/Components/SpacePages/QuizEditor';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Button, ConfirmDialog, MarkdownContent, RelativeTime } from '@/Components/ui';
+import { Button, ConfirmDialog, MarkdownContent, RelativeTime, useMediaQuery } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with PageController.php
@@ -45,6 +46,8 @@ interface Props {
   position: { current: number; total: number };
   // Course spaces (#1188): the section of the lesson, when the course has sections
   section: string | null;
+  // Course spaces (#1592): the outline of the course, the list that the course page shows; null in a page space
+  pages: Page[] | null;
   // Lessons (#1304): whether the member marked this lesson as done, and their progress; null for a reader who is not a member
   progress: { done: boolean; course: CourseProgress } | null;
   // Lessons (#1335): the quiz as this reader may see it (managers get the correct choices), with their result; null without a quiz
@@ -56,6 +59,8 @@ interface Props {
  * A page of a page space (#1179), or a lesson of a course space with its video (#1188): the text, then links to the
  * previous and the next one, so members read them in order. In a course, members mark the lesson as done, and going
  * to the next lesson marks it too (#1304). A lesson can end with a quiz (#1335): passing it marks the lesson as done.
+ * The outline of the course (#1592) is a column beside the lesson on a wide screen, and a disclosure above it on a
+ * smaller one.
  */
 export default function SpacePage(props: Props) {
   const { community, space, page, previous, next, position } = props;
@@ -95,6 +100,7 @@ export default function SpacePage(props: Props) {
   }
 
   const spaceHref = route(SPACE_URL, { communitySlug: community.slug, spaceSlug: space.slug });
+  const outlineLayout = useMediaQuery(OUTLINE_COLUMN_QUERY) ? 'column' : 'disclosure';
   const pageHref = (neighbour: PageNeighbour) =>
     route(PAGE_URL, { communitySlug: community.slug, spaceSlug: space.slug, pageSlug: neighbour.slug });
 
@@ -117,7 +123,7 @@ export default function SpacePage(props: Props) {
         return;
       }
       if (!editing && !editingQuiz) {
-        router.reload({ only: ['page', 'previous', 'next', 'position', 'section', 'progress', 'quiz'] });
+        router.reload({ only: ['page', 'previous', 'next', 'position', 'section', 'pages', 'progress', 'quiz'] });
       }
     },
   });
@@ -172,141 +178,156 @@ export default function SpacePage(props: Props) {
     { label: page.title },
   ];
 
+  const outline = props.pages && (
+    <CourseOutline pages={props.pages} currentCuid={page.cuid} progress={progress?.course ?? null} href={pageHref} layout={outlineLayout} />
+  );
+
   return (
     <AppLayout browserPageTitle={`${page.title} - ${space.name}`} breadcrumbItems={breadcrumbItems} breadcrumbHome={breadcrumbHome()}>
-      <CommunityShell community={community} spaceGroups={props.spaceGroups} activeSpaceCuid={space.cuid} contentWidth="readable">
-        <article className="flex flex-col gap-4">
-          <header className="flex flex-col gap-2">
-            <p className="text-sm text-muted">
-              {noun} {position.current} of {position.total}
-              {props.section ? ` · ${props.section}` : ''}
-              {progress && ` · ${progress.course.completed} of ${progress.course.total} done`}
-            </p>
-            <h1 className="text-2xl font-extrabold">{page.title}</h1>
-            <p className="text-xs wrap-anywhere text-muted">
-              Updated <RelativeTime date={page.updated_at} />
-              {page.author ? ` by ${page.author.name}` : ''}
-            </p>
-            {props.permissions.canManagePages && (
-              <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
-                  <FaPen aria-hidden="true" />
-                  Edit
-                </Button>
-                {isCourse && !props.quiz && (
-                  <Button ref={addQuizButton} variant="secondary" size="sm" onClick={() => setEditingQuiz(true)}>
-                    <FaListCheck aria-hidden="true" />
-                    Add a quiz
+      <CommunityShell
+        community={community}
+        spaceGroups={props.spaceGroups}
+        activeSpaceCuid={space.cuid}
+        contentWidth={outline ? 'wide' : 'readable'}
+      >
+        {/* The outline comes before or after the lesson in the code too: the keyboard follows what the eye sees. The lesson
+            keeps its place, so a window that changes its width keeps the answers of a quiz */}
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:gap-8">
+          {outlineLayout === 'disclosure' && outline}
+          <article className="readable-width flex min-w-0 flex-col gap-4">
+            <header className="flex flex-col gap-2">
+              <p className="text-sm text-muted">
+                {noun} {position.current} of {position.total}
+                {props.section ? ` · ${props.section}` : ''}
+                {progress && ` · ${progress.course.completed} of ${progress.course.total} done`}
+              </p>
+              <h1 className="text-2xl font-extrabold">{page.title}</h1>
+              <p className="text-xs wrap-anywhere text-muted">
+                Updated <RelativeTime date={page.updated_at} />
+                {page.author ? ` by ${page.author.name}` : ''}
+              </p>
+              {props.permissions.canManagePages && (
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
+                    <FaPen aria-hidden="true" />
+                    Edit
                   </Button>
-                )}
-                <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(true)}>
-                  <FaTrash aria-hidden="true" />
-                  Delete
+                  {isCourse && !props.quiz && (
+                    <Button ref={addQuizButton} variant="secondary" size="sm" onClick={() => setEditingQuiz(true)}>
+                      <FaListCheck aria-hidden="true" />
+                      Add a quiz
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(true)}>
+                    <FaTrash aria-hidden="true" />
+                    Delete
+                  </Button>
+                </div>
+              )}
+            </header>
+
+            {page.video && <VideoPlayer video={page.video} title={page.title} />}
+
+            <MarkdownContent html={page.body_html ?? ''} className="break-words" />
+
+            {/* The files and links of the lesson (#1336): hidden from members while there is none */}
+            {isCourse && (
+              <CourseMaterials
+                key={page.cuid}
+                communityCuid={community.cuid}
+                spaceCuid={space.cuid}
+                targets={[{ pageCuid: page.cuid }]}
+                canManage={props.permissions.canManagePages}
+              />
+            )}
+
+            {/* The quiz of the lesson (#1335): a new quiz or new questions start it again */}
+            {isCourse && props.quiz && (
+              <LessonQuiz
+                key={quizKey}
+                communityCuid={community.cuid}
+                spaceCuid={space.cuid}
+                pageCuid={page.cuid}
+                quiz={props.quiz}
+                canAnswer={progress !== null}
+                onAnswered={(attempt) =>
+                  setProgress({ done: attempt.progress.completed_lessons.includes(page.cuid), course: attempt.progress })
+                }
+                actions={
+                  props.permissions.canManagePages && (
+                    <Button ref={editQuizButton} variant="secondary" size="sm" onClick={() => setEditingQuiz(true)}>
+                      <FaPen aria-hidden="true" />
+                      Edit the quiz
+                    </Button>
+                  )
+                }
+              />
+            )}
+
+            {progress && (
+              // One button that keeps its place and its focus when the lesson changes state (#1304)
+              <div className="flex flex-wrap items-center">
+                <p role="status" className={progress.done ? 'mr-3 flex items-center gap-2 font-bold' : ''}>
+                  {progress.done && (
+                    <>
+                      <FaCircleCheck aria-hidden="true" className="text-success" />
+                      Lesson done
+                    </>
+                  )}
+                </p>
+                <Button
+                  variant={progress.done ? 'ghost' : 'primary'}
+                  size={progress.done ? 'sm' : 'md'}
+                  aria-busy={savingProgress || undefined}
+                  onClick={() => {
+                    if (!savingProgress) {
+                      void setDone(!progress.done);
+                    }
+                  }}
+                >
+                  {!progress.done && <FaCheck aria-hidden="true" />}
+                  {progress.done ? 'Mark as not done' : 'Mark as done'}
                 </Button>
               </div>
             )}
-          </header>
 
-          {page.video && <VideoPlayer video={page.video} title={page.title} />}
-
-          <MarkdownContent html={page.body_html ?? ''} className="break-words" />
-
-          {/* The files and links of the lesson (#1336): hidden from members while there is none */}
-          {isCourse && (
-            <CourseMaterials
-              key={page.cuid}
-              communityCuid={community.cuid}
-              spaceCuid={space.cuid}
-              targets={[{ pageCuid: page.cuid }]}
-              canManage={props.permissions.canManagePages}
-            />
-          )}
-
-          {/* The quiz of the lesson (#1335): a new quiz or new questions start it again */}
-          {isCourse && props.quiz && (
-            <LessonQuiz
-              key={quizKey}
-              communityCuid={community.cuid}
-              spaceCuid={space.cuid}
-              pageCuid={page.cuid}
-              quiz={props.quiz}
-              canAnswer={progress !== null}
-              onAnswered={(attempt) =>
-                setProgress({ done: attempt.progress.completed_lessons.includes(page.cuid), course: attempt.progress })
-              }
-              actions={
-                props.permissions.canManagePages && (
-                  <Button ref={editQuizButton} variant="secondary" size="sm" onClick={() => setEditingQuiz(true)}>
-                    <FaPen aria-hidden="true" />
-                    Edit the quiz
-                  </Button>
-                )
-              }
-            />
-          )}
-
-          {progress && (
-            // One button that keeps its place and its focus when the lesson changes state (#1304)
-            <div className="flex flex-wrap items-center">
-              <p role="status" className={progress.done ? 'mr-3 flex items-center gap-2 font-bold' : ''}>
-                {progress.done && (
-                  <>
-                    <FaCircleCheck aria-hidden="true" className="text-success" />
-                    Lesson done
-                  </>
-                )}
-              </p>
-              <Button
-                variant={progress.done ? 'ghost' : 'primary'}
-                size={progress.done ? 'sm' : 'md'}
-                aria-busy={savingProgress || undefined}
-                onClick={() => {
-                  if (!savingProgress) {
-                    void setDone(!progress.done);
-                  }
-                }}
-              >
-                {!progress.done && <FaCheck aria-hidden="true" />}
-                {progress.done ? 'Mark as not done' : 'Mark as done'}
-              </Button>
-            </div>
-          )}
-
-          <nav
-            aria-label={isCourse ? 'Lessons of the course' : 'Pages of the space'}
-            className="mt-6 grid gap-3 border-t border-border pt-4 @md:grid-cols-2"
-          >
-            {previous ? (
-              <Link
-                href={pageHref(previous)}
-                rel="prev"
-                className="touch-target flex flex-col items-start gap-1 rounded-lg border border-border p-3 hover:bg-overlay/10"
-              >
-                <span className="flex items-center gap-1 text-xs text-muted">
-                  <FaArrowLeft aria-hidden="true" />
-                  Previous
-                </span>
-                <span className="font-bold">{previous.title}</span>
-              </Link>
-            ) : (
-              <span />
-            )}
-            {next && (
-              <Link
-                href={pageHref(next)}
-                onClick={(event) => goToNext(event, pageHref(next))}
-                rel="next"
-                className="touch-target flex flex-col items-end gap-1 rounded-lg border border-border p-3 text-right hover:bg-overlay/10"
-              >
-                <span className="flex items-center gap-1 text-xs text-muted">
-                  Next
-                  <FaArrowRight aria-hidden="true" />
-                </span>
-                <span className="font-bold">{next.title}</span>
-              </Link>
-            )}
-          </nav>
-        </article>
+            <nav
+              aria-label={isCourse ? 'Lessons of the course' : 'Pages of the space'}
+              className="mt-6 grid gap-3 border-t border-border pt-4 @md:grid-cols-2"
+            >
+              {previous ? (
+                <Link
+                  href={pageHref(previous)}
+                  rel="prev"
+                  className="touch-target flex flex-col items-start gap-1 rounded-lg border border-border p-3 hover:bg-overlay/10"
+                >
+                  <span className="flex items-center gap-1 text-xs text-muted">
+                    <FaArrowLeft aria-hidden="true" />
+                    Previous
+                  </span>
+                  <span className="font-bold">{previous.title}</span>
+                </Link>
+              ) : (
+                <span />
+              )}
+              {next && (
+                <Link
+                  href={pageHref(next)}
+                  onClick={(event) => goToNext(event, pageHref(next))}
+                  rel="next"
+                  className="touch-target flex flex-col items-end gap-1 rounded-lg border border-border p-3 text-right hover:bg-overlay/10"
+                >
+                  <span className="flex items-center gap-1 text-xs text-muted">
+                    Next
+                    <FaArrowRight aria-hidden="true" />
+                  </span>
+                  <span className="font-bold">{next.title}</span>
+                </Link>
+              )}
+            </nav>
+          </article>
+          {outlineLayout === 'column' && outline}
+        </div>
       </CommunityShell>
 
       {props.permissions.canManagePages && (
@@ -318,7 +339,7 @@ export default function SpacePage(props: Props) {
           page={page}
           mode={isCourse ? 'lesson' : 'page'}
           onClose={() => setEditing(false)}
-          onSaved={() => router.reload({ only: ['page', 'previous', 'next', 'position', 'section'] })}
+          onSaved={() => router.reload({ only: ['page', 'previous', 'next', 'position', 'section', 'pages'] })}
         />
       )}
 
@@ -332,7 +353,7 @@ export default function SpacePage(props: Props) {
           onClose={() => setEditingQuiz(false)}
           onChanged={() => {
             quizChanged.current = true;
-            router.reload({ only: ['page', 'quiz'] });
+            router.reload({ only: ['page', 'pages', 'quiz'] });
           }}
         />
       )}
