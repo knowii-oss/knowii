@@ -147,19 +147,16 @@ export const WithValue: Story = {
 };
 
 /**
- * A contrast theme of the system (forced colors): the arrow and the check have the color of the text around them, and the
- * active option has an outline. Look at it with "Emulate forced colors" of the browser.
+ * A contrast theme of the system (forced colors) shows no fill: the active option has an outline, and the arrow and
+ * the check have the color of the text around them. Look at it with "Emulate forced colors" of the browser.
  */
 export const InForcedColors: Story = {
   args: { value: 'autumn' },
   play: async ({ canvasElement }) => {
-    const button = within(canvasElement).getByRole('button', { name: new RegExp(LABEL) });
-    await expect(button.querySelector('svg')).toHaveClass('forced-colors:text-inherit');
     await userEvent.tab();
     await userEvent.keyboard('{ArrowDown}');
     const option = await within(canvasElement.ownerDocument.body).findByRole('option', { name: 'Autumn' });
     await expect(option).toHaveClass('forced-colors:data-focus:outline-2');
-    await expect(option.querySelector('svg')).toHaveClass('forced-colors:text-inherit');
   },
 };
 

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { Result, RuleObject } from 'axe-core';
 import axe from 'axe-core';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -40,6 +41,14 @@ function describeViolation(violation: Result): string {
 
 // Sets up the testing library of the play functions for React (act around the events)
 beforeAll(project.beforeAll);
+
+// jsdom has no forced colors, and the stories have no stylesheet here: the test reads the rule that every icon needs
+it('gives every icon the color of the text around it in forced colors', () => {
+  // Read from the disk: Vitest gives an empty string for a CSS import
+  const styles = readFileSync(`${import.meta.dirname}/../../styles.css`, 'utf8');
+  // At the start of a line: the rule is in no layer, or the text-* class of an icon wins over it
+  expect(styles).toMatch(/^@media \(forced-colors: active\) \{\s*svg \{\s*color: inherit;\s*\}/m);
+});
 
 describe.each(Object.entries(storyFiles))('%s', (_path, storyFile) => {
   it.each(Object.entries(composeStories(storyFile)))('%s', async (_name, Story) => {

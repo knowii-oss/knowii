@@ -314,11 +314,7 @@ export function Combobox<V extends string>({
                       </>
                     )}
                   </span>
-                  {/* Forced colors do not change the color of an svg: the check takes the color of the text there */}
-                  <FaCheck
-                    aria-hidden="true"
-                    className="invisible size-3 shrink-0 text-secondary-text group-data-selected:visible forced-colors:text-inherit"
-                  />
+                  <FaCheck aria-hidden="true" className="invisible size-3 shrink-0 text-secondary-text group-data-selected:visible" />
                 </HeadlessComboboxOption>
               ))}
               {/* A listbox holds only options: the two lines below are for the eyes, and the status says the same */}

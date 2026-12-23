@@ -218,6 +218,17 @@
 }
 
 /*
+ * Forced colors (a contrast theme of the system) replace the color of every text, but not the color that a class sets on
+ * an svg: the icon then keeps the color of the theme, which may not show on the page. Every icon takes the color of the
+ * text around it there (#1599). Outside the layers, so that it wins over the text-* class of the icon.
+ */
+@media (forced-colors: active) {
+  svg {
+    color: inherit;
+  }
+}
+
+/*
  * The horizontal frame of every page (#1264): the header, the title bar, the content and the footer line up on it.
  * Up to 100rem (1600 px) wide, centered: wider screens get more columns inside, not longer lines.
  */

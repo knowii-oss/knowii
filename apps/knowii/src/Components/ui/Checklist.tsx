@@ -42,10 +42,7 @@ export function Checklist({ items, className }: ChecklistProps) {
         return (
           <li key={id} className="flex flex-col">
             <div className="flex items-center gap-3">
-              <Icon
-                aria-hidden="true"
-                className={cn('size-5 shrink-0 forced-colors:text-[CanvasText]', done ? 'text-success' : 'text-muted')}
-              />
+              <Icon aria-hidden="true" className={cn('size-5 shrink-0', done ? 'text-success' : 'text-muted')} />
               <div className="min-w-0 wrap-anywhere">
                 <span className="sr-only">{done ? 'Done: ' : 'To do: '}</span>
                 {href ? (
