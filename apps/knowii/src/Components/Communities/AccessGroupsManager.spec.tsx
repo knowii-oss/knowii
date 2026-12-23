@@ -48,6 +48,7 @@ function renderManager(
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  Element.prototype.scrollIntoView = vi.fn();
   vi.spyOn(knowiiApiClient.communities.accessGroups, 'list').mockResolvedValue({ ok: true, message: '', data: [paid] });
   vi.spyOn(knowiiApiClient.communities.accessGroups.members, 'list').mockResolvedValue({ ok: true, message: '', data: page([adaMember]) });
 });
@@ -169,6 +170,24 @@ describe('AccessGroupsManager (#1241)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(destroy).toHaveBeenCalledWith('c1', 'g1'));
+    // Its row goes with the next load: the title gets the focus, because no other group is there
+    await waitFor(() => expect(screen.getByText('Access groups', { selector: '#access-groups-title' })).toHaveFocus());
+  });
+
+  it('says that nothing undoes the delete, and shows the refusal of the server in the question (#1577)', async () => {
+    vi.spyOn(knowiiApiClient.communities.accessGroups, 'delete').mockResolvedValue({
+      ok: false,
+      status: 403,
+      message: 'Not allowed',
+      errors: {},
+    });
+    renderManager();
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete Paid members' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Paid members?' });
+    expect(dialog).toHaveAccessibleDescription(/ This cannot be undone\.$/);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not allowed');
   });
 });
 

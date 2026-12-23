@@ -29,15 +29,19 @@ import {
   Card,
   CardBody,
   CardHeader,
+  cn,
   ConfirmDialog,
   Dialog,
   DialogCloseButton,
   EmptyState,
+  focusTargetClasses,
   InputError,
   InputLabel,
+  neighbourOf,
   SegmentedControl,
   Select,
   TextInput,
+  useFocusAfterRemoval,
 } from '@/Components/ui';
 import { MemberTagList } from '@/Components/Members/MemberTagList';
 
@@ -215,6 +219,7 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
   const formId = useId();
   const noticeId = `${formId}-notice`;
   const editNoticeId = `${formId}-edit-notice`;
+  const focus = useFocusAfterRemoval(() => document.getElementById('member-tags-title'));
 
   const showError = useCallback((message: string) => showToast({ severity: 'error', summary: message }), [showToast]);
 
@@ -320,6 +325,12 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
       return result.message;
     }
     showToast({ severity: 'success', summary: `Tag "${deleting.name}" deleted` });
+    focus.removed(
+      neighbourOf(
+        tags.map((tag) => tag.cuid),
+        deleting.cuid,
+      ),
+    );
     setTags((current) => current.filter((tag) => tag.cuid !== deleting.cuid));
     setDeleting(null);
     onChanged?.();
@@ -328,7 +339,14 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
 
   return (
     <Card aria-labelledby="member-tags-title">
-      <CardHeader title={<span id="member-tags-title">Member tags</span>} icon={<FaTags aria-hidden="true" />} />
+      <CardHeader
+        title={
+          <span id="member-tags-title" tabIndex={-1} className={focusTargetClasses}>
+            Member tags
+          </span>
+        }
+        icon={<FaTags aria-hidden="true" />}
+      />
       <CardBody className="flex flex-col gap-6">
         <p className="text-sm text-muted">
           Labels on members, for example &quot;Founder&quot;. A tag gives no access: access groups do that. Put tags on members from the
@@ -355,7 +373,7 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
         ) : (
           <ul className="flex flex-col divide-y divide-border" aria-label="Member tags" aria-busy={loading}>
             {tags.map((tag) => (
-              <li key={tag.cuid} className="flex flex-wrap items-center gap-3 py-3">
+              <li key={tag.cuid} {...focus.rowProps(tag.cuid)} className={cn('flex flex-wrap items-center gap-3 py-3', focusTargetClasses)}>
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <MemberTagList tags={[tag]} />
                   <span className="text-sm text-muted">
@@ -428,6 +446,7 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
       <ConfirmDialog
         open={deleting !== null}
         onClose={() => setDeleting(null)}
+        onAfterClose={focus.onAfterClose}
         title={`Delete the tag "${deleting?.name ?? ''}"?`}
         description={deleteQuestion(deleting?.members_count ?? 0)}
         confirmLabel="Delete"

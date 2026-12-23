@@ -1,5 +1,5 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Community, Page, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
@@ -100,6 +100,43 @@ describe('PageList', () => {
 });
 
 describe('PageList: the question before the delete of a section (#1577)', () => {
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  const basics: Page = { ...page('basics', 'The basics', 0), kind: 'section' };
+  const askToDelete = async (list: Page[]) => {
+    render(
+      <AppDataProvider>
+        <PageList community={community} space={space} pages={list} canManagePages />
+      </AppDataProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Delete the section "The basics"' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete the section "The basics"?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    return dialog;
+  };
+
+  it('shows the refusal of the server in the question', async () => {
+    const remove = vi
+      .spyOn(knowiiApiClient.communities.pages, 'delete')
+      .mockResolvedValue({ ok: false, status: 403, message: 'Not allowed', errors: {} });
+    const dialog = await askToDelete([basics]);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not allowed');
+    remove.mockRestore();
+  });
+
+  it('gives the focus to the row after the section, or to the list when no row is left', async () => {
+    const remove = vi.spyOn(knowiiApiClient.communities.pages, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
+    await askToDelete([basics, rules]);
+    await waitFor(() => expect(screen.getByRole('link', { name: 'House rules' }).closest('li')).toHaveFocus());
+    cleanup();
+
+    await askToDelete([basics]);
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Pages of Start here' })).toHaveFocus());
+    remove.mockRestore();
+  });
+
   it.each([
     ['pages', 'The heading is deleted. The pages under it stay, in the same order. This cannot be undone.'],
     ['course', 'The heading and its materials are deleted. The lessons under it stay, in the same order. This cannot be undone.'],

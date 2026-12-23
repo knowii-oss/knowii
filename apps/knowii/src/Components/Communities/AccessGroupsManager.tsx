@@ -17,15 +17,19 @@ import {
   Card,
   CardBody,
   CardHeader,
+  cn,
   Checkbox,
   ConfirmDialog,
   Dialog,
   EmptyState,
+  focusTargetClasses,
   InputError,
   InputLabel,
   LoadMoreButton,
+  neighbourOf,
   Textarea,
   TextInput,
+  useFocusAfterRemoval,
 } from '@/Components/ui';
 import { ONBOARDING_WORDS } from './onboarding-texts';
 
@@ -555,6 +559,7 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
   const [membersOf, setMembersOf] = useState<AccessGroup | null>(null);
   const [spaceGroupsOf, setSpaceGroupsOf] = useState<AccessGroup | null>(null);
   const [rulesOf, setRulesOf] = useState<AccessGroup | null>(null);
+  const focus = useFocusAfterRemoval(() => document.getElementById('access-groups-title'));
 
   const reload = useCallback(async () => {
     const result = await knowiiApiClient.communities.accessGroups.list(communityCuid);
@@ -634,6 +639,12 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
       return result.message;
     }
     showToast({ severity: 'success', summary: `Access group ${deleting.name} deleted` });
+    focus.removed(
+      neighbourOf(
+        (groups ?? []).map((group) => group.cuid),
+        deleting.cuid,
+      ),
+    );
     setDeleting(null);
     changed();
     return undefined;
@@ -641,7 +652,14 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
 
   return (
     <Card aria-labelledby="access-groups-title">
-      <CardHeader title={<span id="access-groups-title">Access groups</span>} icon={<FaUserLock aria-hidden="true" />} />
+      <CardHeader
+        title={
+          <span id="access-groups-title" tabIndex={-1} className={focusTargetClasses}>
+            Access groups
+          </span>
+        }
+        icon={<FaUserLock aria-hidden="true" />}
+      />
       <CardBody className="flex flex-col gap-6">
         <p className="text-sm text-muted">
           A space with the visibility &quot;Access groups only&quot; opens to the members of its groups, for example paid members. The owner
@@ -670,7 +688,11 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
         ) : (
           <ul className="flex flex-col divide-y divide-border" aria-label="Access groups" aria-busy={groups === null}>
             {(groups ?? []).map((group) => (
-              <li key={group.cuid} className="flex flex-wrap items-center gap-3 py-3">
+              <li
+                key={group.cuid}
+                {...focus.rowProps(group.cuid)}
+                className={cn('flex flex-wrap items-center gap-3 py-3', focusTargetClasses)}
+              >
                 {/* On a small screen, the texts take the whole row and the buttons go under them */}
                 <div className="flex min-w-0 flex-1 basis-full flex-col sm:basis-0">
                   <span className="truncate font-bold">{group.name}</span>
@@ -766,6 +788,7 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
       <ConfirmDialog
         open={deleting !== null}
         onClose={() => setDeleting(null)}
+        onAfterClose={focus.onAfterClose}
         title={`Delete ${deleting?.name ?? ''}?`}
         description="Its members lose the spaces that only this group opens. A space without any group left stays visible to the owner and the admins only."
         cannotBeUndone

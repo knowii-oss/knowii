@@ -163,6 +163,54 @@ describe('SpaceTreeEditor', () => {
     expect(reorder).toHaveBeenCalledWith('community', ['learn', 'start']);
   });
 
+  it('gives the focus to the space that takes the place of a deleted one, and to its group after the last one (#1577)', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.spyOn(knowiiApiClient.communities.spaces, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
+    const [start] = groups;
+    const editor = (spaceGroups: SpaceGroup[]) => (
+      <AppDataProvider>
+        <SpaceTreeEditor communityCuid="community" spaceGroups={spaceGroups} onChanged={vi.fn()} />
+      </AppDataProvider>
+    );
+    const deleteSpace = async (name: string) => {
+      await userEvent.click(screen.getByRole('button', { name: `Delete ${name}` }));
+      const dialog = await screen.findByRole('dialog', { name: `Delete ${name}?` });
+      expect(dialog).toHaveAccessibleDescription('The space and all its content are deleted. This cannot be undone.');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    };
+    const { rerender } = render(editor(groups));
+
+    await deleteSpace('Welcome');
+    const next = screen.getByText('Introductions').closest('li');
+    await waitFor(() => expect(next).toHaveFocus());
+    // The tree of the server comes after: the focus stays
+    const one = [{ ...start, spaces: (start?.spaces ?? []).slice(1) } as SpaceGroup];
+    rerender(editor(one));
+    expect(next).toHaveFocus();
+
+    await deleteSpace('Introductions');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Rename Start Here' }).closest('[aria-label="Space group Start Here"]')).toHaveFocus(),
+    );
+  });
+
+  it('says "its space" for a group with one space (#1577)', async () => {
+    const [start] = groups;
+    render(
+      <AppDataProvider>
+        <SpaceTreeEditor
+          communityCuid="community"
+          spaceGroups={[{ ...start, spaces: (start?.spaces ?? []).slice(1) } as SpaceGroup]}
+          onChanged={vi.fn()}
+        />
+      </AppDataProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Start Here' }));
+    expect(await screen.findByRole('dialog', { name: 'Delete Start Here?' })).toHaveAccessibleDescription(
+      'Move or delete its space first.',
+    );
+  });
+
   it('asks before it deletes a space, and does not reload when the deletion fails', async () => {
     const remove = vi
       .spyOn(knowiiApiClient.communities.spaces, 'delete')
@@ -197,6 +245,7 @@ describe('SpaceTreeEditor', () => {
   });
 
   it('deletes an empty group after the question (#1577)', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
     const remove = vi
       .spyOn(knowiiApiClient.communities.spaceGroups, 'delete')
       .mockResolvedValue({ ok: true, message: '', data: undefined });
@@ -210,6 +259,8 @@ describe('SpaceTreeEditor', () => {
     expect(remove).toHaveBeenCalledWith('community', 'learn');
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    // The group before it, because no group follows
+    await waitFor(() => expect(screen.getByLabelText('Space group Start Here')).toHaveFocus());
   });
 });
 
