@@ -5,6 +5,8 @@ import { FaXmark } from 'react-icons/fa6';
 import type { ButtonProps } from './Button';
 import { Button } from './Button';
 import { cn } from './cn';
+import { reserveFooterSpace, revealNewErrors } from './dialog-scroll';
+import { hasContent } from './has-content';
 import { useReturnFocus } from './use-return-focus';
 
 export type DialogSize = 'sm' | 'md' | 'lg';
@@ -27,6 +29,9 @@ export interface DialogProps {
    * Short text below the title, linked to the dialog with aria-describedby
    */
   description?: ReactNode;
+  /**
+   * The body. Without content (null, false or an empty text), the dialog has no body and shows no empty band.
+   */
   children?: ReactNode;
   /**
    * Actions (buttons), shown at the bottom
@@ -48,9 +53,15 @@ export interface DialogProps {
   hasUnsavedChanges?: boolean | undefined;
 }
 
+// React calls it with the panel when the dialog opens, and calls the function that it gives when the dialog is gone
+const watchErrors = (panel: HTMLElement | null) => (panel ? revealNewErrors(panel) : undefined);
+const watchFooter = (footer: HTMLElement | null) => (footer ? reserveFooterSpace(footer) : undefined);
+
 /**
  * Modal dialog built on the Headless UI Dialog: focus trap, Escape to close, focus goes back to the trigger.
- * Put autoFocus on the field that must get the focus first.
+ * Put autoFocus on the field that must get the focus first. For a question before an action, use `ConfirmDialog`.
+ *
+ * The footer is sticky. A field that gets the focus and an error (`role="alert"`) that shows scroll to a place above it.
  *
  * A dialog that holds a form with text gives `hasUnsavedChanges` (#1563). Then every close by the person asks first:
  * Escape, a click outside the panel, the close button, and the "Cancel" button of the footer when it is a
@@ -123,6 +134,8 @@ export function Dialog({
     }
   };
 
+  const hasBody = hasContent(children);
+
   return (
     <Transition
       show={open}
@@ -137,9 +150,10 @@ export function Dialog({
           transition
           className="fixed inset-0 bg-black/70 transition-opacity duration-200 ease-out data-closed:opacity-0 motion-reduce:transition-none"
         />
-        <div className="fixed inset-0 w-screen overflow-y-auto">
+        <div data-slot="dialog-scroller" className="fixed inset-0 w-screen overflow-y-auto">
           <div className="flex min-h-full items-end justify-center sm:items-center sm:p-4">
             <DialogPanel
+              ref={watchErrors}
               transition
               onFocus={rememberFocus}
               className={cn(
@@ -163,10 +177,22 @@ export function Dialog({
                   <FaXmark aria-hidden="true" className="size-5" />
                 </button>
               </div>
-              {children !== undefined && children !== null && <div className="px-5 py-4">{children}</div>}
+              {hasBody && (
+                <div data-slot="dialog-body" className="px-5 py-4">
+                  {children}
+                </div>
+              )}
               {footer && (
                 // Sticky: on a small screen, a long form scrolls under the actions, and the actions stay in view
-                <div className="sticky bottom-0 flex flex-col-reverse gap-2 border-t border-border bg-surface px-5 py-4 sm:flex-row sm:justify-end sm:rounded-b-xl">
+                <div
+                  ref={watchFooter}
+                  data-slot="dialog-footer"
+                  className={cn(
+                    'sticky bottom-0 flex flex-col-reverse gap-2 border-border bg-surface px-5 py-4 sm:flex-row sm:justify-end sm:rounded-b-xl',
+                    // Without a body, the line under the title is enough
+                    hasBody && 'border-t',
+                  )}
+                >
                   {footer}
                 </div>
               )}
