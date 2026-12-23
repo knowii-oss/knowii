@@ -79,19 +79,25 @@ describe('LoginPage after the end of a session', () => {
 
   it('keeps a status in the style of a success, and shows no warning without one', () => {
     page.props = { oidc: null };
-    render(<LoginPage canResetPassword status="Your password has been reset." warning={null} />);
+    render(<LoginPage canResetPassword status="Your new password is saved. Sign in with it." warning={null} />);
 
     const status = screen.getByRole('status');
-    expect(status).toHaveTextContent('Your password has been reset.');
+    expect(status).toHaveTextContent('Your new password is saved. Sign in with it.');
     expect(status).toHaveClass('text-success');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('shows a warning and a status together, each in its style', () => {
     page.props = { oidc: null };
-    render(<LoginPage canResetPassword status="Your password has been reset." warning="Too many wrong passwords. Sign in again." />);
+    render(
+      <LoginPage
+        canResetPassword
+        status="Your new password is saved. Sign in with it."
+        warning="Too many wrong passwords. Sign in again."
+      />,
+    );
 
     expect(screen.getByRole('alert')).toHaveTextContent('Too many wrong passwords. Sign in again.');
-    expect(screen.getByRole('status')).toHaveTextContent('Your password has been reset.');
+    expect(screen.getByRole('status')).toHaveTextContent('Your new password is saved. Sign in with it.');
   });
 });

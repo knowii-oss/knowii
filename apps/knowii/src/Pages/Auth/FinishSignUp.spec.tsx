@@ -48,6 +48,24 @@ const fillIn = async () => {
 };
 
 describe('FinishSignUpPage (ADR 0065)', () => {
+  it('ties each error to its field, after the hint (#1572)', () => {
+    formErrors.current = { name: 'Enter your name.', password: 'Choose a password.' };
+    try {
+      renderValid();
+
+      expect(screen.getByLabelText('Name')).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByLabelText('Name')).toHaveAccessibleDescription(
+        'Shown next to what you write. In a public space, visitors see it too. Enter your name.',
+      );
+      expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByLabelText('Password')).toHaveAccessibleDescription(
+        'At least 12 characters. Use a password that you use nowhere else. Choose a password.',
+      );
+    } finally {
+      formErrors.current = {};
+    }
+  });
+
   it('says under the name who sees it, and under the password its rule (#1572)', () => {
     renderValid();
 

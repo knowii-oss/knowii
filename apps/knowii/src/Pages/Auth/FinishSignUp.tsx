@@ -85,12 +85,13 @@ export default function FinishSignUpPage({ token, valid, email, name }: Props) {
                 autoComplete="name"
                 required
                 disabled={form.processing}
-                aria-describedby="name-hint"
+                invalid={!!form.errors.name}
+                aria-describedby={form.errors.name ? 'name-hint name-error' : 'name-hint'}
               />
               <p id="name-hint" className="mt-1 text-xs text-muted">
                 Shown next to what you write. In a public space, visitors see it too.
               </p>
-              <InputError className="mt-2" message={form.errors.name} />
+              <InputError id="name-error" className="mt-2" message={form.errors.name} />
             </div>
 
             {/* The address, for password managers: it is the address of the link and cannot change here */}
@@ -112,12 +113,13 @@ export default function FinishSignUpPage({ token, valid, email, name }: Props) {
                 autoFocus={true}
                 required
                 disabled={form.processing}
-                aria-describedby="password-hint"
+                invalid={!!form.errors.password}
+                aria-describedby={form.errors.password ? 'password-hint password-error' : 'password-hint'}
               />
               <p id="password-hint" className="mt-1 text-xs text-muted">
                 At least {MIN_LENGTH_USER_PASSWORD} characters. Use a password that you use nowhere else.
               </p>
-              <InputError className="mt-2" message={form.errors.password} />
+              <InputError id="password-error" className="mt-2" message={form.errors.password} />
             </div>
 
             {/* Confirm password */}

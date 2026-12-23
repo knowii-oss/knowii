@@ -55,9 +55,11 @@ export default function ResetPasswordPage(props: Props) {
               onChange={(e) => form.setData('email', e.target.value)}
               autoComplete="username"
               required
+              invalid={!!form.errors.email}
+              aria-describedby={form.errors.email ? 'email-error' : undefined}
               disabled={form.processing}
             />
-            <InputError className="mt-2" message={form.errors.email} />
+            <InputError id="email-error" className="mt-2" message={form.errors.email} />
           </div>
 
           {/* Password */}
@@ -75,13 +77,14 @@ export default function ResetPasswordPage(props: Props) {
               autoComplete="new-password"
               required
               disabled={form.processing}
-              aria-describedby="password-hint"
+              invalid={!!form.errors.password}
+              aria-describedby={form.errors.password ? 'password-hint password-error' : 'password-hint'}
             />
             <p id="password-hint" className="mt-1 text-xs text-muted">
               At least {MIN_LENGTH_USER_PASSWORD} characters. Use a password that you use nowhere else. A new password also removes your API
               tokens.
             </p>
-            <InputError className="mt-2" message={form.errors.password} />
+            <InputError id="password-error" className="mt-2" message={form.errors.password} />
           </div>
 
           {/* Confirm password */}
