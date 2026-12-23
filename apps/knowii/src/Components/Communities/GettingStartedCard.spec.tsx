@@ -41,7 +41,9 @@ let get: MockInstance<typeof knowiiApiClient.communities.gettingStarted.get>;
 beforeEach(() => {
   inertia.replaceProp.mockClear();
   update = vi.spyOn(knowiiApiClient.communities.gettingStarted, 'update');
-  get = vi.spyOn(knowiiApiClient.communities.gettingStarted, 'get');
+  get = vi
+    .spyOn(knowiiApiClient.communities.gettingStarted, 'get')
+    .mockResolvedValue({ ok: false, status: 500, message: 'No', errors: {} });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -383,6 +385,184 @@ describe('the card when the window gets the focus again: another tab may have ch
 
     expect(screen.queryByRole('region')).toBeNull();
     expect(inertia.replaceProp).toHaveBeenCalledExactlyOnceWith('gettingStarted', null);
+  });
+
+  const later = () => {
+    let resolve: (result: ApiResult<GettingStarted>) => void = () => undefined;
+    const promise = new Promise<ApiResult<GettingStarted>>((done) => (resolve = done));
+    return { promise, answer: (result: ApiResult<GettingStarted>) => act(async () => resolve(result)) };
+  };
+  const ticked = answer(gettingStartedFixture({ profile: true }));
+  const allTicked = answer(gettingStartedFixture(allDone));
+  const theEnd = () => screen.getByRole('region', { name: 'You are all set' });
+
+  it('reads nothing while "Hide" runs', async () => {
+    const hiding = later();
+    update.mockReturnValue(hiding.promise);
+    render(home(gettingStartedFixture()));
+    await userEvent.click(screen.getByRole('button', { name: 'Hide' }));
+
+    await windowFocus();
+
+    expect(get).not.toHaveBeenCalled();
+    await hiding.answer(saved('hidden'));
+    expect(screen.getByRole('status')).toHaveFocus();
+  });
+
+  it('keeps the newer of two reads', async () => {
+    const [first, second] = [later(), later()];
+    get.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    render(home(gettingStartedFixture()));
+    await windowFocus();
+    await windowFocus();
+
+    await second.answer(ticked);
+    await first.answer(answer(gettingStartedFixture({ profile: true, first_post: true })));
+
+    expect(screen.getByText('1 of 3 done')).toBeInTheDocument();
+  });
+
+  it('keeps the newer props of the page when an older read answers after them', async () => {
+    const read = later();
+    get.mockReturnValue(read.promise);
+    const { rerender } = render(home(gettingStartedFixture()));
+    await windowFocus();
+
+    rerender(home(gettingStartedFixture({ profile: true, first_post: true })));
+    await read.answer(ticked);
+
+    expect(screen.getByText('2 of 3 done')).toBeInTheDocument();
+    expect(inertia.replaceProp).not.toHaveBeenCalled();
+  });
+
+  it('changes nothing on the page that the member opened before the answer', async () => {
+    const [read, finishing] = [later(), later()];
+    get.mockReturnValueOnce(read.promise).mockResolvedValueOnce(allTicked);
+    update.mockReturnValue(finishing.promise);
+    const first = render(home(gettingStartedFixture()));
+    await windowFocus();
+    first.unmount();
+    await read.answer(ticked);
+    const second = render(home(gettingStartedFixture()));
+    await windowFocus();
+    second.unmount();
+    await finishing.answer(answer(finished));
+
+    expect(update).toHaveBeenCalledOnce();
+    expect(inertia.replaceProp).not.toHaveBeenCalled();
+  });
+
+  it('stores the end of the card once for two focuses, and shows it', async () => {
+    const finishing = later();
+    get.mockResolvedValue(allTicked);
+    update.mockReturnValueOnce(finishing.promise).mockResolvedValue(refused);
+    render(home(gettingStartedFixture()));
+
+    await windowFocus();
+    await windowFocus();
+    await finishing.answer(answer(finished));
+
+    expect(update).toHaveBeenCalledOnce();
+    expect(theEnd()).toBeInTheDocument();
+  });
+
+  it('asks again at the next focus when the end of the card was not stored', async () => {
+    get.mockResolvedValue(allTicked);
+    update.mockResolvedValueOnce({ ok: false, status: 500, message: 'No', errors: {} }).mockResolvedValueOnce(answer(finished));
+    render(home(gettingStartedFixture()));
+
+    await windowFocus();
+    expect(screen.getByRole('region', { name: 'Getting started' })).toBeInTheDocument();
+    await windowFocus();
+
+    expect(theEnd()).toBeInTheDocument();
+  });
+
+  it.each(['before', 'after'])('shows the end without an error when "Hide" is refused %s the answer that stores it', async (order) => {
+    const [finishing, hiding] = [later(), later()];
+    get.mockResolvedValueOnce(allTicked).mockResolvedValue(answer(finished));
+    update.mockImplementation((_community, state) => (state === 'done' ? finishing.promise : hiding.promise));
+    render(home(gettingStartedFixture()));
+    await windowFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Hide' }));
+
+    if (order === 'before') {
+      await hiding.answer(refused);
+      await finishing.answer(answer(finished));
+    } else {
+      await finishing.answer(answer(finished));
+      await hiding.answer(refused);
+    }
+
+    expect(theEnd()).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    expect(inertia.replaceProp).toHaveBeenCalledExactlyOnceWith('gettingStarted', finished);
+  });
+
+  it('does not bring back a card that the member closed while its end was stored', async () => {
+    const finishing = later();
+    get.mockResolvedValue(allTicked);
+    update.mockReturnValue(finishing.promise);
+    const { rerender } = render(home(gettingStartedFixture()));
+    await windowFocus();
+    rerender(home(finished));
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    await finishing.answer(answer(finished));
+
+    expect(inertia.replaceProp).toHaveBeenCalledExactlyOnceWith('gettingStarted', null);
+  });
+
+  it('shows the end of the card, not an error, when "Hide" finds it finished in another tab', async () => {
+    update.mockResolvedValue(refused);
+    get.mockResolvedValue(answer(finished));
+    render(home(gettingStartedFixture()));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Hide' }));
+
+    expect(theEnd()).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the error of "Hide" until the card changes', async () => {
+    update.mockResolvedValue({ ok: false, status: 500, message: 'Try again.', errors: {} });
+    get.mockResolvedValueOnce(answer(gettingStartedFixture())).mockResolvedValueOnce(answer(finished));
+    render(home(gettingStartedFixture()));
+    await userEvent.click(screen.getByRole('button', { name: 'Hide' }));
+
+    await windowFocus();
+    expect(screen.getByRole('alert')).toHaveTextContent('Try again.');
+    await windowFocus();
+    expect(theEnd()).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('follows the steps when their number changes, and when another step is done', async () => {
+    get
+      .mockResolvedValueOnce(answer(gettingStartedFixture({ profile: true }, { space: null })))
+      .mockResolvedValueOnce(answer(gettingStartedFixture({ first_post: true }, { space: null })));
+    render(home(gettingStartedFixture({ profile: true })));
+
+    await windowFocus();
+    expect(screen.getByText('1 of 2 done')).toBeInTheDocument();
+    await windowFocus();
+    expect(screen.getAllByRole('listitem')[1]).toHaveTextContent('Done:');
+  });
+
+  it('leaves the focus where it is when the card finishes: outside the card, or on a step', async () => {
+    get.mockResolvedValue(answer(finished));
+    const first = render(home(gettingStartedFixture()));
+    await windowFocus();
+    expect(theEnd()).toBeInTheDocument();
+    expect(document.body).toHaveFocus();
+    first.unmount();
+
+    render(home(gettingStartedFixture()));
+    screen.getByRole('link', { name: 'Complete your profile' }).focus();
+    await windowFocus();
+    expect(theEnd()).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Complete your profile' })).toHaveFocus();
   });
 
   it('asks nothing without a card', async () => {

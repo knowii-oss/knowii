@@ -64,6 +64,8 @@ export function GettingStartedCard({ card: loaded, community: pageCommunity }: G
   const closeButton = useRef<HTMLButtonElement>(null);
   // The answer of an older read never replaces a newer one, nor the choice of the member
   const readId = useRef(0);
+  // The card stores its end: one request, and no read meanwhile
+  const finishing = useRef(false);
   const focusAfterRender = useFocusAfterRender();
 
   useEffect(() => {
@@ -85,24 +87,19 @@ export function GettingStartedCard({ card: loaded, community: pageCommunity }: G
   // The history of the tab forgets the card too: "Back" to this page does not bring it again
   const forget = () => router.replaceProp('gettingStarted', null);
 
-  const readAgain = async () => {
-    if (running.current || kept === null || community === undefined) {
+  /**
+   * Shows the card as the server gave it now. An open card only: a finished one, and one that the member hid, stay
+   */
+  const follow = (now: GettingStarted) => {
+    const shown = latest.current;
+    if (shown.gone !== null || shown.kept?.state !== 'open') {
       return;
     }
-    const id = ++readId.current;
-    const isLast = () => mounted.current && id === readId.current;
-    const { get, update } = knowiiApiClient.communities.gettingStarted;
-    let result = await get(community.cuid);
-    // The last step was done elsewhere: the card is finished, as a page load finishes it
-    if (isLast() && result.ok && result.data.state === 'open' && result.data.all_done) {
-      result = await update(community.cuid, 'done');
-    }
-    // Without an answer the card stays: the next focus asks again
-    if (!isLast() || !result.ok) {
+    if (now.state === 'open' && JSON.stringify(now.steps) === JSON.stringify(shown.kept.steps)) {
       return;
     }
-    const now = result.data;
     const hadFocus = section.current?.contains(document.activeElement) === true;
+    setError(undefined);
     if (now.state === 'hidden') {
       setGone('hidden');
       if (hadFocus) {
@@ -111,10 +108,7 @@ export function GettingStartedCard({ card: loaded, community: pageCommunity }: G
       forget();
       return;
     }
-    if (now.state === kept.state && now.done_count === kept.done_count && now.total === kept.total) {
-      return;
-    }
-    const next = { ...now, ...(kept.community ? { community: kept.community } : {}) };
+    const next = { ...now, ...(shown.kept.community ? { community: shown.kept.community } : {}) };
     setCard(next);
     if (hadFocus) {
       // "Hide" is gone from a finished card
@@ -122,10 +116,41 @@ export function GettingStartedCard({ card: loaded, community: pageCommunity }: G
     }
     router.replaceProp('gettingStarted', next);
   };
+
+  const readAgain = async () => {
+    if (running.current || finishing.current || community === undefined) {
+      return;
+    }
+    const id = ++readId.current;
+    const { get, update } = knowiiApiClient.communities.gettingStarted;
+    const read = await get(community.cuid);
+    // Without an answer the card stays: the next focus asks again
+    if (!mounted.current || id !== readId.current || !read.ok) {
+      return;
+    }
+    if (read.data.state !== 'open' || !read.data.all_done) {
+      follow(read.data);
+      return;
+    }
+    // The last step was done elsewhere: the card is finished, as a page load finishes it. Nothing comes after this state
+    finishing.current = true;
+    const finished = await update(community.cuid, 'done');
+    finishing.current = false;
+    if (mounted.current && finished.ok) {
+      follow(finished.data);
+    }
+  };
   const readAgainRef = useRef(readAgain);
+  const latest = useRef({ kept, gone });
   useEffect(() => {
     readAgainRef.current = readAgain;
+    latest.current = { kept, gone };
   });
+
+  // Newer props of the page win over a read that runs
+  useEffect(() => {
+    readId.current += 1;
+  }, [loaded]);
 
   const isOpen = kept?.state === 'open' && community !== undefined && gone === null;
   useEffect(() => {
@@ -150,12 +175,18 @@ export function GettingStartedCard({ card: loaded, community: pageCommunity }: G
     setBusy(true);
     setError(undefined);
     const result = await knowiiApiClient.communities.gettingStarted.update(community.cuid, 'hidden');
+    // A finished card takes no other state (422): the member sees its end, not an error
+    const now = !result.ok && result.status === 422 ? await knowiiApiClient.communities.gettingStarted.get(community.cuid) : null;
     // The member opened another page meanwhile: its props are not the ones of this card
     if (!mounted.current) {
       return;
     }
     running.current = false;
     setBusy(false);
+    if (now?.ok && now.data.state !== 'open') {
+      follow(now.data);
+      return;
+    }
     if (!result.ok) {
       setError(result.message);
       return;
