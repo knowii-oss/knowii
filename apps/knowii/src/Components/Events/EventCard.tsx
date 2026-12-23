@@ -71,7 +71,7 @@ export function EventCard({ event, href, now, context, actions, cover = true, re
         <p className="text-sm">
           <EventTime start={event.starts_at} end={event.ends_at} form="short" />
         </p>
-        <p className="text-sm text-muted">{EVENT_WORDS.hostedBy(event.host ? event.host.name : EVENT_WORDS.deletedMember)}</p>
+        <p className="text-sm wrap-anywhere text-muted">{EVENT_WORDS.hostedBy(event.host ? event.host.name : EVENT_WORDS.deletedMember)}</p>
         {/* An action that renders nothing (a draft has no calendar file) leaves no empty row */}
         {actions !== undefined && <div className="flex flex-wrap gap-2 empty:hidden">{actions}</div>}
       </div>

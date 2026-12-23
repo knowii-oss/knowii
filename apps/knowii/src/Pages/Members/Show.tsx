@@ -82,7 +82,7 @@ export default function MemberPage({ community, spaceGroups, member, memberTags 
           <header className="flex items-center gap-4">
             <Avatar name={member.name} imageUrl={member.avatar_url} size="lg" />
             <div className="min-w-0">
-              <h1 id="member-name" className="text-2xl font-extrabold">
+              <h1 id="member-name" className="text-2xl font-extrabold wrap-anywhere">
                 {member.name}
               </h1>
               <MemberTagList tags={memberTags} className="my-1" />

@@ -111,6 +111,17 @@ describe('CommentSection', () => {
     expect(screen.getAllByRole('button', { name: /^Delete the comment by/ })).toHaveLength(1);
   });
 
+  // jsdom has no layout: the class is what a test can see
+  it('breaks a long name of an author, also in a closed thread', async () => {
+    renderSection();
+
+    expect(screen.getAllByText('Ada', { selector: 'span' })[0]?.parentElement).toHaveClass('wrap-anywhere');
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse the thread of Ada' }));
+    expect(screen.getByText('Ada', { selector: 'span' })).toHaveClass('wrap-anywhere');
+    // The browser remembers a closed thread: open again for the next test
+    await userEvent.click(screen.getByRole('button', { name: 'Expand the thread of Ada' }));
+  });
+
   it('lets moderators delete the comments that the server says, by the rank of the author (#1394)', () => {
     const [first, second] = deletable(initial);
     renderSection({ canModerate: true, currentUserCuid: 'mod', initialComments: [first!, { ...second!, can_delete: false }] });

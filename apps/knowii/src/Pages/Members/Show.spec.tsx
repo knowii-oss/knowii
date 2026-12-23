@@ -85,6 +85,7 @@ describe('the headline on the member page (#1688)', () => {
 
     expect(headerLines()).toEqual(['h1: Ada Lovelace', 'p: Product designer, writes about note-taking', 'p: @ada']);
     // A long word without a space breaks, and nothing cuts the line
+    expect(screen.getByRole('heading', { level: 1, name: 'Ada Lovelace' })).toHaveClass('wrap-anywhere');
     const headline = screen.getByText('Product designer, writes about note-taking');
     expect(headline).toHaveClass('wrap-anywhere');
     expect(headline).not.toHaveClass('truncate');

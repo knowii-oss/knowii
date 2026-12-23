@@ -263,6 +263,13 @@ describe('PostPage, the delete that keeps the comments of other people (#1565)',
     expect(within(await openDeleteDialog()).queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
+  // jsdom has no layout: the class is what a test can see. At 360 px, the name breaks and the page does not scroll sideways
+  it('breaks a long name of an author', () => {
+    renderPage([]);
+
+    expect(screen.getByText(/^Ada( Lovelace)? ·/)).toHaveClass('wrap-anywhere');
+  });
+
   it('keeps the author on the page of the marker, with the discussion, and puts the focus on its title', async () => {
     const remove = vi.spyOn(knowiiApiClient.communities.posts, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
     const marker: Post = { ...post, title: '', slug: 'deleted-p1', body_html: '', author: null, deleted_at: now };

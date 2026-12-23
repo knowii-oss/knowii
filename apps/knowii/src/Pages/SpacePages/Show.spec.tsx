@@ -71,6 +71,17 @@ describe('SpacePage', () => {
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 
+  // jsdom has no layout: the class is what a test can see
+  it('breaks a long name of an author', () => {
+    render(
+      <AppDataProvider>
+        <SpacePage {...props} permissions={{ canManagePages: false }} />
+      </AppDataProvider>,
+    );
+
+    expect(screen.getByText(/^Updated/)).toHaveClass('wrap-anywhere');
+  });
+
   it('gives the managers Edit and Delete', () => {
     render(
       <AppDataProvider>

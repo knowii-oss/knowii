@@ -145,7 +145,7 @@ export function ResourceDetails({ communitySlug, resource, shareUrl, onCaptureAg
         </ul>
       )}
 
-      <p className="text-sm text-muted">
+      <p className="text-sm wrap-anywhere text-muted">
         Added by{' '}
         {curator ? (
           <>

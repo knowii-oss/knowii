@@ -61,6 +61,18 @@ function renderView(participants: Author[]) {
   );
 }
 
+// jsdom has no layout: the class is what a test can see
+it('breaks a long name in the button "Block"', () => {
+  renderView([me, ada]);
+
+  expect(screen.getByRole('button', { name: 'Block Ada Lovelace' })).toHaveClass(
+    'max-w-full',
+    'shrink',
+    'whitespace-normal',
+    'wrap-anywhere',
+  );
+});
+
 describe('ConversationView, "Leave conversation" (ADR 0028)', () => {
   it('offers "Leave conversation" in the menu of a group, and asks first with what happens', async () => {
     const user = userEvent.setup();

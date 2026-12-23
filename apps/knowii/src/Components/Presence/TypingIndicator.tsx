@@ -9,7 +9,7 @@ export function TypingIndicator({ typists }: { typists: PresenceMember[] }) {
   const text = typingText(typists.map((member) => member.name));
 
   return (
-    <p aria-live="polite" className="min-h-5 text-xs text-muted italic">
+    <p aria-live="polite" className="min-h-5 text-xs wrap-anywhere text-muted italic">
       {text}
     </p>
   );

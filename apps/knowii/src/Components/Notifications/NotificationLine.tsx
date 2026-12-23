@@ -92,7 +92,7 @@ export function NotificationLine(props: NotificationLineProps) {
     return () => clearTimeout(timer);
   }, [whyOpen]);
 
-  const sentenceClasses = cn('text-sm', isNew ? 'font-bold' : 'font-medium');
+  const sentenceClasses = cn('text-sm wrap-anywhere', isNew ? 'font-bold' : 'font-medium');
   // The space after the word keeps "New" and the name apart in the accessible name of the link
   const newWord = isNew && (
     <>
