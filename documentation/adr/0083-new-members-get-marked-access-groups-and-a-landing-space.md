@@ -38,7 +38,7 @@ The owner decided the scope on 2026-12-19: the access groups of every new member
 
 ### The "Getting started" card
 
-13. `community_members.getting_started`: `open`, `hidden`, `done` or null (null: no card, for the members from before and the former owner after a transfer). The three joins write `open`. The steps are not stored: "Complete your profile" (a picture or a headline), "Read" the landing space (a visit of it) and "Write your first post or message" tick from the data that exists. The card shows on the community home and on the dashboard; a member hides it with one click and shows it again from the page "About". A page load writes `done` once when every step is done; a read through the API writes nothing.
+13. `community_members.getting_started`: `open`, `hidden`, `done` or null (null: no card, for the members from before and the former owner after a transfer). The three joins write `open`. The steps are not stored: "Complete your profile" (a picture or a headline), "Read" the landing space (a visit of it) and "Write your first post or message" tick from the data that exists. The card shows on the community home and on the dashboard; a member hides it with one click and shows it again from the page "About". A page load writes `done` once when every step is done, and an open card that reads this at the focus of the window stores it with the `PATCH`; a read through the API writes nothing.
 14. The card routes use `user:read` and `user:write`: the card is a personal choice of the member about their own screens.
 
 ## Consequences
