@@ -118,10 +118,11 @@ function passwordTryWithToken(string $place, string $token, string $password, ar
 function expectWrongPassword(string $place, TestResponse $response): void
 {
     match ($place) {
-        'confirm', 'other sessions', 'deletion' => $response->assertSessionHasErrors(['password']),
+        'confirm', 'other sessions', 'deletion' => $response->assertSessionHasErrors(['password' => 'The password is not correct. Try again.']),
         'change' => $response->assertSessionHasErrorsIn('updatePassword', ['current_password' => 'The password is not correct. Try again.']),
         'profile' => $response->assertSessionHasErrorsIn('updateProfileInformation', ['current_password' => 'The password is not correct. Try again.']),
-        'api deletion', 'transfer' => $response->assertStatus(400)->assertJsonPath('type', KnowiiApiResponseType::ValidationIssue->value),
+        'api deletion', 'transfer' => $response->assertStatus(400)->assertJsonPath('type', KnowiiApiResponseType::ValidationIssue->value)
+            ->assertJsonPath('errors.password.0', 'The password is not correct. Try again.'),
     };
 }
 

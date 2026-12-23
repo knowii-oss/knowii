@@ -84,6 +84,14 @@ test('a wrong code confirms nothing and counts with the other places that check 
     $this->postJson('/user/confirm-two-factor-code', ['code' => 'recovery-two'])->assertJsonValidationErrors('code');
 });
 
+test('a code that is too long gets the words of a wrong code', function () {
+    [$user] = settingsCodeMember();
+    $this->actingAs($user)->withSession(['auth.password_confirmed_at' => now()->getTimestamp()]);
+
+    $this->postJson('/user/confirm-two-factor-code', ['code' => str_repeat('0', 65)])
+        ->assertJsonValidationErrors(['code' => 'This code is not correct. Enter the code that your app shows now, or a recovery code.']);
+});
+
 test('the confirmation of the code asks for the password first', function () {
     [$user, $secret] = settingsCodeMember();
     $this->actingAs($user);
