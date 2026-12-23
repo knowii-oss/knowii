@@ -1,10 +1,15 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
 import type { Community, LessonQuiz, Page, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { OUTLINE_COLUMN_QUERY } from '@/Components/SpacePages/CourseOutline';
 import SpacePage from './Show';
+
+// The reader of the page: nobody is signed in, unless a test says so
+const reader = vi.hoisted(() => ({ user: null as { cuid: string } | null }));
 
 vi.mock('@inertiajs/react', () => ({
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
@@ -15,9 +20,18 @@ vi.mock('@inertiajs/react', () => ({
   Head: () => null,
   router: { reload: vi.fn(), visit: vi.fn() },
   usePage: () => ({
-    props: { auth: { user: null }, jetstream: { flash: {} }, newsletter: { enabled: false, turnstileSiteKey: null } },
+    props: { auth: { user: reader.user }, jetstream: { flash: {} }, newsletter: { enabled: false, turnstileSiteKey: null } },
     url: '/',
   }),
+}));
+// The editors have their own tests: here, what the page does after a save
+vi.mock('@/Components/SpacePages/PageEditor', () => ({
+  PageEditor: ({ open, onSaved }: { open: boolean; onSaved: () => void }) =>
+    open ? <button onClick={onSaved}>Save the lesson</button> : null,
+}));
+vi.mock('@/Components/SpacePages/QuizEditor', () => ({
+  QuizEditor: ({ open, onChanged }: { open: boolean; onChanged: () => void }) =>
+    open ? <button onClick={onChanged}>Save the quiz</button> : null,
 }));
 vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/${name}` }));
 vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
@@ -304,12 +318,45 @@ describe('SpacePage', () => {
           <SpacePage {...lesson} pages={pages} {...extra} />
         </AppDataProvider>,
       );
-    const wideScreen = () =>
+    // A window with a width that a test can change
+    const windowOf = (width: number) => {
+      const listeners = new Set<() => void>();
+      const state = { width };
       vi.stubGlobal('matchMedia', (query: string) => ({
-        matches: query === '(min-width: 1920px)',
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
+        get matches() {
+          const min = /^\(min-width: (\d+)px\)$/.exec(query)?.[1];
+          return min !== undefined && state.width >= Number(min);
+        },
+        addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
       }));
+      return (next: number) =>
+        act(() => {
+          state.width = next;
+          listeners.forEach((listener) => listener());
+        });
+    };
+    // The current lesson is 800 px under the top of a list of 400 px: in the middle, the list has scrolled 610 px
+    const layOut = () =>
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        const isCurrent = this.getAttribute('aria-current') === 'page';
+        return { top: isCurrent ? 900 : 100, height: isCurrent ? 20 : 400 } as DOMRect;
+      });
+    const getOutline = () => screen.getByRole('navigation', { name: 'Course outline' });
+    const lessonRow = (name: RegExp) => within(getOutline()).getByRole('link', { name, hidden: true }).closest('li') as HTMLElement;
+    const scrollIntoView = vi.fn();
+
+    beforeEach(() => {
+      vi.mocked(router.reload).mockClear();
+      scrollIntoView.mockClear();
+      // jsdom has none
+      HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    });
+    afterEach(() => {
+      reader.user = null;
+      vi.restoreAllMocks();
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    });
 
     it('is a closed disclosure before the lesson on a small screen, and marks the current lesson', async () => {
       show({ progress: { done: false, course: course(['p1'], 'p2') } });
@@ -329,24 +376,71 @@ describe('SpacePage', () => {
     });
 
     it('is a column after the lesson on a wide screen, scrolled to the current lesson', () => {
-      wideScreen();
-      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-        const top = this.getAttribute('aria-current') === 'page' ? 900 : 100;
-        return { top, height: this.getAttribute('aria-current') === 'page' ? 20 : 400 } as DOMRect;
-      });
+      windowOf(1600);
+      const spy = layOut();
       show({ progress: { done: false, course: course([], 'p1') } });
-      vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockRestore();
+      spy.mockRestore();
 
-      const outline = screen.getByRole('navigation', { name: 'Course outline' });
-      expect(outline.querySelector('details')).toBeNull();
-      expect(outline.compareDocumentPosition(screen.getByRole('article'))).toBe(Node.DOCUMENT_POSITION_PRECEDING);
-      expect(within(outline).getByText('Lessons (0 of 3 done)')).toBeVisible();
-      // 800 px under the top of the list, less half of the free height
-      expect(within(outline).getByRole('list').parentElement?.scrollTop).toBe(610);
+      expect(getOutline().querySelector('details')).toBeNull();
+      expect(getOutline().compareDocumentPosition(screen.getByRole('article'))).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+      expect(within(getOutline()).getByText('Lessons (0 of 3 done)')).toBeVisible();
+      expect(within(getOutline()).getByRole('list').parentElement?.scrollTop).toBe(610);
+      // The list scrolls, never the page
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    it('opens the disclosure on the current lesson, and leaves the page and the focus where they are', async () => {
+      windowOf(1599);
+      show({ progress: { done: false, course: course([], 'p1') } });
+      const list = within(getOutline()).getByRole('list', { hidden: true }).parentElement as HTMLElement;
+      const summary = getOutline().querySelector('summary') as HTMLElement;
+      layOut();
+      expect(list.scrollTop).toBe(0);
+
+      summary.focus();
+      await userEvent.click(summary);
+
+      await waitFor(() => expect(list.scrollTop).toBe(610));
+      expect(list).toHaveClass('max-h-[60dvh]', 'overflow-y-auto');
+      expect(summary).toHaveFocus();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    it('changes its place with the width of the window, and the lesson stays the same element', () => {
+      const resize = windowOf(1599);
+      show();
+      const article = screen.getByRole('article');
+      expect(article.parentElement).toHaveClass('flex-col');
+
+      resize(1600);
+      expect(getOutline().querySelector('details')).toBeNull();
+      expect(article.parentElement).toHaveClass('flex-row');
+      expect(screen.getByRole('article')).toBe(article);
+
+      resize(1599);
+      expect(getOutline().querySelector('details')).not.toBeNull();
+      expect(screen.getByRole('article')).toBe(article);
+    });
+
+    it('is a column from the "xg" breakpoint of the styles', () => {
+      const styles = readFileSync(`${import.meta.dirname}/../../styles.css`, 'utf8');
+      expect(OUTLINE_COLUMN_QUERY).toBe(`(min-width: ${/--breakpoint-xg: (\d+px);/.exec(styles)?.[1]})`);
+    });
+
+    it('marks a done lesson with a check, and a lesson with a quiz', () => {
+      show({
+        pages: pages.map((row) => ({ ...row, has_quiz: row.cuid === 'p3' })),
+        progress: { done: false, course: course(['p1'], 'p2') },
+      });
+
+      expect(lessonRow(/^Welcome/).querySelector('svg.text-success')).not.toBeNull();
+      expect(lessonRow(/^House rules/).querySelector('svg')).toHaveClass('text-muted');
+      expect(lessonRow(/^House rules/).querySelector('svg.text-success')).toBeNull();
+      expect(lessonRow(/^Intro/)).toHaveTextContent('Quiz');
+      expect(lessonRow(/^Welcome/)).not.toHaveTextContent('Quiz');
     });
 
     it('follows "Mark as done" without a reload', async () => {
-      vi.mocked(router.reload).mockClear();
       vi.spyOn(knowiiApiClient.communities.pages, 'complete').mockResolvedValue({ ok: true, message: '', data: course(['p2'], 'p1') });
       show({ progress: { done: false, course: course([], 'p1') } });
 
@@ -357,6 +451,64 @@ describe('SpacePage', () => {
       await userEvent.click(within(outline).getByText('Lessons (1 of 3 done)'));
       expect(within(outline).getByRole('link', { name: /^House rules\s*\(done\)$/ })).toBeInTheDocument();
       expect(router.reload).not.toHaveBeenCalled();
+    });
+
+    it('follows "Mark as not done"', async () => {
+      vi.spyOn(knowiiApiClient.communities.pages, 'reopen').mockResolvedValue({ ok: true, message: '', data: course([], 'p1') });
+      show({ progress: { done: true, course: course(['p2'], 'p1') } });
+      expect(within(getOutline()).getByText('Lessons (1 of 3 done)')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Mark as not done' }));
+
+      expect(await within(getOutline()).findByText('Lessons (0 of 3 done)')).toBeInTheDocument();
+      expect(lessonRow(/^House rules/)).toHaveTextContent('(not done)');
+    });
+
+    it.each([
+      { button: 'Mark as done', call: 'complete' as const, done: [], count: 'Lessons (0 of 3 done)', mark: '(not done)' },
+      { button: 'Mark as not done', call: 'reopen' as const, done: ['p2'], count: 'Lessons (1 of 3 done)', mark: '(done)' },
+    ])('keeps the count and the mark when the server refuses "$button"', async ({ button, call, done, count, mark }) => {
+      const save = vi
+        .spyOn(knowiiApiClient.communities.pages, call)
+        .mockResolvedValue({ ok: false, status: 403, message: 'Not allowed', errors: {} });
+      show({ progress: { done: done.length > 0, course: course(done, 'p1') } });
+
+      await userEvent.click(screen.getByRole('button', { name: button }));
+
+      await waitFor(() => expect(save).toHaveBeenCalledOnce());
+      await waitFor(() => expect(screen.getByRole('button', { name: button })).not.toHaveAttribute('aria-busy'));
+      expect(within(getOutline()).getByText(count)).toBeInTheDocument();
+      expect(lessonRow(/^House rules/)).toHaveTextContent(mark);
+    });
+
+    it('loads the outline again after a save of the lesson and of its quiz', async () => {
+      show({ quiz: null, permissions: { canManagePages: true } });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save the lesson' }));
+      expect(router.reload).toHaveBeenLastCalledWith({ only: ['page', 'previous', 'next', 'position', 'section', 'pages'] });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Add a quiz' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save the quiz' }));
+      expect(router.reload).toHaveBeenLastCalledWith({ only: ['page', 'pages', 'quiz'] });
+    });
+
+    it('loads the outline again when a manager changes the course', () => {
+      const handlers = new Map<string, (payload: unknown) => void>();
+      const channel = {
+        listen: (event: string, handler: (payload: unknown) => void) => handlers.set(event, handler),
+        stopListening: (event: string) => handlers.delete(event),
+        error: () => undefined,
+      };
+      vi.stubGlobal('Echo', { private: () => channel, leaveChannel: () => undefined });
+      reader.user = { cuid: 'u1' };
+      show();
+
+      act(() => handlers.get('.space.pages.reordered')?.({ community_cuid: 'c1', space_cuid: 's1' }));
+
+      expect(router.reload).toHaveBeenCalledWith({
+        only: ['page', 'previous', 'next', 'position', 'section', 'pages', 'progress', 'quiz'],
+      });
     });
 
     it('shows no "done" to a reader without a progress, and no editing controls to a manager', async () => {

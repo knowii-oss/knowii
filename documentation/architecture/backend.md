@@ -513,7 +513,7 @@ The operator command `communities:import-audience` invites the people of the CSV
 
 A lesson is a page of a course space with an optional `video_url`; a section is a page row of kind `section`, the heading of the rows after it ([ADR 0029](../adr/0029-course-spaces.md), #1188). `App\Support\VideoEmbed` accepts YouTube and Vimeo addresses only and gives the privacy-friendly player address; `frame-src` and the Permissions-Policy allow exactly those two player origins (`VideoEmbed::PLAYER_HOSTS`).
 
-The page of a lesson carries the outline of its course (#1592): the prop `pages` is the list of the course page (`Page::LIST_COLUMNS`, titles and no text), for the same readers, in one query for any number of lessons. `CourseOutline` shows it with the rows of the course page (`PageRows`): a column beside the lesson from the `xl` breakpoint, a disclosure above it below. The API gives the same data with the list of the pages and the course progress.
+The page of a lesson carries the outline of its course (#1592): the prop `pages` is the list of the course page (`Page::LIST_COLUMNS`, titles and no text), for the same readers, in one query for any number of lessons. `CourseOutline` shows it with the rows of the course page (`PageRows`): a column beside the lesson from the `xg` breakpoint, a disclosure above it below. The API gives the same data with the list of the pages and the course progress.
 
 Videos in member content (#1206, [ADR 0031](../adr/0031-videos-in-member-content.md)): `App\Support\MarkdownVideos\VideoEmbedExtension` marks a YouTube or Vimeo link alone in its paragraph as a `div.video-embed` block with data attributes from `VideoEmbed::parse`. `MarkdownContent` turns the block into the `VideoPlayer` of the lessons.
 

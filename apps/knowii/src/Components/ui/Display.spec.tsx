@@ -96,6 +96,26 @@ describe('Collapsible', () => {
     await userEvent.click(screen.getByText('Social links'));
     expect(details).toHaveAttribute('open');
   });
+
+  it('says when it opens, and not when it closes (#1592)', async () => {
+    const onOpen = vi.fn();
+    render(
+      <Collapsible title="Social links" onOpen={onOpen}>
+        <span>Content</span>
+      </Collapsible>,
+    );
+    const details = screen.getByText('Social links').closest('details') as HTMLDetailsElement;
+    const toggled = vi.fn();
+    details.addEventListener('toggle', toggled);
+
+    await userEvent.click(screen.getByText('Social links'));
+    await waitFor(() => expect(toggled).toHaveBeenCalledTimes(1));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByText('Social links'));
+    await waitFor(() => expect(toggled).toHaveBeenCalledTimes(2));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('Spinner', () => {

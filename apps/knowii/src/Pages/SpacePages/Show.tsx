@@ -33,7 +33,7 @@ import { LessonQuiz } from '@/Components/SpacePages/LessonQuiz';
 import { PageEditor } from '@/Components/SpacePages/PageEditor';
 import { QuizEditor } from '@/Components/SpacePages/QuizEditor';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Button, ConfirmDialog, MarkdownContent, RelativeTime, useMediaQuery } from '@/Components/ui';
+import { Button, cn, ConfirmDialog, MarkdownContent, RelativeTime, useMediaQuery } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with PageController.php
@@ -192,7 +192,7 @@ export default function SpacePage(props: Props) {
       >
         {/* The outline comes before or after the lesson in the code too: the keyboard follows what the eye sees. The lesson
             keeps its place, so a window that changes its width keeps the answers of a quiz */}
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:gap-8">
+        <div className={cn('flex', outlineLayout === 'column' ? 'flex-row items-start gap-8' : 'flex-col gap-4')}>
           {outlineLayout === 'disclosure' && outline}
           <article className="readable-width flex min-w-0 flex-col gap-4">
             <header className="flex flex-col gap-2">

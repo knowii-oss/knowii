@@ -225,5 +225,7 @@ test('a lesson page runs the same queries for 3 lessons and for 40 (#1592)', fun
         LessonProgress::query()->create(['community_id' => $this->course->community_id, 'user_id' => $this->c['member']->id, 'space_id' => $this->course->id, 'page_id' => $lesson->id, 'completed_at' => now()]);
     }
 
-    expect($queries())->toBe($few)->toBeLessThanOrEqual(LESSON_PAGE_MAX_QUERIES);
+    expect($queries())->toBe($few)->toBeLessThanOrEqual(LESSON_PAGE_MAX_QUERIES)
+        // The outline reads the columns of a list, never the texts of the lessons
+        ->and(collect(DB::getQueryLog())->filter(fn (array $query) => str_contains((string) $query['query'], '"pages".*')))->toBeEmpty();
 });
