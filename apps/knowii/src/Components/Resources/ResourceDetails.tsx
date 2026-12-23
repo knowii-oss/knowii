@@ -43,7 +43,8 @@ export function ResourceDetails({ communitySlug, resource, shareUrl, onCaptureAg
   const name = resource.name || page.name;
   const articleUrl = safeHttpUrl(page.url);
   const host = hostOf(articleUrl);
-  const level = resourceLevelSchemaOptions.find((option) => option.level === resource.level);
+  // No level: nothing to say (#1592)
+  const level = resource.level === 'unknown' ? undefined : resourceLevelSchemaOptions.find((option) => option.level === resource.level);
   const type = resourceTypeSchemaOptions.find((option) => option.type === resource.type);
   const readingTime = resource.capture?.reading_time ?? null;
   const curator = resource.curator;

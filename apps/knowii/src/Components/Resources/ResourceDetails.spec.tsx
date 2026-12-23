@@ -160,4 +160,25 @@ describe('ResourceDetails', () => {
       unmount();
     }
   });
+
+  it('shows the level, and nothing for a resource without a level (#1592)', () => {
+    const { container, unmount } = render(
+      <AppDataProvider>
+        <ResourceDetails communitySlug="tests" resource={resource()} shareUrl="https://knowii.test/r" />
+      </AppDataProvider>,
+    );
+    expect(container).toHaveTextContent('Beginner');
+    unmount();
+
+    const { container: withoutLevel } = render(
+      <AppDataProvider>
+        <ResourceDetails
+          communitySlug="tests"
+          resource={{ ...resource(), level: 'unknown' } as CommunityResource}
+          shareUrl="https://knowii.test/r"
+        />
+      </AppDataProvider>,
+    );
+    expect(withoutLevel).not.toHaveTextContent(/Unknown|❓/);
+  });
 });

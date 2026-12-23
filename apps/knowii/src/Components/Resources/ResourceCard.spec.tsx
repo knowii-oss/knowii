@@ -81,6 +81,13 @@ describe('ResourceCard', () => {
     expect(container).not.toHaveTextContent(/Unknown|❓|·/);
   });
 
+  it('leaves no empty line without a level and with a type that this version does not know (#1592)', () => {
+    const { container } = card({ level: 'unknown', type: 'podcast' as CommunityResource['type'] });
+
+    // The description only
+    expect(Array.from(container.querySelectorAll('p')).map((line) => line.textContent)).toEqual(['Why it matters']);
+  });
+
   it('says when a copy is being saved or failed, and nothing for a link without a copy (#1592)', () => {
     const { container, unmount } = card({ type: 'article', capture_status: 'skipped' });
     expect(container).not.toHaveTextContent('Link only');
