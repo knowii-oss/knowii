@@ -28,9 +28,10 @@ export default function DeleteCommunityForm({ communityName, communityCuid }: Pr
 
   const deleteCommunity = async () => {
     // The server checks the name again: the request names the community that it deletes
-    const succeeded = await knowiiApiClient.communities.delete({ community: { cuid: communityCuid }, name: typedName });
-    if (!succeeded) {
-      return 'The community was not deleted. Try again later.';
+    const result = await knowiiApiClient.communities.delete({ community: { cuid: communityCuid }, name: typedName });
+    if (!result.ok) {
+      // The reason of the field (another name) says more than the message of the answer
+      return result.errors['name']?.[0] ?? result.message;
     }
     setDeleted(true);
     showToast({ severity: 'success', summary: `${communityName} deleted` });

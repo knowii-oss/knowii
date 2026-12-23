@@ -183,7 +183,6 @@ import type { Onboarding, OnboardingInput } from '../types/onboarding.schema';
 import { onboardingSchema } from '../types/onboarding.schema';
 import type { MemberTag, MemberTagForm, MemberTagMemberInput } from '../types/member-tag.schema';
 import { memberTagSchema } from '../types/member-tag.schema';
-import { HttpStatus } from '../types/http-status.intf';
 import type { ApiReplaceResult, ApiResult } from './api-result';
 import { apiPageRequest, apiPageRequestWith, apiPath, apiReplaceRequest, apiRequest, apiRequestWith, fieldErrors } from './api-result';
 import type { EventRequest, EventScope, EventUpdateRequest } from './communities/event-request.schema';
@@ -580,22 +579,15 @@ export const knowiiApiClient = {
         };
       }
     },
-    delete: async (input: DeleteCommunityRequest): Promise<boolean> => {
-      const requestUrl = COMMUNITY_API_PATH.replace(COMMUNITY_API_PATH_PARAM_COMMUNITY, input.community.cuid);
-
-      try {
-        const response = await fetch(requestUrl, {
-          method: 'delete',
-          headers: defaultHeaders,
-          // The request names the community that it deletes: the server compares the name
-          body: JSON.stringify({ name: input.name }),
-        });
-
-        return response.status === HttpStatus.NO_CONTENT;
-      } catch {
-        return false;
-      }
-    },
+    // The request names the community that it deletes: the server compares the name
+    delete: (input: DeleteCommunityRequest): Promise<ApiResult<undefined>> =>
+      apiRequest(
+        'delete',
+        COMMUNITY_API_PATH.replace(COMMUNITY_API_PATH_PARAM_COMMUNITY, input.community.cuid),
+        null,
+        'The community was not deleted. Try again later.',
+        { name: input.name },
+      ),
     spaceGroups: {
       list: (communityCuid: string): Promise<ApiResult<SpaceGroup[]>> =>
         apiRequest(
