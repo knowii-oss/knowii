@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 // The leave transition of the dialogs and drawers takes 200 ms
-const RETURN_DELAY_MS = 250;
+export const RETURN_DELAY_MS = 250;
 
 // The element that had the focus last, outside every dialog: the trigger of the next dialog that opens
 let lastFocusOutsideDialogs: HTMLElement | null = null;
