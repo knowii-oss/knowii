@@ -8,6 +8,7 @@ import {
   moveItem,
   navigationSpaceGroupSchema,
   navigationSpaceSchema,
+  SPACE_TYPE_LABELS,
   spaceFormSchema,
   spaceFormWithGroupsSchema,
   spaceSchema,
@@ -208,5 +209,11 @@ describe('lockedSpaceEmoji (#1421, design 6.1)', () => {
   it('gives no emoji to a link space without one: a locked entry never says that it opens a page outside Knowii', () => {
     expect(lockedSpaceEmoji({ emoji: '', type: 'link' })).toBe('');
     expect(lockedSpaceEmoji({ emoji: '🛒', type: 'link' })).toBe('🛒');
+  });
+});
+
+describe('SPACE_TYPE_LABELS', () => {
+  it('says that a resources space holds links of any kind (#1592)', () => {
+    expect(SPACE_TYPE_LABELS.resources.description).toBe('Useful links: articles, videos, books, tools');
   });
 });
