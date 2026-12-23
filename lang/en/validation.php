@@ -32,10 +32,9 @@ return [
         // The text of the box depends on the legal texts of the instance (#1653): the message names none
         'terms' => [
             'accepted' => 'Tick this box to create your account.',
-            'required' => 'Tick this box to create your account.',
         ],
         'username' => [
-            'regex' => 'Use only letters, numbers and dashes for the username.',
+            'regex' => 'Use only the letters a to z, numbers and dashes for the username.',
             'string' => 'Enter a username.',
         ],
     ],

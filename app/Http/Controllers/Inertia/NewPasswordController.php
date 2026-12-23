@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Inertia;
 use App\Support\PasswordResetBroker;
 use Illuminate\Contracts\Auth\PasswordBroker;
 use Illuminate\Contracts\Auth\StatefulGuard;
+use Illuminate\Contracts\Support\Responsable;
+use Illuminate\Http\Request;
+use Laravel\Fortify\Fortify;
 use Laravel\Fortify\Http\Controllers\NewPasswordController as FortifyNewPasswordController;
 
 /**
@@ -19,6 +22,20 @@ class NewPasswordController extends FortifyNewPasswordController
     {
         parent::__construct($guard);
         $this->middleware('throttle:password-update')->only('store');
+    }
+
+    /**
+     * The checks of Fortify, with the message of an empty new password. They read no account: the same for every address
+     */
+    public function store(Request $request): Responsable
+    {
+        $request->validate([
+            'token' => 'required',
+            Fortify::email() => 'required|email',
+            'password' => 'required',
+        ], ['password.required' => __('auth.new_password_missing')]);
+
+        return parent::store($request);
     }
 
     protected function broker(): PasswordBroker

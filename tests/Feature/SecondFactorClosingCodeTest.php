@@ -127,7 +127,7 @@ function closingCodePlace(string $place): array
                 'send' => $send,
                 'right' => static fn (): string => app(Google2FA::class)->getCurrentOtp($secret),
                 'wrongStatus' => Response::HTTP_UNAUTHORIZED,
-                'wrongWords' => 'The two-factor code is not valid.',
+                'wrongWords' => $invalid,
                 'closedStatus' => Response::HTTP_TOO_MANY_REQUESTS,
                 'notDone' => static fn () => expect(closingCodeSignedIn())->toBeFalse(),
             ];

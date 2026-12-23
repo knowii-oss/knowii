@@ -36,7 +36,18 @@ test('the sign-up form says what each field needs', function () {
         'name' => 'Use at most 255 characters for the name.',
         'email' => 'Enter a valid email address, for example name@example.com.',
     ]);
+
+    $long = Validator::make(['email' => str_repeat('a', 256)], ['email' => 'max:255'])->errors();
+    expect($long->first('email'))->toBe('Use at most 255 characters for the email address.');
 });
+
+test('the reset page asks for a new password, with the same words with and without an account', function (string $address) {
+    User::factory()->create(['email' => 'ada@example.com']);
+
+    $this->post('/reset-password', ['token' => 'a-token', 'email' => $address, 'password' => '', 'password_confirmation' => ''])
+        ->assertSessionHasErrors(['password' => 'Choose a password.'])
+        ->assertSessionDoesntHaveErrors(['email', 'token']);
+})->with(['ada@example.com', 'nobody@example.com']);
 
 test('the page that finishes the sign-up says what each field needs', function (array $fields, array $errors) {
     $input = ['name' => 'Grace Hopper', 'password' => 'A-strong-password-2026!', 'password_confirmation' => 'A-strong-password-2026!', 'terms' => true];
@@ -47,6 +58,7 @@ test('the page that finishes the sign-up says what each field needs', function (
     'no password' => [['password' => '', 'password_confirmation' => ''], ['password' => 'Choose a password.']],
     'a short password' => [['password' => 'short', 'password_confirmation' => 'short'], ['password' => 'Use at least 12 characters for the password.']],
     'another confirmation' => [['password_confirmation' => 'Another-password-2026!'], ['password' => 'The two entries are not the same. Type the same password in both fields.']],
+    'no box in the request' => [['terms' => null], ['terms' => 'Tick this box to create your account.']],
     'the box is empty' => [['terms' => false], ['terms' => 'Tick this box to create your account.']],
 ]);
 
@@ -72,7 +84,7 @@ test('the account settings ask for the empty fields', function () {
     $this->actingAs($user)->put('/user/profile-information', ['name' => '', 'username' => '', 'email' => $user->email])
         ->assertSessionHasErrorsIn('updateProfileInformation', ['name' => 'Enter your name.', 'username' => 'Enter a username.']);
     $this->actingAs($user)->put('/user/profile-information', ['name' => 'Ada', 'username' => 'ada lovelace', 'email' => $user->email])
-        ->assertSessionHasErrorsIn('updateProfileInformation', ['username' => 'Use only letters, numbers and dashes for the username.']);
+        ->assertSessionHasErrorsIn('updateProfileInformation', ['username' => 'Use only the letters a to z, numbers and dashes for the username.']);
     $this->actingAs($user)->put('/user/password', ['current_password' => '', 'password' => ''])
         ->assertSessionHasErrorsIn('updatePassword', ['current_password' => 'Enter your current password.', 'password' => 'Choose a password.']);
 });

@@ -93,7 +93,7 @@ class LoginApiController extends Controller
                         ->withHeaders($closed->getHeaders());
                 }
 
-                return self::authenticationIssue('The two-factor code is not valid.', ['two_factor_required' => true]);
+                return self::authenticationIssue(__('auth.app_or_recovery_code'), ['two_factor_required' => true]);
             }
         }
 
