@@ -121,6 +121,18 @@ export const Checked: Story = {
   },
 };
 
+/**
+ * A contrast theme of the system (forced colors) takes fills away: the dot has the color of the text of the theme. Look at
+ * it with "Emulate forced colors" of the browser.
+ */
+export const CheckedInForcedColors: Story = {
+  args: { checkedAtStart: 'small' },
+  play: async ({ canvasElement }) => {
+    const small = within(canvasElement).getByRole('radio', { name: 'A small garden' });
+    await expect(small.nextElementSibling).toHaveClass('forced-colors:bg-[CanvasText]');
+  },
+};
+
 export const WithDescription: Story = {
   args: { describeGroup: true },
   play: async ({ canvasElement }) => {

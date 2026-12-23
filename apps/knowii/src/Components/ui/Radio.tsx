@@ -24,9 +24,10 @@ export function Radio({ className, ref, ...props }: RadioProps) {
         )}
         {...props}
       />
+      {/* Forced colors take a fill away, but keep a system color: the dot takes the color of the text there */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 m-auto hidden size-3 rounded-full bg-secondary peer-checked:block"
+        className="pointer-events-none absolute inset-0 m-auto hidden size-3 rounded-full bg-secondary peer-checked:block forced-colors:bg-[CanvasText]"
       />
     </span>
   );
