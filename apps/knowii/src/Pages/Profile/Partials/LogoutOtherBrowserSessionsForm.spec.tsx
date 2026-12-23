@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ActionProofState } from '@knowii/common';
+import type { ActionProofState, Session } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
 import LogoutOtherBrowserSessionsForm from './LogoutOtherBrowserSessionsForm';
 
@@ -27,15 +27,41 @@ vi.mock('@inertiajs/react', async () => {
 vi.mock('axios', () => ({ default: { get: vi.fn(() => Promise.resolve({ data: {} })), post: vi.fn() } }));
 vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/route/${name}` }));
 
-function renderForm(proof?: ActionProofState) {
+function renderForm(proof?: ActionProofState, sessions: Session[] = []) {
   render(
     <AppDataProvider>
-      <LogoutOtherBrowserSessionsForm sessions={[]} proof={proof} />
+      <LogoutOtherBrowserSessionsForm sessions={sessions} proof={proof} />
     </AppDataProvider>,
   );
 }
 
 describe('LogoutOtherBrowserSessionsForm (ADR 0078)', () => {
+  it('says what to do about a browser that the person does not know (#1572)', () => {
+    renderForm(undefined, [
+      {
+        id: 1,
+        agent: { is_desktop: true, platform: 'Linux', browser: 'Firefox' },
+        ip_address: '192.0.2.1',
+        is_current_device: true,
+        // The server sends a text
+        last_active: '1 second ago' as unknown as Session['last_active'],
+      },
+    ]);
+
+    expect(
+      screen.getByText(
+        'These browsers used your account recently. If you do not know one of them, change your password: this also logs out every other browser.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('speaks of no list when the instance has none (#1572)', () => {
+    renderForm();
+
+    expect(screen.queryByText(/These browsers/)).not.toBeInTheDocument();
+    expect(screen.getByText(/change your password: this also logs out every other browser/)).toBeInTheDocument();
+  });
+
   it('asks an account with a password for its password', async () => {
     renderForm({ kind: 'password', label: null, proved_until: null, error: null, status: null });
 
@@ -43,6 +69,7 @@ describe('LogoutOtherBrowserSessionsForm (ADR 0078)', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Sign out of other browsers?' });
     expect(within(dialog).getByRole('button', { name: 'Sign out of other browsers' })).toBeEnabled();
+    expect(screen.getByLabelText('Enter your password to confirm.')).toBeInTheDocument();
     expect(routerDelete).not.toHaveBeenCalled();
   });
 

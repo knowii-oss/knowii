@@ -67,9 +67,9 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
   return (
     <ActionSection title={'Browser Sessions'} description={'Manage and log out your active sessions on other browsers and devices.'}>
       <div className="max-w-xl text-sm text-muted">
-        If necessary, you may log out of all of your other browser sessions across all of your devices. Some of your recent sessions are
-        listed below; however, this list may not be exhaustive. If you feel your account has been compromised, you should also update your
-        password.
+        {props.sessions.length > 0
+          ? 'These browsers used your account recently. If you do not know one of them, change your password: this also logs out every other browser.'
+          : 'If you think that someone else uses your account, change your password: this also logs out every other browser.'}
       </div>
 
       {/* <!-- Other Browser Sessions --> */}
@@ -133,7 +133,7 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
       >
         <form id="logout-other-sessions-form" onSubmit={logoutOtherBrowserSessions}>
           <label htmlFor="logout-other-sessions-password" className="text-sm">
-            Please enter your password to confirm you would like to log out of your other browser sessions across all of your known devices.
+            Enter your password to confirm.
           </label>
           <div className="mt-4">
             <PasswordInput

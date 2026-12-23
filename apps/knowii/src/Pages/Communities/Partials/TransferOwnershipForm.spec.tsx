@@ -156,7 +156,7 @@ describe('TransferOwnershipForm', () => {
       ok: false,
       status: 400,
       message: 'Invalid',
-      errors: { password: ['The provided password does not match your current password.'] },
+      errors: { password: ['The password is not correct. Try again.'] },
     });
     renderForm();
     const dialog = await openDialog();
@@ -167,7 +167,7 @@ describe('TransferOwnershipForm', () => {
     await userEvent.type(password, 'wrong');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Transfer' }));
 
-    expect(await within(dialog).findByText('The provided password does not match your current password.')).toBeInTheDocument();
+    expect(await within(dialog).findByText('The password is not correct. Try again.')).toBeInTheDocument();
     await waitFor(() => expect(password).toHaveFocus());
     expect(password).toHaveAttribute('aria-invalid', 'true');
     expect(onTransferred).not.toHaveBeenCalled();

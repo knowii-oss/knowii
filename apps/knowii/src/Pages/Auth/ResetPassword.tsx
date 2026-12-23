@@ -78,7 +78,8 @@ export default function ResetPasswordPage(props: Props) {
               aria-describedby="password-hint"
             />
             <p id="password-hint" className="mt-1 text-xs text-muted">
-              At least {MIN_LENGTH_USER_PASSWORD} characters. A new password also removes your API tokens.
+              At least {MIN_LENGTH_USER_PASSWORD} characters. Use a password that you use nowhere else. A new password also removes your API
+              tokens.
             </p>
             <InputError className="mt-2" message={form.errors.password} />
           </div>

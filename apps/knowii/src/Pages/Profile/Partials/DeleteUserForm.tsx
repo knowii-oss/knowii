@@ -169,7 +169,7 @@ export default function DeleteUserForm({ deletion }: Props) {
     body = (
       <>
         <label htmlFor="delete-user-password" className="text-sm">
-          Please enter your password to confirm you would like to permanently delete your account.
+          Enter your password to confirm.
         </label>
         <div className="mt-4">
           <PasswordInput

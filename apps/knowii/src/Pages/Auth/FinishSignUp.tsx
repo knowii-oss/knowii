@@ -85,7 +85,11 @@ export default function FinishSignUpPage({ token, valid, email, name }: Props) {
                 autoComplete="name"
                 required
                 disabled={form.processing}
+                aria-describedby="name-hint"
               />
+              <p id="name-hint" className="mt-1 text-xs text-muted">
+                Shown next to what you write. In a public space, visitors see it too.
+              </p>
               <InputError className="mt-2" message={form.errors.name} />
             </div>
 
@@ -111,7 +115,7 @@ export default function FinishSignUpPage({ token, valid, email, name }: Props) {
                 aria-describedby="password-hint"
               />
               <p id="password-hint" className="mt-1 text-xs text-muted">
-                At least {MIN_LENGTH_USER_PASSWORD} characters.
+                At least {MIN_LENGTH_USER_PASSWORD} characters. Use a password that you use nowhere else.
               </p>
               <InputError className="mt-2" message={form.errors.password} />
             </div>

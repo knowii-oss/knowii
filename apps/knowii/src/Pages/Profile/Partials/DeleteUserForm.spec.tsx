@@ -90,7 +90,7 @@ describe('DeleteUserForm (#1344)', () => {
   it('with a password and two-factor authentication, asks for the code after the password', async () => {
     await openDialog(deletionState({ proof: 'password', two_factor: true }));
 
-    const password = screen.getByLabelText('Please enter your password to confirm you would like to permanently delete your account.');
+    const password = screen.getByLabelText('Enter your password to confirm.');
     expect(password).toHaveFocus();
     await userEvent.type(password, 'secret');
     await userEvent.type(screen.getByLabelText('Enter the code of your authenticator app or a recovery code.'), '123456');
@@ -112,7 +112,7 @@ describe('DeleteUserForm (#1344)', () => {
   it('sends delete_content false when the box stays off', async () => {
     await openDialog();
 
-    await userEvent.type(screen.getByLabelText(/Please enter your password/), 'secret');
+    await userEvent.type(screen.getByLabelText(/Enter your password/), 'secret');
     await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
 
     expect(send).toHaveBeenLastCalledWith(
@@ -125,7 +125,7 @@ describe('DeleteUserForm (#1344)', () => {
   it('sends delete_content true when the box is ticked, with the keyboard too', async () => {
     await openDialog();
 
-    await userEvent.type(screen.getByLabelText(/Please enter your password/), 'secret');
+    await userEvent.type(screen.getByLabelText(/Enter your password/), 'secret');
     const box = screen.getByRole('checkbox', { name: 'Also delete my posts, comments and messages' });
     box.focus();
     await userEvent.keyboard(' ');
@@ -153,7 +153,7 @@ describe('DeleteUserForm (#1344)', () => {
     writeKeptText({ account: 'ada1', kind: 'post', place: 's1' }, text);
     writeKeptText({ account: 'bob1', kind: 'post', place: 's1' }, text);
     await openDialog();
-    await userEvent.type(screen.getByLabelText(/Please enter your password/), 'secret');
+    await userEvent.type(screen.getByLabelText(/Enter your password/), 'secret');
     await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
     expect(readKeptText({ account: 'ada1', kind: 'post', place: 's1' })).not.toBeNull();
 
@@ -169,7 +169,7 @@ describe('DeleteUserForm for an account without a password (#1521)', () => {
   it('has no password field: it explains the step and offers to confirm with the provider', async () => {
     await openDialog(deletionState());
 
-    expect(screen.queryByLabelText(/Please enter your password/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Enter your password/)).not.toBeInTheDocument();
     expect(
       screen.getByText(
         'Your account has no password. To confirm that it is you, sign in again with Example account. You then come back here, and you can delete your account for a few minutes.',
@@ -199,7 +199,7 @@ describe('DeleteUserForm for an account without a password (#1521)', () => {
       `You confirmed with Example account. You can delete your account until ${formatFullDateTime(new Date(UNTIL), null)}.`,
     );
     expect(screen.queryByRole('button', { name: 'Confirm with Example account' })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/Please enter your password/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Enter your password/)).not.toBeInTheDocument();
     const box = screen.getByRole('checkbox', { name: 'Also delete my posts, comments and messages' });
     expect(box).toBeChecked();
     const final = screen.getByRole('button', { name: 'Delete my account' });

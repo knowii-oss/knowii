@@ -89,7 +89,11 @@ export default function RegisterPage({ turnstileSiteKey = null, status = null }:
               autoFocus={true}
               required
               disabled={form.processing}
+              aria-describedby="name-hint"
             />
+            <p id="name-hint" className="mt-1 text-xs text-muted">
+              Shown next to what you write. In a public space, visitors see it too.
+            </p>
             <InputError className="mt-2" message={form.errors.name} />
           </div>
 

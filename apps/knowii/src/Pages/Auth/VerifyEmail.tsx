@@ -35,20 +35,20 @@ export default function VerifyEmailPage(props: Props) {
       <Head title="Email Verification" />
       <AuthenticationCard>
         <div className="mb-4 text-sm text-muted">
-          Before continuing, could you verify your email address by clicking on the link we just emailed to you? If you didn't receive the
-          email, we will gladly send you another.
+          Verify your email address to continue: open the link in the email that we sent you. If you do not find the email, check your spam
+          folder, or send it again.
         </div>
 
         {verificationLinkSent && (
           <div role="status" className="mb-4 text-sm font-medium text-success">
-            A new verification link has been sent to the email address you provided during registration.
+            We sent you a new email. Open its link to verify your email address.
           </div>
         )}
 
         <form onSubmit={submit}>
           <div className="mt-4 flex flex-col sm:flex-row items-center sm:justify-between">
             <Button type="submit" className="mb-4 sm:mb-0" loading={form.processing}>
-              Resend verification email
+              Send the verification email again
             </Button>
             <div className="flex flex-col sm:flex-row items-center">
               <Link href={route(USER_PROFILE_URL)} className="simple-link touch-target mb-2 sm:mb-0 sm:mr-4">

@@ -1083,7 +1083,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
         errors: {
           starts_at: ['Choose a start in the future'],
           ends_at: ['An event lasts 24 hours at most'],
-          title: ['The title field must be at least 3 characters.'],
+          title: ['Use at least 3 characters for the title.'],
           host_cuid: ['Choose a member of the community who can read this space'],
           cover_upload_cuid: ['Choose an image uploaded in this community'],
         },
@@ -1098,7 +1098,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       expect(start).toHaveAttribute('role', 'alert');
       expect(start).toHaveAttribute('id', 'event-start-time-error');
       expect(screen.getByText('An event lasts 24 hours at most')).toHaveAttribute('id', 'event-end-time-error');
-      expect(screen.getByText('The title field must be at least 3 characters.')).toHaveAttribute('id', 'event-title-error');
+      expect(screen.getByText('Use at least 3 characters for the title.')).toHaveAttribute('id', 'event-title-error');
       expect(screen.getByText('Choose a member of the community who can read this space')).toHaveAttribute('id', 'event-host-error');
       expect(screen.getByText('Choose an image uploaded in this community')).toHaveAttribute('id', 'event-cover-error');
       // The focus stays, and the page stays
