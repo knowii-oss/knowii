@@ -95,6 +95,13 @@ function renderPage(props: Partial<Parameters<typeof UserReportsPage>[0]> = {}) 
   return userEvent.setup();
 }
 
+const renderDecisions = (decisions: ModerationDecision[]) =>
+  render(
+    <AppDataProvider>
+      <UserReportsPage view="decisions" reports={[]} decisions={decisions} nextOffset={null} />
+    </AppDataProvider>,
+  );
+
 const page = <T,>(items: T[], nextOffset: number | null) => ({
   ok: true as const,
   message: '',
@@ -207,6 +214,41 @@ describe('"Reports you sent" (#1394, design 6.3)', () => {
     await waitFor(() => expect(document.getElementById('report-r2')).toHaveFocus());
   });
 
+  it.each([
+    ['the list does not load', 404, null],
+    ['the list still holds the report', 404, [report()]],
+    ['the part that was read does not hold the report', 422, [report({ cuid: 'r9' })]],
+    ['the report is still open', 403, [report()]],
+  ])('keeps the row and the question, with the reason, when %s (%i)', async (_case, status, items) => {
+    refuse(status, 'Not now.');
+    vi.spyOn(knowiiApiClient.users.reports, 'list').mockResolvedValue(
+      items === null ? { ok: false, status: 500, message: 'No list', errors: {} } : page(items, null),
+    );
+    const user = renderPage({ reports: [report(), report({ cuid: 'r2' })] });
+
+    await withdrawFirst(user);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not now.');
+    expect(document.getElementById('report-r1')).toHaveTextContent('Open');
+    // The button that asked is still there: it gets the focus back
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Withdraw/ })[0]).toHaveFocus());
+  });
+
+  it('shows the new state of the other rows that the answer holds', async () => {
+    refuse(422, 'This report is closed.');
+    vi.spyOn(knowiiApiClient.users.reports, 'list').mockResolvedValue(
+      page([report({ result: 'kept', result_label: 'Kept' }), report({ cuid: 'r2', result: 'removed', result_label: 'Removed' })], null),
+    );
+    const user = renderPage({ reports: [report(), report({ cuid: 'r2' })] });
+
+    await withdrawFirst(user);
+
+    await waitFor(() => expect(document.getElementById('report-r2')).toHaveTextContent('Removed'));
+  });
+
   it('keeps the row and reads nothing when the server fails', async () => {
     refuse(500, 'Your report was not withdrawn. Try again.');
     const list = vi.spyOn(knowiiApiClient.users.reports, 'list');
@@ -317,6 +359,29 @@ describe('"Decisions about your content" (#1394, design 6.3 and 11.3)', () => {
     inertia.navigated.forEach((listener) => listener());
     await frame();
     expect(scroll).toHaveBeenCalledOnce();
+  });
+
+  it('leaves room around a decision that comes into view', () => {
+    renderPage({ view: 'decisions', decisions: [decision()] });
+
+    expect(document.getElementById('decision-d1')).toHaveClass('scroll-mt-24', 'scroll-mb-4');
+  });
+
+  it('stops listening to the router when the reader leaves the page, also before the next frame', () => {
+    window.location.hash = '#decision-d1';
+    const decisions = [decision()];
+    const { unmount } = renderDecisions(decisions);
+    expect(inertia.navigated.size).toBe(1);
+    unmount();
+    expect(inertia.navigated.size).toBe(0);
+
+    const cancel = vi.spyOn(window, 'cancelAnimationFrame');
+    const request = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(4321);
+    const again = renderDecisions(decisions);
+    inertia.navigated.forEach((listener) => listener());
+    expect(request).toHaveBeenCalled();
+    again.unmount();
+    expect(cancel).toHaveBeenCalledWith(4321);
   });
 
   it('does not move the page when the focus went to another place', async () => {
