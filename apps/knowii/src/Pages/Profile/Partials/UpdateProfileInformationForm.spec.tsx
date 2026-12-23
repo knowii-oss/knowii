@@ -47,7 +47,17 @@ vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/route/${name}` 
 vi.mock('@inertiajs/react', async () => {
   const { useState } = await import('react');
   return {
-    Link: (props: { href: string; children: ReactNode }) => <a href={props.href}>{props.children}</a>,
+    Link: (props: { href: string; children: ReactNode; onClick?: () => void }) => (
+      <a
+        href={props.href}
+        onClick={(event) => {
+          event.preventDefault();
+          props.onClick?.();
+        }}
+      >
+        {props.children}
+      </a>
+    ),
     router: routerCalls,
     useForm: (initial: Record<string, unknown>) => {
       const [data, setData] = useState(initial);
@@ -230,6 +240,15 @@ describe('the headline of the profile form (#1688)', () => {
 
     expect(screen.getByRole('textbox', { name: 'Headline' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: HEADLINE_SWITCH })).toBeDisabled();
+  });
+
+  it('says that the verification email went, and what to open (#1572)', async () => {
+    renderForm({ ...user, email_verified_at: null });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('link', { name: 'Send the verification email again' }));
+
+    expect(screen.getByText('We sent you a new email. Open its link to verify your email address.')).toHaveAttribute('role', 'status');
   });
 
   it('has no automated violation (axe), empty and with an error', async () => {
