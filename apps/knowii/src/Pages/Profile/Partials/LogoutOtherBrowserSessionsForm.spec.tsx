@@ -36,30 +36,37 @@ function renderForm(proof?: ActionProofState, sessions: Session[] = []) {
 }
 
 describe('LogoutOtherBrowserSessionsForm (ADR 0078)', () => {
-  it('says what to do about a browser that the person does not know (#1572)', () => {
-    renderForm(undefined, [
-      {
-        id: 1,
-        agent: { is_desktop: true, platform: 'Linux', browser: 'Firefox' },
-        ip_address: '192.0.2.1',
-        is_current_device: true,
-        // The server sends a text
-        last_active: '1 second ago' as unknown as Session['last_active'],
-      },
-    ]);
+  const linux: Session = {
+    id: 1,
+    agent: { is_desktop: true, platform: 'Linux', browser: 'Firefox' },
+    ip_address: '192.0.2.1',
+    is_current_device: true,
+    // The server sends a text
+    last_active: '1 second ago' as unknown as Session['last_active'],
+  };
+  const withPassword: ActionProofState = { kind: 'password', label: null, proved_until: null, error: null, status: null };
+  const withoutPassword: ActionProofState = { ...withPassword, kind: 'sign_in_link' };
 
-    expect(
-      screen.getByText(
-        'These browsers used your account recently. If you do not know one of them, change your password: this also logs out every other browser.',
-      ),
-    ).toBeInTheDocument();
-  });
+  it.each([
+    [
+      'a password, a list',
+      withPassword,
+      [linux],
+      'If you do not know one of them, choose "Sign out of other browsers", then change your password.',
+    ],
+    ['no password, a list', withoutPassword, [linux], 'If you do not know one of them, choose "Sign out of other browsers".'],
+    [
+      'a password, no list',
+      withPassword,
+      [],
+      'If you think that someone else uses your account, choose "Sign out of other browsers", then change your password.',
+    ],
+    ['no password, no list', withoutPassword, [], 'If you think that someone else uses your account, choose "Sign out of other browsers".'],
+  ])('says what to do about a browser of someone else: %s (#1572)', (_case, proof, sessions, advice) => {
+    renderForm(proof, sessions);
 
-  it('speaks of no list when the instance has none (#1572)', () => {
-    renderForm();
-
-    expect(screen.queryByText(/These browsers/)).not.toBeInTheDocument();
-    expect(screen.getByText(/change your password: this also logs out every other browser/)).toBeInTheDocument();
+    const intro = sessions.length > 0 ? 'These browsers used your account recently. ' : '';
+    expect(screen.getByText(intro + advice)).toBeInTheDocument();
   });
 
   it('asks an account with a password for its password', async () => {

@@ -64,13 +64,18 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
     form.reset();
   };
 
+  // What to do about a browser that is not theirs: the button below, then a new password when the account has one
+  const hasPassword = !props.proof || props.proof.kind === 'password';
+  const advice = [
+    props.sessions.length > 0
+      ? 'These browsers used your account recently. If you do not know one of them, choose "Sign out of other browsers"'
+      : 'If you think that someone else uses your account, choose "Sign out of other browsers"',
+    hasPassword ? ', then change your password.' : '.',
+  ].join('');
+
   return (
     <ActionSection title={'Browser Sessions'} description={'Manage and log out your active sessions on other browsers and devices.'}>
-      <div className="max-w-xl text-sm text-muted">
-        {props.sessions.length > 0
-          ? 'These browsers used your account recently. If you do not know one of them, change your password: this also logs out every other browser.'
-          : 'If you think that someone else uses your account, change your password: this also logs out every other browser.'}
-      </div>
+      <div className="max-w-xl text-sm text-muted">{advice}</div>
 
       {/* <!-- Other Browser Sessions --> */}
       {props.sessions.length > 0 && (
