@@ -194,6 +194,20 @@ describe('SpaceTreeEditor', () => {
     );
   });
 
+  it('gives the focus to the title after the delete of the only group (#1577)', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.spyOn(knowiiApiClient.communities.spaceGroups, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
+    render(
+      <AppDataProvider>
+        <SpaceTreeEditor communityCuid="community" spaceGroups={groups.slice(1)} onChanged={vi.fn()} />
+      </AppDataProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Learn' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Spaces' })).toHaveFocus());
+  });
+
   it('says "its space" for a group with one space (#1577)', async () => {
     const [start] = groups;
     render(

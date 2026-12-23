@@ -207,6 +207,32 @@ describe('CourseMaterials', () => {
     await waitFor(() => expect(screen.getByRole('link', { name: /Cheat sheet/ }).closest('li')).toHaveFocus());
   });
 
+  it('takes the next material in the order of the page, not of the answer of the server (#1577)', async () => {
+    const third = material('l3', 'Third link', { position: 2 });
+    vi.spyOn(knowiiApiClient.communities.materials, 'list').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: [pdf, third, ofSection, template],
+    });
+    vi.spyOn(knowiiApiClient.communities.materials, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
+    renderMaterials(true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete "Cheat sheet"' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(screen.getByRole('link', { name: /Template vault/ }).closest('li')).toHaveFocus());
+  });
+
+  it('gives the focus to the title after the delete of the only material (#1577)', async () => {
+    vi.spyOn(knowiiApiClient.communities.materials, 'list').mockResolvedValue({ ok: true, message: '', data: [pdf] });
+    vi.spyOn(knowiiApiClient.communities.materials, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
+    renderMaterials(true);
+    const title = document.getElementById((await screen.findByRole('region')).getAttribute('aria-labelledby') ?? '');
+    await userEvent.click(screen.getByRole('button', { name: 'Delete "Cheat sheet"' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(title).toHaveFocus());
+  });
+
   it('shows the refusal of the server in the question (#1577)', async () => {
     vi.spyOn(knowiiApiClient.communities.materials, 'delete').mockResolvedValue({
       ok: false,

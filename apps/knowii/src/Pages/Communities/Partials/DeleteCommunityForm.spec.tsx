@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
@@ -89,6 +89,10 @@ describe('DeleteCommunityForm', () => {
     expect(await screen.findByText('Knowledge Builders deleted')).toBeInTheDocument();
     // The dashboard loads: the dialog stays busy
     expect(confirm).toHaveAttribute('aria-busy', 'true');
+    // The visit ended without another page (no network): the question can be used again
+    const options = visit.mock.lastCall?.[1] as { onFinish: () => void };
+    act(() => options.onFinish());
+    expect(confirm).not.toHaveAttribute('aria-busy', 'true');
   });
 
   it.each([

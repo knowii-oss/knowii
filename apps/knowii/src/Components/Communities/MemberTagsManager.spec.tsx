@@ -190,6 +190,16 @@ describe('MemberTagsManager (#1389)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Delete Onboarded' }).closest('li')).toHaveFocus());
   });
 
+  it('gives the focus to the title after the delete of the only tag (#1577)', async () => {
+    vi.spyOn(knowiiApiClient.communities.memberTags, 'list').mockResolvedValue({ ok: true, message: '', data: [founder] });
+    vi.spyOn(knowiiApiClient.communities.memberTags, 'remove').mockResolvedValue({ ok: true, message: '', data: undefined });
+    renderManager();
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete Founder' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(screen.getByText('Member tags', { selector: '#member-tags-title' })).toHaveFocus());
+  });
+
   it('shows the refusal of the server in the question (#1577)', async () => {
     vi.spyOn(knowiiApiClient.communities.memberTags, 'remove').mockResolvedValue({
       ok: false,

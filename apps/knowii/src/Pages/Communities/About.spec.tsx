@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
 import type { Community, CommunityMember, CommunityPermissions, CommunityRole, GettingStarted } from '@knowii/common';
@@ -234,6 +234,10 @@ describe('CommunityAboutPage', () => {
     await waitFor(() => expect(router.visit).toHaveBeenCalledWith('/dashboard/', expect.objectContaining({ preserveState: false })));
     // The dashboard loads: the question stays busy (#1577)
     expect(button).toHaveAttribute('aria-busy', 'true');
+    // The visit ended without another page (no network): the question can be used again
+    const options = vi.mocked(router.visit).mock.lastCall?.[1] as { onFinish: () => void };
+    act(() => options.onFinish());
+    expect(button).not.toHaveAttribute('aria-busy', 'true');
   });
 
   it('keeps the member on the page when leaving fails (#1338)', async () => {
@@ -246,6 +250,7 @@ describe('CommunityAboutPage', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Leave' }));
 
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Leave' })).toBeEnabled());
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('No');
     expect(router.visit).not.toHaveBeenCalled();
   });
 
