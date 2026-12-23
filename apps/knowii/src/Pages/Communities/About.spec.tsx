@@ -230,7 +230,7 @@ describe('CommunityAboutPage', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Leave' }));
 
     await waitFor(() => expect(leave).toHaveBeenCalledWith('c1'));
-    await waitFor(() => expect(router.visit).toHaveBeenCalledWith('/dashboard/', { preserveState: false }));
+    await waitFor(() => expect(router.visit).toHaveBeenCalledWith('/dashboard/', expect.objectContaining({ preserveState: false })));
   });
 
   it('keeps the member on the page when leaving fails (#1338)', async () => {

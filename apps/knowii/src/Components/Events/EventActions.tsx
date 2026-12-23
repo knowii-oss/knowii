@@ -3,7 +3,7 @@ import { router } from '@inertiajs/react';
 import type { Community, EventPermissions, EventState, Space, SpaceEvent } from '@knowii/common';
 import { EVENT_EDIT_URL, knowiiApiClient, SPACE_URL, useAppData } from '@knowii/common';
 import { FaEllipsis, FaPen, FaUsers } from 'react-icons/fa6';
-import { Button, Dialog, DropdownMenu, DropdownMenuItem, dropdownMenuItemClasses, LinkButton } from '@/Components/ui';
+import { Button, ConfirmDialog, DropdownMenu, DropdownMenuItem, dropdownMenuItemClasses, LinkButton } from '@/Components/ui';
 import { startsInTheFuture } from './event-state';
 import { EVENT_WORDS } from './event-words';
 import { EventAnswersDialog } from './EventAnswersDialog';
@@ -239,70 +239,38 @@ export function EventActions({ community, space, event, permissions, now, onChan
         />
       )}
 
-      <Dialog
+      <ConfirmDialog
         open={confirming === 'cancel'}
         onClose={() => setConfirming(null)}
         onAfterClose={focusMenuButton}
-        size="sm"
         title={EVENT_WORDS.cancelQuestion}
         description={EVENT_WORDS.cancelExplanation}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setConfirming(null)} autoFocus data-autofocus>
-              {EVENT_WORDS.keep}
-            </Button>
-            <Button
-              variant="danger"
-              loading={busy === 'cancel'}
-              onClick={() => void setState('cancel', 'cancelled', EVENT_WORDS.eventCancelled)}
-            >
-              {EVENT_WORDS.cancelConfirm}
-            </Button>
-          </>
-        }
+        cancelLabel={EVENT_WORDS.keep}
+        confirmLabel={EVENT_WORDS.cancelConfirm}
+        onConfirm={() => setState('cancel', 'cancelled', EVENT_WORDS.eventCancelled)}
       />
       {/* A published event that members still expect (#1516, design 7.2 point 3): the server refuses its delete, so
           "Delete" offers the cancel, which shows on the page, in "My events" and in the calendar file. It names no member
           and gives no count */}
-      <Dialog
+      <ConfirmDialog
         open={confirming === 'cancel-first'}
         onClose={() => setConfirming(null)}
         onAfterClose={focusMenuButton}
-        size="sm"
         title={EVENT_WORDS.cancelFirstQuestion}
         description={EVENT_WORDS.cancelFirstExplanation}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setConfirming(null)} autoFocus data-autofocus>
-              {EVENT_WORDS.keep}
-            </Button>
-            <Button
-              variant="danger"
-              loading={busy === 'cancel'}
-              onClick={() => void setState('cancel', 'cancelled', EVENT_WORDS.eventCancelled)}
-            >
-              {EVENT_WORDS.cancelConfirm}
-            </Button>
-          </>
-        }
+        cancelLabel={EVENT_WORDS.keep}
+        confirmLabel={EVENT_WORDS.cancelConfirm}
+        onConfirm={() => setState('cancel', 'cancelled', EVENT_WORDS.eventCancelled)}
       />
-      <Dialog
+      <ConfirmDialog
         open={confirming === 'delete'}
         onClose={() => setConfirming(null)}
         onAfterClose={focusMenuButton}
-        size="sm"
         title={EVENT_WORDS.deleteQuestion}
         description={EVENT_WORDS.deleteExplanation}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setConfirming(null)} autoFocus data-autofocus>
-              {EVENT_WORDS.keep}
-            </Button>
-            <Button variant="danger" loading={busy === 'delete'} onClick={() => void remove()}>
-              {EVENT_WORDS.deleteConfirm}
-            </Button>
-          </>
-        }
+        cancelLabel={EVENT_WORDS.keep}
+        confirmLabel={EVENT_WORDS.deleteConfirm}
+        onConfirm={remove}
       />
     </div>
   );

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Community } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { FaMagnifyingGlass } from 'react-icons/fa6';
-import { Button, Card, CardBody, CardHeader, Dialog, DialogCloseButton, SaveStatus, Switch, useInstantSave } from '@/Components/ui';
+import { Card, CardBody, CardHeader, ConfirmDialog, SaveStatus, Switch, useInstantSave } from '@/Components/ui';
 
 export interface IndexingSettingProps {
   community: Community;
@@ -54,18 +54,14 @@ export function IndexingSetting({ community, onSaved }: IndexingSettingProps) {
       </CardBody>
 
       {/* Cancel, Escape and a click outside leave the switch off; the dialog gives the focus back to the switch */}
-      <Dialog
+      <ConfirmDialog
         open={asking}
         onClose={() => setAsking(false)}
-        size="sm"
         title="Let search engines index this community?"
         description="Search engines can then show the public page and the public spaces of this community in their results. If you turn it off later, search engines need time to forget the pages."
-        footer={
-          <>
-            <DialogCloseButton autoFocus>Cancel</DialogCloseButton>
-            <Button onClick={allow}>Allow indexing</Button>
-          </>
-        }
+        confirmLabel="Allow indexing"
+        confirmVariant="primary"
+        onConfirm={allow}
       />
     </Card>
   );

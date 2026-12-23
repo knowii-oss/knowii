@@ -10,7 +10,7 @@ import {
   moderationGroundSchema,
 } from '@knowii/common';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
-import { Button, Checkbox, Dialog, InputError, Radio } from '@/Components/ui';
+import { Button, Checkbox, ConfirmDialog, InputError, Radio } from '@/Components/ui';
 import {
   authorName,
   formerMemberText,
@@ -284,33 +284,20 @@ export function ModerationDecisionForm({
         )}
       </div>
 
-      <Dialog
+      <ConfirmDialog
         open={confirming !== null}
         onClose={() => setConfirming(null)}
-        size="sm"
-        title={<span className="min-w-0 wrap-anywhere">{question.title}</span>}
+        title={question.title}
         description={question.text}
-        footer={
-          <>
-            <Button variant="secondary" autoFocus onClick={() => setConfirming(null)}>
-              {MODERATION_WORDS.cancel}
-            </Button>
-            <Button
-              variant="danger"
-              // The button holds the name: it grows to more lines, never wider than the dialog
-              className="h-auto min-h-10 shrink py-2 whitespace-normal wrap-anywhere"
-              onClick={() => {
-                const input = confirming;
-                setConfirming(null);
-                if (input !== null) {
-                  void send(input);
-                }
-              }}
-            >
-              {question.confirm}
-            </Button>
-          </>
-        }
+        cancelLabel={MODERATION_WORDS.cancel}
+        confirmLabel={question.confirm}
+        onConfirm={() => {
+          const input = confirming;
+          setConfirming(null);
+          if (input !== null) {
+            void send(input);
+          }
+        }}
       />
     </form>
   );

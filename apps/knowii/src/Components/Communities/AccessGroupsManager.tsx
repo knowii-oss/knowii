@@ -18,6 +18,7 @@ import {
   CardBody,
   CardHeader,
   Checkbox,
+  ConfirmDialog,
   Dialog,
   EmptyState,
   InputError,
@@ -626,16 +627,16 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
 
   const destroy = async () => {
     if (!deleting) {
-      return;
+      return undefined;
     }
     const result = await knowiiApiClient.communities.accessGroups.delete(communityCuid, deleting.cuid);
     if (!result.ok) {
-      showToast({ severity: 'error', summary: result.message });
-      return;
+      return result.message;
     }
     showToast({ severity: 'success', summary: `Access group ${deleting.name} deleted` });
     setDeleting(null);
     changed();
+    return undefined;
   };
 
   return (
@@ -762,22 +763,14 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
         </form>
       </Dialog>
 
-      <Dialog
+      <ConfirmDialog
         open={deleting !== null}
         onClose={() => setDeleting(null)}
-        size="sm"
         title={`Delete ${deleting?.name ?? ''}?`}
         description="Its members lose the spaces that only this group opens. A space without any group left stays visible to the owner and the admins only."
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setDeleting(null)} autoFocus>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={() => void destroy()}>
-              Delete
-            </Button>
-          </>
-        }
+        cannotBeUndone
+        confirmLabel="Delete"
+        onConfirm={destroy}
       />
 
       <GroupRulesDialog communityCuid={communityCuid} group={rulesOf} onClose={() => setRulesOf(null)} onSaved={changed} />

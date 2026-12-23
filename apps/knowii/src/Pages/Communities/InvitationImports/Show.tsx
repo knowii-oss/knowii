@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type { InvitationImport, InvitationImportResendSet } from '@knowii/common';
-import { formatFullDateTime, INVITATION_IMPORTS_URL, knowiiApiClient, toDate, useAppData, useSocket } from '@knowii/common';
+import { formatFullDateTime, INVITATION_IMPORTS_URL, knowiiApiClient, toDate, useSocket } from '@knowii/common';
 import { FaPaperPlane, FaTrash } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import { Button, Dialog, Stepper, useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
+import { Button, ConfirmDialog, Stepper, useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
 import { INVITATION_WORDS } from '@/Components/Communities/invitation-words';
 import { InvitationImportRowList } from '@/Components/Communities/InvitationImportRowList';
 import { invitationImportCountsLine, invitationImportProgress } from '@/Components/Communities/invitation-import-text';
@@ -29,11 +29,10 @@ interface Props extends InvitationImportPageProps {
  */
 export default function InvitationImportShowPage(props: Props) {
   const { community, permissions, userCuid } = props;
-  const { showToast } = useAppData();
   const zone = useAccountTimeZone();
   const [invitationImport, setInvitationImport] = useState<InvitationImport>(props.invitationImport);
   const [version, setVersion] = useState(0);
-  const [busy, setBusy] = useState<'send' | 'discard' | InvitationImportResendSet | null>(null);
+  const [busy, setBusy] = useState<'send' | InvitationImportResendSet | null>(null);
   const [sendError, setSendError] = useState('');
   const [asking, setAsking] = useState<'discard' | 'delete' | null>(null);
   const [now] = useState(() => new Date());
@@ -107,15 +106,13 @@ export default function InvitationImportShowPage(props: Props) {
   };
 
   const remove = async () => {
-    setBusy('discard');
     const result = await knowiiApiClient.communities.invitationImports.remove(community.cuid, invitationImport.cuid);
-    setBusy(null);
     if (!result.ok) {
-      showToast({ severity: 'error', summary: result.message });
-      return;
+      return result.message;
     }
     setAsking(null);
     router.visit(indexHref);
+    return undefined;
   };
 
   const { counts } = invitationImport;
@@ -262,21 +259,14 @@ export default function InvitationImportShowPage(props: Props) {
         )}
       </div>
 
-      <Dialog
+      <ConfirmDialog
         open={asking !== null}
         onClose={() => setAsking(null)}
-        size="sm"
         title={asking === 'delete' ? INVITATION_WORDS.deleteQuestion : INVITATION_WORDS.discardQuestion}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setAsking(null)} autoFocus>
-              {INVITATION_WORDS.cancel}
-            </Button>
-            <Button variant="danger" loading={busy === 'discard'} onClick={() => void remove()}>
-              {asking === 'delete' ? INVITATION_WORDS.delete : INVITATION_WORDS.discard}
-            </Button>
-          </>
-        }
+        cannotBeUndone
+        cancelLabel={INVITATION_WORDS.cancel}
+        confirmLabel={asking === 'delete' ? INVITATION_WORDS.delete : INVITATION_WORDS.discard}
+        onConfirm={remove}
       />
     </AppLayout>
   );

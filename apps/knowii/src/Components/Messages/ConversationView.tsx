@@ -5,7 +5,7 @@ import { conversationPresenceChannel, conversationTitle, knowiiApiClient, MESSAG
 import { FaBan, FaEllipsis } from 'react-icons/fa6';
 import { ChatRoom } from '@/Components/Chat/ChatRoom';
 import { conversationChatBackend } from '@/Components/Chat/chat-backend';
-import { Button, Dialog, DropdownMenu, DropdownMenuItem, dropdownMenuItemClasses } from '@/Components/ui';
+import { Button, ConfirmDialog, DropdownMenu, DropdownMenuItem, dropdownMenuItemClasses } from '@/Components/ui';
 
 export interface ConversationViewProps {
   communityCuid: string;
@@ -34,7 +34,6 @@ export function ConversationView(props: ConversationViewProps) {
   const { showToast } = useAppData();
   const [busy, setBusy] = useState(false);
   const [confirmingLeave, setConfirmingLeave] = useState(false);
-  const [leaving, setLeaving] = useState(false);
   const menuRef = useRef<HTMLSpanElement>(null);
   const backend = useMemo(() => conversationChatBackend(props.communityCuid, conversation.cuid), [props.communityCuid, conversation.cuid]);
   const title = conversationTitle(conversation, currentUserCuid);
@@ -66,20 +65,15 @@ export function ConversationView(props: ConversationViewProps) {
   };
 
   const leave = async () => {
-    if (leaving) {
-      return;
-    }
-    setLeaving(true);
     const result = await knowiiApiClient.communities.conversations.leave(props.communityCuid, conversation.cuid);
-    setLeaving(false);
     if (!result.ok) {
-      showToast({ severity: 'error', summary: result.message });
-      return;
+      return result.message;
     }
     setConfirmingLeave(false);
     showToast({ severity: 'success', summary: 'You left the conversation' });
     // The conversation is no longer the member's: the list of the others
     router.visit(route(MESSAGES_URL, { communitySlug: props.communitySlug }));
+    return undefined;
   };
 
   // The dialog gives the focus back to the menu button when the element that opened it (an entry of the menu) is gone
@@ -123,11 +117,10 @@ export function ConversationView(props: ConversationViewProps) {
           </span>
         )}
       </header>
-      <Dialog
+      <ConfirmDialog
         open={confirmingLeave}
         onClose={() => setConfirmingLeave(false)}
         onAfterClose={focusMenuButton}
-        size="sm"
         title="Leave this conversation?"
         description={
           // The last person: nobody could read it after the leave, so the conversation goes with its messages (ADR 0028).
@@ -138,16 +131,9 @@ export function ConversationView(props: ConversationViewProps) {
             ? 'You are the last person in this conversation. If you leave, it is deleted with all its messages.'
             : 'You will no longer read it or get its messages, and nobody can add you back. The others read that you left. Your messages stay. If the others all left already, the conversation is deleted with all its messages.'
         }
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setConfirmingLeave(false)} autoFocus data-autofocus>
-              Stay
-            </Button>
-            <Button variant="danger" loading={leaving} onClick={() => void leave()}>
-              Leave conversation
-            </Button>
-          </>
-        }
+        cancelLabel="Stay"
+        confirmLabel="Leave conversation"
+        onConfirm={leave}
       />
       <ChatRoom
         key={conversation.cuid}

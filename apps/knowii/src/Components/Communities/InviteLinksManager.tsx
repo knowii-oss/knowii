@@ -9,7 +9,7 @@ import {
   Card,
   CardBody,
   CardHeader,
-  Dialog,
+  ConfirmDialog,
   EmptyState,
   SaveStatus,
   Switch,
@@ -191,13 +191,10 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
   const [uses, setUses] = useState<{ link: InviteLink; key: number; open: boolean } | null>(null);
   const openForm = (link: InviteLink | null) => setForm((current) => ({ link, key: (current?.key ?? 0) + 1, open: true }));
   const openUses = (link: InviteLink) => setUses((current) => ({ link, key: (current?.key ?? 0) + 1, open: true }));
-  // The question of a delete keeps its link while it closes, so that its title keeps the name
-  const [deleting, setDeleting] = useState<{ link: InviteLink; open: boolean } | null>(null);
-  const closeDelete = () => setDeleting((current) => (current ? { ...current, open: false } : null));
+  const [deleting, setDeleting] = useState<InviteLink | null>(null);
   // After a delete the row and its button go: the focus goes to "New invite link" once the question closed
   const deleted = useRef(false);
   const newLinkButton = useRef<HTMLButtonElement>(null);
-  const [busy, setBusy] = useState(false);
   const canGiveAccessGroups = permissions.canManageAccessGroupMembers;
   const canGiveMemberTags = permissions.canAssignMemberTags;
 
@@ -250,21 +247,18 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
   };
 
   const confirmDelete = async () => {
-    const target = deleting?.link;
-    if (!target) {
-      return;
+    if (!deleting) {
+      return undefined;
     }
-    setBusy(true);
-    const result = await knowiiApiClient.communities.inviteLinks.remove(communityCuid, target.cuid);
-    setBusy(false);
+    const result = await knowiiApiClient.communities.inviteLinks.remove(communityCuid, deleting.cuid);
     if (!result.ok) {
-      showError(result.message);
-      return;
+      return result.message;
     }
-    showToast({ severity: 'success', summary: INVITE_LINK_WORDS.deleted(target.name) });
-    setLinks((current) => current.filter((link) => link.cuid !== target.cuid));
+    showToast({ severity: 'success', summary: INVITE_LINK_WORDS.deleted(deleting.name) });
+    setLinks((current) => current.filter((link) => link.cuid !== deleting.cuid));
     deleted.current = true;
-    closeDelete();
+    setDeleting(null);
+    return undefined;
   };
 
   return (
@@ -297,7 +291,7 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
                 onChanged={replace}
                 onEdit={openForm}
                 onUses={openUses}
-                onDelete={(item) => setDeleting({ link: item, open: true })}
+                onDelete={setDeleting}
               />
             ))}
           </ul>
@@ -329,29 +323,20 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
         />
       )}
 
-      <Dialog
-        open={deleting?.open ?? false}
-        onClose={closeDelete}
+      <ConfirmDialog
+        open={deleting !== null}
+        onClose={() => setDeleting(null)}
         onAfterClose={() => {
-          setDeleting(null);
           if (deleted.current) {
             deleted.current = false;
             newLinkButton.current?.focus();
           }
         }}
-        size="sm"
-        title={INVITE_LINK_WORDS.deleteTitle(deleting?.link.name ?? '')}
-        description={INVITE_LINK_WORDS.deleteDetails(deleting?.link.uses_count ?? 0)}
-        footer={
-          <>
-            <Button variant="secondary" onClick={closeDelete} autoFocus>
-              {INVITE_LINK_WORDS.cancel}
-            </Button>
-            <Button variant="danger" onClick={() => void confirmDelete()} loading={busy}>
-              {INVITE_LINK_WORDS.delete}
-            </Button>
-          </>
-        }
+        title={INVITE_LINK_WORDS.deleteTitle(deleting?.name ?? '')}
+        description={INVITE_LINK_WORDS.deleteDetails(deleting?.uses_count ?? 0)}
+        cancelLabel={INVITE_LINK_WORDS.cancel}
+        confirmLabel={INVITE_LINK_WORDS.delete}
+        onConfirm={confirmDelete}
       />
     </Card>
   );

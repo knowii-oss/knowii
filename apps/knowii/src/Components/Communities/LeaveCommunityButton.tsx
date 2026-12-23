@@ -3,7 +3,7 @@ import { router } from '@inertiajs/react';
 import { FaRightFromBracket } from 'react-icons/fa6';
 import type { CommunityJoinPolicy } from '@knowii/common';
 import { DASHBOARD_URL, knowiiApiClient, useAppData } from '@knowii/common';
-import { Button, Dialog } from '@/Components/ui';
+import { Button, ConfirmDialog } from '@/Components/ui';
 import { comeBackSentence, LEAVE_GROUP_CONVERSATIONS } from './membership-texts';
 
 interface Props {
@@ -23,18 +23,18 @@ interface Props {
 export default function LeaveCommunityButton({ communityCuid, communityName, joinPolicy, className }: Props) {
   const { showToast } = useAppData();
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
+  // The member left, and the next page loads: the dialog stays busy
+  const [left, setLeft] = useState(false);
 
   const leave = async () => {
-    setBusy(true);
     const result = await knowiiApiClient.communities.members.leave(communityCuid);
     if (!result.ok) {
-      setBusy(false);
-      showToast({ severity: 'error', summary: result.message });
-      return;
+      return result.message;
     }
+    setLeft(true);
     showToast({ severity: 'success', summary: `You left ${communityName}` });
-    router.visit(route(DASHBOARD_URL), { preserveState: false });
+    router.visit(route(DASHBOARD_URL), { preserveState: false, onFinish: () => setLeft(false) });
+    return undefined;
   };
 
   return (
@@ -44,10 +44,9 @@ export default function LeaveCommunityButton({ communityCuid, communityName, joi
         Leave this community
       </Button>
 
-      <Dialog
+      <ConfirmDialog
         open={confirming}
         onClose={() => setConfirming(false)}
-        size="sm"
         title={`Leave ${communityName}?`}
         description={[
           'You lose access to the community, to its access groups and to your course progress.',
@@ -57,16 +56,9 @@ export default function LeaveCommunityButton({ communityCuid, communityName, joi
         ]
           .filter((line) => line !== null)
           .join(' ')}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setConfirming(false)} autoFocus>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={() => void leave()} loading={busy}>
-              Leave
-            </Button>
-          </>
-        }
+        confirmLabel="Leave"
+        onConfirm={leave}
+        busy={left}
       />
     </>
   );

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Community, CommunityJoinPolicy } from '@knowii/common';
 import { COMMUNITY_OPEN_JOIN_DESCRIPTION, knowiiApiClient } from '@knowii/common';
 import { FaDoorOpen } from 'react-icons/fa6';
-import { Button, Card, CardBody, CardHeader, Dialog, DialogCloseButton, Radio, SaveStatus, useInstantSave } from '@/Components/ui';
+import { Card, CardBody, CardHeader, ConfirmDialog, Radio, SaveStatus, useInstantSave } from '@/Components/ui';
 
 export interface JoinPolicySettingProps {
   community: Community;
@@ -76,18 +76,14 @@ export function JoinPolicySetting({ community, onSaved }: JoinPolicySettingProps
       </CardBody>
 
       {/* Cancel, Escape and a click outside keep "By invitation"; the dialog gives the focus back to the choice */}
-      <Dialog
+      <ConfirmDialog
         open={asking}
         onClose={() => setAsking(false)}
-        size="sm"
         title="Open this community to anyone with an account?"
         description="Anyone with an account can then join without an invitation. If you change it back later, the people who joined stay members."
-        footer={
-          <>
-            <DialogCloseButton autoFocus>Cancel</DialogCloseButton>
-            <Button onClick={open}>Open the community</Button>
-          </>
-        }
+        confirmLabel="Open the community"
+        confirmVariant="primary"
+        onConfirm={open}
       />
     </Card>
   );

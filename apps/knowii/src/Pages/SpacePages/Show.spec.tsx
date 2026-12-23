@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
 import type { Community, LessonQuiz, Page, Space } from '@knowii/common';
@@ -80,6 +80,39 @@ describe('SpacePage', () => {
 
     expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+  });
+
+  it('names the page in the question before the delete, and shows a refusal in the dialog (#1577)', async () => {
+    const remove = vi
+      .spyOn(knowiiApiClient.communities.pages, 'delete')
+      .mockResolvedValue({ ok: false, status: 403, message: 'Not allowed', errors: {} });
+    render(
+      <AppDataProvider>
+        <SpacePage {...props} permissions={{ canManagePages: true }} />
+      </AppDataProvider>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete "House rules"?' });
+    expect(dialog).toHaveAccessibleDescription('The page is deleted. This cannot be undone.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(remove).toHaveBeenCalledOnce();
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not allowed');
+    remove.mockRestore();
+  });
+
+  it('says what goes with a lesson (#1577)', async () => {
+    render(
+      <AppDataProvider>
+        <SpacePage {...lesson} permissions={{ canManagePages: true }} />
+      </AppDataProvider>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByRole('dialog', { name: 'Delete "House rules"?' })).toHaveAccessibleDescription(
+      'The lesson, its materials, its quiz and the progress of the members in it are deleted. This cannot be undone.',
+    );
   });
 
   const lesson = {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import { Button, Dialog } from '@/Components/ui';
+import { ConfirmDialog } from '@/Components/ui';
 
 export const LEAVE_GUARD_WORDS = {
   title: 'Discard your changes?',
@@ -162,22 +162,14 @@ export function LeaveGuard({ when }: LeaveGuardProps) {
   };
 
   return (
-    <Dialog
+    <ConfirmDialog
       open={pending !== null}
       onClose={() => setPending(null)}
-      size="sm"
       title={LEAVE_GUARD_WORDS.title}
       description={LEAVE_GUARD_WORDS.description}
-      footer={
-        <>
-          <Button variant="secondary" data-autofocus onClick={() => setPending(null)}>
-            {LEAVE_GUARD_WORDS.keep}
-          </Button>
-          <Button variant="danger" onClick={discard}>
-            {LEAVE_GUARD_WORDS.discard}
-          </Button>
-        </>
-      }
+      cancelLabel={LEAVE_GUARD_WORDS.keep}
+      confirmLabel={LEAVE_GUARD_WORDS.discard}
+      onConfirm={discard}
     />
   );
 }
