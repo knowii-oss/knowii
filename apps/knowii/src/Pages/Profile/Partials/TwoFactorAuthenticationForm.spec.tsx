@@ -56,6 +56,23 @@ describe('TwoFactorAuthenticationForm', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
 
+  // jsdom has no forced colors: the class is what a test can see
+  it('keeps the white edge of the QR code in forced colors', async () => {
+    user = { two_factor_enabled: true, two_factor_confirmed_at: null };
+    vi.mocked(axios.get).mockImplementation((url: string) =>
+      Promise.resolve({ data: url === '/two-factor.qr-code' ? { svg: '<svg></svg>' } : { confirmed: true, secretKey: 'KEY' } }),
+    );
+    renderForm();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show the QR code' }));
+
+    expect(await screen.findByRole('img', { name: 'QR code to scan with your authenticator app' })).toHaveClass(
+      'bg-white',
+      'p-2',
+      'forced-color-adjust-none',
+    );
+  });
+
   it('shows the recovery codes and turns two-factor authentication off when it is on (#690)', async () => {
     user = { two_factor_enabled: true, two_factor_confirmed_at: '2026-11-09T10:00:00Z' };
     renderForm();
