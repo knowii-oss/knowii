@@ -70,7 +70,7 @@ export default function PublicCommunityPage({ community, spaceGroups, newestPost
                           {post.author ? (
                             <span className="flex items-center gap-2">
                               <Avatar name={post.author.name} imageUrl={post.author.avatar_url} size="sm" />
-                              <span>
+                              <span className="min-w-0 wrap-anywhere">
                                 {post.author.name} <span className="sr-only">, username</span>
                                 <span aria-hidden="true">@</span>
                                 {post.author.username}

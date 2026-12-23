@@ -148,7 +148,7 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
                       {report.reporter ? (
                         <Link
                           href={route(MEMBER_URL, { communitySlug: community.slug, username: report.reporter.username })}
-                          className={linkClasses}
+                          className={`${linkClasses} min-w-0 wrap-anywhere`}
                         >
                           {report.reporter.name}
                         </Link>

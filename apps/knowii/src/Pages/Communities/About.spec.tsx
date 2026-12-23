@@ -131,7 +131,10 @@ describe('CommunityAboutPage', () => {
     ).toBeInTheDocument();
     const teamList = screen.getByRole('list', { name: 'Team' });
     expect(within(teamList).getByRole('link', { name: 'Olivia' })).toHaveAttribute('href', '/members.show/tests/olivia');
-    expect(within(teamList).getByText('Moderator')).toBeInTheDocument();
+    // A long name and a long username break, and the role keeps its place: jsdom has no layout, the class is what a test can see
+    expect(within(teamList).getByRole('link', { name: 'Olivia' })).toHaveClass('wrap-anywhere');
+    expect(within(teamList).getByText('@olivia')).toHaveClass('wrap-anywhere');
+    expect(within(teamList).getByText('Moderator')).toHaveClass('shrink-0');
     const rights = screen.getByRole('region', { name: 'What moderators can do' });
     expect(within(rights).getAllByText('Yes')).toHaveLength(2);
     expect(within(rights).getAllByText('No')).toHaveLength(2);

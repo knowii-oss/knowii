@@ -161,13 +161,13 @@ export default function CommunityAboutPage(props: Props) {
                       <div className="flex min-w-0 flex-1 flex-col">
                         <Link
                           href={route(MEMBER_URL, { communitySlug: community.slug, username: member.username })}
-                          className="truncate font-bold hover:underline"
+                          className="font-bold wrap-anywhere hover:underline"
                         >
                           {member.name}
                         </Link>
-                        <span className="truncate text-sm text-muted">@{member.username}</span>
+                        <span className="text-sm wrap-anywhere text-muted">@{member.username}</span>
                       </div>
-                      <span className="rounded-full bg-overlay/10 px-3 py-1 text-sm">{COMMUNITY_ROLE_LABELS[member.role]}</span>
+                      <span className="shrink-0 rounded-full bg-overlay/10 px-3 py-1 text-sm">{COMMUNITY_ROLE_LABELS[member.role]}</span>
                     </li>
                   ))}
                 </ul>
