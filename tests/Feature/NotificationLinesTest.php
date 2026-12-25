@@ -15,6 +15,8 @@ use App\Contracts\Pages\CreatesPages;
 use App\Contracts\Pages\DeletesPages;
 use App\Contracts\Posts\CreatesPosts;
 use App\Contracts\Posts\DeletesPosts;
+use App\Contracts\Quizzes\SavesQuizzes;
+use App\Contracts\Reports\ReportsContent;
 use App\Contracts\Users\BlocksMembers;
 use App\Contracts\Users\DeletesMemberContent;
 use App\Enums\KnowiiNotificationKind;
@@ -752,6 +754,45 @@ test('a delete runs again after a deadlock on the lines, and the item goes', fun
             ->and(nlnLines($this->ada, $kind))->toHaveCount(0);
     });
 })->with([KnowiiNotificationKind::PostComment, KnowiiNotificationKind::SpaceChat, KnowiiNotificationKind::SpacePost, KnowiiNotificationKind::LessonNew]);
+
+test('a block runs again after a deadlock on the lines, and the line goes', function () {
+    withoutTestTransaction(function (): void {
+        nlnStart();
+        nlnWriter(KnowiiNotificationKind::PostComment)($this->ben, 'one');
+        $ended = deadlockOnce('delete from "notifications"');
+
+        app(BlocksMembers::class)->block($this->ada, $this->ben);
+
+        expect($ended)->toHaveCount(1)
+            ->and(nlnLines($this->ada, KnowiiNotificationKind::PostComment))->toHaveCount(0);
+    });
+});
+
+test('an action that keeps the item does not hold it as a delete does: a line would leave it out', function (string $table, Closure $act) {
+    $locks = [];
+    DB::listen(static function (QueryExecuted $query) use (&$locks, $table): void {
+        if (preg_match('/^select .* from "'.$table.'" .*(for (?:no key )?update)$/', $query->sql, $found) === 1) {
+            $locks[] = $found[1];
+        }
+    });
+
+    $act();
+
+    expect(array_unique($locks))->toBe(['for no key update']);
+})->with([
+    'a first report on a comment' => ['comments', function (): void {
+        $comment = nlnComment(test()->dan, nlnPost(test()->ada, test()->space, 'The harbour'), 'one');
+        app(ReportsContent::class)->report(test()->ada, test()->c['community'], ['item_kind' => 'comment', 'item_cuid' => $comment->cuid, 'reason' => 'spam']);
+    }],
+    'the save of a quiz' => ['pages', function (): void {
+        $lesson = nlnWriter(KnowiiNotificationKind::LessonNew)(test()->ben, 'one');
+        app(SavesQuizzes::class)->save(test()->ben, $lesson, ['questions' => [[
+            'kind' => 'single',
+            'prompt' => 'What is 2 + 2?',
+            'choices' => [['label' => '3', 'correct' => false], ['label' => '4', 'correct' => true]],
+        ]]]);
+    }],
+]);
 
 test('a new item of an account that is gone tells nobody', function () {
     $write = nlnWriter(KnowiiNotificationKind::ThreadComment);
