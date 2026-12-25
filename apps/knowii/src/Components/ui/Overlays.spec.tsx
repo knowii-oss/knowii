@@ -472,6 +472,27 @@ describe('Select', () => {
     await waitFor(() => expect(button).toHaveTextContent('Expert'));
   });
 
+  it('opens its list with an arrow key, and chooses nothing while the key stays down', async () => {
+    render(<SelectHarness />);
+    const button = screen.getByRole('button', { name: /Level/ });
+    button.focus();
+    fireEvent.keyDown(button, { key: 'ArrowDown' });
+    const list = await screen.findByRole('listbox');
+    const activeOption = () => document.getElementById(list.getAttribute('aria-activedescendant') ?? '');
+    await waitFor(() => expect(activeOption()).toHaveTextContent('Beginner'));
+
+    // The key is still down: the active option moves to the end of the list and stays there
+    fireEvent.keyDown(list, { key: 'ArrowDown', repeat: true });
+    await waitFor(() => expect(activeOption()).toHaveTextContent('Expert'));
+    fireEvent.keyDown(list, { key: 'ArrowDown', repeat: true });
+    await waitFor(() => expect(activeOption()).toHaveTextContent('Expert'));
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(button).toHaveTextContent('Select a level');
+
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(button).toHaveTextContent('Expert'));
+  });
+
   it('opens its list with Enter, and never sends the form', async () => {
     const send = vi.fn((event: React.FormEvent) => event.preventDefault());
     render(
