@@ -17,6 +17,7 @@ import { PageOfAddress } from '@/Components/PageOfAddress';
 import { pageComponents } from './page-components';
 import { startPageViews } from './statistics';
 import { startHistoryOfOneAccount } from './history-account';
+import { startHistoryMoves } from './history-moves';
 import { startHistoryOfReadableSpaces } from './history-spaces';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
@@ -27,6 +28,9 @@ removeExpiredKeptTexts();
 // One page view per visit of a page, with the address that the server cleaned (#1316, ADR 0064): before the application
 // starts, so that the first load counts. Nothing is sent when the instance sets no statistics
 startPageViews();
+
+// Before Inertia listens to the history: a page can then answer "Back" between its own addresses (#1582)
+startHistoryMoves();
 
 // Per-request CSP nonce for the <style> elements that Inertia injects (progress bar, error dialog), see app.blade.php
 const styleNonce = document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')?.nonce;
