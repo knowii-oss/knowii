@@ -1,5 +1,5 @@
 import type { Report, ReportItemKind, ReportReason } from '@knowii/common';
-import { REPORT_ITEM_KIND_LABELS } from '@knowii/common';
+import { isolate, REPORT_ITEM_KIND_LABELS } from '@knowii/common';
 
 /**
  * The words of a report on the screens of a member (#1394, reports design 6.2 and 6.3). The words of a result, of the
@@ -46,7 +46,7 @@ export function reportThis(kind: ReportItemKind): string {
 }
 
 export function whoSees(community: string, author: string | null): string {
-  return `Only the team of ${community} sees your report, with your name. ${author ?? 'The author'} is not told who reported.`;
+  return `Only the team of ${isolate(community)} sees your report, with your name. ${isolate(author ?? 'The author')} is not told who reported.`;
 }
 
 export function operatorAlsoGetsIt(operator: string): string {
@@ -54,15 +54,15 @@ export function operatorAlsoGetsIt(operator: string): string {
 }
 
 export function messageWindow(author: string | null): string {
-  return `The team will see this message and up to 5 earlier messages that ${author ?? 'the author'}, you or another person who reported it wrote in this conversation. A message of another participant in between shows without its text or name. They will not see the rest.`;
+  return `The team will see this message and up to 5 earlier messages that ${isolate(author ?? 'the author')}, you or another person who reported it wrote in this conversation. A message of another participant in between shows without its text or name. They will not see the rest.`;
 }
 
 export function onlyTwoPeople(author: string): string {
-  return `You and ${author} are the only people in this conversation. If the team removes the message, ${author} is told that a report started it, so they can tell that you sent it.`;
+  return `You and ${isolate(author)} are the only people in this conversation. If the team removes the message, ${isolate(author)} is told that a report started it, so they can tell that you sent it.`;
 }
 
 export function ownerRunsCommunity(owner: string, operator: string, contact: string): string {
-  return `${owner} runs this community, so its team cannot decide on what they write. To report it, write to ${operator}, who runs this platform: ${contact}.`;
+  return `${isolate(owner)} runs this community, so its team cannot decide on what they write. To report it, write to ${operator}, who runs this platform: ${contact}.`;
 }
 
 export const OWNER_RUNS_PLATFORM = 'The owner of this community also runs this platform. Your email goes to them.';
@@ -76,5 +76,5 @@ export function noLongerThere(kind: ReportItemKind): string {
  */
 export function kindInCommunity(report: Pick<Report, 'item_kind' | 'community'>): string {
   const kind = REPORT_ITEM_KIND_LABELS[report.item_kind];
-  return `${kind.charAt(0).toUpperCase()}${kind.slice(1)} in ${report.community.name}`;
+  return `${kind.charAt(0).toUpperCase()}${kind.slice(1)} in ${isolate(report.community.name)}`;
 }

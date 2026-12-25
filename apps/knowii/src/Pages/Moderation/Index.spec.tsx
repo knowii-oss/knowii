@@ -123,6 +123,15 @@ describe('the queue of the team (#1394, design 6.4 points 2 to 4)', () => {
     expect(gone).not.toHaveTextContent('No text to preview');
   });
 
+  it('keeps the direction of the name of the space and of the author in the title of a case', () => {
+    const author = { cuid: 'u9', name: 'דוד בן', username: 'david', avatar_url: null };
+    renderPage('open', [line('m1', { space: { cuid: 's1', slug: 'garden', name: 'الحديقة' }, author })]);
+
+    const title = screen.getByRole('link', { name: 'Post in الحديقة by דוד בן' });
+    expect(within(title).getByText('الحديقة')).toHaveAttribute('dir', 'auto');
+    expect(within(title).getByText('דוד בן')).toHaveAttribute('dir', 'auto');
+  });
+
   it('lists the open reports: one heading link per case, the place, the author, the excerpt, the reasons in words, the age', async () => {
     const { container } = renderPage('open', [
       line('m1'),

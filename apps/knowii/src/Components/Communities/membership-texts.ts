@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { CommunityJoinPolicy } from '@knowii/common';
+import { isolate } from '@knowii/common';
 import { sentence } from '@/Components/ui';
 
 /**
@@ -9,12 +10,12 @@ import { sentence } from '@/Components/ui';
 /**
  * The label of the "Join" button: it names the community, also on the page of a space
  */
-export const joinLabel = (communityName: string): string => `Join ${communityName}`;
+export const joinLabel = (communityName: string): string => `Join ${isolate(communityName)}`;
 
 /**
  * The sign-up link of a visitor of an open community: it names the community, like the "Join" button
  */
-export const signUpToJoinLabel = (communityName: string): string => `Sign up to join ${communityName}`;
+export const signUpToJoinLabel = (communityName: string): string => `Sign up to join ${isolate(communityName)}`;
 
 /**
  * The label of the "Join" button under the comments of a person who is not a member

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isolate } from '../utils/isolate.fn';
 import type { DateInput } from '../utils/time-zone.fn';
 import { formatEventRange, formatEventSoon, formatEventStart } from '../utils/time-zone.fn';
 import { followReasonSchema } from './notification-follow.schema';
@@ -160,7 +161,7 @@ export function notificationBellName(count: number): string {
  */
 export function notificationActorNames(notification: Pick<Notification, 'actor' | 'actors' | 'others_count'>): string {
   const authors = notification.actors.length > 0 ? notification.actors : notification.actor ? [notification.actor] : [];
-  const names = authors.map((author) => author.name);
+  const names = authors.map((author) => isolate(author.name));
   if (names.length === 0) {
     return 'Deleted member';
   }
@@ -223,13 +224,14 @@ export const NOTIFICATION_NEW_MARKER = 'New';
  *    for a reminder (the day in words when it is today or tomorrow); "The replay of <title> is ready". No name, no count.
  * 5. For a decision on a report (#1480): the words of the server, as they come
  *
- * No sentence starts with the word of the marker of an unread line (`NOTIFICATION_NEW_MARKER`, #1799).
+ * No sentence starts with the word of the marker of an unread line (`NOTIFICATION_NEW_MARKER`, #1799). A name and a title
+ * keep the direction of their own letters (isolate()).
  */
 export function notificationSentence(notification: Notification, zone?: string | null): string {
   const who = notificationActorNames(notification);
-  const space = notification.space?.name ?? notification.community.name;
+  const space = isolate(notification.space?.name ?? notification.community.name);
   const count = Math.max(1, notification.items_count);
-  const title = notification.title;
+  const title = notification.title === null ? null : isolate(notification.title);
   switch (notification.kind) {
     case 'post_comment':
       return `${who} replied to your post`;
@@ -297,7 +299,7 @@ export interface EventAnswerLine {
  * - the replay: "The replay of <title> is ready".
  */
 export function eventAnswerSentence(line: EventAnswerLine, zone?: string | null): string | null {
-  const title = line.title;
+  const title = line.title === null ? null : isolate(line.title);
   const when = () => {
     if (!line.event_starts_at) {
       return null;
@@ -369,7 +371,7 @@ export function notificationShowsItem(notification: Pick<Notification, 'kind' | 
  * The sentence of "Why did I get this?", from the code of the reason (design 8.1)
  */
 export function notificationReasonSentence(notification: Pick<Notification, 'reason' | 'follow_reason' | 'space' | 'community'>): string {
-  const space = notification.space?.name;
+  const space = notification.space ? isolate(notification.space.name) : undefined;
   switch (notification.reason) {
     case 'wrote_post':
       return 'You wrote this post, and someone replied to it.';
@@ -400,7 +402,7 @@ export function notificationReasonSentence(notification: Pick<Notification, 'rea
       return 'You said Replay only to this event, so you are told when its replay is ready.';
     // [W] #1480
     case 'decision_about_you':
-      return `The team of ${notification.community.name} decided about your content or your membership.`;
+      return `The team of ${isolate(notification.community.name)} decided about your content or your membership.`;
     case 'sent_report':
       return 'You sent a report.';
   }
@@ -410,7 +412,7 @@ export function notificationReasonSentence(notification: Pick<Notification, 'rea
  * The name of the link to the setting behind a notification: never a bare "settings"
  */
 export function notificationSettingsLinkName(notification: Pick<Notification, 'space' | 'community'>): string {
-  return `Notification settings for ${notification.space?.name ?? notification.community.name}`;
+  return `Notification settings for ${isolate(notification.space?.name ?? notification.community.name)}`;
 }
 
 /**

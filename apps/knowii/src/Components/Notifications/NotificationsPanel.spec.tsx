@@ -193,6 +193,18 @@ describe('the Notifications panel (#1484)', () => {
       expect(await screen.findByText(`Open discussion · ${name}`)).toHaveClass('min-w-0', 'wrap-anywhere');
     });
 
+    it('keeps the direction of the name of the community and of the title', async () => {
+      const line = makeNotification('a', { title: 'שלום לכולם' });
+      const name = 'מועדון הגן';
+      api.list.mockResolvedValue(page([{ ...line, community: { ...line.community, name } }]));
+      shared.communityCount = 2;
+      renderBell();
+      await openPanel();
+
+      expect(await screen.findByText(`Open discussion · \u2068${name}\u2069`)).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: /: \u2068שלום לכולם\u2069$/ })).not.toHaveLength(0);
+    });
+
     it('marks a line that was not seen with the word "New" and bold text, never by color alone', async () => {
       api.list.mockResolvedValue(page([makeNotification('fresh'), makeNotification('old', { seen_at: new Date('2026-11-14T10:00:00Z') })]));
       renderBell();

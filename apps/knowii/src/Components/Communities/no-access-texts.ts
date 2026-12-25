@@ -1,4 +1,5 @@
 import type { NoAccessKind } from '@knowii/common';
+import { isolate } from '@knowii/common';
 
 /**
  * The texts of the page without access (#1561): a signed-in person who is not a member opens a page of a community.
@@ -10,7 +11,9 @@ export const NO_ACCESS_TITLE = 'You do not have access to this page';
  * The reason, when the person may see the public page of the community
  */
 export function noAccessReason(kind: NoAccessKind, communityName: string): string {
-  return kind === 'space' ? `This space is for the members of ${communityName}.` : `This page is for the members of ${communityName}.`;
+  return kind === 'space'
+    ? `This space is for the members of ${isolate(communityName)}.`
+    : `This page is for the members of ${isolate(communityName)}.`;
 }
 
 /**

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { ModerationCase, ReportItemKind } from '@knowii/common';
-import { REPORT_ITEM_KIND_LABELS } from '@knowii/common';
+import { isolate, REPORT_ITEM_KIND_LABELS } from '@knowii/common';
 import { sentence } from '@/Components/ui';
 
 /**
@@ -58,11 +58,11 @@ export const MODERATION_WORDS = {
 
 /**
  * "Report on a post by Ana", "Report on an event by Ana", or "Decision on a post by Ana" when the team removed it without a
- * report
+ * report. A plain string: the title of the browser and the breadcrumb have it too
  */
 export function caseTitle(moderationCase: Pick<ModerationCase, 'item_kind' | 'author' | 'source'>): string {
   const kind = REPORT_ITEM_KIND_LABELS[moderationCase.item_kind];
-  return `${moderationCase.source === 'team' ? 'Decision' : 'Report'} on ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind} by ${authorName(moderationCase)}`;
+  return `${moderationCase.source === 'team' ? 'Decision' : 'Report'} on ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind} by ${isolate(authorName(moderationCase))}`;
 }
 
 export function authorName(moderationCase: Pick<ModerationCase, 'author'>): string {
@@ -70,17 +70,17 @@ export function authorName(moderationCase: Pick<ModerationCase, 'author'>): stri
 }
 
 /**
- * The kind and the place of the item: "Post in General", "Direct message", "Profile"
+ * The title of a case in the queue, with the kind and the place of the item and its author: "Post in General by Ana", "Direct
+ * message by Ana", "Profile by Ana"
  */
-export function kindAndPlace(moderationCase: Pick<ModerationCase, 'item_kind' | 'space'>): string {
-  if (moderationCase.item_kind === 'direct_message') {
-    return MODERATION_WORDS.directMessage;
+export function caseLine(moderationCase: Pick<ModerationCase, 'item_kind' | 'space' | 'author'>): ReactNode {
+  const { item_kind: kind, space } = moderationCase;
+  const author = authorName(moderationCase);
+  if (kind === 'direct_message' || kind === 'profile') {
+    return sentence`${kind === 'profile' ? MODERATION_WORDS.profile : MODERATION_WORDS.directMessage} by ${author}`;
   }
-  if (moderationCase.item_kind === 'profile') {
-    return MODERATION_WORDS.profile;
-  }
-  const kind = capitalized(REPORT_ITEM_KIND_LABELS[moderationCase.item_kind]);
-  return moderationCase.space ? `${kind} in ${moderationCase.space.name}` : kind;
+  const label = capitalized(REPORT_ITEM_KIND_LABELS[kind]);
+  return space ? sentence`${label} in ${space.name} by ${author}` : sentence`${label} by ${author}`;
 }
 
 /**
@@ -94,7 +94,7 @@ export function peopleReported(count: number): string {
  * "Remove the post"; for a profile, the action is the removal of the member
  */
 export function removeLabel(kind: ReportItemKind, name: string): string {
-  return kind === 'profile' ? `Remove ${name} from the community` : `Remove the ${REPORT_ITEM_KIND_LABELS[kind]}`;
+  return kind === 'profile' ? `Remove ${isolate(name)} from the community` : `Remove the ${REPORT_ITEM_KIND_LABELS[kind]}`;
 }
 
 /**
@@ -105,11 +105,11 @@ export function repliesLabel(kind: ReportItemKind, count: number): string {
 }
 
 export function removeMemberLabel(name: string): string {
-  return `Also remove ${name} from the community`;
+  return `Also remove ${isolate(name)} from the community`;
 }
 
 export function noteLabel(name: string, required: boolean): string {
-  return `Note to ${name} (they see it)${required ? ' (required)' : ''}`;
+  return `Note to ${isolate(name)} (they see it)${required ? ' (required)' : ''}`;
 }
 
 /**
@@ -132,7 +132,7 @@ export function goneText(kind: ReportItemKind): string {
 }
 
 export function formerMemberText(name: string): string {
-  return `${name} is no longer a member of this community.`;
+  return `${isolate(name)} is no longer a member of this community.`;
 }
 
 export function threatLine(contact: string): string {
@@ -160,7 +160,7 @@ export function copiedOn(source: ModerationCase['source'], date: string): string
  * Said before the send of a removal: the person reads the rule and the note
  */
 export function readsNote(name: string): string {
-  return `${name} will read the rule and your note in their account. They will not read your name.`;
+  return `${isolate(name)} will read the rule and your note in their account. They will not read your name.`;
 }
 
 /**
