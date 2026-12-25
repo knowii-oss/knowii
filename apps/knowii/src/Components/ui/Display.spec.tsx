@@ -166,8 +166,9 @@ describe('Toaster', () => {
     act(() => showToast({ severity: 'success', summary: 'Community created', detail: 'Welcome', life: 1000 }));
 
     const region = screen.getByRole('region', { name: 'Notifications' });
-    expect(within(region).getByText('Community created')).toBeInTheDocument();
-    expect(within(region).getByText('Welcome')).toBeInTheDocument();
+    // Both can hold the name of a person: a long one breaks
+    expect(within(region).getByText('Community created')).toHaveClass('wrap-anywhere');
+    expect(within(region).getByText('Welcome')).toHaveClass('wrap-anywhere');
     expect(region.querySelector('[aria-live="polite"]')).not.toBeNull();
 
     act(() => vi.advanceTimersByTime(1001));

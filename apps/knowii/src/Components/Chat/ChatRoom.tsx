@@ -776,7 +776,7 @@ export function ChatRoom(props: ChatRoomProps) {
           </div>
         )}
         {!props.canWrite && props.readOnlyReason && (
-          <p className="rounded-lg border border-border bg-well p-3 text-sm text-muted">{props.readOnlyReason}</p>
+          <p className="rounded-lg border border-border bg-well p-3 text-sm wrap-anywhere text-muted">{props.readOnlyReason}</p>
         )}
         {editedInRoom && (
           <ChatEditComposer

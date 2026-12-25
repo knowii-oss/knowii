@@ -129,7 +129,8 @@ describe('the right to write ends while the page is open (#1582)', () => {
     rerender(room(readOnly));
 
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-    expect(screen.getByText('You cannot write here.')).toBeInTheDocument();
+    // The reason can hold the name of a person: a long one breaks
+    expect(screen.getByText('You cannot write here.')).toHaveClass('wrap-anywhere');
     expect(document.getElementById('message-m1')).not.toHaveTextContent('Editing');
     expect(log()).toHaveFocus();
   });

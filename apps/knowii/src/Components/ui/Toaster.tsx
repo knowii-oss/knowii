@@ -45,8 +45,8 @@ function ToastItem({ toast, onDismiss, linkComponent: Link }: ToastItemProps) {
   }, []);
   const text = (
     <>
-      <p className="font-bold">{toast.summary}</p>
-      {toast.detail && <p className="mt-0.5 text-sm text-muted">{toast.detail}</p>}
+      <p className="font-bold wrap-anywhere">{toast.summary}</p>
+      {toast.detail && <p className="mt-0.5 text-sm wrap-anywhere text-muted">{toast.detail}</p>}
     </>
   );
 
