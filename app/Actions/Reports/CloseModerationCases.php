@@ -63,7 +63,8 @@ class CloseModerationCases implements ClosesModerationCases
 
     /**
      * The owner of the community holds "delete content", reads every space and ranks above every other person, so a case
-     * that nobody may decide is a case about the owner: its author became the owner after the report
+     * that nobody may decide is a case about the owner: its author became the owner after the report, or the owner is the
+     * host of today of its event
      */
     final public function closeNotDecided(bool $dryRun = false): int
     {
@@ -72,7 +73,11 @@ class CloseModerationCases implements ClosesModerationCases
                 $unreachable->where('moderation_cases.created_at', '<', now()->subDays(Constants::MODERATION_CASE_MAX_OPEN_DAYS))
                     ->orWhereExists(static fn (QueryBuilder $owner) => $owner->select(DB::raw(1))->from('communities')
                         ->whereColumn('communities.id', 'moderation_cases.community_id')
-                        ->whereColumn('communities.owner_id', 'moderation_cases.author_id'));
+                        ->whereColumn('communities.owner_id', 'moderation_cases.author_id'))
+                    ->orWhereExists(static fn (QueryBuilder $owner) => $owner->select(DB::raw(1))->from('communities')
+                        ->join('events', 'events.host_id', '=', 'communities.owner_id')
+                        ->whereColumn('communities.id', 'moderation_cases.community_id')
+                        ->whereColumn('events.id', 'moderation_cases.event_id'));
             });
 
         return self::close($query, KnowiiModerationCaseStatus::NotDecided, $dryRun);

@@ -339,11 +339,16 @@ test('the event page says when "Delete" must offer the cancel: a published event
     EventAnswer::factory()->to($event)->of($this->c['member'])->replay()->create();
     // Only the people who may delete the event read it: never a member, who has no "Delete"
     expect(collect(['host', 'moderator', 'admin', 'owner', 'member'])->mapWithKeys(fn ($reader) => [$reader => $must($reader)])->all())
-        ->toBe(['host' => true, 'moderator' => true, 'admin' => true, 'owner' => true, 'member' => false]);
+        // The team removes the event of another host in one step, with a rule (#1394)
+        ->toBe(['host' => true, 'moderator' => false, 'admin' => false, 'owner' => false, 'member' => false]);
 
     // Cancelled, it can be deleted
     $event->update(['state' => KnowiiEventState::Cancelled]);
     expect($must('host'))->toBeFalse()->and($must('moderator'))->toBeFalse();
+
+    // Without a host there is no rule to name: the team cancels it first
+    $event->update(['state' => KnowiiEventState::Published, 'host_id' => null]);
+    expect($must('moderator'))->toBeTrue()->and($must('member'))->toBeFalse();
 });
 
 test('the page of a draft gives nobody the answers: not its host, not the owner, not an admin', function () {

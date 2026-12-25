@@ -272,14 +272,22 @@ test('an open report case that waited 365 days, or that nobody may decide, close
     // The author became the owner of the community: nobody ranks above them
     $ofOwner = $openSince(1);
     Community::query()->whereKey($ofOwner->community_id)->update(['owner_id' => $ofOwner->author_id]);
+    // The host of today of a reported event is the owner: nobody ranks above both people
+    $event = EventModel::factory()->create();
+    $hostedByOwner = ModerationCase::factory()->onEvent($event)->create(['created_at' => now()->subDay()]);
+    $event->update(['host_id' => $event->community->owner_id]);
+    // Another host of today changes nothing for the owner
+    $otherEvent = EventModel::factory()->create();
+    $hostedByOther = ModerationCase::factory()->onEvent($otherEvent)->create(['created_at' => now()->subDay()]);
+    $otherEvent->update(['host_id' => User::factory()->create()->id]);
     EventFacade::fake([ModerationCasesChanged::class]);
 
-    expect(app(PrunesExpiredData::class)->prune(true)['moderation_undecided'])->toBe(2)
+    expect(app(PrunesExpiredData::class)->prune(true)['moderation_undecided'])->toBe(3)
         ->and($old->fresh()?->status->value)->toBe('open');
 
     $this->artisan('retention:prune')->assertSuccessful();
 
-    foreach ([$old, $ofOwner] as $case) {
+    foreach ([$old, $ofOwner, $hostedByOwner] as $case) {
         $case->refresh();
         expect($case->status->value)->toBe('not_decided')
             ->and($case->closed_at)->not->toBeNull()
@@ -290,6 +298,7 @@ test('an open report case that waited 365 days, or that nobody may decide, close
             ->and($case->resultForReporter()->value)->toBe('not_decided');
     }
     expect($young->fresh()?->status->value)->toBe('open')
+        ->and($hostedByOther->fresh()?->status->value)->toBe('open')
         ->and($young->fresh()?->content_copy)->not->toBeNull()
         // The operator holds it: it stays open, with its copy
         ->and($heldOld->fresh()?->status->value)->toBe('open')

@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Enums\KnowiiModeratorPermission;
 use App\Models\Community;
+use App\Models\Event;
 use App\Models\ModerationCase;
 use App\Models\User;
 use App\Support\CommunityRoles;
@@ -18,8 +19,9 @@ use Illuminate\Support\Facades\Gate;
  * rank above the rank of the author of the case, and, for an item of a space, the read of the space. The rank of the author
  * is read at each request: a role change moves the case. A deleted account and a person who is not a member have rank 0, so
  * every person of the team with the right reads their cases; the owner has the highest rank, so nobody reads a case about
- * the owner. When the space of the item is gone, only the owner and the admins, who read every space, read the case until
- * it closes at night.
+ * the owner. The author of an event is its host, and the host can change after the report: the person then ranks above both,
+ * the author of the case and the host of today. When the space of the item is gone, only the owner and the admins, who
+ * read every space, read the case until it closes at night.
  *
  * ModerationCase::scopeDecidableBy() is the same rule for the database (the queue and its count): ModerationCaseAccessTest
  * holds both together.
@@ -44,6 +46,12 @@ class ModerationCasePolicy
         }
 
         if (! CommunityRoles::ranksAbove($user, $case->author_id, $community)) {
+            return false;
+        }
+
+        // An event without a host, and an event that is gone, ask nothing more
+        $hostId = $case->event_id === null ? null : Event::query()->whereKey($case->event_id)->first(['id', 'host_id'])?->host_id;
+        if ($hostId !== null && ! CommunityRoles::ranksAbove($user, $hostId, $community)) {
             return false;
         }
 

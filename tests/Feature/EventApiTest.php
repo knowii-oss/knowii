@@ -488,10 +488,10 @@ function evaGroupsSpace(): Space
     return $space;
 }
 
-test('a published event that members still expect cannot be deleted: cancel it first, through the action and through DELETE', function (string $case) {
+test('the host cancels a published event that members still expect before a delete, through the action and through DELETE; the team removes it in one step', function (string $case) {
     $event = evaDeleteCase($case);
 
-    expect(fn () => app(DeletesEvents::class)->delete($this->c['owner'], $event, ['ground' => 'policy_spam']))
+    expect(fn () => app(DeletesEvents::class)->delete($this->c['moderator'], $event))
         ->toThrow(BusinessException::class, 'Cancel it first, so members are told.')
         ->and(ModerationCase::query()->count())->toBe(0);
     $this->actingAs($this->c['moderator'])->deleteJson(evaPath(ApiRoutes::COMMUNITY_SPACE_EVENT, $event->space, $event))
@@ -500,6 +500,10 @@ test('a published event that members still expect cannot be deleted: cancel it f
 
     expect(EventModel::query()->whereKey($event->id)->exists())->toBeTrue()
         ->and(EventAnswer::query()->where('event_id', $event->id)->count())->toBe(1);
+
+    app(DeletesEvents::class)->delete($this->c['owner'], $event, ['ground' => 'policy_spam']);
+    expect(EventModel::query()->whereKey($event->id)->exists())->toBeFalse()
+        ->and(ModerationCase::query()->sole()->author_id)->toBe($this->c['moderator']->id);
 })->with([
     'a Yes' => ['yes'],
     'a Replay only' => ['replay'],

@@ -15,6 +15,7 @@ use App\Support\CommunityRoles;
 use App\Support\SpaceReaders;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
+use Closure;
 use Database\Factories\ModerationCaseFactory;
 use Illuminate\Database\Eloquent\Attributes\UseResource;
 use Illuminate\Database\Eloquent\Builder;
@@ -226,7 +227,7 @@ class ModerationCase extends Model
      * (the queue and its count, slice R2a of the reports design): the right "delete content", an author of a lower rank
      * (a deleted account and a person who is not a member have rank 0, the owner has the highest), and for a person who is
      * not the owner or an admin, a space that they read (App\Support\SpaceReaders), or no space for a profile and a direct
-     * message. ModerationCaseAccessTest holds the two forms together.
+     * message. The host of today of an event has a lower rank too. ModerationCaseAccessTest holds the two forms together.
      *
      * @param  Builder<ModerationCase>  $query
      * @return Builder<ModerationCase>
@@ -244,18 +245,27 @@ class ModerationCase extends Model
             static fn (KnowiiCommunityMemberRole $role): string => $role->value,
             array_filter(KnowiiCommunityMemberRole::cases(), static fn (KnowiiCommunityMemberRole $role): bool => CommunityRoles::rankOf($role) >= $rank),
         ));
-        $query->where(static function (Builder $author) use ($community, $notBelow): void {
+        $notBelowMember = static fn (string $userColumn): Closure => static function (QueryBuilder $member) use ($community, $notBelow, $userColumn): void {
+            $member->selectRaw('1')
+                ->from('community_members')
+                ->where('community_members.community_id', $community->id)
+                ->whereColumn('community_members.user_id', $userColumn)
+                ->whereIn('community_members.role', $notBelow);
+        };
+        $query->where(static function (Builder $author) use ($community, $notBelowMember): void {
             $author->whereNull('moderation_cases.author_id')
-                ->orWhere(static function (Builder $lower) use ($community, $notBelow): void {
+                ->orWhere(static function (Builder $lower) use ($community, $notBelowMember): void {
                     $lower->where('moderation_cases.author_id', '!=', $community->owner_id)
-                        ->whereNotExists(static function (QueryBuilder $member) use ($community, $notBelow): void {
-                            $member->selectRaw('1')
-                                ->from('community_members')
-                                ->where('community_members.community_id', $community->id)
-                                ->whereColumn('community_members.user_id', 'moderation_cases.author_id')
-                                ->whereIn('community_members.role', $notBelow);
-                        });
+                        ->whereNotExists($notBelowMember('moderation_cases.author_id'));
                 });
+        });
+        // The host of today of an event: the same rule as for the author of the case
+        $query->whereNotExists(static function (QueryBuilder $event) use ($community, $notBelowMember): void {
+            $event->selectRaw('1')
+                ->from('events')
+                ->whereColumn('events.id', 'moderation_cases.event_id')
+                ->where(static fn (QueryBuilder $host) => $host->where('events.host_id', $community->owner_id)
+                    ->orWhereExists($notBelowMember('events.host_id')));
         });
 
         // The owner and the admins read every space, also a case whose space is gone

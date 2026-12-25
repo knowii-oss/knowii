@@ -6,6 +6,7 @@ use App\Contracts\Comments\DeletesComments;
 use App\Contracts\CommunityMembers\RemovesCommunityMembers;
 use App\Contracts\Events\DeletesEvents;
 use App\Contracts\Posts\DeletesPosts;
+use App\Contracts\Reports\ClosesModerationCases;
 use App\Contracts\Reports\DecidesModerationCases;
 use App\Contracts\Reports\ReportsContent;
 use App\Contracts\Resources\DeletesCommunityResources;
@@ -360,25 +361,84 @@ test('the resource of another person: a decided case with the source team, the c
     expect((string) $answer->getContent())->not->toContain($this->c['moderator']->cuid);
 });
 
-test('an event that a member plans to attend is cancelled first: the delete with a rule changes nothing, with and without an open report', function (bool $reported) {
+test('the team removes an event that a member plans to attend in one step, with and without an open report', function (bool $reported) {
     $event = trmItem('event', $this->c['member']);
     $case = $reported ? trmReport('event', $event->cuid) : null;
     EventAnswer::factory()->to($event)->of($this->reporter)->yes()->create();
-    Event::fake([SpaceContentChanged::class, ModerationCasesChanged::class]);
+    Event::fake([SpaceContentChanged::class]);
 
-    trmDelete($this->c['moderator'], $event, ['ground' => 'policy_spam'])->assertStatus(422)->assertJsonPath('message', 'Cancel it first, so members are told.');
-
-    expect($event->fresh())->not->toBeNull()
-        ->and($case?->refresh()->isOpen())->toBe($reported ? true : null)
-        ->and(ModerationCase::query()->where('status', 'decided')->count())->toBe(0);
-    Event::assertNotDispatched(SpaceContentChanged::class);
-    Event::assertNotDispatched(ModerationCasesChanged::class);
-
-    $event->update(['state' => KnowiiEventState::Cancelled]);
     trmDelete($this->c['moderator'], $event, ['ground' => 'policy_spam'])->assertNoContent();
-    expect(ModerationCase::query()->sole()->content_action?->value)->toBe('removed');
+
+    $decided = ModerationCase::query()->sole();
+    expect($event->fresh())->toBeNull()
+        ->and($decided->content_action?->value)->toBe('removed')
+        ->and($decided->id)->toBe($case->id ?? $decided->id);
     Event::assertDispatchedTimes(SpaceContentChanged::class, 1);
 })->with(['without a report' => false, 'with an open report' => true]);
+
+test('an event without a host takes no rule, so a delete of the team cancels it first when members answered', function () {
+    $event = trmItem('event', $this->c['member']);
+    $event->update(['host_id' => null]);
+    EventAnswer::factory()->to($event)->of($this->reporter)->yes()->create();
+
+    trmDelete($this->c['moderator'], $event)->assertStatus(422)->assertJsonPath('message', 'Cancel it first, so members are told.');
+
+    $event->update(['state' => KnowiiEventState::Cancelled]);
+    trmDelete($this->c['moderator'], $event)->assertNoContent();
+    expect(ModerationCase::query()->count())->toBe(0);
+});
+
+test('an open case that the person may not decide stays: the delete makes a decided case for the host of today', function (string $author) {
+    $event = trmItem('event', $this->c[$author]);
+    $case = trmReport('event', $event->cuid);
+    $event->update(['host_id' => $this->c['member']->id]);
+
+    $answer = trmDelete($this->c['moderator'], $event, ['ground' => 'policy_spam', 'note' => 'The same event again'])->assertNoContent();
+
+    $own = ModerationCase::query()->whereKeyNot($case->id)->sole();
+    expect($event->fresh())->toBeNull()
+        ->and((string) $answer->getContent())->toBe('')
+        ->and($case->refresh()->isOpen())->toBeTrue()
+        ->and($case->ground)->toBeNull()
+        ->and($own->source->value)->toBe('team')
+        ->and($own->status->value)->toBe('decided')
+        ->and($own->author_id)->toBe($this->c['member']->id)
+        ->and($own->decided_by)->toBe($this->c['moderator']->id)
+        ->and($own->content_title)->toBe($event->title);
+
+    // The event is gone: the nightly step closes the case that waits
+    app(ClosesModerationCases::class)->closeGone();
+    expect($case->refresh()->status->value)->toBe('gone');
+})->with(['an admin, the host at the report' => 'admin', 'the person who deletes, the host at the report' => 'moderator']);
+
+test('an open case that the person may decide is decided by the delete, also after a change of the host', function () {
+    $event = trmItem('event', $this->c['member']);
+    $case = trmReport('event', $event->cuid);
+    $other = User::factory()->withUserProfile()->create();
+    $this->c['community']->users()->attach($other, ['role' => KnowiiCommunityMemberRole::Member]);
+    $event->update(['host_id' => $other->id]);
+
+    trmDelete($this->c['moderator'], $event, ['ground' => 'policy_spam'])->assertNoContent();
+
+    expect(ModerationCase::query()->sole()->id)->toBe($case->id)
+        ->and($case->refresh()->author_id)->toBe($this->c['member']->id)
+        ->and($case->content_action?->value)->toBe('removed');
+});
+
+test('the host is read on the locked event: the answer of a delete is the answer for the host of that moment', function (string $user, string $before, ?string $after, array $body, int $status) {
+    $event = trmItem('event', $this->c[$before]);
+    trmBetweenCheckAndLock(fn () => EventModel::query()->findOrFail($event->id)->update(['host_id' => $after === null ? null : $this->c[$after]->id]), 'delete');
+
+    trmDelete($this->c[$user], $event, $body)->assertStatus($status);
+
+    expect($event->fresh())->not->toBeNull()
+        ->and(ModerationCase::query()->count())->toBe(0);
+})->with([
+    'an own event that has another host now, for a member' => ['member', 'member', 'moderator', [], 403],
+    'an own event that has another host now, for an admin: the rule is asked' => ['admin', 'admin', 'member', [], 400],
+    'the event of another host that is the own event now: no rule' => ['admin', 'member', 'admin', ['ground' => 'policy_spam'], 400],
+    'the event of another host that has no host now: no rule' => ['admin', 'member', null, ['ground' => 'policy_spam'], 400],
+]);
 
 test('a draft event: an admin removes the draft of a member with a rule and without a live update; a moderator gets the answer of an event that does not exist', function () {
     $draft = trmItem('event', $this->c['member']);
