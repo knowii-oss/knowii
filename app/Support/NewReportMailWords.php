@@ -22,6 +22,14 @@ final class NewReportMailWords
      */
     public const string STOP_NOTE = 'This email has no switch of its own. The pause of your emails and the stop of the emails of one community, in your email settings, apply to it.';
 
+    /**
+     * The name of the button. With several reports, each one has the name of its report: a list of the links tells them apart
+     */
+    public static function button(string $headline, int $count): string
+    {
+        return $count === 1 ? self::BUTTON : 'Open the '.lcfirst($headline);
+    }
+
     public static function headline(Notification $line, ModerationCase $case): string
     {
         return MailText::subject(ModerationMessages::ofNewReport($case, $line->reportReasons));
