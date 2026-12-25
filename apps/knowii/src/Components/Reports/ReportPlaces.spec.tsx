@@ -74,14 +74,11 @@ const message: ChatMessage = {
 const messageItem = (props: Partial<Parameters<typeof ChatMessageItem>[0]> = {}) => (
   <ChatMessageItem
     message={message}
-    communityCuid="c1"
     reactionTargetFor={() => ({ communityCuid: 'c1', spaceCuid: 's1', messageCuid: 'm1' })}
     currentUserCuid="me"
     canReact
     editing={false}
     onEdit={vi.fn()}
-    onCancelEdit={vi.fn()}
-    onSave={() => Promise.resolve(true)}
     onDelete={vi.fn()}
     {...props}
   />

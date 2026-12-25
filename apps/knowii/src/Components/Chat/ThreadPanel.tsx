@@ -3,6 +3,7 @@ import { TypingIndicator } from '@/Components/Presence/TypingIndicator';
 import { ThreadFollowControl } from '@/Components/Notifications/ThreadFollowControl';
 import { Drawer, Spinner } from '@/Components/ui';
 import { ChatComposer } from './ChatComposer';
+import { ChatEditComposer } from './ChatEditComposer';
 import type { ChatMessageItemProps } from './ChatMessageItem';
 import { ChatMessageItem } from './ChatMessageItem';
 import { useStickToBottom } from './use-stick-to-bottom';
@@ -21,7 +22,12 @@ export interface ThreadPanelProps {
    * The shared props of the message items (edit, delete, reactions)
    */
   item: Omit<ChatMessageItemProps, 'message' | 'editing' | 'onOpenThread'>;
-  editingCuid: string | null;
+  /**
+   * The message of the thread that the member edits (#1582): its form takes the place of the reply field
+   */
+  edited: ChatMessage | null;
+  onSaveEdit: (message: ChatMessage, body: string) => Promise<boolean>;
+  onCancelEdit: (message: ChatMessage) => void;
   // Typing indicators of the thread (#1187)
   typists?: PresenceMember[];
   onTypingChange?: ((typing: boolean) => void) | undefined;
@@ -41,12 +47,14 @@ export function ThreadPanel({
   canWrite,
   onReply,
   item,
-  editingCuid,
+  edited,
+  onSaveEdit,
+  onCancelEdit,
   typists = [],
   onTypingChange,
 }: ThreadPanelProps) {
   // The newest reply at the bottom, in view, unless the member reads older ones
-  const { attachList, onScroll, stickToBottom } = useStickToBottom(replies);
+  const { attachList, onScroll, stick } = useStickToBottom(replies, edited ? `thread-message-${edited.cuid}` : null);
 
   return (
     <Drawer open={open} onClose={onClose} side="right" title="Thread" closeLabel="Close the thread" className="sm:max-w-md">
@@ -54,7 +62,7 @@ export function ThreadPanel({
         <Spinner label="Loading the thread" />
       ) : (
         <div className="flex h-full flex-col gap-3">
-          <ChatMessageItem {...item} idPrefix="thread-message" message={parent} editing={editingCuid === parent.cuid} />
+          <ChatMessageItem {...item} idPrefix="thread-message" message={parent} editing={edited?.cuid === parent.cuid} />
           {follow && !parent.deleted_at && (
             <ThreadFollowControl
               key={parent.cuid}
@@ -85,21 +93,32 @@ export function ThreadPanel({
               ) : (
                 replies.map((reply) => (
                   <li key={reply.cuid}>
-                    <ChatMessageItem {...item} idPrefix="thread-message" message={reply} editing={editingCuid === reply.cuid} />
+                    <ChatMessageItem {...item} idPrefix="thread-message" message={reply} editing={edited?.cuid === reply.cuid} />
                   </li>
                 ))
               )}
             </ol>
           </div>
           <TypingIndicator typists={typists} />
+          {edited && (
+            <ChatEditComposer
+              key={edited.cuid}
+              message={edited}
+              communityCuid={communityCuid}
+              onSave={onSaveEdit}
+              onCancel={onCancelEdit}
+            />
+          )}
           {canWrite && !parent.deleted_at && (
             <ChatComposer
+              // It keeps its text during an edit
+              hidden={edited !== null}
               id="thread-composer"
               communityCuid={communityCuid}
               label="Reply in the thread"
               onSend={(body) => {
                 // One's own reply shows, wherever the member was reading
-                stickToBottom.current = true;
+                stick(true);
                 return onReply(body);
               }}
               autoFocus

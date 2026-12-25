@@ -5,7 +5,6 @@ import { ChatMessageItem } from './ChatMessageItem';
 import type { ChatMessageItemProps } from './ChatMessageItem';
 
 vi.mock('@/Components/Reactions/ReactionBar', () => ({ ReactionBar: () => null }));
-vi.mock('./ChatComposer', () => ({ ChatComposer: () => null }));
 
 const message: ChatMessage = {
   cuid: 'm1',
@@ -24,14 +23,11 @@ function renderItem(props: Partial<ChatMessageItemProps> = {}) {
   return render(
     <ChatMessageItem
       message={message}
-      communityCuid="c1"
       reactionTargetFor={() => ({}) as ReturnType<ChatMessageItemProps['reactionTargetFor']>}
       currentUserCuid="me"
       canReact
       editing={false}
       onEdit={vi.fn()}
-      onCancelEdit={vi.fn()}
-      onSave={() => Promise.resolve(true)}
       onDelete={vi.fn()}
       {...props}
     />,
@@ -73,6 +69,20 @@ describe('the actions of a member on their own message', () => {
     expect(screen.queryByRole('button', { name: /^Edit/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument();
   });
+});
+
+it('says "Editing" in words while the member edits it, and keeps its text (#1582)', () => {
+  const { rerender } = renderItem({ editing: true });
+
+  const item = screen.getByRole('article', { name: 'Message by Ada Lovelace' });
+  expect(item).toHaveTextContent('Editing');
+  expect(item).toHaveTextContent('Hello');
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^(Edit|Delete)/ })).not.toBeInTheDocument();
+
+  rerender(<></>);
+  renderItem();
+  expect(screen.getByRole('article', { name: 'Message by Ada Lovelace' })).not.toHaveTextContent('Editing');
 });
 
 describe('the line that says that a member left a group conversation (ADR 0028)', () => {

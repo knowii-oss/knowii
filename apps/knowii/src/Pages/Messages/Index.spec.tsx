@@ -104,7 +104,7 @@ describe('the Messages page on a small screen (#1582)', () => {
     expect(screen.getByText('The conversation')).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveAttribute('data-fills-screen', 'true');
     expect(screen.getByTestId('shell')).toHaveAttribute('data-fills-screen', 'true');
-    expect(list()).toHaveClass('hidden', '@3xl:flex', 'max-md:overflow-y-auto');
+    expect(list()).toHaveClass('hidden', '@3xl:flex', 'max-md:h-0', 'max-md:min-h-full', 'max-md:overflow-y-auto');
   });
 
   it('keeps the usual page, with its footer, for the list alone', () => {

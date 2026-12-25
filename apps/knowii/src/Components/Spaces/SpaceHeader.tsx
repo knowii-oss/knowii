@@ -50,7 +50,10 @@ export function SpaceHeader({ community, space, folds = false }: SpaceHeaderProp
             aria-controls={space.description ? `${descriptionId} ${detailsId}` : detailsId}
             onClick={() => setOpen(!open)}
           >
-            About this space
+            {/* "About" where the row is very narrow (320 px): a name like "Announcements" then keeps its line */}
+            <span>
+              About <span className="@max-xs:sr-only">this space</span>
+            </span>
             <FaChevronDown aria-hidden="true" className={cn('size-3 motion-safe:transition-transform', open && 'rotate-180')} />
           </Button>
         )}

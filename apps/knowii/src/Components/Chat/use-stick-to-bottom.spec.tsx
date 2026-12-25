@@ -5,7 +5,7 @@ import { useStickToBottom } from './use-stick-to-bottom';
 // jsdom has no layout: the list gets its sizes here, and the test says when it changes size
 const layout = { scrollHeight: 1000, clientHeight: 400 };
 const originalObserver = globalThis.ResizeObserver;
-const observers = new Set<{ target: Element; run: () => void }>();
+const observers = new Set<{ targets: Element[]; run: () => void }>();
 
 function resizeTo(clientHeight: number): void {
   layout.clientHeight = clientHeight;
@@ -17,19 +17,19 @@ beforeEach(() => {
   layout.clientHeight = 400;
   observers.clear();
   globalThis.ResizeObserver = class {
-    private entry: { target: Element; run: () => void } | null = null;
-    constructor(private readonly callback: ResizeObserverCallback) {}
+    private readonly entry: { targets: Element[]; run: () => void };
+    constructor(callback: ResizeObserverCallback) {
+      this.entry = { targets: [], run: () => callback([], this) };
+    }
     observe(target: Element) {
-      this.entry = { target, run: () => this.callback([], this) };
+      this.entry.targets.push(target);
       observers.add(this.entry);
     }
     unobserve() {
       // Not needed here
     }
     disconnect() {
-      if (this.entry) {
-        observers.delete(this.entry);
-      }
+      observers.delete(this.entry);
     }
   };
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => layout.scrollHeight);
@@ -75,6 +75,17 @@ describe('useStickToBottom (#1582)', () => {
     resizeTo(200);
 
     expect(list().scrollTop).toBe(1000);
+  });
+
+  it('stays at the bottom when a message gets higher: an image loads', () => {
+    render(<List count={1} />);
+    const [observer] = [...observers];
+    expect(observer?.targets).toEqual([list(), ...list().children]);
+
+    layout.scrollHeight = 1300;
+    resizeTo(400);
+
+    expect(list().scrollTop).toBe(1300);
   });
 
   it('keeps the place of a reader of older messages, when a message comes and when the list changes size', () => {
@@ -127,14 +138,45 @@ describe('useStickToBottom (#1582)', () => {
       expect(list().scrollTop).toBe(expected);
     });
 
+    it('does not scroll for an element outside the list', () => {
+      const { rerender } = render(
+        <>
+          <p id="outside">Outside</p>
+          <List count={1} />
+        </>,
+      );
+      scrollTo(300);
+      placeKept(40, 50);
+
+      rerender(
+        <>
+          <p id="outside">Outside</p>
+          <List count={1} kept="outside" />
+        </>,
+      );
+
+      expect(list().scrollTop).toBe(300);
+    });
+
     it('keeps it in view when the list changes size, also from the bottom', () => {
       render(<List count={1} kept="kept" />);
-      scrollTo(600);
       placeKept(480, 50);
+      scrollTo(600);
 
       resizeTo(200);
 
       expect(list().scrollTop).toBe(630);
+    });
+
+    it('lets the reader scroll away from it: a message that comes does not bring them back', () => {
+      const { rerender } = render(<List count={1} kept="kept" />);
+      placeKept(520, 50);
+      scrollTo(200);
+
+      rerender(<List count={2} kept="kept" />);
+      resizeTo(200);
+
+      expect(list().scrollTop).toBe(200);
     });
   });
 });

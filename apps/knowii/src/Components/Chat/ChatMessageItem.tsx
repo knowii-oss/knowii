@@ -2,12 +2,10 @@ import type { Author, ChatMessage, ReactionTarget } from '@knowii/common';
 import { FaComments, FaPen, FaTrash } from 'react-icons/fa6';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
 import { ReportMenu } from '@/Components/Reports/ReportMenu';
-import { Avatar, Button, MarkdownContent, RelativeTime } from '@/Components/ui';
-import { ChatComposer } from './ChatComposer';
+import { Avatar, Badge, Button, MarkdownContent, RelativeTime } from '@/Components/ui';
 
 export interface ChatMessageItemProps {
   message: ChatMessage;
-  communityCuid: string;
   // The reaction endpoint of a message: in a chat space or in a conversation (#1186)
   reactionTargetFor: (messageCuid: string) => ReactionTarget;
   currentUserCuid: string | null;
@@ -21,10 +19,12 @@ export interface ChatMessageItemProps {
    * The people of the conversation of a direct message, for its report (#1394). Absent in a chat space
    */
   participants?: Author[] | undefined;
+  /**
+   * The member edits this message: the form is in the place of the message field (ChatEditComposer, #1582), and the message
+   * says "Editing"
+   */
   editing: boolean;
   onEdit: (message: ChatMessage) => void;
-  onCancelEdit: (message: ChatMessage) => void;
-  onSave: (message: ChatMessage, body: string) => Promise<boolean>;
   onDelete: (message: ChatMessage) => void;
   /**
    * Open the thread of the message. Absent for the replies (one level).
@@ -81,22 +81,10 @@ export function ChatMessageItem(props: ChatMessageItemProps) {
             <RelativeTime date={message.created_at} />
             {message.edited_at && ' · edited'}
           </span>
+          {props.editing && <Badge variant="info">Editing</Badge>}
         </header>
 
-        {props.editing ? (
-          <ChatComposer
-            id={`edit-${message.cuid}`}
-            communityCuid={props.communityCuid}
-            label="Edit the message"
-            initialValue={message.body ?? ''}
-            submitLabel="Save"
-            autoFocus
-            onSend={(body) => props.onSave(message, body)}
-            onCancel={() => props.onCancelEdit(message)}
-          />
-        ) : (
-          <MarkdownContent html={message.body_html ?? ''} className="break-words prose-p:my-1" />
-        )}
+        <MarkdownContent html={message.body_html ?? ''} className="break-words prose-p:my-1" />
 
         <div className="flex flex-wrap items-center gap-2">
           <ReactionBar

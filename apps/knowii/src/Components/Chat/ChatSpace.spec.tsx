@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { ChatMessage, Community, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { stubPointer } from '@/test-utils/pointer';
 import { emitPresenceHere, emitSocketEvent, emitWhisper, joinedPresenceChannels, sentWhispers } from '@/test-utils/fake-echo';
 import { ChatSpace } from './ChatSpace';
 
@@ -143,7 +144,7 @@ describe('ChatSpace', () => {
     await userEvent.click(screen.getByLabelText('Message General'));
     await userEvent.keyboard('{ArrowUp}');
 
-    expect(screen.getByLabelText('Edit the message')).toHaveValue('Mine');
+    expect(screen.getByLabelText('Edit your message')).toHaveValue('Mine');
   });
 
   it('shows a message of another member live, loaded through the API (identifiers only)', async () => {
@@ -191,7 +192,7 @@ describe('ChatSpace', () => {
     await userEvent.click(field);
     await userEvent.keyboard('{ArrowUp}!{Enter}');
 
-    await waitFor(() => expect(screen.queryByLabelText('Edit the message')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByLabelText('Edit your message')).not.toBeInTheDocument());
     expect(field).toHaveFocus();
   });
 
@@ -225,13 +226,13 @@ describe('ChatSpace', () => {
       const panel = await openThread();
 
       await userEvent.click(within(panel).getByRole('button', { name: 'Edit the message by Me' }));
-      await userEvent.type(within(panel).getByLabelText('Edit the message'), ', better{Enter}');
+      await userEvent.type(within(panel).getByLabelText('Edit your message'), ', better{Enter}');
 
       expect(update).toHaveBeenCalledWith('c1', 's1', 'r1', { body: 'My answer, better' });
       const edited = document.getElementById('thread-message-r1');
       await waitFor(() => expect(edited).toHaveFocus());
       expect(edited).toHaveTextContent('My answer, better');
-      expect(within(panel).queryByLabelText('Edit the message')).not.toBeInTheDocument();
+      expect(within(panel).queryByLabelText('Edit your message')).not.toBeInTheDocument();
     });
 
     it('puts the focus back on the "Edit" button after Cancel and after Escape, and the panel stays open', async () => {
@@ -239,15 +240,141 @@ describe('ChatSpace', () => {
 
       await userEvent.click(within(panel).getByRole('button', { name: 'Edit the message by Me' }));
       await userEvent.click(within(panel).getByRole('button', { name: 'Cancel' }));
-      expect(within(panel).queryByLabelText('Edit the message')).not.toBeInTheDocument();
+      expect(within(panel).queryByLabelText('Edit your message')).not.toBeInTheDocument();
       await waitFor(() => expect(within(panel).getByRole('button', { name: 'Edit the message by Me' })).toHaveFocus());
 
       await userEvent.click(within(panel).getByRole('button', { name: 'Edit the message by Me' }));
-      expect(within(panel).getByLabelText('Edit the message')).toHaveFocus();
+      expect(within(panel).getByLabelText('Edit your message')).toHaveFocus();
       await userEvent.keyboard('{Escape}');
-      expect(within(panel).queryByLabelText('Edit the message')).not.toBeInTheDocument();
+      expect(within(panel).queryByLabelText('Edit your message')).not.toBeInTheDocument();
       await waitFor(() => expect(within(panel).getByRole('button', { name: 'Edit the message by Me' })).toHaveFocus());
       expect(screen.getByRole('dialog', { name: 'Thread' })).toBeInTheDocument();
+    });
+  });
+
+  describe('an edit in the room (#1582)', () => {
+    const mine = message('m1', 'Mine', 'me', { can_delete: true });
+    const editField = () => screen.getByRole('textbox', { name: 'Edit your message' });
+    const room = () => screen.getByRole('region', { name: 'Chat of General' });
+
+    beforeEach(() => {
+      Element.prototype.scrollIntoView = vi.fn();
+      vi.spyOn(knowiiApiClient.communities.chat, 'update').mockResolvedValue({
+        ok: true,
+        message: '',
+        data: { ...mine, body: 'Mine!', body_html: '<p>Mine!</p>' },
+      });
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    const startEdit = async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Edit the message by Me' }));
+      return editField();
+    };
+
+    it('takes the place of the message field: the focus goes to it, and the message says "Editing"', async () => {
+      renderChat([mine, message('m2', 'From Ada')]);
+
+      const field = await startEdit();
+
+      expect(field).toHaveFocus();
+      expect(field).toHaveValue('Mine');
+      const log = screen.getByRole('log', { name: 'Messages' });
+      expect(log).not.toContainElement(field);
+      const [first, second] = within(log).getAllByRole('article');
+      expect(first).toHaveTextContent('Editing');
+      expect(first).toHaveTextContent('Mine');
+      expect(second).not.toHaveTextContent('Editing');
+      expect(screen.getByText('Editing your message')).toBeInTheDocument();
+      expect(screen.queryByRole('textbox', { name: 'Message General' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument();
+    });
+
+    it('keeps the text of the message field for after the edit', async () => {
+      renderChat([mine]);
+      await userEvent.type(screen.getByRole('textbox', { name: 'Message General' }), 'A draft');
+      await startEdit();
+
+      await userEvent.keyboard('{Escape}');
+
+      const field = screen.getByRole('textbox', { name: 'Message General' });
+      expect(field).toHaveValue('A draft');
+      expect(field).toHaveFocus();
+      expect(knowiiApiClient.communities.chat.update).not.toHaveBeenCalled();
+    });
+
+    it('starts with the text of the other message when the member goes on to it', async () => {
+      renderChat([mine, message('m2', 'Mine too', 'me')]);
+      await userEvent.type(await startEditOf(0), ' changed');
+
+      expect(await startEditOf(0)).toHaveValue('Mine too');
+      expect(screen.getAllByText('Editing')).toHaveLength(1);
+    });
+    // The message in edit has no "Edit": the first one is of the other message
+    const startEditOf = async (index: number) => {
+      const button = screen.getAllByRole('button', { name: 'Edit the message by Me' })[index];
+      if (!button) {
+        throw new Error('No "Edit" button');
+      }
+      await userEvent.click(button);
+      return editField();
+    };
+
+    it('with a finger, gives the focus to the message after "Save" and after "Cancel": the keyboard stays closed', async () => {
+      stubPointer('coarse');
+      renderChat([mine]);
+      await userEvent.type(await startEdit(), '!');
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(document.getElementById('message-m1')).toHaveFocus());
+      expect(knowiiApiClient.communities.chat.update).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'm1', { body: 'Mine!' });
+
+      await startEdit();
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(document.getElementById('message-m1')).toHaveFocus());
+      expect(screen.getByRole('textbox', { name: 'Message General' })).toBeInTheDocument();
+    });
+
+    it('goes away when the message is deleted, and the message field gets the focus', async () => {
+      vi.spyOn(knowiiApiClient.communities.chat, 'get').mockResolvedValue({
+        ok: true,
+        message: '',
+        data: { ...mine, body: null, body_html: null, deleted_at: new Date() } as unknown as ChatMessage,
+      });
+      renderChat([mine]);
+      await startEdit();
+
+      act(() => emitSocketEvent(channel, 'space.message.deleted', { space_cuid: 's1', message_cuid: 'm1', parent_cuid: null }));
+
+      await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message General' })).toHaveFocus());
+      expect(screen.queryByRole('textbox', { name: 'Edit your message' })).not.toBeInTheDocument();
+      expect(room()).toHaveTextContent('This message was deleted.');
+    });
+
+    it('is the only form when the first message of a thread is also in the thread', async () => {
+      vi.spyOn(knowiiApiClient.communities.chat, 'thread').mockResolvedValue({
+        ok: true,
+        message: '',
+        data: { message: { ...mine, reply_count: 1 }, replies: [message('r1', 'An answer', 'ada', { parent_cuid: 'm1' })] },
+      });
+      renderChat([{ ...mine, reply_count: 1 }]);
+      await userEvent.click(screen.getByRole('button', { name: /1 reply/ }));
+      const panel = await screen.findByRole('dialog', { name: 'Thread' });
+      await within(panel).findByText('An answer');
+
+      await userEvent.click(within(panel).getByRole('button', { name: 'Edit the message by Me' }));
+
+      expect(within(panel).getByRole('textbox', { name: 'Edit your message' })).toHaveFocus();
+      expect(document.querySelectorAll('#edit-m1')).toHaveLength(1);
+      expect(within(panel).queryByRole('textbox', { name: 'Reply in the thread' })).not.toBeInTheDocument();
+      expect(document.getElementById('message-m1')).not.toHaveTextContent('Editing');
+
+      // The edit of a thread ends with the thread
+      await userEvent.click(within(panel).getByRole('button', { name: 'Close the thread' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Thread' })).not.toBeInTheDocument());
+      expect(document.getElementById('edit-m1')).toBeNull();
     });
   });
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { chatMessageFormSchema, knowiiApiClient, MAX_LENGTH_CHAT_MESSAGE, useAppData } from '@knowii/common';
-import { FaPaperPlane } from 'react-icons/fa6';
+import { FaCheck, FaPaperPlane } from 'react-icons/fa6';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import { Button, cn, MarkdownEditor, useCoarsePointer } from '@/Components/ui';
@@ -27,7 +27,14 @@ export interface ChatComposerProps {
    */
   initialValue?: string;
   submitLabel?: string;
+  /**
+   * The field edits a message: a line above it says so, with "Cancel"
+   */
   onCancel?: (() => void) | undefined;
+  /**
+   * Out of view, with its text: the field of an edit is in its place
+   */
+  hidden?: boolean;
   /**
    * Take the focus when shown, with the caret at the end (an edit opened with the Up arrow)
    */
@@ -56,6 +63,7 @@ export function ChatComposer({
   initialValue = '',
   submitLabel = 'Send',
   onCancel,
+  hidden = false,
   autoFocus = false,
   onTypingChange,
 }: ChatComposerProps) {
@@ -121,12 +129,21 @@ export function ChatComposer({
   };
 
   const verb = onCancel ? 'saves' : 'sends';
+  const SubmitIcon = onCancel ? FaCheck : FaPaperPlane;
 
   return (
     // The room has a limited height: a tall composer (several images that wait, #1207) takes 70% of it at most and scrolls,
     // so it never goes over what follows the chat, and the messages keep some room. The padding keeps the focus rings of
     // its edges visible. A container: with little room, the text field and the button share one row (#1582)
-    <div className="@container -m-1 max-h-[70%] shrink-0 overflow-y-auto p-1">
+    <div className="@container -m-1 max-h-[70%] shrink-0 overflow-y-auto p-1" hidden={hidden}>
+      {onCancel && (
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-bold">Editing your message</p>
+          <Button variant="ghost" size="sm" onClick={onCancel} className="h-11 md:h-8">
+            Cancel
+          </Button>
+        </div>
+      )}
       <label htmlFor={id} className="sr-only">
         {label}
       </label>
@@ -175,12 +192,7 @@ export function ChatComposer({
             </>
           )}
         </p>
-        <span className="flex gap-2 compact-editor:col-start-2 compact-editor:row-start-1 compact-editor:self-end">
-          {onCancel && (
-            <Button variant="ghost" size="sm" onClick={onCancel}>
-              Cancel
-            </Button>
-          )}
+        <span className="flex compact-editor:col-start-2 compact-editor:row-start-1 compact-editor:self-end">
           <Button
             size="sm"
             title={submitLabel}
@@ -195,7 +207,7 @@ export function ChatComposer({
             // With little room, an icon with its name in the tooltip; the word shows when the keyboard comes to the button
             className="group/send compact-editor:h-11 compact-editor:min-w-11"
           >
-            {!sending && <FaPaperPlane aria-hidden="true" />}
+            {!sending && <SubmitIcon aria-hidden="true" />}
             <span className="compact-editor:not-group-focus-visible/send:sr-only">{submitLabel}</span>
           </Button>
         </span>
