@@ -370,12 +370,45 @@ describe('the email settings of a member (#1393)', () => {
       expect(group()).toHaveTextContent('No email from 21:00 to 07:00, Paris time.');
     });
 
-    it('a field that did not change saves nothing and says nothing', async () => {
+    it('shows the time of the other tab when the save of this one fails: the field and the text say the same', async () => {
+      const until = later();
+      vi.spyOn(api, 'updateEmailSettings')
+        .mockReturnValueOnce(until.promise)
+        .mockResolvedValueOnce(accepts({ quiet_hours: { from: '21:00', until: '06:00' } }));
+      await renderForm();
+      setTime('Quiet hours end', '07:00');
+      fireEvent.blur(time('Quiet hours end'));
+      setTime('Quiet hours start', '21:00');
+      fireEvent.blur(time('Quiet hours start'));
+      await waitFor(() => expect(group()).toHaveTextContent('No email from 21:00 to 06:00, Paris time.'));
+      expect(time('Quiet hours end')).toHaveValue('07:00');
+
+      await until.answer(refused);
+
+      expect(time('Quiet hours end')).toHaveValue('06:00');
+    });
+
+    it.each(['Quiet hours start', 'Quiet hours end'])('is busy while "%s" is saved', async (name) => {
+      const answer = later();
+      vi.spyOn(api, 'updateEmailSettings').mockReturnValueOnce(answer.promise);
+      await renderForm();
+      setTime(name, '21:00');
+      fireEvent.blur(time(name));
+
+      expect(group()).toHaveAttribute('aria-busy', 'true');
+      await answer.answer(refused);
+      expect(group()).not.toHaveAttribute('aria-busy');
+    });
+
+    it('a field that did not change, or that has its old time again, saves nothing and says nothing', async () => {
       const save = vi.spyOn(api, 'updateEmailSettings');
       await renderForm();
 
       await userEvent.click(time('Quiet hours start'));
       await userEvent.tab();
+      setTime('Quiet hours start', '21:00');
+      setTime('Quiet hours start', '22:00');
+      await act(async () => fireEvent.blur(time('Quiet hours start')));
 
       expect(save).not.toHaveBeenCalled();
       expect(onStatus).not.toHaveBeenCalled();

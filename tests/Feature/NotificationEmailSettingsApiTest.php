@@ -103,6 +103,9 @@ test('one time of the quiet hours changes alone (#1393)', function () {
         ->assertJsonPath('data.quiet_hours', ['from' => '21:30', 'until' => '08:00']);
     $this->patchJson(nesaSettings(), ['quiet_hours' => ['until' => '07:15']])->assertOk()
         ->assertJsonPath('data.quiet_hours', ['from' => '21:30', 'until' => '07:15']);
+    // Not its default: the stored time
+    $this->patchJson(nesaSettings(), ['quiet_hours' => ['from' => '22:30']])->assertOk()
+        ->assertJsonPath('data.quiet_hours', ['from' => '22:30', 'until' => '07:15']);
 });
 
 test('the check at the send reads what the API saves (#1393)', function () {

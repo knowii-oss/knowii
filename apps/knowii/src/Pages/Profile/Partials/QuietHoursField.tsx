@@ -39,18 +39,17 @@ export function QuietHoursField({ settings, onChange, onStatus, reasonId, zone }
   const id = useId();
   const saved = settings.quiet_hours;
   const [error, setError] = useState('');
-  // The starts and the ends of the requests of each time
-  const moves = useRef({ from: 0, until: 0 });
+  // How many requests of each time have their answer
+  const answers = useRef({ from: 0, until: 0 });
 
   const sendTime = (name: TimeName) => async (time: string) => {
-    moves.current[name] += 1;
-    const movesOfOther = moves.current[OTHER[name]];
+    const answersOfOther = answers.current[OTHER[name]];
     const result = await knowiiApiClient.notifications.updateEmailSettings({ quiet_hours: { [name]: time } });
-    moves.current[name] += 1;
+    answers.current[name] += 1;
     if (result.ok) {
       const hours = result.data.quiet_hours;
       // The answer has the other time too. It can be older than a save of that time that ran meanwhile
-      const isNewest = movesOfOther === moves.current[OTHER[name]];
+      const isNewest = answersOfOther === answers.current[OTHER[name]];
       onChange({ quiet_hours: isNewest ? hours : { [name]: hours[name] } });
     }
     return sendOutcome(result);
