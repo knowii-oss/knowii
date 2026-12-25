@@ -109,6 +109,19 @@ describe('the queue of the team (#1394, design 6.4 points 2 to 4)', () => {
     vi.mocked(router.reload).mockClear();
   });
 
+  it('says that a case has no text to preview, and says nothing for a copy that is gone', async () => {
+    renderPage('open', [
+      line('m1', { content_title: null, excerpt: '' }),
+      line('m2', { excerpt: '' }),
+      line('m3', { status: 'gone', result: 'No longer there', excerpt: null, content_title: null }),
+    ]);
+
+    const [withoutTitle, withTitle, gone] = await screen.findAllByRole('article');
+    expect(within(withoutTitle as HTMLElement).getByText('No text to preview')).toBeInTheDocument();
+    expect(withTitle).toHaveTextContent('A loud post. No text to preview');
+    expect(gone).not.toHaveTextContent('No text to preview');
+  });
+
   it('lists the open reports: one heading link per case, the place, the author, the excerpt, the reasons in words, the age', async () => {
     const { container } = renderPage('open', [
       line('m1'),

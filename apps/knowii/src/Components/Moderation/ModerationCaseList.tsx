@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import type { ModerationCase } from '@knowii/common';
-import { MODERATION_CASE_URL, REPORT_REASON_LABELS } from '@knowii/common';
+import { MODERATION_CASE_URL, NO_TEXT_TO_PREVIEW, REPORT_REASON_LABELS } from '@knowii/common';
 import { Card, RelativeTime, useAccountTimeZone } from '@/Components/ui';
 import { authorName, caseDate, kindAndPlace, MODERATION_WORDS, peopleReported } from './moderation-words';
 
@@ -40,10 +40,10 @@ export function ModerationCaseList({ cases, communitySlug, label, busy = false }
                 {`${kindAndPlace(moderationCase)} by ${authorName(moderationCase)}`}
               </Link>
             </h2>
-            {(moderationCase.content_title || moderationCase.excerpt) && (
+            {(moderationCase.content_title || moderationCase.excerpt !== null) && (
               <p className="whitespace-pre-line text-sm wrap-anywhere">
                 {moderationCase.content_title && <span dir="auto" className="font-semibold">{`${moderationCase.content_title}. `}</span>}
-                <span dir="auto">{moderationCase.excerpt}</span>
+                <span dir="auto">{moderationCase.excerpt === '' ? NO_TEXT_TO_PREVIEW : moderationCase.excerpt}</span>
               </p>
             )}
             <p className="flex flex-wrap gap-x-2 text-sm text-muted">

@@ -425,7 +425,12 @@ export const catchUpPropSchema = z.object({ since: z.string() }).nullable();
 export type CatchUpProp = z.infer<typeof catchUpPropSchema>;
 
 /**
- * The first line of a line of the card: the title, else the excerpt, else the words for a text of pictures or videos only,
+ * In the place of an excerpt that is empty, where a line shows nothing else of the text ("Catch up", the reports of the team)
+ */
+export const NO_TEXT_TO_PREVIEW = 'No text to preview';
+
+/**
+ * The first line of a line of the card: the title, else the excerpt, else the words for a text that shows nothing,
  * so that the link always has a text. A line about an event that the member answered gives
  * the sentence of what happened, in the zone of the reader (#1482)
  */
@@ -442,7 +447,7 @@ export function catchUpLineHeadline(
       return sentence;
     }
   }
-  return line.title || line.excerpt || 'No text to preview';
+  return line.title || line.excerpt || NO_TEXT_TO_PREVIEW;
 }
 
 /**

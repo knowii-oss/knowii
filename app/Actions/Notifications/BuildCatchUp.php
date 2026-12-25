@@ -170,7 +170,7 @@ final class BuildCatchUp implements BuildsCatchUp
             $lines[] = [
                 'kind' => 'announcement',
                 'title' => $post->title,
-                'excerpt' => ContentPreview::ofHtml($post->body_html, Constants::NOTIFICATIONS_EXCERPT_LENGTH)->excerpt,
+                'excerpt' => ContentPreview::ofHtml($post->body_html, Constants::NOTIFICATIONS_EXCERPT_LENGTH)->summary,
                 'space' => $this->space($spaces->get($post->space_id)),
                 'author' => $this->author($post->author),
                 'date' => $post->created_at,
@@ -249,7 +249,7 @@ final class BuildCatchUp implements BuildsCatchUp
         return [[[
             'kind' => 'thread',
             'title' => $post->title,
-            'excerpt' => ContentPreview::ofHtml($comment->body_html, Constants::NOTIFICATIONS_EXCERPT_LENGTH)->excerpt,
+            'excerpt' => ContentPreview::ofHtml($comment->body_html, Constants::NOTIFICATIONS_EXCERPT_LENGTH)->summary,
             'space' => $this->space($spaces->get($post->space_id)),
             'author' => $this->author($comment->author),
             'date' => $comment->created_at,

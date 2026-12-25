@@ -505,8 +505,7 @@ test('the lines come in order: 2 that need me, 2 announcements, 1 thread, at mos
     expect($response->getContent())->not->toContain('count')->not->toContain('new_comments')->not->toContain('missed');
 });
 
-test('the excerpt of each kind of line keeps the signs that a person types', function () {
-    $typed = 'I <3 notes, a < b. Call **foo_bar()** in C#';
+test('the excerpt of each kind of line is the first words of the text, with the signs that a person types', function (string $typed, string $excerpt) {
     $mine = wiaPost($this->plain, $this->talk, 'Mine');
     wiaNeedsYou($this->plain, wiaComment($this->other, $mine, now()->subHours(20), $typed));
     wiaPost($this->moderator, $this->announce, 'An announcement', now()->subDay(), $typed);
@@ -517,8 +516,14 @@ test('the excerpt of each kind of line keeps the signs that a person types', fun
     $lines = $this->actingAs($this->plain)->getJson(wiaCatchUpPath($this->community, wiaSince()))->assertOk()->json('data.lines');
 
     expect(array_column($lines, 'kind'))->toBe(['needs_you', 'announcement', 'thread'])
-        ->and(array_column($lines, 'excerpt'))->toBe(array_fill(0, 3, 'I <3 notes, a < b. Call foo_bar() in C#'));
-});
+        ->and(array_column($lines, 'excerpt'))->toBe(array_fill(0, 3, $excerpt));
+})->with([
+    'signs' => ['I <3 notes, a < b. Call **foo_bar()** in C#', 'I <3 notes, a < b. Call foo_bar() in C#'],
+    'a long text' => [str_repeat('a', 301), str_repeat('a', 299).'…'],
+    'only a picture' => ['![The garden](/storage/a.webp)', 'The garden'],
+    'only a picture, without an alternative text' => ['![](/storage/a.webp)', 'Picture'],
+    'only code' => ["```\nnpm test\n```", 'npm test'],
+]);
 
 test('has_more is false when every source fits what is shown', function () {
     $post = wiaPost($this->plain, $this->talk, 'Mine');

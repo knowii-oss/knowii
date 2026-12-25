@@ -155,6 +155,10 @@ test('the statement of an item without a title quotes its first words as the per
     mdaDecided($this->c['member'], KnowiiModerationContentAction::Removed, 0, ['decided_at' => '2026-12-20 10:00:00', 'content_title' => null, 'content_copy' => 'I <3 **foo_bar()** in C#']);
 
     expect(mdaStatement()['decision'])->toBe('On December 20, 2026, the team of Example community removed your post "I <3 foo_bar() in C#".');
+
+    // 60 characters at most
+    ModerationCase::query()->update(['content_copy' => str_repeat('a', 61)]);
+    expect(mdaStatement()['decision'])->toContain('removed your post "'.str_repeat('a', 59).'…".');
 });
 
 test('the statement of a removed member whose content was kept never says that the content was removed', function () {
