@@ -185,10 +185,10 @@ describe('the section "New members" of the community settings (#1398, design 6.1
     expect(knowiiApiClient.communities.onboarding.get).toHaveBeenCalledTimes(1);
     act(() => live.states.forEach((handler) => handler({ previous: 'connecting', current: 'connected' })));
 
-    // In "New members" and in "Access groups"
+    // In "New members" and in "Access groups": each list loads on its own
+    expect(await within(setting).findByRole('checkbox', { name: 'Alumni' })).not.toBeChecked();
+    expect(await within(screen.getByRole('region', { name: 'Access groups' })).findByText('Alumni')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Free tier')).toBeNull());
-    expect(within(setting).getByRole('checkbox', { name: 'Alumni' })).not.toBeChecked();
-    expect(within(screen.getByRole('region', { name: 'Access groups' })).getByText('Alumni')).toBeInTheDocument();
     // The spaces of the select too
     expect(router.reload).toHaveBeenCalledWith({ only: ['spaceGroups'] });
     // The box of the group that went is no change of this page any more
