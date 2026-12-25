@@ -32,6 +32,10 @@ function keptElement(list: HTMLElement, id: string | null): HTMLElement | null {
   return element && list.contains(element) ? element : null;
 }
 
+function isAtBottom(list: HTMLElement): boolean {
+  return list.scrollHeight - list.scrollTop - list.clientHeight < BOTTOM_MARGIN_PX;
+}
+
 export interface StickToBottom {
   /**
    * The element that scrolls
@@ -54,6 +58,8 @@ export interface StickToBottom {
 export function useStickToBottom(content: unknown, keepInViewId: string | null = null): StickToBottom {
   const listRef = useRef<HTMLElement | null>(null);
   const stickToBottom = useRef(true);
+  // Where the list was after its last move: a scroll event says that it moved, not who moved it
+  const lastTop = useRef(0);
   const keptId = useRef(keepInViewId);
   const keptShows = useRef(false);
 
@@ -65,9 +71,14 @@ export function useStickToBottom(content: unknown, keepInViewId: string | null =
     const kept = keptElement(list, keptId.current);
     if (kept && keptShows.current) {
       revealIn(list, kept);
+      if (list.scrollTop !== lastTop.current) {
+        // The element took the list away from the bottom, or to it: the list stays there after the edit
+        stickToBottom.current = isAtBottom(list);
+      }
     } else if (stickToBottom.current) {
       list.scrollTop = list.scrollHeight;
     }
+    lastTop.current = list.scrollTop;
   }, []);
 
   useEffect(() => {
@@ -104,7 +115,9 @@ export function useStickToBottom(content: unknown, keepInViewId: string | null =
   const onScroll = useCallback(() => {
     const list = listRef.current;
     if (list) {
-      stickToBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < BOTTOM_MARGIN_PX;
+      // Only a move up leaves the bottom: the content can grow between a move to the bottom and its scroll event
+      stickToBottom.current = isAtBottom(list) || (stickToBottom.current && list.scrollTop >= lastTop.current);
+      lastTop.current = list.scrollTop;
       const kept = keptElement(list, keptId.current);
       keptShows.current = kept !== null && showsIn(list, kept);
     }
