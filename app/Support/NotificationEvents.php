@@ -12,13 +12,15 @@ use Illuminate\Support\Collection;
  * Sends NotificationsChanged (#1474, ADR 0042, design 6.12) for rows that changed or went away: one event per member and
  * community. The event names the notification when the member has one row in that community in the batch, else it has
  * none. The rows need their `cuid`, `user_id` and `community_id`.
+ *
+ * The client says the line that an event names when it is new. `isNews: false` names none: the client only loads again.
  */
 final class NotificationEvents
 {
     /**
      * @param  iterable<Notification>  $rows
      */
-    public static function changed(iterable $rows): void
+    public static function changed(iterable $rows, bool $isNews = true): void
     {
         /** @var Collection<string, Collection<int, Notification>> $groups */
         $groups = Collection::make(is_array($rows) ? $rows : iterator_to_array($rows, false))->groupBy(static fn (Notification $row): string => $row->user_id.':'.$row->community_id);
@@ -43,7 +45,7 @@ final class NotificationEvents
                 continue;
             }
 
-            NotificationsChanged::dispatch($userCuid, $communityCuid, $group->count() === 1 ? $first->cuid : null);
+            NotificationsChanged::dispatch($userCuid, $communityCuid, $isNews && $group->count() === 1 ? $first->cuid : null);
         }
     }
 }

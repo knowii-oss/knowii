@@ -7,6 +7,7 @@ use App\Actions\Reports\ModerationDecisions;
 use App\Actions\Reports\TeamRemovals;
 use App\Contracts\Comments\DeletesComments;
 use App\Contracts\Content\LeavesMarkers;
+use App\Contracts\Notifications\PrunesNotifications;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiReportItemKind;
 use App\Events\Spaces\SpaceContentChanged;
@@ -95,6 +96,8 @@ class DeleteComment implements DeletesComments
                 return true;
             }
 
+            // Before the cascade: a line of the notifications that holds other comments stays with them
+            app(PrunesNotifications::class)->forComments([$comment->id, ...self::replyIds($comment)]);
             $comment->delete();
 
             return false;
@@ -104,5 +107,13 @@ class DeleteComment implements DeletesComments
         Log::info($marker ? 'Comment deleted, its marker stays' : 'Comment deleted', ['comment' => $comment->cuid]);
 
         return $marker ? $comment->refresh() : null;
+    }
+
+    /**
+     * @return list<int>
+     */
+    private static function replyIds(Comment $comment): array
+    {
+        return array_values(Comment::query()->where('parent_id', $comment->id)->get(['id'])->map(static fn (Comment $reply): int => $reply->id)->all());
     }
 }

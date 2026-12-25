@@ -32,13 +32,15 @@ interface PrunesNotifications
     public function forBlock(User $blocker, User $blocked): int;
 
     /**
-     * A chat message was deleted (it stays as a marker): the rows about it.
+     * A chat message was deleted (it stays as a marker): the rows about it. As for forPosts(), a row that holds other
+     * messages stays.
      */
     public function forChatMessage(int $chatMessageId): int;
 
     /**
-     * Posts, comments or chat messages are deleted or become markers (#1344): the rows about them, with one event per
-     * recipient. The database cascades only cover the rows that really go.
+     * Posts, comments, chat messages or lessons are deleted or become markers (#1344): the rows about them, with one event
+     * per recipient. A row that holds other items stays with them, so call this before the items go. The database cascades
+     * only cover the rows that really go, and they delete the whole row. The count is the one of the deleted rows.
      *
      * @param  list<int>  $postIds
      */
@@ -53,6 +55,11 @@ interface PrunesNotifications
      * @param  list<int>  $chatMessageIds
      */
     public function forChatMessages(array $chatMessageIds): int;
+
+    /**
+     * @param  list<int>  $pageIds
+     */
+    public function forPages(array $pageIds): int;
 
     /**
      * An event went back to draft (#1513): its lines go, for every member ("new event", and the lines of the members who
