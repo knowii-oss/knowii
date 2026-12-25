@@ -54,7 +54,7 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
   it('gives the message field the height of a copy of its text, where the browser has no field-sizing', () => {
     expect(css).toContain(
       compact(
-        "@supports not (field-sizing: content) { @container (width < 36rem) { .growing-field { position: relative; } .growing-field::after { content: attr(data-text) ' ';",
+        "@supports not (field-sizing: content) { @container (width < 36rem) { .growing-field { position: relative; } .growing-field::after { content: attr(data-text) ' '; display: block; min-height: calc(var(--spacing) * 11); max-height: min(10rem, 40dvh); padding: calc(var(--spacing) * 2.5) calc(var(--spacing) * 3); overflow: hidden; overflow-wrap: break-word; white-space: pre-wrap; visibility: hidden; }",
       ),
     );
     expect(css).toContain(compact('.growing-field > textarea { position: absolute; inset: 0; height: 100%; }'));
