@@ -10,6 +10,7 @@ import { spyOnFollowApi } from '@/test-utils/notifications';
 import { stubScreen } from '@/test-utils/pointer';
 import { startHistoryMoves } from './history-moves';
 import { HISTORY_SPACES_KEY } from './history-spaces';
+import { pageComponents } from './page-components';
 
 /*
  * The application as main.tsx starts it, with the real pages, router and encryption of the history: only the network, the
@@ -162,12 +163,21 @@ let order: string[] = [];
 const spaceUrl = (space: string) => `/community/harbour/space/${space}`;
 const postUrl = (post: string) => `${spaceUrl('plans')}/post/${post}`;
 
+/**
+ * A visit until its end: the page shows, and Inertia moved it to its top, or in the next turn to its "#". `router.visit` gives
+ * no promise, and the address says nothing about a visit to the page on the screen: its end would fall in the next test
+ */
+async function visitToItsEnd(url: string, options: { method?: 'post' } = {}): Promise<void> {
+  await act(async () => {
+    await new Promise<void>((resolve) => router.visit(url, { ...options, onFinish: () => resolve() }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
 async function visit(url: string, answer: Answer): Promise<void> {
   answers.set(url, answer);
   order = [];
-  await act(async () => {
-    await router.visit(url);
-  });
+  await visitToItsEnd(url);
   await waitFor(() => expect(window.location.pathname).toBe(url));
 }
 
@@ -247,6 +257,8 @@ beforeAll(async () => {
   await act(async () => {
     await import('./main');
   });
+  // The other page of this spec: its modules load here, never in the wait of a test
+  await pageComponents['./Pages/Posts/Show.tsx']?.();
   await title('Space plans');
   historyListeners = listen.mock.calls.filter(([type]) => type === 'popstate').map(([, listener]) => listener);
   listen.mockRestore();
@@ -316,9 +328,7 @@ describe('the comment that an email names (#1393)', () => {
     });
     vi.mocked(window.scrollTo).mockClear();
 
-    await act(async () => {
-      await router.visit('/login', { method: 'post' });
-    });
+    await visitToItsEnd('/login', { method: 'post' });
 
     const article = await screen.findByRole('article', { name: 'Comment by Grace' });
     expect(article).toHaveFocus();
