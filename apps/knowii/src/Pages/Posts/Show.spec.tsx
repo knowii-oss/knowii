@@ -80,6 +80,7 @@ const post: Post = {
   edited_at: null,
   deleted_at: null,
   author: ada,
+  comments_count: 0,
   space_cuid: 's1',
   created_at: now,
   updated_at: now,

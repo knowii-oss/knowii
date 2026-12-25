@@ -39,8 +39,8 @@ export const postSchema = baseEntitySchema.extend({
   // Only for the author of a post that a decision of the team removed (#1394): the cuid of the decision
   removal_case_cuid: z.string().optional(),
   author: authorSchema.nullable(),
-  // Comments and replies, when counted
-  comments_count: z.number().int().optional(),
+  // Comments and replies: in every answer that holds a post
+  comments_count: z.number().int(),
   // When loaded: count per emoji and whether the current member reacted
   reactions: z.array(z.object({ emoji: z.string(), count: z.number().int(), reacted: z.boolean() })).optional(),
   space_cuid: z.string(),
