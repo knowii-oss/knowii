@@ -122,7 +122,8 @@ class NewReports extends NotificationMail
         return new Content(view: 'emails.new-reports', text: 'emails.new-reports-text', with: $this->footerData() + [
             'title' => $this->title(),
             'reports' => array_map(static fn (array $one): array => [
-                'headline' => NewReportMailWords::headline($one['line'], $one['case']),
+                'headline' => $headline = NewReportMailWords::headline($one['line'], $one['case']),
+                'button' => NewReportMailWords::button($headline, count($chosen)),
                 'place' => NewReportMailWords::place($one['case']->item_kind, $one['case']->community),
                 'url' => route('moderation-cases.show', ['communitySlug' => $one['case']->community->slug, 'moderationCase' => $one['case']->cuid]),
             ], $shown),

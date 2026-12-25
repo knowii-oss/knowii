@@ -190,9 +190,7 @@ test('one report: the subject, the place, the button to the case and why the per
         ->and($email->getTo()[0]->getAddress())->toBe('owner@example.com')
         ->and([$email->getCc(), $email->getBcc(), $email->getReplyTo()])->toBe([[], [], []])
         ->and((string) $email->getTextBody())->toContain("Report: Harassment or hate in Open discussion\nA post in Notes\nOpen the report: {$url}\n\nYou got this email because you moderate Notes.\n")
-        ->and((string) $email->getHtmlBody())->toContain('<a class="button" href="'.e($url).'">Open the report</a>')->toContain('A post in Notes')
-        // A heading for each report: the buttons all have the same name
-        ->toContain('<h2 class="headline">Report: Harassment or hate in Open discussion</h2>');
+        ->and((string) $email->getHtmlBody())->toContain('<a class="button" href="'.e($url).'">Open the report</a>')->toContain('A post in Notes');
 });
 
 test('the footer says that the pause and the stop of a community apply, gives the settings, and has no stop link (#1480)', function () {
@@ -279,7 +277,9 @@ test('reports of two communities: one email from the instance, with the name of 
     expect(nrmSubjects())->toBe(['2 reports'])
         ->and($email->getFrom()[0]->getName())->toBe('Knowii')
         ->and((string) $email->getTextBody())->toContain("Report: Spam in Open discussion\nA post in Notes\n")->toContain("Report: Spam in Plants\nA post in Garden\n")
-        ->toContain('You got this email because you moderate Notes and Garden.');
+        ->toContain('You got this email because you moderate Notes and Garden.')
+        // The name of each button tells the reports apart
+        ->and((string) $email->getHtmlBody())->toContain('>Open the report: Spam in Open discussion</a>')->toContain('>Open the report: Spam in Plants</a>');
 });
 
 // When it goes
