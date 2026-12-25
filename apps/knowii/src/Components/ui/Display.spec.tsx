@@ -181,7 +181,8 @@ describe('Toaster', () => {
 
     const region = screen.getByRole('region', { name: 'Notifications' });
     const classes = region.className.split(' ');
-    expect(classes).toContain('bottom-4');
+    // 1rem from the edge, more on a page that has a field there (#1582)
+    expect(classes).toContain('bottom-[var(--toaster-bottom,1rem)]');
     expect(classes.filter((name) => /(^|:)top-/.test(name))).toEqual([]);
     expect(within(region).getByRole('list').className.split(' ')).toEqual(expect.arrayContaining(['items-center', 'sm:items-end']));
   });
