@@ -468,7 +468,7 @@ test('the answer of a request of a link is true: sent, or a link went less than 
         AccountMailCaps::takeProofLink($member);
     }
     $this->post('/user/confirm-with-link', ['return' => 'profile'])
-        ->assertSessionHas(ActionProof::FLASH_ERROR, 'Your address got all the links that we send in a day. Please try again in a few hours.')
+        ->assertSessionHas(ActionProof::FLASH_ERROR, 'Your account got all the confirmation links that we send in a day. Please try again in a few hours.')
         ->assertSessionMissing(ActionProof::FLASH_STATUS);
     Mail::assertQueued(ProofLink::class, 1);
 });
@@ -525,6 +525,26 @@ test('the cap of the links of a proof counts per account, also after a change of
     expect($links->sendProof($member))->toBe(MagicLinks::PROOF_SENT);
     $this->travel(61)->seconds();
     expect($links->sendProof($member))->toBe(MagicLinks::PROOF_DAILY_CAP);
+});
+
+test('the 3 hours after the cap of the day count apart for each kind of link and for each account', function () {
+    $member = proofMember(ActionProof::SIGN_IN_LINK);
+    $other = proofMember(ActionProof::SIGN_IN_LINK, 'other@example.com');
+    // Three lists of 10 places in one day, each with its own 3 hours
+    $places = [
+        fn (): bool => AccountMailCaps::take(AccountMailCaps::SIGN_IN_LINK, $member->email),
+        fn (): bool => AccountMailCaps::takeProofLink($member),
+        fn (): bool => AccountMailCaps::takeProofLink($other),
+    ];
+    foreach ($places as $take) {
+        foreach (range(1, Constants::ACCOUNT_MAILS_PER_ADDRESS_PER_DAY) as $i) {
+            expect($take())->toBeTrue();
+        }
+    }
+    $this->travel(Constants::ACCOUNT_MAILS_OVER_THE_CAP_GAP_HOURS * 3600 + 1)->seconds();
+    foreach ($places as $take) {
+        expect($take())->toBeTrue()->and($take())->toBeFalse();
+    }
 });
 
 test('the request of a link has its own limit per account: other accounts and the public form do not spend it', function () {

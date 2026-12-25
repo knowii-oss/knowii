@@ -10,12 +10,11 @@ use App\Enums\KnowiiReportItemKind;
 use App\Enums\KnowiiReportReason;
 use App\Events\ModerationCases\ModerationCasesChanged;
 use App\Exceptions\BusinessException;
-use App\Mail\IllegalContentReported;
+use App\Jobs\SendIllegalReportMail;
 use App\Models\Community;
 use App\Models\ModerationCase;
 use App\Models\Report;
 use App\Models\User;
-use App\Support\IllegalReportMailCaps;
 use App\Support\InstanceValues;
 use App\Support\ItemReaders;
 use App\Support\PlainText;
@@ -27,10 +26,10 @@ use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Throwable;
 use Visus\Cuid2\Cuid2;
 
 /**
@@ -150,11 +149,10 @@ class ReportContent implements ReportsContent
         }
 
         Log::info('Content reported', ['community' => $community->cuid, 'case' => $report->moderationCase->cuid]);
-        // A new case, or a new person on it: the queue of the people who may decide loads again
-        ModerationCasesChanged::dispatchFor($community, [$report->moderationCase]);
+        self::updateTheTeam($community, $report);
 
         if ($reason === KnowiiReportReason::Illegal) {
-            self::tellOperator($user, $community, $item, $report);
+            self::tellOperator($community, $report);
         }
 
         return $report;
@@ -301,30 +299,42 @@ class ReportContent implements ReportsContent
     /**
      * A report "Against the law" is a notice to the operator too (decision 23 of the reports design): one mail to its
      * contact address, without the name, the username or the cuid of the reporter. The case stays in the queue of the
-     * community. One account causes, and the whole instance sends, at most a number of these mails in any 24 hours
-     * (IllegalReportMailCaps): a report over a number is stored and reaches the team without the mail, its answer is the
-     * same, and the log gets one line for the operator, without the reporter and without the text.
+     * community. The request only queues the job (SendIllegalReportMail), after the commit: the job counts the mail in the
+     * caps and sends it, so the answer to the reporter never waits for the mail and never depends on it
      */
-    private static function tellOperator(User $user, Community $community, ReportableItem $item, Report $report): void
+    private static function tellOperator(Community $community, Report $report): void
     {
-        $contact = config()->string('legal.contact_email', '');
-        if ($contact === '') {
-            return;
-        }
-        $refusal = IllegalReportMailCaps::take($user);
-        if ($refusal !== null) {
-            Log::warning('Mail of a report against the law not sent: '.$refusal, ['community' => $community->cuid, 'case' => $report->moderationCase->cuid]);
-
+        if (config()->string('legal.contact_email', '') === '') {
             return;
         }
 
-        Mail::to($contact)->queue((new IllegalContentReported(
-            communityName: $community->name,
-            itemKind: $item->kind->label(),
-            itemUrl: $item->pageUrl,
-            itemCuid: $item->cuid(),
-            reportText: (string) $report->text,
-            caseCuid: $report->moderationCase->cuid,
-        ))->recordDelivery());
+        DB::afterCommit(static function () use ($community, $report): void {
+            try {
+                dispatch(new SendIllegalReportMail($report->cuid));
+            } catch (Throwable $exception) {
+                Log::warning('Mail of a report against the law not sent: its job was not queued', [...self::logContext($community, $report), 'error' => $exception::class]);
+            }
+        });
+    }
+
+    /**
+     * A new case, or a new person on it: the queue of the people who may decide loads again. The report is stored: an
+     * update that cannot be sent changes nothing of the answer
+     */
+    private static function updateTheTeam(Community $community, Report $report): void
+    {
+        try {
+            ModerationCasesChanged::dispatchFor($community, [$report->moderationCase]);
+        } catch (Throwable $exception) {
+            Log::warning('Live update of the queue of the reports not sent', [...self::logContext($community, $report), 'error' => $exception::class]);
+        }
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function logContext(Community $community, Report $report): array
+    {
+        return ['community' => $community->cuid, 'case' => $report->moderationCase->cuid];
     }
 }
