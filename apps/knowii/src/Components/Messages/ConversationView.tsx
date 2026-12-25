@@ -90,12 +90,13 @@ export function ConversationView(props: ConversationViewProps) {
           <Button
             variant="ghost"
             size="sm"
-            // The name of the member can be long: the button breaks it, and stays in the width of the screen
-            className="h-auto min-h-8 max-w-full shrink py-1 text-left whitespace-normal wrap-anywhere"
+            // The name of the member can be long: the button breaks it, and stays in the width of the screen. The icon keeps
+            // its size, and the target is 44 px high on a small screen
+            className="h-auto min-h-11 max-w-full shrink py-1 text-left whitespace-normal wrap-anywhere md:min-h-8"
             onClick={() => void toggleBlock()}
             loading={busy}
           >
-            <FaBan aria-hidden="true" />
+            <FaBan aria-hidden="true" className="shrink-0" />
             {props.blockedByMe ? `Unblock ${other.name}` : `Block ${other.name}`}
           </Button>
         )}
