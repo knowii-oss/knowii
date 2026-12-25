@@ -15,7 +15,7 @@ The Processor hosts the community of the Controller on Knowii and processes the 
 
 ## 2. Nature and purpose of the processing
 
-Storage, display, transmission and deletion of the data of the community, to run the community features: spaces, posts, comments, reactions, resources, chat, direct messages, courses, invitations, access groups, real-time updates and the emails of the service, which can hold the text of a reply, of a mention or of a direct message, or a decision on a report.
+Storage, display, transmission and deletion of the data of the community, to run the community features: spaces, posts, comments, reactions, resources, chat, direct messages, courses, invitations, access groups, real-time updates and the emails of the service, which can hold the text of a reply, of a mention or of a direct message, a decision on a report, or the reason of a new report and the name of its space.
 
 ## 3. Categories of data and of data subjects
 
