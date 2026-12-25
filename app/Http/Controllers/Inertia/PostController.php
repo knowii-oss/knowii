@@ -34,7 +34,7 @@ class PostController extends Controller
         // The member sees the post and its comments: the notifications about them are seen, not read (#1474)
         $user = $request->user();
         if ($user !== null) {
-            app(MarksNotificationsSeen::class)->seenForPost($user, $post);
+            app(MarksNotificationsSeen::class)->seenOn($user, $post);
         }
 
         JsonResource::withoutWrapping();

@@ -1,8 +1,9 @@
 import type { FocusEvent, KeyboardEvent } from 'react';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from '@inertiajs/react';
 import { FaXmark } from 'react-icons/fa6';
 import { Button } from '@/Components/ui';
+import { useTabVisible } from './use-tab-visible';
 
 // It stays 8 seconds plus 1 second per 20 characters, 20 seconds at most (design 5.3.3)
 export const POPUP_BASE_MS = 8000;
@@ -12,12 +13,6 @@ export const POPUP_MAX_MS = 20_000;
 export function popupDurationMs(text: string): number {
   return Math.min(POPUP_MAX_MS, POPUP_BASE_MS + Math.ceil(text.length / 20) * POPUP_PER_20_CHARACTERS_MS);
 }
-
-const subscribeToVisibility = (onChange: () => void) => {
-  document.addEventListener('visibilitychange', onChange);
-  return () => document.removeEventListener('visibilitychange', onChange);
-};
-const isTabVisible = () => document.visibilityState === 'visible';
 
 export interface NotificationPopupProps {
   // The sentence of the line, or "<N> new for you"
@@ -38,7 +33,7 @@ export interface NotificationPopupProps {
  * not slide with `prefers-reduced-motion`.
  */
 export function NotificationPopup({ text, href, onOpen, onClose }: NotificationPopupProps) {
-  const visible = useSyncExternalStore(subscribeToVisibility, isTabVisible, () => true);
+  const visible = useTabVisible();
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const running = visible && !hovered && !focused;

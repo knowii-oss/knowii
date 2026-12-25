@@ -17,6 +17,7 @@ import { forgetHistoryOfOtherCommunities } from '../../history-spaces';
 import { NotificationPopup } from './NotificationPopup';
 import { notificationHref } from './notification-link';
 import { isOpenThread } from './notification-open-thread';
+import { isTabVisible } from './use-tab-visible';
 
 /**
  * What the screens do after an event of the server: the cuids of the rows that changed, and whether more rows than one
@@ -180,7 +181,7 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
   // The pop-up (design 5.3, 9.4): only for new level 1 lines, only when the tab is visible, never for the thread that is open
   // on the page, never while the panel is open. Its text is not announced again: the live region already said it.
   const showPopup = useCallback((items: Notification[]) => {
-    if (!popupsOnRef.current || panelOpen.current || document.visibilityState !== 'visible') {
+    if (!popupsOnRef.current || panelOpen.current || !isTabVisible()) {
       return;
     }
     const candidates = items.filter((item) => item.level === 1 && !isOpenThread(notificationHref(item, routeRef.current)));
@@ -214,6 +215,30 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
     setPopup(next);
   }, []);
 
+  // A comment or a message that came on the open page is on screen (design 6.1): its line is seen. In a hidden tab, it waits
+  // until the member comes back to the tab, and to this page
+  const arrivedOnPage = useRef<Notification[]>([]);
+  const isOnPage = useCallback(
+    (item: Notification) =>
+      (item.target.comment_cuid !== null || item.target.chat_message_cuid !== null) &&
+      isOpenThread(notificationHref(item, routeRef.current)),
+    [],
+  );
+  const seeArrivals = useCallback(() => {
+    if (!isTabVisible()) {
+      return;
+    }
+    const cuids = arrivedOnPage.current.filter(isOnPage).map((item) => item.cuid);
+    arrivedOnPage.current = [];
+    if (cuids.length > 0) {
+      void knowiiApiClient.notifications.seen(cuids);
+    }
+  }, [isOnPage]);
+  useEffect(() => {
+    document.addEventListener('visibilitychange', seeArrivals);
+    return () => document.removeEventListener('visibilitychange', seeArrivals);
+  }, [seeArrivals]);
+
   // A new level 1 row that the member did not see: say who and what, once (the count is never announced)
   const announceArrivals = useCallback(
     async (cuids: string[]) => {
@@ -233,8 +258,10 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
       });
       announce(fresh);
       showPopup(fresh);
+      arrivedOnPage.current.push(...fresh.filter(isOnPage));
+      seeArrivals();
     },
-    [announce, showPopup],
+    [announce, isOnPage, seeArrivals, showPopup],
   );
 
   const notify = useCallback(

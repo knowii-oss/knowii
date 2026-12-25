@@ -5,6 +5,7 @@ import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog
 import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
 import { HereNowButton } from '@/Components/Presence/HereNowButton';
+import { useTabVisible } from '@/Components/Notifications/use-tab-visible';
 import { TypingIndicator } from '@/Components/Presence/TypingIndicator';
 import { Button, cn, EmptyState, LoadMoreButton, useCoarsePointer, useFocusAfterRender, useMediaQuery } from '@/Components/ui';
 import { focusInView } from '@/Components/ui/use-focus-after-render';
@@ -219,13 +220,23 @@ export function ChatRoom(props: ChatRoomProps) {
     [notifyTyping, stopTyping],
   );
 
-  // Remember what the member read (unread markers)
+  // Remember what the member read (unread markers, the mentions): the newest message, and the newest reply of the open thread.
+  // Only what is on screen: a hidden tab waits until the member comes back (design 6.1)
+  const tabVisible = useTabVisible();
   const lastCuid = messages.at(-1)?.cuid;
+  const lastReplyCuid = thread?.replies?.at(-1)?.cuid;
+  const markedAsRead = useRef(new Set<string>());
   useEffect(() => {
-    if (lastCuid && currentUserCuid) {
-      void backend.markAsRead(lastCuid);
+    if (!tabVisible || !currentUserCuid) {
+      return;
     }
-  }, [lastCuid, currentUserCuid, backend]);
+    for (const cuid of [lastCuid, lastReplyCuid]) {
+      if (cuid && !markedAsRead.current.has(cuid)) {
+        markedAsRead.current.add(cuid);
+        void backend.markAsRead(cuid);
+      }
+    }
+  }, [tabVisible, lastCuid, lastReplyCuid, currentUserCuid, backend]);
 
   useEffect(() => {
     latest.current = { editing, threadCuid, threadLoaded: thread !== null && thread.replies !== null };
