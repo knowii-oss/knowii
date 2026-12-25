@@ -602,6 +602,23 @@ test('many emails that are refused give one new email, and a report of more than
     expect(nrmDue())->toBe([])->and(array_unique(nrmRows()))->toBe(['skipped'])->and(Notification::query()->count())->toBe(8);
 });
 
+test('on a queue that does not wait, an email that is refused for its moment ends (#1480)', function () {
+    config()->set('queue.default', 'sync');
+    nrmAt('2026-12-01T23:00:00Z');
+    nrmReport();
+
+    expect(nrmRows())->toBe(['skipped'])->and(nrmSent())->toBe([])->and(Notification::query()->count())->toBe(1);
+
+    // Due now, and refused by a pause that started: one new email, which does not wait either
+    nrmAt('2026-12-02T10:00:00Z');
+    $line = Notification::query()->sole();
+    $line->forceFill(['updated_at' => now()])->save();
+    NotificationEmailSetting::factory()->pausedUntil(now()->addHour())->create(['user_id' => $this->owner->id]);
+    Mail::to($this->owner)->queue(new NewReports($this->owner));
+
+    expect(nrmRows())->toBe(['skipped', 'skipped', 'skipped'])->and(nrmSent())->toBe([]);
+});
+
 test('the new email is for the reports of the communities that are not stopped (#1480)', function () {
     nrmReport();
     $garden = Community::factory()->create(['owner_id' => $this->owner->id, 'name' => 'Garden']);

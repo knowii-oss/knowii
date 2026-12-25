@@ -78,12 +78,13 @@ class NewReports extends NotificationMail
     }
 
     /**
-     * Refused for its moment: the lines that wait get another one
+     * Refused for its moment: the lines that wait get another one. Not when the queue did not wait for the moment of this email:
+     * it would not wait for the next one, and the two would call each other without an end
      */
     public function skip(string $refusal): void
     {
         parent::skip($refusal);
-        if (in_array($refusal, [...NotificationMailGate::MOMENTS, NotificationMailGate::REPORT_LIMIT], true)) {
+        if (! $this->isBeforeItsMoment() && in_array($refusal, [...NotificationMailGate::MOMENTS, NotificationMailGate::REPORT_LIMIT], true)) {
             NewReportMails::queueAgain($this->user);
         }
     }
