@@ -1,6 +1,6 @@
 ---
 title: Content policy
-updated: 2026-12-20
+updated: 2026-12-25
 draft: false
 ---
 
@@ -41,7 +41,7 @@ When content shows a threat to the life or safety of a person, we tell the polic
 
 ## 4. How to report content
 
-If you are a member of the community, use "Report" on a post, a comment, a chat message, a direct message, a resource or a member profile. Choose a reason and, if you want, add a few words. For content that you think is illegal, say why, and confirm that your report is correct and complete; DeveloPassion SRL also receives such a report, without your name. Only the people of the team who can decide on that content see your report, with your name. The author is not told who reported. You see at once that we received it, and later what was decided, in "Your reports". You can send a limited number of reports each day.
+If you are a member of the community, use "Report" on a post, a comment, a chat message, a direct message, a resource, an event or a member profile. Choose a reason and, if you want, add a few words. For content that you think is illegal, say why, and confirm that your report is correct and complete; DeveloPassion SRL also receives such a report, without your name. Only the people of the team who can decide on that content see your report, with your name. The author is not told who reported. You see at once that we received it, and later what was decided, in "Your reports". You can send a limited number of reports each day.
 
 A direct message is seen by its participants only. When you report one, the team sees that message and up to five earlier messages that its author, you or another person who reported it wrote in the conversation. A message of another participant in between shows without its text or name. The team sees nothing else. In a conversation of two people, if the message is removed, its author can guess who reported it.
 
