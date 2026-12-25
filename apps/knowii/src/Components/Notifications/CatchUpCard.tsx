@@ -36,7 +36,7 @@ const STATUS_MS = 4000;
 type CardState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: CatchUp };
 
 function lineKey(line: CatchUpLine, index: number): string {
-  return `${line.kind}-${line.target.post_cuid ?? line.target.chat_message_cuid ?? line.target.resource_cuid ?? line.target.page_slug ?? line.target.event_cuid ?? line.target.decision_cuid ?? line.target.report_cuid ?? ''}-${index}`;
+  return `${line.kind}-${line.target.post_cuid ?? line.target.chat_message_cuid ?? line.target.resource_cuid ?? line.target.page_slug ?? line.target.event_cuid ?? line.target.decision_cuid ?? line.target.report_cuid ?? line.target.moderation_case_cuid ?? ''}-${index}`;
 }
 
 /**
@@ -168,7 +168,7 @@ export function CatchUpCard({ community, headingLevel = 2, showCommunity = false
               const detail = catchUpLineDetail(line);
               const body = (
                 <>
-                  {/* The result comes last in a line about a decision on a report (#1480): it is never cut */}
+                  {/* The result or the place comes last in a line about a report (#1480): it is never cut */}
                   <span dir="auto" className={cn('block text-sm font-bold text-primary', line.message ? 'wrap-anywhere' : 'truncate')}>
                     {catchUpLineHeadline(line, zone)}
                   </span>

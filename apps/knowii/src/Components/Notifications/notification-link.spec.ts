@@ -152,6 +152,14 @@ describe('notificationHref (#1484)', () => {
     expect(threadOf(makeNotification('a', { kind: 'report_result', space: null, target: { ...none, report_cuid: 'r1' } }))).toBeNull();
   });
 
+  it('opens the page of the case for a new report, without a space (#1480)', () => {
+    const target: NotificationTarget = { ...NO_TARGET, moderation_case_cuid: 'm1' };
+    const line = makeNotification('a', { kind: 'report_new', space: null, target });
+
+    expect(notificationHref(line, route)).toBe('/moderation-cases.show/knowii/m1');
+    expect(threadOf(line)).toBeNull();
+  });
+
   it('has no address without a space, or without a target', () => {
     expect(notificationHref(makeNotification('a', { space: null }), route)).toBeNull();
     const empty: NotificationTarget = {

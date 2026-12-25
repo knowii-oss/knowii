@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\ModerationCases;
 use App\Support\Pagination;
 use App\Support\SpaceTree;
+use App\Support\UnseenOnPage;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -83,6 +84,8 @@ class ModerationCasePageController extends Controller
             'spaceGroups' => static fn () => SpaceTree::forNavigation($community, $user, $request),
             // With `can_remove_member` and `next_case_cuid` for the reader, as the API gives them
             'moderationCase' => static fn () => $case->load(['author', 'space', 'decider', 'reports.reporter'])->loadCount('reports')->toResource()->withLargeFields(),
+            // The line about this report that the person did not see yet (#1480)
+            'unseenNotifications' => static fn (): array => UnseenOnPage::ofCase($user, $case),
         ]);
     }
 }

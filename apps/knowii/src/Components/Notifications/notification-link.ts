@@ -1,6 +1,7 @@
 import type { Notification } from '@knowii/common';
 import {
   EVENT_URL,
+  MODERATION_CASE_URL,
   POST_URL,
   RESOURCE_URL,
   SPACE_URL,
@@ -61,6 +62,7 @@ export const messageInAddress = (): string | null => itemInAddress(messageAnchor
  * 6. a comment of an event (#1516): the event page with `#comment-{cuid}`
  * 7. a decision on a report (#1480): the report or the decision on "Your reports", which needs no space and no community. The
  *    query is in alphabetical order, so that the router keeps the fragment
+ * 8. a new report (#1480): the page of its case, which needs no space
  *
  * The server builds the same addresses for its emails (ItemAddress.php): one table of cases tests both. The ones of point 7
  * are in ModerationMessages.php.
@@ -75,6 +77,9 @@ export function notificationHref(notification: Pick<Notification, 'community' | 
   }
   if (target.report_cuid) {
     return `${route(USER_REPORTS_URL, { [USER_REPORTS_REPORT_QUERY_PARAM]: target.report_cuid })}#${reportAnchor(target.report_cuid)}`;
+  }
+  if (target.moderation_case_cuid) {
+    return route(MODERATION_CASE_URL, { communitySlug: community.slug, moderationCase: target.moderation_case_cuid });
   }
   if (!space) {
     return null;

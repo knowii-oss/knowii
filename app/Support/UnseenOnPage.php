@@ -3,12 +3,15 @@
 namespace App\Support;
 
 use App\Constants;
+use App\Enums\KnowiiNotificationKind;
 use App\Models\Comment;
 use App\Models\CommunityResource;
 use App\Models\Event;
+use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\Post;
 use App\Models\User;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -56,8 +59,6 @@ final class UnseenOnPage
     }
 
     /**
-     * `updated_at` moves when something joins the line: the client marks each state of a line once
-     *
      * @param  list<int>|null  $shown
      * @return list<array{cuid: string, updated_at: string}>
      */
@@ -69,16 +70,37 @@ final class UnseenOnPage
             $item instanceof Event => 'event_id',
         };
 
+        return self::linesOf($user, static fn (Builder $query) => $query
+            ->when(
+                $shown === null,
+                static fn (Builder $all) => $all->whereIn('comment_id', Comment::query()->where($column, $item->id)->select('id')),
+                static fn (Builder $some) => $some->whereIn('id', NotificationLines::endingOn($user, $column, $item->id, $shown ?? [])),
+            )
+            ->when($withPost, static fn (Builder $post) => $post->orWhere('post_id', $item->id)));
+    }
+
+    /**
+     * The line about a new report, on the page of its case (#1480): a person who opens the case from the queue saw it
+     *
+     * @return list<array{cuid: string, updated_at: string}>
+     */
+    public static function ofCase(User $user, ModerationCase $case): array
+    {
+        return self::linesOf($user, static fn (Builder $query) => $query->where('moderation_case_id', $case->id)->where('kind', KnowiiNotificationKind::ReportNew));
+    }
+
+    /**
+     * `updated_at` moves when something joins the line: the client marks each state of a line once
+     *
+     * @param  Closure(Builder<Notification>): Builder<Notification>  $about
+     * @return list<array{cuid: string, updated_at: string}>
+     */
+    private static function linesOf(User $user, Closure $about): array
+    {
         return array_values(Notification::query()
             ->where('user_id', $user->id)
             ->whereNull('seen_at')
-            ->where(static fn (Builder $query) => $query
-                ->when(
-                    $shown === null,
-                    static fn (Builder $all) => $all->whereIn('comment_id', Comment::query()->where($column, $item->id)->select('id')),
-                    static fn (Builder $some) => $some->whereIn('id', NotificationLines::endingOn($user, $column, $item->id, $shown ?? [])),
-                )
-                ->when($withPost, static fn (Builder $post) => $post->orWhere('post_id', $item->id)))
+            ->where($about)
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
             ->limit(Constants::NOTIFICATIONS_SEEN_MAX)

@@ -195,7 +195,7 @@ describe('notificationSentence (#1484)', () => {
     expect(notificationSettingsLinkName(notification({ space: line.space }))).toBe(`Notification settings for ${isolated[0]}`);
   });
 
-  it('shows the words of the server for a decision on a report, whatever else the line holds (#1480)', () => {
+  it('shows the words of the server for a report or a decision on it, whatever else the line holds (#1480)', () => {
     for (const kind of MODERATION_KINDS) {
       const line = notification({
         kind,
@@ -208,7 +208,32 @@ describe('notificationSentence (#1484)', () => {
       });
       expect(notificationSentence(line)).toBe('Your post in Knowii was removed');
     }
-    expect(MODERATION_KINDS).toEqual(['moderation_decision', 'report_result']);
+    expect(MODERATION_KINDS).toEqual(['moderation_decision', 'report_result', 'report_new']);
+  });
+
+  it('has words for a new report, its reason and its case, also when the server gives no words (#1480)', () => {
+    const line = notificationSchema.parse({
+      ...resource,
+      kind: 'report_new',
+      level: 1,
+      reason: 'moderates_community',
+      message: 'Report: Spam, Harassment or hate in Open discussion',
+      actor: null,
+      actors: [],
+      title: null,
+      excerpt: '',
+      space: null,
+      target: { ...resource.target, moderation_case_cuid: 'm1' },
+    });
+
+    expect(notificationSentence(line)).toBe('Report: Spam, Harassment or hate in Open discussion');
+    expect(notificationSentence({ ...line, message: null })).toBe('A new report');
+    expect(notificationReasonSentence(line)).toBe('You moderate Knowii.');
+    // The name keeps the direction of its own letters
+    expect(notificationReasonSentence({ ...line, community: { ...line.community, name: 'الحديقة' } })).toBe(
+      'You moderate \u2068الحديقة\u2069.',
+    );
+    expect(line.target.moderation_case_cuid).toBe('m1');
   });
 
   it('uses the last author when the bundle has no list, and "Deleted member" without an author', () => {
