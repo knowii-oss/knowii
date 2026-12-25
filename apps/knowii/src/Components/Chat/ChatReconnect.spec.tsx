@@ -122,6 +122,12 @@ const comes = (next: ChatMessage) => {
   );
 };
 
+const setVisibility = (state: 'visible' | 'hidden') =>
+  act(async () => {
+    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+
 const thumbs = (count: number, reacted: boolean): ReactionSummary => [{ emoji: '👍', count, reacted }];
 const toggleGives = (count: number) => vi.spyOn(knowiiApiClient.communities.reactions, 'toggle').mockResolvedValue(ok(thumbs(count, true)));
 const inMessage = (id: string) => within(document.getElementById(id) as HTMLElement);
@@ -468,6 +474,35 @@ describe('the open thread after a lost connection (#1849)', () => {
   });
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('marks no reply over the missed ones when the thread did not load again (#1393)', async () => {
+    vi.mocked(chat.thread).mockResolvedValueOnce(ok({ message: first, replies: [reply] }));
+    render(room());
+    await openThread();
+    vi.mocked(chat.markAsRead).mockClear();
+    vi.mocked(chat.thread).mockResolvedValueOnce(refused(500));
+    await reconnect();
+    const live = message(11, { parent_cuid: 'm1' });
+    vi.mocked(chat.get).mockImplementation((_community, _space, cuid) => Promise.resolve(ok(cuid === 'm11' ? live : first)));
+
+    await act(async () => emitSocketEvent(CHANNEL, 'space.message.created', { space_cuid: 's1', message_cuid: 'm11', parent_cuid: 'm1' }));
+
+    expect(screen.getByRole('log', { name: 'Replies' })).toHaveTextContent('Text 11.');
+    expect(chat.markAsRead).not.toHaveBeenCalled();
+  });
+
+  it('marks no own reply: it can stand over a missed one (#1393)', async () => {
+    vi.mocked(chat.thread).mockResolvedValueOnce(ok({ message: first, replies: [reply] }));
+    render(room());
+    await openThread();
+    const own = message(11, { parent_cuid: 'm1' }, 'me');
+    vi.mocked(chat.get).mockImplementation((_community, _space, cuid) => Promise.resolve(ok(cuid === 'm11' ? own : first)));
+
+    await act(async () => emitSocketEvent(CHANNEL, 'space.message.created', { space_cuid: 's1', message_cuid: 'm11', parent_cuid: 'm1' }));
+
+    expect(screen.getByRole('log', { name: 'Replies' })).toHaveTextContent('Text 11.');
+    expect(vi.mocked(chat.markAsRead).mock.calls.map(([, , cuid]) => cuid)).toEqual(['m3', 'm9']);
   });
 
   it('shows an own reaction in the room too, and one from the room in the thread', async () => {
@@ -1127,11 +1162,6 @@ describe('what a screen reader hears, and what counts as read (#1849)', () => {
 
   // The read of a message reads the notification lines about it and about the ones before it (MarkChatAsRead)
   it('marks nothing in a hidden tab, also when the missed messages show; the member who comes back marks them (#1393)', async () => {
-    const setVisibility = (state: 'visible' | 'hidden') =>
-      act(async () => {
-        Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
-        document.dispatchEvent(new Event('visibilitychange'));
-      });
     render(room());
     vi.mocked(chat.markAsRead).mockClear();
     await setVisibility('hidden');
@@ -1156,5 +1186,126 @@ describe('what a screen reader hears, and what counts as read (#1849)', () => {
     await reconnect();
 
     expect(vi.mocked(chat.markAsRead).mock.calls).toEqual([['c1', 's1', 'm9']]);
+  });
+});
+
+// The email about direct messages and the notifications follow the read marker (#1393)
+describe.each([
+  { name: 'a chat space', isSpace: true },
+  { name: 'a conversation', isSpace: false },
+])('the read marker of $name (#1393)', ({ isSpace }) => {
+  const channel = isSpace ? CHANNEL : 'conversation.k1';
+  const open = () =>
+    render(isSpace ? room() : room({ backend: directBackend, live: { type: 'conversation', conversationCuid: 'k1' } })).unmount;
+  const list = () => (isSpace ? vi.mocked(chat.list) : vi.mocked(conversations.messages));
+  const marked = () => vi.mocked(isSpace ? chat.markAsRead : conversations.markAsRead).mock.calls.map(([, , cuid]) => cuid);
+  const comesHere = (next: ChatMessage) => {
+    server = [...server, next];
+    return act(async () =>
+      isSpace
+        ? emitSocketEvent(channel, 'space.message.created', { space_cuid: 's1', message_cuid: next.cuid, parent_cuid: null })
+        : emitSocketEvent(channel, 'conversation.message.created', { conversation_cuid: 'k1', message_cuid: next.cuid }),
+    );
+  };
+
+  beforeEach(() => {
+    vi.spyOn(conversations, 'markAsRead').mockResolvedValue(ok(undefined));
+    vi.spyOn(conversations, 'messages').mockImplementation((_community, _conversation, before) => Promise.resolve(pageBefore(before)));
+    vi.spyOn(conversations, 'message').mockImplementation((_community, _conversation, cuid) => {
+      const found = server.find((item) => item.cuid === cuid);
+      return Promise.resolve(found ? ok(found) : refused(404));
+    });
+  });
+  afterEach(() => setVisibility('visible'));
+
+  it('goes to the message that the address of an email names', async () => {
+    window.history.replaceState(null, '', '/?message=m2');
+    open();
+
+    await waitFor(() => expect(document.getElementById('message-m2')).toHaveFocus());
+  });
+
+  it('waits for the member in a hidden tab, for the first messages and for a live one', async () => {
+    await setVisibility('hidden');
+    open();
+    await comesHere(message(4));
+    expect(shown()).toEqual(texts(1, 4));
+    expect(marked()).toEqual([]);
+
+    await setVisibility('visible');
+
+    expect(marked()).toEqual(['m4']);
+  });
+
+  it('waits for the member in a hidden tab after a lost connection too', async () => {
+    open();
+    await setVisibility('hidden');
+    server = range(1, 5);
+    await reconnect(channel);
+    expect(shown()).toEqual(texts(1, 5));
+    expect(marked()).toEqual(['m3']);
+
+    await setVisibility('visible');
+
+    expect(marked()).toEqual(['m3', 'm5']);
+  });
+
+  it('stays before the missed messages when their read failed, and moves when the room shows them', async () => {
+    vi.useFakeTimers();
+    try {
+      open();
+      server = range(1, 5);
+      list().mockResolvedValueOnce(refused(500));
+      await reconnect(channel);
+      await comesHere(message(6));
+      expect(shown()).toEqual([...texts(1, 3), 'Text 6.']);
+      expect(marked()).toEqual(['m3']);
+
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
+
+      expect(shown()).toEqual(texts(1, 6));
+      expect(marked()).toEqual(['m3', 'm6']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stays before the missed messages while their read runs', async () => {
+    open();
+    server = range(1, 5);
+    let end: () => void = () => undefined;
+    list().mockReturnValueOnce(new Promise((resolve) => (end = () => resolve(pageBefore()))));
+    await reconnect(channel);
+    await comesHere(message(6));
+    expect(marked()).toEqual(['m3']);
+
+    await act(async () => end());
+
+    expect(marked()).toEqual(['m3', 'm6']);
+  });
+
+  it('does not move with an own message, which can be sent during a loss that the page did not notice yet', async () => {
+    open();
+    await comesHere(message(4, {}, 'me'));
+    expect(shown()).toEqual(texts(1, 4));
+    expect(marked()).toEqual(['m3']);
+
+    await comesHere(message(5));
+
+    expect(marked()).toEqual(['m3', 'm5']);
+  });
+
+  it('goes to the last message before the gap for a member who comes back after a read that failed', async () => {
+    await setVisibility('hidden');
+    open();
+    server = range(1, 5);
+    list().mockResolvedValueOnce(refused(500));
+    await reconnect(channel);
+    await comesHere(message(6));
+
+    await setVisibility('visible');
+
+    expect(marked()).toEqual(['m3']);
   });
 });

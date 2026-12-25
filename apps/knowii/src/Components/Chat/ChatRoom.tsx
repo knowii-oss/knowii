@@ -90,6 +90,9 @@ const QUIET_MS = 1000;
 
 type Place = 'room' | 'thread';
 
+const newestOfOthers = (list: ChatMessage[], currentUserCuid: string | null) =>
+  list.findLast((message) => message.author?.cuid !== currentUserCuid);
+
 const olderLoadedText = (count: number) => (count === 1 ? '1 older message loaded' : `${count} older messages loaded`);
 
 /**
@@ -218,23 +221,33 @@ export function ChatRoom(props: ChatRoomProps) {
     [notifyTyping, stopTyping],
   );
 
+  // The newest message with no missed message under it (ReadTarget). A live message, or a live change
+  // of the newest one, moves it while the room misses nothing: the last loss has its read. An own message does not: it can be
+  // sent during a loss that the page did not notice yet
+  const joint = useRef(props.initialMessages.at(-1)?.cuid ?? null);
+  const drops = useRef({ heard: 0, read: 0 });
+  // A loss waits for its read, or the read failed
+  const [missesMessages, setMissesMessages] = useState(false);
+
   // Remember what the member read (unread markers, the mentions): the newest message, and the newest reply of the open thread.
-  // Only what is on screen: a hidden tab waits until the member comes back (design 6.1)
+  // Only what is on screen: a hidden tab waits until the member comes back (design 6.1). The marker says that everything
+  // before it is read too: after a lost connection, it stays before the missed messages until the room shows them. An own
+  // message moves nothing: it is never unread, and it can be sent during a loss that the page did not notice yet
   const tabVisible = useTabVisible();
-  const lastCuid = messages.at(-1)?.cuid;
-  const lastReplyCuid = thread?.replies?.at(-1)?.cuid;
+  const lastCuid = newestOfOthers(messages, currentUserCuid)?.cuid;
+  const lastReplyCuid = thread?.isWhole ? newestOfOthers(thread.replies ?? [], currentUserCuid)?.cuid : undefined;
   const markedAsRead = useRef(new Set<string>());
   useEffect(() => {
     if (!tabVisible || !currentUserCuid) {
       return;
     }
-    for (const cuid of [lastCuid, lastReplyCuid]) {
+    for (const cuid of [missesMessages ? joint.current : lastCuid, lastReplyCuid]) {
       if (cuid && !markedAsRead.current.has(cuid)) {
         markedAsRead.current.add(cuid);
         void backend.markAsRead(cuid);
       }
     }
-  }, [tabVisible, lastCuid, lastReplyCuid, currentUserCuid, backend]);
+  }, [tabVisible, missesMessages, lastCuid, lastReplyCuid, currentUserCuid, backend]);
 
   useEffect(() => {
     latest.current = { editing, threadCuid, threadLoaded: thread !== null && thread.replies !== null };
@@ -283,11 +296,6 @@ export function ChatRoom(props: ChatRoomProps) {
     [applyMessage, backend],
   );
 
-  // The newest message with no missed message under it (ReadTarget). A live message, or a live change
-  // of the newest one, moves it while the room misses nothing: the last loss has its read. An own message does not: it can be
-  // sent during a loss that the page did not notice yet
-  const joint = useRef(props.initialMessages.at(-1)?.cuid ?? null);
-  const drops = useRef({ heard: 0, read: 0 });
   const comesLive = async (cuid: string) => {
     const isSure = drops.current.heard === drops.current.read;
     if ((await reload(cuid)) && isSure && feedNow.current.messages.at(-1)?.cuid === cuid) {
@@ -334,6 +342,7 @@ export function ChatRoom(props: ChatRoomProps) {
       const result = catchUp(shown, newest, received);
       joint.current = newest.messages.at(-1)?.cuid ?? null;
       drops.current.read = readOf.current;
+      setMissesMessages(drops.current.heard !== drops.current.read);
       const inEdit = latest.current.editing?.place === 'room' ? latest.current.editing.cuid : null;
       if (inEdit !== null && !result.feed.messages.some((message) => message.cuid === inEdit)) {
         const left = shown.messages.find((message) => message.cuid === inEdit);
@@ -359,6 +368,7 @@ export function ChatRoom(props: ChatRoomProps) {
     live as { type: 'space'; communityCuid: string; spaceCuid: string },
     () => {
       drops.current.heard += 1;
+      setMissesMessages(true);
       missed.read();
       // A column can stay open for long. The answer of a thread that still loads can be older than this moment
       if (thread !== null && (thread.replies !== null || thread.problem === null)) {

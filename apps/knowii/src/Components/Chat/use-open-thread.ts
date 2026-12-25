@@ -23,6 +23,10 @@ export interface OpenThread {
    * `gone`: the server gives this reader no thread at this address. `failed`: the request did not work, and can work later
    */
   problem: 'gone' | 'failed' | null;
+  /**
+   * The last request gave the replies. While it loads again (a lost connection), and after a failure, replies can miss
+   */
+  isWhole: boolean;
 }
 
 // The answers that say that there is no thread here for this reader: refused, not found, or the message is a reply
@@ -57,7 +61,7 @@ export function useOpenThread(
 ): OpenThreadState {
   const [thread, setThread] = useState<OpenThread | null>(() => {
     const cuid = fetchThread ? firstCuid() : null;
-    return cuid === null ? null : { cuid, message: findMessage(cuid), replies: null, problem: null };
+    return cuid === null ? null : { cuid, message: findMessage(cuid), replies: null, problem: null, isWhole: false };
   });
   // The last request, and what it gives
   const last = useRef<{ cuid: string | null; result: Promise<boolean> }>({ cuid: null, result: Promise.resolve(false) });
@@ -72,7 +76,11 @@ export function useOpenThread(
         return false;
       }
       const message = findMessage(cuid);
-      setThread((current) => (current?.cuid === cuid ? { ...current, problem: null } : { cuid, message, replies: null, problem: null }));
+      setThread((current) =>
+        current?.cuid === cuid
+          ? { ...current, problem: null, isWhole: false }
+          : { cuid, message, replies: null, problem: null, isWhole: false },
+      );
       const result = await fetchThread(cuid);
       if (!isLast()) {
         // The same thread loads again: the later request gives it
@@ -90,9 +98,10 @@ export function useOpenThread(
               result.data.replies.map((reply) => received.newest(reply)),
             ),
           problem: null,
+          isWhole: true,
         });
       } else if (GONE_STATUSES.includes(result.status)) {
-        setThread({ cuid, message: null, replies: null, problem: 'gone' });
+        setThread({ cuid, message: null, replies: null, problem: 'gone', isWhole: false });
       } else {
         setThread((current) => current && { ...current, problem: 'failed' });
       }

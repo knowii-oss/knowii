@@ -32,7 +32,7 @@ function renderPanel(props: Partial<ThreadPanelProps> = {}) {
   return render(
     <ThreadPanel
       asColumn={false}
-      thread={{ cuid: 'm1', message: parent(), replies: [], problem: null }}
+      thread={{ cuid: 'm1', message: parent(), replies: [], problem: null, isWhole: true }}
       onClose={vi.fn()}
       onRetry={vi.fn()}
       focusRequest={0}
@@ -86,7 +86,7 @@ describe('the follow control of a chat thread (#1497)', () => {
   it('shows no control for a deleted message', async () => {
     renderPanel({
       follow: { spaceCuid: 's1' },
-      thread: { cuid: 'm1', message: parent({ deleted_at: new Date() }), replies: [], problem: null },
+      thread: { cuid: 'm1', message: parent({ deleted_at: new Date() }), replies: [], problem: null, isWhole: true },
     });
 
     await waitFor(() => expect(screen.getByText('First message')).toBeInTheDocument());
