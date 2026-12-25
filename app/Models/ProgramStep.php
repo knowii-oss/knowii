@@ -3,9 +3,12 @@
 namespace App\Models;
 
 use App\Enums\KnowiiProgramStepKind;
+use App\Http\Resources\ProgramStepResource;
+use App\Support\ProgramStepView;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Database\Factories\ProgramStepFactory;
+use Illuminate\Database\Eloquent\Attributes\UseResource;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -35,12 +38,23 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *
  * @method static \Database\Factories\ProgramStepFactory factory($count = null, $state = [])
  */
+#[UseResource(ProgramStepResource::class)]
 class ProgramStep extends Model
 {
     use GeneratesCuid;
 
     /** @use HasFactory<ProgramStepFactory> */
     use HasFactory;
+
+    /**
+     * What the reader of the answer gets of the step. Not a column: ProgramPaths sets it. Null: the step answers as closed
+     */
+    public ?ProgramStepView $view = null;
+
+    /**
+     * Whether the reader of the answer writes the programs of the community. Not a column: ProgramPaths sets it
+     */
+    public bool $readerManages = false;
 
     /**
      * @var list<string>

@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Http\Resources\ProgramStageResource;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Database\Factories\ProgramStageFactory;
+use Illuminate\Database\Eloquent\Attributes\UseResource;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -29,6 +31,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * @method static \Database\Factories\ProgramStageFactory factory($count = null, $state = [])
  */
+#[UseResource(ProgramStageResource::class)]
 class ProgramStage extends Model
 {
     use GeneratesCuid;
