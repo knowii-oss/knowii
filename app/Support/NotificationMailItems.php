@@ -15,6 +15,7 @@ use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Models\Event;
 use App\Models\MailDeliveryItem;
+use App\Models\Mention;
 use App\Models\Notification;
 use App\Models\NotificationFollow;
 use App\Models\NotificationSpaceLevel;
@@ -46,8 +47,8 @@ final class NotificationMailItems
     public const array KINDS = [KnowiiNotificationKind::Mention, KnowiiNotificationKind::CommentReply, KnowiiNotificationKind::PostComment, KnowiiNotificationKind::EventComment];
 
     /**
-     * The items that wait, one row for each. A line holds its first item, and the later ones of the same post, event or
-     * comment (NotificationBundles has the same rule for the list). `carried` is the highest item of the line that an email
+     * The items that wait, one row for each. A line holds the items of the same post, event or comment since the first one that
+     * the member did not see: by date and not by id, because the jobs of two replies can run in any order. `carried` is the highest item of the line that an email
      * carried: the emails of the statuses of NotificationMailGate::COUNTED, without the email of the question itself
      */
     private const string WAITING = <<<'SQL'
@@ -87,7 +88,7 @@ final class NotificationMailItems
         )
         SQL;
 
-    private const string ANSWER = 'answer.id >= line.comment_id and answer.created_at >= line.unseen_since'
+    private const string ANSWER = 'answer.created_at >= line.unseen_since'
         .' and answer.deleted_at is null and answer.author_id is not null and answer.author_id <> line.user_id';
 
     /**
@@ -153,7 +154,7 @@ final class NotificationMailItems
             }
             $thread = self::threadOf($item, $page);
             $isHidden = static fn (Post|Comment|ChatMessage|CommunityResource|Event $other): bool => isset($checks['reported'][ModerationCases::itemKey($other)])
-                || (! $other instanceof CommunityResource && in_array(NotificationItem::actorOf($other), $checks['blocked'], true))
+                || in_array($other instanceof CommunityResource ? $other->curator?->user_id : NotificationItem::actorOf($other), $checks['blocked'], true)
                 || (! $other instanceof CommunityResource && ! $other instanceof Event && $other->isDeleted());
             $author = $item->author;
             $itemKey = ModerationCases::itemKey($item);
@@ -161,6 +162,8 @@ final class NotificationMailItems
                 || ! $choices->allowsCommunity($community->id)
                 || $author === null
                 || $isHidden($item)
+                // An edit removed the mention
+                || ($line->kind === KnowiiNotificationKind::Mention && ! isset($checks['mentions'][$itemKey]))
                 || in_array($space->id, $checks['mutedSpaces'], true)
                 || in_array($thread, $checks['mutedThreads'], true)
                 || ($page instanceof Event && $page->isDraft() && ! Gate::forUser($user)->allows('view', $page))) {
@@ -272,7 +275,7 @@ final class NotificationMailItems
 
         $models = [
             'post_id' => $ids['post_id'] === [] ? new Collection : Post::query()->with('author')->findMany($ids['post_id']),
-            'comment_id' => $ids['comment_id'] === [] ? new Collection : Comment::query()->with(['author', 'parent', 'post', 'communityResource', 'event'])->findMany($ids['comment_id']),
+            'comment_id' => $ids['comment_id'] === [] ? new Collection : Comment::query()->with(['author', 'parent', 'post', 'communityResource.curator', 'event'])->findMany($ids['comment_id']),
             'chat_message_id' => $ids['chat_message_id'] === [] ? new Collection : ChatMessage::query()->with(['author', 'parent'])->findMany($ids['chat_message_id']),
         ];
 
@@ -311,7 +314,7 @@ final class NotificationMailItems
      * What the checks of all the items need, read once
      *
      * @param  list<array{line: Notification, item: Post|Comment|ChatMessage, page: Post|CommunityResource|Event|null, space: ?Space}>  $found
-     * @return array{communities: Collection<int, Community>, viewable: array<string, bool>, blocked: list<int>, mutedSpaces: list<int>, mutedThreads: list<string>, reported: array<string, true>}
+     * @return array{communities: Collection<int, Community>, viewable: array<string, bool>, blocked: list<int>, mutedSpaces: list<int>, mutedThreads: list<string>, reported: array<string, true>, mentions: array<string, true>}
      */
     private static function checks(User $user, array $found): array
     {
@@ -362,7 +365,43 @@ final class NotificationMailItems
             'mutedSpaces' => array_values(NotificationSpaceLevel::query()->where('user_id', $user->id)->whereIn('space_id', array_keys($spaces))->where('level', KnowiiSpaceNotificationLevel::None->value)->pluck('space_id')->map($toInt)->all()),
             'mutedThreads' => array_values($mutedThreads),
             'reported' => ModerationCases::openAmong($about),
+            'mentions' => self::mentionsOf($user, $found),
         ];
+    }
+
+    /**
+     * The items that mention the member now, with the keys of ModerationCases::itemKey(). One query, for the lines about a mention
+     *
+     * @param  list<array{line: Notification, item: Post|Comment|ChatMessage, page: Post|CommunityResource|Event|null, space: ?Space}>  $found
+     * @return array<string, true>
+     */
+    private static function mentionsOf(User $user, array $found): array
+    {
+        $ids = ['post_id' => [], 'comment_id' => [], 'chat_message_id' => []];
+        foreach ($found as ['line' => $line, 'item' => $item]) {
+            if ($line->kind === KnowiiNotificationKind::Mention) {
+                $ids[$item instanceof Post ? 'post_id' : ($item instanceof Comment ? 'comment_id' : 'chat_message_id')][] = $item->id;
+            }
+        }
+        if (array_filter($ids) === []) {
+            return [];
+        }
+
+        $mentions = Mention::query()
+            ->where('user_id', $user->id)
+            ->where(static fn (Builder $query) => $query->whereIn('post_id', $ids['post_id'])->orWhereIn('comment_id', $ids['comment_id'])->orWhereIn('chat_message_id', $ids['chat_message_id']))
+            ->get(['id', ...array_keys($ids)]);
+        $mentioned = [];
+        foreach ($mentions as $mention) {
+            foreach (array_keys($ids) as $column) {
+                $id = $mention->getAttribute($column);
+                if (is_int($id)) {
+                    $mentioned[$column.':'.$id] = true;
+                }
+            }
+        }
+
+        return $mentioned;
     }
 
     /**

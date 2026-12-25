@@ -52,6 +52,14 @@ class NeedsYou extends NotificationMail
      */
     private ?NotificationMailContent $chosen = null;
 
+    /**
+     * What the last refusal() read. The claim calls it under the lock of the account, just before chooseContent(). Never in the
+     * queued job
+     *
+     * @var array{NotificationMailChoices, NotificationMailHistory}|null
+     */
+    private ?array $read = null;
+
     public function __construct(public User $user) {}
 
     public function account(): User
@@ -82,17 +90,16 @@ class NeedsYou extends NotificationMail
      */
     public function refusal(User $user): ?string
     {
-        $choices = NotificationMailChoices::of($user);
+        $this->read = [$choices, $history] = [NotificationMailChoices::of($user), NotificationMailHistory::of($user->id, CarbonImmutable::now(), $this->deliveryCuid)];
 
-        return NotificationMailGate::refusalOfAccount($user, $choices, self::GROUPS, NotificationMailHistory::of($user->id, CarbonImmutable::now(), $this->deliveryCuid))
+        return NotificationMailGate::refusalOfAccount($user, $choices, self::GROUPS, $history)
             ?? NotificationMailGate::refusalOfEveryGroup($choices, self::GROUPS);
     }
 
     protected function chooseContent(User $user, MailDelivery $delivery): ?string
     {
         $now = CarbonImmutable::now();
-        $choices = NotificationMailChoices::of($user);
-        $history = NotificationMailHistory::of($user->id, $now, $this->deliveryCuid);
+        [$choices, $history] = $this->read ?? throw new LogicException('The claim asks refusal() first: NotificationMail::send()');
         $wait = NotificationMailWait::query()->where('user_id', $user->id)->lock('for no key update')->first();
         $isRepeat = $delivery->status === KnowiiMailDeliveryStatus::Unsure;
 

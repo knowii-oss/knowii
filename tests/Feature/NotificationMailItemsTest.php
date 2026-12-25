@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiFollowReason;
 use App\Enums\KnowiiFollowState;
 use App\Enums\KnowiiNotificationEmailGroup;
@@ -9,6 +10,7 @@ use App\Enums\KnowiiSpaceNotificationLevel;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\ChatMessage;
 use App\Models\Comment;
+use App\Models\CommunityResource;
 use App\Models\Event;
 use App\Models\MailDelivery;
 use App\Models\MailDeliveryItem;
@@ -23,6 +25,7 @@ use App\Support\NotificationMailChoices;
 use App\Support\NotificationMailContent;
 use App\Support\NotificationMailItem;
 use App\Support\NotificationMailItems;
+use App\Support\NotificationMailWords;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -51,6 +54,10 @@ function nmiLine(User $user, Comment|ChatMessage|Post $item, KnowiiNotificationK
         default => $item->space_id,
     };
 
+    if ($kind === KnowiiNotificationKind::Mention) {
+        $item->mentions()->create(['community_id' => $item->community_id, 'user_id' => $user->id]);
+    }
+
     return Notification::factory()->create([
         'user_id' => $user->id,
         'kind' => $kind,
@@ -74,6 +81,14 @@ function nmiChoose(User $user, ?NotificationMailChoices $choices = null, int $de
 function nmiBodies(User $user): array
 {
     return array_map(static fn (NotificationMailItem $item): string => $item->item->body, nmiChoose($user)->items);
+}
+
+function nmiCase(string $kind, string $column, Comment|ChatMessage $item): ModerationCase
+{
+    return ModerationCase::factory()->create([
+        'item_kind' => $kind, 'post_id' => null, $column => $item->id, 'item_cuid' => $item->cuid,
+        'community_id' => $item->community_id, 'space_id' => null, 'author_id' => $item->author_id,
+    ]);
 }
 
 function nmiSince(User $user): ?string
@@ -120,6 +135,32 @@ test('a reply that is not for the email waits for none (#1393)', function (Closu
     }],
     'the kind has no email here' => [fn (Comment $c, Notification $l) => $l->update(['kind' => KnowiiNotificationKind::EventChanged])],
 ]);
+
+test('the oldest item of all the lines is first (#1393)', function () {
+    $other = Post::factory()->inSpace($this->space)->create(['author_id' => $this->ada->id]);
+    nmiLine($this->ada, ($this->comment)('young', ['created_at' => now()->subMinutes(2)]));
+    nmiLine($this->ada, Comment::factory()->onPost($other)->create(['author_id' => $this->ben->id, 'body' => 'old', 'created_at' => now()->subMinutes(12)]));
+
+    expect(nmiBodies($this->ada))->toBe(['old', 'young']);
+});
+
+test('an older reply that joins the line after a newer one is in the email too (#1393)', function () {
+    $older = ($this->comment)('older', ['created_at' => now()->subMinutes(9)]);
+    $newer = ($this->comment)('newer', ['created_at' => now()->subMinutes(8)]);
+    nmiLine($this->ada, $newer, with: ['unseen_since' => $older->created_at]);
+
+    expect(nmiBodies($this->ada))->toBe(['older', 'newer'])->and(nmiSince($this->ada))->toBe('2026-11-23T09:51:00Z');
+});
+
+test('a reply to the comment of another member is no reply to the post and no comment on the event (#1393)', function (bool $onEvent) {
+    $event = Event::factory()->create(['community_id' => $this->c['community']->id, 'space_id' => $this->space->id, 'host_id' => $this->ada->id]);
+    $first = $onEvent ? Comment::factory()->onEvent($event)->create(['author_id' => $this->ben->id, 'body' => 'one']) : ($this->comment)('one');
+    $answer = Comment::factory()->replyTo($first)->create(['author_id' => $this->c['admin']->id, 'body' => 'to ben', 'post_id' => $first->post_id, 'event_id' => $first->event_id]);
+    nmiLine($this->ada, $first, $onEvent ? KnowiiNotificationKind::EventComment : KnowiiNotificationKind::PostComment);
+
+    expect($answer->only(['post_id', 'event_id']))->toBe($first->only(['post_id', 'event_id']))
+        ->and(nmiBodies($this->ada))->toBe(['one']);
+})->with(['a post' => [false], 'an event' => [true]]);
 
 test('after a line was seen, only the replies since then wait (#1393)', function () {
     $first = ($this->comment)('one', ['created_at' => now()->subMinutes(9)]);
@@ -216,6 +257,78 @@ test('an item that the member may not have in an email is left out at the send (
     'the community is stopped' => [fn () => new NotificationMailChoices('UTC', stoppedCommunityIds: [$this->c['community']->id])],
     'the group is off' => [fn () => new NotificationMailChoices('UTC', stoppedGroups: [KnowiiNotificationEmailGroup::RepliesAndMentions])],
 ]);
+
+test('a mention that the member may not have, or that is gone, is left out (#1393)', function (Closure $change) {
+    $root = ChatMessage::factory()->inSpace($this->space)->create(['author_id' => $this->ben->id]);
+    $message = ChatMessage::factory()->inSpace($this->space)->create(['author_id' => $this->ben->id, 'parent_id' => $root->id, 'body' => 'hello ada']);
+    nmiLine($this->ada, $message, KnowiiNotificationKind::Mention);
+    // The mention of another member in the same message is not hers
+    $message->mentions()->create(['community_id' => $message->community_id, 'user_id' => $this->c['admin']->id]);
+    expect(nmiBodies($this->ada))->toBe(['hello ada']);
+
+    $change->call($this, $message);
+
+    expect(nmiBodies($this->ada))->toBe([]);
+})->with([
+    'the thread of the chat is muted' => [function (ChatMessage $message) {
+        NotificationFollow::query()->create(['user_id' => $this->ada->id, 'community_id' => $message->community_id, 'chat_message_id' => $message->parent_id, 'state' => KnowiiFollowState::Muted, 'reason' => KnowiiFollowReason::Wrote]);
+    }],
+    'the author has no account' => [fn (ChatMessage $message) => $message->forceFill(['author_id' => null])->save()],
+    'the message is under a report' => [fn (ChatMessage $message) => nmiCase('chat_message', 'chat_message_id', $message)],
+    'an edit removed the mention' => [fn (ChatMessage $message) => $message->mentions()->where('user_id', $this->ada->id)->delete()],
+]);
+
+test('a report that is closed hides nothing (#1393)', function () {
+    $message = ChatMessage::factory()->inSpace($this->space)->create(['author_id' => $this->ben->id, 'body' => 'hello ada']);
+    nmiLine($this->ada, $message, KnowiiNotificationKind::Mention);
+    $case = nmiCase('chat_message', 'chat_message_id', $message);
+    expect(nmiBodies($this->ada))->toBe([]);
+
+    $case->forceFill(ModerationCase::factory()->kept()->raw(['item_kind' => 'chat_message', 'post_id' => null, 'item_cuid' => $message->cuid, 'community_id' => $message->community_id, 'space_id' => null, 'author_id' => null]))->save();
+
+    expect(nmiBodies($this->ada))->toBe(['hello ada']);
+});
+
+test('a comment of an event that is a draft again is not for a member who cannot see the event (#1393)', function () {
+    $event = Event::factory()->create(['community_id' => $this->c['community']->id, 'space_id' => $this->space->id, 'host_id' => $this->ben->id]);
+    nmiLine($this->ada, Comment::factory()->onEvent($event)->create(['author_id' => $this->ben->id, 'body' => 'see you there']), KnowiiNotificationKind::Mention);
+    expect(nmiBodies($this->ada))->toBe(['see you there']);
+
+    $event->forceFill(['state' => KnowiiEventState::Draft])->save();
+
+    expect(nmiBodies($this->ada))->toBe([]);
+});
+
+test('a page that was deleted gives no title and no quote, and the subject names no title (#1393)', function () {
+    nmiLine($this->ada, ($this->comment)('one'));
+    $this->post->forceFill(['title' => '', 'body' => '', 'body_html' => '', 'deleted_at' => now(), 'author_id' => null])->save();
+
+    $content = nmiChoose($this->ada);
+
+    expect([$content->items[0]->title, $content->items[0]->quoted])->toBe([null, null])
+        ->and(NotificationMailWords::subject($content))->toEndWith(' replied to your post in '.$this->space->name);
+});
+
+test('a comment of the member under a report is not quoted (#1393)', function () {
+    $mine = Comment::factory()->onPost($this->post)->create(['author_id' => $this->ada->id]);
+    nmiLine($this->ada, Comment::factory()->replyTo($mine)->create(['author_id' => $this->ben->id]), KnowiiNotificationKind::CommentReply);
+    expect(nmiChoose($this->ada)->items[0]->quoted?->is($mine))->toBeTrue();
+
+    nmiCase('comment', 'comment_id', $mine);
+
+    expect(nmiChoose($this->ada)->items[0]->quoted)->toBeNull();
+});
+
+test('a resource whose curator is blocked gives no title; the comment stays (#1393)', function () {
+    $curator = $this->c['admin'];
+    $resource = CommunityResource::factory()->create(['community_id' => $this->c['community']->id, 'space_id' => $this->space->id, 'curator_id' => $curator->profile->id, 'name' => 'A guide to the harbour']);
+    nmiLine($this->ada, Comment::factory()->create(['post_id' => null, 'community_resource_id' => $resource->id, 'community_id' => $resource->community_id, 'author_id' => $this->ben->id, 'body' => 'one']), KnowiiNotificationKind::Mention);
+    expect(nmiChoose($this->ada)->items[0]->title)->toBe('A guide to the harbour');
+
+    DB::table('user_blocks')->insert(['blocker_id' => $this->ada->id, 'blocked_id' => $curator->id, 'created_at' => now()]);
+
+    expect(nmiChoose($this->ada)->items[0]->title)->toBeNull()->and(nmiBodies($this->ada))->toBe(['one']);
+});
 
 test('a page under a report, or whose author is blocked, gives no title and no quote; the reply stays (#1393)', function () {
     $this->post->forceFill(['author_id' => $this->c['admin']->id])->save();

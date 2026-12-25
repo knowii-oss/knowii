@@ -90,16 +90,19 @@ test('the jobs of two replies can run in any order: the older date stays (#1393)
     expect(nmwLine($this->ada)->unseen_since?->toIso8601ZuluString())->toBe('2026-11-23T10:04:00Z');
 });
 
-test('an account has one row, due now when it is new; a row that waits keeps its moment (#1393)', function () {
+test('an account has one row, and something new makes it due now; a moment that passed stays (#1393)', function () {
     NotificationMailWaits::add($this->ada->id);
     expect(NotificationMailWait::query()->sole()->due_at->equalTo(now()))->toBeTrue();
-    $slot = now()->addHours(7);
-    NotificationMailWait::query()->update(['due_at' => $slot]);
+    NotificationMailWait::query()->update(['due_at' => now()->addHours(7)]);
 
     Carbon::setTestNow(now()->addMinute());
     NotificationMailWaits::add($this->ada->id);
+    $due = now();
+    expect(NotificationMailWait::query()->sole()->due_at->equalTo($due))->toBeTrue();
 
-    expect(NotificationMailWait::query()->sole()->due_at->equalTo($slot))->toBeTrue();
+    Carbon::setTestNow(now()->addMinute());
+    NotificationMailWaits::add($this->ada->id);
+    expect(NotificationMailWait::query()->sole()->due_at->equalTo($due))->toBeTrue();
 });
 
 test('a change of a choice wakes the row of the account that waits, and of no other one (#1393)', function (Closure $change) {
@@ -198,6 +201,23 @@ test('a reply and a mention make the member wait for an email, in the transactio
     expect($sent())->toBe(2)
         ->and(MailDeliveryItem::query()->max('through_item_id'))->toBe($last->id);
 });
+
+test('a line and its wait are written together, or none of them (#1393)', function (bool $joins) {
+    $post = nmwPost($this->ada, $this->space);
+    $reply = static fn (User $author): Comment => Comment::factory()->onPost($post)->create(['author_id' => $author->id]);
+    if ($joins) {
+        app(Notifies::class)->deliver($reply($this->c['owner']));
+        Notification::query()->update(['seen_at' => now()]);
+    }
+    $last = $reply($this->c['owner']);
+    DB::connection()->beforeExecuting(static function (string $query): void {
+        throw_if(str_contains($query, 'insert into notification_mail_waits'), new RuntimeException('No'));
+    });
+
+    expect(fn () => app(Notifies::class)->deliver($last))->toThrow(RuntimeException::class);
+
+    expect(Notification::query()->where('user_id', $this->ada->id)->whereNull('seen_at')->count())->toBe(0);
+})->with(['a new line' => [false], 'a line that is joined' => [true]]);
 
 test('the writing of a line costs one more statement (#1393)', function () {
     $post = nmwPost($this->ada, $this->space);

@@ -5,6 +5,8 @@ use App\Actions\Users\UpdateAvatar;
 use App\Contracts\Users\ExportsUsers;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiInvitationImportOutcome;
+use App\Enums\KnowiiMailDeliveryStatus;
+use App\Enums\KnowiiMailKind;
 use App\Models\AccessGroup;
 use App\Models\ChatMessage;
 use App\Models\Comment;
@@ -16,6 +18,8 @@ use App\Models\InvitationImport;
 use App\Models\InvitationImportRow;
 use App\Models\InviteLink;
 use App\Models\InviteLinkUse;
+use App\Models\MailDelivery;
+use App\Models\MailDeliveryItem;
 use App\Models\MemberTag;
 use App\Models\Notification;
 use App\Models\NotificationFollow;
@@ -330,6 +334,20 @@ test('the export lists the notifications of the member without any text or name 
         ->and($activity['notifications'][0])->not->toHaveKey('actor')
         ->and(json_encode($activity['notifications']))->not->toContain('Secret words')->not->toContain($replier->username)->not->toContain($replier->name)
         ->and($files['README.txt'])->toContain('your notifications');
+});
+
+test('the export names the notifications that an email held (#1393)', function () {
+    $f = userExportFixture();
+    $post = Post::query()->where('author_id', $f['member']->id)->firstOrFail();
+    $comment = Comment::factory()->onPost($post)->create(['author_id' => $f['other']->id]);
+    $line = Notification::factory()->forComment($comment, $f['member'], $f['other'])->create(['kind' => 'post_comment']);
+    $delivery = MailDelivery::query()->create(['kind' => KnowiiMailKind::RepliesAndMentions, 'user_id' => $f['member']->id, 'status' => KnowiiMailDeliveryStatus::Sent]);
+    MailDeliveryItem::query()->create(['mail_delivery_id' => $delivery->id, 'notification_id' => $line->id, 'through_item_id' => $comment->id]);
+
+    $files = runUserExport($f['member']);
+    $row = collect(json_decode($files['activity.json'], true)['mail_deliveries'])->firstWhere('cuid', $delivery->cuid);
+
+    expect($row['notifications'] ?? null)->toBe([$line->cuid]);
 });
 
 test('the export lists the follows and the levels of the member without any text or name of another member (#1475)', function () {

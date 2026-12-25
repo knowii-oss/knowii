@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Notifications\PlanNotificationMail;
 use App\Contracts\Notifications\PlansNotificationMail;
 use App\Enums\KnowiiEmailSuppressionReason;
 use App\Enums\KnowiiMailDeliveryStatus;
@@ -11,6 +12,7 @@ use App\Models\Comment;
 use App\Models\EmailSuppression;
 use App\Models\MailDelivery;
 use App\Models\MailDeliveryItem;
+use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\NotificationEmailChoice;
 use App\Models\NotificationEmailCommunityStop;
@@ -24,6 +26,7 @@ use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Mail\Factory as MailFactory;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -85,11 +88,63 @@ test('a burst inside 10 minutes makes one email, 10 minutes after the first repl
         Carbon::setTestNow(CarbonImmutable::parse('2026-11-24T10:00:00Z')->addMinutes($minutes));
         Comment::factory()->onPost(Comment::query()->firstOrFail()->post)->create();
         NotificationMailWaits::add($ada->id);
-        expect(pnmPlan())->toBe(['queued' => 0, 'moved' => 0, 'ended' => 0, 'failed' => 0]);
+        expect(pnmPlan())->toBe(['queued' => 0, 'moved' => 1, 'ended' => 0, 'failed' => 0])
+            ->and(pnmDue($ada))->toBe('2026-11-24T10:10:00Z');
     }
 
     Carbon::setTestNow(CarbonImmutable::parse('2026-11-24T10:10:00Z'));
     expect(pnmPlan()['queued'])->toBe(1)->and(pnmPlan()['queued'])->toBe(0);
+});
+
+test('a reply goes 10 minutes after it came, also when the row waited for a later slot without an email (#1393)', function (string $came, string $goes, Closure $before) {
+    config(['mail.default' => 'array', 'mail.rate_limit_per_second' => 0]);
+    $ada = pnmReader();
+    $before($ada);
+
+    Carbon::setTestNow($came);
+    waitingReply($ada, comment: ['created_at' => now()]);
+    expect(pnmPlan()['queued'])->toBeLessThanOrEqual(1);
+    $this->artisan('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--queue' => 'mail', '--sleep' => 0]);
+
+    expect(pnmDue($ada))->toBe($goes)
+        ->and(MailDelivery::query()->where('status', KnowiiMailDeliveryStatus::Sent)->where('claimed_at', '>', now()->subMinutes(5))->count())->toBe(0);
+    Carbon::setTestNow($goes);
+    expect(pnmPlan()['queued'])->toBe(1);
+})->with([
+    'the first reply is of a community that is stopped' => ['2026-11-24T10:05:00Z', '2026-11-24T10:15:00Z', function (User $ada): void {
+        NotificationEmailCommunityStop::query()->create(['user_id' => $ada->id, 'community_id' => Comment::query()->sole()->community_id]);
+        expect(pnmPlan()['moved'])->toBe(1)->and(pnmDue($ada))->toBe('2026-11-24T17:00:00Z');
+    }],
+    'the first reply was under a report at the send' => ['2026-11-24T10:05:00Z', '2026-11-24T10:15:00Z', function (User $ada): void {
+        $reply = Comment::query()->sole();
+        ModerationCase::factory()->onPost($reply->post)->create(['item_kind' => 'comment', 'post_id' => null, 'comment_id' => $reply->id, 'item_cuid' => $reply->cuid]);
+        expect(pnmPlan()['queued'])->toBe(1);
+        Artisan::call('queue:work', ['connection' => 'database', '--once' => true, '--queue' => 'mail', '--sleep' => 0]);
+        expect(MailDelivery::query()->sole()->status)->toBe(KnowiiMailDeliveryStatus::Skipped)->and(pnmDue($ada))->toBe('2026-11-24T17:00:00Z');
+    }],
+    'the email of yesterday went late, without quiet hours' => ['2026-11-25T00:05:00Z', '2026-11-25T00:15:00Z', function (User $ada): void {
+        NotificationEmailSetting::factory()->withoutQuietHours()->create(['user_id' => $ada->id]);
+        Comment::query()->update(['created_at' => '2026-11-24 22:49:00']);
+        Notification::query()->update(['unseen_since' => '2026-11-24 22:49:00']);
+        Carbon::setTestNow('2026-11-24T23:00:00Z');
+        expect(pnmPlan()['queued'])->toBe(1);
+        Artisan::call('queue:work', ['connection' => 'database', '--once' => true, '--queue' => 'mail', '--sleep' => 0]);
+        expect(pnmDue($ada))->toBe('2026-11-25T08:00:00Z');
+    }],
+]);
+
+test('a reply that comes while the email is in the queue makes no second email (#1393)', function () {
+    config(['mail.default' => 'array', 'mail.rate_limit_per_second' => 0]);
+    $ada = pnmReader();
+    expect(pnmPlan()['queued'])->toBe(1);
+    waitingReply($ada, comment: ['created_at' => now()]);
+    pnmPlan();
+
+    $this->artisan('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--queue' => 'mail', '--sleep' => 0]);
+
+    expect(MailDelivery::query()->where('status', KnowiiMailDeliveryStatus::Sent)->count())->toBe(1)
+        ->and(pnmDue($ada))->toBe('2026-11-24T17:00:00Z')
+        ->and(pnmPlan()['queued'])->toBe(0);
 });
 
 test('nothing waits any more: the row goes, and a new line makes a new one that is due now (#1393)', function (Closure $change) {
@@ -159,6 +214,15 @@ test('one account whose email cannot be queued does not stop the others (#1393)'
     expect(pnmPlan())->toBe(['queued' => 1, 'moved' => 0, 'ended' => 0, 'failed' => 1])
         ->and(MailDelivery::query()->sole()->user_id)->toBe($ben->id)
         ->and(pnmDue($ada))->toBe('2026-11-24T17:00:00Z');
+});
+
+test('a run takes the accounts after the first chunk too (#1393)', function () {
+    $user = User::factory()->make()->getAttributes();
+    $stamps = ['created_at' => now(), 'updated_at' => now()];
+    DB::table('users')->insert(array_map(static fn (int $n): array => [...$user, 'cuid' => 'chunk'.$n, 'email' => "chunk{$n}@example.com", 'username' => "chunk{$n}", ...$stamps], range(1, PlanNotificationMail::CHUNK + 1)));
+    DB::table('notification_mail_waits')->insert(DB::table('users')->where('email', 'like', 'chunk%')->pluck('id')->map(static fn ($id): array => ['cuid' => 'wait'.$id, 'user_id' => $id, 'due_at' => now(), ...$stamps])->all());
+
+    expect(pnmPlan()['ended'])->toBe(PlanNotificationMail::CHUNK + 1)->and(NotificationMailWait::query()->count())->toBe(0);
 });
 
 test('the queries of a chunk do not depend on the number of accounts, and a run with nothing due makes one (#1393)', function () {

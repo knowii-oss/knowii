@@ -16,14 +16,14 @@ use Visus\Cuid2\Cuid2;
 final class NotificationMailWaits
 {
     /**
-     * A new row is due now: the planner computes the moment. A row that waits keeps its moment. "Do update" waits for a
-     * planner or a send that holds the row: after it, the row is there with its moment, or the insert makes a new one, so no
-     * line is forgotten
+     * The row is due now, also when it waited for a later moment: the planner computes the moment again with the new line. The
+     * row can wait for the next slot because of a line that no email may hold. "Do update" waits for a planner or a send that
+     * holds the row: after it, the row is there, or the insert makes a new one, so no line is forgotten
      */
     private const string ADD = <<<'SQL'
         insert into notification_mail_waits (cuid, user_id, due_at, created_at, updated_at)
         values (:cuid, :user, :due, :created, :updated)
-        on conflict (user_id) do update set updated_at = excluded.updated_at
+        on conflict (user_id) do update set due_at = least(notification_mail_waits.due_at, excluded.due_at), updated_at = excluded.updated_at
         SQL;
 
     /**
