@@ -5,6 +5,7 @@ import { USER_NOTIFICATIONS_URL } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import { MAIL_STOP_WORDS } from '@/Components/Mail/mail-stop-words';
+import { MailStopActions } from '@/Components/Mail/MailStopActions';
 import { Button, focusTargetClasses, LinkButton } from '@/Components/ui';
 
 export type MailStopState = 'confirm' | 'done' | 'undone' | 'invalid';
@@ -17,6 +18,9 @@ interface Props {
   // The signed addresses of the stop (the confirm state) and of the undo (the done state), else null
   stopUrl: string | null;
   undoUrl: string | null;
+  // The done state only: the reader is signed in to the account of the link, and the community of the email for this reader
+  ownAccount: boolean;
+  communityCuid: string | null;
 }
 
 const HTTP_GONE = 410;
@@ -34,9 +38,10 @@ const nextOf = (body: unknown): string | null =>
  * the page (`source=page`), and the answer holds the address of the next state: what stopped and what still arrives, with
  * "Undo" for 24 hours. The page names no person, no address and no community, because the link can be forwarded. The state is
  * in text, never only in a color or an icon. After an action, the heading of the new state gets the focus. A failed POST
- * shows an alert and keeps the focus on the button.
+ * shows an alert and keeps the focus on the button. A reader who is signed in to the account of the link also gets the pause
+ * and the stop of the community (`MailStopActions`); every other reader gets "Email settings", which asks for a sign-in.
  */
-export default function MailStop({ state, groups, stopUrl, undoUrl }: Props) {
+export default function MailStop({ state, groups, stopUrl, undoUrl, ownAccount, communityCuid }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // A POST that is in flight: a second click or Enter does nothing
@@ -155,6 +160,8 @@ export default function MailStop({ state, groups, stopUrl, undoUrl }: Props) {
             {error}
           </p>
         )}
+
+        {state === 'done' && ownAccount && <MailStopActions communityCuid={communityCuid} />}
       </section>
     </AppLayout>
   );

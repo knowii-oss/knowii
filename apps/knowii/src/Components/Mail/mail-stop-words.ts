@@ -46,6 +46,15 @@ export const MAIL_STOP_WORDS = {
   undo: 'Undo',
   emailSettings: 'Email settings',
 
+  // The done state, for the reader who is signed in to the account of the link (#1393)
+  moreTitle: 'Do you want less email?',
+  pauseTwoWeeks: 'Pause all email for 2 weeks',
+  pauseOneMonth: 'Pause all email for 1 month',
+  stopCommunity: 'Stop all email from this community',
+  communityStopped: 'You will not get notification emails from this community any more.',
+  changeInSettings: 'You can change this in your email settings.',
+  noCommunity: 'You are not in this community any more, so it sends you no email.',
+
   // The undone state. The page does not know what the member chose before, so it never says that the emails are on
   undoneTitle: (groups: readonly NotificationEmailGroup[]): string =>
     isSummary(groups) ? 'The stop of the weekly summary is undone.' : `The stop of emails about ${emailGroupNames(groups)} is undone.`,
