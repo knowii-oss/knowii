@@ -111,7 +111,7 @@ it('gives the same excerpt for a very long paragraph as for its beginning', func
 
 it('finds the words that come after a very long part without words', function () {
     // Longer than one piece of the reading, with characters that show nothing or that are written with several signs
-    expect(ContentPreview::ofHtml('<p>'.str_repeat("\u{200B}", 5000).'Hello &amp; welcome</p>', 200)->excerpt)->toBe('Hello & welcome')
+    expect(ContentPreview::ofHtml('<p>'.str_repeat("\u{200B}", 2000).'Hello &amp; welcome</p>', 200)->excerpt)->toBe('Hello & welcome')
         ->and(ContentPreview::ofHtml('<p>'.str_repeat('a', 2045).'&amp;b</p>', 5000)->excerpt)->toBe(str_repeat('a', 2045).'&b')
         ->and(ContentPreview::ofHtml('<p>'.str_repeat('a', 2047).'éb</p>', 5000)->excerpt)->toBe(str_repeat('a', 2047).'éb')
         // The end of the first piece is inside the "é": a half character does not count, so the reading goes on to the "c"
@@ -119,14 +119,16 @@ it('finds the words that come after a very long part without words', function ()
 });
 
 it('stops the reading when the excerpt is known', function (string $html) {
+    // The first call loads the classes
+    ContentPreview::ofHtml($html, Constants::POST_EXCERPT_LENGTH);
     memory_reset_peak_usage();
     $before = memory_get_peak_usage();
 
     $preview = ContentPreview::ofHtml($html, Constants::POST_EXCERPT_LENGTH);
 
-    // The text is 4 MB: a reading that goes on after the excerpt holds all of it
+    // One piece of text needs about 11 kB; a reading that goes on to its limit of bytes needs 25 kB or more
     expect(mb_strlen($preview->excerpt))->toBe(Constants::POST_EXCERPT_LENGTH)
-        ->and(memory_get_peak_usage() - $before)->toBeLessThan(500_000);
+        ->and(memory_get_peak_usage() - $before)->toBeLessThan(20_000);
 })->with([
     'one paragraph' => [fn () => '<p>'.str_repeat('word ', 800_000).'</p>'],
     'many paragraphs' => [fn () => str_repeat("<p>Some words of a paragraph</p>\n", 125_000)],
@@ -138,6 +140,19 @@ it('stops the reading after a number of tags, also when it found no words', func
         ->and(previewOf(str_repeat('**a** ', 200))->excerpt)->toBe(rtrim(str_repeat('a ', 100)).'…')
         ->and(previewOf(str_repeat("- {$empty}\n", 1000)."\nWords")->excerpt)->toBe('');
 })->with(['empty list items' => [''], 'characters that show nothing' => ["\u{200B}"]]);
+
+it('stops the reading after a number of bytes of text, with or without tags', function (string $part) {
+    // Parts of 24 bytes that give no word. The words after 7,200 bytes are read, the words after 9,600 bytes are not
+    expect(ContentPreview::ofHtml(str_repeat($part, 300).'Words', 200)->excerpt)->toBe('Words')
+        ->and(ContentPreview::ofHtml(str_repeat($part, 400).'Words', 200)->excerpt)->toBe('')
+        // The same limit for the code of a text that has only code
+        ->and(ContentPreview::ofHtml('<pre>'.str_repeat($part, 300).'Words</pre>', 200)->excerpt)->toBe('Words')
+        ->and(ContentPreview::ofHtml('<pre>'.str_repeat($part, 400).'Words</pre>', 200)->excerpt)->toBe('');
+})->with([
+    'one piece' => [str_repeat("\u{200B}", 8)],
+    'spaces' => [str_repeat(' ', 24)],
+    'with tags' => ['<p>'.str_repeat("\u{200B}", 8).'</p>'],
+]);
 
 it('is empty for the marker of a deleted text', function () {
     expect(ContentPreview::empty())->toEqual(ContentPreview::ofHtml('', Constants::POST_EXCERPT_LENGTH))
