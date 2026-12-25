@@ -206,7 +206,12 @@ export default function SpacePage(props: Props) {
               </h1>
               <p className="text-xs wrap-anywhere text-muted">
                 Updated <RelativeTime date={page.updated_at} />
-                {page.author ? ` by ${page.author.name}` : ''}
+                {page.author && (
+                  <>
+                    {' '}
+                    by <span dir="auto">{page.author.name}</span>
+                  </>
+                )}
               </p>
               {props.permissions.canManagePages && (
                 <div className="flex flex-wrap gap-2">

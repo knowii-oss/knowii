@@ -119,9 +119,10 @@ describe('the "Catch up" card (#1476, design 5.5 and 9.7)', () => {
     // Without a title the excerpt comes first and the space and the date come under it
     expect(links[1]).toHaveTextContent('Ben replied to your post');
     expect(links[1]).toHaveTextContent('News,');
-    // The excerpt has the direction of its own text; the space and the date are a line of the application
+    // The excerpt and the name of the space have the direction of their own text; the line around the name is of the application
     expect(screen.getByText('We move the servers.')).toHaveAttribute('dir', 'auto');
-    expect(screen.getByText(/^News,/)).not.toHaveAttribute('dir');
+    expect(screen.getByText('News')).toHaveAttribute('dir', 'auto');
+    expect(screen.getByText('News').parentElement).not.toHaveAttribute('dir');
   });
 
   it('shows no count of missed things, and no "Show all" when nothing more exists', async () => {
