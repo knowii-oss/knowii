@@ -97,6 +97,7 @@ use App\Actions\Notifications\MarkNotificationsSeen;
 use App\Actions\Notifications\Notify;
 use App\Actions\Notifications\PauseNotificationEmail;
 use App\Actions\Notifications\PruneNotifications;
+use App\Actions\Notifications\StopCommunityEmail;
 use App\Actions\Notifications\StopEmailGroup;
 use App\Actions\Notifications\TrackSpaceVisits;
 use App\Actions\Notifications\UpdateNotificationEmailSettings;
@@ -242,6 +243,7 @@ use App\Contracts\Notifications\MarksNotificationsSeen;
 use App\Contracts\Notifications\Notifies;
 use App\Contracts\Notifications\PausesNotificationEmail;
 use App\Contracts\Notifications\PrunesNotifications;
+use App\Contracts\Notifications\StopsCommunityEmail;
 use App\Contracts\Notifications\StopsEmailGroups;
 use App\Contracts\Notifications\TracksSpaceVisits;
 use App\Contracts\Notifications\UpdatesNotificationEmailSettings;
@@ -577,6 +579,7 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(StopsEmailGroups::class, StopEmailGroup::class);
         app()->singleton(UpdatesNotificationEmailSettings::class, UpdateNotificationEmailSettings::class);
         app()->singleton(PausesNotificationEmail::class, PauseNotificationEmail::class);
+        app()->singleton(StopsCommunityEmail::class, StopCommunityEmail::class);
 
         // Public newsletter endpoint (#938): a few requests per minute and per IP address
         RateLimiter::for('newsletter', static function (Request $request) {

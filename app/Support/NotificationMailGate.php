@@ -27,6 +27,8 @@ final class NotificationMailGate
 
     public const string GROUP_OFF = 'group_off';
 
+    public const string COMMUNITY_STOPPED = 'community_stopped';
+
     public const string QUIET_HOURS = 'quiet_hours';
 
     public const string DAY_FULL = 'day_full';
@@ -42,9 +44,11 @@ final class NotificationMailGate
 
     /**
      * @param  list<KnowiiNotificationEmailGroup>  $groups  the groups of the email: each one must be on
+     * @param  int|null  $communityId  the community that the email is about, or null when it holds items of several ones: the
+     *                                 code that chooses these items leaves out the ones of a stopped community
      * @param  string|null  $deliveryCuid  the row of the email itself, which never counts against it
      */
-    public static function refusal(User $user, array $groups, ?string $deliveryCuid): ?string
+    public static function refusal(User $user, array $groups, ?int $communityId, ?string $deliveryCuid): ?string
     {
         $now = CarbonImmutable::now();
         if (! $user->hasVerifiedEmail()) {
@@ -62,6 +66,9 @@ final class NotificationMailGate
             if (! $choices->allows($group)) {
                 return self::GROUP_OFF;
             }
+        }
+        if ($communityId !== null && ! $choices->allowsCommunity($communityId)) {
+            return self::COMMUNITY_STOPPED;
         }
         if (! NotificationMailRhythm::afterQuietHours($now, $choices)->equalTo($now)) {
             return self::QUIET_HOURS;

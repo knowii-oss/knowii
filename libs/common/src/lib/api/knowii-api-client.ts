@@ -144,6 +144,7 @@ import {
   NOTIFICATIONS_EMAIL_SETTINGS_API_PATH,
   NOTIFICATIONS_EMAIL_STATUS_API_PATH,
   NOTIFICATIONS_EMAIL_SUPPRESSION_API_PATH,
+  COMMUNITY_EMAIL_STOP_API_PATH,
   COMMUNITY_CATCH_UP_API_PATH,
   COMMUNITY_SPACE_VISIT_API_PATH,
   USER_TIME_ZONE_API_PATH,
@@ -2232,6 +2233,26 @@ export const knowiiApiClient = {
      */
     endEmailPause: (): Promise<ApiResult<NotificationEmailSettings>> =>
       apiRequest('delete', NOTIFICATIONS_EMAIL_PAUSE_API_PATH, notificationEmailSettingsSchema, 'Failed to end the pause of your email.'),
+    /**
+     * "Stop all email from this community" (#1393), for the current member. Members of the community only
+     */
+    stopCommunityEmail: (communityCuid: string): Promise<ApiResult<NotificationEmailSettings>> =>
+      apiRequest(
+        'put',
+        communityPath(COMMUNITY_EMAIL_STOP_API_PATH, communityCuid),
+        notificationEmailSettingsSchema,
+        'Failed to stop the email of the community.',
+      ),
+    /**
+     * "Turn on again" (#1393): the email of a community that the member stopped
+     */
+    turnOnCommunityEmail: (communityCuid: string): Promise<ApiResult<NotificationEmailSettings>> =>
+      apiRequest(
+        'delete',
+        communityPath(COMMUNITY_EMAIL_STOP_API_PATH, communityCuid),
+        notificationEmailSettingsSchema,
+        'Failed to turn on the email of the community.',
+      ),
     /**
      * The number of the bell: the notifications that the member did not see, 14 days old at most
      */

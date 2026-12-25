@@ -27,6 +27,7 @@ use App\Models\Mention;
 use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\NotificationEmailChoice;
+use App\Models\NotificationEmailCommunityStop;
 use App\Models\NotificationEmailSetting;
 use App\Models\NotificationFollow;
 use App\Models\NotificationSpaceLevel;
@@ -114,6 +115,7 @@ final class ExportUser implements ExportsUsers
                     'connected_accounts' => $this->connectedAccounts($user),
                     'entitlements' => $this->entitlements($user),
                     'email_choices' => $this->emailChoices($user),
+                    'email_community_stops' => $this->emailCommunityStops($user),
                 ]],
                 'memberships.json' => [[], [
                     'memberships' => $this->memberships($user),
@@ -1149,6 +1151,21 @@ final class ExportUser implements ExportsUsers
     }
 
     /**
+     * The communities whose notification email the member stopped (#1393, ADR 0084), with the date
+     *
+     * @return list<Row>
+     */
+    private function emailCommunityStops(User $user): array
+    {
+        return array_values(NotificationEmailCommunityStop::query()->where('user_id', $user->id)->orderBy('id')->get()
+            ->map(fn (NotificationEmailCommunityStop $stop): array => [
+                ...$this->place($stop->community_id, null),
+                'stopped_at' => $this->date($stop->created_at),
+            ])
+            ->all());
+    }
+
+    /**
      * The notification email groups that the member stopped (#1478), with the date of a stop with the link of an email and the
      * state that its undo gives back (#1393)
      *
@@ -1275,7 +1292,7 @@ final class ExportUser implements ExportsUsers
             '',
         ];
         $descriptions = [
-            'account.json' => 'your account and your profile, with the choice of who sees each profile field, and the accounts of other providers that you connected to sign in (the provider, your identifier there and the dates), with the entitlement keys that the provider reported for you and the date of the last check, your time zone, the date of your last visit (a date, no hour), your choice to be in the member lists and your choice of pop-ups, whether the notification emails to your address are stopped after a report of our mail provider (the reason, the date, the address and the count of temporary failures), the groups of notification emails that you stopped (and when, for a stop with the link of an email), and when you get notification emails (the rhythm, the quiet hours and the end of a pause)',
+            'account.json' => 'your account and your profile, with the choice of who sees each profile field, and the accounts of other providers that you connected to sign in (the provider, your identifier there and the dates), with the entitlement keys that the provider reported for you and the date of the last check, your time zone, the date of your last visit (a date, no hour), your choice to be in the member lists and your choice of pop-ups, whether the notification emails to your address are stopped after a report of our mail provider (the reason, the date, the address and the count of temporary failures), the groups of notification emails that you stopped (and when, for a stop with the link of an email), the communities whose notification emails you stopped (and when), and when you get notification emails (the rhythm, the quiet hours and the end of a pause)',
             'memberships.json' => 'your communities, your role and the state of your "Getting started" card in each (`getting_started`: open, hidden by you, or done; empty without a card), the communities you own, your access groups (and whether you were added by hand or by an entitlement rule), the tags that the managers of a community put on you (the name, who sees it: the members or the managers only, and the date), the invitations sent to your email address (with the access groups and the member tags that each gives when you join, whether it hides you from the member lists when you join, and whether our mail provider reported that the invitation email could not be delivered), the rows of the imports of invitations from a file with your address (the community, the date, whether the invitation hides you from the member lists, whether the invitation went out and why a row was refused), the communities where a manager removed you and where you cannot join again by yourself, and the invite links through which you joined a community (the community, the cuid and the name of the link, and the date)',
             'activity.json' => 'the lessons you marked as done, your quiz results, your answers to events (the event by its identifier and its title, and your answer: yes, replay only or no), what you read in chat spaces and conversations, the members you blocked, where you were mentioned, your notifications (kind, community, the items by identifier and the dates, never a text), the threads that you follow or muted and the level that you chose for each space, the date when you last visited each space, your API tokens, your sessions, the invitation emails that you sent in the last days (the community and the time), and the record of each email that we sent you (its kind, its state, its dates and the number that our mail provider gave it, without its subject or its text)',
             'posts.json' => 'your posts (Markdown)',

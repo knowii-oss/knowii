@@ -1,0 +1,19 @@
+meta {
+  name: Notifications - Turn on the email of a community
+  type: http
+  seq: 269
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/email-stop
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Turn the notification email about one community on again (#1393): the rhythm, the quiet hours and the groups of the member count for it again. Without a stop, nothing changes. Answers with the email settings. Own account only, and only for a member of the community (403 otherwise). Needs notifications:write.
+}

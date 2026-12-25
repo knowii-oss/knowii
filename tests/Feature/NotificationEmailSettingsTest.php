@@ -6,9 +6,11 @@ use App\Contracts\Posts\CreatesPosts;
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationEmailRhythm;
 use App\Mail\NotificationMail;
+use App\Models\Community;
 use App\Models\MailDelivery;
 use App\Models\Notification;
 use App\Models\NotificationEmailChoice;
+use App\Models\NotificationEmailCommunityStop;
 use App\Models\NotificationEmailSetting;
 use App\Models\Space;
 use App\Models\SpaceGroup;
@@ -113,6 +115,29 @@ test('the deletion of the account removes its settings (#1393)', function () {
 
     expect(NotificationEmailSetting::query()->count())->toBe(1)
         ->and(NotificationEmailSetting::query()->where('user_id', $this->ada->id)->exists())->toBeFalse();
+});
+
+test('the stop of a community is one row, and it goes with the community, with the account and with the membership (#1393)', function () {
+    $stop = static fn (User $user, Community $community) => NotificationEmailCommunityStop::query()->create(['user_id' => $user->id, 'community_id' => $community->id]);
+    $rows = static fn (): int => NotificationEmailCommunityStop::query()->count();
+    [$first, $second] = [communityWithMembers(), communityWithMembers()];
+    $member = $first['member'];
+    $second['community']->users()->attach($member, ['role' => 'member']);
+    $stop($member, $first['community']);
+    $stop($member, $second['community']);
+    $stop($first['admin'], $first['community']);
+    $stop($second['admin'], $second['community']);
+    expect(fn () => DB::transaction(fn () => $stop($member, $first['community'])))->toThrow(UniqueConstraintViolationException::class);
+
+    // The member leaves the first community: the other rows stay
+    $first['community']->removeUser($member);
+    expect(NotificationEmailCommunityStop::query()->where('user_id', $member->id)->pluck('community_id')->all())->toBe([$second['community']->id])
+        ->and($rows())->toBe(3);
+
+    $member->delete();
+    expect($rows())->toBe(2);
+    $second['community']->delete();
+    expect(NotificationEmailCommunityStop::query()->pluck('user_id')->all())->toBe([$first['admin']->id]);
 });
 
 test('the choices of an account as one value: its zone, its row and the groups that are off (#1393)', function () {

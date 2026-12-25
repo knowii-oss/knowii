@@ -7,6 +7,8 @@ const settings = {
   quiet_hours: { from: '22:00', until: '08:00' },
   groups: { replies_and_mentions: true, direct_messages: false },
   paused_until: null,
+  stopped_communities: [{ cuid: 'c1', name: 'Tests', slug: 'tests' }],
+  time_zone: 'Europe/Brussels',
 };
 
 function answer(body: unknown, status = 200) {
@@ -50,6 +52,19 @@ describe('the settings of the notification email (#1393)', () => {
     fetchMock = answer({ data: settings });
     await knowiiApiClient.notifications.endEmailPause();
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/notifications/email-pause');
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'DELETE' });
+  });
+
+  it('stops the email of one community with PUT and turns it on again with DELETE', async () => {
+    let fetchMock = answer({ data: settings });
+    const result = await knowiiApiClient.notifications.stopCommunityEmail('c1');
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/communities/c1/email-stop');
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'PUT' });
+    expect(result.ok && result.data.stopped_communities).toEqual(settings.stopped_communities);
+
+    fetchMock = answer({ data: settings });
+    await knowiiApiClient.notifications.turnOnCommunityEmail('c1');
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/communities/c1/email-stop');
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'DELETE' });
   });
 

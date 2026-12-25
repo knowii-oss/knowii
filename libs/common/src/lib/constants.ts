@@ -428,6 +428,8 @@ export const NOTIFICATIONS_EMAIL_SUPPRESSION_API_PATH = `${NOTIFICATIONS_API_PAT
 // The settings of the notification email and "Pause all email" (#1393). WARNING: aligned with ApiRoutes
 export const NOTIFICATIONS_EMAIL_SETTINGS_API_PATH = `${NOTIFICATIONS_API_PATH}/email-settings`;
 export const NOTIFICATIONS_EMAIL_PAUSE_API_PATH = `${NOTIFICATIONS_API_PATH}/email-pause`;
+// "Stop all email from this community", for the current member (#1393). WARNING: aligned with ApiRoutes
+export const COMMUNITY_EMAIL_STOP_API_PATH = `${COMMUNITY_API_PATH}/email-stop`;
 // WARNING: aligned with App\Enums\KnowiiNotificationEmailRhythm and App\Enums\KnowiiNotificationEmailPause
 export const NOTIFICATION_EMAIL_RHYTHMS = ['soon', 'twice_a_day', 'never'] as const;
 export const NOTIFICATION_EMAIL_PAUSES = ['two_weeks', 'one_month'] as const;

@@ -545,9 +545,9 @@ test('the privacy policy and its template say that a person who leaves a communi
 test('the privacy policy and its template tell about the choices of the notification emails (#1393, ADR 0084)', function () {
     $sentences = [
         'its state (sent, not confirmed, held, skipped or failed)',
-        'We also keep your choices about the notification emails: when they come, your quiet hours, the end of a pause and the groups of emails that you stopped. When you stop a group with the link in an email, we keep the date and the choice that you had before.',
+        'We also keep your choices about the notification emails: when they come, your quiet hours, the end of a pause, the groups of emails that you stopped and the communities whose emails you stopped. When you stop a group with the link in an email, we keep the date and the choice that you had before.',
         'to keep your choices about the notification emails, to limit how many of them you get, and to trace a report of our mail provider',
-        'Your choices about the notification emails: while your account exists. The end of a pause: until the pause is over.',
+        'Your choices about the notification emails: while your account exists. The end of a pause: until the pause is over. The stop of the emails of a community: until you turn them on again, you leave the community, or the community is deleted.',
     ];
 
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page

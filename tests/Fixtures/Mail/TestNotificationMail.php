@@ -4,6 +4,7 @@ namespace Tests\Fixtures\Mail;
 
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Mail\NotificationMail;
+use App\Models\Community;
 use App\Models\NotificationEmailSetting;
 use App\Models\User;
 use Symfony\Component\Mime\Email;
@@ -21,6 +22,7 @@ class TestNotificationMail extends NotificationMail
         ?User $user = null,
         public KnowiiNotificationEmailGroup $group = KnowiiNotificationEmailGroup::RepliesAndMentions,
         public ?KnowiiNotificationEmailGroup $secondGroup = null,
+        public ?Community $about = null,
     ) {
         $this->user = $user ?? User::factory()->create();
         if ($user === null) {
@@ -39,6 +41,11 @@ class TestNotificationMail extends NotificationMail
     public function emailGroups(): array
     {
         return $this->secondGroup === null ? [$this->group] : [$this->group, $this->secondGroup];
+    }
+
+    public function community(): ?Community
+    {
+        return $this->about;
     }
 
     /**

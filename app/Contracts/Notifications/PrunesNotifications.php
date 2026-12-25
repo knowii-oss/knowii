@@ -21,7 +21,8 @@ interface PrunesNotifications
     public function forAccess(Community $community, ?Space $space = null): int;
 
     /**
-     * The member leaves or is removed: all their rows in the community.
+     * The member leaves or is removed: all their rows in the community, with their follows, their levels and the stop of its
+     * email. The count is the one of the rows.
      */
     public function forMember(User $member, Community $community): int;
 

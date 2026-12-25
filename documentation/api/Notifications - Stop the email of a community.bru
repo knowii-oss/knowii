@@ -1,0 +1,19 @@
+meta {
+  name: Notifications - Stop the email of a community
+  type: http
+  seq: 268
+}
+
+put {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/email-stop
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Stop all the notification email about one community (#1393). The notifications stay in the application, and the other communities do not change. Sign-in links and the emails about the account still go. A community that is stopped already does not change. The stop ends when the member leaves the community. Answers with the email settings, with `stopped_communities`. Own account only, and only for a member of the community (403 otherwise). Needs notifications:write.
+}
