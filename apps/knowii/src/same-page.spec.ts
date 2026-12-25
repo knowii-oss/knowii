@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { AddressedPage } from './same-page';
-import { isSamePage } from './same-page';
+import { isSamePage, keepsShell, PAGES_THAT_KEEP_THE_SHELL } from './same-page';
 
 const COMMUNITY = { cuid: 'harbour', name: 'Harbour' };
 const PLANS = { cuid: 'plans', name: 'Plans' };
@@ -58,5 +59,24 @@ describe('isSamePage', () => {
       post: { cuid: 'one', title: '' },
     });
     expect(isSamePage(before, after)).toBe(true);
+  });
+});
+
+describe('keepsShell', () => {
+  it('is true between two spaces of one community, and false for another community or another kind of page', () => {
+    const plans = pageOf('Spaces/Show', '/plans', { space: PLANS });
+    const talk = pageOf('Spaces/Show', '/talk', { space: TALK });
+    expect(keepsShell(plans, talk)).toBe(true);
+    expect(keepsShell(plans, { ...talk, props: { ...talk.props, community: { cuid: 'library' } } })).toBe(false);
+    expect(keepsShell(plans, pageOf('Spaces/Locked', '/talk', { space: TALK }))).toBe(false);
+    expect(keepsShell(pageOf('Posts/Show', '/one', { post: PLANS }), pageOf('Posts/Show', '/two', { post: TALK }))).toBe(false);
+  });
+
+  // What the component of such a page holds itself would stay between two spaces: its state is in the content of the shell
+  it.each([...PAGES_THAT_KEEP_THE_SHELL])('%s holds no state above the shell', (name) => {
+    const source = readFileSync(`${import.meta.dirname}/Pages/${name}.tsx`, 'utf8');
+
+    expect(source).toContain('<CommunityShell');
+    expect(source).not.toMatch(/\buse(State|Ref|Reducer)\b/);
   });
 });

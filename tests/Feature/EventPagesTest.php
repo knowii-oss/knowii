@@ -388,7 +388,7 @@ test('the event page names the person who reads the rule of a delete: the author
     $event->update(['host_id' => null]);
     expect($rights('owner'))->toBe($own);
 
-    // A host who may not decide on the case names no rule
+    // The page names a reader only when the delete decides the case
     foreach (['member' => $this->c['host'], 'moderator' => $this->c['admin']] as $host => $author) {
         $event->update(['host_id' => $this->c[$host]->id]);
         $case->forceFill(['author_id' => $author->id])->save();
