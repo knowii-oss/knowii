@@ -136,6 +136,7 @@ describe('TransferOwnershipForm', () => {
     const code = within(dialog).getByLabelText(CODE_LABEL);
     await waitFor(() => expect(code).toHaveFocus());
     expect(code).toHaveAttribute('aria-invalid', 'true');
+    expect(code).toHaveAccessibleDescription('Enter the code of your authenticator app or a recovery code.');
     expect(onTransferred).not.toHaveBeenCalled();
   });
 
@@ -148,6 +149,7 @@ describe('TransferOwnershipForm', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Transfer' }));
 
     expect(await within(dialog).findByText('Choose the new owner.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /New owner/ })).toHaveAccessibleDescription('Choose the new owner.');
     expect(transfer).not.toHaveBeenCalled();
   });
 
@@ -170,6 +172,7 @@ describe('TransferOwnershipForm', () => {
     expect(await within(dialog).findByText('The password is not correct. Try again.')).toBeInTheDocument();
     await waitFor(() => expect(password).toHaveFocus());
     expect(password).toHaveAttribute('aria-invalid', 'true');
+    expect(password).toHaveAccessibleDescription('The password is not correct. Try again.');
     expect(onTransferred).not.toHaveBeenCalled();
   });
 

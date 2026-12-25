@@ -136,8 +136,10 @@ export default function FinishSignUpPage({ token, valid, email, name }: Props) {
                 autoComplete="new-password"
                 required
                 disabled={form.processing}
+                invalid={!!form.errors.password_confirmation}
+                aria-describedby={form.errors.password_confirmation ? 'password_confirmation-error' : undefined}
               />
-              <InputError className="mt-2" message={form.errors.password_confirmation} />
+              <InputError id="password_confirmation-error" className="mt-2" message={form.errors.password_confirmation} />
             </div>
 
             {/* Terms and privacy policy */}
@@ -152,6 +154,8 @@ export default function FinishSignUpPage({ token, valid, email, name }: Props) {
                     onChange={(e) => form.setData('terms', e.target.checked)}
                     required
                     disabled={form.processing}
+                    aria-invalid={!!form.errors.terms || undefined}
+                    aria-describedby={form.errors.terms ? 'terms-error' : undefined}
                   />
                   <label htmlFor="terms" className="text-sm text-muted">
                     {/* 16 is the minimum age of the terms. No date of birth: the checkbox is enough (#1350). The sentence
@@ -171,7 +175,7 @@ export default function FinishSignUpPage({ token, valid, email, name }: Props) {
                     )}
                   </label>
                 </div>
-                <InputError className="mt-2" message={form.errors.terms} />
+                <InputError id="terms-error" className="mt-2" message={form.errors.terms} />
               </div>
             )}
 

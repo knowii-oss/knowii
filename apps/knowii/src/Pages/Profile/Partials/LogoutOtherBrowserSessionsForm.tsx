@@ -153,8 +153,9 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
               required
               autoComplete="current-password"
               invalid={!!form.errors.password}
+              aria-describedby={form.errors.password ? 'logout-other-sessions-password-error' : undefined}
             />
-            <InputError className="mt-2" message={form.errors.password} />
+            <InputError id="logout-other-sessions-password-error" className="mt-2" message={form.errors.password} />
           </div>
         </form>
       </Dialog>

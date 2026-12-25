@@ -1,0 +1,165 @@
+import type { ReactElement } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type * as Common from '@knowii/common';
+import type { CurrentUser } from '@knowii/common';
+import { AppDataProvider } from '@knowii/common';
+import ConfirmPasswordPage from './Auth/ConfirmPassword';
+import FinishSignUpPage from './Auth/FinishSignUp';
+import ForgotPasswordPage from './Auth/ForgotPassword';
+import LoginPage from './Auth/Login';
+import RegisterPage from './Auth/Register';
+import ResetPasswordPage from './Auth/ResetPassword';
+import TwoFactorChallengePage from './Auth/TwoFactorChallenge';
+import DeleteUserForm from './Profile/Partials/DeleteUserForm';
+import LogoutOtherBrowserSessionsForm from './Profile/Partials/LogoutOtherBrowserSessionsForm';
+import UpdatePasswordForm from './Profile/Partials/UpdatePasswordForm';
+import UpdateProfileInformationForm from './Profile/Partials/UpdateProfileInformationForm';
+
+/*
+ * Each field of the sign-in pages and of the account settings says that it is invalid and why (#1573): the server refuses
+ * every field here, and each error is in the description of one invalid field.
+ */
+
+const refused = vi.hoisted(() => ({ fields: true }));
+
+vi.mock('@inertiajs/react', async () => {
+  const React = await import('react');
+  return {
+    Head: () => null,
+    Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
+    router: { on: () => () => undefined },
+    usePage: () => ({ props: { auth: { user: { cuid: 'user-cuid' } } } }),
+    useForm: (initial: Record<string, unknown>) => {
+      const [data, setState] = React.useState(initial);
+      return {
+        data,
+        setData: (key: string, value: unknown) => setState((current) => ({ ...current, [key]: value })),
+        post: vi.fn(),
+        put: vi.fn(),
+        reset: vi.fn(),
+        transform: vi.fn(),
+        clearErrors: vi.fn(),
+        setError: vi.fn(),
+        processing: false,
+        hasErrors: refused.fields,
+        errors: refused.fields ? Object.fromEntries(Object.keys(initial).map((field) => [field, `Error of ${field}`])) : {},
+      };
+    },
+  };
+});
+vi.mock('axios', () => ({ default: { get: vi.fn(() => Promise.resolve({ data: {} })), post: vi.fn() } }));
+vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/route/${name}` }));
+vi.mock('@/Components/Footer', () => ({ default: () => null }));
+vi.mock('@knowii/common', async (importOriginal) => ({
+  ...(await importOriginal<typeof Common>()),
+  useTypedPage: () => ({
+    props: {
+      oidc: null,
+      auth: { user: null },
+      jetstream: { hasTermsAndPrivacyPolicyFeature: true, hasEmailVerification: true },
+      userProfile: {
+        name: 'Ada Lovelace',
+        username: 'ada',
+        headline: null,
+        bio: null,
+        location: null,
+        phone: null,
+        social_link_x: null,
+        field_visibility: null,
+      },
+    },
+  }),
+}));
+
+const user: CurrentUser = {
+  cuid: 'user-cuid',
+  name: 'Ada Lovelace',
+  email: 'ada@example.com',
+  username: 'ada',
+  avatar_url: null,
+  two_factor_enabled: false,
+  two_factor_confirmed_at: null,
+  email_verified_at: new Date('2026-11-01T10:00:00Z'),
+  created_at: new Date('2026-11-01T10:00:00Z'),
+};
+
+afterEach(() => {
+  refused.fields = true;
+});
+
+// `button` opens the dialog of the form
+const FORMS: [name: string, form: ReactElement, fields: string[], button?: string][] = [
+  ['sign in', <LoginPage canResetPassword status="" />, ['email', 'password']],
+  ['sign up', <RegisterPage />, ['name', 'email']],
+  [
+    'finish the sign-up',
+    <FinishSignUpPage token="a-token" valid email="grace@example.com" name="" />,
+    ['name', 'password', 'password_confirmation', 'terms'],
+  ],
+  ['a forgotten password', <ForgotPasswordPage status="" />, ['email']],
+  ['a new password', <ResetPasswordPage token="a-token" email="" />, ['email', 'password', 'password_confirmation']],
+  ['confirm the password', <ConfirmPasswordPage />, ['password']],
+  ['the second factor', <TwoFactorChallengePage />, ['code']],
+  ['the password of the account', <UpdatePasswordForm />, ['current_password', 'password', 'password_confirmation']],
+  [
+    'the profile',
+    <UpdateProfileInformationForm user={user} />,
+    ['name', 'email', 'username', 'headline', 'bio', 'location', 'phone', 'social_link_x'],
+  ],
+  [
+    'sign out of the other browsers',
+    <LogoutOtherBrowserSessionsForm
+      sessions={[]}
+      proof={{ kind: 'password', label: null, proved_until: null, error: null, status: null }}
+    />,
+    ['password'],
+    'Sign out of other browsers',
+  ],
+  [
+    'delete the account',
+    <DeleteUserForm
+      deletion={{
+        proof: 'password',
+        label: null,
+        confirmed_until: null,
+        two_factor: true,
+        status: null,
+        error: null,
+        delete_content: null,
+      }}
+    />,
+    ['password', 'code', 'delete_content'],
+    'Delete my account',
+  ],
+];
+
+async function show(form: ReactElement, button?: string) {
+  render(<AppDataProvider>{form}</AppDataProvider>);
+  if (button !== undefined) {
+    await userEvent.click(screen.getByRole('button', { name: button }));
+  }
+}
+
+describe.each(FORMS)('the fields of "%s"', (_name, form, fields, button) => {
+  it('say that they are invalid, and why', async () => {
+    await show(form, button);
+
+    const errors = screen.getAllByText(/^Error of /);
+    expect(errors.map((error) => error.textContent)).toEqual(expect.arrayContaining(fields.map((field) => `Error of ${field}`)));
+    for (const error of errors) {
+      expect(error.id, `${error.textContent} has an id`).not.toBe('');
+      const described = document.querySelectorAll(`[aria-describedby~="${error.id}"]`);
+      expect(described, `${error.textContent} describes one field`).toHaveLength(1);
+      expect(described[0]).toHaveAttribute('aria-invalid', 'true');
+    }
+  });
+
+  it('say nothing of it without an error', async () => {
+    refused.fields = false;
+    await show(form, button);
+
+    expect(document.querySelector('[aria-invalid="true"], [aria-describedby$="-error"]')).toBeNull();
+  });
+});

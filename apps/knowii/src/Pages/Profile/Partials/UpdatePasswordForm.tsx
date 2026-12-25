@@ -110,12 +110,13 @@ export default function UpdatePasswordForm() {
           required
           autoComplete="new-password"
           disabled={form.processing}
-          aria-describedby="password-hint"
+          invalid={!!form.errors.password}
+          aria-describedby={form.errors.password ? 'password-hint password-error' : 'password-hint'}
         />
         <p id="password-hint" className="mt-1 text-xs text-muted">
           At least {MIN_LENGTH_USER_PASSWORD} characters.
         </p>
-        <InputError className="mt-2" message={form.errors.password} />
+        <InputError id="password-error" className="mt-2" message={form.errors.password} />
       </div>
 
       {/* New password confirmation */}
@@ -131,8 +132,10 @@ export default function UpdatePasswordForm() {
           required
           autoComplete="new-password"
           disabled={form.processing}
+          invalid={!!form.errors.password_confirmation}
+          aria-describedby={form.errors.password_confirmation ? 'password_confirmation-error' : undefined}
         />
-        <InputError className="mt-2" message={form.errors.password_confirmation} />
+        <InputError id="password_confirmation-error" className="mt-2" message={form.errors.password_confirmation} />
       </div>
     </FormSection>
   );

@@ -44,8 +44,10 @@ export default function ConfirmPasswordPage() {
               required
               autoComplete="current-password"
               disabled={form.processing}
+              invalid={!!form.errors.password}
+              aria-describedby={form.errors.password ? 'password-error' : undefined}
             />
-            <InputError className="mt-2" message={form.errors.password} />
+            <InputError id="password-error" className="mt-2" message={form.errors.password} />
           </div>
           <div className="mt-4 flex items-center justify-end">
             <Button type="submit" className="ml-4" loading={form.processing}>
