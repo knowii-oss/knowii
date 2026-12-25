@@ -107,7 +107,7 @@ class UpdateSpaceLockScreen implements UpdatesSpaceLockScreens
             'ways_in.*' => ['array:name,text,url'],
             'ways_in.*.name' => ['required', 'string', 'max:'.Constants::MAX_LENGTH_WAY_IN_NAME],
             'ways_in.*.text' => ['present', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_WAY_IN_TEXT],
-            'ways_in.*.url' => ['required', 'string', 'url:http,https', 'max:'.Constants::MAX_LENGTH_SPACE_URL],
+            'ways_in.*.url' => ['required', 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_SPACE_URL],
         ], self::messages(), self::ATTRIBUTES)->validate();
 
         $showLocked = $validated['show_locked'];

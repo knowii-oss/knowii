@@ -17,6 +17,8 @@ return [
     'password' => [
         'uncompromised' => 'This password is in a list of leaked passwords. Choose another one.',
     ],
+    // Every address takes the rule Constants::RULE_WEB_ADDRESS. The same words as WAY_IN_URL_MESSAGE (space-lock-screen.schema.ts)
+    'url' => 'Use an address that starts with http:// or https://',
 
     // Only attributes that mean the same thing in every form
     'custom' => [

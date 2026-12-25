@@ -140,7 +140,7 @@ class CreateEvent implements CreatesEvents
             'starts_at' => [$presence, 'string'],
             'ends_at' => [$presence, 'string'],
             'time_zone' => [$presence, 'string', new KnownTimeZone],
-            'meeting_url' => ['sometimes', 'nullable', 'string', 'url:http,https', 'max:'.Constants::MAX_LENGTH_EVENT_MEETING_URL],
+            'meeting_url' => ['sometimes', 'nullable', 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_EVENT_MEETING_URL],
             'place' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_EVENT_PLACE],
             'location_visibility' => ['sometimes', Rule::enum(KnowiiEventLocationVisibility::class)],
             'cover_upload_cuid' => ['sometimes', 'nullable', 'string'],

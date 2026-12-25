@@ -52,7 +52,7 @@ class CreateCourseMaterial implements CreatesCourseMaterials
             'page' => ['sometimes', 'nullable', 'string'],
         ];
         if ($kind === KnowiiCourseMaterialKind::Link) {
-            $rules['url'] = ['required', 'string', 'url:http,https', 'max:'.Constants::MAX_LENGTH_SPACE_URL];
+            $rules['url'] = ['required', 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_SPACE_URL];
         } else {
             // The type comes from the content of the file, and the extension must be on the list too
             $rules['file'] = ['required', 'file', 'max:'.CourseMaterials::maxKilobytes(), 'mimetypes:'.implode(',', CourseMaterials::MIME_TYPES), 'extensions:'.implode(',', CourseMaterials::EXTENSIONS)];

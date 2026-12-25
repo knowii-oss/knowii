@@ -57,7 +57,7 @@ class CreateCommunityResource implements CreatesCommunityResources
             // Optional: the title of the page replaces it after the capture (#1062)
             'name' => ['nullable', 'string', 'min:'.Constants::MIN_LENGTH_COMMUNITY_RESOURCE_NAME, 'max:'.Constants::MAX_LENGTH_COMMUNITY_RESOURCE_NAME, 'regex:'.Constants::ALLOWED_COMMUNITY_RESOURCE_NAME_CHARACTERS_REGEX],
             'description' => ['nullable', 'string', 'max:'.Constants::MAX_LENGTH_COMMUNITY_RESOURCE_DESCRIPTION],
-            'url' => ['required', 'string', 'url:http,https', 'max:2048'],
+            'url' => ['required', 'string', Constants::RULE_WEB_ADDRESS, 'max:2048'],
             'level' => ['required', Rule::enum(KnowiiResourceLevel::class)],
             // Optional: the capture detects it (#1246); a type from the member stays
             'type' => ['nullable', Rule::enum(KnowiiResourceType::class)],
