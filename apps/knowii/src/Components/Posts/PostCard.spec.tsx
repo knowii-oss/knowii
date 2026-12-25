@@ -61,8 +61,10 @@ function show(values: Partial<Post> = {}, { visitor = false } = {}) {
 }
 
 describe('PostCard (#1593)', () => {
-  it('has one heading and one link: the title of the post', () => {
+  it('has one heading, of level 2, and one link: the title of the post', () => {
     const { card } = show();
+
+    expect(within(card).getByRole('heading', { level: 2, name: 'The garden in April' })).toBeInTheDocument();
 
     expect(
       within(card)
@@ -115,14 +117,15 @@ describe('PostCard (#1593)', () => {
   });
 
   it.each([
-    ['a picture', { images_count: 1, thumbnail_url: '/storage/a.webp' }, '3 comments · 1 picture'],
-    ['a video', { videos_count: 1 }, '3 comments · 1 video'],
-  ])('is still readable for a post with only %s: the title, the author and the count', (_case, values, line) => {
+    ['a picture', { images_count: 1, thumbnail_url: '/storage/a.webp' }, '3 comments · 1 picture', ['/storage/a.webp']],
+    ['a video', { videos_count: 1 }, '3 comments · 1 video', []],
+  ])('is still readable for a post with only %s: the title, the author and the count', (_case, values, line, pictures) => {
     const { card } = show({ excerpt: '', ...values });
 
     expect(within(card).getByRole('heading', { name: 'The garden in April' })).toBeInTheDocument();
     expect(within(card).getByText(/^Ada ·/)).toBeInTheDocument();
     expect(within(card).getByText(line)).toBeInTheDocument();
+    expect(Array.from(card.querySelectorAll('img')).map((picture) => picture.getAttribute('src'))).toEqual(pictures);
     // No empty paragraph
     expect(Array.from(card.querySelectorAll('p')).filter((paragraph) => paragraph.textContent === '')).toEqual([]);
   });
@@ -142,6 +145,20 @@ describe('PostCard (#1593)', () => {
     expect(within(card).getByRole('button', { name: 'Add a reaction to The garden in April' })).toBeInTheDocument();
     expect(within(card).getByRole('button', { name: 'See who reacted to The garden in April' })).toBeInTheDocument();
     expect(within(card).getByRole('button', { name: 'More actions for The garden in April' })).toBeInTheDocument();
+  });
+
+  it('shows the reactions before the counts: the emoji picker opens under its button and needs the room on its right', () => {
+    const { card } = show();
+    const reactions = within(card).getByRole('group', { name: 'Reactions to The garden in April' });
+
+    expect(reactions.compareDocumentPosition(within(card).getByText('3 comments'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('shows three lines of the excerpt at most', () => {
+    const { card } = show();
+
+    // jsdom has no layout: the class is what a test can see
+    expect(within(card).getByText('Light Plants need light.')).toHaveClass('line-clamp-3');
   });
 
   it('shows the counts only to a visitor', () => {

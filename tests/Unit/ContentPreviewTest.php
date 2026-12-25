@@ -41,6 +41,7 @@ it('keeps the words of a text, in order, on one line', function (string $markdow
     'only a code block' => ["```\nnpm run dev\nnpm test\n```", 'npm run dev npm test'],
     'a link' => ['Read [the guide](https://example.com/guide "Title") first', 'Read the guide first'],
     'a mention and a typed word' => ['Thanks @ada and :smile: 🌱', 'Thanks @ada and :smile: 🌱'],
+    'a typed escaped sign' => ['Write &amp;lt; for a sign', 'Write &lt; for a sign'],
     'typed HTML' => ['Hi <script>alert(1)</script> there', 'Hi <script>alert(1)</script> there'],
     'typed HTML of a gallery and of a code block' => ['See <div class="image-gallery"> and <pre> here', 'See <div class="image-gallery"> and <pre> here'],
     'invisible characters and direction characters' => ["A\u{202E}B\u{200B}C\u{00A0}\u{00A0}D", 'ABC D'],
@@ -63,6 +64,7 @@ it('has no excerpt for a text of pictures or videos only, and says how many ther
     'one video' => ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', 0, 1],
     'two videos and a picture' => ["https://vimeo.com/76979871\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n\n![One](/storage/a.webp)", 1, 2],
     'a picture and a code block' => ["![One](/storage/a.webp)\n\n```\nnpm run dev\n```", 1, 0],
+    'a video and a code block' => ["https://vimeo.com/76979871\n\n```\nnpm run dev\n```", 0, 1],
 ]);
 
 it('counts the pictures and the videos that the text shows, wherever they are', function () {
@@ -93,7 +95,9 @@ it('cuts a long text at the length, and leaves a shorter one whole', function ()
     $exact = str_repeat('é', Constants::POST_EXCERPT_LENGTH);
 
     expect(previewOf($exact)->excerpt)->toBe($exact)
-        ->and(previewOf($exact.'é')->excerpt)->toBe(str_repeat('é', Constants::POST_EXCERPT_LENGTH - 1).'…');
+        ->and(previewOf($exact.'é')->excerpt)->toBe(str_repeat('é', Constants::POST_EXCERPT_LENGTH - 1).'…')
+        // No space before the sign
+        ->and(previewOf(str_repeat('a', Constants::POST_EXCERPT_LENGTH - 2).' and more')->excerpt)->toBe(str_repeat('a', Constants::POST_EXCERPT_LENGTH - 2).'…');
 });
 
 it('gives the same excerpt for a very long paragraph as for its beginning', function (string $word) {
