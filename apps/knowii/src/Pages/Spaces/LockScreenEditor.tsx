@@ -49,7 +49,9 @@ export default function LockScreenEditorPage({ community, space, spaceGroups, lo
     >
       <CommunityShell community={community} spaceGroups={spaceGroups} activeSpaceCuid={space.cuid}>
         <div className="flex flex-col gap-6">
-          <h1 className="text-2xl font-extrabold wrap-anywhere">{`Lock screen of ${space.name}`}</h1>
+          <h1 className="text-2xl font-extrabold wrap-anywhere">
+            Lock screen of <span dir="auto">{space.name}</span>
+          </h1>
           <LockScreenForm community={community} space={space} lockScreen={lockScreen} canShowLocked={canShowLocked} />
         </div>
       </CommunityShell>

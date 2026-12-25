@@ -230,7 +230,11 @@ function SentList({ reports, nextOffset }: { reports: Report[]; nextOffset: numb
                 <span className="text-muted">{caseDate(report.created_at, zone)}</span>
               </p>
               <p className="text-sm">{`${REPORT_WORDS.reason}: ${REPORT_REASON_LABELS[report.reason]}`}</p>
-              {report.text && <p className="text-sm whitespace-pre-wrap wrap-anywhere">{`${REPORT_WORDS.yourText}: ${report.text}`}</p>}
+              {report.text && (
+                <p className="text-sm whitespace-pre-wrap wrap-anywhere">
+                  {REPORT_WORDS.yourText}: <span dir="auto">{report.text}</span>
+                </p>
+              )}
               {report.result === 'not_decided' && instance?.contactEmail && (
                 <p className="text-sm">{notDecidedText(instance.operator, instance.contactEmail)}</p>
               )}

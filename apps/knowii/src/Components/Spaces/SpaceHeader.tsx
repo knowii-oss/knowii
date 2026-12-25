@@ -39,7 +39,9 @@ export function SpaceHeader({ community, space, folds = false }: SpaceHeaderProp
           )}
         >
           <span aria-hidden="true">{space.emoji || typeLabel.emoji}</span>
-          <span className="min-w-0 wrap-anywhere">{space.name}</span>
+          <span dir="auto" className="min-w-0 wrap-anywhere">
+            {space.name}
+          </span>
         </h1>
         {folds && (
           <Button
@@ -59,7 +61,7 @@ export function SpaceHeader({ community, space, folds = false }: SpaceHeaderProp
         )}
       </div>
       {space.description && (
-        <p id={descriptionId} className={cn('text-muted', foldedClass)}>
+        <p id={descriptionId} dir="auto" className={cn('text-muted', foldedClass)}>
           {space.description}
         </p>
       )}

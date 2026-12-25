@@ -173,7 +173,11 @@ export function CatchUpCard({ community, headingLevel = 2, showCommunity = false
                   <span dir={detail === null ? undefined : 'auto'} className="block truncate text-sm text-muted">
                     {detail ?? (
                       <>
-                        {line.space ? `${line.space.name}, ` : ''}
+                        {line.space && (
+                          <>
+                            <span dir="auto">{line.space.name}</span>,{' '}
+                          </>
+                        )}
                         <RelativeTime date={line.date} />
                       </>
                     )}
