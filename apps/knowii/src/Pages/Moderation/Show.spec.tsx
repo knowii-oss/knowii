@@ -391,7 +391,7 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
       },
     ],
     ['gone', { current: null }],
-  ])('says the answer at the top once the form is gone: the case is %s, and the focus is there', async (state, changes) => {
+  ])('says the answer at the top once the form is gone: the case is %s, and the focus is there', async (_state, changes) => {
     const message = 'The answer of the server.';
     vi.spyOn(knowiiApiClient.communities.moderationCases, 'decide').mockResolvedValue({ ok: false, status: 409, message, errors: {} });
     const { rerender } = renderPage(openCase);
@@ -406,8 +406,9 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
     expect(screen.queryByRole('button', { name: 'Save decision' })).not.toBeInTheDocument();
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(message);
-    const focused = state === 'decided' ? screen.getByText('Decided by Ana Admin on Dec 20, 2026: Kept.') : alert;
-    await waitFor(() => expect(focused).toHaveFocus());
+    // It holds the name of a person: a long one breaks
+    expect(alert).toHaveClass('wrap-anywhere');
+    await waitFor(() => expect(alert).toHaveFocus());
   });
 
   describe('the window of a direct message (design 5.3)', () => {
