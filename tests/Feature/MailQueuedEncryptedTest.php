@@ -15,6 +15,7 @@ use App\Mail\FinishSignUp;
 use App\Mail\IllegalContentReported;
 use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
+use App\Mail\NeedsYou;
 use App\Mail\NotificationMail;
 use App\Mail\ProofLink;
 use App\Mail\SecondFactorLocked;
@@ -120,6 +121,11 @@ function mailQueuedCase(string $class): Closure
             return $queue(new SecondFactorLocked(CarbonImmutable::parse('2026-11-24T11:00:00Z'), 'Europe/Brussels'));
         case SignUpAccountExists::class:
             return $queue(new SignUpAccountExists);
+        case NeedsYou::class:
+            $reader = $account();
+            waitingReply($reader);
+
+            return $queue(new NeedsYou($reader));
         case TestNotificationMail::class:
             return $queue(new TestNotificationMail('A test notification', $account()));
         case ResetPasswordLink::class:

@@ -74,7 +74,7 @@ use Visus\Cuid2\Cuid2;
  * - a closed account: the job ends, and its row went with the account.
  *
  * A subclass names its account (account()), its groups (emailGroups()) and its community (community()): one mail can hold
- * several groups, and items of several communities.
+ * several groups, and items of several communities. A subclass that chooses its content at the send has chooseContent() too.
  *
  * Account mail (`MagicLink`, `CommunityInvitation`, `CommunityOwnershipTransferred`, `MailBudgetAlert`, the address
  * verification) does not extend it: it stays on `default`, with no limiter and no hold.
@@ -139,6 +139,25 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
      * community that the member stopped does not go
      */
     abstract public function community(): ?Community;
+
+    /**
+     * Why the mail may not go now (a code of NotificationMailGate), or null. The first check asks it before the rate limit,
+     * and the claim asks it again under the lock of the account
+     */
+    public function refusal(User $user): ?string
+    {
+        return NotificationMailGate::refusal($user, $this->emailGroups(), $this->community()?->id, $this->deliveryCuid);
+    }
+
+    /**
+     * For a mail that chooses its content at the send (NeedsYou): called in the transaction of the claim, after refusal(). A
+     * code of NotificationMailGate when there is nothing to send. The groups and the community of the mail are the ones of
+     * its content after it
+     */
+    protected function chooseContent(User $user, MailDelivery $delivery): ?string
+    {
+        return null;
+    }
 
     /**
      * The mail is about this notification: it goes to the queue once
@@ -373,7 +392,7 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
         return DB::transaction(function (): ?string {
             $user = User::query()->whereKey($this->account()->id)->lock('for no key update')->first();
             $row = MailDelivery::query()->where('cuid', $this->deliveryCuid)->whereIn('status', $this->hasKey ? [...self::CLAIMABLE, KnowiiMailDeliveryStatus::Unsure] : self::CLAIMABLE);
-            $before = $row->first(['status']);
+            $before = $row->first(['id', 'cuid', 'status']);
             // The row goes with the account, so a closed account ends here too
             if ($user === null || $before === null) {
                 Log::info('A notification mail is not sent: its row of the delivery log was claimed before, or its account is closed', ['delivery' => $this->deliveryCuid]);
@@ -383,15 +402,16 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
 
             $this->wasUnsure = $before->status === KnowiiMailDeliveryStatus::Unsure;
 
-            $refusal = NotificationMailGate::refusal($user, $this->emailGroups(), $this->community()?->id, $this->deliveryCuid);
+            $refusal = $this->refusal($user) ?? $this->chooseContent($user, $before);
             if ($refusal !== null) {
                 $this->skip($refusal);
 
                 return null;
             }
 
-            // Conditional too: the row is claimed once, whatever changed it
-            return $row->update(['status' => KnowiiMailDeliveryStatus::Sending->value, 'claimed_at' => now(), 'updated_at' => now()]) === 1 ? $user->email : null;
+            // Conditional too: the row is claimed once, whatever changed it. The kind again: a mail that chose its content has the
+            // groups of its items only now
+            return $row->update(['status' => KnowiiMailDeliveryStatus::Sending->value, 'kind' => KnowiiMailKind::ofGroups($this->emailGroups())->value, 'claimed_at' => now(), 'updated_at' => now()]) === 1 ? $user->email : null;
         });
     }
 

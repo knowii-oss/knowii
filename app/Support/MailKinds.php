@@ -12,6 +12,7 @@ use App\Mail\FinishSignUp;
 use App\Mail\IllegalContentReported;
 use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
+use App\Mail\NeedsYou;
 use App\Mail\NotificationMail;
 use App\Mail\ProofLink;
 use App\Mail\SecondFactorLocked;
@@ -35,6 +36,7 @@ final class MailKinds
      */
     public const array CLASSES = [
         NotificationMail::class => null,
+        NeedsYou::class => null,
         // A person asked for it a moment ago: always handed to the mailer, after a removal from the list of the provider
         MagicLink::class => KnowiiMailKind::AskedFor,
         ProofLink::class => KnowiiMailKind::AskedFor,

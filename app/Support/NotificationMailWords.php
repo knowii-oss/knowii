@@ -122,6 +122,14 @@ final class NotificationMailWords
     }
 
     /**
+     * "In Open discussion", and its community when the email holds several ones
+     */
+    public static function place(NotificationMailItem $item, bool $withCommunity): string
+    {
+        return 'In '.MailText::subject($item->space->name).($withCommunity ? ', '.MailText::subject($item->community->name) : '');
+    }
+
+    /**
      * The start of what the item answers, about two lines, or null when the email shows none
      */
     public static function quote(NotificationMailItem $item): ?string
@@ -132,6 +140,19 @@ final class NotificationMailWords
         $words = ContentPreview::ofHtml($item->quoted->body_html, Constants::NOTIFICATION_MAIL_QUOTE_MAX_LENGTH)->summary;
 
         return $words === '' ? null : $words;
+    }
+
+    /**
+     * What the quote is
+     */
+    public static function quoteLabel(NotificationMailItem $item): string
+    {
+        return match ($item->kind) {
+            KnowiiNotificationKind::PostComment => 'Your post:',
+            KnowiiNotificationKind::EventComment => 'Your event:',
+            KnowiiNotificationKind::CommentReply => 'Your comment:',
+            default => 'In answer to:',
+        };
     }
 
     /**

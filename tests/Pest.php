@@ -5,6 +5,7 @@ use App\ApiRoutes;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiCourseMaterialKind;
+use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Events\Spaces\SpaceTreeChanged;
@@ -16,6 +17,7 @@ use App\Models\CommunityResource;
 use App\Models\CourseMaterial;
 use App\Models\Event as EventModel;
 use App\Models\ModerationCase;
+use App\Models\Notification as NotificationLine;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\Quiz;
@@ -23,6 +25,7 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Models\UserIdentity;
+use App\Support\NotificationMailWaits;
 use Firebase\JWT\JWT;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -132,6 +135,26 @@ function communityWithMembers(KnowiiCommunityVisibility $visibility = KnowiiComm
 
     /** @var array{community: Community, owner: User, admin: User, moderator: User, member: User, outsider: User} $users */
     return $users;
+}
+
+/**
+ * A reply to a post of the member, in a public community, that waits for the email about replies and mentions (#1393): the
+ * line, and the row of the account that waits. The date of the reply is 11 minutes ago
+ *
+ * @param  array<string, mixed>  $space
+ * @param  array<string, mixed>  $post
+ * @param  array<string, mixed>  $comment
+ */
+function waitingReply(User $reader, ?User $author = null, array $space = [], array $post = [], array $comment = []): Comment
+{
+    $community = Community::factory()->create(['visibility' => KnowiiCommunityVisibility::Public]);
+    $community->users()->attach($reader, ['role' => KnowiiCommunityMemberRole::Member]);
+    $page = Post::factory()->inSpace(Space::factory()->create(['community_id' => $community->id, ...$space]))->create(['author_id' => $reader->id, ...$post]);
+    $reply = Comment::factory()->onPost($page)->create(['body' => 'I use one inbox', 'created_at' => now()->subMinutes(11), ...($author === null ? [] : ['author_id' => $author->id]), ...$comment]);
+    NotificationLine::factory()->forComment($reply, $reader)->create(['kind' => KnowiiNotificationKind::PostComment, 'unseen_since' => $reply->created_at]);
+    NotificationMailWaits::add($reader->id);
+
+    return $reply;
 }
 
 /**
