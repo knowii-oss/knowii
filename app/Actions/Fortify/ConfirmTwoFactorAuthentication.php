@@ -30,6 +30,12 @@ use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 class ConfirmTwoFactorAuthentication extends FortifyConfirmTwoFactorAuthentication
 {
     /**
+     * The errors of the form of the set-up, as the action of Fortify names them.
+     * WARNING: aligned with TwoFactorAuthenticationForm.tsx
+     */
+    public const string ERROR_BAG = 'confirmTwoFactorAuthentication';
+
+    /**
      * @param  Authenticatable  $user
      * @param  array<array-key, array<array-key, scalar|null>|scalar|null>|scalar|null  $code  What the request holds as the code: a text, or a value that is no code
      *
@@ -45,7 +51,7 @@ class ConfirmTwoFactorAuthentication extends FortifyConfirmTwoFactorAuthenticati
             // The error of a wrong code, in the bag of the form (as the action of Fortify)
             throw ValidationException::withMessages([
                 'code' => [__('auth.app_code')],
-            ])->errorBag('confirmTwoFactorAuthentication');
+            ])->errorBag(self::ERROR_BAG);
         }
 
         if (! $user instanceof User) {
@@ -58,7 +64,7 @@ class ConfirmTwoFactorAuthentication extends FortifyConfirmTwoFactorAuthenticati
         if (User::query()->whereKey($user->getKey())->value('two_factor_confirmed_at') !== null) {
             throw ValidationException::withMessages([
                 'code' => [__('Two-factor authentication is already on.')],
-            ])->errorBag('confirmTwoFactorAuthentication');
+            ])->errorBag(self::ERROR_BAG);
         }
 
         // The code counts with every other check of a code of the account (App\Support\SecondFactorTries): a wrong one counts,
@@ -77,13 +83,13 @@ class ConfirmTwoFactorAuthentication extends FortifyConfirmTwoFactorAuthenticati
                 return true;
             });
         } catch (ThrottleRequestsException $e) {
-            throw ValidationException::withMessages(['code' => [SecondFactorTries::waitWords($e)]])->errorBag('confirmTwoFactorAuthentication');
+            throw ValidationException::withMessages(['code' => [SecondFactorTries::waitWords($e)]])->errorBag(self::ERROR_BAG);
         }
         // The wrong code that closed the step gets the words of the next code: "Too many tries" with the wait
         if (! $right) {
             throw ValidationException::withMessages([
                 'code' => [SecondFactorTries::closedWords($user) ?? __('auth.app_code')],
-            ])->errorBag('confirmTwoFactorAuthentication');
+            ])->errorBag(self::ERROR_BAG);
         }
 
         // The right code of the set-up also confirms the settings of the second factor for this session (ADR 0078): the

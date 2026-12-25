@@ -8,6 +8,7 @@ use App\Http\Controllers\ApiTokenController;
 use App\Http\Controllers\Inertia\OpenIdConnectController;
 use App\Http\Controllers\OtherBrowserSessionsController;
 use App\Http\Controllers\ProfilePhotoController;
+use App\Http\Controllers\UserProfileController;
 use App\Http\Middleware\ShareJetstreamData;
 use App\Models\User;
 use App\Models\UserEntitlement;
@@ -20,6 +21,7 @@ use Illuminate\Support\ServiceProvider;
 use Laravel\Jetstream\Http\Controllers\Inertia\ApiTokenController as JetstreamApiTokenController;
 use Laravel\Jetstream\Http\Controllers\Inertia\OtherBrowserSessionsController as JetstreamOtherBrowserSessionsController;
 use Laravel\Jetstream\Http\Controllers\Inertia\ProfilePhotoController as JetstreamProfilePhotoController;
+use Laravel\Jetstream\Http\Controllers\Inertia\UserProfileController as JetstreamUserProfileController;
 use Laravel\Jetstream\Http\Middleware\ShareInertiaData;
 use Laravel\Jetstream\Jetstream;
 
@@ -36,6 +38,8 @@ class JetstreamServiceProvider extends ServiceProvider
         // "Log out other browser sessions" ends every other session of the account, whatever the session driver (ADR 0066),
         // and the browser forgets the pages that its history keeps
         $this->app->bind(JetstreamOtherBrowserSessionsController::class, OtherBrowserSessionsController::class);
+        // The profile page keeps the set-up of the second factor open after a wrong code, with no code in the session
+        $this->app->bind(JetstreamUserProfileController::class, UserProfileController::class);
         // The profile photos of Jetstream are off: their route answers 404
         $this->app->bind(JetstreamProfilePhotoController::class, ProfilePhotoController::class);
         // The account of the shared page data is an API resource (ADR 0005), never the model with its loaded relations

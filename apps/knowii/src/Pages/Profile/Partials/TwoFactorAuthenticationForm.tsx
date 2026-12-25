@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import axios from 'axios';
 import { router, useForm } from '@inertiajs/react';
 import { useRoute } from 'ziggy-js';
@@ -41,6 +41,7 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
   const [setupKey, setSetupKey] = useState<string | null>(null);
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const confirmationForm = useForm({ code: '' });
+  const codeInput = useRef<HTMLInputElement>(null);
 
   const twoFactorEnabled = !enabling && user?.two_factor_enabled === true;
 
@@ -76,6 +77,11 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
         setQrCode(null);
         setSetupKey(null);
         showToast({ severity: 'success', summary: 'Two-factor authentication is on' });
+      },
+      // The set-up goes on after a wrong code: the next code that the member types takes the place of the wrong one
+      onError: () => {
+        codeInput.current?.focus();
+        codeInput.current?.select();
       },
     });
   };
@@ -144,6 +150,7 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
             >
               <InputLabel htmlFor="two-factor-code">Code</InputLabel>
               <TextInput
+                ref={codeInput}
                 id="two-factor-code"
                 inputMode="numeric"
                 autoFocus
