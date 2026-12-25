@@ -1,4 +1,21 @@
 type Handler = (payload: unknown) => void;
+type StateHandler = (states: { previous: string; current: string }) => void;
+const stateHandlers = new Set<StateHandler>();
+
+// Each document has its own connection: a test that starts again gets a new one, that was never up
+const newConnection = () => ({
+  state: 'connected',
+  bind(event: string, handler: StateHandler) {
+    if (event === 'state_change') {
+      stateHandlers.add(handler);
+    }
+  },
+  unbind(event: string, handler: StateHandler) {
+    if (event === 'state_change') {
+      stateHandlers.delete(handler);
+    }
+  },
+});
 
 const listeners = new Map<string, Map<string, Set<Handler>>>();
 
@@ -28,6 +45,13 @@ export const fakeEcho = {
         refusedHandlers.set(channel, callbacks);
         return this;
       },
+      // The server confirmed the subscription, at first and after each drop (useSocketHeardAgain)
+      subscribed(callback: () => void) {
+        const callbacks = subscribedHandlers.get(channel) ?? new Set<() => void>();
+        callbacks.add(callback);
+        subscribedHandlers.set(channel, callbacks);
+        return this;
+      },
     };
   },
   join(channel: string) {
@@ -36,29 +60,17 @@ export const fakeEcho = {
   leaveChannel(name: string): void {
     // The listeners are removed by stopListening. Echo forgets the channel object, with its error callbacks
     refusedHandlers.delete(name.replace(/^private-/, ''));
+    subscribedHandlers.delete(name.replace(/^private-/, ''));
   },
   // The connection of Pusher: useSocketReconnected binds to its state changes (#1484)
   connector: {
-    pusher: {
-      connection: {
-        state: 'connected',
-        bind(event: string, handler: StateHandler) {
-          if (event === 'state_change') {
-            stateHandlers.add(handler);
-          }
-        },
-        unbind(event: string, handler: StateHandler) {
-          if (event === 'state_change') {
-            stateHandlers.delete(handler);
-          }
-        },
-      },
-    },
+    pusher: { connection: newConnection() },
   },
 };
 
 type RefusedHandler = (status: unknown) => void;
 const refusedHandlers = new Map<string, Set<RefusedHandler>>();
+const subscribedHandlers = new Map<string, Set<() => void>>();
 
 /**
  * The authorization of a channel answers an error, as Pusher reports it to the channel (`pusher:subscription_error`)
@@ -67,8 +79,12 @@ export function emitChannelRefused(channel: string, status = 403): void {
   refusedHandlers.get(channel)?.forEach((handler) => handler({ type: 'AuthError', error: 'Forbidden', status }));
 }
 
-type StateHandler = (states: { previous: string; current: string }) => void;
-const stateHandlers = new Set<StateHandler>();
+/**
+ * The server confirms the subscription of a channel (`pusher:subscription_succeeded`)
+ */
+export function emitChannelHeard(channel: string): void {
+  subscribedHandlers.get(channel)?.forEach((handler) => handler());
+}
 
 /**
  * The connection changes state, as Pusher reports it ("unavailable", then "connected" after a drop)
@@ -76,6 +92,15 @@ const stateHandlers = new Set<StateHandler>();
 export function emitConnectionState(previous: string, current: string): void {
   fakeEcho.connector.pusher.connection.state = current;
   stateHandlers.forEach((handler) => handler({ previous, current }));
+}
+
+/**
+ * The connection is lost and comes back, and the server confirms the channel again
+ */
+export function dropAndReconnect(channel: string): void {
+  emitConnectionState('connected', 'unavailable');
+  emitConnectionState('unavailable', 'connected');
+  emitChannelHeard(channel);
 }
 
 interface FakePresence {
@@ -168,7 +193,8 @@ export function emitSocketEvent(channel: string, event: string, payload: unknown
 export function resetFakeEcho(): void {
   listeners.clear();
   refusedHandlers.clear();
+  subscribedHandlers.clear();
   stateHandlers.clear();
-  fakeEcho.connector.pusher.connection.state = 'connected';
+  fakeEcho.connector.pusher.connection = newConnection();
   presenceChannels.clear();
 }

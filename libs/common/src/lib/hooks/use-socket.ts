@@ -231,6 +231,26 @@ const channelUsers = new Map<string, number>();
 
 // The callbacks of useSocketRefused, by channel name (without the prefix "private-")
 const refusedCallbacks = new Map<string, Set<() => void>>();
+// The callbacks of useSocketHeardAgain, by channel name
+const answeredCallbacks = new Map<string, Set<() => void>>();
+
+/**
+ * Adds the callback to those of the channel. The returned function removes it
+ */
+const addChannelCallback = (callbacks: Map<string, Set<() => void>>, channel: string, callback: () => void): (() => void) => {
+  const ofChannel = callbacks.get(channel) ?? new Set<() => void>();
+  ofChannel.add(callback);
+  callbacks.set(channel, ofChannel);
+  return () => {
+    ofChannel.delete(callback);
+    if (ofChannel.size === 0 && callbacks.get(channel) === ofChannel) {
+      callbacks.delete(channel);
+    }
+  };
+};
+
+// The connections that were up once in this document: a connection that is down before that is only starting
+const startedConnections = new WeakSet<object>();
 
 /**
  * Whether the status of a failed subscription is a refusal of its authorization (403)
@@ -239,8 +259,8 @@ const isRefusal = (status: unknown): boolean =>
   typeof status === 'object' && status !== null && 'status' in status && (status as { status: unknown }).status === 403;
 
 /**
- * Counts one more user of the channel. The first user binds the refusal of its authorization on the channel object of
- * Echo: one binding per channel object, which lives until the channel is left
+ * Counts one more user of the channel. The first user binds the answers of the server to its subscription (heard, refused)
+ * on the channel object of Echo: one binding per channel object, which lives until the channel is left
  */
 const retainChannel = (channel: string, echoChannel: ReturnType<typeof window.Echo.private>): void => {
   const users = channelUsers.get(channel) ?? 0;
@@ -249,8 +269,12 @@ const retainChannel = (channel: string, echoChannel: ReturnType<typeof window.Ec
     echoChannel.error((status: unknown) => {
       if (isRefusal(status)) {
         refusedCallbacks.get(channel)?.forEach((callback) => callback());
+      } else {
+        // Nothing says that the access ended: the page can still read what it shows
+        answeredCallbacks.get(channel)?.forEach((callback) => callback());
       }
     });
+    echoChannel.subscribed(() => answeredCallbacks.get(channel)?.forEach((callback) => callback()));
   }
 };
 
@@ -354,10 +378,14 @@ export const useSocketReconnected = (callback: () => void, enabled = true) => {
     }
     const connection = window.Echo.connector.pusher.connection;
     let connectedBefore = connection.state === 'connected';
+    if (connectedBefore) {
+      startedConnections.add(connection);
+    }
     const handler = (states: { previous: string; current: string }) => {
       if (states.current !== 'connected') {
         return;
       }
+      startedConnections.add(connection);
       if (connectedBefore) {
         callbackRef.current();
       }
@@ -385,15 +413,49 @@ export const useSocketRefused = (channel: Channel, callback: () => void, enabled
     if (!enabled) {
       return;
     }
-    const callbacks = refusedCallbacks.get(channelString) ?? new Set<() => void>();
-    const handler = () => callbackRef.current();
-    callbacks.add(handler);
-    refusedCallbacks.set(channelString, callbacks);
-    return () => {
-      callbacks.delete(handler);
-      if (callbacks.size === 0) {
-        refusedCallbacks.delete(channelString);
+    return addChannelCallback(refusedCallbacks, channelString, () => callbackRef.current());
+  }, [channelString, enabled]);
+};
+
+/**
+ * Call back once after each drop of the connection, when the server answered the new subscription of the channel (#1849).
+ * This is later than `useSocketReconnected`: a channel hears nothing between the return of the connection and the answer
+ * to its authorization, so a page that reads what it missed reads it now, and misses nothing. Also for a page that opened
+ * during the drop. Not for the first connection of the document, and not for a refused channel (`useSocketRefused`): the
+ * access ended. A subscription that failed for another reason calls back too. Binds no channel itself: a `useSocket` of the
+ * page holds it. `enabled` false: nothing is watched.
+ */
+export const useSocketHeardAgain = (channel: Channel, callback: () => void, enabled = true) => {
+  const channelString = getChannelString(channel);
+  const callbackRef = useRef(callback);
+  callbackRef.current = callback;
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    const connection = window.Echo.connector.pusher.connection;
+    if (connection.state === 'connected') {
+      startedConnections.add(connection);
+    }
+    let dropped = connection.state !== 'connected' && startedConnections.has(connection);
+    const onState = (states: { previous: string; current: string }) => {
+      if (states.current === 'connected') {
+        startedConnections.add(connection);
+      } else if (startedConnections.has(connection)) {
+        dropped = true;
       }
+    };
+    connection.bind('state_change', onState);
+    const forget = addChannelCallback(answeredCallbacks, channelString, () => {
+      if (dropped) {
+        dropped = false;
+        callbackRef.current();
+      }
+    });
+    return () => {
+      connection.unbind('state_change', onState);
+      forget();
     };
   }, [channelString, enabled]);
 };

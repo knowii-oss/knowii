@@ -27,7 +27,7 @@ beforeAll(() => {
   Object.defineProperty(globalThis, 'route', { value: () => '/space', writable: true });
   Object.defineProperty(window, 'Echo', {
     value: {
-      private: () => ({ listen: () => undefined, stopListening: () => undefined, error: () => undefined }),
+      private: () => ({ listen: () => undefined, stopListening: () => undefined, error: () => undefined, subscribed: () => undefined }),
       leaveChannel: () => undefined,
       connector: fakeEcho.connector,
     },
@@ -126,7 +126,7 @@ describe('CommunityShell for a visitor (#1387)', () => {
       value: {
         private: (channel: string) => {
           channelOpened(channel);
-          return { listen: () => undefined, stopListening: () => undefined, error: () => undefined };
+          return { listen: () => undefined, stopListening: () => undefined, error: () => undefined, subscribed: () => undefined };
         },
         join: (channel: string) => {
           channelOpened(channel);

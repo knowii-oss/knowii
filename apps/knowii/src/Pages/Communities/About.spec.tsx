@@ -41,7 +41,7 @@ beforeAll(() => {
   });
   Object.defineProperty(window, 'Echo', {
     value: {
-      private: () => ({ listen: () => undefined, stopListening: () => undefined, error: () => undefined }),
+      private: () => ({ listen: () => undefined, stopListening: () => undefined, error: () => undefined, subscribed: () => undefined }),
       leaveChannel: () => undefined,
     },
     writable: true,
