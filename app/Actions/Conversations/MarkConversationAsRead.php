@@ -5,12 +5,13 @@ namespace App\Actions\Conversations;
 use App\Contracts\Conversations\MarksConversationsAsRead;
 use App\Models\Conversation;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 
 /**
  * Remember the last message that a participant read (#1186): the unread counts start after it. The marker never goes
- * back.
+ * back: what it passed no longer waits for an email (#1393, ADR 0084).
  */
 class MarkConversationAsRead implements MarksConversationsAsRead
 {
@@ -26,9 +27,11 @@ class MarkConversationAsRead implements MarksConversationsAsRead
             return;
         }
 
-        $current = $conversation->participants()->whereKey($user->id)->value('conversation_participants.last_read_message_id');
-        if ((int) $id > (is_numeric($current) ? (int) $current : 0)) {
-            $conversation->participants()->updateExistingPivot($user->id, ['last_read_message_id' => (int) $id]);
-        }
+        // The comparison is in the statement: two devices can mark at the same moment, in any order
+        DB::table('conversation_participants')
+            ->where('conversation_id', $conversation->id)
+            ->where('user_id', $user->id)
+            ->where('last_read_message_id', '<', (int) $id)
+            ->update(['last_read_message_id' => (int) $id, 'updated_at' => now()]);
     }
 }

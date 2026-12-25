@@ -9,7 +9,6 @@ use App\Models\Community;
 use App\Models\MailDelivery;
 use App\Models\MailDeliveryItem;
 use App\Models\Notification;
-use App\Models\NotificationMailWait;
 use App\Models\User;
 use App\Support\ItemAddress;
 use App\Support\MailText;
@@ -101,7 +100,9 @@ class NeedsYou extends NotificationMail
     {
         $now = CarbonImmutable::now();
         [$choices, $history] = $this->read ?? throw new LogicException('The claim asks refusal() first: NotificationMail::send()');
-        $wait = NotificationMailWait::query()->where('user_id', $user->id)->lock('for no key update')->first();
+        // Read before the choice and written after it, without a lock in between: the record of the items locks their
+        // conversations, and the row that waits always comes after a conversation (ADR 0084, point 36)
+        $state = NotificationMailWaits::stateOf($user);
         $isRepeat = $delivery->status === KnowiiMailDeliveryStatus::Unsure;
 
         $content = NotificationMailItems::choose($user, $choices, $now, $delivery->id, $isRepeat);
@@ -116,7 +117,9 @@ class NeedsYou extends NotificationMail
         $moment = $isRepeat ? $now : $history->nextMoment($content->items[0]->item->created_at->toImmutable(), $now, $choices);
         if ($moment === null || $moment->greaterThan($now)) {
             // The moment itself, never a wake-up: the planner can see an older item that this email may not hold
-            $wait?->forceFill(['due_at' => $moment ?? $wait->due_at])->save();
+            if ($moment !== null) {
+                NotificationMailWaits::moveFrom($user, $state, $moment);
+            }
 
             return NotificationMailGate::NOT_YET;
         }
@@ -127,7 +130,7 @@ class NeedsYou extends NotificationMail
         // What comes after this email waits for the next moment
         $next = $history->withRhythmMail($now)->nextMoment($now, $now, $choices);
         if ($next !== null) {
-            $wait?->forceFill(['due_at' => $next])->save();
+            NotificationMailWaits::moveFrom($user, $state, $next);
         }
         $this->chosen = $content;
 
@@ -247,11 +250,14 @@ class NeedsYou extends NotificationMail
             'cuid' => (new Cuid2(24))->toString(), 'mail_delivery_id' => $delivery->id, 'notification_id' => $notificationId,
             'conversation_id' => $conversationId, 'through_item_id' => $through, 'created_at' => $now, 'updated_at' => $now,
         ];
+        // In the order of the ids, as a leave takes the conversations: the insert locks them one after the other
+        $conversations = $content->carriedMessages;
+        ksort($conversations);
         $rows = [];
         foreach ($content->carried as $notificationId => $through) {
             $rows[] = $row($notificationId, null, $through);
         }
-        foreach ($content->carriedMessages as $conversationId => $through) {
+        foreach ($conversations as $conversationId => $through) {
             $rows[] = $row(null, $conversationId, $through);
         }
         MailDeliveryItem::query()->insert($rows);

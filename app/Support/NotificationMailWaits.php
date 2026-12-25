@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\NotificationMailWait;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Visus\Cuid2\Cuid2;
 
@@ -11,7 +12,7 @@ use Visus\Cuid2\Cuid2;
  * The accounts with something that waits for a notification email (#1393, ADR 0084), one row for each. A row says when the
  * planner looks at the account again, and nothing else: the planner reads what waits, and computes the moment.
  *
- * Locks are always taken in one order: the account, then its row here.
+ * Locks are always taken in one order: the accounts, the conversations, then the rows here (ADR 0084, point 36).
  */
 final class NotificationMailWaits
 {
@@ -42,6 +43,28 @@ final class NotificationMailWaits
             array_push($values, (new Cuid2(24))->toString(), $userId, $now, $now, $now);
         }
         DB::statement(str_replace('%ROWS%', implode(', ', array_fill(0, count($userIds), '(?, ?, ?, ?, ?)')), self::ADD), $values);
+    }
+
+    /**
+     * The state of the row of an account, for moveFrom(). It takes no lock: each write of the row gives another state, a
+     * write that keeps the moment too. Null when nothing waits
+     */
+    public static function stateOf(User $user): ?string
+    {
+        $state = DB::table('notification_mail_waits')->where('user_id', $user->id)->selectRaw('xmin::text as state')->value('state');
+
+        return is_string($state) ? $state : null;
+    }
+
+    /**
+     * The next moment of an account, only when nobody wrote the row since stateOf(): something new came with that write, and
+     * its moment stays
+     */
+    public static function moveFrom(User $user, ?string $state, CarbonImmutable $dueAt): void
+    {
+        if ($state !== null) {
+            NotificationMailWait::query()->where('user_id', $user->id)->whereRaw('xmin::text = ?', [$state])->update(['due_at' => $dueAt]);
+        }
     }
 
     /**

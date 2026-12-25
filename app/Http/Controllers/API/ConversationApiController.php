@@ -129,6 +129,8 @@ class ConversationApiController extends Controller
     /**
      * Write a message in the conversation.
      *
+     * It marks nothing as read: a client that shows the messages calls the read route too.
+     *
      * @throws AuthenticationException
      */
     #[BodyParameter('body', description: 'Text of the message in Markdown', required: true, type: 'string')]

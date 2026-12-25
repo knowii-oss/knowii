@@ -38,9 +38,7 @@ class MarkChatAsRead implements MarksChatAsRead
             return;
         }
 
-        $read = ChatRead::query()->firstOrNew(['user_id' => $user->id, 'space_id' => $space->id]);
-        $read->last_read_message_id = max($read->last_read_message_id ?? 0, $message->id);
-        $read->save();
+        ChatRead::moveTo($user->id, $space->id, $message->id);
 
         // The mentions of the space up to this message are read too (#1474, design 5.2.5)
         app(MarksNotificationsRead::class)->readChat($user, $space, $message->id);

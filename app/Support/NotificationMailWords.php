@@ -144,9 +144,8 @@ final class NotificationMailWords
 
         return match (true) {
             $text->paragraphs !== [] => $text->paragraphs,
-            // The words of the author about the picture, marked as such (ContentPreview)
-            $text->hasImage => [ContentPreview::ofHtml($item->item->body_html, Constants::NOTIFICATION_MAIL_TEXT_MAX_LENGTH)->summary],
-            $text->hasVideo => [self::name($item).' sent a video.'],
+            // "Picture: " and the words of the author about it, or "Video" (ContentPreview)
+            $text->hasImage || $text->hasVideo => [ContentPreview::ofHtml($item->item->body_html, Constants::NOTIFICATION_MAIL_TEXT_MAX_LENGTH)->summary],
             default => [],
         };
     }
