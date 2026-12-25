@@ -43,9 +43,9 @@ beforeAll(() => {
 const ME: Author = { cuid: 'me', name: 'Ada Lovelace', username: 'ada', avatar_url: null };
 const GRACE: Author = { cuid: 'u2', name: 'Grace Hopper', username: 'grace', avatar_url: null };
 const ZONES = ['UTC', 'Europe/Brussels', 'Europe/Paris', 'America/New_York', 'Asia/Singapore'];
-const HOST: EventFormPermissions = { canNotifyNow: false, canManageAllEvents: false };
-const MODERATOR: EventFormPermissions = { canNotifyNow: true, canManageAllEvents: false };
-const OWNER: EventFormPermissions = { canNotifyNow: true, canManageAllEvents: true };
+const HOST: EventFormPermissions = { canNotifyNow: false, canManageAllEvents: false, canChooseHost: false };
+const MODERATOR: EventFormPermissions = { canNotifyNow: true, canManageAllEvents: false, canChooseHost: false };
+const OWNER: EventFormPermissions = { canNotifyNow: true, canManageAllEvents: true, canChooseHost: true };
 
 // The real formatter, kept before any spy replaces it
 const RealDateTimeFormat = Intl.DateTimeFormat;
@@ -803,6 +803,21 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
       expect(create.mock.calls[1]?.[2]).toMatchObject({ host_cuid: 'u2', state: 'published' });
       expect(shared.visit).toHaveBeenLastCalledWith('/community/tests/space/office-hours/event/weekly-review-office-hour');
+    });
+
+    it('has no field "Host" for a person who may not give the event to another host, and sends no host', async () => {
+      const update = vi
+        .spyOn(knowiiApiClient.communities.events, 'update')
+        .mockResolvedValue({ ok: true, message: '', data: eventFixture('e1', 'Weekly review') });
+      renderForm({ event: eventFixture('e1', 'Weekly review'), permissions: { ...OWNER, canChooseHost: false } });
+      const user = userEvent.setup();
+      expect(screen.queryByRole('combobox', { name: 'Host' })).toBeNull();
+
+      await user.type(screen.getByRole('textbox', { name: /Title/ }), ' again');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      await waitFor(() => expect(update).toHaveBeenCalled());
+      expect(update.mock.calls[0]?.[3]).not.toHaveProperty('host_cuid');
     });
 
     it('sends no host for a member: the server names them', async () => {

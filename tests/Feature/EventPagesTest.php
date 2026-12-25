@@ -448,15 +448,25 @@ test('the form gets the event with its description, the zones of the server and 
         ->where('space.cuid', $event->space->cuid)
         ->has('spaceGroups')
         ->where('timeZones', fn ($zones) => collect($zones)->contains('Europe/Brussels') && collect($zones)->contains('UTC') && ! collect($zones)->contains('Asia/Calcutta'))
-        ->where('permissions', ['canNotifyNow' => false, 'canManageAllEvents' => false]));
+        ->where('permissions', ['canNotifyNow' => false, 'canManageAllEvents' => false, 'canChooseHost' => false]));
 
     $rights = fn (string $reader) => evpProps(evpGet($reader, evpCreateUrl($this->spaces['members']))->assertOk())['permissions'];
-    expect($rights('owner'))->toBe(['canNotifyNow' => true, 'canManageAllEvents' => true])
-        ->and($rights('admin'))->toBe(['canNotifyNow' => true, 'canManageAllEvents' => true])
-        ->and($rights('moderator'))->toBe(['canNotifyNow' => true, 'canManageAllEvents' => false])
-        ->and($rights('member'))->toBe(['canNotifyNow' => false, 'canManageAllEvents' => false]);
+    expect($rights('owner'))->toBe(['canNotifyNow' => true, 'canManageAllEvents' => true, 'canChooseHost' => true])
+        ->and($rights('admin'))->toBe(['canNotifyNow' => true, 'canManageAllEvents' => true, 'canChooseHost' => true])
+        ->and($rights('moderator'))->toBe(['canNotifyNow' => true, 'canManageAllEvents' => false, 'canChooseHost' => false])
+        ->and($rights('member'))->toBe(['canNotifyNow' => false, 'canManageAllEvents' => false, 'canChooseHost' => false]);
 
     evpGet('member', evpCreateUrl($this->spaces['members']))->assertInertia(fn ($page) => $page->component('Events/Form')->where('event', null)->has('timeZones'));
+
+    // The field "Host" follows the rule of the change (ADR 0053, point 5): the host, and a person who ranks above the host
+    $chooses = fn (string $reader): bool => evpProps(evpGet($reader, evpEventUrl($event->fresh(), 'events.edit'))->assertOk())['permissions']['canChooseHost'];
+    expect($chooses('admin'))->toBeTrue()->and($chooses('owner'))->toBeTrue();
+    $event->update(['host_id' => $this->c['owner']->id]);
+    expect($chooses('admin'))->toBeFalse()->and($chooses('owner'))->toBeTrue();
+    $event->update(['host_id' => $this->c['admin']->id]);
+    expect($chooses('admin'))->toBeTrue();
+    $event->update(['host_id' => null]);
+    expect($chooses('admin'))->toBeTrue();
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

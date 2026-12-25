@@ -102,8 +102,8 @@ export interface EventPermissions {
   canComment: boolean;
   // Delete the comments of others and their replies: the people who moderate the space
   canModerate: boolean;
-  // A delete would be refused (#1516): the event is published, not over, and members answered Yes or Replay only. "Delete"
-  // offers to cancel it first
+  // A delete would be refused (#1516): an own event, or an event without a host, is published, not over, and members
+  // answered Yes or Replay only. "Delete" offers to cancel it first
   mustCancelBeforeDelete: boolean;
 }
 
@@ -115,4 +115,7 @@ export interface EventFormPermissions {
   canNotifyNow: boolean;
   // The owner and the admins see and change the events of every host
   canManageAllEvents: boolean;
+  // The field "Host" (ADR 0053 point 5): the owner and the admins; for an event that exists, its host among them or a
+  // person who ranks above its host
+  canChooseHost: boolean;
 }
