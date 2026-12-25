@@ -109,7 +109,9 @@ it('finds the words that come after a very long part without words', function ()
     // Longer than one piece of the reading, with characters that show nothing or that are written with several signs
     expect(ContentPreview::ofHtml('<p>'.str_repeat("\u{200B}", 5000).'Hello &amp; welcome</p>', 200)->excerpt)->toBe('Hello & welcome')
         ->and(ContentPreview::ofHtml('<p>'.str_repeat('a', 2045).'&amp;b</p>', 5000)->excerpt)->toBe(str_repeat('a', 2045).'&b')
-        ->and(ContentPreview::ofHtml('<p>'.str_repeat('a', 2047).'éb</p>', 5000)->excerpt)->toBe(str_repeat('a', 2047).'éb');
+        ->and(ContentPreview::ofHtml('<p>'.str_repeat('a', 2047).'éb</p>', 5000)->excerpt)->toBe(str_repeat('a', 2047).'éb')
+        // The end of the first piece is inside the "é": a half character does not count, so the reading goes on to the "c"
+        ->and(ContentPreview::ofHtml('a'.str_repeat("\u{200B}", 682).'éb<em>c</em>', 3)->excerpt)->toBe('aé…');
 });
 
 it('stops the reading when the excerpt is known', function (string $html) {
