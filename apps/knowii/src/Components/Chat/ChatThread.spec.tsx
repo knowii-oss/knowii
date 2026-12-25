@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { ChatMessage, ChatThread } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
-import { emitConnectionState, emitPresenceHere, emitSocketEvent, emitWhisper, sentWhispers } from '@/test-utils/fake-echo';
+import { dropAndReconnect, emitPresenceHere, emitSocketEvent, emitWhisper, sentWhispers } from '@/test-utils/fake-echo';
 import { fakeRouter, goInHistory, visitSamePage } from '@/test-utils/fake-router';
 import { stubListLayout } from '@/test-utils/list-layout';
 import { stubScreen } from '@/test-utils/pointer';
@@ -759,15 +759,16 @@ describe('only the last opened thread shows (#1582)', () => {
   });
 
   it('loads again after a lost connection, with the replies of that time', async () => {
+    vi.spyOn(chat, 'list').mockResolvedValue(ok({ messages: [first, second, message('m3', 'Alone')], hasMore: false }));
     render(room());
-    act(() => emitConnectionState('unavailable', 'connected'));
+    await act(async () => dropAndReconnect('community.c1.space.s1'));
     expect(chat.thread).not.toHaveBeenCalled();
     await open('m1');
     vi.mocked(chat.thread).mockResolvedValue(
       ok({ message: { ...first, reply_count: 2 }, replies: [...(threads['m1']?.replies ?? []), reply('r12', 'Meanwhile', 'm1')] }),
     );
 
-    await act(async () => emitConnectionState('unavailable', 'connected'));
+    await act(async () => dropAndReconnect('community.c1.space.s1'));
 
     expect(column()).toHaveTextContent('Meanwhile');
     expect(within(column()).getByText('2 replies')).toBeInTheDocument();

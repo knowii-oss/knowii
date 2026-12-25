@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ListLayout } from '@/test-utils/list-layout';
 import { stubListLayout } from '@/test-utils/list-layout';
@@ -242,5 +242,106 @@ describe('useStickToBottom (#1582)', () => {
 
       expect(list().scrollTop).toBe(300);
     });
+  });
+});
+
+describe('keepPlace (#1849)', () => {
+  let keepPlace: () => void;
+  // The place of each message in the page, by id. The list shows from 100 to 500
+  let tops: Record<string, number>;
+  // The position of the list at each change of the page, before the browser paints it
+  let painted: number[];
+
+  function Rows({ ids, line = null }: { ids: string[]; line?: string | null }) {
+    const { attachList, onScroll, keepPlace: keep } = useStickToBottom(ids);
+    useEffect(() => {
+      keepPlace = keep;
+    }, [keep]);
+    useLayoutEffect(() => {
+      painted.push(list().scrollTop);
+    });
+    return (
+      <div role="log" aria-label="List" ref={attachList} onScroll={onScroll}>
+        <ol>
+          {ids.map((id) => (
+            <li key={id}>
+              {line === id && <p>New messages</p>}
+              <article id={id}>{id}</article>
+            </li>
+          ))}
+        </ol>
+      </div>
+    );
+  }
+
+  beforeEach(() => {
+    painted = [];
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const top = this.tagName === 'ARTICLE' ? (tops[this.id] ?? 0) : 100;
+      return { top, bottom: top + (this.tagName === 'ARTICLE' ? 100 : 400) } as DOMRect;
+    });
+  });
+
+  it('keeps the first message in view at its place when the messages over it get higher', () => {
+    tops = { a: -50, b: 90, c: 190 };
+    const { rerender } = render(<Rows ids={['a', 'b', 'c']} />);
+    scrollTo(300);
+
+    keepPlace();
+    tops = { a: -50, b: 160, c: 260 };
+    rerender(<Rows ids={['a', 'b', 'c', 'd']} line="b" />);
+
+    expect(list().scrollTop).toBe(370);
+  });
+
+  it('keeps the next one that shows when the first one goes away', () => {
+    tops = { a: -50, b: 90, c: 190 };
+    const { rerender } = render(<Rows ids={['a', 'b', 'c']} />);
+    scrollTo(300);
+
+    keepPlace();
+    tops = { c: 110 };
+    rerender(<Rows ids={['c', 'd']} />);
+
+    expect(list().scrollTop).toBe(220);
+  });
+
+  it('goes to the start of the list when no message of the view stays', () => {
+    tops = { a: 120, b: 220, z: 100 };
+    const { rerender } = render(<Rows ids={['a', 'b']} />);
+    scrollTo(300);
+
+    keepPlace();
+    rerender(<Rows ids={['z']} />);
+
+    expect(list().scrollTop).toBe(0);
+  });
+
+  it('never shows the start of the list to a reader at the bottom, also when no message of the view stays', () => {
+    tops = { a: 120, b: 220, z: 100 };
+    const { rerender } = render(<Rows ids={['a', 'b']} />);
+    painted = [];
+
+    keepPlace();
+    rerender(<Rows ids={['z']} />);
+
+    expect(painted).toEqual([1000]);
+    expect(list().scrollTop).toBe(1000);
+  });
+
+  it('leaves a reader at the bottom to the bottom, and counts for one change only', () => {
+    tops = { a: 120, b: 220 };
+    const { rerender } = render(<Rows ids={['a', 'b']} />);
+    keepPlace();
+    layout.scrollHeight = 1200;
+    rerender(<Rows ids={['a', 'b', 'c']} />);
+    expect(list().scrollTop).toBe(1200);
+
+    scrollTo(300);
+    keepPlace();
+    rerender(<Rows ids={['a', 'b', 'c', 'd']} />);
+    tops = { a: 400, b: 500 };
+    rerender(<Rows ids={['a', 'b', 'c', 'd', 'e']} />);
+    expect(list().scrollTop).toBe(300);
   });
 });

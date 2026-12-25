@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
 // Nearer to the bottom than this, the reader is at the bottom
 const BOTTOM_MARGIN_PX = 80;
@@ -41,6 +41,17 @@ function keptElement(list: HTMLElement, id: string | null): HTMLElement | null {
   return element && list.contains(element) ? element : null;
 }
 
+/**
+ * The messages that show in the list, with the place of each one
+ */
+function placesInView(list: HTMLElement): { message: Element; top: number }[] {
+  return [...(list.querySelector('ol')?.children ?? [])].flatMap((row) => {
+    // A row holds its message last: the line of new messages can come or go over it
+    const message = row.lastElementChild;
+    return message instanceof HTMLElement && showsIn(list, message) ? [{ message, top: message.getBoundingClientRect().top }] : [];
+  });
+}
+
 function isAtBottom(list: HTMLElement): boolean {
   return list.scrollHeight - list.scrollTop - list.clientHeight < BOTTOM_MARGIN_PX;
 }
@@ -61,6 +72,13 @@ export interface StickToBottom {
    * bottom is still there for the next message
    */
   reveal: (id: string) => void;
+  /**
+   * Before a change of the content that can change the messages over the reader (#1849): the message at the top of the view
+   * stays where it is. When it goes away, the next one that shows stays; when they all go away, the list goes to its start.
+   * Nothing changes for a reader at the bottom
+   */
+  keepPlace: () => void;
+  isAtBottom: () => boolean;
 }
 
 /**
@@ -78,6 +96,8 @@ export function useStickToBottom(content: unknown, keepInViewId: string | null =
   const keptShows = useRef(false);
   // The element of the last reveal(): until the next message, or a scroll of the reader
   const revealedId = useRef<string | null>(null);
+  // What showed at the last keepPlace(), until the content changes
+  const places = useRef<{ message: Element; top: number }[] | null>(null);
 
   const place = useCallback(() => {
     const list = listRef.current;
@@ -100,6 +120,18 @@ export function useStickToBottom(content: unknown, keepInViewId: string | null =
     }
     lastTop.current = list.scrollTop;
   }, []);
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const before = places.current;
+    places.current = null;
+    if (!list || before === null || before.length === 0) {
+      return;
+    }
+    const kept = before.find(({ message }) => list.contains(message));
+    list.scrollTop = kept ? list.scrollTop + kept.message.getBoundingClientRect().top - kept.top : 0;
+    lastTop.current = list.scrollTop;
+  }, [content]);
 
   useEffect(() => {
     keptId.current = keepInViewId;
@@ -159,5 +191,12 @@ export function useStickToBottom(content: unknown, keepInViewId: string | null =
     [place],
   );
 
-  return { listRef, attachList, onScroll, stick, reveal };
+  const keepPlace = useCallback(() => {
+    const list = listRef.current;
+    places.current = list && !stickToBottom.current ? placesInView(list) : null;
+  }, []);
+
+  const isStuck = useCallback(() => stickToBottom.current, []);
+
+  return { listRef, attachList, onScroll, stick, reveal, keepPlace, isAtBottom: isStuck };
 }
