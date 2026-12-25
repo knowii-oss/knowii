@@ -127,7 +127,8 @@ describe('ConnectedAccountsForm (#1385)', () => {
 
     // After the password, confirmed a moment ago (ADR 0078)
     await waitFor(() => expect(remove).toHaveBeenCalledWith('identity-cuid'));
-    await waitFor(() => expect(reload).toHaveBeenCalledWith({ only: ['connectedAccounts', 'hasPassword', 'entitlements'] }));
+    // `auth` too: the server ends a set-up of the second factor that waits for its code, and its form reads the account
+    await waitFor(() => expect(reload).toHaveBeenCalledWith({ only: ['auth', 'connectedAccounts', 'hasPassword', 'entitlements'] }));
   });
 
   it('keeps the card as it was when the API refuses', async () => {

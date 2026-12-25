@@ -52,7 +52,9 @@ export default function ConnectedAccountsForm({ accounts, hasPassword, proof }: 
       return;
     }
     showToast({ severity: 'success', summary: `${account.label} is disconnected` });
-    router.reload({ only: ['connectedAccounts', 'hasPassword', 'entitlements'] });
+    // The server ends a set-up of the second factor that waits for its code when it answers with this page: the form of the
+    // second factor reads the account (`auth`)
+    router.reload({ only: ['auth', 'connectedAccounts', 'hasPassword', 'entitlements'] });
   };
 
   return (

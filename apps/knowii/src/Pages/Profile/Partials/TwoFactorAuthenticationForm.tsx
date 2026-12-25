@@ -46,8 +46,8 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
   const twoFactorEnabled = !enabling && user?.two_factor_enabled === true;
 
   // The server ends a set-up that waits for its code when the profile page loads again (Jetstream), also after the save of
-  // another form: its QR code, its key, its code and its recovery codes are worth nothing then, and go
-  if (!enabling && !twoFactorEnabled && (confirming || qrCode !== null || setupKey !== null || recoveryCodes.length > 0)) {
+  // another form: its QR code, its key and its recovery codes are worth nothing then, and go. "Turn on" empties the code
+  if (user?.two_factor_enabled !== true && (confirming || qrCode !== null || setupKey !== null || recoveryCodes.length > 0)) {
     setConfirming(false);
     setQrCode(null);
     setSetupKey(null);
