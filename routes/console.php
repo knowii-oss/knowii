@@ -32,3 +32,7 @@ Schedule::command('mail:check-budget')->hourly()->withoutOverlapping(10)->onOneS
 // reminder goes once (a guard on the event); a run that comes late skips a reminder whose moment passed. The lock ends after
 // 5 minutes, so a killed run does not stop the reminders for long
 Schedule::command('events:remind')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+// The notification emails (#1393, ADR 0084): the members whose moment came get one email about what they did not see. A run
+// moves each row that it takes, so a run after a killed one queues nothing twice. The lock ends after 5 minutes
+Schedule::command('notifications:mail')->everyMinute()->withoutOverlapping(5)->onOneServer();

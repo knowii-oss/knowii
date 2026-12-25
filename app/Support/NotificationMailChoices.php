@@ -59,26 +59,46 @@ final readonly class NotificationMailChoices
      */
     public static function of(User $user): self
     {
-        $settings = NotificationEmailSetting::of($user->id);
-        $stopped = NotificationEmailChoice::query()
-            ->where('user_id', $user->id)
-            ->where('state', NotificationEmailChoice::STATE_OFF)
-            ->orderBy('id')
-            ->get()
-            ->map(static fn (NotificationEmailChoice $choice): KnowiiNotificationEmailGroup => $choice->group)
-            ->all();
+        return self::ofMany([$user])[$user->id];
+    }
 
-        return new self(
-            self::zoneOf($user),
-            $settings->rhythm,
-            $settings->quiet_from,
-            $settings->quiet_until,
-            $settings->paused_until?->toImmutable(),
-            array_values($stopped),
-            array_values(NotificationEmailCommunityStop::query()->where('user_id', $user->id)->orderBy('id')->get(['community_id'])
-                ->map(static fn (NotificationEmailCommunityStop $stop): int => $stop->community_id)
-                ->all()),
-        );
+    /**
+     * The choices of a chunk of accounts, by account, with three queries
+     *
+     * @param  iterable<User>  $users
+     * @return array<int, self>
+     */
+    public static function ofMany(iterable $users): array
+    {
+        $byId = [];
+        foreach ($users as $user) {
+            $byId[$user->id] = $user;
+        }
+        $ids = array_keys($byId);
+
+        $settings = NotificationEmailSetting::query()->whereIn('user_id', $ids)->get()->keyBy('user_id');
+        $groups = [];
+        foreach (NotificationEmailChoice::query()->whereIn('user_id', $ids)->where('state', NotificationEmailChoice::STATE_OFF)->orderBy('id')->get() as $choice) {
+            $groups[$choice->user_id][] = $choice->group;
+        }
+        $communities = [];
+        foreach (NotificationEmailCommunityStop::query()->whereIn('user_id', $ids)->orderBy('id')->get(['user_id', 'community_id']) as $stop) {
+            $communities[$stop->user_id][] = $stop->community_id;
+        }
+
+        return array_map(static function (User $user) use ($settings, $groups, $communities): self {
+            $chosen = $settings->get($user->id) ?? new NotificationEmailSetting(['user_id' => $user->id]);
+
+            return new self(
+                self::zoneOf($user),
+                $chosen->rhythm,
+                $chosen->quiet_from,
+                $chosen->quiet_until,
+                $chosen->paused_until?->toImmutable(),
+                $groups[$user->id] ?? [],
+                $communities[$user->id] ?? [],
+            );
+        }, $byId);
     }
 
     /**

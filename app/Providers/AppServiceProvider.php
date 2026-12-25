@@ -96,6 +96,7 @@ use App\Actions\Notifications\MarkNotificationsRead;
 use App\Actions\Notifications\MarkNotificationsSeen;
 use App\Actions\Notifications\Notify;
 use App\Actions\Notifications\PauseNotificationEmail;
+use App\Actions\Notifications\PlanNotificationMail;
 use App\Actions\Notifications\PruneNotifications;
 use App\Actions\Notifications\StopCommunityEmail;
 use App\Actions\Notifications\StopEmailGroup;
@@ -242,6 +243,7 @@ use App\Contracts\Notifications\MarksNotificationsRead;
 use App\Contracts\Notifications\MarksNotificationsSeen;
 use App\Contracts\Notifications\Notifies;
 use App\Contracts\Notifications\PausesNotificationEmail;
+use App\Contracts\Notifications\PlansNotificationMail;
 use App\Contracts\Notifications\PrunesNotifications;
 use App\Contracts\Notifications\StopsCommunityEmail;
 use App\Contracts\Notifications\StopsEmailGroups;
@@ -508,6 +510,8 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(DuplicatesEvents::class, DuplicateEvent::class);
         // The answers of members to events (#1515, ADR 0053)
         app()->singleton(AnswersEvents::class, AnswerEvent::class);
+        // The planner of the notification emails (#1393, ADR 0084)
+        app()->singleton(PlansNotificationMail::class, PlanNotificationMail::class);
         // The reminders of the events for the members who said Yes (#1482, ADR 0080)
         app()->singleton(RemindsEvents::class, RemindEvents::class);
         // Reports and moderation cases (#1394, ADR 0081)
