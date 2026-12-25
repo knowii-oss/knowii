@@ -1,19 +1,12 @@
 import { useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import type { Community, ModerationCase, NavigationSpaceGroup } from '@knowii/common';
-import {
-  COMMUNITY_URL,
-  MEMBER_URL,
-  MODERATION_CASE_URL,
-  MODERATION_CASES_URL,
-  MODERATION_GROUND_LABELS,
-  REPORT_REASON_LABELS,
-  useTypedPage,
-} from '@knowii/common';
+import { COMMUNITY_URL, MEMBER_URL, MODERATION_CASE_URL, MODERATION_CASES_URL, REPORT_REASON_LABELS, useTypedPage } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
+import { DecisionReasons } from '@/Components/Moderation/DecisionReasons';
 import { MessageWindow } from '@/Components/Moderation/MessageWindow';
 import { ModerationDecisionForm } from '@/Components/Moderation/ModerationDecisionForm';
 import { caseDate, caseTitle, copiedOn, goneText, MODERATION_WORDS, stateLine } from '@/Components/Moderation/moderation-words';
@@ -34,7 +27,8 @@ const linkClasses =
 
 /**
  * The page of one report for the team (#1394, reports design 6.4 points 5 to 9): the content as it was reported, the
- * reports with who sent them, the earlier decisions on the item, and the form of the decision while the case is open.
+ * reports with who sent them, the earlier decisions on the item, and the form of the decision while the case is open. A
+ * decided case shows its rule and its note under the state line.
  * After the save, the state line gets the focus, with "Next open report" when there is one. When another person decided
  * first, the answer of the server gets it: it is above the state line, so both are in view.
  */
@@ -97,6 +91,7 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
                 {stateLine(moderationCase, date(moderationCase.decided_at ?? moderationCase.closed_at))}
               </p>
             )}
+            {!isOpen && <DecisionReasons decision={moderationCase} />}
             {!isOpen && moderationCase.next_case_cuid && (
               <p>
                 <Link
@@ -202,12 +197,7 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
                 {earlier.map((decision) => (
                   <li key={decision.cuid} className="flex flex-col gap-1">
                     <p>{`${decision.result}. Decided by ${decision.decided_by?.name ?? MODERATION_WORDS.deletedMember} on ${date(decision.decided_at)}.`}</p>
-                    {decision.ground && (
-                      <p className="text-sm">{`${MODERATION_WORDS.ruleLabel}: ${MODERATION_GROUND_LABELS[decision.ground]}`}</p>
-                    )}
-                    {decision.note && (
-                      <p className="text-sm whitespace-pre-wrap wrap-anywhere">{`${MODERATION_WORDS.noteLabel}: ${decision.note}`}</p>
-                    )}
+                    <DecisionReasons decision={decision} />
                   </li>
                 ))}
               </ul>

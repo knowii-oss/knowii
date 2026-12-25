@@ -34,9 +34,9 @@ class ModerationCaseApiController extends Controller
      * The cases of the community that you may decide on. `status=open` (the default): the open cases, oldest first.
      * `status=closed`: the decided cases and the cases that closed without a decision (`gone`, `not_decided`), the latest
      * close first. A line holds the item, its author, the excerpt of the copy as it was reported, the number of reports and
-     * their reasons, and the decision; never who reported. The excerpt of a direct message needs `messages:read` too with a
-     * token: without it, it is null. 403 for a person without the right "delete content" in the community. Offset
-     * pagination (ADR 0011).
+     * their reasons, and the decision with who decided, its rule (`ground`) and its note to the author (`note`); never who
+     * reported. The excerpt of a direct message needs `messages:read` too with a token: without it, it is null. 403 for a
+     * person without the right "delete content" in the community. Offset pagination (ADR 0011).
      *
      * @throws AuthenticationException
      */

@@ -178,6 +178,17 @@ test('the closed cases come newest first, with the result and who decided', func
         ->and($response->json('data.1.result'))->toBe('Kept');
 });
 
+test('the team reads the rule and the note of a decided case, in the queue and on the case', function () {
+    $case = mcqCase($this->c['member'], 1, ['status' => KnowiiModerationCaseStatus::Decided, 'content_action' => 'removed', 'ground' => 'community_rules',
+        'note' => "Rule 3:\nno selling.", 'decided_by' => $this->c['admin']->id, 'decided_at' => now(), 'closed_at' => now()]);
+
+    foreach (['moderator', 'owner'] as $name) {
+        Sanctum::actingAs($this->c[$name], ['moderation:read']);
+        mcqList('?status=closed')->assertOk()->assertJsonPath('data.0.ground', 'community_rules')->assertJsonPath('data.0.note', "Rule 3:\nno selling.");
+        mcqShow($case->cuid)->assertOk()->assertJsonPath('data.ground', 'community_rules')->assertJsonPath('data.note', "Rule 3:\nno selling.");
+    }
+});
+
 test('the queue filters by the kind of item, and refuses another value of a filter', function () {
     mcqCase($this->c['member']);
     $profile = ModerationCase::factory()->onProfile($this->c['member'], $this->c['community'])->create();
