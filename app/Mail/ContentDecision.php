@@ -3,7 +3,6 @@
 namespace App\Mail;
 
 use App\Enums\KnowiiNotificationKind;
-use App\Support\MailText;
 use App\Support\ModerationMessages;
 use App\Support\ModerationStatement;
 
@@ -24,11 +23,23 @@ final class ContentDecision extends ModerationMail
      */
     public function build(): static
     {
-        return $this->markdown('emails.content-decision', [
-            'statement' => ModerationStatement::of($this->case, $this->reader, withText: true),
-            'note' => $this->case->note,
-            'community' => $this->case->community->name,
-            'url' => ModerationMessages::urlOfDecision($this->case),
-        ])->subject(MailText::subject(ModerationMessages::ofDecision($this->case)));
+        $statement = ModerationStatement::of($this->case, $this->reader, withText: true);
+        $note = $this->case->note;
+
+        return $this->page(
+            subject: ModerationMessages::ofDecision($this->case),
+            sentences: array_values(array_filter([
+                $statement['decision'],
+                $statement['about'],
+                $statement['rule'],
+                $note === null ? null : 'Note of the team: '.$note,
+                $statement['origin'],
+                $statement['effect'],
+                $statement['contest'],
+            ], static fn (?string $sentence): bool => $sentence !== null)),
+            button: __('See the decision'),
+            url: ModerationMessages::urlOfDecision($this->case),
+            reason: __('You got this email because the team of :community decided about your content or your membership. You cannot turn off this email: it tells you your rights.', ['community' => $this->case->community->name]),
+        );
     }
 }

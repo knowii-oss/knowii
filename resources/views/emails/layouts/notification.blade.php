@@ -1,7 +1,8 @@
 {{--
     The page of a notification email (#1393, design 5.6): one column of text, no picture, the colors of the light and of the
     dark mode of the mail program (contrast 4.5:1 at least in both), 16 px, links of 24 px at least. A view that extends it
-    gives `title` (the subject) and the section `content`; the values of NotificationMail::footerData() are the footer.
+    gives `title` (the subject) and the section `content`; the values of NotificationMail::footerData() are the footer. The
+    emails about a decision on a report have the same page (`moderation`), with a section `footer` of their own.
 
     WARNING: every value of a person goes through "{{ }}" in a paragraph of its own. A mail never holds the HTML of a member.
 --}}
@@ -45,7 +46,11 @@ a { color: #93c5fd; }
 <p class="app"><a href="{!! e(config('app.url')) !!}">{{ config('app.name') }}</a></p>
 @yield('content')
 <div class="footer">
+@hasSection('footer')
+@yield('footer')
+@else
 @include('emails.partials.notification-footer')
+@endif
 </div>
 </td>
 </tr>

@@ -4,7 +4,6 @@ namespace App\Mail;
 
 use App\Enums\KnowiiNotificationKind;
 use App\Models\Report;
-use App\Support\MailText;
 use App\Support\ModerationMessages;
 use App\Support\ModerationStatement;
 use App\Support\ReportResultText;
@@ -28,11 +27,16 @@ final class ReportHandled extends ModerationMail
         $report = Report::query()->where('moderation_case_id', $this->case->id)->where('reporter_id', $this->reader->id)->latest('id')->firstOrFail();
         $community = $this->case->community->name;
 
-        return $this->markdown('emails.report-handled', [
-            'reported' => 'On '.ModerationStatement::dateFor($report->created_at ?? now(), $this->reader).', you reported '.$this->case->item_kind->withArticle()." in {$community}.",
-            'result' => 'Result: '.$this->case->resultForReporter()->label().'.',
-            'resultText' => (string) ReportResultText::of($this->case),
-            'url' => ModerationMessages::urlOfReport($report),
-        ])->subject(MailText::subject("Your report in {$community} was handled"));
+        return $this->page(
+            subject: "Your report in {$community} was handled",
+            sentences: [
+                'On '.ModerationStatement::dateFor($report->created_at ?? now(), $this->reader).', you reported '.$this->case->item_kind->withArticle()." in {$community}.",
+                'Result: '.$this->case->resultForReporter()->label().'.',
+                (string) ReportResultText::of($this->case),
+            ],
+            button: __('See your report'),
+            url: ModerationMessages::urlOfReport($report),
+            reason: __('You got this email because you sent a report. You cannot turn off this email: it tells you your rights.'),
+        );
     }
 }
