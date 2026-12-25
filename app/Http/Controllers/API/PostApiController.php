@@ -78,7 +78,7 @@ class PostApiController extends Controller
 
         NotificationFollowStates::attach($request->user(), [$post]);
 
-        return self::created($post->load(['author', 'space', 'reactions'])->toResource()->withLargeFields(), 'Post created successfully');
+        return self::created(self::loaded($post)->toResource()->withLargeFields(), 'Post created successfully');
     }
 
     /**
@@ -91,7 +91,7 @@ class PostApiController extends Controller
         ModerationCases::attachRemovals($request->user(), [$post]);
         NotificationFollowStates::attach($request->user(), [$post]);
 
-        return self::success('Post', null, $post->load(['author', 'space', 'reactions'])->toResource()->withLargeFields());
+        return self::success('Post', null, self::loaded($post)->toResource()->withLargeFields());
     }
 
     /**
@@ -107,7 +107,7 @@ class PostApiController extends Controller
 
         NotificationFollowStates::attach($request->user(), [$post]);
 
-        return self::success('Post updated successfully', null, $post->load(['author', 'space', 'reactions'])->toResource()->withLargeFields());
+        return self::success('Post updated successfully', null, self::loaded($post)->toResource()->withLargeFields());
     }
 
     /**
@@ -143,6 +143,15 @@ class PostApiController extends Controller
 
         NotificationFollowStates::attach($request->user(), [$post]);
 
-        return self::success($post->is_pinned ? 'Post pinned' : 'Post unpinned', null, $post->load(['author', 'space', 'reactions'])->toResource());
+        return self::success($post->is_pinned ? 'Post pinned' : 'Post unpinned', null, self::loaded($post)->toResource()->withLargeFields());
+    }
+
+    /**
+     * The post with all that an answer for one post holds. The list of a space puts this answer in the place of its own one
+     * after a live update, so it holds the number of comments too (#1593)
+     */
+    private static function loaded(Post $post): Post
+    {
+        return $post->load(['author', 'space', 'reactions'])->loadCount('comments');
     }
 }

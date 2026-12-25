@@ -30,7 +30,7 @@ class NewestPostResource extends AbstractKnowiiJsonResource
             'cuid' => $post->cuid,
             'title' => $post->title,
             'slug' => $post->slug,
-            'excerpt' => Excerpt::of($post->body, Constants::PUBLIC_POST_EXCERPT_LENGTH),
+            'excerpt' => Excerpt::of($post->body, Constants::POST_EXCERPT_LENGTH),
             // null when the author deleted their account
             'author' => $post->author?->toResource(AuthorResource::class),
             'space' => ['cuid' => $space->cuid, 'slug' => $space->slug, 'name' => $space->name, 'emoji' => $space->emoji ?? ''],

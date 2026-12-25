@@ -2,7 +2,9 @@
 
 namespace App\Http\Resources;
 
+use App\Constants;
 use App\Models\Post;
+use App\Support\ContentPreview;
 use App\Support\MentionLinks;
 use Illuminate\Http\Request;
 
@@ -21,6 +23,8 @@ class PostResource extends AbstractKnowiiJsonResource
         /** @var Post $post */
         $post = $this->resource;
         $deleted = $this->isDeleted();
+        // What a list shows of the text (#1593). Every answer holds it: the list also shows the answers for one post
+        $preview = $deleted ? ContentPreview::empty() : ContentPreview::ofHtml($this->body_html, Constants::POST_EXCERPT_LENGTH);
 
         return [
             'cuid' => $this->cuid,
@@ -31,6 +35,12 @@ class PostResource extends AbstractKnowiiJsonResource
             'body' => $this->when($this->sendsSource($request, $this->community_id), $deleted ? '' : $this->body),
             // A mention is a link for a member of the community only (MentionLinks)
             'body_html' => $deleted ? '' : MentionLinks::forReader($this->body_html, $request, $this->community_id),
+            // The first words as plain text (POST_EXCERPT_LENGTH characters at most), without the pictures, the videos and the code blocks
+            'excerpt' => $preview->excerpt,
+            'images_count' => $preview->imagesCount,
+            'videos_count' => $preview->videosCount,
+            // The smallest version of the first picture, null without a picture and when the first one is of another site
+            'thumbnail_url' => $preview->thumbnailUrl,
             'is_pinned' => $this->is_pinned,
             'pinned_at' => $this->pinned_at,
             'edited_at' => $this->edited_at,

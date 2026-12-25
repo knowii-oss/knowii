@@ -1,0 +1,146 @@
+<?php
+
+use App\Constants;
+use App\Support\ContentPreview;
+use App\Support\Excerpt;
+use App\Support\Markdown;
+use Tests\TestCase;
+
+// The renderer reads the configuration (app.url)
+uses(TestCase::class);
+
+/**
+ * The preview of a text that a member writes, from the HTML that the application stores
+ */
+function previewOf(string $markdown): ContentPreview
+{
+    return ContentPreview::ofHtml(Markdown::render($markdown, imageSizes: false), Constants::POST_EXCERPT_LENGTH);
+}
+
+/**
+ * An `<img>` as the renderer writes it: with a size for an upload of the instance, and with `srcset` when it has smaller versions
+ */
+function previewImage(string $src, string $more = '', string $alt = ''): string
+{
+    return '<img src="'.$src.'" alt="'.$alt.'" loading="lazy" decoding="async"'.$more.' />';
+}
+
+it('keeps the words of a text, in order, on one line', function (string $markdown, string $excerpt) {
+    expect(previewOf($markdown)->excerpt)->toBe($excerpt);
+})->with([
+    'signs that a person types' => ['I <3 notes, and a < b but c > d. Call foo_bar() in C#. "Yes" & no', 'I <3 notes, and a < b but c > d. Call foo_bar() in C#. "Yes" & no'],
+    'headings' => ["## 1. Light\n\nPlants need **light**.\n\n## 2. Pots\n\nBig _ones_.", '1. Light Plants need light. 2. Pots Big ones.'],
+    'a word with a bold part' => ['un**believ**able', 'unbelievable'],
+    'a line break' => ["One\nTwo  \nThree", 'One Two Three'],
+    'a quote' => ["> He said this\n\nI agree", 'He said this I agree'],
+    'lists and check boxes' => ["Bring:\n\n1. a hat\n2. water\n\n- [x] done\n- [ ] not done\n  - a part", 'Bring: a hat water done not done a part'],
+    'a table' => ["| Plant | Water |\n|---|---|\n| Basil | Daily |", 'Plant Water Basil Daily'],
+    'code in a sentence' => ['Run `npm run dev` now', 'Run npm run dev now'],
+    'a code block next to a text' => ["Try this:\n\n```php\n\$a = 1;\n```\n\nIt works.", 'Try this: It works.'],
+    'an indented code block next to a text' => ["Try this:\n\n    secret = 1\n\nIt works.", 'Try this: It works.'],
+    'only a code block' => ["```\nnpm run dev\nnpm test\n```", 'npm run dev npm test'],
+    'a link' => ['Read [the guide](https://example.com/guide "Title") first', 'Read the guide first'],
+    'a mention and a typed word' => ['Thanks @ada and :smile: 🌱', 'Thanks @ada and :smile: 🌱'],
+    'typed HTML' => ['Hi <script>alert(1)</script> there', 'Hi <script>alert(1)</script> there'],
+    'typed HTML of a gallery and of a code block' => ['See <div class="image-gallery"> and <pre> here', 'See <div class="image-gallery"> and <pre> here'],
+    'invisible characters and direction characters' => ["A\u{202E}B\u{200B}C\u{00A0}\u{00A0}D", 'ABC D'],
+    'an address in a sentence' => ['See https://www.youtube.com/watch?v=dQw4w9WgXcQ for more', 'See https://www.youtube.com/watch?v=dQw4w9WgXcQ for more'],
+    'a picture in a sentence' => ["My trip:\n![IMG_1](/storage/a.webp)\nIt was good", 'My trip: It was good'],
+    'pictures next to a text' => ["Before\n\n![IMG_1](/storage/a.webp)\n![IMG_2](/storage/b.webp)\n\nAfter", 'Before After'],
+    'a video next to a text' => ["Before\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n\nAfter", 'Before After'],
+    'nothing' => ['', ''],
+]);
+
+it('has no excerpt for a text of pictures or videos only, and says how many there are', function (string $markdown, int $images, int $videos) {
+    $preview = previewOf($markdown);
+
+    expect($preview->excerpt)->toBe('')
+        ->and($preview->imagesCount)->toBe($images)
+        ->and($preview->videosCount)->toBe($videos);
+})->with([
+    'one picture' => ['![One](/storage/a.webp)', 1, 0],
+    'six pictures: the grid shows four' => [implode("\n", array_fill(0, 6, '![One](/storage/a.webp)')), 6, 0],
+    'one video' => ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', 0, 1],
+    'two videos and a picture' => ["https://vimeo.com/76979871\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n\n![One](/storage/a.webp)", 1, 2],
+    'a picture and a code block' => ["![One](/storage/a.webp)\n\n```\nnpm run dev\n```", 1, 0],
+]);
+
+it('counts the pictures and the videos that the text shows, wherever they are', function () {
+    $text = str_repeat('A long text. ', 100);
+    $preview = previewOf("Press ![the gear](/storage/a.webp) now.\n\n{$text}\n\n![One](/storage/a.webp)\n![Two](/storage/b.webp)\n\nhttps://vimeo.com/76979871\n\nTyped: <img src=x> and <div class=\"video-embed \">");
+
+    expect($preview->imagesCount)->toBe(3)
+        ->and($preview->videosCount)->toBe(1);
+});
+
+it('gives the smallest version of the first picture, when it is an upload of the instance', function (string $html, ?string $thumbnail) {
+    expect(ContentPreview::ofHtml($html, Constants::POST_EXCERPT_LENGTH)->thumbnailUrl)->toBe($thumbnail);
+})->with([
+    'an upload with smaller versions' => [
+        '<p>'.previewImage('/storage/a.webp', ' width="2000" height="1000" srcset="/storage/a-640.webp 640w, /storage/a-1280.webp 1280w, /storage/a.webp 2000w" sizes="100vw"').'</p>',
+        '/storage/a-640.webp',
+    ],
+    'a small upload' => ['<p>'.previewImage('/storage/a.webp', ' width="300" height="200"').'</p>', '/storage/a.webp'],
+    'two uploads' => ['<p>'.previewImage('/storage/b.webp', ' width="300" height="200"').' '.previewImage('/storage/c.webp', ' width="300" height="200"').'</p>', '/storage/b.webp'],
+    'an upload after a picture of another site' => ['<p>'.previewImage('https://example.com/x.png').' '.previewImage('/storage/b.webp', ' width="300" height="200"').'</p>', null],
+    'a picture of another site' => ['<p>'.previewImage('https://example.com/x.png').'</p>', null],
+    'a picture of another site whose alternative text looks like a size' => ['<p>'.previewImage('https://example.com/x.png', alt: ' width=&quot;300&quot; srcset=&quot;/y 1w').'</p>', null],
+    'an address with an escaped character' => ['<p>'.previewImage('https://files.example.com/a.webp?x=1&amp;y=2', ' width="300" height="200"').'</p>', 'https://files.example.com/a.webp?x=1&y=2'],
+    'no picture' => ['<p>Hello width="300"</p>', null],
+]);
+
+it('cuts a long text at the length, and leaves a shorter one whole', function () {
+    $exact = str_repeat('é', Constants::POST_EXCERPT_LENGTH);
+
+    expect(previewOf($exact)->excerpt)->toBe($exact)
+        ->and(previewOf($exact.'é')->excerpt)->toBe(str_repeat('é', Constants::POST_EXCERPT_LENGTH - 1).'…');
+});
+
+it('gives the same excerpt for a very long paragraph as for its beginning', function (string $word) {
+    // Long words of several bytes and escaped characters: the reading goes piece by piece, and never cuts one of them
+    $whole = previewOf(str_repeat($word, 4000))->excerpt;
+    $beginning = previewOf(str_repeat($word, 300))->excerpt;
+
+    expect($whole)->toBe($beginning)
+        ->and(mb_strlen($whole))->toBeGreaterThan(Constants::POST_EXCERPT_LENGTH - 5);
+})->with(['escaped' => ['&"<x '], 'accents' => ['éà ü'], 'emoji' => ['🌱🌿 '], 'tags' => ['**a** _b_ ']]);
+
+it('finds the words that come after a very long part without words', function () {
+    // Longer than one piece of the reading, with characters that show nothing or that are written with several signs
+    expect(ContentPreview::ofHtml('<p>'.str_repeat("\u{200B}", 5000).'Hello &amp; welcome</p>', 200)->excerpt)->toBe('Hello & welcome')
+        ->and(ContentPreview::ofHtml('<p>'.str_repeat('a', 2045).'&amp;b</p>', 5000)->excerpt)->toBe(str_repeat('a', 2045).'&b')
+        ->and(ContentPreview::ofHtml('<p>'.str_repeat('a', 2047).'éb</p>', 5000)->excerpt)->toBe(str_repeat('a', 2047).'éb');
+});
+
+it('stops the reading when the excerpt is known', function (string $html) {
+    memory_reset_peak_usage();
+    $before = memory_get_peak_usage();
+
+    $preview = ContentPreview::ofHtml($html, Constants::POST_EXCERPT_LENGTH);
+
+    // The text is 4 MB: a reading that goes on after the excerpt holds all of it
+    expect(mb_strlen($preview->excerpt))->toBe(Constants::POST_EXCERPT_LENGTH)
+        ->and(memory_get_peak_usage() - $before)->toBeLessThan(500_000);
+})->with([
+    'one paragraph' => [fn () => '<p>'.str_repeat('word ', 800_000).'</p>'],
+    'many paragraphs' => [fn () => str_repeat("<p>Some words of a paragraph</p>\n", 125_000)],
+]);
+
+it('stops the reading after a number of tags, also when it found no words', function (string $empty) {
+    // A tag around each character of an excerpt is inside the limit
+    expect(previewOf(str_repeat("- {$empty}\n", 100)."\nWords")->excerpt)->toBe('Words')
+        ->and(previewOf(str_repeat('**a** ', 200))->excerpt)->toBe(rtrim(str_repeat('a ', 100)).'…')
+        ->and(previewOf(str_repeat("- {$empty}\n", 1000)."\nWords")->excerpt)->toBe('');
+})->with(['empty list items' => [''], 'characters that show nothing' => ["\u{200B}"]]);
+
+it('is empty for the marker of a deleted text', function () {
+    expect(ContentPreview::empty())->toEqual(ContentPreview::ofHtml('', Constants::POST_EXCERPT_LENGTH))
+        ->and(ContentPreview::empty()->excerpt)->toBe('')
+        ->and(ContentPreview::empty()->thumbnailUrl)->toBeNull();
+});
+
+it('keeps the excerpt of a Markdown text as it is for the other lists', function () {
+    expect(Excerpt::of("# Hello\n\nA **bold** [link](https://example.com) text", 200))->toBe('Hello A bold link text')
+        ->and(Excerpt::of(str_repeat('a', 201), 200))->toBe(str_repeat('a', 199).'…')
+        ->and(Excerpt::of(str_repeat('a', 200), 200))->toBe(str_repeat('a', 200));
+});

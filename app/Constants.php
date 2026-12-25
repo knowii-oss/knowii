@@ -519,10 +519,11 @@ class Constants
     // Largest request body (ADR 0073), except on the upload routes, which check their files themselves
     public const int MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 
-    // The public page of a community shows this many of the newest posts of its public discussion spaces, with an excerpt of this length (#1485)
+    // The public page of a community shows this many of the newest posts of its public discussion spaces (#1485)
     public const int PUBLIC_NEWEST_POSTS = 10;
 
-    public const int PUBLIC_POST_EXCERPT_LENGTH = 200;
+    // The beginning of a post in a list, in characters: the list of a space and the public page of a community (#1593)
+    public const int POST_EXCERPT_LENGTH = 200;
 
     // "Next events" on the home and on the public page of a community (#1514). WARNING: aligned with NEXT_EVENTS (constants.ts)
     public const int NEXT_EVENTS = 3;
