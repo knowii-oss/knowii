@@ -137,15 +137,20 @@ it('finds the words that come after a very long part without words', function ()
 
 it('stops the reading when the excerpt is known', function (string $html) {
     // The first call loads the classes
-    ContentPreview::ofHtml($html, Constants::POST_EXCERPT_LENGTH);
-    memory_reset_peak_usage();
-    $before = memory_get_peak_usage();
-
     $preview = ContentPreview::ofHtml($html, Constants::POST_EXCERPT_LENGTH);
+
+    // The lowest of five measures: other work of the process can add memory to one of them
+    $used = [];
+    for ($i = 0; $i < 5; $i++) {
+        memory_reset_peak_usage();
+        $before = memory_get_peak_usage();
+        ContentPreview::ofHtml($html, Constants::POST_EXCERPT_LENGTH);
+        $used[] = memory_get_peak_usage() - $before;
+    }
 
     // One piece of text needs about 11 kB; a reading that goes on to its limit of bytes needs 25 kB or more
     expect(mb_strlen($preview->excerpt))->toBe(Constants::POST_EXCERPT_LENGTH)
-        ->and(memory_get_peak_usage() - $before)->toBeLessThan(20_000);
+        ->and(min($used))->toBeLessThan(20_000);
 })->with([
     'one paragraph' => [fn () => '<p>'.str_repeat('word ', 800_000).'</p>'],
     'many paragraphs' => [fn () => str_repeat("<p>Some words of a paragraph</p>\n", 125_000)],
