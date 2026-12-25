@@ -211,8 +211,8 @@ test('event abilities per role', function (string $ability, string $item, array 
     'cancel the event of the admin: the moderators too' => ['cancel', 'publicEvent', POLICY_MODERATORS],
     'cancel a draft: never a moderator who may not see it' => ['cancel', 'draftEvent', ['owner', 'admin', 'member']],
     'delete a draft: never a moderator who may not see it' => ['delete', 'draftEvent', ['owner', 'admin', 'member']],
-    'delete: the host, the owner, the admins and the moderators' => ['delete', 'event', POLICY_MEMBERS],
-    'delete the event of the admin: the moderators too' => ['delete', 'publicEvent', POLICY_MODERATORS],
+    'delete: the host, and the moderators who rank above the host' => ['delete', 'event', POLICY_MEMBERS],
+    'delete the event of the admin: not a moderator, whose rank is lower' => ['delete', 'publicEvent', ['owner', 'admin']],
     'the address with members: every member, never an outsider or a visitor' => ['viewLocation', 'publicEvent', POLICY_MEMBERS],
     'the address with going: the host, the owner and the admins (and the members who answered Yes, below)' => ['viewLocation', 'goingEvent', ['owner', 'admin', 'moderator']],
     'the address of a draft: who may view it' => ['viewLocation', 'draftEvent', ['owner', 'admin', 'member']],
@@ -404,6 +404,11 @@ test('report abilities per role (#1394, ADR 0081)', function (string $item, arra
         // The moderator wrote a post of a public space: an outsider reads it, and is not a member
         'public post' => fn () => ReportableItems::find($this->c['community'], KnowiiReportItemKind::Post, $this->publicPost->cuid),
         'profile of the admin' => fn () => ReportableItems::find($this->c['community'], KnowiiReportItemKind::Profile, $this->c['admin']->cuid),
+        // The member hosts the event and its draft: the readers of each report it, its host does not
+        'event' => fn () => ReportableItems::find($this->c['community'], KnowiiReportItemKind::Event, policyEvents($this->c)['event']->cuid),
+        'draft event' => fn () => ReportableItems::find($this->c['community'], KnowiiReportItemKind::Event, policyEvents($this->c)['draftEvent']->cuid),
+        // The admin hosts an event of a public space
+        'public event' => fn () => ReportableItems::find($this->c['community'], KnowiiReportItemKind::Event, policyEvents($this->c)['publicEvent']->cuid),
         // The team of a community does not decide on its owner: the operator does
         'profile of the owner' => fn () => ReportableItems::find($this->c['community'], KnowiiReportItemKind::Profile, $this->c['owner']->cuid),
         // A group of the member, the moderator and the admin: the member wrote the message, its other participants report it
@@ -420,6 +425,9 @@ test('report abilities per role (#1394, ADR 0081)', function (string $item, arra
 })->with([
     'a post of a member' => ['post', ['owner', 'admin', 'moderator']],
     'a post of a moderator in a public space' => ['public post', ['owner', 'admin', 'member']],
+    'an event of a member' => ['event', ['owner', 'admin', 'moderator']],
+    'a draft event of a member: the owner and the admins, who read it' => ['draft event', ['owner', 'admin']],
+    'an event of the admin in a public space' => ['public event', ['owner', 'moderator', 'member']],
     'the profile of an admin' => ['profile of the admin', ['owner', 'moderator', 'member']],
     'the profile of the owner' => ['profile of the owner', []],
     'a direct message: its other participants only' => ['direct message', ['admin', 'moderator']],
@@ -444,6 +452,7 @@ test('the team deletes the content of the people below their rank only, as in th
     $post = Post::factory()->inSpace($this->membersSpace)->create(['author_id' => $person?->id]);
     $comment = Comment::factory()->onPost($this->post)->create(['author_id' => $person?->id]);
     $resource = CommunityResource::factory()->create(['space_id' => $resources->id, 'community_id' => $community->id, 'curator_id' => $person?->profile->id]);
+    $event = Event::factory()->inSpace(Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Members]))->hostedBy($person)->create();
 
     // The owner writes the content and deletes it as its author
     expectAllowedRoles($this->c, 'delete', [$post->fresh()], $allowed);
@@ -452,6 +461,7 @@ test('the team deletes the content of the people below their rank only, as in th
     expectAllowedRoles($this->c, 'deleteWithReplies', [$comment->fresh()], $allowed);
     expectAllowedRoles($this->c, 'delete', [ChatMessage::factory()->inSpace($chat)->create(['author_id' => $person?->id])], $allowed);
     expectAllowedRoles($this->c, 'delete', [$resource->fresh()], $allowed);
+    expectAllowedRoles($this->c, 'delete', [$event->fresh()], $allowed);
 })->with([
     'the owner' => ['owner', ['owner']],
     'an admin' => ['admin', ['owner']],

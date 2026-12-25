@@ -41,7 +41,7 @@ class ModerationCaseApiController extends Controller
      * @throws AuthenticationException
      */
     #[QueryParameter('status', description: 'open (default) or closed', type: 'string', example: 'open')]
-    #[QueryParameter('itemKind', description: 'Only one kind of item: post, comment, chat_message, direct_message, resource or profile', type: 'string', example: 'post')]
+    #[QueryParameter('itemKind', description: 'Only one kind of item: post, comment, chat_message, direct_message, resource, event or profile', type: 'string', example: 'post')]
     #[QueryParameter('limit', description: 'Number of cases (default 10, maximum 100)', type: 'int', example: 20)]
     #[QueryParameter('offset', description: 'Number of cases to skip (default 0)', type: 'int', example: 0)]
     final public function index(Request $request, Community $community): JsonResponse

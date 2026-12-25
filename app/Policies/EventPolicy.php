@@ -55,11 +55,16 @@ class EventPolicy
     }
 
     /**
-     * The same people as for a cancel
+     * Delete the event: its host, and a moderator of the space who can see the event and ranks above the host, as in the
+     * queue of reports (#1394, ModerationCasePolicy). An event without a host is nobody's content: every moderator of the
+     * space deletes it. This is the one place of the rule: the removal with a rule (TeamRemovals) asks this policy.
      */
     final public function delete(User $user, Event $event): bool
     {
-        return $this->cancel($user, $event);
+        return self::isHost($user, $event)
+            || (Gate::forUser($user)->check('moderate', $event->space)
+                && $this->view($user, $event)
+                && CommunityRoles::ranksAbove($user, $event->host_id, $event->community));
     }
 
     /**

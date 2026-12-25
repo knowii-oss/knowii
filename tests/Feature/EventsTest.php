@@ -548,16 +548,22 @@ test('the export of a member holds the events they host', function () {
         ->and($readme)->toContain('events.json: the events that you host');
 });
 
-test('the host, the owner, the admins and the moderators of the space delete an event; the others cannot', function () {
+test('the host and the moderators of the space who rank above the host delete an event; the others cannot', function () {
     $event = EventModel::factory()->inSpace($this->events)->hostedBy($this->c['admin'])->create();
     $hosted = EventModel::factory()->inSpace($this->open)->hostedBy($this->c['member'])->create();
 
-    expect(fn () => app(DeletesEvents::class)->delete($this->c['member'], $event))->toThrow(AuthorizationException::class);
+    $ofMember = EventModel::factory()->inSpace($this->events)->hostedBy($this->c['member'])->create();
 
-    app(DeletesEvents::class)->delete($this->c['moderator'], $event);
+    foreach (['member', 'moderator'] as $role) {
+        expect(fn () => app(DeletesEvents::class)->delete($this->c[$role], $event, ['ground' => 'policy_spam']))->toThrow(AuthorizationException::class);
+    }
+
+    // The delete of the event of another host names its rule (#1394)
+    app(DeletesEvents::class)->delete($this->c['owner'], $event, ['ground' => 'policy_spam']);
+    app(DeletesEvents::class)->delete($this->c['moderator'], $ofMember, ['ground' => 'policy_spam']);
     app(DeletesEvents::class)->delete($this->c['member'], $hosted);
 
-    expect(EventModel::query()->whereKey([$event->id, $hosted->id])->exists())->toBeFalse();
+    expect(EventModel::query()->whereKey([$event->id, $ofMember->id, $hosted->id])->exists())->toBeFalse();
 });
 
 test('a delete takes the upload usages and the notification rows of the event by cascade', function () {

@@ -25,6 +25,7 @@ describe('a delete with the rule and the note (#1394)', () => {
     ['a comment', () => communities.comments.delete(comment, 'k1', reason), '/spaces/s1/posts/p1/comments/k1'],
     ['a chat message', () => communities.chat.delete('c1', 's1', 'm1', reason), '/spaces/s1/messages/m1'],
     ['a resource', () => resources.delete('c1', 's1', 'r1', reason), '/spaces/s1/resources/r1'],
+    ['an event', () => communities.events.delete('c1', 's1', 'e1', reason), '/spaces/s1/events/e1'],
     ['a member', () => communities.members.remove('c1', 'u1', reason), '/members/u1'],
   ])('%s', async (_kind, request, address) => {
     expect(await sent(request)).toEqual(['DELETE', `/api/v1/communities/c1${address}`, reason]);
@@ -35,6 +36,7 @@ describe('a delete with the rule and the note (#1394)', () => {
     ['a comment', () => communities.comments.delete(comment, 'k1')],
     ['a chat message', () => communities.chat.delete('c1', 's1', 'm1')],
     ['a resource', () => resources.delete('c1', 's1', 'r1')],
+    ['an event', () => communities.events.delete('c1', 's1', 'e1')],
     ['a member', () => communities.members.remove('c1', 'u1')],
   ])('%s without a reason sends no body', async (_kind, request) => {
     expect((await sent(request))[2]).toBeUndefined();

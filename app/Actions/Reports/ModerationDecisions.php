@@ -7,6 +7,7 @@ use App\Enums\KnowiiModerationContentAction;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\CommunityResource;
+use App\Models\Event;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\User;
@@ -25,15 +26,21 @@ final class ModerationDecisions
      *
      * @throws AuthorizationException
      */
-    public static function assertRemoves(User $user, ModerationCase $case, Post|Comment|ChatMessage|CommunityResource $item): void
+    public static function assertRemoves(User $user, ModerationCase $case, Post|Comment|ChatMessage|CommunityResource|Event $item): void
     {
         $itemId = match (true) {
             $item instanceof Post => $case->post_id,
             $item instanceof Comment => $case->comment_id,
             $item instanceof ChatMessage => $case->chat_message_id,
             $item instanceof CommunityResource => $case->community_resource_id,
+            $item instanceof Event => $case->event_id,
         };
-        $isMarker = ! $item instanceof CommunityResource && $item->isDeleted() || $item instanceof ChatMessage && $item->isNotice();
+        // A resource and an event leave no marker
+        $isMarker = match (true) {
+            $item instanceof CommunityResource, $item instanceof Event => false,
+            $item instanceof ChatMessage => $item->isDeleted() || $item->isNotice(),
+            default => $item->isDeleted(),
+        };
         if ($itemId !== $item->id || $isMarker || ! $case->isOpen() || ! Gate::forUser($user)->allows('decide', $case)) {
             throw new AuthorizationException('This item can only be removed through a decision on its open report');
         }
