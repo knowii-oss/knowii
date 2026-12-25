@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Enums\KnowiiModerationGround;
 use App\Enums\KnowiiModerationSource;
+use App\Enums\KnowiiReportItemKind;
 use App\Models\ModerationCase;
 use App\Models\User;
 use Carbon\Carbon;
@@ -33,7 +34,7 @@ final class ModerationStatement
     /**
      * @param  bool  $withText  Whether the reader gets the text of the item (DirectMessageWindow::textReaches()): without
      *                          it, the first sentence quotes nothing
-     * @return array{decision: string, rule: ?string, origin: string, effect: string, contest: string}
+     * @return array{decision: string, about: ?string, rule: ?string, origin: string, effect: string, contest: string}
      */
     public static function of(ModerationCase $case, ?User $reader, bool $withText): array
     {
@@ -42,14 +43,15 @@ final class ModerationStatement
 
         return [
             'decision' => self::decision($case, $reader, $withText, $contentRemoved, $memberRemoved),
-            'rule' => $case->ground !== null ? 'It breaks: '.($case->ground === KnowiiModerationGround::CommunityRules ? lcfirst($case->ground->label()) : $case->ground->label()).'.' : null,
+            'about' => $contentRemoved ? null : self::about($case),
+            'rule' => $case->ground !== null ? 'It breaks: '.($case->ground === KnowiiModerationGround::CommunityRules ? lcfirst($case->ground->label()) : $case->ground->label()).'. '.$case->ground->explanation() : null,
             'origin' => ($case->source === KnowiiModerationSource::Team ? 'The team found it.' : 'This started with a report of a member.')
                 .' '.self::DECIDED_BY_A_PERSON,
             'effect' => implode(' ', array_filter([
                 $contentRemoved ? 'Your '.$case->item_kind->label().' is removed everywhere on the platform, for good.' : null,
                 $memberRemoved ? 'The removal stops you from joining the community again by yourself, until the team lets you back.' : null,
             ])),
-            'contest' => self::contest($contentRemoved && $withText, $memberRemoved),
+            'contest' => self::contest($contentRemoved && $withText && $case->copyHasWords(), $memberRemoved),
         ];
     }
 
@@ -64,6 +66,20 @@ final class ModerationStatement
         $date = $case->decided_at === null ? '' : self::dateFor($case->decided_at, $reader);
 
         return "On {$date}, the team of {$community} {$what}.";
+    }
+
+    /**
+     * Which content a removal of the member only is about: the first sentence names it when the content was removed too. A
+     * removal of a member outside the queue is about the profile or about what they wrote: its note, which is required, says it
+     */
+    private static function about(ModerationCase $case): string
+    {
+        if ($case->item_kind === KnowiiReportItemKind::Profile && $case->source === KnowiiModerationSource::Team) {
+            return 'The decision is about your profile or about what you wrote in the community. The note of the team says more.';
+        }
+
+        return 'The decision is about your '.$case->item_kind->label().'.'
+            .(trim($case->content_title.$case->content_copy) !== '' ? ' You find its copy in "Your reports".' : '');
     }
 
     /**
@@ -101,7 +117,7 @@ final class ModerationStatement
     }
 
     /**
-     * @param  bool  $hasCopy  Whether the reader gets the copy of a content that was removed
+     * @param  bool  $hasCopy  Whether the reader gets the copy of a content that was removed, with words that they can post again
      */
     private static function contest(bool $hasCopy, bool $memberRemoved): string
     {

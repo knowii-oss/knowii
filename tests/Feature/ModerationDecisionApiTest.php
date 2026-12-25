@@ -144,7 +144,8 @@ test('the statement of a removed content', function () {
 
     expect(mdaStatement())->toBe([
         'decision' => 'On December 20, 2026, the team of Example community removed your post "A loud post".',
-        'rule' => 'It breaks: Spam.',
+        'about' => null,
+        'rule' => 'It breaks: Spam. The content policy forbids spam: unsolicited advertising, repeated messages, link schemes, and automated posting without the agreement of the community.',
         'origin' => 'This started with a report of a member. A person of the team decided. No automated tool was used.',
         'effect' => 'Your post is removed everywhere on the platform, for good.',
         'contest' => 'If you think this is wrong, write to operator@example.com within six months. If the team was wrong, you can post your text again from its copy in "Your reports". You can also go to a court.',
@@ -170,12 +171,36 @@ test('the statement of a removed member whose content was kept never says that t
     $statement = mdaStatement();
     expect($statement)->toBe([
         'decision' => 'On December 20, 2026, the team of Example community removed you from Example community.',
-        'rule' => 'It breaks: a rule of this community.',
+        'about' => 'The decision is about your post. You find its copy in "Your reports".',
+        'rule' => 'It breaks: a rule of this community. Each community can add its own rules. The note of the team says which rule it is, and why.',
         'origin' => 'The team found it. A person of the team decided. No automated tool was used.',
         'effect' => 'The removal stops you from joining the community again by yourself, until the team lets you back.',
         'contest' => 'If you think this is wrong, write to operator@example.com within six months. If the team was wrong, it can let you back in. You can also go to a court.',
-    ])->and(implode(' ', $statement))->not->toContain('post')->not->toContain('for good')->not->toContain('copy');
+    ])->and(implode(' ', $statement))->not->toContain('your text again')->not->toContain('for good')->not->toContain('A loud post');
 });
+
+test('the statement of a removed member names the content that the decision was about, in words of its own for a profile (#1480)', function (array $state, string $about) {
+    mdaDecided($this->c['member'], KnowiiModerationContentAction::Kept, 0, ['member_removed' => true, 'ground' => KnowiiModerationGround::PolicySpam, ...$state]);
+
+    expect(mdaStatement()['about'])->toBe($about);
+})->with([
+    'a comment' => [['item_kind' => KnowiiReportItemKind::Comment, 'post_id' => null], 'The decision is about your comment. You find its copy in "Your reports".'],
+    'a content without a copy' => [['content_title' => null, 'content_copy' => null], 'The decision is about your post.'],
+    'a reported profile' => [['item_kind' => KnowiiReportItemKind::Profile, 'post_id' => null, 'space_id' => null], 'The decision is about your profile. You find its copy in "Your reports".'],
+    'a member that the team removed outside the queue' => [['item_kind' => KnowiiReportItemKind::Profile, 'post_id' => null, 'space_id' => null, 'source' => 'team'], 'The decision is about your profile or about what you wrote in the community. The note of the team says more.'],
+]);
+
+test('"you can post your text again" goes with a copy that has words (#1480)', function (?string $title, ?string $copy, bool $hasWords) {
+    mdaDecided($this->c['member'], KnowiiModerationContentAction::Removed, 0, ['content_title' => $title, 'content_copy' => $copy]);
+
+    expect(str_contains(mdaStatement()['contest'], 'you can post your text again'))->toBe($hasWords);
+})->with([
+    'a text' => [null, 'Hello', true],
+    'a title and a picture' => ['My boat', '![a red boat](/storage/a.webp)', true],
+    'a block of code' => [null, "```\necho 1;\n```", true],
+    'a picture alone' => [null, '![a red boat](/storage/a.webp)', false],
+    'no copy' => [null, null, false],
+]);
 
 test('the statement of a removed content and a removed member says both', function () {
     mdaDecided($this->c['member'], KnowiiModerationContentAction::RemovedWithReplies, 0, ['decided_at' => '2026-12-20 10:00:00', 'member_removed' => true]);

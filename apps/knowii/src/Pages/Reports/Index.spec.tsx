@@ -75,7 +75,8 @@ const decision = (values: Partial<ModerationDecision> = {}): ModerationDecision 
   decided_at: new Date('2026-12-18T09:00:00Z'),
   statement: {
     decision: 'On December 18, 2026, the team of Atlas Garden removed your post "A loud post".',
-    rule: 'It breaks: Spam.',
+    about: null,
+    rule: 'It breaks: Spam. The content policy forbids spam.',
     origin: 'This started with a report of a member.',
     effect: 'Your post is removed everywhere on the platform, for good.',
     contest: 'If you think this is wrong, write to help@example.com.',
@@ -327,8 +328,8 @@ describe('"Decisions about your content" (#1394, design 6.3 and 11.3)', () => {
     renderPage({ view: 'decisions', decisions: [decision()] });
 
     const row = within(screen.getByRole('list', { name: 'Decisions about your content' })).getByRole('listitem');
-    for (const words of Object.values(decision().statement)) {
-      expect(row).toHaveTextContent(words ?? '');
+    for (const words of Object.values(decision().statement).filter((words) => words !== null)) {
+      expect(row).toHaveTextContent(words);
     }
     expect(row).toHaveTextContent('Note of the team: Rule 3: no selling.');
     expect(within(row).getByRole('heading', { name: 'What was removed' })).toBeInTheDocument();
@@ -336,8 +337,20 @@ describe('"Decisions about your content" (#1394, design 6.3 and 11.3)', () => {
     expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
   });
 
-  it('never says "removed" over a content that the team kept', () => {
-    renderPage({ view: 'decisions', decisions: [decision({ content_action: 'kept', member_removed: true })] });
+  it('gives the note of the team a direction of its own (#1480)', () => {
+    renderPage({ view: 'decisions', decisions: [decision()] });
+
+    expect(screen.getByText('Rule 3: no selling.')).toHaveAttribute('dir', 'auto');
+  });
+
+  it('never says "removed" over a content that the team kept, and says which content the decision was about (#1480)', () => {
+    const about = 'The decision is about your post. You find its copy in "Your reports".';
+    renderPage({
+      view: 'decisions',
+      decisions: [decision({ content_action: 'kept', member_removed: true, statement: { ...decision().statement, about } })],
+    });
+
+    expect(screen.getByText(about)).toBeInTheDocument();
 
     expect(screen.getByRole('heading', { name: 'What the decision was about' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'What was removed' })).not.toBeInTheDocument();

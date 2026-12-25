@@ -188,7 +188,7 @@ final class Notify implements Notifies
     final public function notifyModeration(array $caseIds): void
     {
         if ($caseIds !== []) {
-            TellAboutModerationCases::dispatch($caseIds);
+            TellAboutModerationCases::dispatchInGroups($caseIds);
         }
     }
 

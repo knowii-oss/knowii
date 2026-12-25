@@ -331,8 +331,14 @@ function DecisionList({ decisions, nextOffset }: { decisions: ModerationDecision
             <li key={decision.cuid} id={decisionAnchor(decision.cuid)} tabIndex={-1} className={rowClasses}>
               {/* The statement of reasons: the words of the server, as they come */}
               <h2 className="font-bold wrap-anywhere">{decision.statement.decision}</h2>
+              {decision.statement.about !== null && <p>{decision.statement.about}</p>}
               {decision.statement.rule !== null && <p>{decision.statement.rule}</p>}
-              {decision.note && <p className="whitespace-pre-wrap wrap-anywhere">{`${REPORT_WORDS.note}: ${decision.note}`}</p>}
+              {decision.note && (
+                <p className="whitespace-pre-wrap wrap-anywhere">
+                  {`${REPORT_WORDS.note}: `}
+                  <span dir="auto">{decision.note}</span>
+                </p>
+              )}
               <p>{decision.statement.origin}</p>
               <p>{decision.statement.effect}</p>
               <p className="wrap-anywhere">{decision.statement.contest}</p>

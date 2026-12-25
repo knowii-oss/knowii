@@ -720,13 +720,13 @@ final class ExportUser implements ExportsUsers
      */
     private function mailDeliveries(User $user): Generator
     {
-        foreach (MailDelivery::query()->where('user_id', $user->id)->with(['items.notification', 'items.conversation', 'notification:id,cuid'])->lazyById(self::CHUNK) as $delivery) {
+        foreach (MailDelivery::query()->where('user_id', $user->id)->with(['items.notification', 'items.conversation'])->lazyById(self::CHUNK) as $delivery) {
             yield [
                 'cuid' => $delivery->cuid,
                 'kind' => $delivery->kind->value,
                 'status' => $delivery->status->value,
                 'provider_email_id' => $delivery->provider_email_id,
-                'notifications' => $delivery->items->toBase()->map(static fn (MailDeliveryItem $item): ?string => $item->notification?->cuid)->push($delivery->notification?->cuid)->filter()->unique()->values()->all(),
+                'notifications' => $delivery->items->map(static fn (MailDeliveryItem $item): ?string => $item->notification?->cuid)->filter()->values()->all(),
                 'conversations' => $delivery->items->map(static fn (MailDeliveryItem $item): ?string => $item->conversation?->cuid)->filter()->values()->all(),
                 'claimed_at' => $this->date($delivery->claimed_at),
                 'sent_at' => $this->date($delivery->sent_at),

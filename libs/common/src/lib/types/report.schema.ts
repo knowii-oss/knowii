@@ -305,6 +305,8 @@ export const moderationDecisionSchema = z.object({
   // The words of the statement of reasons, from the server: shown as they come. WARNING: aligned with ModerationStatement.php
   statement: z.object({
     decision: z.string(),
+    // Which content a removal of the member only is about (#1480); null when the first sentence names it
+    about: z.string().nullable(),
     rule: z.string().nullable(),
     origin: z.string(),
     effect: z.string(),

@@ -176,14 +176,16 @@ final class ModerationNotices
     }
 
     /**
-     * Over the limit of the account, the line is the message: the log names the case, not the account
+     * The limit counts the emails of the account in the last 24 hours, by their kind on the delivery log. Over it, the line
+     * is the message: the log names the case, not the account. The email names its line, as the notification email does
      */
     private static function queueMail(ModerationCase $case, User $user, Notification $line): void
     {
+        $mail = $line->kind === KnowiiNotificationKind::ModerationDecision ? new ContentDecision($user, $case) : new ReportHandled($user, $case);
         $sent = MailDelivery::query()
             ->where('user_id', $user->id)
+            ->where('kind', MailKinds::of($mail::class))
             ->where('created_at', '>', now()->subDay())
-            ->whereIn('notification_id', Notification::query()->where('user_id', $user->id)->where('kind', $line->kind->value)->select('id'))
             ->count();
         if ($sent >= Constants::MODERATION_MAILS_PER_ACCOUNT_PER_DAY) {
             Log::info('An email about a decision on a report is not sent: the limit of its account', ['case' => $case->cuid, 'kind' => $line->kind->value]);
@@ -191,7 +193,7 @@ final class ModerationNotices
             return;
         }
 
-        $mail = $line->kind === KnowiiNotificationKind::ModerationDecision ? new ContentDecision($user, $case) : new ReportHandled($user, $case);
-        Mail::queue($mail->recordDelivery($user, notification: $line));
+        Mail::queue($mail->recordDelivery($user));
+        MailDelivery::query()->where('cuid', $mail->deliveryCuid)->sole()->items()->create(['notification_id' => $line->id, 'through_item_id' => $case->id]);
     }
 }

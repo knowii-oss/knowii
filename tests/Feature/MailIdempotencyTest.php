@@ -4,6 +4,7 @@ use App\Contracts\Auth\SendsMagicLinks;
 use App\Contracts\Mail\ChecksMailBudgets;
 use App\Enums\KnowiiMailDeliveryStatus;
 use App\Enums\KnowiiMailKind;
+use App\Mail\IllegalContentReported;
 use App\Models\MailDelivery;
 use App\Models\NotificationEmailSetting;
 use App\Models\User;
@@ -28,6 +29,7 @@ use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Mailer\Transport\FailoverTransport;
 use Symfony\Component\Mailer\Transport\TransportInterface;
+use Tests\Fixtures\Mail\LosingTransport;
 use Tests\Fixtures\Mail\ScriptedMailServer;
 use Tests\Fixtures\Mail\TestNotificationMail;
 
@@ -483,4 +485,60 @@ test('a mail that cannot be built was never handed over: the row is failed (#139
     expect(fn () => Mail::to($this->ada)->sendNow($mail))->toThrow(RuntimeException::class, 'A view is missing')
         ->and(miStatus())->toBe(KnowiiMailDeliveryStatus::Failed)
         ->and($requests)->toHaveCount(0);
+});
+
+// The mail to the operator about a report "Against the law" (#1480): the same claim
+
+function miIllegal(): void
+{
+    config(['mail.queue' => 'default']);
+    Mail::to('operator@example.com')->queue((new IllegalContentReported('Notes', 'post', 'https://knowii.test/a-post', 'item-cuid', 'It threatens me.', 'case-cuid'))->recordDelivery());
+}
+
+function miRunDefault(): void
+{
+    Artisan::call('queue:work', ['connection' => 'database', '--once' => true, '--queue' => 'default', '--sleep' => 0, '--tries' => 3]);
+}
+
+test('the mail to the operator goes once, also when its job runs again (#1480)', function () {
+    $requests = miAnswers([miJson(200, ['id' => 'em-1']), miJson(200, ['id' => 'em-2'])]);
+    miIllegal();
+    $job = (array) DB::table('jobs')->sole();
+    miRunDefault();
+    DB::table('jobs')->insert($job);
+    miRunDefault();
+
+    $body = json_decode((string) $requests[0]['request']->getBody(), true);
+    expect($requests)->toHaveCount(1)
+        ->and($body['to'])->toBe(['operator@example.com'])
+        ->and(miStatus())->toBe(KnowiiMailDeliveryStatus::Sent)
+        ->and(DB::table('jobs')->count())->toBe(0);
+});
+
+test('a lost answer to the mail to the operator: the next try gives the same key (#1480)', function () {
+    $requests = miAnswers([miNoAnswer(28), miJson(200, ['id' => 'em-1'])]);
+    miIllegal();
+    miRunDefault();
+    expect(miStatus())->toBe(KnowiiMailDeliveryStatus::Unsure);
+    Carbon::setTestNow(now()->addMinutes(2));
+    miRunDefault();
+
+    $cuid = MailDelivery::query()->sole()->cuid;
+    expect(miStatus())->toBe(KnowiiMailDeliveryStatus::Sent)
+        ->and($requests)->toHaveCount(2)
+        ->and($requests[0]['request']->getHeaderLine('Idempotency-Key'))->toBe($cuid)
+        ->and($requests[1]['request']->getHeaderLine('Idempotency-Key'))->toBe($cuid);
+});
+
+test('a lost answer of a mail server to the mail to the operator: it is not sent again (#1480)', function () {
+    $taken = new ArrayObject;
+    Mail::extend('losing', static fn () => new LosingTransport($taken));
+    config(['mail.mailers.losing' => ['transport' => 'losing'], 'mail.default' => 'losing']);
+    miIllegal();
+    miRunDefault();
+
+    expect($taken)->toHaveCount(1)
+        ->and(miStatus())->toBe(KnowiiMailDeliveryStatus::Unsure)
+        ->and(DB::table('jobs')->count())->toBe(0)
+        ->and(DB::table('failed_jobs')->count())->toBe(0);
 });

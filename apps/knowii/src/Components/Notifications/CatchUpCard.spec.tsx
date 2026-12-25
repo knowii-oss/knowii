@@ -125,6 +125,15 @@ describe('the "Catch up" card (#1476, design 5.5 and 9.7)', () => {
     expect(screen.getByText('News').parentElement).not.toHaveAttribute('dir');
   });
 
+  it('never cuts a line about a decision on a report: its result comes last (#1480)', async () => {
+    const message = 'Your report on a post in Notes was handled: removed';
+    catchUp.mockResolvedValue(answer([line('needs_you', null, '', { message }), line('needs_you', 'A title', '')]));
+    render(<CatchUpCard community={community} />);
+
+    expect(await screen.findByText(message)).not.toHaveClass('truncate');
+    expect(screen.getByText('A title')).toHaveClass('truncate');
+  });
+
   it('shows no count of missed things, and no "Show all" when nothing more exists', async () => {
     render(<CatchUpCard community={community} />);
 

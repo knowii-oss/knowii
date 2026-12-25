@@ -16,7 +16,8 @@ use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
  * links.
  *
  * While the mail budget holds mail, or when the provider refuses the mail for a quota, the row is `held` and the job ends as
- * done. The message stays in the application.
+ * done. The message stays in the application. A mail that may not go (ModerationMail::refusal()) ends here too, before the
+ * rate limit.
  */
 final class HoldModerationMail
 {
@@ -29,6 +30,13 @@ final class HoldModerationMail
 
         if ($budget->isHeld()) {
             $mail?->endWithout(KnowiiMailDeliveryStatus::Held, self::BUDGET_HELD);
+
+            return;
+        }
+
+        $refusal = $mail?->refusal($mail->reader);
+        if ($mail !== null && $refusal !== null) {
+            $mail->endWithout(KnowiiMailDeliveryStatus::Skipped, $refusal);
 
             return;
         }

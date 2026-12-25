@@ -11,6 +11,8 @@ use App\Enums\KnowiiMailDeliveryStatus;
 use App\Enums\KnowiiMailKind;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiNotificationEmailGroup;
+use App\Jobs\Middleware\HideMailErrorText;
+use App\Jobs\Middleware\HoldModerationMail;
 use App\Mail\ContentDecision;
 use App\Mail\MagicLink;
 use App\Mail\ReportHandled;
@@ -26,17 +28,25 @@ use App\Models\User;
 use App\Support\MailKinds;
 use App\Support\ModerationStatement;
 use App\Support\NotificationMailHistory;
+use App\Support\ResendClient;
 use Carbon\CarbonImmutable;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Mail\Transport\ArrayTransport;
+use Illuminate\Mail\Transport\ResendTransport;
+use Illuminate\Queue\Middleware\RateLimited;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Symfony\Component\Mailer\Envelope;
-use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Email;
-use Symfony\Component\Mime\RawMessage;
+use Tests\Fixtures\Mail\LosingTransport;
+use Tests\Fixtures\Mail\RecipientNamingTransport;
 use Tests\Fixtures\Mail\RefusingTransport;
 
 /*
@@ -141,21 +151,23 @@ test('the email of the author is the whole statement, with the note, and no copy
         ->and(implode("\n", rmmText($email)))->toContain(implode("\n", [
             // 00:30 of the next day in the zone of the reader
             'On December 25, 2026, the team of Notes removed your post "Qxtitle offer".',
-            'It breaks: Spam.',
+            'It breaks: Spam. The content policy forbids spam: unsolicited advertising, repeated messages, link schemes, and automated posting without the agreement of the community.',
             'Note of the team: Qxnote for the author',
             'This started with a report of a member. A person of the team decided. No automated tool was used.',
             'Your post is removed everywhere on the platform, for good.',
             'If you think this is wrong, write to operator@example.com within six months. If the team was wrong, you can post your text again from its copy in "Your reports". You can also go to a court.',
         ]))
         ->and((string) $email->getTextBody())->toContain('See the decision: '.$url)
-        ->toContain('You got this email because the team of Notes decided about your content or your membership.');
+        ->toContain('You got this email because the team of Notes decided about your content or your membership. You cannot turn off this email: it tells you your rights.')
+        ->not->toContain('The decision is about');
     foreach ([(string) $email->getTextBody(), (string) $email->getHtmlBody(), (string) $email->getSubject()] as $part) {
         expect($part)->not->toContain('Qxbody')->not->toContain('Rupert')->not->toContain('rupert')->not->toContain($this->reporter->cuid)
             ->not->toContain($this->c['owner']->name)->not->toContain($this->c['owner']->cuid);
     }
 });
 
-test('the email of the reporter gives the result and how to contest, and nothing about the item or its author (#1480)', function () {
+test('the email of the reporter gives the result and how to contest, and nothing about the item or its author (#1480)', function (string $zone, string $day) {
+    $this->reporter->forceFill(['time_zone' => $zone])->save();
     $case = rmmDecide(rmmCase());
     rmmWork();
 
@@ -163,7 +175,7 @@ test('the email of the reporter gives the result and how to contest, and nothing
     $report = Report::query()->sole();
     expect($email->getSubject())->toBe('Your report in Notes was handled')
         ->and(implode("\n", rmmText($email)))->toContain(implode("\n", [
-            'On December 24, 2026, you reported a post in Notes.',
+            "On December {$day}, 2026, you reported a post in Notes.",
             'Result: Removed.',
             'A person of the team decided. No automated tool was used. If you think this is wrong, write to operator@example.com within six months. You can also go to a court.',
         ]))
@@ -173,6 +185,25 @@ test('the email of the reporter gives the result and how to contest, and nothing
         expect($part)->not->toContain('Qx')->not->toContain('Aurelia')->not->toContain('aurelia')->not->toContain('Spam')->not->toContain($case->cuid)
             ->not->toContain($this->author->cuid)->not->toContain($this->c['owner']->cuid);
     }
+})->with([
+    'in UTC' => ['UTC', '24'],
+    // 00:30 of the next day in the zone of the reader
+    'in another time zone' => ['Europe/Brussels', '25'],
+]);
+
+test('two reporters of one item: each email has the date and the link of the own report (#1480)', function () {
+    $case = rmmCase();
+    $first = Report::query()->sole();
+    $first->forceFill(['created_at' => now()->subDays(3)])->save();
+    $second = Report::factory()->on($case)->by($this->c['admin'])->create();
+    $this->c['admin']->update(['email' => 'admin@example.com']);
+    rmmDecide($case);
+    rmmWork();
+
+    foreach (['rupert@example.com' => [$first, 'December 21'], 'admin@example.com' => [$second, 'December 24']] as $address => [$report, $day]) {
+        expect((string) rmmSent()[$address]->getTextBody())->toContain("On {$day}, 2026, you reported a post in Notes.")
+            ->toContain(route('user-reports.index', ['report' => $report->cuid]).'#report-'.$report->cuid);
+    }
 });
 
 test('the first sentence quotes the title, else the first words, else the picture; the removal of only the member quotes nothing (#1480)', function (array $state, array $post, string $first) {
@@ -180,7 +211,9 @@ test('the first sentence quotes the title, else the first words, else the pictur
     rmmDecide($case, $state['decision'] ?? ['content_action' => 'removed', 'ground' => 'policy_spam']);
     rmmWork();
 
-    expect(rmmText(rmmSent()['aurelia@example.com']))->toContain($first);
+    // "You can post your text again" goes with words, not with a picture alone
+    expect(rmmText(rmmSent()['aurelia@example.com']))->toContain($first)
+        ->and(str_contains((string) rmmSent()['aurelia@example.com']->getTextBody(), 'you can post your text again'))->toBe(! str_contains($first, 'Picture'));
 })->with([
     'the title' => [[], [], 'On December 24, 2026, the team of Notes removed your post "Qxtitle offer".'],
     'the first words' => [['content_title' => null, 'content_copy' => 'Buy **now**'], [], 'On December 24, 2026, the team of Notes removed your post "Buy now".'],
@@ -194,6 +227,9 @@ test('the removal of only the member: the subject, the effect, and no word of th
     $email = rmmSent()['aurelia@example.com'];
     expect($email->getSubject())->toBe('You were removed from Notes')
         ->and(rmmText($email))->toContain('On December 24, 2026, the team of Notes removed you from Notes.')
+        ->toContain('The decision is about your post. You find its copy in "Your reports".')
+        ->toContain('It breaks: a rule of this community. Each community can add its own rules. The note of the team says which rule it is, and why.')
+        ->toContain('Note of the team: Rule 3')
         ->toContain('The removal stops you from joining the community again by yourself, until the team lets you back.')
         ->and((string) $email->getTextBody())->not->toContain('Qxtitle')->not->toContain('Qxbody');
 });
@@ -240,7 +276,8 @@ test('it goes at once, whatever the member chose about the notification emails (
     }
     // Account mail: no place in the two emails a day and in the week of the notification emails
     $history = NotificationMailHistory::of($this->author->id, CarbonImmutable::now());
-    expect(MailDelivery::query()->pluck('kind')->unique()->all())->toBe([KnowiiMailKind::Account])
+    expect(MailDelivery::query()->orderBy('id')->pluck('kind')->all())->toBe([KnowiiMailKind::ModerationDecision, KnowiiMailKind::ReportResult])
+        ->and(MailDelivery::query()->whereNotNull('claimed_at')->count())->toBe(0)
         ->and($history)->toEqual(new NotificationMailHistory);
 });
 
@@ -311,6 +348,41 @@ test('one account gets at most 10 emails of each kind in 24 hours; over it, the 
     expect($sent($this->author))->toBe(11)->and($sent($this->reporter))->toBe(11);
 });
 
+test('the limit is the one of the account: ten results of one reporter leave the room of another reporter (#1480)', function () {
+    foreach (range(1, 10) as $number) {
+        rmmDecide(rmmCase());
+    }
+    $case = ModerationCase::factory()->onPost(Post::factory()->inSpace($this->space)->create())->create();
+    Report::factory()->on($case)->by($this->c['admin'])->create();
+    $this->c['admin']->update(['email' => 'admin@example.com']);
+    rmmDecide($case);
+    rmmWork();
+
+    expect(rmmSent())->toHaveKey('admin@example.com')
+        ->and(MailDelivery::query()->where('user_id', $this->reporter->id)->count())->toBe(10);
+});
+
+test('the limit counts the emails of the account in the last 24 hours, also when a case or a community is gone (#1480)', function () {
+    foreach (range(1, 9) as $number) {
+        rmmDecide(rmmCase());
+    }
+    $gone = rmmDecide(rmmCase());
+    rmmWork();
+    $gone->delete();
+    $other = communityWithMembers();
+    $this->community->delete();
+    expect(ModerationCase::query()->count())->toBe(0)->and(Notification::query()->count())->toBe(0);
+
+    $case = ModerationCase::factory()->onPost(Post::factory()->inSpace(Space::factory()->create(['community_id' => $other['community']->id]))->create(['author_id' => $this->author->id]))->decided(KnowiiModerationContentAction::Removed, $other['owner'])->create();
+    Report::factory()->on($case)->by($this->reporter)->create();
+    app(Notifies::class)->notifyModeration([$case->id]);
+    rmmWork();
+
+    expect(Notification::query()->count())->toBe(2)
+        ->and(MailDelivery::query()->where('user_id', $this->author->id)->count())->toBe(10)
+        ->and(MailDelivery::query()->where('user_id', $this->reporter->id)->count())->toBe(10);
+});
+
 test('the two kinds have a limit each: ten results leave the room of a decision about the person (#1480)', function () {
     foreach (range(1, 10) as $number) {
         $case = ModerationCase::factory()->onPost(Post::factory()->inSpace($this->space)->create())->kept($this->c['owner'])->create();
@@ -378,18 +450,8 @@ test('they wait in the queue of the notification mail, behind its rate limit, an
 });
 
 test('a send that fails is tried again, then its row is failed, and no log holds the address (#1480)', function () {
-    Mail::extend('broken', static fn (): TransportInterface => new class implements TransportInterface
-    {
-        public function send(RawMessage $message, ?Envelope $envelope = null): ?SentMessage
-        {
-            throw new RuntimeException('refused for aurelia@example.com');
-        }
-
-        public function __toString(): string
-        {
-            return 'broken';
-        }
-    });
+    // The error of the mail server names the address
+    Mail::extend('broken', static fn (): TransportInterface => new RecipientNamingTransport);
     config()->set(['mail.mailers.broken' => ['transport' => 'broken'], 'mail.default' => 'broken']);
     rmmDecide(rmmCase());
     foreach (range(1, 5) as $try) {
@@ -402,9 +464,89 @@ test('a send that fails is tried again, then its row is failed, and no log holds
         ->and(implode('', DB::table('failed_jobs')->pluck('exception')->all()))->not->toContain('aurelia@example.com');
 });
 
-test('both classes are account mail (#1480)', function () {
-    expect(MailKinds::of(ContentDecision::class))->toBe(KnowiiMailKind::Account)
-        ->and(MailKinds::of(ReportHandled::class))->toBe(KnowiiMailKind::Account)
+test('the same jobs that run again send nothing: one line, one email (#1480)', function () {
+    rmmDecide(rmmCase());
+    Artisan::call('queue:work', ['connection' => 'database', '--once' => true, '--queue' => 'notifications', '--sleep' => 0]);
+    $jobs = DB::table('jobs')->where('queue', 'mail')->get()->map(static fn (stdClass $job): array => (array) $job)->all();
+    rmmWork();
+    DB::table('jobs')->insert($jobs);
+    expect(DB::table('jobs')->where('queue', 'mail')->count())->toBe(2);
+    rmmWork();
+
+    $transport = Mail::mailer('array')->getSymfonyTransport();
+    expect($transport instanceof ArrayTransport ? $transport->messages()->count() : 0)->toBe(2)
+        ->and(rmmRows())->toBe(['sent', 'sent'])
+        ->and(DB::table('jobs')->where('queue', 'mail')->count())->toBe(0)
+        ->and(DB::table('failed_jobs')->count())->toBe(0);
+});
+
+test('a mail server that took the email and lost its answer gets it once: the row is unsure (#1480)', function () {
+    $taken = new ArrayObject;
+    Mail::extend('losing', static fn (): TransportInterface => new LosingTransport($taken));
+    config()->set(['mail.mailers.losing' => ['transport' => 'losing'], 'mail.default' => 'losing']);
+    rmmDecide(rmmCase());
+    foreach (range(1, 4) as $try) {
+        rmmWork();
+        Carbon\Carbon::setTestNow(now()->addHour());
+    }
+
+    expect($taken)->toHaveCount(2)
+        ->and(rmmRows())->toBe(['unsure', 'unsure'])
+        ->and(DB::table('failed_jobs')->count())->toBe(0);
+});
+
+test('with the mail provider, the try after a lost answer gives the same key (#1480)', function () {
+    $requests = new ArrayObject;
+    $lost = new ConnectException('cURL error 28', new Request('POST', 'https://api.resend.com/emails'), null, ['errno' => 28]);
+    $taken = static fn (string $id): Response => new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(['id' => $id]));
+    $stack = HandlerStack::create(new MockHandler([$lost, $taken('em-1'), $taken('em-2')]));
+    $stack->push(Middleware::history($requests));
+    Mail::extend('resend', static fn () => new ResendTransport(ResendClient::withKey('re_test_key', $stack)));
+    config()->set(['mail.default' => 'resend', 'services.resend.key' => 're_test_key']);
+    rmmDecide(rmmCase());
+    rmmWork();
+    expect(rmmRows())->toBe(['unsure', 'sent']);
+    Carbon\Carbon::setTestNow(now()->addMinutes(2));
+    rmmWork();
+
+    $keys = array_map(static fn (array $sent): string => $sent['request']->getHeaderLine('Idempotency-Key'), $requests->getArrayCopy());
+    $rows = MailDelivery::query()->orderBy('id')->pluck('cuid')->all();
+    expect($keys)->toBe([$rows[0], $rows[1], $rows[0]])->and(rmmRows())->toBe(['sent', 'sent']);
+});
+
+test('the retry: three errors, 24 hours, a wait between the tries, and the hold before the rate limit (#1480)', function () {
+    $case = rmmCase();
+    foreach ([new ContentDecision($this->author, $case), new ReportHandled($this->reporter, $case)] as $mail) {
+        expect($mail->maxExceptions)->toBe(3)
+            ->and($mail->backoff())->toBe([60, 300, 1800])
+            ->and($mail->retryUntil()->equalTo(now()->addHours(24)))->toBeTrue()
+            ->and(array_map(static fn (object $middleware): string => $middleware::class, $mail->middleware()))->toBe([HideMailErrorText::class, HoldModerationMail::class, RateLimited::class]);
+    }
+});
+
+test('a job that the queue gives up: a row that waits is failed, a row that a run claimed or sent stays (#1480)', function (string $state, string $after) {
+    $mail = (new ContentDecision($this->author, rmmCase()))->recordDelivery($this->author);
+    MailDelivery::query()->update(['status' => $state]);
+    $mail->failed(new RuntimeException('The job ended'));
+
+    expect(rmmRows())->toBe([$after]);
+})->with([['queued', 'failed'], ['sending', 'sending'], ['sent', 'sent'], ['unsure', 'unsure']]);
+
+test('an email that may not go takes no place of the rate limit (#1480)', function () {
+    config()->set('mail.rate_limit_per_second', 1);
+    rmmDecide(rmmCase());
+    Artisan::call('queue:work', ['connection' => 'database', '--once' => true, '--queue' => 'notifications', '--sleep' => 0]);
+    EmailSuppression::query()->create(['user_id' => $this->author->id, 'email' => 'aurelia@example.com', 'reason' => KnowiiEmailSuppressionReason::HardBounce, 'suppressed_at' => now(), 'last_event_at' => now()]);
+    foreach ([1, 2] as $run) {
+        Artisan::call('queue:work', ['connection' => 'database', '--once' => true, '--queue' => 'mail', '--sleep' => 0]);
+    }
+
+    expect(rmmRows())->toBe(['skipped', 'sent']);
+});
+
+test('each class has its own kind on the delivery log (#1480)', function () {
+    expect(MailKinds::of(ContentDecision::class))->toBe(KnowiiMailKind::ModerationDecision)
+        ->and(MailKinds::of(ReportHandled::class))->toBe(KnowiiMailKind::ReportResult)
         ->and(KnowiiMailDeliveryStatus::Held->value)->toBe('held')
         ->and(ModerationStatement::howToContest())->toStartWith('If you think this is wrong, write to operator@example.com')
         ->and(KnowiiModerationContentAction::Kept->removes())->toBeFalse();

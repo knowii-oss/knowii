@@ -1,6 +1,10 @@
 @component('mail::message')
 {{ App\Support\MailText::plain($statement['decision']) }}
 
+@if ($statement['about'] !== null)
+{{ App\Support\MailText::plain($statement['about']) }}
+
+@endif
 @if ($statement['rule'] !== null)
 {{ App\Support\MailText::plain($statement['rule']) }}
 
