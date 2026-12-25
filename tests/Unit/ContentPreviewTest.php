@@ -100,6 +100,23 @@ it('cuts a long text at the length, and leaves a shorter one whole', function ()
         ->and(previewOf(str_repeat('a', Constants::POST_EXCERPT_LENGTH - 2).' and more')->excerpt)->toBe(str_repeat('a', Constants::POST_EXCERPT_LENGTH - 2).'…');
 });
 
+it('never cuts a visible sign that has several characters', function (string $sign) {
+    // The sign starts at the character 199, the last one before the "…"
+    $before = str_repeat('a', Constants::POST_EXCERPT_LENGTH - 2);
+    $size = mb_strlen($sign);
+
+    expect($size)->toBeGreaterThan(1)
+        ->and(previewOf($before.$sign.' and more')->excerpt)->toBe($before.'…')
+        // The other lists have the same cut
+        ->and(Excerpt::of($before.$sign.' and more', Constants::POST_EXCERPT_LENGTH))->toBe($before.'…')
+        // A sign that has its place stays whole
+        ->and(previewOf(substr($before, $size - 1).$sign.' and more')->excerpt)->toBe(substr($before, $size - 1).$sign.'…');
+})->with([
+    'a family emoji' => ["\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"],
+    'the flag of Belgium' => ["\u{1F1E7}\u{1F1EA}"],
+    'an "e" with a combining accent' => ["e\u{0301}"],
+]);
+
 it('gives the same excerpt for a very long paragraph as for its beginning', function (string $word) {
     // Long words of several bytes and escaped characters: the reading goes piece by piece, and never cuts one of them
     $whole = previewOf(str_repeat($word, 4000))->excerpt;
