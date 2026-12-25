@@ -14,6 +14,9 @@ use App\Contracts\Pages\CreatesPages;
 use App\Contracts\Pages\UpdatesPages;
 use App\Contracts\Posts\CreatesPosts;
 use App\Contracts\Posts\UpdatesPosts;
+use App\Contracts\Programs\CreatesPrograms;
+use App\Contracts\Programs\SavesProgramPaths;
+use App\Contracts\Programs\UpdatesPrograms;
 use App\Contracts\Reports\ReportsContent;
 use App\Contracts\Resources\CreatesCommunityResources;
 use App\Contracts\SpaceGroups\CreatesSpaceGroups;
@@ -194,6 +197,32 @@ function plainTextStored(string $field, string $text): array
             test()->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])->post('/user/api-tokens', ['name' => $text])->assertSessionHasNoErrors();
 
             return ['created' => $owner->tokens()->value('name')];
+        case 'the title of a program':
+        case 'the outcome of a program':
+        case 'the description of a program':
+            $key = substr($field, 4, -strlen(' of a program'));
+            $created = app(CreatesPrograms::class)->create($owner, $community, ['title' => 'Notes that work', $key => $text]);
+
+            return ['created' => $created->{$key}, 'updated' => app(UpdatesPrograms::class)->update($owner, $created, [$key => $two])->{$key}];
+        case 'the result of a stage of a program':
+        case 'the text of a stage of a program':
+            $key = str_contains($field, 'result') ? 'result' : 'text';
+            $program = app(CreatesPrograms::class)->create($owner, $community, ['title' => 'Notes that work']);
+            app(SavesProgramPaths::class)->save($owner, $program, ['stages' => [[$key => $text, 'steps' => []]]]);
+            $stage = $program->stages()->sole();
+            app(SavesProgramPaths::class)->save($owner, $program, ['stages' => [['cuid' => $stage->cuid, $key => $two, 'steps' => []]]]);
+
+            return ['created' => $stage->{$key}, 'updated' => $stage->fresh()?->{$key}];
+        case 'the title of a step of a program':
+        case 'the "only if" line of a step of a program':
+            $key = str_contains($field, 'title') ? 'title' : 'only_if';
+            $program = app(CreatesPrograms::class)->create($owner, $community, ['title' => 'Notes that work']);
+            app(SavesProgramPaths::class)->save($owner, $program, ['stages' => [['steps' => [['target' => ['type' => 'link', 'url' => 'https://example.com'], 'title' => 'The video', 'required' => false, $key => $text]]]]]);
+            $stage = $program->stages()->sole();
+            $step = $stage->steps()->sole();
+            app(SavesProgramPaths::class)->save($owner, $program, ['stages' => [['cuid' => $stage->cuid, 'steps' => [['cuid' => $step->cuid, $key => $two]]]]]);
+
+            return ['created' => $step->{$key}, 'updated' => $step->fresh()?->{$key}];
         default:
             throw new LogicException("No write for the field: {$field}");
     }
@@ -223,6 +252,11 @@ dataset('one-line fields', [
     'the title and the description of a captured page',
     'the text of an image',
     'the name of an API token',
+    'the title of a program',
+    'the outcome of a program',
+    'the result of a stage of a program',
+    'the title of a step of a program',
+    'the "only if" line of a step of a program',
 ]);
 
 dataset('fields of several lines', [
@@ -232,6 +266,8 @@ dataset('fields of several lines', [
     'the description of an access group',
     'the description of a resource',
     'the text of a report',
+    'the description of a program',
+    'the text of a stage of a program',
 ]);
 
 // The typed text, what a one-line field stores, and what a field of several lines stores

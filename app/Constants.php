@@ -106,6 +106,36 @@ class Constants
 
     public const int MAX_LENGTH_WAY_IN_TEXT = 200;
 
+    // The programs of a community (#1861, ADR 0085); the address of a step has MAX_LENGTH_SPACE_URL at most, an emoji
+    // MAX_LENGTH_SPACE_EMOJI. WARNING: aligned with constants.ts (libs/common)
+    public const int MAX_PROGRAMS_PER_COMMUNITY = 50;
+
+    // One stage for now: the body and the answer of a path hold a list of stages already
+    public const int MAX_STAGES_PER_PROGRAM = 1;
+
+    public const int MAX_STEPS_PER_PROGRAM = 100;
+
+    public const int MIN_LENGTH_PROGRAM_TITLE = 3;
+
+    public const int MAX_LENGTH_PROGRAM_TITLE = 100;
+
+    public const int MAX_LENGTH_PROGRAM_OUTCOME = 200;
+
+    public const int MAX_LENGTH_PROGRAM_DESCRIPTION = 1000;
+
+    public const int MAX_LENGTH_PROGRAM_STAGE_TITLE = 100;
+
+    public const int MAX_LENGTH_PROGRAM_STAGE_TEXT = 500;
+
+    public const int MAX_LENGTH_PROGRAM_STAGE_RESULT = 200;
+
+    public const int MAX_LENGTH_PROGRAM_STEP_TITLE = 120;
+
+    public const int MAX_LENGTH_PROGRAM_STEP_ONLY_IF = 160;
+
+    // One day
+    public const int MAX_PROGRAM_STEP_MINUTES = 1440;
+
     // Posts (#1174). WARNING: aligned with constants.ts (libs/common)
     public const int MIN_LENGTH_POST_TITLE = 3;
 
