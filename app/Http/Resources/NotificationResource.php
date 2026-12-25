@@ -10,7 +10,7 @@ use App\Models\Event;
 use App\Models\Notification;
 use App\Models\Page;
 use App\Models\Post;
-use App\Support\Excerpt;
+use App\Support\ContentPreview;
 use Illuminate\Http\Request;
 
 /**
@@ -129,7 +129,7 @@ class NotificationResource extends AbstractKnowiiJsonResource
     }
 
     /**
-     * Plain text of the item, 300 characters at most: no HTML, no Markdown signs, one line
+     * The first words of the item as plain text, 300 characters at most, one line: App\Support\ContentPreview
      */
     private static function excerpt(Post|Comment|ChatMessage|Page|Event|null $item): string
     {
@@ -137,6 +137,6 @@ class NotificationResource extends AbstractKnowiiJsonResource
             return '';
         }
 
-        return Excerpt::of($item->body, Constants::NOTIFICATIONS_EXCERPT_LENGTH);
+        return ContentPreview::ofHtml($item->body_html, Constants::NOTIFICATIONS_EXCERPT_LENGTH)->excerpt;
     }
 }

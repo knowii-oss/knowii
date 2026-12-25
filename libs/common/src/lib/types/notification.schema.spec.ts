@@ -471,6 +471,8 @@ describe('the catch-up and the tab title (#1476)', () => {
     expect(catchUpLineDetail(line)).toBe('An excerpt');
     expect(catchUpLineHeadline({ title: null, excerpt: 'Only text' })).toBe('Only text');
     expect(catchUpLineDetail({ title: null, excerpt: 'Only text' })).toBeNull();
+    // A text of pictures or videos only has no words
+    expect(catchUpLineHeadline({ title: null, excerpt: '' })).toBe('No text to preview');
     expect(catchUpLineDetail({ title: 'A title', excerpt: '' })).toBeNull();
   });
 

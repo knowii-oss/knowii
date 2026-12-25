@@ -69,7 +69,7 @@ final class ModerationStatement
             return null;
         }
         $title = trim((string) $case->content_title);
-        $quote = $title !== '' ? $title : Excerpt::of((string) $case->content_copy, self::FIRST_WORDS_LENGTH);
+        $quote = $title !== '' ? $title : $case->copyExcerpt(self::FIRST_WORDS_LENGTH);
 
         return $quote !== '' ? $quote : null;
     }

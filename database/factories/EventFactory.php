@@ -31,7 +31,7 @@ class EventFactory extends Factory
             'cuid' => (new Cuid2)->toString(),
             'title' => rtrim($this->faker->sentence(4), '.'),
             'body' => $body,
-            'body_html' => Markdown::render($body),
+            'body_html' => fn (array $attributes) => Markdown::render(is_string($attributes['body']) ? $attributes['body'] : $body),
             'starts_at' => $start,
             'ends_at' => $start->copy()->addHour(),
             'time_zone' => 'Europe/Brussels',

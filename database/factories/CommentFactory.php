@@ -25,7 +25,7 @@ class CommentFactory extends Factory
         return [
             'cuid' => (new Cuid2)->toString(),
             'body' => $body,
-            'body_html' => Markdown::render($body),
+            'body_html' => fn (array $attributes) => Markdown::render(is_string($attributes['body']) ? $attributes['body'] : $body),
             'post_id' => Post::factory(),
             'community_id' => fn (array $attributes) => Post::query()->whereKey($attributes['post_id'])->value('community_id'),
             'author_id' => User::factory(),

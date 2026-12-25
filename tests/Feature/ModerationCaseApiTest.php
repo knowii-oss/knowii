@@ -15,6 +15,7 @@ use App\Models\Report;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Laravel\Jetstream\Jetstream;
 use Laravel\Sanctum\Sanctum;
@@ -90,6 +91,33 @@ test('the queue lists the open cases that the reader may decide, oldest first, o
 
     Sanctum::actingAs($this->c['admin'], ['moderation:read']);
     expect(array_column(mcqList()->assertOk()->json('data'), 'cuid'))->toBe([$ofModerator->cuid, $first->cuid, $second->cuid]);
+});
+
+test('the excerpt of a case keeps the signs that a person typed, with the same number of queries', function () {
+    $case = ModerationCase::factory()->onPost($this->post)->create(['content_copy' => 'Plain words']);
+    Report::factory()->on($case)->by($this->c['admin'])->create();
+    Sanctum::actingAs($this->c['owner'], ['moderation:read']);
+    $excerptAndQueries = function (string $copy, array $more = []) use ($case): array {
+        $case->forceFill(['content_copy' => $copy, ...$more])->save();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $excerpt = mcqList()->assertOk()->json('data.0.excerpt');
+        DB::disableQueryLog();
+
+        return [$excerpt, count(DB::getQueryLog())];
+    };
+    mcqList()->assertOk();
+    [, $queries] = $excerptAndQueries('Plain words');
+
+    // The copy of a post is Markdown. Its pictures cost no query
+    expect($excerptAndQueries("I <3 notes, a < b. Call **foo_bar()** in C#\n\n![IMG_1](/storage/a.webp)"))->toBe(['I <3 notes, a < b. Call foo_bar() in C#', $queries]);
+});
+
+test('the excerpt of a profile is its plain text: no sign has a meaning', function () {
+    ModerationCase::factory()->onProfile($this->c['member'], $this->c['community'])->create(['content_copy' => "Username: ada\nBio: I _like_ # and <b> and [this](x)"]);
+    Sanctum::actingAs($this->c['owner'], ['moderation:read']);
+
+    expect(mcqList()->assertOk()->json('data.0.excerpt'))->toBe('Username: ada Bio: I _like_ # and <b> and [this](x)');
 });
 
 test('the closed cases come newest first, with the result and who decided', function () {

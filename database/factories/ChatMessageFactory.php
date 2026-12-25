@@ -24,7 +24,7 @@ class ChatMessageFactory extends Factory
         return [
             'cuid' => (new Cuid2)->toString(),
             'body' => $body,
-            'body_html' => Markdown::render($body),
+            'body_html' => fn (array $attributes) => Markdown::render(is_string($attributes['body']) ? $attributes['body'] : $body),
             'space_id' => Space::factory(),
             'community_id' => fn (array $attributes) => Space::query()->whereKey($attributes['space_id'])->value('community_id'),
             'author_id' => User::factory(),

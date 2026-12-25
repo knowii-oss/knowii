@@ -30,7 +30,7 @@ function icsFile(array $changes = []): string
         'start' => CarbonImmutable::parse('2026-11-18T17:00:00+01:00'),
         'end' => CarbonImmutable::parse('2026-11-18T18:00:00+01:00'),
         'title' => 'Weekly review office hour',
-        'description' => "Bring your **questions** about the weekly review.\n\nWe read the notes of the week together, one by one.",
+        'descriptionHtml' => "<p>Bring your <strong>questions</strong> about the weekly review.</p>\n<p>We read the notes of the week together, one by one.</p>",
         'pageUrl' => ICS_PAGE,
         'meetingUrl' => ICS_MEETING,
         'place' => ICS_PLACE,
@@ -120,7 +120,7 @@ test('the file of a reader who may not see the meeting address and the place', f
 });
 
 test('the file of an event without a description: the address of the page alone, and the meeting address as the place', function () {
-    expect(icsFile(['description' => '', 'place' => null]))->toBe(
+    expect(icsFile(['descriptionHtml' => '', 'place' => null]))->toBe(
         "BEGIN:VCALENDAR\r\n"
         ."VERSION:2.0\r\n"
         ."PRODID:-//Knowii//Events//EN\r\n"
@@ -144,7 +144,7 @@ test('the file of an event without a description: the address of the page alone,
 });
 
 test('the file of a cancelled event says it in its status and in its summary', function () {
-    expect(icsFile(['cancelled' => true, 'sequence' => 4, 'meetingUrl' => null, 'place' => null, 'description' => '']))->toBe(
+    expect(icsFile(['cancelled' => true, 'sequence' => 4, 'meetingUrl' => null, 'place' => null, 'descriptionHtml' => '']))->toBe(
         "BEGIN:VCALENDAR\r\n"
         ."VERSION:2.0\r\n"
         ."PRODID:-//Knowii//Events//EN\r\n"
@@ -168,15 +168,15 @@ test('the file of a cancelled event says it in its status and in its summary', f
 test('a text value is escaped: backslash, semicolon, comma and line breaks, a tab becomes a space, other control characters go, a colon stays', function () {
     $raw = "a\\b;c,d:e\r\nf\ng\rh\ti\x07j\x7Fk";
     $escaped = 'a\\\\b\\;c\\,d:e\\nf\\ng\\nh ijk';
-    $file = icsFile(['title' => $raw, 'place' => $raw, 'meetingUrl' => null, 'description' => '']);
+    $file = icsFile(['title' => $raw, 'place' => $raw, 'meetingUrl' => null, 'descriptionHtml' => '']);
 
     expect(icsValue($file, 'SUMMARY'))->toBe($escaped)
         ->and(icsValue($file, 'LOCATION'))->toBe($escaped)
         ->and(IcsFile::text($raw))->toBe($escaped)
         // The description: its plain text is one line, then the line break before the address of the page
-        ->and(icsValue(icsFile(['description' => 'Notes; a, b\\c: d', 'meetingUrl' => null]), 'DESCRIPTION'))->toBe('Notes\\; a\\, b\\\\c: d\\n\\nEvent page: '.ICS_PAGE)
+        ->and(icsValue(icsFile(['descriptionHtml' => '<p>Notes; a, b\\c: d</p>', 'meetingUrl' => null]), 'DESCRIPTION'))->toBe('Notes\\; a\\, b\\\\c: d\\n\\nEvent page: '.ICS_PAGE)
         // A meeting address is a text in the description and in the place: its comma and its semicolon are escaped
-        ->and(icsValue(icsFile(['meetingUrl' => 'https://meet.example.com/a,b;c', 'place' => null, 'description' => '']), 'LOCATION'))->toBe('https://meet.example.com/a\\,b\\;c');
+        ->and(icsValue(icsFile(['meetingUrl' => 'https://meet.example.com/a,b;c', 'place' => null, 'descriptionHtml' => '']), 'LOCATION'))->toBe('https://meet.example.com/a\\,b\\;c');
 });
 
 test('a title can never add a line or a property', function () {
@@ -211,7 +211,7 @@ test('each line is at most 75 octets, valid UTF-8 alone and ends with CRLF, and 
 });
 
 test('a long description gives its first 300 characters, and the address of the page stays whole', function () {
-    $file = icsFile(['description' => str_repeat('word ', 400), 'meetingUrl' => null]);
+    $file = icsFile(['descriptionHtml' => '<p>'.str_repeat('word ', 400).'</p>', 'meetingUrl' => null]);
     [$excerpt, $rest] = explode('\\n\\n', (string) icsValue($file, 'DESCRIPTION'), 2);
 
     expect(mb_strlen($excerpt))->toBe(300)

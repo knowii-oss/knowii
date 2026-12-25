@@ -614,12 +614,21 @@ test('the list has the documented shape, built from the live content', function 
         ->and($item['read_at'])->toBeNull()
         ->and($item)->toHaveKeys(['created_at', 'updated_at'])
         ->and(mb_strlen($item['excerpt']))->toBeLessThanOrEqual(300)
-        ->and($item['excerpt'])->toStartWith('Hello bold markdown and a link')
-        ->and($item['excerpt'])->not->toContain('<')->not->toContain('**')->not->toContain('https://')
+        ->and($item['excerpt'])->toStartWith('Hello <b>bold</b> markdown and a link')
+        ->and($item['excerpt'])->not->toContain('**')->not->toContain('https://')
         ->and($item['excerpt'])->toEndWith('…');
     expect($response->json('metadata.pagination'))->toMatchArray(['limit' => 20, 'offset' => 0, 'totalCount' => 1, 'pageCount' => 1]);
     // No text is stored in the row: the table has no column for it
     expect(Schema::getColumnListing('notifications'))->not->toContain('body')->not->toContain('excerpt')->not->toContain('title');
+});
+
+test('the excerpt keeps the signs that a person types, and leaves out the pictures', function () {
+    $post = ntfPost($this->author, $this->space);
+    app(CreatesComments::class)->create($this->replier, $post, ['body' => "I <3 notes, a < b. Call foo_bar() in C# & more\n\n![IMG_1](/storage/a.webp)"]);
+
+    $item = $this->actingAs($this->author)->getJson(ntfPath(ApiRoutes::NOTIFICATIONS))->assertOk()->json('data.0');
+
+    expect($item['excerpt'])->toBe('I <3 notes, a < b. Call foo_bar() in C# & more');
 });
 
 test('the list of a mention in a chat thread names the message and its thread', function () {

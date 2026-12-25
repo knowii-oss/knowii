@@ -80,7 +80,7 @@ class EventCalendarFileApiController extends Controller
             start: $event->starts_at,
             end: $event->ends_at,
             title: $event->title,
-            description: $event->body,
+            descriptionHtml: $event->body_html,
             pageUrl: route('events.show', ['communitySlug' => $community->slug, 'spaceSlug' => $space->slug, 'eventSlug' => $event->slug]),
             meetingUrl: $seesLocation ? $event->meeting_url : null,
             place: $seesLocation ? $event->place : null,

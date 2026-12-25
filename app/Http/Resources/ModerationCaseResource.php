@@ -14,7 +14,6 @@ use App\Models\Post;
 use App\Models\Report;
 use App\Models\User;
 use App\Support\DirectMessageWindow;
-use App\Support\Excerpt;
 use App\Support\ModerationCases;
 use App\Support\ReportableItems;
 use Carbon\Carbon;
@@ -64,7 +63,7 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
             'author' => $case->author?->toResource(AuthorResource::class),
             'content_title' => $case->content_title,
             // The copy is cleared when the case closes without a decision
-            'excerpt' => $withText && $case->content_copy !== null ? Excerpt::of($case->content_copy, Constants::MODERATION_CASE_EXCERPT_LENGTH) : null,
+            'excerpt' => $withText && $case->content_copy !== null ? $case->copyExcerpt(Constants::MODERATION_CASE_EXCERPT_LENGTH) : null,
             'reports_count' => $case->reports_count ?? $case->reports->count(),
             'reasons' => self::reasonsOf($case),
             // The words of the result, as the reporter reads them ("Open", "Kept", "Removed", "No longer there", ...): the

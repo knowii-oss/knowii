@@ -18,7 +18,7 @@ use App\Models\NotificationFollow;
 use App\Models\Post;
 use App\Models\Space;
 use App\Models\User;
-use App\Support\Excerpt;
+use App\Support\ContentPreview;
 use App\Support\NotificationAccess;
 use App\Support\NotificationBundles;
 use App\Support\SpaceNotificationLevels;
@@ -170,7 +170,7 @@ final class BuildCatchUp implements BuildsCatchUp
             $lines[] = [
                 'kind' => 'announcement',
                 'title' => $post->title,
-                'excerpt' => Excerpt::of($post->body, Constants::NOTIFICATIONS_EXCERPT_LENGTH),
+                'excerpt' => ContentPreview::ofHtml($post->body_html, Constants::NOTIFICATIONS_EXCERPT_LENGTH)->excerpt,
                 'space' => $this->space($spaces->get($post->space_id)),
                 'author' => $this->author($post->author),
                 'date' => $post->created_at,
@@ -249,7 +249,7 @@ final class BuildCatchUp implements BuildsCatchUp
         return [[[
             'kind' => 'thread',
             'title' => $post->title,
-            'excerpt' => Excerpt::of($comment->body, Constants::NOTIFICATIONS_EXCERPT_LENGTH),
+            'excerpt' => ContentPreview::ofHtml($comment->body_html, Constants::NOTIFICATIONS_EXCERPT_LENGTH)->excerpt,
             'space' => $this->space($spaces->get($post->space_id)),
             'author' => $this->author($comment->author),
             'date' => $comment->created_at,
