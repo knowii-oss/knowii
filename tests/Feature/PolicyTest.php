@@ -18,6 +18,7 @@ use App\Models\Event;
 use App\Models\EventAnswer;
 use App\Models\ModerationCase;
 use App\Models\Post;
+use App\Models\Program;
 use App\Models\Report;
 use App\Models\Space;
 use App\Models\SpaceGroup;
@@ -106,6 +107,27 @@ test('space abilities per role', function (string $ability, string $space, array
     'post in a space open to members' => ['contribute', 'membersSpace', POLICY_MEMBERS],
     'post in a moderators-only space' => ['contribute', 'publicModeratedSpace', POLICY_MODERATORS],
     'moderate a space' => ['moderate', 'membersSpace', POLICY_MODERATORS],
+]);
+
+test('the programs of a community: the members see them, the people who manage the spaces write them and see the drafts (#1861, ADR 0085)', function (bool $manageSpaces, array $writers) {
+    $community = $this->c['community'];
+    $community->update(['moderator_permissions' => [...$community->moderatorPermissions(), 'manage_spaces' => $manageSpaces]]);
+    $program = fn (string $state): Program => Program::factory()->{$state}()->create(['community_id' => $community->id]);
+
+    expectAllowedRoles($this->c, 'viewAny', [Program::class, $community], POLICY_MEMBERS);
+    expectAllowedRoles($this->c, 'manage', [Program::class, $community], $writers);
+    expectAllowedRoles($this->c, 'view', [$program('published')], POLICY_MEMBERS);
+    expectAllowedRoles($this->c, 'view', [$program('archived')], POLICY_MEMBERS);
+    expectAllowedRoles($this->c, 'view', [Program::factory()->create(['community_id' => $community->id])], $writers);
+
+    // A personal community has no programs, for its owner too
+    $community->update(['visibility' => KnowiiCommunityVisibility::Personal]);
+    expectAllowedRoles($this->c, 'viewAny', [Program::class, $community], []);
+    expectAllowedRoles($this->c, 'manage', [Program::class, $community], []);
+    expectAllowedRoles($this->c, 'view', [$program('published')->load('community')], []);
+})->with([
+    'default rights' => [false, ['owner', 'admin']],
+    'the moderators manage the spaces' => [true, POLICY_MODERATORS],
 ]);
 
 test('write the lock screen of a space for access groups: manage spaces and read the space (#1421, ADR 0082)', function (bool $manageSpaces, bool $inGroup, array $allowed) {

@@ -3,12 +3,14 @@
 namespace App\Models;
 
 use App\Enums\KnowiiProgramState;
+use App\Http\Resources\ProgramResource;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Closure;
 use Cocur\Slugify\Slugify;
 use Cviebrock\EloquentSluggable\Sluggable;
 use Database\Factories\ProgramFactory;
+use Illuminate\Database\Eloquent\Attributes\UseResource;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -38,7 +40,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read Collection<int, ProgramStage> $stages
  *
  * @method static \Database\Factories\ProgramFactory factory($count = null, $state = [])
+ * @method TResource toResource<TResource of \Illuminate\Http\Resources\Json\JsonResource = \App\Http\Resources\ProgramResource>(class-string<TResource>|null $resourceClass = null)
  */
+#[UseResource(ProgramResource::class)]
 class Program extends Model
 {
     use GeneratesCuid;
@@ -57,6 +61,12 @@ class Program extends Model
      * The column holds 128 characters: the number of a second slug fits after it
      */
     private const int MAX_LENGTH_SLUG_BEFORE_ITS_NUMBER = 120;
+
+    /**
+     * Whether the reader of the answer writes the programs of the community. Not a column: ProgramPaths and the controller
+     * set it
+     */
+    public bool $readerManages = false;
 
     /**
      * @var list<string>
