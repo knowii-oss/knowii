@@ -19,7 +19,7 @@ use PragmaRX\Google2FA\Google2FA;
  * The version of the sessions ends the other sessions of an account (ADR 0059, ADR 0066). A change or a reset of the
  * password adds 1 to the version of the account, in the write of the new password: every other session of the account ends
  * at its next request, on every route and whatever the session driver, and the session that made the change goes on, with
- * a new session id. "Log out other browser sessions" does the same. The second factor does the same when it is confirmed,
+ * a new session id. "Sign out of other browsers" does the same. The second factor does the same when it is confirmed,
  * turned off, or when its recovery codes are made again, and the remember token of the account is written again. A change
  * whose account changed elsewhere while its request ran writes nothing, and says so. The tests use real cookies, each
  * browser with its own.
@@ -463,10 +463,10 @@ test('before the confirmation, "Enable" with force makes a new secret, and ends 
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// "Log out other browser sessions"
+// "Sign out of other browsers"
 // ---------------------------------------------------------------------------------------------------------------------
 
-test('"Log out other browser sessions" ends every other session of the account, on every route', function (string $driver, bool $openedAPage, string $endpoint) {
+test('"Sign out of other browsers" ends every other session of the account, on every route', function (string $driver, bool $openedAPage, string $endpoint) {
     useSessionDriver($driver);
     $user = otherSessionsMember();
     $other = signInWithForm($user)['session'];
@@ -488,7 +488,7 @@ test('"Log out other browser sessions" ends every other session of the account, 
     'a session that never opened a page' => [false],
 ])->with('routes of a session');
 
-test('the session that pressed "Log out other browser sessions" goes on: the pages, the routes of Fortify and its next API call', function (string $driver, string $first) {
+test('the session that pressed "Sign out of other browsers" goes on: the pages, the routes of Fortify and its next API call', function (string $driver, string $first) {
     useSessionDriver($driver);
     $user = otherSessionsMember();
     $other = signInWithForm($user, remember: true);
@@ -518,7 +518,7 @@ test('the session that pressed "Log out other browser sessions" goes on: the pag
     'an API call first' => ['api'],
 ]);
 
-test('a wrong password on "Log out other browser sessions" ends no session', function () {
+test('a wrong password on "Sign out of other browsers" ends no session', function () {
     $user = otherSessionsMember();
     $other = signInWithForm($user)['session'];
     $present = signInWithForm($user)['session'];
@@ -682,7 +682,7 @@ test('a change of the second factor whose account changed elsewhere meanwhile wr
     'when its recovery codes are made again' => ['regenerate'],
 ]);
 
-test('"Log out other browser sessions" whose account changed elsewhere meanwhile writes nothing, and its session ends', function () {
+test('"Sign out of other browsers" whose account changed elsewhere meanwhile writes nothing, and its session ends', function () {
     $user = otherSessionsMember();
     $present = signInWithForm($user)['session'];
     browserWith($present)->get('/user/profile')->assertOk();

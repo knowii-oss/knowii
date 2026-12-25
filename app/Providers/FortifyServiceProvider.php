@@ -100,7 +100,7 @@ class FortifyServiceProvider extends ServiceProvider
         // its recovery codes are made again (ADR 0066)
         $this->app->bind(FortifyDisableTwoFactorAuthentication::class, DisableTwoFactorAuthentication::class);
         // Every place that asks for the current password counts the wrong passwords for what signed the request in
-        // (App\Support\PasswordTries): the confirmation of the password, "Log out other browser sessions" and the deletion
+        // (App\Support\PasswordTries): the confirmation of the password, "Sign out of other browsers" and the deletion
         // of the account call this action
         $this->app->bind(FortifyConfirmPassword::class, ConfirmPassword::class);
         // Every check of a code of the authenticator app refuses the code when the cache of the last code that passed fails

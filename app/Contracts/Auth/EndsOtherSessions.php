@@ -11,7 +11,7 @@ use Illuminate\Auth\AuthenticationException;
  * The version of the sessions ends the other sessions of an account (ADR 0059, ADR 0066): a change that must sign the other
  * devices out adds 1 to the version of the account. A session holds the version of its sign-in, so every other session ends
  * at its next request, on every route and whatever the session driver (App\Http\Middleware\EndOutdatedSessions). The
- * callers: a change and a reset of the password, "Log out other browser sessions", and the second factor when it is
+ * callers: a change and a reset of the password, "Sign out of other browsers", and the second factor when it is
  * confirmed, turned off, or when its recovery codes are made again.
  */
 interface EndsOtherSessions

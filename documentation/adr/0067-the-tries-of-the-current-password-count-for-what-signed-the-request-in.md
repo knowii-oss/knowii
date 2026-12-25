@@ -8,7 +8,7 @@
 
 ## Context
 
-Seven places ask a signed-in person for the current password: the confirmation of the password (`POST /user/confirm-password`), the change of the password (`PUT /user/password`), "Log out other browser sessions" (`DELETE /user/other-browser-sessions`), the deletion of the account (the page and `DELETE /api/v1/user`), a change of the email address in the profile form, and the transfer of the ownership of a community. Each one must limit the tries.
+Seven places ask a signed-in person for the current password: the confirmation of the password (`POST /user/confirm-password`), the change of the password (`PUT /user/password`), "Sign out of other browsers" (`DELETE /user/other-browser-sessions`), the deletion of the account (the page and `DELETE /api/v1/user`), a change of the email address in the profile form, and the transfer of the ownership of a community. Each one must limit the tries.
 
 A count per account is one number for every session and every token of the account: the tries that one browser or one API token makes then close these forms in every other browser of the member, also the two forms that sign the other devices out. The count must belong to what made the tries.
 
@@ -27,7 +27,7 @@ A count starts again only with a new proof of the person: the password, a sign-i
 6. The API tokens of an account that made five wrong tries together are refused on the places that ask for the password until the 15 minutes are over, each token of the account, also a new one: 429, the JSON error of [ADR 0011](0011-rest-api-design-guide.md), with `Retry-After`. No token is deleted, and the other routes of the tokens work. The count of the tokens never ends or slows down a session.
 7. The limits of the two routes of the API that ask for the password count per credential: `account-deletions` (3 requests a minute) and `ownership-transfers` (5 requests a minute) are keyed by the session or by the token (`RequestCredential::keyOf()`), not by the account. The requests of one token never close the route for the session of the member.
 8. The code of two-factor authentication of the deletion of the account has one count per account for the page and the API together (`App\Support\AccountDeletion::checkSecondFactor()`): 3 wrong codes a minute. A code is counted first and checked after, as a try of the password, so codes that are sent at the same time cannot pass the limit together; a right code gives its own place back, and a request without a code takes none. The code is asked only after the right password, or after the proof of a new sign-in. Since then, this one count per account holds every place that checks a code (the challenge of the sign-in, the API sign-in, the deletion, the transfer of a community; `App\Support\SecondFactorTries`): 5 wrong codes a minute and 10 an hour.
-9. The counter of the tries is never read inside a database transaction that can be rolled back: with the `database` cache store the count would go with it. "Log out other browser sessions" checks the password before its transaction.
+9. The counter of the tries is never read inside a database transaction that can be rolled back: with the `database` cache store the count would go with it. "Sign out of other browsers" checks the password before its transaction.
 
 ## Consequences
 

@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 /**
  * Whether a sensitive action of an account is proved now, for the session of the request (ADR 0078). One question for every
  * sensitive route: the creation of an API token and the change of its abilities, a change of the email address, the
- * connection and the disconnection of a provider account, and "Log out other browser sessions".
+ * connection and the disconnection of a provider account, and "Sign out of other browsers".
  *
  * Each account has one kind of proof:
  *

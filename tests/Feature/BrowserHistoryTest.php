@@ -13,7 +13,7 @@ use Illuminate\Testing\TestResponse;
  * After the sign-out, the page data of a member cannot be read from the history of the browser, on https. A page tells the
  * browser to encrypt the pages that it keeps in its history (`INERTIA_ENCRYPT_HISTORY`, on by default) when the request
  * came over https or to a loopback name, and the first page after a sign-out, after the deletion of the account, after
- * "Log out other browser sessions", after the end of a session and after a takeover tells it to forget the key: the pages
+ * "Sign out of other browsers", after the end of a session and after a takeover tells it to forget the key: the pages
  * of before cannot be read any more, and "Back" asks the server. The web application forgets the key by itself too
  * (apps/knowii/src/history-account.spec.ts).
  */
@@ -146,7 +146,7 @@ test('the page after the deletion of the account tells the browser to forget the
     'on the API, with the session' => ['api'],
 ]);
 
-test('the page after "Log out other browser sessions" tells the browser to forget the pages of before', function () {
+test('the page after "Sign out of other browsers" tells the browser to forget the pages of before', function () {
     $user = browserHistoryMember();
     signInWithForm($user);
     app('auth')->forgetGuards();
@@ -158,7 +158,7 @@ test('the page after "Log out other browser sessions" tells the browser to forge
     expectHistoryIsClearedOnce('/user/profile');
 });
 
-test('a wrong password on "Log out other browser sessions" changes nothing for the history', function () {
+test('a wrong password on "Sign out of other browsers" changes nothing for the history', function () {
     $user = browserHistoryMember();
     $this->actingAs($user)->delete('/user/other-browser-sessions', ['password' => 'not-the-password'])->assertSessionHasErrors(['password']);
 

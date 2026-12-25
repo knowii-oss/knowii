@@ -16,7 +16,7 @@ use Laravel\Fortify\Actions\ConfirmPassword;
 use Laravel\Jetstream\Http\Controllers\Inertia\OtherBrowserSessionsController as JetstreamOtherBrowserSessionsController;
 
 /**
- * "Log out other browser sessions" of Jetstream. It ends every other session of the account, on every route and whatever
+ * "Sign out of other browsers" on the profile page. It ends every other session of the account, on every route and whatever
  * the session driver (ADR 0066): the version of the sessions goes up by 1 (App\Contracts\Auth\EndsOtherSessions), in one
  * transaction with the steps of Jetstream (a new hash of the same password, so that a "Remember me" cookie of another
  * browser signs nobody in, and the removal of the rows of the other sessions of the `database` driver). The session of the
