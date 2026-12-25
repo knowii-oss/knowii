@@ -68,6 +68,9 @@ export default function MessagesPage(props: Props) {
     },
   });
 
+  // One conversation shows (on a small screen, without the list): the page fills the screen (#1582)
+  const chatIsOpen = conversation !== null && props.messages !== null;
+
   const breadcrumbItems: BreadcrumbItem[] = [
     {
       label: community.name,
@@ -80,11 +83,24 @@ export default function MessagesPage(props: Props) {
   ];
 
   return (
-    <AppLayout browserPageTitle={`Messages - ${community.name}`} breadcrumbItems={breadcrumbItems} breadcrumbHome={breadcrumbHome()}>
-      <CommunityShell community={community} spaceGroups={props.spaceGroups}>
+    <AppLayout
+      browserPageTitle={`Messages - ${community.name}`}
+      breadcrumbItems={breadcrumbItems}
+      breadcrumbHome={breadcrumbHome()}
+      fillsScreen={chatIsOpen}
+    >
+      <CommunityShell community={community} spaceGroups={props.spaceGroups} fillsScreen={chatIsOpen}>
         <h1 className="sr-only">Messages</h1>
-        <div className="grid gap-6 @3xl:grid-cols-[20rem_1fr]">
-          <section aria-labelledby="conversations-title" className={cn('flex min-w-0 flex-col gap-3', conversation && 'hidden @3xl:flex')}>
+        <div className={cn('grid gap-6 @3xl:grid-cols-[20rem_1fr]', chatIsOpen && 'max-md:grow max-md:basis-0 max-md:grid-rows-[1fr]')}>
+          <section
+            aria-labelledby="conversations-title"
+            className={cn(
+              'flex min-w-0 flex-col gap-3',
+              // Next to an open conversation on a page that fills the screen, a long list scrolls by itself. The padding keeps
+              // the focus rings of its edges visible
+              chatIsOpen && 'hidden max-md:-m-1 max-md:overflow-y-auto max-md:p-1 @3xl:flex',
+            )}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="conversations-title" className="text-lg font-extrabold">
                 Conversations
@@ -107,9 +123,9 @@ export default function MessagesPage(props: Props) {
             </nav>
           </section>
 
-          <div className={cn('min-w-0', !conversation && 'hidden @3xl:block')}>
+          <div className={cn('min-w-0', chatIsOpen ? 'fill-screen-part' : 'hidden @3xl:block')}>
             {conversation && props.messages ? (
-              <div className="flex flex-col gap-2">
+              <div className="fill-screen-part flex flex-col gap-2">
                 <Link
                   href={route(MESSAGES_URL, { communitySlug: community.slug })}
                   className="touch-target flex items-center gap-2 text-sm text-muted hover:text-primary @3xl:hidden"

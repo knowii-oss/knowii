@@ -365,7 +365,13 @@ export function ChatRoom(props: ChatRoomProps) {
   };
 
   return (
-    <section aria-label={props.label} className="flex h-[70vh] min-h-96 flex-col gap-3">
+    <section
+      aria-label={props.label}
+      // On a small screen, the room takes the height that the page leaves (#1582). In a low window (the keyboard of a phone is
+      // open, a large zoom) it keeps a minimum, never more than the window: the page then scrolls, and the message field
+      // shows with the last messages above it
+      className="flex h-[70vh] min-h-96 flex-col gap-3 max-md:h-auto max-md:min-h-[min(20rem,100dvh)] max-md:grow max-md:basis-0 max-md:gap-2"
+    >
       {props.presence.showHereNow && props.presence.channel !== null && presence.members.length > 0 && (
         <HereNowButton communitySlug={props.communitySlug} members={presence.members} />
       )}
@@ -375,7 +381,7 @@ export function ChatRoom(props: ChatRoomProps) {
           title="No messages yet"
           description={props.canWrite ? 'Write the first message.' : 'Messages will show here.'}
           // It gives its room to a tall composer, like the list of messages does
-          className="min-h-0 overflow-hidden"
+          className="min-h-0 overflow-hidden max-md:grow max-md:justify-center"
         />
       ) : (
         <div

@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppDataProvider, knowiiApiClient, readKeptText, writeKeptText } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
@@ -347,5 +347,59 @@ describe('AppLayout with a message of the server (#1396)', () => {
 
     act(() => vi.advanceTimersByTime(8000));
     expect(screen.queryByText('Welcome to Atlas Garden')).toBeNull();
+  });
+
+  it('keeps a message in the window, above the message field, on a page that fills a small screen (#1582)', async () => {
+    page.user = null;
+    page.flash = { banner: 'Could not join', bannerStyle: 'danger', bannerSticky: true };
+    render(
+      <AppDataProvider>
+        <AppLayout browserPageTitle="A chat" fillsScreen>
+          <p role="alert">The chat did not load</p>
+        </AppLayout>
+        <Toaster />
+      </AppDataProvider>,
+    );
+
+    const messages = screen.getByRole('region', { name: 'Notifications' });
+    await waitFor(() => expect(within(messages).getByRole('alert')).toHaveTextContent('Could not join'));
+    expect(screen.getByText('The chat did not load')).toBeInTheDocument();
+    // The style sheet gives the variable for this selector (styles.spec.ts); the messages read it
+    expect(document.documentElement.matches(':root:has([data-fills-screen])')).toBe(true);
+    expect(messages).toHaveClass('fixed', 'bottom-[var(--toaster-bottom,1rem)]');
+  });
+});
+
+describe('AppLayout for a chat (#1582)', () => {
+  afterEach(() => {
+    page.user = null;
+  });
+
+  it('gives the content the height that is left on a small screen, and hides the footer there', () => {
+    page.user = null;
+    page.flash = {};
+    render(
+      <AppDataProvider>
+        <AppLayout browserPageTitle="A chat" fillsScreen>
+          <p>Content</p>
+        </AppLayout>
+      </AppDataProvider>,
+    );
+
+    const main = screen.getByRole('main');
+    expect(main).toHaveClass('fill-screen-part');
+    expect(main.parentElement).toHaveClass('max-md:h-dvh');
+    expect(screen.getByRole('contentinfo').closest('.max-md\\:hidden')).not.toBeNull();
+  });
+
+  it('keeps the height and the footer of the other pages', () => {
+    page.user = null;
+    renderLayout();
+
+    const main = screen.getByRole('main');
+    expect(main).not.toHaveClass('fill-screen-part');
+    expect(main.parentElement).not.toHaveClass('max-md:h-dvh');
+    expect(screen.getByRole('contentinfo').closest('.max-md\\:hidden')).toBeNull();
+    expect(document.documentElement.matches(':root:has([data-fills-screen])')).toBe(false);
   });
 });

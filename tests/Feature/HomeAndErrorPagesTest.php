@@ -255,3 +255,7 @@ test('the JSON 429 of the API keeps Retry-After and the X-RateLimit headers', fu
         ->and($response->headers->get('X-RateLimit-Remaining'))->toBe('0')
         ->and((int) $response->headers->get('X-RateLimit-Reset'))->toBeGreaterThan(0);
 })->with(['any type' => '*/*', 'JSON' => 'application/json']);
+
+test('every page lets the keyboard of a phone make the page lower (#1582)', function () {
+    $this->get('/')->assertOk()->assertSee('initial-scale=1,interactive-widget=resizes-content"', false);
+});

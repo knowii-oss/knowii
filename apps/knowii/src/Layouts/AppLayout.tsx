@@ -62,6 +62,11 @@ interface Props {
    * the settings pages (#1264), so that forms do not stretch over a large screen.
    */
   contentWidth?: PageContentWidth;
+  /**
+   * For a chat (#1582): on a small screen (under md), the page is as high as the screen, the content takes the height that
+   * is left, and the footer does not show. The page then gives a way to the links of the footer that its readers need.
+   */
+  fillsScreen?: boolean;
   children: ReactNode;
 }
 
@@ -120,7 +125,7 @@ export default function AppLayout(props: Props) {
     <>
       <TabTitle title={props.browserPageTitle} />
 
-      <PageWrapper>
+      <PageWrapper fillsScreen={props.fillsScreen}>
         <PageHeader
           compact={true}
           addLinkOnLogo={true}
@@ -280,12 +285,18 @@ export default function AppLayout(props: Props) {
           </div>
         </div>
 
-        <PageContentWrapper width={props.contentWidth}>
+        <PageContentWrapper width={props.contentWidth} fillsScreen={props.fillsScreen}>
           {/* A failing page keeps the header, the navigation and the footer; a visit to another URL clears the error */}
           <ErrorBoundary resetKey={page.url}>{props.children}</ErrorBoundary>
         </PageContentWrapper>
 
-        <Footer />
+        {props.fillsScreen ? (
+          <div className="max-md:hidden">
+            <Footer />
+          </div>
+        ) : (
+          <Footer />
+        )}
       </PageWrapper>
     </>
   );

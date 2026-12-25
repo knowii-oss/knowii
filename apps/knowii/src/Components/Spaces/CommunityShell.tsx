@@ -18,7 +18,7 @@ import {
   useTypedPage,
 } from '@knowii/common';
 import { FaBars, FaEnvelope, FaFlag, FaUsers } from 'react-icons/fa6';
-import { Button, CountBadge, Drawer, isCurrentUrl, NavItem } from '@/Components/ui';
+import { Button, cn, CountBadge, Drawer, isCurrentUrl, NavItem } from '@/Components/ui';
 import { useContentKey } from '@/Components/content-key';
 import { OnlineMembers } from '@/Components/Presence/OnlineMembers';
 import { MODERATION_WORDS } from '@/Components/Moderation/moderation-words';
@@ -42,6 +42,10 @@ export interface CommunityShellProps {
    * characters per line, for posts, comments and profiles (#1264).
    */
   contentWidth?: 'wide' | 'readable';
+  /**
+   * For a chat (#1582): on a small screen, the content takes the height that is left. The page gives it to AppLayout too
+   */
+  fillsScreen?: boolean;
   children: ReactNode;
 }
 
@@ -56,7 +60,14 @@ export interface CommunityShellProps {
  * on (#1394, reports design 6.4 point 1); the count follows the live updates of their queue. A visitor (nobody signed in, #1387) gets a static page: no channel, no presence, and none of the two links.
  * The content, with its report dialog, starts again when the address shows another space (PageOfAddress): the shell stays.
  */
-export function CommunityShell({ community, spaceGroups, activeSpaceCuid, contentWidth = 'wide', children }: CommunityShellProps) {
+export function CommunityShell({
+  community,
+  spaceGroups,
+  activeSpaceCuid,
+  contentWidth = 'wide',
+  fillsScreen = false,
+  children,
+}: CommunityShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const contentKey = useContentKey();
   const user = useTypedPage().props.auth.user;
@@ -240,7 +251,7 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
   );
 
   return (
-    <div className="flex flex-col gap-6 md:flex-row">
+    <div className={cn('flex flex-col gap-6 md:flex-row', fillsScreen && 'fill-screen-part max-md:gap-2')}>
       <aside aria-label={`${community.name} spaces`} className="hidden w-60 shrink-0 md:block">
         <div className="sticky top-4 flex flex-col gap-6">
           {memberLinks}
@@ -290,9 +301,13 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
       </div>
 
       {/* A container: the layouts inside adapt to the width left by the navigation, not to the window (#1264) */}
-      <div className="@container min-w-0 grow">
+      <div className={cn('@container min-w-0 grow', fillsScreen && 'fill-screen-part')}>
         <ReportDialogProvider key={contentKey} community={community}>
-          {contentWidth === 'readable' ? <div className="readable-width">{children}</div> : children}
+          {contentWidth === 'readable' ? (
+            <div className={cn('readable-width', fillsScreen && 'fill-screen-part')}>{children}</div>
+          ) : (
+            children
+          )}
         </ReportDialogProvider>
       </div>
     </div>

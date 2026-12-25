@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import type { Author, Community } from '@knowii/common';
+import type { Author, Community, Conversation } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import MessagesPage from './Index';
 
@@ -21,12 +21,20 @@ vi.mock('@knowii/common', async (importOriginal) => ({
 }));
 
 vi.mock('@/Layouts/AppLayout', () => ({
-  default: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
+  default: ({ children, fillsScreen }: { children: React.ReactNode; fillsScreen?: boolean }) => (
+    <main data-fills-screen={fillsScreen}>{children}</main>
+  ),
 }));
 
 vi.mock('@/Components/Spaces/CommunityShell', () => ({
-  CommunityShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  CommunityShell: ({ children, fillsScreen }: { children: React.ReactNode; fillsScreen?: boolean }) => (
+    <div data-testid="shell" data-fills-screen={fillsScreen}>
+      {children}
+    </div>
+  ),
 }));
+
+vi.mock('@/Components/Messages/ConversationView', () => ({ ConversationView: () => <p>The conversation</p> }));
 
 beforeAll(() => {
   Object.defineProperty(globalThis, 'route', {
@@ -43,15 +51,15 @@ afterEach(() => {
 const community = { cuid: 'c1', name: 'Tests', slug: 'tests', visibility: 'private' } as Community;
 const quinn: Author = { cuid: 'q1', name: 'Quinn Hidden', username: 'quinn', avatar_url: null };
 
-function renderPage(recipient: Author | null, canStart = true) {
+function renderPage(recipient: Author | null, canStart = true, conversation: Conversation | null = null) {
   return render(
     <AppDataProvider>
       <MessagesPage
         community={community}
         spaceGroups={[]}
         conversations={[]}
-        conversation={null}
-        messages={null}
+        conversation={conversation}
+        messages={conversation ? { items: [], has_more: false, first_unread_cuid: null } : null}
         permissions={{ canStart, canSend: false }}
         blockedByMe={false}
         recipient={recipient}
@@ -84,5 +92,27 @@ describe('the Messages page, "Send a message" from a member page (#1466)', () =>
 
     await Promise.resolve();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('the Messages page on a small screen (#1582)', () => {
+  const list = () => screen.getByRole('region', { name: 'Conversations' });
+
+  it('fills the screen with an open conversation; a list next to it scrolls by itself', () => {
+    renderPage(null, true, { cuid: 'd1', is_direct: true, participants: [quinn] } as unknown as Conversation);
+
+    expect(screen.getByText('The conversation')).toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveAttribute('data-fills-screen', 'true');
+    expect(screen.getByTestId('shell')).toHaveAttribute('data-fills-screen', 'true');
+    expect(list()).toHaveClass('hidden', '@3xl:flex', 'max-md:overflow-y-auto');
+  });
+
+  it('keeps the usual page, with its footer, for the list alone', () => {
+    renderPage(null);
+
+    expect(screen.getByRole('main')).toHaveAttribute('data-fills-screen', 'false');
+    expect(screen.getByTestId('shell')).toHaveAttribute('data-fills-screen', 'false');
+    expect(list()).not.toHaveClass('hidden');
+    expect(list()).not.toHaveClass('max-md:overflow-y-auto');
   });
 });

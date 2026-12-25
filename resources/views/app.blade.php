@@ -4,7 +4,8 @@
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,minimum-scale=1,initial-scale=1" />
+  <!-- interactive-widget: the keyboard of a phone makes the page lower, where the browser supports it (#1582) -->
+  <meta name="viewport" content="width=device-width,minimum-scale=1,initial-scale=1,interactive-widget=resizes-content" />
   <meta name="description" content="Knowii is a place for your community's Knowledge, Ideas and Inspiration." />
   <meta name="robots" content="{{ \App\Support\Robots::forRequest(request()) }}" />
 
