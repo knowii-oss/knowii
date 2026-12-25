@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiFollowReason;
@@ -8,6 +9,7 @@ use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiSpaceNotificationLevel;
 use App\Enums\KnowiiSpaceVisibility;
+use App\Mail\NeedsYou;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\CommunityResource;
@@ -29,6 +31,7 @@ use App\Support\NotificationMailWords;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 
 /*
  * What waits for a notification email (#1393, ADR 0084): the items that the planner and the claim of the email find.
@@ -212,6 +215,43 @@ test('every kind of the group finds its items (#1393)', function () {
         'hello ada' => ['mention', null, null, 'message:'.$message->id],
         'a post for ada' => ['mention', $postOfBen->title, null, 'post:'.$postOfBen->id],
     ]);
+});
+
+/*
+ * The limit of 35 queries is for the replies to posts and the direct messages (NeedsYouMailTest, DirectMessageMailTest). Each
+ * other kind of place reads its own tables: the answered comment, the resource with its curator, the event and the space of
+ * the chat. An email with every kind reads them all, once each, for one item of a kind or for three.
+ */
+test('an email with every kind of item needs the same number of queries for one item of a kind or for three, 39 at most (#1393)', function () {
+    config(['mail.default' => 'array', 'mail.rate_limit_per_second' => 0]);
+    $count = function (int $times): int {
+        $reader = User::factory()->withUserProfile()->create();
+        $this->c['community']->users()->attach($reader, ['role' => KnowiiCommunityMemberRole::Member]);
+        foreach (range(1, $times) as $_) {
+            $at = ['author_id' => User::factory()->withUserProfile()->create()->id, 'created_at' => now()->subMinutes(11)];
+            $mine = Comment::factory()->onPost($this->post)->create(['author_id' => $reader->id]);
+            $event = Event::factory()->create(['community_id' => $this->c['community']->id, 'space_id' => $this->space->id, 'host_id' => $reader->id]);
+            $resource = CommunityResource::factory()->create(['community_id' => $this->c['community']->id, 'space_id' => $this->space->id]);
+            nmiLine($reader, Comment::factory()->replyTo($mine)->create($at), KnowiiNotificationKind::CommentReply);
+            nmiLine($reader, Comment::factory()->onEvent($event)->create($at), KnowiiNotificationKind::EventComment);
+            nmiLine($reader, Comment::factory()->create([...$at, 'post_id' => null, 'community_resource_id' => $resource->id, 'community_id' => $resource->community_id]), KnowiiNotificationKind::Mention);
+            nmiLine($reader, ChatMessage::factory()->inSpace($this->space)->create($at), KnowiiNotificationKind::Mention);
+            nmiLine($reader, Post::factory()->inSpace($this->space)->create($at), KnowiiNotificationKind::Mention);
+            waitingMessage($reader, User::query()->findOrFail($at['author_id']), [], $this->c['community']);
+        }
+        $mail = new NeedsYou(User::query()->findOrFail($reader->id));
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        Mail::to($reader)->sendNow($mail);
+        DB::disableQueryLog();
+        expect(MailDeliveryItem::query()->whereRelation('mailDelivery', 'user_id', $reader->id)->count())->toBe(6 * $times);
+
+        return count(DB::getQueryLog());
+    };
+
+    $counts = array_map($count, [1, 3]);
+
+    expect($counts[1])->toBe($counts[0])->and($counts[0])->toBeLessThanOrEqual(39);
 });
 
 test('a mention in an answer to the member is in the email once, and both lines are carried (#1393)', function () {

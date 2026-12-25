@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Support\NotificationMailWaits;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Facades\DB;
@@ -103,6 +104,22 @@ test('an account has one row, and something new makes it due now; a moment that 
     Carbon::setTestNow(now()->addMinute());
     NotificationMailWaits::add($this->ada->id);
     expect(NotificationMailWait::query()->sole()->due_at->equalTo($due))->toBeTrue();
+});
+
+test('several accounts wait with one statement, in the order of the accounts; no account is no statement (#1393)', function () {
+    $ben = User::factory()->create();
+    $values = [];
+    DB::listen(static function (QueryExecuted $query) use (&$values): void {
+        $values[] = $query->bindings;
+    });
+
+    NotificationMailWaits::add();
+    expect($values)->toBe([]);
+
+    NotificationMailWaits::add($ben->id, $this->ada->id);
+    expect($values)->toHaveCount(1)
+        ->and([$values[0][1], $values[0][6]])->toBe([$this->ada->id, $ben->id])
+        ->and(NotificationMailWait::query()->pluck('user_id')->all())->toEqualCanonicalizing([$this->ada->id, $ben->id]);
 });
 
 test('a change of a choice wakes the row of the account that waits, and of no other one (#1393)', function (Closure $change) {

@@ -320,7 +320,7 @@ test('what the account chose after the email was queued stops it, with the reaso
     'the quiet hours' => [NotificationMailGate::QUIET_HOURS, true, fn () => NotificationEmailSetting::factory()->quiet('09:00', '11:00')->create(['user_id' => $this->ada->id])],
     'two emails today' => [NotificationMailGate::DAY_FULL, true, fn () => array_map(fn (int $hours) => MailDelivery::query()->create(['kind' => KnowiiMailKind::DirectMessages, 'user_id' => $this->ada->id, 'status' => KnowiiMailDeliveryStatus::Sent, 'claimed_at' => now()->subHours($hours)]), [1, 2])],
     'the budget of the week' => [NotificationMailGate::WEEK_FULL, true, fn () => array_map(fn (int $days) => MailDelivery::query()->create(['kind' => KnowiiMailKind::Events, 'user_id' => $this->ada->id, 'status' => KnowiiMailDeliveryStatus::Sent, 'claimed_at' => now()->subDays($days)]), range(1, 6))],
-    'the group is off' => [NotificationMailGate::GROUP_OFF, false, fn () => NotificationEmailChoice::query()->create(['user_id' => $this->ada->id, 'group' => KnowiiNotificationEmailGroup::RepliesAndMentions, 'state' => NotificationEmailChoice::STATE_OFF])],
+    'both groups are off' => [NotificationMailGate::GROUP_OFF, false, fn () => array_map(fn (KnowiiNotificationEmailGroup $group) => NotificationEmailChoice::query()->create(['user_id' => $this->ada->id, 'group' => $group, 'state' => NotificationEmailChoice::STATE_OFF]), NeedsYou::GROUPS)],
     'the rhythm is never' => [NotificationMailGate::GROUP_OFF, false, fn () => NotificationEmailSetting::factory()->rhythm(KnowiiNotificationEmailRhythm::Never)->create(['user_id' => $this->ada->id])],
 ])->with(['before the job' => [false], 'at the claim' => [true]]);
 

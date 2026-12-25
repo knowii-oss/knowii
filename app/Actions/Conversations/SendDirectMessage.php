@@ -3,11 +3,13 @@
 namespace App\Actions\Conversations;
 
 use App\Actions\Chat\CreateChatMessage;
+use App\Actions\Notifications\Notify;
 use App\Contracts\Conversations\SendsDirectMessages;
 use App\Models\ChatMessage;
 use App\Models\Conversation;
 use App\Models\User;
 use App\Support\ChatMessageEvents;
+use App\Support\NotificationMailWaits;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -26,7 +28,18 @@ class SendDirectMessage implements SendsDirectMessages
         /** @var array{body: string} $validated */
         $validated = Validator::make($input, CreateChatMessage::rules())->validate();
 
-        $message = DB::transaction(static fn () => self::write($user, $conversation, $validated['body']));
+        $message = DB::transaction(static function () use ($user, $conversation, $validated): ChatMessage {
+            // Every path locks the account rows first, then the row of the conversation (StartConversation, LeaveConversation).
+            // The rows of the members who wait for an email take their account rows too
+            $people = User::query()
+                ->whereIn('id', DB::table('conversation_participants')->where('conversation_id', $conversation->id)->select('user_id'))
+                ->orderBy('id')
+                ->lock('for key share')
+                ->pluck('id')
+                ->map(static fn ($id): int => is_numeric($id) ? (int) $id : 0);
+
+            return self::write($user, $conversation, $validated['body'], array_values(array_diff($people->all(), [$user->id])));
+        });
 
         Log::info('Direct message sent', ['conversation' => $conversation->cuid, 'message' => $message->cuid]);
         ChatMessageEvents::dispatch(ChatMessageEvents::CREATED, $message);
@@ -35,10 +48,13 @@ class SendDirectMessage implements SendsDirectMessages
     }
 
     /**
-     * Inside a transaction: the message, its mentions and images, the time of the conversation, the read marker of the
-     * author
+     * Inside a transaction that holds the account rows of the participants: the message, its mentions and images, the time of
+     * the conversation, the read marker of the author. The others wait for the email about what they did not read (#1393,
+     * ADR 0084)
+     *
+     * @param  list<int>  $otherIds  the other participants
      */
-    public static function write(User $user, Conversation $conversation, string $body): ChatMessage
+    public static function write(User $user, Conversation $conversation, string $body, array $otherIds): ChatMessage
     {
         $message = ChatMessage::create([
             'community_id' => $conversation->community_id,
@@ -55,6 +71,9 @@ class SendDirectMessage implements SendsDirectMessages
 
         $conversation->update(['last_message_at' => $message->created_at]);
         $conversation->participants()->updateExistingPivot($user->id, ['last_read_message_id' => $message->id]);
+        if (! Notify::isSilenced()) {
+            NotificationMailWaits::add(...$otherIds);
+        }
 
         return $message;
     }

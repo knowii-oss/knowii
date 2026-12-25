@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $mail_delivery_id
  * @property ?int $notification_id
  * @property ?int $conversation_id
- * @property int $through_item_id The highest comment, chat message or post of the line that the email held
+ * @property int $through_item_id The highest comment, chat message or post of the line or of the conversation that the email held
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read MailDelivery $mailDelivery

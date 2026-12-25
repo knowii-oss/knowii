@@ -50,8 +50,9 @@ class StartConversation implements StartsConversations
         }
 
         $direct = count($others) === 1 ? $others[0] : null;
+        $otherIds = array_map(static fn (User $other): int => $other->id, $others);
 
-        [$conversation, $message] = DB::transaction(function () use ($user, $community, $others, $direct, $validated) {
+        [$conversation, $message] = DB::transaction(function () use ($user, $community, $others, $otherIds, $direct, $validated) {
             self::stillMembers($user, $community, $others);
 
             $conversation = $direct !== null
@@ -64,10 +65,10 @@ class StartConversation implements StartsConversations
                     'created_by' => $user->id,
                     'direct_key' => $direct !== null ? Conversation::directKey($user, $direct) : null,
                 ]);
-                $conversation->participants()->attach([$user->id, ...array_map(static fn (User $other) => $other->id, $others)]);
+                $conversation->participants()->attach([$user->id, ...$otherIds]);
             }
 
-            return [$conversation, SendDirectMessage::write($user, $conversation, $validated['body'])];
+            return [$conversation, SendDirectMessage::write($user, $conversation, $validated['body'], $otherIds)];
         });
 
         Log::info('Conversation started', ['conversation' => $conversation->cuid, 'participants' => count($others) + 1]);

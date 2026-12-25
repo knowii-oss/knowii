@@ -13,6 +13,7 @@ use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\CommunityResource;
+use App\Models\Conversation;
 use App\Models\Event;
 use App\Models\MailDeliveryItem;
 use App\Models\Mention;
@@ -25,6 +26,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use stdClass;
@@ -36,6 +38,10 @@ use stdClass;
  * An item is a reply, a comment or a mention of a line of the notifications. It waits when the line is not seen and not read,
  * when the item came after the member saw the line for the last time, when no email carried it, and when it is less than
  * Constants::NOTIFICATION_MAIL_ITEM_MAX_AGE_HOURS old. A deleted item, and an item without an author, never wait.
+ *
+ * A direct message is an item too, of its conversation and not of a line: it waits when it comes after the read marker of the
+ * member, under the same conditions. The member still takes part in the conversation and belongs to its community, as
+ * ConversationPolicy::view() asks: both are in the query, so a conversation that the member left makes nobody wait.
  */
 final class NotificationMailItems
 {
@@ -49,7 +55,11 @@ final class NotificationMailItems
     /**
      * The items that wait, one row for each. A line holds the items of the same post, event or comment since the first one that
      * the member did not see: by date and not by id, because the jobs of two replies can run in any order. `carried` is the highest item of the line that an email
-     * carried: the emails of the statuses of NotificationMailGate::COUNTED, without the email of the question itself
+     * carried: the emails of the statuses of NotificationMailGate::COUNTED, without the email of the question itself.
+     *
+     * A `talk` is a conversation of the member. Its `carried` is the read marker, or the highest message that an email to this
+     * member carried. The date of the last message only keeps the old conversations out of the work: the date of each message
+     * decides
      */
     private const string WAITING = <<<'SQL'
         with line as (
@@ -65,26 +75,48 @@ final class NotificationMailItems
             left join comments as first_item on first_item.id = n.comment_id
             where n.user_id in (%USERS%) and n.seen_at is null and n.read_at is null and n.unseen_since is not null
                 and n.kind in (?, ?, ?, ?)
+        ), talk as materialized (
+            select participant.conversation_id, participant.user_id, conversation.community_id,
+                greatest(participant.last_read_message_id, (
+                    select max(carried.through_item_id)
+                    from mail_delivery_items as carried
+                    join mail_deliveries as delivery on delivery.id = carried.mail_delivery_id
+                    where carried.conversation_id = participant.conversation_id and delivery.user_id = participant.user_id
+                        and delivery.id <> ? and delivery.status in (%COUNTED%)
+                )) as carried
+            from conversation_participants as participant
+            join conversations as conversation on conversation.id = participant.conversation_id
+            join communities as community on community.id = conversation.community_id
+            where participant.user_id in (%USERS%) and conversation.last_message_at > ?
+                and (community.owner_id = participant.user_id or exists (
+                    select 1 from community_members as membership
+                    where membership.community_id = community.id and membership.user_id = participant.user_id
+                ))
         ), item as (
-            select line.id as notification_id, line.user_id, line.community_id, line.unseen_since as created_at,
+            select line.id as notification_id, cast(null as bigint) as conversation_id, line.user_id, line.community_id, line.unseen_since as created_at,
                 line.carried, coalesce(line.post_id, line.comment_id, line.chat_message_id) as item_id
             from line
             where line.kind = ?
             union all
-            select line.id, line.user_id, line.community_id, answer.created_at, line.carried, answer.id
+            select line.id, null, line.user_id, line.community_id, answer.created_at, line.carried, answer.id
             from line
             join comments as answer on answer.parent_id = line.of_comment
             where line.kind = ? and %ANSWER%
             union all
-            select line.id, line.user_id, line.community_id, answer.created_at, line.carried, answer.id
+            select line.id, null, line.user_id, line.community_id, answer.created_at, line.carried, answer.id
             from line
             join comments as answer on answer.post_id = line.of_post and answer.parent_id is null
             where line.kind = ? and %ANSWER%
             union all
-            select line.id, line.user_id, line.community_id, answer.created_at, line.carried, answer.id
+            select line.id, null, line.user_id, line.community_id, answer.created_at, line.carried, answer.id
             from line
             join comments as answer on answer.event_id = line.of_event and answer.parent_id is null
             where line.kind = ? and %ANSWER%
+            union all
+            select null, talk.conversation_id, talk.user_id, talk.community_id, message.created_at, talk.carried, message.id
+            from talk
+            join chat_messages as message on message.conversation_id = talk.conversation_id
+            where message.deleted_at is null and message.notice is null and message.author_id <> talk.user_id
         )
         SQL;
 
@@ -106,11 +138,11 @@ final class NotificationMailItems
         }
 
         $waiting = [];
-        $rows = self::select('user_id, community_id, min(created_at) as since', 'group by user_id, community_id', $userIds, $now, 0);
+        $rows = self::select('user_id, community_id, conversation_id is not null as is_message, min(created_at) as since', 'group by user_id, community_id, is_message', $userIds, $now, 0);
         foreach ($rows as $row) {
             if (is_numeric($row->user_id) && is_numeric($row->community_id) && is_string($row->since)) {
                 $waiting[(int) $row->user_id][] = [
-                    'group' => KnowiiNotificationEmailGroup::RepliesAndMentions,
+                    'group' => $row->is_message === true ? KnowiiNotificationEmailGroup::DirectMessages : KnowiiNotificationEmailGroup::RepliesAndMentions,
                     'community' => (int) $row->community_id,
                     'since' => CarbonImmutable::parse($row->since, 'UTC'),
                 ];
@@ -130,14 +162,14 @@ final class NotificationMailItems
      */
     public static function choose(User $user, NotificationMailChoices $choices, CarbonImmutable $now, int $deliveryId, bool $recordedOnly): NotificationMailContent
     {
-        $itemIds = $choices->allows(KnowiiNotificationEmailGroup::RepliesAndMentions) ? self::itemIds($user, $now, $deliveryId, $recordedOnly) : [];
-        if ($itemIds === []) {
+        ['lines' => $itemIds, 'conversations' => $messageIds] = self::itemIds($user, $choices, $now, $deliveryId, $recordedOnly);
+        if ($itemIds === [] && $messageIds === []) {
             return new NotificationMailContent([], [], []);
         }
 
-        $lines = Notification::query()->whereIn('id', array_keys($itemIds))->orderBy('id')->get();
-        $found = self::load($lines, $itemIds);
-        $checks = self::checks($user, $found);
+        $lines = $itemIds === [] ? new Collection : Notification::query()->whereIn('id', array_keys($itemIds))->orderBy('id')->get();
+        [$found, $messages] = self::load($lines, $itemIds, $messageIds);
+        $checks = self::checks($user, $found, $messages);
 
         $items = [];
         $carried = [];
@@ -201,30 +233,53 @@ final class NotificationMailItems
                 thread: $thread,
             );
         }
-        usort($items, static fn (NotificationMailItem $a, NotificationMailItem $b): int => [$a->item->created_at, $a->item->id] <=> [$b->item->created_at, $b->item->id]);
 
-        return new NotificationMailContent($items, $carried, array_values($unviewable));
+        $carriedMessages = [];
+        foreach ($messages as ['conversation' => $conversation, 'message' => $message]) {
+            $author = $message->author;
+            if ($author === null
+                || $message->isDeleted()
+                || ! $choices->allowsCommunity($conversation->community_id)
+                || isset($checks['reported'][ModerationCases::itemKey($message)])
+                || in_array($author->id, $checks['blocked'], true)
+                // Between two members, a block of either one ends the messages. A group stays open to both (ADR 0028)
+                || ($conversation->isDirect() && in_array($author->id, $checks['blockedBy'], true))) {
+                continue;
+            }
+            $carriedMessages[$conversation->id] = max($carriedMessages[$conversation->id] ?? 0, $message->id);
+            $items[] = new NotificationMailMessage($conversation, $message, $author, $conversation->community);
+        }
+        usort($items, static fn (NotificationMailItem|NotificationMailMessage $a, NotificationMailItem|NotificationMailMessage $b): int => [$a->item->created_at, $a->item->id] <=> [$b->item->created_at, $b->item->id]);
+
+        return new NotificationMailContent($items, $carried, array_values($unviewable), $carriedMessages);
     }
 
     /**
-     * The ids of the items that wait, by line
+     * The ids of the items that wait and whose group is on: by line, and the messages by conversation
      *
-     * @return array<int, list<int>>
+     * @return array{lines: array<int, list<int>>, conversations: array<int, list<int>>}
      */
-    private static function itemIds(User $user, CarbonImmutable $now, int $deliveryId, bool $recordedOnly): array
+    private static function itemIds(User $user, NotificationMailChoices $choices, CarbonImmutable $now, int $deliveryId, bool $recordedOnly): array
     {
-        $recorded = $recordedOnly
-            ? MailDeliveryItem::query()->where('mail_delivery_id', $deliveryId)->whereNotNull('notification_id')->pluck('through_item_id', 'notification_id')->all()
-            : null;
+        $recorded = ['lines' => [], 'conversations' => []];
+        foreach ($recordedOnly ? MailDeliveryItem::query()->where('mail_delivery_id', $deliveryId)->get() : [] as $record) {
+            $record->conversation_id === null
+                ? $recorded['lines'][(int) $record->notification_id] = $record->through_item_id
+                : $recorded['conversations'][$record->conversation_id] = $record->through_item_id;
+        }
+        $isOn = [
+            'lines' => $choices->allows(KnowiiNotificationEmailGroup::RepliesAndMentions),
+            'conversations' => $choices->allows(KnowiiNotificationEmailGroup::DirectMessages),
+        ];
 
-        $ids = [];
-        foreach (self::select('notification_id, item_id', 'order by notification_id, item_id', [$user->id], $now, $deliveryId) as $row) {
-            if (! is_numeric($row->notification_id) || ! is_numeric($row->item_id)) {
+        $ids = ['lines' => [], 'conversations' => []];
+        foreach (self::select('notification_id, conversation_id, item_id', 'order by notification_id, conversation_id, item_id', [$user->id], $now, $deliveryId) as $row) {
+            [$of, $key] = $row->conversation_id === null ? ['lines', $row->notification_id] : ['conversations', $row->conversation_id];
+            if (! $isOn[$of] || ! is_numeric($key) || ! is_numeric($row->item_id)) {
                 continue;
             }
-            [$line, $item] = [(int) $row->notification_id, (int) $row->item_id];
-            if ($recorded === null || $item <= ($recorded[$line] ?? 0)) {
-                $ids[$line][] = $item;
+            if (! $recordedOnly || (int) $row->item_id <= ($recorded[$of][(int) $key] ?? 0)) {
+                $ids[$of][(int) $key][] = (int) $row->item_id;
             }
         }
 
@@ -244,22 +299,26 @@ final class NotificationMailItems
         $counted = array_column(NotificationMailGate::COUNTED, 'value');
         $sql = strtr(self::WAITING, ['%COUNTED%' => $marks($counted), '%USERS%' => $marks($userIds), '%ANSWER%' => self::ANSWER]);
 
+        $after = $now->subHours(Constants::NOTIFICATION_MAIL_ITEM_MAX_AGE_HOURS);
+
         /** @var array<array-key, stdClass> $rows */
         $rows = DB::select($sql.' select '.$columns.' from item where item_id > carried and created_at > ? '.$end, [
-            $deliveryId, ...$counted, ...$userIds, ...$kinds, ...$kinds, $now->subHours(Constants::NOTIFICATION_MAIL_ITEM_MAX_AGE_HOURS),
+            $deliveryId, ...$counted, ...$userIds, ...$kinds, $deliveryId, ...$counted, ...$userIds, $after, ...$kinds, $after,
         ]);
 
         return $rows;
     }
 
     /**
-     * The items with their page, their space and what they answer
+     * The items of the lines with their page, their space and what they answer, and the direct messages with their conversation.
+     * The authors and the communities of all of them are read once
      *
      * @param  Collection<int, Notification>  $lines
      * @param  array<int, list<int>>  $itemIds
-     * @return list<array{line: Notification, item: Post|Comment|ChatMessage, page: Post|CommunityResource|Event|null, space: ?Space}>
+     * @param  array<int, list<int>>  $messageIds  by conversation
+     * @return array{list<array{line: Notification, item: Post|Comment|ChatMessage, page: Post|CommunityResource|Event|null, space: ?Space}>, list<array{conversation: Conversation, message: ChatMessage}>}
      */
-    private static function load(Collection $lines, array $itemIds): array
+    private static function load(Collection $lines, array $itemIds, array $messageIds): array
     {
         $ids = ['post_id' => [], 'comment_id' => [], 'chat_message_id' => []];
         $columns = [];
@@ -272,12 +331,20 @@ final class NotificationMailItems
             $columns[$line->id] = $column;
             $ids[$column] = [...$ids[$column], ...$itemIds[$line->id]];
         }
+        $ids['chat_message_id'] = [...$ids['chat_message_id'], ...array_merge(...array_values($messageIds))];
 
         $models = [
-            'post_id' => $ids['post_id'] === [] ? new Collection : Post::query()->with('author')->findMany($ids['post_id']),
-            'comment_id' => $ids['comment_id'] === [] ? new Collection : Comment::query()->with(['author', 'parent', 'post', 'communityResource.curator', 'event'])->findMany($ids['comment_id']),
-            'chat_message_id' => $ids['chat_message_id'] === [] ? new Collection : ChatMessage::query()->with(['author', 'parent'])->findMany($ids['chat_message_id']),
+            'post_id' => $ids['post_id'] === [] ? new Collection : Post::query()->findMany($ids['post_id']),
+            'comment_id' => $ids['comment_id'] === [] ? new Collection : Comment::query()->with(['parent', 'post', 'communityResource.curator', 'event'])->findMany($ids['comment_id']),
+            'chat_message_id' => $ids['chat_message_id'] === [] ? new Collection : ChatMessage::query()->with('parent')->findMany($ids['chat_message_id']),
         ];
+
+        $all = [...$models['post_id'], ...$models['comment_id'], ...$models['chat_message_id']];
+        $authorIds = array_map(static fn (Post|Comment|ChatMessage $item): ?int => $item->author_id, $all);
+        $authors = User::query()->findMany(array_unique(array_filter($authorIds)));
+        foreach ($all as $item) {
+            $item->setRelation('author', $authors->find($item->author_id));
+        }
 
         $found = [];
         $spaceIds = [];
@@ -297,9 +364,25 @@ final class NotificationMailItems
                 $found[] = ['line' => $line, 'item' => $item, 'page' => $page, 'space' => $spaceId];
             }
         }
-        $spaces = Space::query()->with(['community', 'accessGroups', 'spaceGroup.accessGroups'])->findMany(array_values(array_unique(array_filter($spaceIds))));
+        $spaces = Space::query()->with(['accessGroups', 'spaceGroup.accessGroups'])->findMany(array_values(array_unique(array_filter($spaceIds))));
+        $conversations = Conversation::query()->findMany(array_keys($messageIds));
+        $places = [...$spaces, ...$conversations];
+        $communities = Community::query()->findMany(array_unique(array_map(static fn (Space|Conversation $place): int => $place->community_id, $places)));
+        foreach ($places as $place) {
+            $place->setRelation('community', $communities->find($place->community_id));
+        }
 
-        return array_map(static function (array $row) use ($spaces): array {
+        $messages = [];
+        foreach ($conversations as $conversation) {
+            foreach ($messageIds[$conversation->id] as $id) {
+                $message = $models['chat_message_id']->find($id);
+                if ($message !== null) {
+                    $messages[] = ['conversation' => $conversation, 'message' => $message];
+                }
+            }
+        }
+
+        return [array_map(static function (array $row) use ($spaces): array {
             $space = $spaces->find($row['space']);
             if ($space !== null) {
                 $row['page']?->setRelation('space', $space);
@@ -307,18 +390,18 @@ final class NotificationMailItems
             }
 
             return ['line' => $row['line'], 'item' => $row['item'], 'page' => $row['page'], 'space' => $space];
-        }, $found);
+        }, $found), $messages];
     }
 
     /**
      * What the checks of all the items need, read once
      *
      * @param  list<array{line: Notification, item: Post|Comment|ChatMessage, page: Post|CommunityResource|Event|null, space: ?Space}>  $found
-     * @return array{communities: Collection<int, Community>, viewable: array<string, bool>, blocked: list<int>, mutedSpaces: list<int>, mutedThreads: list<string>, reported: array<string, true>, mentions: array<string, true>}
+     * @param  list<array{conversation: Conversation, message: ChatMessage}>  $messages
+     * @return array{communities: Collection<int, Community>, viewable: array<string, bool>, blocked: list<int>, blockedBy: list<int>, mutedSpaces: list<int>, mutedThreads: list<string>, reported: array<string, true>, mentions: array<string, true>}
      */
-    private static function checks(User $user, array $found): array
+    private static function checks(User $user, array $found, array $messages): array
     {
-        $user->load(['communities', 'accessGroups']);
         $toInt = static fn ($id): int => is_numeric($id) ? (int) $id : 0;
         $communities = [];
         $spaces = [];
@@ -342,7 +425,16 @@ final class NotificationMailItems
             }
         }
 
-        $viewable = CommunityRoles::withKnownAdminsIn($communities, [$user->id], static function () use ($user, $spaces): array {
+        $writers = [];
+        foreach ($messages as ['message' => $message]) {
+            $about[] = $message;
+            $writers[] = $message->author_id;
+        }
+
+        if ($spaces !== []) {
+            $user->load(['communities', 'accessGroups']);
+        }
+        $viewable = $spaces === [] ? [] : CommunityRoles::withKnownAdminsIn($communities, [$user->id], static function () use ($user, $spaces): array {
             $viewable = [];
             foreach ($spaces as $space) {
                 $viewable[$space->community_id.':'.$space->id] = NotificationAccess::canView($user, $space->community, $space);
@@ -357,12 +449,18 @@ final class NotificationMailItems
             ->get(['post_id', 'chat_message_id'])
             ->map(static fn (NotificationFollow $follow): string => $follow->post_id !== null ? 'post:'.$follow->post_id : 'message:'.$follow->chat_message_id)
             ->all();
+        // The members that the reader blocked, and the writers of the messages who blocked the reader
+        $blocks = DB::table('user_blocks')
+            ->where('blocker_id', $user->id)
+            ->when($writers !== [], static fn (QueryBuilder $query) => $query->orWhere(static fn (QueryBuilder $other) => $other->where('blocked_id', $user->id)->whereIn('blocker_id', array_unique($writers))))
+            ->get(['blocker_id', 'blocked_id']);
 
         return [
             'communities' => new Collection($communities),
             'viewable' => $viewable,
-            'blocked' => array_values(DB::table('user_blocks')->where('blocker_id', $user->id)->pluck('blocked_id')->map($toInt)->all()),
-            'mutedSpaces' => array_values(NotificationSpaceLevel::query()->where('user_id', $user->id)->whereIn('space_id', array_keys($spaces))->where('level', KnowiiSpaceNotificationLevel::None->value)->pluck('space_id')->map($toInt)->all()),
+            'blocked' => array_values($blocks->where('blocker_id', $user->id)->pluck('blocked_id')->map($toInt)->all()),
+            'blockedBy' => array_values($blocks->where('blocked_id', $user->id)->pluck('blocker_id')->map($toInt)->all()),
+            'mutedSpaces' => $spaces === [] ? [] : array_values(NotificationSpaceLevel::query()->where('user_id', $user->id)->whereIn('space_id', array_keys($spaces))->where('level', KnowiiSpaceNotificationLevel::None->value)->pluck('space_id')->map($toInt)->all()),
             'mutedThreads' => array_values($mutedThreads),
             'reported' => ModerationCases::openAmong($about),
             'mentions' => self::mentionsOf($user, $found),

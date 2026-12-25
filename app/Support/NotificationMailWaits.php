@@ -22,17 +22,26 @@ final class NotificationMailWaits
      */
     private const string ADD = <<<'SQL'
         insert into notification_mail_waits (cuid, user_id, due_at, created_at, updated_at)
-        values (:cuid, :user, :due, :created, :updated)
+        values %ROWS%
         on conflict (user_id) do update set due_at = least(notification_mail_waits.due_at, excluded.due_at), updated_at = excluded.updated_at
         SQL;
 
     /**
-     * Something new waits for the account. Call it in the transaction that writes the line
+     * Something new waits for each account, with one statement. Call it in the transaction that writes the line or the message.
+     * The rows are taken in the order of the accounts, so two writers with the same accounts never wait for each other
      */
-    public static function add(int $userId): void
+    public static function add(int ...$userIds): void
     {
+        if ($userIds === []) {
+            return;
+        }
+        sort($userIds);
         $now = now();
-        DB::statement(self::ADD, ['cuid' => (new Cuid2(24))->toString(), 'user' => $userId, 'due' => $now, 'created' => $now, 'updated' => $now]);
+        $values = [];
+        foreach ($userIds as $userId) {
+            array_push($values, (new Cuid2(24))->toString(), $userId, $now, $now, $now);
+        }
+        DB::statement(str_replace('%ROWS%', implode(', ', array_fill(0, count($userIds), '(?, ?, ?, ?, ?)')), self::ADD), $values);
     }
 
     /**

@@ -11,9 +11,11 @@ use App\Enums\KnowiiSpaceVisibility;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Mail\FinishSignUp;
 use App\Models\AccessGroup;
+use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\CommunityResource;
+use App\Models\Conversation;
 use App\Models\CourseMaterial;
 use App\Models\Event as EventModel;
 use App\Models\ModerationCase;
@@ -155,6 +157,32 @@ function waitingReply(User $reader, ?User $author = null, array $space = [], arr
     NotificationMailWaits::add($reader->id);
 
     return $reply;
+}
+
+/**
+ * A direct message to the member that waits for the notification email (#1393): the message, not read, and the row of the
+ * account that waits. The date of the message is 11 minutes ago. Without a community and without a conversation, it makes a
+ * public community with both and their one-to-one conversation; `$others` makes a group
+ *
+ * @param  array<string, mixed>  $message
+ * @param  list<User>  $others
+ */
+function waitingMessage(User $reader, User $author, array $message = [], Community|Conversation|null $in = null, array $others = []): ChatMessage
+{
+    if (! $in instanceof Conversation) {
+        $community = $in ?? Community::factory()->create(['visibility' => KnowiiCommunityVisibility::Public]);
+        $community->users()->syncWithoutDetaching(array_fill_keys(array_map(static fn (User $user): int => $user->id, [$reader, $author, ...$others]), ['role' => KnowiiCommunityMemberRole::Member]));
+        $in = Conversation::query()->create(['community_id' => $community->id, 'created_by' => $author->id, 'direct_key' => $others === [] ? Conversation::directKey($reader, $author) : null]);
+        $in->participants()->attach(array_map(static fn (User $user): int => $user->id, [$reader, $author, ...$others]));
+    }
+    $sent = ChatMessage::factory()->create([
+        'space_id' => null, 'conversation_id' => $in->id, 'community_id' => $in->community_id, 'author_id' => $author->id,
+        'body' => 'Are you free on Monday?', 'created_at' => now()->subMinutes(11), ...$message,
+    ]);
+    $in->update(['last_message_at' => $sent->created_at]);
+    NotificationMailWaits::add($reader->id);
+
+    return $sent;
 }
 
 /**
