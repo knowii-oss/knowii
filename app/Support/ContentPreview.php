@@ -133,7 +133,8 @@ final readonly class ContentPreview
             return substr($html, $offset, $size);
         }
 
-        $piece = mb_strcut(substr($html, $offset, $size), 0, $size, 'UTF-8');
+        // With the bytes of the next character, so that the cut sees where the last one ends
+        $piece = mb_strcut(substr($html, $offset, $size + 4), 0, $size, 'UTF-8');
         // The renderer writes "&" only as the start of an escaped sign, which is a few bytes long
         $sign = strrpos($piece, '&');
 
