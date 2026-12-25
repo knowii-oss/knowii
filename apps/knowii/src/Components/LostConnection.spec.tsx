@@ -4,31 +4,42 @@ import { HttpNetworkError, HttpResponseError } from '@inertiajs/core';
 import { http, router } from '@inertiajs/react';
 import { AppDataProvider } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
-import { LOST_CONNECTION, LostConnection } from './LostConnection';
+import { EMPTY_ANSWER, LOST_CONNECTION, LostConnection } from './LostConnection';
 
 /*
  * A visit without an answer, with the real router of Inertia: only the network is replaced
  */
-const URL_OF_THE_VISIT = '/community/harbour';
+const PAGE = '/community/harbour';
+const BACKGROUND = '/community/harbour/live';
 const page = { component: 'Home', url: '/', version: 'spec', props: { errors: {} }, flash: {}, rescuedProps: [], rememberedState: {} };
 
+const works = () => Promise.resolve({ status: 200, headers: { 'x-inertia': 'true' }, data: JSON.stringify(page) });
 const answers = (status: number, data: string) => () =>
-  Promise.reject(new HttpResponseError(`Request failed with status ${status}`, { status, data, headers: {} }, URL_OF_THE_VISIT));
-const noNetwork = () => Promise.reject(new HttpNetworkError('Network error', URL_OF_THE_VISIT));
+  status < 400
+    ? Promise.resolve({ status, headers: {}, data })
+    : Promise.reject(new HttpResponseError(`Request failed with status ${status}`, { status, data, headers: {} }, PAGE));
+const noNetwork = () => Promise.reject(new HttpNetworkError('Network error', PAGE));
 
-const visit = async (request: () => Promise<never>, options: Parameters<typeof router.visit>[1] = {}) => {
+type Request = () => Promise<{ status: number; headers: Record<string, string>; data: string }>;
+type Options = NonNullable<Parameters<typeof router.visit>[1]>;
+
+// The next turn: Inertia ends a visit in several steps
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+const visit = async (request: Request, options: Options = {}) => {
   http.setClient({ request });
   await act(async () => {
-    await new Promise<void>((resolve) => {
-      router.visit(URL_OF_THE_VISIT, { ...options, onFinish: () => resolve() });
-    });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => router.visit(PAGE, { ...options, onFinish: () => resolve() }));
   });
+  await settle();
 };
 const panel = () => document.querySelector('dialog');
-const message = () => screen.queryByText(LOST_CONNECTION.summary);
+const messages = () => screen.queryAllByText(LOST_CONNECTION.summary).length + screen.queryAllByText(EMPTY_ANSWER.summary).length;
 
 describe('LostConnection', () => {
+  // The errors that the component left to Inertia, which throws them: this spec stops them there
+  let left: Error[] = [];
+  let stop: () => void = () => undefined;
+
   beforeEach(() => {
     HTMLDialogElement.prototype.showModal = vi.fn();
     router.init({
@@ -42,21 +53,38 @@ describe('LostConnection', () => {
         <LostConnection />
       </AppDataProvider>,
     );
+    left = [];
+    stop = router.on('networkError', (event) => {
+      if (!event.defaultPrevented) {
+        left.push(event.detail.error);
+        event.preventDefault();
+      }
+    });
   });
   afterEach(() => {
+    stop();
     document.querySelectorAll('dialog').forEach((dialog) => dialog.remove());
   });
 
-  it.each([
+  it.each<[string, Request, Options]>([
     ['a click without a network', noNetwork, {}],
-    ['a form without a network', noNetwork, { method: 'post' as const }],
-    ['an answer of a proxy with nothing in it', answers(502, ''), {}],
-    ['an answer of white space', answers(504, ' \n'), {}],
+    ['a form without a network', noNetwork, { method: 'post' }],
+    ['an empty answer of a proxy', answers(502, ''), {}],
+    ['an answer of white space of a proxy', answers(504, ' \n'), {}],
   ])('says that the server cannot be reached, without an empty panel: %s', async (_name, request, options) => {
     await visit(request, options);
 
-    expect(message()).toBeInTheDocument();
+    expect(screen.getByText(LOST_CONNECTION.summary)).toBeInTheDocument();
     expect(screen.getByText(LOST_CONNECTION.detail)).toBeInTheDocument();
+    expect(panel()).toBeNull();
+    expect(left).toEqual([]);
+  });
+
+  it.each([200, 403, 404, 413, 429, 500])('does not speak of the connection when the server gave an empty answer: %s', async (status) => {
+    await visit(answers(status, ''));
+
+    expect(screen.getByText(EMPTY_ANSWER.summary)).toBeInTheDocument();
+    expect(messages()).toBe(1);
     expect(panel()).toBeNull();
   });
 
@@ -64,26 +92,78 @@ describe('LostConnection', () => {
     await visit(noNetwork);
     await visit(noNetwork);
 
-    expect(screen.getAllByText(LOST_CONNECTION.summary)).toHaveLength(2);
+    expect(messages()).toBe(2);
+  });
+
+  it('says nothing for a load in the background without a network, and leaves its error to Inertia', async () => {
+    await visit(noNetwork, { async: true });
+
+    expect(messages()).toBe(0);
+    expect(left).toEqual([expect.any(HttpNetworkError)]);
+  });
+
+  it('says nothing for an empty answer to a load in the background, and opens no empty panel', async () => {
+    await visit(answers(502, ''), { async: true });
+
+    expect(messages()).toBe(0);
+    expect(panel()).toBeNull();
   });
 
   it.each([
     ['without a network', noNetwork],
     ['with an empty answer', answers(502, '')],
-  ])('says nothing for a load in the background %s', async (_name, request) => {
-    // Without a message, the error goes on: Vitest would count it
-    const stop = router.on('networkError', (event) => event.preventDefault());
+  ])('says nothing for a load in the background %s after a click that worked', async (_name, request) => {
+    await visit(works);
     await visit(request, { async: true });
-    stop();
 
-    expect(message()).toBeNull();
+    expect(messages()).toBe(0);
+  });
+
+  it.each([
+    ['without a network', noNetwork],
+    ['with an empty answer', answers(502, '')],
+  ])('says nothing for a load in the background %s while a click waits, and once when the click fails too', async (_name, request) => {
+    let fail: (error: Error) => void = () => undefined;
+    const waits = new Promise<never>((_resolve, reject) => {
+      fail = reject;
+    });
+    http.setClient({ request: (config) => (String(config.url).includes(BACKGROUND) ? request() : waits) });
+    router.visit(PAGE);
+    router.visit(BACKGROUND, { async: true });
+    await settle();
+    expect(messages()).toBe(0);
+
+    fail(new HttpNetworkError('Network error', PAGE));
+    await settle();
+    expect(messages()).toBe(1);
+  });
+
+  it('leaves an error of the code to the console: the answer came', async () => {
+    const bug = new TypeError('An error of the code');
+    await visit(works, {
+      onSuccess: () => {
+        throw bug;
+      },
+    });
+
+    expect(messages()).toBe(0);
+    expect(left).toEqual([bug]);
+  });
+
+  it.each<[string, Request, Options]>([
+    ['without a network', noNetwork, { onNetworkError: () => false }],
+    ['with an empty answer', answers(502, ''), { onHttpException: () => false }],
+  ])('says nothing for a visit %s that has its own message', async (_name, request, options) => {
+    await visit(request, options);
+
+    expect(messages()).toBe(0);
     expect(panel()).toBeNull();
   });
 
   it('leaves an answer with a text to Inertia', async () => {
     await visit(answers(500, '<p>An error</p>'));
 
-    expect(message()).toBeNull();
+    expect(messages()).toBe(0);
     expect(panel()).not.toBeNull();
   });
 });

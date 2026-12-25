@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { HttpNetworkError } from '@inertiajs/core';
 import { http, router } from '@inertiajs/react';
 import type { ChatMessage } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
+import { LOST_CONNECTION } from '@/Components/LostConnection';
 import { emitSocketEvent, fakeEcho } from '@/test-utils/fake-echo';
 import { stubListLayout } from '@/test-utils/list-layout';
 import { spyOnFollowApi } from '@/test-utils/notifications';
@@ -568,5 +570,15 @@ describe('the component of a page follows its space or its item', () => {
     await waitFor(() => expect(asked).toHaveLength(3));
     expect(screen.getByDisplayValue('A text that stays')).toBe(field);
     expect(field).toHaveFocus();
+  });
+});
+
+describe('a visit without an answer', () => {
+  it('says that the server cannot be reached', async () => {
+    vi.spyOn(http.getClient(), 'request').mockRejectedValueOnce(new HttpNetworkError('Network error', spaceUrl('plans')));
+
+    await visitToItsEnd(spaceUrl('plans'));
+
+    expect(screen.getByText(LOST_CONNECTION.summary)).toBeInTheDocument();
   });
 });
