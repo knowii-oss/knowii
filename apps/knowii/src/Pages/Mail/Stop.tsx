@@ -12,9 +12,10 @@ export type MailStopState = 'confirm' | 'done' | 'undone' | 'invalid';
 interface Props {
   // WARNING: aligned with MailStopController.php
   state: MailStopState;
-  group: NotificationEmailGroup | null;
+  // The groups that the page names: the ones of the link, or after the undo the ones that are on. Empty for a link that is not valid
+  groups: readonly NotificationEmailGroup[];
   // The signed addresses of the stop (the POST of the button) and of the undo, and the signed addresses of the page after
-  // each one. Null in the states that do not use them
+  // each one. Null in the states that do not use them, and for an undo that cannot act any more
   stopUrl: string | null;
   doneUrl: string | null;
   undoUrl: string | null;
@@ -25,10 +26,10 @@ interface Props {
  * The page of the stop link of a notification email (#1478, ADR 0054, design 5.6 point 8 and 8.3 point 3). It opens
  * without a sign-in: the signature of the address is the proof. A GET changes nothing: the confirm state has one button.
  * The button sends the POST of the page (`source=page`), then the page shows what stopped and what still arrives, with
- * "Undo". The page names no person, no address and no community, because the link can be forwarded. The state is in text,
+ * "Undo" for 24 hours. A group that the settings turned off has no "Undo" (#1393, ADR 0084). The page names no person, no address and no community, because the link can be forwarded. The state is in text,
  * never only in a color or an icon. A failed POST shows an alert and keeps the focus on the button.
  */
-export default function MailStop({ state, group, stopUrl, doneUrl, undoUrl, undoneUrl }: Props) {
+export default function MailStop({ state, groups, stopUrl, doneUrl, undoUrl, undoneUrl }: Props) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   // A POST that is in flight: a second click or Enter does nothing
@@ -64,7 +65,7 @@ export default function MailStop({ state, group, stopUrl, doneUrl, undoUrl, undo
     }
   };
 
-  if (state === 'invalid' || group === null) {
+  if (state === 'invalid' || groups.length === 0) {
     return (
       <AppLayout browserPageTitle={MAIL_STOP_WORDS.invalidTitle} breadcrumbHome={breadcrumbHome()} contentWidth="form">
         <section aria-labelledby="mail-stop-title" className="mx-auto mt-6 flex max-w-3xl flex-col gap-4">
@@ -84,10 +85,10 @@ export default function MailStop({ state, group, stopUrl, doneUrl, undoUrl, undo
 
   const title =
     state === 'confirm'
-      ? MAIL_STOP_WORDS.confirmTitle(group)
+      ? MAIL_STOP_WORDS.confirmTitle(groups)
       : state === 'done'
-        ? MAIL_STOP_WORDS.doneTitle(group)
-        : MAIL_STOP_WORDS.undoneTitle(group);
+        ? MAIL_STOP_WORDS.doneTitle(groups)
+        : MAIL_STOP_WORDS.undoneTitle(groups);
 
   return (
     <AppLayout browserPageTitle={title} breadcrumbHome={breadcrumbHome()} contentWidth="form">
@@ -101,7 +102,7 @@ export default function MailStop({ state, group, stopUrl, doneUrl, undoUrl, undo
             <p className="text-base">{MAIL_STOP_WORDS.confirmText}</p>
             <div>
               <Button variant="primary" loading={busy} onClick={() => void post(stopUrl, doneUrl)}>
-                {MAIL_STOP_WORDS.confirmButton(group)}
+                {MAIL_STOP_WORDS.confirmButton(groups)}
               </Button>
             </div>
           </>
@@ -112,9 +113,11 @@ export default function MailStop({ state, group, stopUrl, doneUrl, undoUrl, undo
             <p className="text-base">{MAIL_STOP_WORDS.doneEveryCommunity}</p>
             <p className="text-base">{MAIL_STOP_WORDS.doneStillArrives}</p>
             <div className="flex flex-wrap items-center gap-3">
-              <Button variant="primary" loading={busy} onClick={() => void post(undoUrl, undoneUrl)}>
-                {MAIL_STOP_WORDS.undo}
-              </Button>
+              {undoUrl !== null && (
+                <Button variant="primary" loading={busy} onClick={() => void post(undoUrl, undoneUrl)}>
+                  {MAIL_STOP_WORDS.undo}
+                </Button>
+              )}
               <LinkButton href={route(USER_NOTIFICATIONS_URL)} variant="secondary" className="touch-target">
                 {MAIL_STOP_WORDS.emailSettings}
               </LinkButton>

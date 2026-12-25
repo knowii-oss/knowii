@@ -645,9 +645,13 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for(ProviderRemovals::LIMITER, static fn (string $address) => ProviderRemovals::limits($address));
 
         // The stop link of a notification email (#1478): per IP address for its three routes together, never per account (a
-        // stranger with bad links would use up the limit of another person)
+        // stranger with bad links would use up the limit of another person). A mailbox provider sends the one-click stops of
+        // many members from one address, so that number is high, and each link has a low one (#1393, ADR 0084)
         RateLimiter::for('mail-stop', static function (Request $request) {
-            return Limit::perMinute(Constants::MAIL_STOP_PER_ADDRESS_PER_MINUTE)->by('mail-stop:'.$request->ip());
+            return [
+                Limit::perMinute(Constants::MAIL_STOP_PER_ADDRESS_PER_MINUTE)->by('mail-stop:'.$request->ip()),
+                Limit::perMinute(Constants::MAIL_STOP_PER_LINK_PER_MINUTE)->by('mail-stop-link:'.hash('sha256', (string) $request->getQueryString())),
+            ];
         });
 
         // "Try this address again" (#1478): once an hour per account

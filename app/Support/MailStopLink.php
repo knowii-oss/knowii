@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use App\Enums\KnowiiNotificationEmailGroup;
-use App\Models\NotificationEmailChoice;
 use App\Models\User;
 use Illuminate\Support\Facades\URL;
 
@@ -53,12 +52,11 @@ final class MailStopLink
     }
 
     /**
-     * The undo: the state before the stop is part of the signed address, so no state is stored for it and nobody can
-     * invent another one. In slice 4b it is always the default of the group
+     * The undo. The address says nothing about the state before the stop: the row of the group holds it (#1393, ADR 0084)
      */
     public static function undo(string $userCuid, KnowiiNotificationEmailGroup ...$groups): string
     {
-        return URL::signedRoute('mail.stop.undo', self::parameters($userCuid, array_values($groups)) + ['restore' => NotificationEmailChoice::STATE_DEFAULT]);
+        return URL::signedRoute('mail.stop.undo', self::parameters($userCuid, array_values($groups)));
     }
 
     /**

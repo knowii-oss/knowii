@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Constants;
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
@@ -69,6 +70,16 @@ class NotificationEmailChoice extends Model
             'group' => KnowiiNotificationEmailGroup::class,
             'stopped_by_link_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The undo of the stop page can act: the link of an email stopped the group, and not too long ago
+     */
+    final public function canUndo(): bool
+    {
+        return $this->state === self::STATE_OFF
+            && $this->stopped_by_link_at !== null
+            && $this->stopped_by_link_at->greaterThan(now()->subHours(Constants::MAIL_STOP_UNDO_HOURS));
     }
 
     /**

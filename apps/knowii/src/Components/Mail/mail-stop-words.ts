@@ -3,40 +3,51 @@ import type { NotificationEmailGroup } from '@knowii/common';
 /**
  * The words of the stop page of a notification email (#1478, ADR 0054), in one place: the owner approved them word for word
  * (points 1 to 16 of "The words" of the brief). A word changes here, and nowhere else. The specs read these values. The page
- * names no person, no address and no community: the link of an email can be forwarded.
+ * names no person, no address and no community: the link of an email can be forwarded. One email can hold several groups
+ * (#1393, ADR 0084): the page names each one.
  */
 
-// The groups, as they show in a sentence and on a button
-export const EMAIL_GROUP_NAMES = {
-  replies_and_mentions: 'replies and mentions',
-  direct_messages: 'direct messages',
-  important_news: 'important news',
-  weekly_summary: 'the weekly summary',
-  events: 'events',
-} as const satisfies Record<NotificationEmailGroup, string>;
+// What each group holds, as it shows in a sentence and on a button
+const EMAIL_GROUP_PARTS = {
+  replies_and_mentions: ['replies', 'mentions'],
+  direct_messages: ['direct messages'],
+  important_news: ['important news'],
+  weekly_summary: ['the weekly summary'],
+  events: ['events'],
+} as const satisfies Record<NotificationEmailGroup, readonly string[]>;
 
-const isSummary = (group: NotificationEmailGroup): boolean => group === 'weekly_summary';
+/**
+ * The groups in a sentence: "replies, mentions and direct messages"
+ */
+export const emailGroupNames = (groups: readonly NotificationEmailGroup[]): string => {
+  const parts: string[] = groups.flatMap((group) => [...EMAIL_GROUP_PARTS[group]]);
+  const last = parts.pop() ?? '';
+
+  return parts.length === 0 ? last : `${parts.join(', ')} and ${last}`;
+};
+
+const isSummary = (groups: readonly NotificationEmailGroup[]): boolean => groups.length === 1 && groups[0] === 'weekly_summary';
 
 export const MAIL_STOP_WORDS = {
   // The confirm state: the browser title and the heading
-  confirmTitle: (group: NotificationEmailGroup): string =>
-    isSummary(group) ? 'Stop the weekly summary?' : `Stop emails about ${EMAIL_GROUP_NAMES[group]}?`,
+  confirmTitle: (groups: readonly NotificationEmailGroup[]): string =>
+    isSummary(groups) ? 'Stop the weekly summary?' : `Stop emails about ${emailGroupNames(groups)}?`,
   confirmText: 'Press the button to stop these emails. Nothing changes before you press it.',
-  confirmButton: (group: NotificationEmailGroup): string =>
-    isSummary(group) ? 'Stop the weekly summary' : `Stop emails about ${EMAIL_GROUP_NAMES[group]}`,
+  confirmButton: (groups: readonly NotificationEmailGroup[]): string =>
+    isSummary(groups) ? 'Stop the weekly summary' : `Stop emails about ${emailGroupNames(groups)}`,
 
-  // The done state (also a GET when the group is already off)
-  doneTitle: (group: NotificationEmailGroup): string =>
-    isSummary(group)
+  // The done state (also a GET when every group is already off)
+  doneTitle: (groups: readonly NotificationEmailGroup[]): string =>
+    isSummary(groups)
       ? 'You will not get the weekly summary any more.'
-      : `You will not get emails about ${EMAIL_GROUP_NAMES[group]} any more.`,
+      : `You will not get emails about ${emailGroupNames(groups)} any more.`,
   doneEveryCommunity: 'This counts for every community that you are in.',
   doneStillArrives: 'You still get sign-in links and the emails about your account. You still get the other emails that you chose.',
   undo: 'Undo',
   emailSettings: 'Email settings',
 
   // The undone state
-  undoneTitle: (group: NotificationEmailGroup): string => `Emails about ${EMAIL_GROUP_NAMES[group]} are on again.`,
+  undoneTitle: (groups: readonly NotificationEmailGroup[]): string => `Emails about ${emailGroupNames(groups)} are on again.`,
   undoneText: 'You get them as before.',
 
   // A link that is not valid

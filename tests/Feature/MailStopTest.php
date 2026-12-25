@@ -25,7 +25,9 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
@@ -121,15 +123,15 @@ test('the GET shows the confirm state and changes nothing (#1478)', function () 
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->component('Mail/Stop')
             ->where('state', 'confirm')
-            ->where('group', 'replies_and_mentions')
+            ->where('groups', ['replies_and_mentions'])
             ->where('stopUrl', $url)
             ->where('undoUrl', null));
 
     expect(msChoices())->toBe(0);
 });
 
-test('the GET of a group that is off shows the done state, with the undo (#1478)', function () {
-    NotificationEmailChoice::query()->create(['user_id' => $this->ada->id, 'group' => KnowiiNotificationEmailGroup::Events, 'state' => NotificationEmailChoice::STATE_OFF]);
+test('the GET of a group that a link stopped shows the done state, with the undo (#1478)', function () {
+    NotificationEmailChoice::query()->create(['user_id' => $this->ada->id, 'group' => KnowiiNotificationEmailGroup::Events, 'state' => NotificationEmailChoice::STATE_OFF, 'stopped_by_link_at' => now()]);
 
     $this->get(msPath(MailStopLink::for($this->ada, KnowiiNotificationEmailGroup::Events)))
         ->assertOk()
@@ -203,9 +205,143 @@ test('the button of the page stops, then the page shows the done state; the undo
         ->assertInertia(fn (AssertableInertia $page) => $page->where('state', 'undone')->where('stopUrl', null));
 });
 
+// Who stopped the group, and the state before (#1393, ADR 0084)
+
+/**
+ * The state and the state before of the row of a group, and whether a link stopped it. Null without a row
+ *
+ * @return array{string, string|null, bool}|null
+ */
+function msRow(User $user, KnowiiNotificationEmailGroup $group): ?array
+{
+    $row = NotificationEmailChoice::query()->where('user_id', $user->id)->where('group', $group->value)->first();
+
+    return $row === null ? null : [$row->state, $row->state_before, $row->stopped_by_link_at !== null];
+}
+
+function msUndo(User $user, KnowiiNotificationEmailGroup ...$groups): TestResponse
+{
+    return test()->post(msPath(MailStopLink::undo($user->cuid, ...$groups)))->assertStatus(303)->assertRedirect(MailStopLink::undone($user->cuid, ...$groups));
+}
+
+test('the undo gives back the state before the stop: the default, or another state (#1393)', function () {
+    [$summary, $events] = [KnowiiNotificationEmailGroup::WeeklySummary, KnowiiNotificationEmailGroup::Events];
+    NotificationEmailChoice::query()->create(['user_id' => $this->ada->id, 'group' => $summary, 'state' => 'weekly']);
+
+    msOneClick(MailStopLink::for($this->ada, $summary, $events))->assertStatus(200);
+    expect(msRow($this->ada, $summary))->toBe(['off', 'weekly', true])
+        ->and(msRow($this->ada, $events))->toBe(['off', null, true]);
+
+    // A second click keeps the first state and the first moment
+    Carbon::setTestNow(now()->addHour());
+    msOneClick(MailStopLink::for($this->ada, $summary, $events))->assertStatus(200);
+    expect(msRow($this->ada, $summary))->toBe(['off', 'weekly', true])
+        ->and(NotificationEmailChoice::query()->where('stopped_by_link_at', '2026-11-23 10:00:00')->count())->toBe(2);
+
+    msUndo($this->ada, $summary, $events);
+    expect(msRow($this->ada, $summary))->toBe(['weekly', null, false])
+        ->and(msRow($this->ada, $events))->toBeNull();
+});
+
+test('a group that is off in the settings stays off: a stop and an undo of a link do not change it, and the page has no undo (#1393)', function () {
+    [$replies, $messages] = [KnowiiNotificationEmailGroup::RepliesAndMentions, KnowiiNotificationEmailGroup::DirectMessages];
+    NotificationEmailChoice::query()->create(['user_id' => $this->ada->id, 'group' => $messages, 'state' => NotificationEmailChoice::STATE_OFF]);
+
+    $this->get(msPath(MailStopLink::for($this->ada, $messages)))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('state', 'done')->where('undoUrl', null)->where('undoneUrl', null));
+
+    // A mail with both groups: the undo gives back the one that the link stopped, and the page names that one
+    msOneClick(MailStopLink::for($this->ada, $replies, $messages))->assertStatus(200);
+    expect(msRow($this->ada, $messages))->toBe(['off', null, false]);
+    $this->get(msPath(MailStopLink::for($this->ada, $replies, $messages)))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('state', 'done')->where('groups', ['replies_and_mentions', 'direct_messages'])->where('undoUrl', MailStopLink::undo($this->ada->cuid, $replies, $messages)));
+    msUndo($this->ada, $replies, $messages);
+    expect(msRow($this->ada, $messages))->toBe(['off', null, false])
+        ->and(msRow($this->ada, $replies))->toBeNull();
+    $this->get(msPath(MailStopLink::undone($this->ada->cuid, $replies, $messages)))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('state', 'undone')->where('groups', ['replies_and_mentions']));
+
+    // Nothing to undo: the page says what is true
+    msUndo($this->ada, $messages);
+    $this->get(msPath(MailStopLink::undone($this->ada->cuid, $messages)))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('state', 'done')->where('undoUrl', null));
+});
+
+test('the undo works for 24 hours after the stop, then the page has none and an old address does nothing (#1393)', function () {
+    $group = KnowiiNotificationEmailGroup::Events;
+    msOneClick(MailStopLink::for($this->ada, $group))->assertStatus(200);
+
+    Carbon::setTestNow(CarbonImmutable::parse('2026-11-24T10:00:00Z'));
+    $this->get(msPath(MailStopLink::done($this->ada->cuid, $group)))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('state', 'done')->where('undoUrl', null));
+    msUndo($this->ada, $group);
+    expect(msRow($this->ada, $group))->toBe(['off', null, true]);
+
+    Carbon::setTestNow(CarbonImmutable::parse('2026-11-24T09:59:59Z'));
+    msUndo($this->ada, $group);
+    expect(msRow($this->ada, $group))->toBeNull();
+});
+
+test('an undo address that is used again, or after a new choice, does nothing (#1393)', function () {
+    $group = KnowiiNotificationEmailGroup::WeeklySummary;
+    msOneClick(MailStopLink::for($this->ada, $group))->assertStatus(200);
+    NotificationEmailChoice::query()->update(['state' => 'daily', 'stopped_by_link_at' => null, 'state_before' => null]);
+
+    msUndo($this->ada, $group);
+
+    expect(msRow($this->ada, $group))->toBe(['daily', null, false]);
+});
+
+test('the page asks again when one group of the link is on, and the address of the done state too (#1393)', function () {
+    [$replies, $messages] = [KnowiiNotificationEmailGroup::RepliesAndMentions, KnowiiNotificationEmailGroup::DirectMessages];
+    msOneClick(MailStopLink::for($this->ada, $messages))->assertStatus(200);
+
+    foreach ([MailStopLink::for($this->ada, $replies, $messages), MailStopLink::done($this->ada->cuid, $replies, $messages)] as $url) {
+        $this->get(msPath($url))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('state', 'confirm')->where('groups', ['replies_and_mentions', 'direct_messages'])->where('doneUrl', MailStopLink::done($this->ada->cuid, $replies, $messages))->where('undoUrl', null));
+    }
+});
+
+test('the stop changes the account of the link only (#1393)', function () {
+    $other = User::factory()->create();
+    $group = KnowiiNotificationEmailGroup::Events;
+    msOneClick(MailStopLink::for($other, $group))->assertStatus(200);
+    msOneClick(MailStopLink::for($this->ada, $group))->assertStatus(200);
+
+    msUndo($this->ada, $group);
+
+    expect(msRow($this->ada, $group))->toBeNull()
+        ->and(msRow($other, $group))->toBe(['off', null, true]);
+});
+
+test('the page reads the groups of the link and the account of the link only (#1393)', function () {
+    [$news, $messages, $summary] = [KnowiiNotificationEmailGroup::ImportantNews, KnowiiNotificationEmailGroup::DirectMessages, KnowiiNotificationEmailGroup::WeeklySummary];
+    msOneClick(MailStopLink::for(User::factory()->create(), $news))->assertStatus(200);
+    msOneClick(MailStopLink::for($this->ada, KnowiiNotificationEmailGroup::Events))->assertStatus(200);
+    NotificationEmailChoice::query()->create(['user_id' => $this->ada->id, 'group' => $messages, 'state' => NotificationEmailChoice::STATE_OFF]);
+    NotificationEmailChoice::query()->create(['user_id' => $this->ada->id, 'group' => $summary, 'state' => 'weekly']);
+
+    // Another account stopped this group
+    $this->get(msPath(MailStopLink::for($this->ada, $news)))->assertInertia(fn (AssertableInertia $page) => $page->where('state', 'confirm'));
+    // The stop of another group has an undo, this one has none
+    $this->get(msPath(MailStopLink::for($this->ada, $messages)))->assertInertia(fn (AssertableInertia $page) => $page->where('state', 'done')->where('undoUrl', null));
+    // A row that is not off
+    $this->get(msPath(MailStopLink::for($this->ada, $summary)))->assertInertia(fn (AssertableInertia $page) => $page->where('state', 'confirm'));
+});
+
+test('a signed address with a group that does not exist is not valid (#1393)', function () {
+    foreach (['events,nothing', '', 'events,'] as $value) {
+        $url = URL::signedRoute('mail.stop.show', ['user' => $this->ada->cuid, 'group' => $value]);
+
+        $this->get(msPath($url))->assertStatus(403)->assertInertia(fn (AssertableInertia $page) => $page->where('state', 'invalid'));
+        msOneClick($url)->assertStatus(403);
+    }
+    expect(msChoices())->toBe(0);
+});
+
 // A link that is not valid
 
-test('a changed user, group or restore gives 403: the page in its not valid state for the GET, an empty body for a POST, and nothing changes (#1478)', function (string $from, string $to, string $route) {
+test('a changed user or group gives 403: the page in its not valid state for the GET, an empty body for a POST, and nothing changes (#1478)', function (string $from, string $to, string $route) {
     $url = $route === 'undo'
         ? MailStopLink::undo($this->ada->cuid, KnowiiNotificationEmailGroup::Events)
         : MailStopLink::for($this->ada, KnowiiNotificationEmailGroup::Events);
@@ -216,7 +352,7 @@ test('a changed user, group or restore gives 403: the page in its not valid stat
     if ($route === 'show') {
         $this->get(msPath($changed))
             ->assertStatus(403)
-            ->assertInertia(fn (AssertableInertia $page) => $page->component('Mail/Stop')->where('state', 'invalid')->where('group', null));
+            ->assertInertia(fn (AssertableInertia $page) => $page->component('Mail/Stop')->where('state', 'invalid')->where('groups', []));
         $response = msOneClick($changed);
     } else {
         $response = $this->post(msPath($changed));
@@ -228,7 +364,7 @@ test('a changed user, group or restore gives 403: the page in its not valid stat
 })->with([
     'the user' => ['user=', 'user=x', 'show'],
     'the group' => ['group=events', 'group=important_news', 'show'],
-    'the restore' => ['restore=default', 'restore=off', 'undo'],
+    'the group of the undo' => ['group=events', 'group=important_news', 'undo'],
     'the signature' => ['signature=', 'signature=0', 'show'],
 ]);
 
@@ -255,16 +391,38 @@ test('a valid link of an account that does not exist gives the answers of a live
     expect(msChoices())->toBe(0);
 });
 
-test('the three routes share a limit per IP address: the 61st call in a minute gives 429, also with bad signatures (#1478)', function () {
-    for ($i = 0; $i < 60; $i++) {
-        $i % 2 === 0
-            ? $this->get('/mail/stop?user=x&group=events&signature=bad')->assertStatus(403)
-            : $this->call('POST', '/mail/stop/undo?user=x&group=events&restore=default&signature=bad')->assertStatus(403);
-    }
+test('the three routes share a limit per IP address: the 601st call in a minute gives 429, also with bad signatures (#1478, #1393)', function () {
+    // 597 calls of this address before, then one of each route
+    RateLimiter::increment(md5('mail-stop'.'mail-stop:127.0.0.1'), 60, 597);
+    $this->get('/mail/stop?user=x&group=events&signature=bad1')->assertStatus(403);
+    $this->call('POST', '/mail/stop?user=x&group=events&signature=bad2')->assertStatus(403);
+    $this->call('POST', '/mail/stop/undo?user=x&group=events&signature=bad3')->assertStatus(403);
 
-    $this->get('/mail/stop?user=x&group=events&signature=bad')->assertStatus(429);
+    $this->get('/mail/stop?user=x&group=events&signature=bad4')->assertStatus(429);
     msOneClick(MailStopLink::for($this->ada, KnowiiNotificationEmailGroup::Events))->assertStatus(429);
     expect(msChoices())->toBe(0);
+});
+
+test('a mailbox provider stops the emails of 200 members from one address in one minute (#1393)', function () {
+    $users = User::factory()->count(200)->create();
+
+    foreach ($users as $user) {
+        msOneClick(MailStopLink::for($user, KnowiiNotificationEmailGroup::RepliesAndMentions))->assertStatus(200);
+    }
+
+    expect(msChoices())->toBe(200);
+});
+
+test('one link has a limit of its own, from any address: the 11th call in a minute gives 429, and another link works (#1393)', function () {
+    $url = MailStopLink::for($this->ada, KnowiiNotificationEmailGroup::Events);
+    for ($i = 0; $i < 10; $i++) {
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.'.$i]);
+        msOneClick($url)->assertStatus(200);
+    }
+
+    $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.99']);
+    msOneClick($url)->assertStatus(429);
+    msOneClick(MailStopLink::for($this->ada, KnowiiNotificationEmailGroup::DirectMessages))->assertStatus(200);
 });
 
 test('a link of another key of the application works while that key is a previous key (#1478)', function () {
