@@ -2,9 +2,11 @@
 
 namespace App\Support;
 
+use App\Actions\Notifications\Notify;
 use App\Constants;
 use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiNotificationKind;
+use App\Enums\KnowiiReportReason;
 use App\Mail\ContentDecision;
 use App\Mail\ReportHandled;
 use App\Models\MailDelivery;
@@ -12,6 +14,7 @@ use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\Report;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -36,6 +39,19 @@ final class ModerationNotices
     {
         foreach (self::recipients($case) as [$userId, $kind]) {
             self::tellOne($case, $userId, $kind);
+        }
+    }
+
+    /**
+     * Writes the line about a new report for each person whom its case waits for, but not for the person who sent it. A second
+     * run for the same report writes nothing.
+     */
+    public static function tellTeam(Report $report): void
+    {
+        foreach (ModerationCases::awaitedDeciders([$report->moderation_case_id])[$report->moderation_case_id] ?? [] as $userId) {
+            if ($userId !== $report->reporter_id) {
+                self::tellDecider($report, $userId);
+            }
         }
     }
 
@@ -88,6 +104,35 @@ final class ModerationNotices
 
         return Report::query()->where('reporter_id', $user->id)->whereIn('moderation_case_id', $caseIds)->get(['id', 'cuid', 'moderation_case_id'])
             ->mapWithKeys(static fn (Report $report): array => [$report->moderation_case_id => $report->cuid])->all();
+    }
+
+    /**
+     * The different reasons of the reports of other people that stand, in the order of the enum, by the id of the case, for the
+     * lines about new reports. A report that was withdrawn leaves them
+     *
+     * @param  Collection<int, Notification>  $rows  the rows of one member
+     * @return array<int, list<KnowiiReportReason>>
+     */
+    public static function reportReasons(int $userId, Collection $rows): array
+    {
+        $caseIds = $rows->filter(static fn (Notification $row): bool => $row->kind === KnowiiNotificationKind::ReportNew)->pluck('moderation_case_id')->unique()->values()->all();
+        if ($caseIds === []) {
+            return [];
+        }
+
+        $found = Report::query()
+            ->whereIn('moderation_case_id', $caseIds)
+            ->where(static fn (Builder $others) => $others->whereNull('reporter_id')->orWhere('reporter_id', '!=', $userId))
+            ->distinct()
+            ->get(['moderation_case_id', 'reason'])
+            ->groupBy('moderation_case_id');
+
+        $reasons = [];
+        foreach ($found as $caseId => $reports) {
+            $reasons[(int) $caseId] = array_values(array_filter(KnowiiReportReason::cases(), static fn (KnowiiReportReason $reason): bool => $reports->contains('reason', $reason)));
+        }
+
+        return $reasons;
     }
 
     /**
@@ -182,6 +227,49 @@ final class ModerationNotices
             }
 
             return $line;
+        });
+
+        if ($line !== null) {
+            NotificationEvents::changed([$line]);
+        }
+    }
+
+    /**
+     * One person of the team: their line about the case, in one transaction, under the lock of the account, then the one of the
+     * case. The case stays open until the commit, so a decision at the same moment comes after the line, and its own job takes
+     * the line away. The case stays: the lock is not the one of a delete.
+     *
+     * A line that is not read says "New" again. After a line that was read, a new line comes. A line that was written or moved at
+     * or after the date of the report says it already: the job ran before.
+     */
+    private static function tellDecider(Report $report, int $userId): void
+    {
+        $line = DB::transaction(static function () use ($report, $userId): ?Notification {
+            $user = User::query()->whereKey($userId)->lock('for no key update')->first();
+            $case = ModerationCase::query()->whereKey($report->moderation_case_id)->where('status', KnowiiModerationCaseStatus::Open->value)->lock('for no key update')->first();
+            // Withdrawn since: the withdraw holds the lock of the case
+            if ($user === null || $case === null || ! Report::query()->whereKey($report->id)->exists()) {
+                return null;
+            }
+
+            $last = Notification::query()->where('user_id', $userId)->where('kind', KnowiiNotificationKind::ReportNew->value)->where('moderation_case_id', $case->id)->latest('id')->first();
+            if ($last !== null && $report->created_at !== null && $last->updated_at >= $report->created_at) {
+                return null;
+            }
+            if ($last !== null && $last->read_at === null) {
+                DB::update(Notify::BUNDLE, ['actor' => null, 'now' => now(), 'older' => $report->created_at, 'date' => $report->created_at, 'id' => $last->id]);
+
+                return $last;
+            }
+
+            return Notification::query()->create([
+                'user_id' => $userId,
+                'community_id' => $case->community_id,
+                'kind' => KnowiiNotificationKind::ReportNew,
+                'moderation_case_id' => $case->id,
+                'dedupe_key' => KnowiiNotificationKind::ReportNew->value.':'.$case->id,
+                'unseen_since' => $report->created_at,
+            ]);
         });
 
         if ($line !== null) {

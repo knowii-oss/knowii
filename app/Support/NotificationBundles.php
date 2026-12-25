@@ -40,19 +40,20 @@ use Illuminate\Support\Facades\DB;
 final class NotificationBundles
 {
     /**
-     * Load what the resource shows and set `bundledActors`, `others_count`, `items_count`, `follow_reason` and `report_cuid` on
-     * each row.
+     * Load what the resource shows and set `bundledActors`, `others_count`, `items_count`, `follow_reason`, `report_cuid` and
+     * `reportReasons` on each row.
      *
      * @param  Collection<int, Notification>  $rows  the rows of one member
      */
     public static function attach(User $user, Collection $rows): void
     {
-        $rows->loadMissing(['community', 'space', 'actor', 'post', 'page', 'event', 'moderationCase.community', 'comment.post', 'comment.communityResource', 'comment.event', 'chatMessage.parent']);
+        $rows->loadMissing(['community', 'space', 'actor', 'post', 'page', 'event', 'moderationCase.community', 'moderationCase.space', 'comment.post', 'comment.communityResource', 'comment.event', 'chatMessage.parent']);
 
         $blocked = array_values(DB::table('user_blocks')->where('blocker_id', $user->id)->pluck('blocked_id')->map(static fn ($id): int => is_numeric($id) ? (int) $id : 0)->all());
         $bundles = self::bundles($user, $rows, $blocked);
         $followReasons = self::followReasons($user, $rows);
         $reportCuids = ModerationNotices::reportCuids($user, $rows);
+        $reportReasons = ModerationNotices::reportReasons($user->id, $rows);
 
         $wanted = [];
         foreach ($rows as $row) {
@@ -72,6 +73,7 @@ final class NotificationBundles
             $row->setAttribute('items_count', $bundles[$row->id]['count'] ?? 0);
             $row->setAttribute('follow_reason', $followReasons[$row->id] ?? null);
             $row->setAttribute('report_cuid', $row->kind === KnowiiNotificationKind::ReportResult && $row->moderation_case_id !== null ? $reportCuids[$row->moderation_case_id] ?? null : null);
+            $row->reportReasons = $row->kind === KnowiiNotificationKind::ReportNew ? $reportReasons[$row->moderation_case_id ?? 0] ?? [] : [];
         }
     }
 

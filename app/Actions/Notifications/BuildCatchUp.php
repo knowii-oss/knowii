@@ -116,7 +116,7 @@ final class BuildCatchUp implements BuildsCatchUp
             $space = $row->space;
             $lines[] = [
                 'kind' => 'needs_you',
-                // The whole line, for a line about a decision on a report (#1480)
+                // The whole line, for a line about a report or a decision on a report (#1480)
                 'message' => ModerationMessages::ofLine($row),
                 'title' => NotificationResource::titleOf($row),
                 'excerpt' => NotificationResource::excerptOf($row),
@@ -320,6 +320,7 @@ final class BuildCatchUp implements BuildsCatchUp
             'event_slug' => null,
             'report_cuid' => null,
             'decision_cuid' => null,
+            'moderation_case_cuid' => null,
         ];
     }
 }

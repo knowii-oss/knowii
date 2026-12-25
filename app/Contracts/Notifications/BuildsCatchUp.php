@@ -19,13 +19,13 @@ use Illuminate\Validation\ValidationException;
  *
  * A `needs_you` line about an event that the member answered (#1482) also gives `notification_kind`, `event_change`,
  * `event_starts_at` and `event_ends_at`, so that the card writes what happened ("Cancelled: <title>"); they are null for
- * every other line. A `needs_you` line about a decision on a report (#1480) gives its whole text in `message`, null for every
- * other line.
+ * every other line. A `needs_you` line about a report or a decision on a report (#1480) gives its whole text in `message`,
+ * null for every other line.
  *
  * `has_more` is true when a source holds more than what is shown. The answer never holds a count of missed things. Every
  * line passes the reading rule of the member, and nothing of an author whom the member blocked shows. No text is stored.
  *
- * @phpstan-type Target array{post_slug: ?string, post_cuid: ?string, comment_cuid: ?string, chat_message_cuid: ?string, thread_cuid: ?string, resource_cuid: ?string, resource_slug: ?string, page_slug: ?string, event_cuid: ?string, event_slug: ?string, report_cuid: ?string, decision_cuid: ?string}
+ * @phpstan-type Target array{post_slug: ?string, post_cuid: ?string, comment_cuid: ?string, chat_message_cuid: ?string, thread_cuid: ?string, resource_cuid: ?string, resource_slug: ?string, page_slug: ?string, event_cuid: ?string, event_slug: ?string, report_cuid: ?string, decision_cuid: ?string, moderation_case_cuid: ?string}
  * @phpstan-type Line array{kind: 'needs_you'|'announcement'|'thread', message: ?string, title: ?string, excerpt: string, space: array{cuid: string, slug: string, name: string}|null, author: array{cuid: string, name: string, username: string, avatar_url: string|null}|null, date: CarbonInterface, target: Target, notification_kind: ?string, event_change: ?string, event_starts_at: ?CarbonInterface, event_ends_at: ?CarbonInterface}
  */
 interface BuildsCatchUp
