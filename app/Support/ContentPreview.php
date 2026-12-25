@@ -3,7 +3,7 @@
 namespace App\Support;
 
 /**
- * What a list shows of a text that a member wrote (#1593): the first words as plain text, the number of pictures and
+ * What a list, a notification or a calendar file shows of a text that a member wrote (#1593): the first words as plain text, the number of pictures and
  * videos, and the address of one small picture. It reads the stored HTML and makes no query.
  *
  * The HTML comes from App\Support\Markdown (ADR 0013), which escapes every "<", ">" and quote that a member types, in the
@@ -43,10 +43,21 @@ final readonly class ContentPreview
     private const int MAX_BYTES = 8000;
 
     /**
-     * The reading goes over this many tags and pieces of text at most, and an element that the excerpt leaves out is one of
-     * them. A text of words needs far less for an excerpt; a text of thousands of empty lines gets a shorter one, or none
+     * The reading goes over this many tags and pieces of text at most. An element that the excerpt leaves out is one of
+     * them, and so are the tags of a table that follow each other. A text of words needs far less for an excerpt; a text of
+     * thousands of empty lines gets a shorter one, or none
      */
     private const int MAX_STEPS = 1000;
+
+    /**
+     * The tags of a table that follow each other, with the line breaks between them: a large table without words is one step
+     */
+    private const string TABLE_TAGS = '~\G(?:</?(?:table|thead|tbody|tr|th|td)(?: [^>]*+)?>\s*+)++~';
+
+    /**
+     * ofMarkdown() renders this many characters of the source at most: far more than an excerpt needs
+     */
+    private const int MAX_MARKDOWN = 5000;
 
     private function __construct(
         public string $excerpt,
@@ -72,6 +83,17 @@ final readonly class ContentPreview
     }
 
     /**
+     * The preview of a Markdown text that has no stored HTML: the copy of a moderation case. It renders the beginning of
+     * the text, with no query. A video link stays a link, so the excerpt has its address.
+     *
+     * @param  int  $length  The longest excerpt, in characters
+     */
+    public static function ofMarkdown(string $markdown, int $length): self
+    {
+        return self::ofHtml(Markdown::render(mb_substr($markdown, 0, self::MAX_MARKDOWN), imageSizes: false, videos: false), $length);
+    }
+
+    /**
      * The preview of a deleted text
      */
     public static function empty(): self
@@ -91,6 +113,13 @@ final readonly class ContentPreview
 
         for ($step = 0; $step < self::MAX_STEPS && $read < self::MAX_BYTES && $offset < $end && $known <= $length; $step++) {
             if ($html[$offset] === '<') {
+                if (preg_match(self::TABLE_TAGS, $html, $tags, 0, $offset) === 1) {
+                    // The words of two cells never join
+                    $text .= ' ';
+                    $offset += strlen($tags[0]);
+
+                    continue;
+                }
                 $offset = self::afterTag($html, $offset, $withCode);
 
                 continue;
@@ -112,7 +141,7 @@ final readonly class ContentPreview
             $known += mb_strlen(PlainText::oneLine($piece) ?? '');
         }
 
-        return Excerpt::cut(PlainText::oneLine($text) ?? '', $length);
+        return PlainText::cut(PlainText::oneLine($text) ?? '', $length);
     }
 
     /**

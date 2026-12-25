@@ -12,6 +12,8 @@ use App\Enums\KnowiiReportItemKind;
 use App\Enums\KnowiiReportResult;
 use App\Http\Resources\ModerationCaseResource;
 use App\Support\CommunityRoles;
+use App\Support\ContentPreview;
+use App\Support\PlainText;
 use App\Support\SpaceReaders;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
@@ -215,6 +217,22 @@ class ModerationCase extends Model
     final public function space(): BelongsTo
     {
         return $this->belongsTo(Space::class);
+    }
+
+    /**
+     * The first words of the copy as plain text, "" without a copy. The copy of a post, a comment, a message and an event
+     * is Markdown; the copy of a resource and of a profile is plain text (App\Support\ReportableItems).
+     *
+     * @param  int  $length  The longest excerpt, in characters
+     */
+    final public function copyExcerpt(int $length): string
+    {
+        $copy = (string) $this->content_copy;
+
+        return match ($this->item_kind) {
+            KnowiiReportItemKind::Resource, KnowiiReportItemKind::Profile => PlainText::cut(PlainText::oneLine($copy) ?? '', $length),
+            default => ContentPreview::ofMarkdown($copy, $length)->excerpt,
+        };
     }
 
     final public function getRouteKeyName(): string

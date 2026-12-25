@@ -16,6 +16,7 @@ use App\Models\EventAnswer;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\Markdown;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -256,6 +257,13 @@ test('the file holds the lines of the design, the address of the page and the se
         ->and(ecfValue($file, 'DESCRIPTION'))->toBe('Bring your questions about the weekly review.\\n\\nEvent page: '.$page.'\\nMeeting: '.ECF_MEETING_URL)
         ->and(ecfValue($file, 'LOCATION'))->toBe(ECF_PLACE)
         ->and($file)->not->toContain('METHOD')->not->toContain('VALARM')->not->toContain('ORGANIZER')->not->toContain('ATTENDEE');
+});
+
+test('the description keeps the signs that the host typed', function () {
+    $body = 'I <3 notes. Call **foo_bar()** in C#';
+    $this->open->forceFill(['body' => $body, 'body_html' => Markdown::render($body), 'meeting_url' => null])->save();
+
+    expect(ecfValue((string) ecfGet('member', $this->open)->assertOk()->getContent(), 'DESCRIPTION'))->toStartWith('I <3 notes. Call foo_bar() in C#\\n\\nEvent page: ');
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

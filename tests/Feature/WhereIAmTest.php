@@ -505,6 +505,21 @@ test('the lines come in order: 2 that need me, 2 announcements, 1 thread, at mos
     expect($response->getContent())->not->toContain('count')->not->toContain('new_comments')->not->toContain('missed');
 });
 
+test('the excerpt of each kind of line keeps the signs that a person types', function () {
+    $typed = 'I <3 notes, a < b. Call **foo_bar()** in C#';
+    $mine = wiaPost($this->plain, $this->talk, 'Mine');
+    wiaNeedsYou($this->plain, wiaComment($this->other, $mine, now()->subHours(20), $typed));
+    wiaPost($this->moderator, $this->announce, 'An announcement', now()->subDay(), $typed);
+    $busy = wiaPost($this->owner, $this->talk, 'The busy thread');
+    NotificationFollow::query()->create(['user_id' => $this->plain->id, 'community_id' => $this->community->id, 'post_id' => $busy->id, 'state' => 'following', 'reason' => 'manual']);
+    wiaComment($this->other, $busy, now()->subHours(2), $typed);
+
+    $lines = $this->actingAs($this->plain)->getJson(wiaCatchUpPath($this->community, wiaSince()))->assertOk()->json('data.lines');
+
+    expect(array_column($lines, 'kind'))->toBe(['needs_you', 'announcement', 'thread'])
+        ->and(array_column($lines, 'excerpt'))->toBe(array_fill(0, 3, 'I <3 notes, a < b. Call foo_bar() in C#'));
+});
+
 test('has_more is false when every source fits what is shown', function () {
     $post = wiaPost($this->plain, $this->talk, 'Mine');
     NotificationFollow::query()->create(['user_id' => $this->plain->id, 'community_id' => $this->community->id, 'post_id' => $post->id, 'state' => 'following', 'reason' => 'wrote']);

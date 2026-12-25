@@ -51,7 +51,7 @@ final class IcsFile
      *
      * @param  string  $uid  The cuid of the event: stable for the life of the event, and it names nobody (RFC 7986 5.3)
      * @param  DateTimeInterface  $stamp  The last revision of what this file holds (DTSTAMP): never the time of the request
-     * @param  string  $description  The description of the event, in Markdown: its first 300 characters in plain text
+     * @param  string  $descriptionHtml  The description of the event, as its stored HTML: the first 300 characters of its plain text
      * @param  string  $pageUrl  The absolute address of the page of the event (URL, and the line "Event page:")
      * @param  ?string  $meetingUrl  The meeting address, only when this reader may see it
      * @param  ?string  $place  The place, only when this reader may see it
@@ -62,7 +62,7 @@ final class IcsFile
         DateTimeInterface $start,
         DateTimeInterface $end,
         string $title,
-        string $description,
+        string $descriptionHtml,
         string $pageUrl,
         ?string $meetingUrl,
         ?string $place,
@@ -72,7 +72,7 @@ final class IcsFile
         $meetingUrl = $meetingUrl === '' ? null : $meetingUrl;
         $place = $place === '' ? null : $place;
 
-        $excerpt = Excerpt::of($description, self::DESCRIPTION_LENGTH);
+        $excerpt = ContentPreview::ofHtml($descriptionHtml, self::DESCRIPTION_LENGTH)->excerpt;
         $details = [
             ...($excerpt === '' ? [] : [$excerpt, '']),
             self::PAGE_LABEL.$pageUrl,

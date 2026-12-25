@@ -2,8 +2,8 @@
 
 use App\Constants;
 use App\Support\ContentPreview;
-use App\Support\Excerpt;
 use App\Support\Markdown;
+use App\Support\PlainText;
 use Tests\TestCase;
 
 // The renderer reads the configuration (app.url)
@@ -107,8 +107,8 @@ it('never cuts a visible sign that has several characters', function (string $si
 
     expect($size)->toBeGreaterThan(1)
         ->and(previewOf($before.$sign.' and more')->excerpt)->toBe($before.'…')
-        // The other lists have the same cut
-        ->and(Excerpt::of($before.$sign.' and more', Constants::POST_EXCERPT_LENGTH))->toBe($before.'…')
+        // A plain text has the same cut
+        ->and(PlainText::cut($before.$sign.' and more', Constants::POST_EXCERPT_LENGTH))->toBe($before.'…')
         // A sign that has its place stays whole
         ->and(previewOf(substr($before, $size - 1).$sign.' and more')->excerpt)->toBe(substr($before, $size - 1).$sign.'…');
 })->with([
@@ -158,6 +158,16 @@ it('stops the reading after a number of tags, also when it found no words', func
         ->and(previewOf(str_repeat("- {$empty}\n", 1000)."\nWords")->excerpt)->toBe('');
 })->with(['empty list items' => [''], 'characters that show nothing' => ["\u{200B}"]]);
 
+it('finds the words after a large table that is empty or nearly empty', function (string $markdown, string $excerpt) {
+    expect(previewOf($markdown)->excerpt)->toBe($excerpt);
+})->with([
+    'an empty table with many rows' => [fn () => "| | |\n|---|---|\n".str_repeat("| | |\n", 5000)."\nWords after", 'Words after'],
+    'an empty table with many columns' => [fn () => str_repeat('| ', 5000)."|\n".str_repeat('|---', 5000)."|\n\nWords after", 'Words after'],
+    'an empty table with aligned columns' => [fn () => "| | |\n|:--|--:|\n".str_repeat("| | |\n", 1000)."\nWords after", 'Words after'],
+    'one word in the last row' => [fn () => "| | |\n|---|---|\n".str_repeat("| | |\n", 1000)."| | last |\n\nWords after", 'last Words after'],
+    'two words in cells next to each other' => ["|a|b|\n|---|---|\n|c|d|", 'a b c d'],
+]);
+
 it('stops the reading after a number of bytes of text, with or without tags', function (string $part) {
     // Parts of 24 bytes that give no word. The words after 7,200 bytes are read, the words after 9,600 bytes are not
     expect(ContentPreview::ofHtml(str_repeat($part, 300).'Words', 200)->excerpt)->toBe('Words')
@@ -177,8 +187,14 @@ it('is empty for the marker of a deleted text', function () {
         ->and(ContentPreview::empty()->thumbnailUrl)->toBeNull();
 });
 
-it('keeps the excerpt of a Markdown text as it is for the other lists', function () {
-    expect(Excerpt::of("# Hello\n\nA **bold** [link](https://example.com) text", 200))->toBe('Hello A bold link text')
-        ->and(Excerpt::of(str_repeat('a', 201), 200))->toBe(str_repeat('a', 199).'…')
-        ->and(Excerpt::of(str_repeat('a', 200), 200))->toBe(str_repeat('a', 200));
+it('reads a Markdown text that has no stored HTML, with the same rules', function () {
+    expect(ContentPreview::ofMarkdown("# Hello\n\nA **bold** [link](https://example.com), a < b in foo_bar() and C#", 200)->excerpt)->toBe('Hello A bold link, a < b in foo_bar() and C#')
+        ->and(ContentPreview::ofMarkdown(str_repeat('a', 201), 200)->excerpt)->toBe(str_repeat('a', 199).'…')
+        ->and(ContentPreview::ofMarkdown(str_repeat('a', 200), 200)->excerpt)->toBe(str_repeat('a', 200))
+        ->and(ContentPreview::ofMarkdown('', 200)->excerpt)->toBe('')
+        // No player here: the address of a video is a part of the text
+        ->and(ContentPreview::ofMarkdown('https://vimeo.com/76979871', 200)->excerpt)->toBe('https://vimeo.com/76979871')
+        // The words after the first 5,000 characters are not read
+        ->and(ContentPreview::ofMarkdown(str_repeat(' ', 4990)."\n\nHi", 200)->excerpt)->toBe('Hi')
+        ->and(ContentPreview::ofMarkdown(str_repeat(' ', 5000)."\n\nHi", 200)->excerpt)->toBe('');
 });
