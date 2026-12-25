@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\KnowiiEventChange;
 use App\Enums\KnowiiFollowReason;
 use App\Enums\KnowiiNotificationKind;
+use App\Enums\KnowiiReportReason;
 use App\Http\Resources\NotificationResource;
 use App\Support\InvitationGrants;
 use App\Traits\GeneratesCuid;
@@ -36,7 +37,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?int $chat_message_id
  * @property ?int $page_id
  * @property ?int $event_id
- * @property ?int $moderation_case_id The case of a line about a decision on a report (#1480)
+ * @property ?int $moderation_case_id The case of a line about a report or a decision on a report (#1480)
  * @property ?KnowiiEventChange $event_change What a line of the kind `event_changed` says (#1482); null for the other kinds
  * @property string $dedupe_key
  * @property ?Carbon $seen_at
@@ -98,6 +99,14 @@ class Notification extends Model
 
     /** @use HasFactory<NotificationFactory> */
     use HasFactory;
+
+    /**
+     * The reasons of the reports of the other people, for a line of the kind `report_new`. Set for the lines that an answer
+     * holds (NotificationBundles::attach()), not stored
+     *
+     * @var list<KnowiiReportReason>
+     */
+    public array $reportReasons = [];
 
     /**
      * @var list<string>

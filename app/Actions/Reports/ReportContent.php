@@ -3,6 +3,7 @@
 namespace App\Actions\Reports;
 
 use App\Constants;
+use App\Contracts\Notifications\Notifies;
 use App\Contracts\Reports\ReportsContent;
 use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiModerationContentAction;
@@ -318,8 +319,8 @@ class ReportContent implements ReportsContent
     }
 
     /**
-     * A new case, or a new person on it: the queue of the people who may decide loads again. The report is stored: an
-     * update that cannot be sent changes nothing of the answer
+     * A new case, or a new person on it: the queue of the people who may decide loads again, and each of them is told. The
+     * report is stored: an update that cannot be sent changes nothing of the answer
      */
     private static function updateTheTeam(Community $community, Report $report): void
     {
@@ -327,6 +328,12 @@ class ReportContent implements ReportsContent
             ModerationCasesChanged::dispatchFor($community, [$report->moderationCase]);
         } catch (Throwable $exception) {
             Log::warning('Live update of the queue of the reports not sent', [...self::logContext($community, $report), 'error' => $exception::class]);
+        }
+        // Their line (#1480)
+        try {
+            app(Notifies::class)->notifyReport($report);
+        } catch (Throwable $exception) {
+            Log::warning('The team was not told about a new report', [...self::logContext($community, $report), 'error' => $exception::class]);
         }
     }
 

@@ -12,6 +12,7 @@ use App\Events\Notifications\NotificationsChanged;
 use App\Jobs\FanOutNotifications;
 use App\Jobs\NotifyEventAnswers;
 use App\Jobs\TellAboutModerationCases;
+use App\Jobs\TellAboutNewReport;
 use App\Jobs\WriteNotifications;
 use App\Models\ChatMessage;
 use App\Models\Comment;
@@ -21,6 +22,7 @@ use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\Page;
 use App\Models\Post;
+use App\Models\Report;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\ModerationNotices;
@@ -71,9 +73,9 @@ use LogicException;
 final class Notify implements Notifies
 {
     /**
-     * A new item joins an open line (bundle())
+     * A new item joins an open line (bundle(), and a new report on a case: ModerationNotices)
      */
-    private const string BUNDLE = <<<'SQL'
+    public const string BUNDLE = <<<'SQL'
         update notifications
         set actor_id = :actor, seen_at = null, updated_at = :now,
             unseen_since = case when seen_at is null then least(unseen_since, cast(:older as timestamp)) else cast(:date as timestamp) end
@@ -198,6 +200,21 @@ final class Notify implements Notifies
         // A closed case waits for nobody: the lines about its new reports go first
         app(PrunesNotifications::class)->forModerationCases($caseIds);
         ModerationCase::query()->with('community')->whereKey($caseIds)->orderBy('id')->get()->each(ModerationNotices::tell(...));
+    }
+
+    final public function notifyReport(Report $report): void
+    {
+        if (! self::isSilenced()) {
+            TellAboutNewReport::dispatch($report->id);
+        }
+    }
+
+    final public function deliverReport(int $reportId): void
+    {
+        $report = Report::query()->find($reportId);
+        if ($report !== null) {
+            ModerationNotices::tellTeam($report);
+        }
     }
 
     final public function deliver(Post|Comment|ChatMessage $item): void

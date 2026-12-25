@@ -9,6 +9,7 @@ use App\Models\Comment;
 use App\Models\Event;
 use App\Models\Page;
 use App\Models\Post;
+use App\Models\Report;
 
 /**
  * Tells the members that a new post, comment, chat message, lesson or event is about (#1474, #1475, ADR 0042). Callers never
@@ -73,4 +74,16 @@ interface Notifies
      * @param  list<int>  $caseIds
      */
     public function deliverModeration(array $caseIds): void;
+
+    /**
+     * Queue the lines about a new report for the people who may decide on its case (#1480, ADR 0081), but not for the person
+     * who sent it. On the queue `notifications`, after the commit of the caller. It does nothing inside Notify::silenced(). A
+     * mute of the space and a block of the reporter do not stop it: the person is told because they moderate the community.
+     */
+    public function notifyReport(Report $report): void;
+
+    /**
+     * Write the lines about this report now. The queued job calls this: callers use notifyReport().
+     */
+    public function deliverReport(int $reportId): void;
 }
