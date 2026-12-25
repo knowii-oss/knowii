@@ -79,7 +79,8 @@ export function ConversationView(props: ConversationViewProps) {
     <section aria-labelledby="conversation-title" className="flex flex-col gap-3">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
         <div className="min-w-0">
-          <h2 id="conversation-title" className="truncate text-lg font-extrabold">
+          {/* The title holds names: a long one is shortened at its end, in its own direction of writing */}
+          <h2 id="conversation-title" dir="auto" className="truncate text-lg font-extrabold">
             {title}
           </h2>
           {!conversation.is_direct && (
