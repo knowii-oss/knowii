@@ -519,7 +519,7 @@ From Sébastien
 1. A member who blocked another member (ADR 0028) gets no notification of any kind that this person causes: no comment line, no reply line, no mention, no message.
 2. A grouped line ("Anna and 3 others") never names and never counts a blocked person.
 3. The summary never shows content of a blocked author under "About you" or "New".
-4. The block is checked when the row is written and at the last moment before a send. A block that comes after the row deletes the row.
+4. The block is checked when the row is written and at the last moment before a send. A block that comes after the row deletes the row, or leaves it with the items of the others.
 5. The blocked person is never told.
 6. Direct messages follow ADR 0028: no new message can be sent in either direction, so no notification exists.
 

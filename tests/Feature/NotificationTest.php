@@ -392,10 +392,10 @@ test('a member who blocked the author is not told, the author is told in the oth
     expect(ntfRows($this->replier))->toHaveCount(1);
 });
 
-test('a new block deletes the rows that the blocked member caused, and tells the other tabs', function () {
+test('a new block takes what the blocked member caused out of the rows, and tells the other tabs', function () {
     $post = ntfPost($this->author, $this->space);
     ntfComment($this->replier, $post);
-    ntfComment($this->third, $post, 'Not blocked');
+    $kept = ntfComment($this->third, $post, 'Not blocked');
     $other = ntfPost($this->third, $this->space, 'Third post', 'Third post of the tests');
     ntfComment($this->replier, $other);
     // The row of the author bundles both comments: the last author is the member who stays
@@ -404,10 +404,14 @@ test('a new block deletes the rows that the blocked member caused, and tells the
     Event::fake([NotificationsChanged::class]);
     app(BlocksMembers::class)->block($this->author, $this->replier);
 
-    // The subject of the bundle is the comment of the blocked member: the row goes too
-    expect(ntfRows($this->author))->toHaveCount(0)
+    // The subject of the bundle was the comment of the blocked member: the row stays with the comment of the other one
+    expect(ntfRows($this->author)->sole()->comment_id)->toBe($kept->id)
         ->and(ntfRows($this->third))->toHaveCount(1);
-    Event::assertDispatched(NotificationsChanged::class, fn (NotificationsChanged $event) => $event->userCuid === $this->author->cuid && $event->notificationCuid !== null);
+    Event::assertDispatched(NotificationsChanged::class, fn (NotificationsChanged $event) => $event->userCuid === $this->author->cuid && $event->notificationCuid === null);
+
+    // A row with nothing else goes
+    app(BlocksMembers::class)->block($this->author, $this->third);
+    expect(ntfRows($this->author))->toHaveCount(0);
 });
 
 // Deletions
