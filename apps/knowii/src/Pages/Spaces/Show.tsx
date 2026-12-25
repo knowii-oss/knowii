@@ -123,11 +123,14 @@ export default function SpacePage(props: Props) {
         community={community}
         spaceGroups={props.spaceGroups}
         activeSpaceCuid={space.cuid}
-        // A grid of resources uses the width; a list of posts reads better in a column
-        contentWidth={space.type === 'resources' ? 'wide' : 'readable'}
+        // A grid of resources uses the width, and so does the column of a thread beside a chat (#1582); a list of posts reads
+        // better in a column
+        contentWidth={space.type === 'resources' || isChat ? 'wide' : 'readable'}
         fillsScreen={isChat}
       >
-        <SpaceHeader community={community} space={space} folds={isChat} />
+        <div className={isChat ? 'readable-width' : undefined}>
+          <SpaceHeader community={community} space={space} folds={isChat} />
+        </div>
 
         {space.type === 'discussion' && props.posts ? (
           <PostList

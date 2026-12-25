@@ -27,9 +27,9 @@ export interface ChatMessageItemProps {
   onEdit: (message: ChatMessage) => void;
   onDelete: (message: ChatMessage) => void;
   /**
-   * Open the thread of the message. Absent for the replies (one level).
+   * Open the thread of the message. Absent for the replies (one level). `opener` is the button: the focus comes back to it
    */
-  onOpenThread?: ((message: ChatMessage) => void) | undefined;
+  onOpenThread?: ((message: ChatMessage, opener: HTMLElement) => void) | undefined;
   /**
    * Prefix of the id of the message in the page (`message-{cuid}`): the target of a link from a notification (#1484). The
    * thread panel shows the same messages again, so it gives another prefix.
@@ -94,7 +94,7 @@ export function ChatMessageItem(props: ChatMessageItemProps) {
             itemLabel={`the message by ${authorName}`}
           />
           {props.onOpenThread && (
-            <Button variant="ghost" size="sm" onClick={() => props.onOpenThread?.(message)}>
+            <Button variant="ghost" size="sm" onClick={(event) => props.onOpenThread?.(message, event.currentTarget)}>
               <FaComments aria-hidden="true" />
               Reply in thread
             </Button>
@@ -148,7 +148,7 @@ function ThreadSummary({ message, onOpenThread }: ChatMessageItemProps) {
   return (
     <button
       type="button"
-      onClick={() => onOpenThread?.(message)}
+      onClick={(event) => onOpenThread?.(message, event.currentTarget)}
       className="touch-target w-fit cursor-pointer gap-1 rounded text-sm font-bold text-secondary-text hover:underline"
     >
       {message.reply_count === 1 ? '1 reply' : `${message.reply_count} replies`}

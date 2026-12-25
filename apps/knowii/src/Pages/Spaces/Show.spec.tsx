@@ -34,8 +34,16 @@ vi.mock('@/Layouts/AppLayout', () => ({
   ),
 }));
 vi.mock('@/Components/Spaces/CommunityShell', () => ({
-  CommunityShell: ({ children, fillsScreen }: { children: React.ReactNode; fillsScreen?: boolean }) => (
-    <div data-testid="shell" data-fills-screen={fillsScreen}>
+  CommunityShell: ({
+    children,
+    fillsScreen,
+    contentWidth,
+  }: {
+    children: React.ReactNode;
+    fillsScreen?: boolean;
+    contentWidth?: string;
+  }) => (
+    <div data-testid="shell" data-fills-screen={fillsScreen} data-content-width={contentWidth}>
       {children}
     </div>
   ),
@@ -311,8 +319,18 @@ describe('SpacePage, a chat on a small screen (#1582)', () => {
     expect(link.closest('.md\\:hidden')).not.toBeNull();
   });
 
+  it('is wide, for the thread beside the messages, and keeps the words above them at a width that reads well', () => {
+    renderPage(chatSpace);
+
+    expect(screen.getByTestId('shell')).toHaveAttribute('data-content-width', 'wide');
+    expect(screen.getByText('Say hello here').closest('.readable-width')).not.toBeNull();
+    expect(screen.getByText('The chat').closest('.readable-width')).toBeNull();
+  });
+
   it('changes nothing for the other spaces', () => {
     renderPage({ ...chatSpace, type: 'pages' } as Space);
+
+    expect(screen.getByTestId('shell')).toHaveAttribute('data-content-width', 'readable');
 
     expect(screen.getByTestId('layout')).toHaveAttribute('data-fills-screen', 'false');
     expect(screen.getByTestId('shell')).toHaveAttribute('data-fills-screen', 'false');

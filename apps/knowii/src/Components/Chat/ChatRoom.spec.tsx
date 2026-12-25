@@ -11,6 +11,12 @@ import { spaceChatBackend } from './chat-backend';
 import { ChatRoom } from './ChatRoom';
 import type { ChatRoomProps } from './ChatRoom';
 
+// The room writes the open thread in the address (use-thread-address.ts)
+vi.mock('@inertiajs/react', async (original) => ({
+  ...(await original<object>()),
+  router: (await import('@/test-utils/fake-router')).fakeRouter,
+}));
+
 const chat = knowiiApiClient.communities.chat;
 const backend = spaceChatBackend('c1', 's1');
 
@@ -101,6 +107,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  window.history.replaceState(null, '', '/');
 });
 
 describe('the room on a small screen (#1582)', () => {
@@ -189,7 +196,7 @@ describe('the right to write ends while the page is open (#1582)', () => {
 
     rerender(room({ ...withThread, ...readOnly }));
     expect(within(panel).queryByRole('textbox')).not.toBeInTheDocument();
-    expect(log('Replies')).toHaveFocus();
+    expect(within(panel).getByRole('group', { name: 'First message and replies' })).toHaveFocus();
 
     rerender(room(withThread));
     expect(within(panel).getByRole('textbox', { name: 'Reply in the thread' })).toHaveValue('A reply');
@@ -348,8 +355,9 @@ describe('the place in the messages (#1582)', () => {
   it("in a thread, keeps the place of a reader of older replies, and shows one's own reply", async () => {
     render(room(withThread));
     await openThread([1, 2, 3, 4, 5].map((n) => reply(`r${n}`, `Reply ${n}`, 'ada')));
-    const replies = log('Replies');
-    expect(replies.scrollTop).toBe(1000);
+    // The first message scrolls with its replies
+    const replies = screen.getByRole('group', { name: 'First message and replies' });
+    expect(replies.scrollTop).toBe(1200);
     scrollTo(replies, 100);
 
     await comes(reply('r6', 'News', 'ada'));
@@ -359,6 +367,6 @@ describe('the place in the messages (#1582)', () => {
     vi.spyOn(chat, 'create').mockResolvedValue(ok(reply('r7', 'Hello')));
     await userEvent.type(screen.getByRole('textbox', { name: 'Reply in the thread' }), 'Hello{Enter}');
     await waitFor(() => expect(replies).toHaveTextContent('Hello'));
-    expect(replies.scrollTop).toBe(1400);
+    expect(replies.scrollTop).toBe(1600);
   });
 });

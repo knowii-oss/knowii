@@ -1,16 +1,16 @@
 import type { ChatMessage } from '@knowii/common';
 import { ChatComposer } from './ChatComposer';
+import type { TypedText } from './typed-texts';
 
 export interface ChatEditComposerProps {
   message: ChatMessage;
   /**
-   * The text that the field starts with: the text of the message, or what the member typed before the form went away
+   * The text of the edit: it starts with the text of the message, or with what the member typed before the form went away
    */
-  text: string;
+  text: TypedText;
   communityCuid: string;
   onSave: (message: ChatMessage, body: string) => Promise<boolean>;
   onCancel: (message: ChatMessage) => void;
-  onTextChange: (message: ChatMessage, text: string) => void;
   onFocusLost: () => void;
 }
 
@@ -19,18 +19,17 @@ export interface ChatEditComposerProps {
  * the whole width, and the same place for the hands. The message in the list says "Editing". Give it the cuid of the
  * message as `key`: the edit of another message starts with the text of that message.
  */
-export function ChatEditComposer({ message, text, communityCuid, onSave, onCancel, onTextChange, onFocusLost }: ChatEditComposerProps) {
+export function ChatEditComposer({ message, text, communityCuid, onSave, onCancel, onFocusLost }: ChatEditComposerProps) {
   return (
     <ChatComposer
       id={`edit-${message.cuid}`}
       communityCuid={communityCuid}
       label="Edit your message"
-      initialValue={text}
+      text={text}
       submitLabel="Save"
       autoFocus
       onSend={(body) => onSave(message, body)}
       onCancel={() => onCancel(message)}
-      onTextChange={(changed) => onTextChange(message, changed)}
       onFocusLost={onFocusLost}
     />
   );

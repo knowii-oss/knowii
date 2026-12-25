@@ -44,6 +44,13 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
     expect(css.split('--toaster-bottom:')).toHaveLength(3);
   });
 
+  it('puts the messages of the application at the left of a chat, as narrow as the navigation, from md up', () => {
+    // The field of the room, the column of a thread and its drawer are at the right of the navigation
+    expect(css).toContain(
+      compact('@media (width >= 960px) { :root:has([data-fills-screen]) { --toaster-align: flex-start; --toaster-width: 16rem; } }'),
+    );
+  });
+
   it('gives each part of the page the height that is left, with a basis in a length and no minimum of 0', () => {
     expect(css).toContain(
       compact(

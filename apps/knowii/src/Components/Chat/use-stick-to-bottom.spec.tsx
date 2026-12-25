@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useEffect } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ListLayout } from '@/test-utils/list-layout';
 import { stubListLayout } from '@/test-utils/list-layout';
@@ -16,8 +17,13 @@ afterEach(() => {
   layout.restore();
 });
 
+let reveal: (id: string) => void;
+
 function List({ count, kept = null, shown = true }: { count: number; kept?: string | null; shown?: boolean }) {
-  const { attachList, onScroll } = useStickToBottom(count, kept);
+  const { attachList, onScroll, reveal: revealIt } = useStickToBottom(count, kept);
+  useEffect(() => {
+    reveal = revealIt;
+  }, [revealIt]);
   return shown ? (
     <div role="log" aria-label="List" ref={attachList} onScroll={onScroll}>
       <p id="kept">Kept</p>
@@ -31,6 +37,12 @@ function scrollTo(top: number): void {
   list().scrollTop = top;
   fireEvent.scroll(list());
 }
+
+const placeKept = (top: number, height: number) =>
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const [start, size] = ['kept', 'outside'].includes(this.id) ? [top, height] : [100, 400];
+    return { top: start, bottom: start + size, height: size } as DOMRect;
+  });
 
 describe('useStickToBottom (#1582)', () => {
   it('starts at the bottom, and stays there when a message comes', () => {
@@ -119,12 +131,6 @@ describe('useStickToBottom (#1582)', () => {
 
   describe('with an element to keep in view', () => {
     // The list shows 100 to 500 px of the window
-    const placeKept = (top: number, height: number) =>
-      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-        const [start, size] = ['kept', 'outside'].includes(this.id) ? [top, height] : [100, 400];
-        return { top: start, bottom: start + size, height: size } as DOMRect;
-      });
-
     it.each([
       ['above the list', 40, 50, 440],
       ['under the list', 480, 50, 530],
@@ -207,6 +213,34 @@ describe('useStickToBottom (#1582)', () => {
       resizeTo(200);
 
       expect(list().scrollTop).toBe(200);
+    });
+  });
+
+  describe('an element to show while the list changes its size', () => {
+    it('stays in view for each change of size, and the next message brings the bottom back', () => {
+      const { rerender } = render(<List count={1} />);
+      scrollTo(600);
+      placeKept(-150, 50);
+
+      reveal('kept');
+      expect(list().scrollTop).toBe(750);
+      resizeTo(300);
+      expect(list().scrollTop).toBe(750);
+
+      rerender(<List count={2} />);
+      expect(list().scrollTop).toBe(1000);
+    });
+
+    it('is left alone once the reader scrolls', () => {
+      render(<List count={1} />);
+      scrollTo(600);
+      placeKept(-150, 50);
+      reveal('kept');
+
+      scrollTo(300);
+      resizeTo(300);
+
+      expect(list().scrollTop).toBe(300);
     });
   });
 });

@@ -280,6 +280,17 @@
   }
 }
 
+/*
+ * From md up, a chat has a field in the middle of the window, and the one of a thread at the right. The messages show at the
+ * left, as wide as the navigation of the spaces (15rem, and the edge of the page): they cover no field and no button.
+ */
+:root:has([data-fills-screen]) {
+  @variant md {
+    --toaster-align: flex-start;
+    --toaster-width: 16rem;
+  }
+}
+
 /* Long text (posts, resources, profiles): about 75 characters per line */
 @utility readable-width {
   @apply w-full max-w-3xl;
