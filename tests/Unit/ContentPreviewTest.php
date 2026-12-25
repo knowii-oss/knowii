@@ -186,17 +186,17 @@ it('stops the reading after a number of bytes of text, with or without tags', fu
     'with tags' => ['<p>'.str_repeat("\u{200B}", 8).'</p>'],
 ]);
 
-it('says what a text without words holds: the alternative text of its first picture, else one word', function (string $markdown, string $summary) {
+it('says what a text without words holds: "Picture" with the alternative text of its first picture, else one word', function (string $markdown, string $summary) {
     $preview = previewOf($markdown);
 
     expect($preview->summary)->toBe($summary);
 })->with([
     'words: the excerpt' => ["Hello\n\n![The garden](/storage/a.webp)", 'Hello'],
-    'a picture with an alternative text' => ['![The "old" garden & a < b](/storage/a.webp)', 'The "old" garden & a < b'],
-    'a picture of another site' => ['![The garden](https://example.com/a.png)', 'The garden'],
+    'a picture with an alternative text' => ['![The "old" garden & a < b](/storage/a.webp)', 'Picture: The "old" garden & a < b'],
+    'a picture of another site' => ['![The garden](https://example.com/a.png)', 'Picture: The garden'],
     'a picture without an alternative text' => ['![](/storage/a.webp)', 'Picture'],
     'an alternative text that shows nothing' => ["![\u{200B}](/storage/a.webp)", 'Picture'],
-    'two pictures: the first one' => ["![One](/storage/a.webp)\n![Two](/storage/b.webp)", 'One'],
+    'two pictures: the first one' => ["![One](/storage/a.webp)\n![Two](/storage/b.webp)", 'Picture: One'],
     'a picture and a code block' => ["![](/storage/a.webp)\n\n```\nnpm test\n```", 'Picture'],
     'a video' => ['https://vimeo.com/76979871', 'Video'],
     'only code' => ["```\nnpm test\n```", 'npm test'],
@@ -205,8 +205,8 @@ it('says what a text without words holds: the alternative text of its first pict
     'nothing' => ['', ''],
 ]);
 
-it('cuts the alternative text of a picture as an excerpt', function () {
-    expect(previewOf('!['.str_repeat('a', 300).'](/storage/a.webp)')->summary)->toBe(str_repeat('a', Constants::POST_EXCERPT_LENGTH - 1).'…');
+it('cuts the words for a picture as an excerpt', function () {
+    expect(previewOf('!['.str_repeat('a', 300).'](/storage/a.webp)')->summary)->toBe('Picture: '.str_repeat('a', Constants::POST_EXCERPT_LENGTH - 10).'…');
 });
 
 it('is empty for the marker of a deleted text', function () {
@@ -217,7 +217,7 @@ it('is empty for the marker of a deleted text', function () {
 
 it('reads a Markdown text that has no stored HTML, with its code blocks', function () {
     expect(ContentPreview::ofMarkdown("Hi\n\n```\nnpm test\n```\n\nBye", 200)->summary)->toBe('Hi npm test Bye')
-        ->and(ContentPreview::ofMarkdown('![The garden](/storage/a.webp)', 200)->summary)->toBe('The garden');
+        ->and(ContentPreview::ofMarkdown('![The garden](/storage/a.webp)', 200)->summary)->toBe('Picture: The garden');
 
     expect(ContentPreview::ofMarkdown("# Hello\n\nA **bold** [link](https://example.com), a < b in foo_bar() and C#", 200)->excerpt)->toBe('Hello A bold link, a < b in foo_bar() and C#')
         ->and(ContentPreview::ofMarkdown(str_repeat('a', 201), 200)->excerpt)->toBe(str_repeat('a', 199).'…')

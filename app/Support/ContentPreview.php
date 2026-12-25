@@ -16,7 +16,7 @@ namespace App\Support;
  *
  * A list of posts shows the excerpt next to the counts and the small picture. A reader that shows words only (a
  * notification, "Catch up", a moderation case, a calendar file) takes the summary: the excerpt, and for a text without words
- * the alternative text of its first picture, else "Picture", "Video" or "Code".
+ * "Picture: " with the alternative text of its first picture, else "Picture", "Video" or "Code".
  *
  * The work has a limit: the reading of the words stops when the excerpt is known, after MAX_BYTES of text, and after
  * MAX_STEPS tags and pieces of text. The counts search the whole HTML for a fixed text, without reading it.
@@ -94,7 +94,7 @@ final readonly class ContentPreview
 
         $summary = match (true) {
             $excerpt !== '' => $excerpt,
-            $images > 0 => self::alternativeText($html, $length) ?? 'Picture',
+            $images > 0 => self::pictureWords($html, $length),
             $videos > 0 => 'Video',
             str_contains($html, self::CODE_BLOCK) => 'Code',
             default => '',
@@ -104,17 +104,17 @@ final readonly class ContentPreview
     }
 
     /**
-     * The alternative text of the first picture, null when it has none or shows nothing
+     * The words for a text that holds only pictures: "Picture: " and the alternative text of the first one, so that nobody
+     * reads it as typed words. "Picture" alone when it has none, or one that shows nothing
      */
-    private static function alternativeText(string $html, int $length): ?string
+    private static function pictureWords(string $html, int $length): string
     {
-        if (preg_match('/<img [^>]*>/', $html, $image) !== 1 || preg_match('/ alt="([^"]*)"/', $image[0], $text) !== 1) {
-            return null;
+        $text = '';
+        if (preg_match('/<img [^>]*>/', $html, $image) === 1 && preg_match('/ alt="([^"]*)"/', $image[0], $alternative) === 1) {
+            $text = PlainText::oneLine(html_entity_decode($alternative[1], ENT_QUOTES | ENT_HTML5)) ?? '';
         }
 
-        $words = PlainText::cut(PlainText::oneLine(html_entity_decode($text[1], ENT_QUOTES | ENT_HTML5)) ?? '', $length);
-
-        return $words === '' ? null : $words;
+        return $text === '' ? 'Picture' : PlainText::cut('Picture: '.$text, $length);
     }
 
     /**
