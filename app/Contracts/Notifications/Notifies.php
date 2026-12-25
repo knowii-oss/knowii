@@ -60,8 +60,8 @@ interface Notifies
 
     /**
      * Queue the lines and the emails about closed moderation cases (#1480, ADR 0081): to the author of the content when the
-     * decision removed the content or the author, and to each reporter. On the queue `notifications`, after the commit of the
-     * caller. Notify::silenced() does not stop it: a person has the right to read a decision about them.
+     * decision removed the content or the author, and to each reporter. The lines of the team about new reports on these cases
+     * go. On the queue `notifications`, after the commit of the caller. Notify::silenced() does not stop it: a person has the right to read a decision about them.
      *
      * @param  list<int>  $caseIds
      */

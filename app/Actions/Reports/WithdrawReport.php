@@ -2,6 +2,7 @@
 
 namespace App\Actions\Reports;
 
+use App\Contracts\Notifications\PrunesNotifications;
 use App\Contracts\Reports\WithdrawsReports;
 use App\Events\ModerationCases\ModerationCasesChanged;
 use App\Exceptions\BusinessException;
@@ -23,7 +24,8 @@ use Illuminate\Support\Facades\Log;
  * the release does the rest (HoldModerationCaseCommand).
  *
  * The row of the case is locked: a report of another person at the same moment either joins the case before the withdraw,
- * or opens a new case after it. The people who may decide on the case get a live update of their queue.
+ * or opens a new case after it. The people who may decide on the case get a live update of their queue, and their line about
+ * the report goes when no report of another person is left (#1480).
  */
 class WithdrawReport implements WithdrawsReports
 {
@@ -56,11 +58,13 @@ class WithdrawReport implements WithdrawsReports
             // A held case stays whole until its release: the report leaves the list of its reporter and stays with the case
             if ($case->held_at !== null) {
                 $locked->forceFill(['withdrawn_at' => now()])->save();
+                app(PrunesNotifications::class)->forModerationCases([$case->id]);
 
                 return;
             }
 
             $locked->delete();
+            app(PrunesNotifications::class)->forModerationCases([$case->id]);
             if (! Report::query()->where('moderation_case_id', $case->id)->exists()) {
                 $case->delete();
             }

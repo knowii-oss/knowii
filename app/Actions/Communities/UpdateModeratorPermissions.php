@@ -5,6 +5,7 @@ namespace App\Actions\Communities;
 use App\Contracts\Communities\UpdatesModeratorPermissions;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiModeratorPermission;
+use App\Jobs\PruneUnviewableNotifications;
 use App\Models\Community;
 use App\Models\User;
 use App\Support\LiveConnections;
@@ -45,6 +46,10 @@ class UpdateModeratorPermissions implements UpdatesModeratorPermissions
             /** @var list<string> $moderators */
             $moderators = $community->users()->wherePivot('role', KnowiiCommunityMemberRole::Moderator)->pluck('users.cuid')->all();
             LiveConnections::endFor(...$moderators);
+        }
+        // Without "delete content", the moderators decide on no report: their lines about new reports go (#1480)
+        if (in_array(KnowiiModeratorPermission::DeleteContent->value, $wentOff, true)) {
+            PruneUnviewableNotifications::dispatch($community);
         }
 
         return $community;

@@ -16,15 +16,26 @@ use App\Models\User;
 interface PrunesNotifications
 {
     /**
-     * The rows of the "groups" spaces of the community (or of one space) whose recipient cannot view the space any more.
+     * The rows of the "groups" spaces of the community (or of one space) whose recipient cannot view the space any more, and
+     * the rows of the community about a new report whose recipient may not decide on its case any more (#1480).
      */
     public function forAccess(Community $community, ?Space $space = null): int;
 
     /**
      * The member leaves or is removed: their rows in the community, with their follows, their levels and the stop of its
-     * email. The rows about a decision on a report stay (#1480). The count is the one of the rows.
+     * email. The rows about a decision on a report stay, and the rows about a new report go (#1480). The count is the one of the
+     * rows.
      */
     public function forMember(User $member, Community $community): int;
+
+    /**
+     * Moderation cases changed (#1480): the rows about a new report that no longer stand go. That is every one of a closed
+     * case, and of an open case the ones of the people whom it does not wait for: a report was withdrawn. Call it before a
+     * case is deleted, else the cascade takes the rows and nobody gets the live update.
+     *
+     * @param  list<int>  $caseIds
+     */
+    public function forModerationCases(array $caseIds): int;
 
     /**
      * The blocker blocked the member: the rows that the blocked member caused for the blocker. A row that also holds items of

@@ -44,6 +44,8 @@ enum KnowiiNotificationKind: string
     case ModerationDecision = 'moderation_decision';
     // The case of a report that the person sent is closed: the result (#1480, ADR 0081, kind 21)
     case ReportResult = 'report_result';
+    // A new report opened a moderation case that the person may decide on, or joined it (#1480, ADR 0081, kind 20)
+    case ReportNew = 'report_new';
 
     /**
      * 0 Account, 1 Needs you, 2 Following, 3 Around you (design 2.1).
@@ -52,7 +54,7 @@ enum KnowiiNotificationKind: string
     {
         return match ($this) {
             self::ModerationDecision, self::ReportResult => 0,
-            self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay => 1,
+            self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay, self::ReportNew => 1,
             self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat, self::LessonNew, self::EventNew, self::EventReplayYes => 2,
         };
     }
@@ -62,7 +64,8 @@ enum KnowiiNotificationKind: string
      * never mailed. A kind is mailed only when it is mapped here: its lines then make the account wait for the email of the
      * group (#1393, ADR 0084). WARNING: aligned with NotificationMailItems::KINDS, which reads what these lines hold. The kinds
      * of events come with the email part of #1482 (T-24 h, T-1 h, the settle time of a change, the calendar file). The kinds of
-     * level 0 have no group: their email is account mail, which no choice turns off (App\Mail\ModerationMail).
+     * level 0 have no group: their email is account mail, which no choice turns off (App\Mail\ModerationMail). A new report has
+     * none either: its email goes at once and has no switch of its own.
      */
     final public function emailGroup(): ?KnowiiNotificationEmailGroup
     {
@@ -84,7 +87,8 @@ enum KnowiiNotificationKind: string
 
     /**
      * The kinds about a decision on a report (#1480, ADR 0081): their item is a moderation case. They follow the role of the
-     * person in the case, never the membership, so a person who left the community or was removed keeps them.
+     * person in the case, never the membership, so a person who left the community or was removed keeps them. The line about a
+     * new report is not one of them: it goes with the right to decide (ModerationNotices::withStandingRole()).
      *
      * @return list<self>
      */
@@ -95,12 +99,15 @@ enum KnowiiNotificationKind: string
 
     /**
      * The ability that a token needs for the lines of the kind, next to `notifications:read`, or null. A line about a decision
-     * on a report needs the one of the reports and the decisions themselves (#1480). No `default`: a new kind says it here
+     * on a report needs the one of the reports and the decisions themselves, and a line about a new report the one of the queue
+     * (#1480). No `default`: a new kind says it here
      */
     final public function ability(): ?string
     {
         return match ($this) {
             self::ModerationDecision, self::ReportResult => 'reports:read',
+            // The page of the case that the line opens
+            self::ReportNew => 'moderation:read',
             self::PostComment, self::CommentReply, self::Mention, self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat,
             self::LessonNew, self::EventNew, self::EventComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h,
             self::EventReplay, self::EventReplayYes => null,
@@ -125,6 +132,7 @@ enum KnowiiNotificationKind: string
             self::EventReplay => KnowiiNotificationReason::AskedReplay,
             self::ModerationDecision => KnowiiNotificationReason::DecisionAboutYou,
             self::ReportResult => KnowiiNotificationReason::SentReport,
+            self::ReportNew => KnowiiNotificationReason::ModeratesCommunity,
         };
     }
 

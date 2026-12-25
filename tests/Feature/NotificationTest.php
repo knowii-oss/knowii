@@ -132,7 +132,7 @@ test('every kind has a level: the three kinds of the first slice are level 1, th
     foreach ([KnowiiNotificationKind::PostComment, KnowiiNotificationKind::CommentReply, KnowiiNotificationKind::Mention] as $kind) {
         expect($kind->level())->toBe(1);
     }
-    expect(KnowiiNotificationKind::valuesOfLevel(1))->toBe(['post_comment', 'comment_reply', 'mention', 'event_comment', 'event_changed', 'event_reminder_24h', 'event_reminder_1h', 'event_replay'])
+    expect(KnowiiNotificationKind::valuesOfLevel(1))->toBe(['post_comment', 'comment_reply', 'mention', 'event_comment', 'event_changed', 'event_reminder_24h', 'event_reminder_1h', 'event_replay', 'report_new'])
         ->and(KnowiiNotificationKind::valuesOfLevel(2))->toBe(['thread_comment', 'thread_reply', 'space_post', 'space_chat', 'lesson_new', 'event_new', 'event_replay_yes'])
         ->and(KnowiiNotificationKind::valuesOfLevel(0))->toBe(['moderation_decision', 'report_result'])
         ->and(KnowiiNotificationKind::valuesOfLevel(3))->toBe([]);
