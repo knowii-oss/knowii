@@ -10,6 +10,7 @@ use App\Enums\KnowiiEmailSuppressionReason;
 use App\Enums\KnowiiMailDeliveryStatus;
 use App\Enums\KnowiiMailKind;
 use App\Enums\KnowiiNotificationEmailGroup;
+use App\Enums\KnowiiNotificationEmailRhythm;
 use App\Jobs\Middleware\HideMailErrorText;
 use App\Jobs\Middleware\HoldNotificationMail;
 use App\Jobs\Middleware\SkipSuppressedNotificationMail;
@@ -25,11 +26,15 @@ use App\Models\EmailSuppression;
 use App\Models\MailDelivery;
 use App\Models\Notification;
 use App\Models\NotificationEmailChoice;
+use App\Models\NotificationEmailSetting;
 use App\Models\User;
 use App\Notifications\VerifyEmailAddress;
 use App\Support\MailKinds;
+use App\Support\MailStopLink;
+use App\Support\NotificationMailGate;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Database\Factories\NotificationEmailSettingFactory;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -41,8 +46,10 @@ use Illuminate\Mail\Transport\ResendTransport;
 use Illuminate\Queue\Middleware\RateLimited;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\RateLimiter;
 use Resend\Client as ResendClient;
 use Resend\Transporters\HttpTransporter;
 use Resend\ValueObjects\ApiKey;
@@ -407,4 +414,235 @@ test('an account deletion removes its delivery log (#1478)', function () {
     $ada->delete();
 
     expect(MailDelivery::query()->count())->toBe(0);
+});
+
+// The check at the last moment (#1393, ADR 0084)
+
+/**
+ * An email that the account got this long ago
+ */
+function mdGotEmail(User $user, string $ago, KnowiiMailKind $kind = KnowiiMailKind::Events, KnowiiMailDeliveryStatus $status = KnowiiMailDeliveryStatus::Sent): MailDelivery
+{
+    return MailDelivery::query()->create(['kind' => $kind, 'user_id' => $user->id, 'status' => $status, 'claimed_at' => now()->sub($ago)]);
+}
+
+/**
+ * What stops a notification email: the code of the reason, what happens to the account, and the group of the email
+ *
+ * @return array<string, array{string, Closure(User): mixed, 2?: KnowiiNotificationEmailGroup}>
+ */
+function mdRefusals(): array
+{
+    $settings = static fn (User $user): NotificationEmailSettingFactory => NotificationEmailSetting::factory()->state(['user_id' => $user->id]);
+    $stop = static fn (User $user, KnowiiNotificationEmailGroup $group) => NotificationEmailChoice::query()->create(['user_id' => $user->id, 'group' => $group, 'state' => NotificationEmailChoice::STATE_OFF]);
+
+    return [
+        'the address is not verified' => [NotificationMailGate::ADDRESS_NOT_VERIFIED, static fn (User $user) => $user->forceFill(['email_verified_at' => null])->save()],
+        'the address is suppressed' => [NotificationMailGate::ADDRESS_SUPPRESSED, static fn (User $user) => EmailSuppression::query()->create(['user_id' => $user->id, 'email' => $user->email, 'reason' => KnowiiEmailSuppressionReason::HardBounce, 'suppressed_at' => now(), 'last_event_at' => now()])],
+        'a pause' => [NotificationMailGate::PAUSED, static fn (User $user) => $settings($user)->pausedUntil(now()->addMinute())->create()],
+        'the group is off' => [NotificationMailGate::GROUP_OFF, static fn (User $user) => $stop($user, KnowiiNotificationEmailGroup::RepliesAndMentions)],
+        'the rhythm is never' => [NotificationMailGate::GROUP_OFF, static fn (User $user) => $settings($user)->rhythm(KnowiiNotificationEmailRhythm::Never)->create()],
+        'the quiet hours of the zone of the account' => [NotificationMailGate::QUIET_HOURS, static fn (User $user) => $user->forceFill(['time_zone' => 'Pacific/Auckland'])->save()],
+        'the quiet hours, for another group' => [NotificationMailGate::QUIET_HOURS, static fn (User $user) => $settings($user)->quiet('09:00', '11:00')->create(), KnowiiNotificationEmailGroup::ImportantNews],
+        'two emails today' => [NotificationMailGate::DAY_FULL, static fn (User $user) => [mdGotEmail($user, '1 hour', KnowiiMailKind::DirectMessages), mdGotEmail($user, '2 hours', KnowiiMailKind::RepliesAndMentions)]],
+        'the 7th email of the week' => [NotificationMailGate::WEEK_FULL, static fn (User $user) => array_map(static fn (int $days) => mdGotEmail($user, $days.' days'), range(1, 6))],
+        'the 7th email of the week, for another group' => [NotificationMailGate::WEEK_FULL, static fn (User $user) => array_map(static fn (int $days) => mdGotEmail($user, $days.' days', KnowiiMailKind::RepliesAndMentions), range(1, 6)), KnowiiNotificationEmailGroup::ImportantNews],
+        'the 8th email of the week, for the summary' => [NotificationMailGate::WEEK_FULL, static fn (User $user) => [mdGotEmail($user, '6 days', KnowiiMailKind::WeeklySummary), ...array_map(static fn (int $days) => mdGotEmail($user, $days.' days'), range(1, 6))], KnowiiNotificationEmailGroup::WeeklySummary],
+    ];
+}
+
+test('the job of a mail that may not go ends as done before the rate limit, with its row skipped and the reason in the log (#1393)', function (string $reason, Closure $change, KnowiiNotificationEmailGroup $group = KnowiiNotificationEmailGroup::RepliesAndMentions) {
+    config(['queue.default' => 'database', 'mail.rate_limit_per_second' => 5]);
+    $ada = User::factory()->create(['email' => 'ada@example.com']);
+    Mail::to($ada)->queue(new TestNotificationMail('Hello', $ada, $group));
+    $row = MailDelivery::query()->sole();
+    // The change comes while the mail waits in the queue
+    $change($ada);
+    Log::spy();
+
+    mdRunWorker();
+
+    expect(mdSent())->toHaveCount(0)
+        ->and($row->refresh()->status)->toBe(KnowiiMailDeliveryStatus::Skipped)
+        ->and($row->claimed_at)->toBeNull()
+        ->and(DB::table('jobs')->count())->toBe(0)
+        ->and(DB::table('failed_jobs')->count())->toBe(0)
+        ->and(RateLimiter::attempts(md5('mail'.'mail')))->toBe(0);
+    Log::shouldHaveReceived('info')->withArgs(static fn (string $message, array $context = []): bool => ($context['reason'] ?? null) === $reason && ! str_contains((string) json_encode($context), 'example.com'))->once();
+})->with(mdRefusals());
+
+test('the send asks again, on fresh data: what changed after the first check stops the mail (#1393)', function (string $reason, Closure $change, KnowiiNotificationEmailGroup $group = KnowiiNotificationEmailGroup::RepliesAndMentions) {
+    $ada = User::factory()->create(['email' => 'ada@example.com']);
+    $change(User::query()->findOrFail($ada->id));
+    Log::spy();
+
+    // sendNow() has no middleware: the claim alone stops it. The mail holds the account as it was before the change
+    Mail::to($ada)->sendNow(new TestNotificationMail('Hello', $ada, $group));
+
+    expect(mdSent())->toHaveCount(0)
+        ->and(MailDelivery::query()->whereNull('claimed_at')->sole()->status)->toBe(KnowiiMailDeliveryStatus::Skipped);
+    Log::shouldHaveReceived('info')->withArgs(static fn (string $message, array $context = []): bool => ($context['reason'] ?? null) === $reason)->once();
+})->with(mdRefusals());
+
+test('what does not stop a mail: the emails that do not count, and the edges of the rules (#1393)', function (Closure $change, KnowiiNotificationEmailGroup $group = KnowiiNotificationEmailGroup::RepliesAndMentions) {
+    $ada = User::factory()->create(['email' => 'ada@example.com']);
+    $change($ada);
+
+    Mail::to($ada)->sendNow(new TestNotificationMail('Hello', $ada, $group));
+
+    expect(mdSent())->toHaveCount(1)
+        ->and(MailDelivery::query()->latest('id')->first()?->status)->toBe(KnowiiMailDeliveryStatus::Sent)
+        ->and(MailDelivery::query()->latest('id')->first()?->claimed_at?->equalTo(now()))->toBeTrue();
+})->with([
+    'nothing' => [static fn (User $user) => null],
+    'the pause is over' => [static fn (User $user) => NotificationEmailSetting::factory()->pausedUntil(now())->create(['user_id' => $user->id])],
+    'another group is off' => [static fn (User $user) => NotificationEmailChoice::query()->create(['user_id' => $user->id, 'group' => KnowiiNotificationEmailGroup::Events, 'state' => NotificationEmailChoice::STATE_OFF])],
+    'never, for a group with a moment of its own' => [static fn (User $user) => NotificationEmailSetting::factory()->rhythm(KnowiiNotificationEmailRhythm::Never)->create(['user_id' => $user->id]), KnowiiNotificationEmailGroup::Events],
+    'one email today and one yesterday' => [static fn (User $user) => [mdGotEmail($user, '1 hour', KnowiiMailKind::DirectMessages), mdGotEmail($user, '20 hours', KnowiiMailKind::DirectMessages)]],
+    'two emails by the rhythm today, for another group' => [static fn (User $user) => [mdGotEmail($user, '1 hour', KnowiiMailKind::DirectMessages), mdGotEmail($user, '2 hours', KnowiiMailKind::DirectMessages)], KnowiiNotificationEmailGroup::Events],
+    'two other emails today' => [static fn (User $user) => [mdGotEmail($user, '1 hour'), mdGotEmail($user, '2 hours', KnowiiMailKind::WeeklySummary)]],
+    'the 6th email of the week' => [static fn (User $user) => array_map(static fn (int $days) => mdGotEmail($user, $days.' days'), range(1, 5))],
+    'a summary does not take a place of the 6 others' => [static fn (User $user) => [mdGotEmail($user, '6 days', KnowiiMailKind::WeeklySummary), ...array_map(static fn (int $days) => mdGotEmail($user, $days.' days'), range(1, 5))]],
+    'the place that is kept for the summary' => [static fn (User $user) => array_map(static fn (int $days) => mdGotEmail($user, $days.' days'), range(1, 6)), KnowiiNotificationEmailGroup::WeeklySummary],
+    'an email of 7 days ago' => [static fn (User $user) => array_map(static fn (int $days) => mdGotEmail($user, $days.' days'), range(2, 7))],
+    'emails that did not go' => [static fn (User $user) => array_map(static fn (KnowiiMailDeliveryStatus $status) => [mdGotEmail($user, '1 hour', KnowiiMailKind::DirectMessages, $status), mdGotEmail($user, '1 hour', KnowiiMailKind::DirectMessages, $status)], [KnowiiMailDeliveryStatus::Failed, KnowiiMailDeliveryStatus::Held, KnowiiMailDeliveryStatus::Skipped, KnowiiMailDeliveryStatus::Queued])],
+    'the mail of the account' => [static fn (User $user) => array_map(static fn (int $hours) => mdGotEmail($user, $hours.' hours', KnowiiMailKind::AskedFor), range(1, 9))],
+    'the emails of another account' => [static function (User $user): void {
+        $other = User::factory()->create();
+        array_map(static fn (int $hours) => mdGotEmail($other, $hours.' hours', KnowiiMailKind::DirectMessages), range(1, 7));
+    }],
+]);
+
+test('an email that is on its way, or whose answer is lost, counts as an email that went (#1393)', function (KnowiiMailDeliveryStatus $status) {
+    $ada = User::factory()->create(['email' => 'ada@example.com']);
+    mdGotEmail($ada, '1 hour', KnowiiMailKind::DirectMessages, $status);
+    mdGotEmail($ada, '2 hours', KnowiiMailKind::DirectMessages, $status);
+
+    Mail::to($ada)->sendNow(new TestNotificationMail('Hello', $ada));
+
+    expect(mdSent())->toHaveCount(0);
+})->with([KnowiiMailDeliveryStatus::Sending, KnowiiMailDeliveryStatus::Unsure]);
+
+test('a mail of two groups: one kind and one stop link whatever their order, and one group that is off stops it (#1393)', function () {
+    $ada = User::factory()->create(['email' => 'ada@example.com']);
+    [$replies, $messages] = [KnowiiNotificationEmailGroup::RepliesAndMentions, KnowiiNotificationEmailGroup::DirectMessages];
+
+    Mail::to($ada)->sendNow(new TestNotificationMail('Both', $ada, $messages, $replies));
+
+    expect(MailDelivery::query()->sole()->kind)->toBe(KnowiiMailKind::RepliesAndMentions)
+        ->and(mdHeader(mdSent()[0], 'List-Unsubscribe'))->toBe('<'.MailStopLink::for($ada, $replies, $messages).'>')
+        ->and(MailStopLink::for($ada, $messages, $replies))->toBe(MailStopLink::for($ada, $replies, $messages))
+        ->and(MailStopLink::for($ada, $messages, $replies))->not->toBe(MailStopLink::for($ada, $replies));
+
+    NotificationEmailChoice::query()->create(['user_id' => $ada->id, 'group' => $messages, 'state' => NotificationEmailChoice::STATE_OFF]);
+    Mail::to($ada)->sendNow(new TestNotificationMail('Both again', $ada, $replies, $messages));
+    expect(mdSent())->toHaveCount(1);
+});
+
+test('a notification mail goes to the address that the account has at the send, and to nobody else (#1393)', function () {
+    config(['queue.default' => 'database']);
+    $ada = User::factory()->create(['email' => 'ada@example.com']);
+    Mail::to($ada)->cc('carol@example.com')->bcc('bob@example.com')->queue(new TestNotificationMail('Hello', $ada));
+    $ada->forceFill(['email' => 'ada.new@example.com'])->save();
+
+    mdRunWorker();
+
+    $message = mdSent()[0];
+    expect(mdHeader($message, 'To'))->toBe('ada.new@example.com')
+        ->and($message->getCc())->toBe([])
+        ->and($message->getBcc())->toBe([]);
+
+    // The address comes from the row that the claim reads, not from the account that the job holds
+    $stale = User::query()->findOrFail($ada->id);
+    $ada->forceFill(['email' => 'ada.last@example.com'])->save();
+    Mail::to($stale)->sendNow(new TestNotificationMail('Again', $stale));
+    expect(mdHeader(mdSent()[1], 'To'))->toBe('ada.last@example.com');
+});
+
+test('a mail that went before says so in the log, and changes nothing (#1393)', function () {
+    $ada = User::factory()->create(['email' => 'ada@example.com']);
+    $mail = new TestNotificationMail('Hello', $ada);
+    Mail::to($ada)->sendNow($mail);
+    NotificationEmailSetting::factory()->pausedUntil(now()->addDay())->create(['user_id' => $ada->id]);
+    Log::spy();
+
+    $mail->send(Mail::mailer());
+
+    expect(mdSent())->toHaveCount(1)
+        ->and(MailDelivery::query()->sole()->status)->toBe(KnowiiMailDeliveryStatus::Sent);
+    Log::shouldHaveReceived('info')->withArgs(static fn (string $message): bool => str_contains($message, 'claimed before'))->once();
+});
+
+test('the account is closed while its mail waits: the job ends as done, and nothing is sent (#1393)', function () {
+    config(['queue.default' => 'database']);
+    $ada = User::factory()->create(['email' => 'ada@example.com']);
+    $mail = new TestNotificationMail('Hello', $ada);
+    Mail::to($ada)->queue($mail);
+    $ada->delete();
+
+    mdRunWorker();
+
+    expect(mdSent())->toHaveCount(0)
+        ->and(DB::table('jobs')->count())->toBe(0)
+        ->and(DB::table('failed_jobs')->count())->toBe(0)
+        ->and(MailDelivery::query()->count())->toBe(0);
+
+    // The same when the account goes between the start of the job and the claim
+    $mail->send(Mail::mailer());
+    expect(mdSent())->toHaveCount(0);
+});
+
+test('a mail that a run claimed before stays claimed when a second run may not send it (#1393)', function () {
+    config(['queue.default' => 'database']);
+    $ada = User::factory()->create(['email' => 'ada@example.com']);
+    Mail::to($ada)->queue(new TestNotificationMail('Hello', $ada));
+    // The worker stopped after the claim, and the member paused the email
+    MailDelivery::query()->update(['status' => KnowiiMailDeliveryStatus::Sending->value, 'claimed_at' => now()]);
+    NotificationEmailSetting::factory()->pausedUntil(now()->addDay())->create(['user_id' => $ada->id]);
+
+    mdRunWorker();
+
+    expect(mdSent())->toHaveCount(0)
+        ->and(MailDelivery::query()->sole()->status)->toBe(KnowiiMailDeliveryStatus::Sending);
+});
+
+test('two sends of one account at the same moment: the second one waits for the first one, then counts it (#1393)', function () {
+    config(['database.connections.second' => config('database.connections.'.config()->string('database.default'))]);
+
+    withoutTestTransaction(function (): void {
+        try {
+            $ada = User::factory()->create(['email' => 'ada@example.com']);
+            mdGotEmail($ada, '1 hour', KnowiiMailKind::DirectMessages);
+            $second = new TestNotificationMail('Second', $ada);
+            $first = DB::getDefaultConnection();
+            DB::connection('second')->statement("SET lock_timeout = '200ms'");
+
+            // The second worker comes when the first one has checked everything and writes its claim
+            $answers = [];
+            DB::connection($first)->beforeExecuting(function (string $query) use (&$answers, $second): void {
+                if ($answers === [] && str_starts_with($query, 'update "mail_deliveries"')) {
+                    $answers[] = 'started';
+                    DB::usingConnection('second', function () use (&$answers, $second): void {
+                        try {
+                            $second->send(Mail::mailer());
+                            $answers[] = 'sent';
+                        } catch (QueryException $exception) {
+                            // 55P03: the lock of the account is taken
+                            $answers[] = $exception->getCode();
+                        }
+                    });
+                }
+            });
+            Mail::to($ada)->sendNow(new TestNotificationMail('First', $ada));
+            expect($answers)->toBe(['started', '55P03'])
+                ->and(mdSent())->toHaveCount(1);
+
+            $second->send(Mail::mailer());
+            expect(mdSent())->toHaveCount(1)
+                ->and(MailDelivery::query()->latest('id')->first()?->status)->toBe(KnowiiMailDeliveryStatus::Skipped);
+        } finally {
+            DB::table('mail_usage_months')->delete();
+            DB::purge('second');
+        }
+    });
 });

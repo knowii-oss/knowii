@@ -4,12 +4,13 @@ namespace Tests\Fixtures\Mail;
 
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Mail\NotificationMail;
+use App\Models\NotificationEmailSetting;
 use App\Models\User;
 use Symfony\Component\Mime\Email;
 
 /**
  * A notification mail for the tests of the email delivery (#1477, #1478): no subclass of NotificationMail ships before
- * slice 4c. Without an account, it makes one. Its HTML and its plain text end with the footer of every notification mail.
+ * slice 4c. Without an account, it makes one with no quiet hours, so that a test runs at any time of the day. Its HTML and its plain text end with the footer of every notification mail.
  */
 class TestNotificationMail extends NotificationMail
 {
@@ -19,8 +20,12 @@ class TestNotificationMail extends NotificationMail
         public string $text = 'A test notification',
         ?User $user = null,
         public KnowiiNotificationEmailGroup $group = KnowiiNotificationEmailGroup::RepliesAndMentions,
+        public ?KnowiiNotificationEmailGroup $secondGroup = null,
     ) {
         $this->user = $user ?? User::factory()->create();
+        if ($user === null) {
+            NotificationEmailSetting::factory()->withoutQuietHours()->create(['user_id' => $this->user->id]);
+        }
     }
 
     public function account(): User
@@ -28,9 +33,12 @@ class TestNotificationMail extends NotificationMail
         return $this->user;
     }
 
-    public function emailGroup(): KnowiiNotificationEmailGroup
+    /**
+     * @return non-empty-list<KnowiiNotificationEmailGroup>
+     */
+    public function emailGroups(): array
     {
-        return $this->group;
+        return $this->secondGroup === null ? [$this->group] : [$this->group, $this->secondGroup];
     }
 
     /**
