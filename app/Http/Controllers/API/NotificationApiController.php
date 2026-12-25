@@ -123,9 +123,10 @@ class NotificationApiController extends Controller
      * @throws AuthenticationException
      */
     #[BodyParameter('notification_cuids', description: 'The cuids of 1 to 100 notifications', required: true, type: 'array<string>')]
+    #[BodyParameter('as_of', description: 'By cuid, the updated_at of the notification that was on screen. A notification that changed after it (a new reply joined it) stays unseen. Without a date, the notification is seen as it is now', required: false, type: 'array<string, string>', example: ['n4notificationexample0001' => '2026-12-25T10:00:00Z'])]
     final public function seen(Request $request): JsonResponse
     {
-        app(MarksNotificationsSeen::class)->seen($request->user() ?? throw new AuthenticationException, $request->only(['notification_cuids']));
+        app(MarksNotificationsSeen::class)->seen($request->user() ?? throw new AuthenticationException, $request->only(['notification_cuids', 'as_of']));
 
         return self::success('Notifications seen');
     }

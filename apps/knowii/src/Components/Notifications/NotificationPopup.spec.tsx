@@ -465,7 +465,7 @@ describe('a line about what the open page shows is seen (#1393, design 6.1)', ()
     await arrival('n1');
     act(() => setVisibility('visible'));
 
-    expect(api.seen).toHaveBeenCalledExactlyOnceWith(['n1']);
+    expect(api.seen).toHaveBeenCalledExactlyOnceWith(['n1'], { n1: makeNotification('n1').updated_at.toISOString() });
   });
 
   it('marks no line of another page, and no line that is about no comment and no message', async () => {
@@ -485,7 +485,7 @@ describe('a line about what the open page shows is seen (#1393, design 6.1)', ()
 
     act(() => setVisibility('visible'));
 
-    expect(api.seen).toHaveBeenCalledExactlyOnceWith(['n1']);
+    expect(api.seen).toHaveBeenCalledExactlyOnceWith(['n1'], { n1: makeNotification('n1').updated_at.toISOString() });
   });
 
   const showPage = (lines: { cuid: string; updated_at: string }[]) => {
@@ -501,7 +501,7 @@ describe('a line about what the open page shows is seen (#1393, design 6.1)', ()
 
     await open();
 
-    expect(api.seen).toHaveBeenCalledExactlyOnceWith(['load1', 'load2']);
+    expect(api.seen).toHaveBeenCalledExactlyOnceWith(['load1', 'load2'], { load1: at, load2: at });
     expect(api.count).toHaveBeenCalledTimes(2);
   });
 
@@ -521,7 +521,7 @@ describe('a line about what the open page shows is seen (#1393, design 6.1)', ()
     act(() => setVisibility('visible'));
     await settle();
 
-    expect(api.seen).toHaveBeenCalledExactlyOnceWith(['hidden1', 'hidden2']);
+    expect(api.seen).toHaveBeenCalledExactlyOnceWith(['hidden1', 'hidden2'], { hidden1: at, hidden2: at });
   });
 
   it('marks a line of an old page once, and again when a newer page has it with a new reply', async () => {

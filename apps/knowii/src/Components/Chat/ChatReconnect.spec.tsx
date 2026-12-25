@@ -1125,6 +1125,29 @@ describe('what a screen reader hears, and what counts as read (#1849)', () => {
     }
   });
 
+  // The read of a message reads the notification lines about it and about the ones before it (MarkChatAsRead)
+  it('marks nothing in a hidden tab, also when the missed messages show; the member who comes back marks them (#1393)', async () => {
+    const setVisibility = (state: 'visible' | 'hidden') =>
+      act(async () => {
+        Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    render(room());
+    vi.mocked(chat.markAsRead).mockClear();
+    await setVisibility('hidden');
+    server = range(1, 5);
+
+    try {
+      await reconnect();
+      expect(shown()).toEqual(texts(1, 5));
+      expect(chat.markAsRead).not.toHaveBeenCalled();
+    } finally {
+      await setVisibility('visible');
+    }
+
+    expect(vi.mocked(chat.markAsRead).mock.calls).toEqual([['c1', 's1', 'm5']]);
+  });
+
   it('marks the newest message as read, once', async () => {
     render(room());
     vi.mocked(chat.markAsRead).mockClear();
