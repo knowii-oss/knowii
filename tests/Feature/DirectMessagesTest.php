@@ -176,6 +176,27 @@ test('participants read, edit, delete and react; the read marker clears the unre
     $this->actingAs($this->c['member'])->getJson($messagePath)->assertOk()->assertJsonPath('data.body', null);
 });
 
+test('the messages of a conversation come as they are now: a page reads them again after a lost connection (#1849)', function () {
+    $cuid = writeTo($this->c['member'], [$this->c['admin']], 'First');
+    foreach (['Second', 'Third'] as $body) {
+        writeTo($this->c['member'], [$this->c['admin']], $body);
+    }
+    [$first, $second, $third] = ChatMessage::query()->orderBy('id')->get()->all();
+    $path = fn (ChatMessage $message, string $route = ApiRoutes::COMMUNITY_CONVERSATION_MESSAGE) => conversationPath($cuid, $route, $message->cuid);
+    $this->actingAs($this->c['member']);
+    $this->patchJson($path($first), ['body' => 'Changed'])->assertOk();
+    $this->deleteJson($path($second))->assertOk();
+    $this->postJson($path($third, ApiRoutes::COMMUNITY_CONVERSATION_MESSAGE_REACTIONS), ['emoji' => '👍'])->assertOk();
+
+    $this->getJson(conversationPath($cuid, ApiRoutes::COMMUNITY_CONVERSATION_MESSAGES))
+        ->assertOk()
+        ->assertJsonPath('metadata.has_more', false)
+        ->assertJsonPath('data.0.body', 'Changed')
+        ->assertJsonPath('data.1.body', null)
+        ->assertJsonPath('data.1.cuid', $second->cuid)
+        ->assertJsonPath('data.2.reactions', [['emoji' => '👍', 'count' => 1, 'reacted' => true]]);
+});
+
 test('a member edits a direct message only while they may still write in the conversation', function (string $case) {
     $cuid = writeTo($this->c['member'], [$this->c['admin']], 'First');
     $message = ChatMessage::query()->latest('id')->firstOrFail();

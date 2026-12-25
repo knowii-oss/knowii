@@ -87,6 +87,32 @@ test('the feed pages back with a cursor, oldest first in each page (ADR 0011)', 
         ->and($older->json('metadata.has_more'))->toBeFalse();
 });
 
+test('the feed gives each message as it is now, on the newest page and on an older one: a page reads it again after a lost connection (#1849)', function () {
+    $messages = ChatMessage::factory()->inSpace($this->space)->count(55)->create(['author_id' => $this->c['member']->id]);
+    $this->actingAs($this->c['member']);
+    foreach ([$messages[1], $messages[51]] as $message) {
+        $this->patchJson(chatPath($this->space, $message), ['body' => 'Changed'])->assertOk();
+    }
+    foreach ([$messages[2], $messages[52]] as $message) {
+        $this->deleteJson(chatPath($this->space, $message))->assertOk();
+    }
+    foreach ([$messages[3], $messages[53]] as $message) {
+        $this->postJson(chatPath($this->space, $message, 'reactions'), ['emoji' => '👍'])->assertOk();
+    }
+
+    $newest = $this->getJson(chatPath($this->space))->assertOk();
+    $older = $this->getJson(chatPath($this->space).'?before='.$newest->json('data.0.cuid'))->assertOk();
+
+    // The newest page starts at the message 5, the older one at the message 0
+    foreach ([[$newest, 46], [$older, 1]] as [$page, $first]) {
+        expect($page->json("data.{$first}.body"))->toBe('Changed')
+            ->and($page->json("data.{$first}.edited_at"))->not->toBeNull()
+            ->and($page->json('data.'.($first + 1).'.deleted_at'))->not->toBeNull()
+            ->and($page->json('data.'.($first + 1).'.body'))->toBeNull()
+            ->and($page->json('data.'.($first + 2).'.reactions'))->toBe([['emoji' => '👍', 'count' => 1, 'reacted' => true]]);
+    }
+});
+
 test('the author edits and deletes their message; it stays as a marker (#1185)', function () {
     $message = ChatMessage::factory()->inSpace($this->space)->create(['author_id' => $this->c['member']->id]);
 
