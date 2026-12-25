@@ -20,6 +20,27 @@ export const messageAnchor = (cuid: string) => `message-${cuid}`;
 export const THREAD_QUERY_PARAM = 'thread';
 
 /**
+ * The query parameters that name a comment or a message: `?comment={cuid}`, `?message={cuid}` (#1393). The address of an
+ * email has one next to its hash, because the hash is lost when the sign-in page comes first. WARNING: aligned with
+ * ItemAddress.php
+ */
+export const COMMENT_QUERY_PARAM = 'comment';
+export const MESSAGE_QUERY_PARAM = 'message';
+
+/**
+ * The item that the address of the page names: by its hash, else by its query
+ */
+function itemInAddress(anchor: string, parameter: string): string | null {
+  const { hash, search } = window.location;
+  const prefix = `#${anchor}`;
+  return hash.startsWith(prefix) ? decodeURIComponent(hash.slice(prefix.length)) : new URLSearchParams(search).get(parameter) || null;
+}
+
+export const commentInAddress = (): string | null => itemInAddress(commentHash(''), COMMENT_QUERY_PARAM);
+
+export const messageInAddress = (): string | null => itemInAddress(messageAnchor(''), MESSAGE_QUERY_PARAM);
+
+/**
  * The address of the exact item that a notification is about (#1484):
  *
  * 1. a comment of a post: the post page with `#comment-{cuid}` (the form of the permalinks, #1205)
@@ -28,6 +49,8 @@ export const THREAD_QUERY_PARAM = 'thread';
  * 4. a mention in a post: the post page
  * 5. a new event: the page of the event (#1514), or the page of its space when the target has no slug of the event
  * 6. a comment of an event (#1516): the event page with `#comment-{cuid}`
+ *
+ * The server builds the same addresses for its emails (ItemAddress.php): one table of cases tests both.
  *
  * Null when the notification has no space (it cannot be opened). A line of the "Catch up" card (#1476) has the same target.
  */

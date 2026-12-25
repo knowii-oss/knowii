@@ -362,6 +362,15 @@ describe('the address follows the open thread (#1582)', () => {
     await waitFor(() => expect(document.getElementById('message-m2')).toHaveFocus());
   });
 
+  it('goes to the message that the address of an email names, and the next address does not name it any more (#1393)', async () => {
+    window.history.replaceState({ page: {} }, '', `${PAGE}?message=m2`);
+    render(room());
+
+    await waitFor(() => expect(document.getElementById('message-m2')).toHaveFocus());
+    await open('m1');
+    expect(address()).toBe(`${PAGE}?thread=m1`);
+  });
+
   it('leaves the address alone when the server answers after the room is gone', async () => {
     fakeRouter.decryptHistory.mockRejectedValueOnce(new Error('Unable to decrypt history'));
     const { unmount } = render(room());

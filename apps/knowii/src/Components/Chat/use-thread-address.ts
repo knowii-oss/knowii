@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { router } from '@inertiajs/react';
-import { THREAD_QUERY_PARAM } from '@/Components/Notifications/notification-link';
+import { MESSAGE_QUERY_PARAM, THREAD_QUERY_PARAM } from '@/Components/Notifications/notification-link';
 import { onHistoryMove } from '@/history-moves';
 
 /**
@@ -124,6 +124,7 @@ export function useThreadAddress(onChange: (isLink: boolean) => void): (threadCu
     const url = new URL(window.location.href);
     // The message of a link is read: a reload does not jump to it again
     url.hash = '';
+    url.searchParams.delete(MESSAGE_QUERY_PARAM);
     if (threadCuid === null) {
       url.searchParams.delete(THREAD_QUERY_PARAM);
     } else {

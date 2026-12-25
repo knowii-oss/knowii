@@ -508,6 +508,14 @@ class Constants
     // An item that no email could hold in this many hours waits no more: the list of the notifications has it (#1393)
     public const int NOTIFICATION_MAIL_ITEM_MAX_AGE_HOURS = 24;
 
+    // What one notification email shows (#1393, design 5.6): this many items, then "and 7 more"; a text up to this length, cut
+    // at the end of a word; and about two lines of what the item answers
+    public const int NOTIFICATION_MAIL_ITEMS_SHOWN = 20;
+
+    public const int NOTIFICATION_MAIL_TEXT_MAX_LENGTH = 1500;
+
+    public const int NOTIFICATION_MAIL_QUOTE_MAX_LENGTH = 160;
+
     // The emails about replies, mentions and direct messages in one local day of an account, at most (#1393)
     public const int NOTIFICATION_MAILS_PER_LOCAL_DAY = 2;
 

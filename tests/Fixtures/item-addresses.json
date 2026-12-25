@@ -1,0 +1,38 @@
+{
+  "a comment of a post": {
+    "target": { "post_slug": "my-post", "comment_cuid": "k1" },
+    "page": { "route": "posts.show", "slug": "my-post" },
+    "app": "#comment-k1",
+    "mail": "?comment=k1#comment-k1"
+  },
+  "a mention in a post": {
+    "target": { "post_slug": "my-post" },
+    "page": { "route": "posts.show", "slug": "my-post" },
+    "app": "",
+    "mail": ""
+  },
+  "a comment of a resource": {
+    "target": { "resource_slug": "a-resource", "comment_cuid": "k1" },
+    "page": { "route": "resources.show", "slug": "a-resource" },
+    "app": "#comment-k1",
+    "mail": "?comment=k1#comment-k1"
+  },
+  "a comment of an event": {
+    "target": { "event_slug": "weekly-review", "event_cuid": "e1", "comment_cuid": "k1" },
+    "page": { "route": "events.show", "slug": "weekly-review" },
+    "app": "#comment-k1",
+    "mail": "?comment=k1#comment-k1"
+  },
+  "a message of a chat": {
+    "target": { "chat_message_cuid": "m1" },
+    "page": { "route": "spaces.show", "slug": null },
+    "app": "#message-m1",
+    "mail": "?message=m1#message-m1"
+  },
+  "a reply in a thread of a chat": {
+    "target": { "chat_message_cuid": "m1", "thread_cuid": "root" },
+    "page": { "route": "spaces.show", "slug": null },
+    "app": "?thread=root#message-m1",
+    "mail": "?thread=root&message=m1#message-m1"
+  }
+}

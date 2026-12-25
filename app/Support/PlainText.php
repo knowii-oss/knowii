@@ -130,4 +130,22 @@ final class PlainText
             ? rtrim((string) grapheme_extract($text, $length - 1, GRAPHEME_EXTR_MAXCHARS)).'…'
             : $text;
     }
+
+    /**
+     * The same as cut(), at the end of a word. A text with one long word (an address, a language without spaces) is cut inside
+     * the word
+     */
+    public static function cutAtWord(string $text, int $length): string
+    {
+        $cut = self::cut($text, $length);
+        if ($cut === $text) {
+            return $text;
+        }
+
+        $kept = mb_substr($cut, 0, -1);
+        $isWordCut = preg_match('/^\s/u', mb_substr($text, mb_strlen($kept), 1)) !== 1;
+        $whole = $isWordCut ? rtrim((string) preg_replace('/\S+$/u', '', $kept)) : $kept;
+
+        return mb_strlen($whole) * 2 < mb_strlen($kept) ? $cut : $whole.'…';
+    }
 }

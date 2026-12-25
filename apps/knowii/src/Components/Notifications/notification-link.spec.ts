@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { NotificationTarget } from '@knowii/common';
 import { commentAnchor } from '@/Components/Comments/CommentSection';
 import { makeNotification } from '@/test-utils/notifications';
-import { commentHash, messageAnchor, notificationHref } from './notification-link';
+import addresses from '../../../../../tests/Fixtures/item-addresses.json';
+import { commentHash, commentInAddress, messageAnchor, messageInAddress, notificationHref } from './notification-link';
 import { threadOf } from './notification-thread';
 
 const route = (name: string, params: Record<string, string>) => `/${name}/${Object.values(params).join('/')}`;
@@ -136,5 +137,41 @@ describe('notificationHref (#1484)', () => {
       event_slug: null,
     };
     expect(notificationHref(makeNotification('a', { target: empty }), route)).toBeNull();
+  });
+});
+
+const NO_TARGET: NotificationTarget = {
+  post_slug: null,
+  post_cuid: null,
+  comment_cuid: null,
+  chat_message_cuid: null,
+  thread_cuid: null,
+  resource_cuid: null,
+  resource_slug: null,
+  page_slug: null,
+  event_cuid: null,
+  event_slug: null,
+};
+
+// The same table as ItemAddressTest.php
+describe('the addresses of the items, here and in the emails (#1393)', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it.each(Object.entries(addresses))('%s', (_name, item) => {
+    const page = `/${[item.page.route, 'knowii', 'open', item.page.slug].filter(Boolean).join('/')}`;
+    const target: NotificationTarget = { ...NO_TARGET, ...item.target };
+    const named = [target.comment_cuid, target.chat_message_cuid];
+
+    expect(notificationHref(makeNotification('a', { kind: 'mention', target }), route)).toBe(`${page}${item.app}`);
+    window.history.replaceState(null, '', `${page}${item.mail}`);
+    expect([commentInAddress(), messageInAddress()]).toEqual(named);
+    // The sign-in page loses the part after the "#"
+    window.history.replaceState(null, '', `${page}${item.mail.split('#')[0]}`);
+    expect([commentInAddress(), messageInAddress()]).toEqual(named);
+  });
+
+  it('reads the hash first: a link in the page names another item than the email', () => {
+    window.history.replaceState(null, '', '/x?comment=k1&message=m1#comment-k2');
+    expect([commentInAddress(), messageInAddress()]).toEqual(['k2', 'm1']);
   });
 });
