@@ -20,7 +20,7 @@ export interface ListLayout {
 
 /**
  * jsdom has no layout: gives sizes to the lists that scroll, and a ResizeObserver that runs when the test says so. The test
- * calls `restore()` and `vi.restoreAllMocks()` at its end. A position is not limited to the end of the list, as it is in a
+ * calls `restore()` at its end. A position is not limited to the end of the list, as it is in a
  * browser.
  */
 export function stubListLayout(scrollHeight: ListLayout['scrollHeight'], clientHeight: number): ListLayout {
@@ -52,11 +52,14 @@ export function stubListLayout(scrollHeight: ListLayout['scrollHeight'], clientH
     },
     restore: () => {
       globalThis.ResizeObserver = originalObserver;
+      heights.forEach((spy) => spy.mockRestore());
     },
   };
-  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
-    return typeof layout.scrollHeight === 'number' ? layout.scrollHeight : layout.scrollHeight(this);
-  });
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => layout.clientHeight);
+  const heights = [
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return typeof layout.scrollHeight === 'number' ? layout.scrollHeight : layout.scrollHeight(this);
+    }),
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => layout.clientHeight),
+  ];
   return layout;
 }
