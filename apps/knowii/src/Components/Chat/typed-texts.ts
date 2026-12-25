@@ -74,22 +74,58 @@ function roomTexts(): RoomTexts {
   };
 }
 
-const rooms = new Map<string, RoomTexts>();
+/**
+ * Where a room is. The community has its address too: the page that the server refuses says no more than its address
+ */
+export interface RoomPlace {
+  communityCuid: string;
+  communitySlug: string;
+  roomCuid: string;
+  /**
+   * A chat space, which the navigation of its community names. Else a conversation of direct messages
+   */
+  isSpace: boolean;
+}
+
+const rooms = new Map<string, { place: RoomPlace; texts: RoomTexts }>();
+
+function forgetRooms(isClosed: (place: RoomPlace) => boolean): void {
+  rooms.forEach(({ place }, key) => {
+    if (isClosed(place)) {
+      rooms.delete(key);
+    }
+  });
+}
 
 /**
  * The texts of a room, for one account. They are in the memory of the tab: they stay when the page of the room goes away
- * and comes back ("Back", another space), until the tab loads the application again. Nothing is written in the browser
+ * and comes back ("Back", another space), until the tab loads the application again. Nothing is written in the browser.
+ *
+ * The tab forgets them where it forgets the pages of its history: all of them at a page for another account or for no
+ * account (history-account.ts), and those of a space or of a community when a page says that the access ended
+ * (history-spaces.ts)
  */
-export function textsOfRoom(accountCuid: string | null, roomCuid: string): RoomTexts {
-  const key = `${accountCuid ?? ''} ${roomCuid}`;
-  const texts = rooms.get(key) ?? roomTexts();
-  rooms.set(key, texts);
+export function textsOfRoom(accountCuid: string | null, place: RoomPlace): RoomTexts {
+  const key = `${accountCuid ?? ''} ${place.roomCuid}`;
+  const texts = rooms.get(key)?.texts ?? roomTexts();
+  rooms.set(key, { place, texts });
   return texts;
 }
 
 /**
- * For the tests: each one starts without a text
+ * The texts of the spaces of a community that are not among the ones that the reader can open
  */
+export function forgetTextsOfClosedSpaces(communityCuid: string, openSpaces: ReadonlySet<string>): void {
+  forgetRooms((place) => place.isSpace && place.communityCuid === communityCuid && !openSpaces.has(place.roomCuid));
+}
+
+/**
+ * The texts of every room of a community, its conversations too
+ */
+export function forgetTextsOfCommunity(communitySlug: string): void {
+  forgetRooms((place) => place.communitySlug === communitySlug);
+}
+
 export function forgetTypedTexts(): void {
   rooms.clear();
 }

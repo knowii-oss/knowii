@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { http, router } from '@inertiajs/react';
+import { textsOfRoom } from './Components/Chat/typed-texts';
 import { startHistoryOfOneAccount } from './history-account';
 import {
   forgetHistoryOfOtherCommunities,
@@ -288,6 +289,70 @@ describe('the pages leave the history when the access ends', () => {
     // On a page of no community, every community is another one
     expect(forgetHistoryOfOtherCommunities({})).toBe(true);
     expect(forgetHistoryOfOtherCommunities({})).toBe(false);
+  });
+});
+
+describe('the typed texts of a chat go with the access (#1582)', () => {
+  const textOf = (roomCuid: string, communityCuid: string, isSpace = true) =>
+    textsOfRoom('ada', { communityCuid, communitySlug: communityCuid, roomCuid, isSpace }).field(null);
+  const texts = () => ({
+    plans: textOf('plans', 'harbour').get(),
+    talk: textOf('talk', 'harbour').get(),
+    lounge: textOf('lounge', 'harbour').get(),
+    grace: textOf('grace', 'harbour', false).get(),
+    books: textOf('books', 'library').get(),
+  });
+  const ALL = { plans: 'a', talk: 'b', lounge: 'c', grace: 'd', books: 'e' };
+  const navigation = (...spaces: string[]) => propsOf({ community: 'harbour', spaces: [...spaces, { publicChat: 'lounge' }] });
+
+  beforeEach(async () => {
+    await visit('/community/harbour/space/talk', navigation('plans', 'talk'));
+    textOf('plans', 'harbour').set('a');
+    textOf('talk', 'harbour').set('b');
+    textOf('lounge', 'harbour').set('c');
+    textOf('grace', 'harbour', false).set('d');
+    textOf('books', 'library').set('e');
+  });
+
+  it('those of a space that is not in the navigation any more', async () => {
+    await visit('/community/harbour/space/talk', navigation('talk'));
+
+    expect(texts()).toEqual({ ...ALL, plans: '' });
+  });
+
+  it('none at the start of the live connection, and those of a closed space at the next page of its community', async () => {
+    forgetHistoryOfOtherCommunities(navigation('plans', 'talk'));
+    expect(texts()).toEqual(ALL);
+
+    // The tab does not remember that it could read "books": its text goes all the same
+    await visit('/community/library/space/news', propsOf({ community: 'library', spaces: ['news'] }));
+    expect(texts()).toEqual({ ...ALL, books: '' });
+  });
+
+  it('none at a wrong address, and none for a public chat space that the public page does not name', async () => {
+    await visit('/community/harbour/space/nothing', { status: 404 }, { component: 'Error', status: 404 });
+    await visit('/community/harbour', propsOf({ community: 'harbour', spaces: ['plans', 'talk'] }), { component: 'Communities/Public' });
+
+    expect(texts()).toEqual(ALL);
+  });
+
+  it('those of every room of a community that refuses the reader, whose page names nothing', async () => {
+    await visit('/community/harbour', { kind: 'community', community: null }, { component: 'Communities/NoAccess', status: 403 });
+
+    expect(texts()).toEqual({ plans: '', talk: '', lounge: '', grace: '', books: 'e' });
+  });
+
+  it('all of them at a page for no account or for another one', async () => {
+    await visit('/login', { auth: { user: null } }, { component: 'Auth/Login' });
+    expect(texts()).toEqual({ plans: '', talk: '', lounge: '', grace: '', books: '' });
+
+    textOf('talk', 'harbour').set('b');
+    await visit('/dashboard', { auth: { user: { cuid: 'ada' } } }, { component: 'Dashboard' });
+    // A visitor who signs in: no text of another account was there
+    expect(textOf('talk', 'harbour').get()).toBe('b');
+    await visit('/dashboard', { auth: { user: { cuid: 'grace' } } }, { component: 'Dashboard' });
+    expect(textOf('talk', 'harbour').get()).toBe('');
+    await visit('/dashboard', { auth: { user: { cuid: 'ada' } } }, { component: 'Dashboard' });
   });
 });
 

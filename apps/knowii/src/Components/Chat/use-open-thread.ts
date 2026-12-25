@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { ChatMessage } from '@knowii/common';
 import type { ChatBackend } from './chat-backend';
+import { withMessage } from './message-list';
 
 /**
  * The thread that a room shows beside its messages, or over them
@@ -34,7 +35,10 @@ export interface OpenThreadState {
    * false when it failed, or when another thread opened or this one closed meanwhile
    */
   show: (cuid: string | null) => Promise<boolean>;
-  change: (change: (thread: OpenThread) => OpenThread) => void;
+  /**
+   * A message that is new or that changed: it goes in the open thread when it is its first message or one of its replies
+   */
+  receive: (message: ChatMessage) => void;
 }
 
 /**
@@ -51,11 +55,14 @@ export function useOpenThread(
     return cuid === null ? null : { cuid, message: findMessage(cuid), replies: null, problem: null };
   });
   const lastRequest = useRef(0);
+  // What came since the last request: its answer can be older
+  const received = useRef(new Map<string, ChatMessage>());
 
   const show = useCallback(
     async (cuid: string | null) => {
       lastRequest.current += 1;
       const request = lastRequest.current;
+      received.current.clear();
       if (cuid === null || !fetchThread) {
         setThread(null);
         return false;
@@ -67,7 +74,13 @@ export function useOpenThread(
         return false;
       }
       if (result.ok) {
-        setThread({ cuid, message: result.data.message, replies: result.data.replies, problem: null });
+        const newer = [...received.current.values()];
+        setThread({
+          cuid,
+          message: newer.find((item) => item.cuid === cuid) ?? result.data.message,
+          replies: newer.filter((item) => item.parent_cuid === cuid).reduce(withMessage, result.data.replies),
+          problem: null,
+        });
       } else if (GONE_STATUSES.includes(result.status)) {
         setThread({ cuid, message: null, replies: null, problem: 'gone' });
       } else {
@@ -78,7 +91,17 @@ export function useOpenThread(
     [fetchThread, findMessage],
   );
 
-  const change = useCallback((next: (thread: OpenThread) => OpenThread) => setThread((current) => current && next(current)), []);
+  const receive = useCallback((message: ChatMessage) => {
+    received.current.set(message.cuid, message);
+    setThread((current) => {
+      if (message.cuid === current?.cuid) {
+        return { ...current, message };
+      }
+      return current?.replies && message.parent_cuid === current.cuid
+        ? { ...current, replies: withMessage(current.replies, message) }
+        : current;
+    });
+  }, []);
 
-  return { thread, show, change };
+  return { thread, show, receive };
 }

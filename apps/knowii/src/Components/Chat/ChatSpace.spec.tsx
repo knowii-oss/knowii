@@ -61,6 +61,7 @@ function renderChat(
 
 describe('ChatSpace', () => {
   beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
     vi.spyOn(knowiiApiClient.communities.chat, 'markAsRead').mockResolvedValue({ ok: true, message: '', data: undefined });
   });
   afterEach(() => {

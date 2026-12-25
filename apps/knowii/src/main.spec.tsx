@@ -428,6 +428,10 @@ describe('the component of a page follows its space or its item', () => {
     expect(log).toHaveTextContent('Live');
     expect(screen.getByRole('textbox', { name: 'Message Space talk' })).toHaveValue('A message');
     expect(asked).toEqual([]);
+    // The router keeps the page of this entry: a later write of it does not bring the thread back in the address
+    act(() => router.remember('seen', 'spec'));
+    await saved();
+    expect(window.location.search).toBe('');
 
     act(() => window.history.forward());
     await address('?thread=talk-message-1');

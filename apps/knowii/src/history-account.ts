@@ -1,4 +1,5 @@
 import { router } from '@inertiajs/react';
+import { forgetTypedTexts } from './Components/Chat/typed-texts';
 import { forgetHistory } from './history-spaces';
 
 /*
@@ -7,6 +8,8 @@ import { forgetHistory } from './history-spaces';
  * for no account, after a page of an account, the tab forgets that key before it shows the page: the pages of before cannot
  * be read any more, and "Back" asks the server. So it does not matter how the session ended (a sign-out in another tab, a
  * session that expired, a change of the password on another device) or which tab sees it first.
+ *
+ * What the member typed in a chat and did not send goes at the same time (typed-texts.ts).
  *
  * The tab keeps only the cuid of the account of its last page, in memory and in its `sessionStorage`, which also lives
  * through a full load of the page. A tab that makes no request keeps what it shows until its next navigation.
@@ -80,15 +83,20 @@ export function forgetHistoryOfAnotherAccount(props: unknown, clearHistory: () =
   return changed;
 }
 
+function forgetTheAccount(): void {
+  forgetHistory();
+  forgetTypedTexts();
+}
+
 /**
  * Watch the account of each page: the first page of the document now, then every page that a visit brings, through the
  * event `beforeUpdate` of Inertia, which fires before the page goes in the history and on the screen. Call it once, with
  * the props of the first page, before the application starts. It returns the stop
  */
 export function startHistoryOfOneAccount(initialProps: unknown): () => void {
-  forgetHistoryOfAnotherAccount(initialProps, forgetHistory);
+  forgetHistoryOfAnotherAccount(initialProps, forgetTheAccount);
 
   return router.on('beforeUpdate', (event) => {
-    forgetHistoryOfAnotherAccount(event.detail.page.props, forgetHistory);
+    forgetHistoryOfAnotherAccount(event.detail.page.props, forgetTheAccount);
   });
 }

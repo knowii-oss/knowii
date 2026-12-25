@@ -200,7 +200,8 @@ export function ChatComposer({
           // The row of the field is the one that gets lower
           onCancel
             ? 'grid-rows-[auto_minmax(0,1fr)_auto] compact-editor:grid-rows-[minmax(0,1fr)_auto_auto]'
-            : 'grid-rows-[minmax(0,1fr)_auto]',
+            : // The row of the hint comes with the hint: no empty row, and no gap, while it is out of view
+              'grid-rows-[minmax(0,1fr)]',
         )}
       >
         {onCancel && (
