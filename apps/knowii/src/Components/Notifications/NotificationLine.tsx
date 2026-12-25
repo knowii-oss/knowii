@@ -159,7 +159,7 @@ export function NotificationLine(props: NotificationLineProps) {
           </p>
         )}
         <p className="flex flex-wrap gap-x-2 text-xs text-muted">
-          {where && <span>{where}</span>}
+          {where && <span className="min-w-0 wrap-anywhere">{where}</span>}
           <span>
             <RelativeTime date={notification.updated_at} />
             <span className="sr-only">, {formatFullDateTime(notification.updated_at, zone)}</span>

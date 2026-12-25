@@ -181,6 +181,18 @@ describe('the Notifications panel (#1484)', () => {
       expect(screen.queryByText(/· Knowii/)).toBeNull();
     });
 
+    // jsdom has no layout: the classes are what a test can see
+    it('breaks a name of a community that is longer than the line', async () => {
+      const line = makeNotification('a');
+      const name = 'W'.repeat(60);
+      api.list.mockResolvedValue(page([{ ...line, community: { ...line.community, name } }]));
+      shared.communityCount = 2;
+      renderBell();
+      await openPanel();
+
+      expect(await screen.findByText(`Open discussion · ${name}`)).toHaveClass('min-w-0', 'wrap-anywhere');
+    });
+
     it('marks a line that was not seen with the word "New" and bold text, never by color alone', async () => {
       api.list.mockResolvedValue(page([makeNotification('fresh'), makeNotification('old', { seen_at: new Date('2026-11-14T10:00:00Z') })]));
       renderBell();
