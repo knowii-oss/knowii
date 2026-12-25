@@ -236,7 +236,7 @@ final class ModerationNotices
 
     /**
      * One person of the team: their line about the case, in one transaction, under the lock of the account, then the one of the
-     * case. The case stays open until the commit, so a decision at the same moment comes after the line, and its own job takes
+     * case, then the one of the last line: a line that is read or deleted at the same moment does not take the news with it. The case stays open until the commit, so a decision at the same moment comes after the line, and its own job takes
      * the line away. The case stays: the lock is not the one of a delete.
      *
      * A line that is not read says "New" again. After a line that was read, a new line comes. A line that was written or moved at
@@ -254,7 +254,7 @@ final class ModerationNotices
                 return null;
             }
 
-            $last = Notification::query()->where('user_id', $userId)->where('kind', KnowiiNotificationKind::ReportNew->value)->where('moderation_case_id', $case->id)->latest('id')->first();
+            $last = Notification::query()->where('user_id', $userId)->where('kind', KnowiiNotificationKind::ReportNew->value)->where('moderation_case_id', $case->id)->latest('id')->lockForUpdate()->first();
             if ($last !== null && $report->created_at !== null && $last->updated_at >= $report->created_at) {
                 return null;
             }

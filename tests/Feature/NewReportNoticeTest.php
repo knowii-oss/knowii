@@ -623,6 +623,23 @@ test('a withdrawn report takes the lines with it when no report of another perso
     Event::assertDispatchedTimes(NotificationsChanged::class, 3);
 });
 
+test('the lines that go are locked in the order of their ids (#1480)', function () {
+    $case = nrnCase();
+    nrnLines($case, 'owner', 'admin', 'moderator');
+    $case->forceFill(['status' => 'gone', 'content_title' => null, 'content_copy' => null, 'closed_at' => now()])->save();
+    $deletes = [];
+    DB::listen(static function ($query) use (&$deletes): void {
+        if (str_starts_with($query->sql, 'delete from "notifications"')) {
+            $deletes[] = $query->sql;
+        }
+    });
+
+    expect(app(PrunesNotifications::class)->forModerationCases([$case->id]))->toBe(3)
+        ->and(nrnHolders($case))->toBe([])
+        ->and($deletes)->toHaveCount(1)
+        ->and($deletes[0])->toContain('order by "id" asc for update');
+});
+
 test('a withdrawn report of a case that the operator holds takes the lines too (#1480)', function () {
     $case = nrnCase(state: ['held_at' => now()]);
     nrnLines($case, 'owner', 'moderator');

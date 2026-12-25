@@ -176,7 +176,8 @@ final class NotificationAccess
             return 0;
         }
 
-        Notification::query()->whereIn('id', $doomed->modelKeys())->delete();
+        // In the order of the ids, as every action that locks lines (ADR 0042, point 21)
+        Notification::query()->whereIn('id', Notification::query()->whereIntegerInRaw('id', $doomed->modelKeys())->orderBy('id')->lockForUpdate()->select('id'))->delete();
         NotificationEvents::changed($doomed);
 
         return $doomed->count();
