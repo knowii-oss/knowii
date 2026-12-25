@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, router } from '@inertiajs/react';
 import { knowiiApiClient } from '@knowii/common';
 import { emitSocketEvent, fakeEcho } from '@/test-utils/fake-echo';
+import { stubListLayout } from '@/test-utils/list-layout';
 import { spyOnFollowApi } from '@/test-utils/notifications';
 import { HISTORY_SPACES_KEY } from './history-spaces';
 
@@ -84,6 +85,33 @@ const spacePage = (space: string, spaces = ['plans', 'talk'], account = 'ada'): 
     chat: null,
   },
 });
+
+const chatPage = (space: string): Answer => {
+  const { component, props } = spacePage(space);
+  const messages = [1, 2].map((number) => ({
+    cuid: `${space}-message-${number}`,
+    body: `Message ${number} of ${space}`,
+    body_html: `<p>Message ${number} of ${space}</p>`,
+    author: { cuid: 'ada', name: 'Ada', username: 'ada', avatar_url: null },
+    parent_cuid: null,
+    reply_count: 0,
+    last_reply_at: null,
+    edited_at: null,
+    deleted_at: null,
+    reactions: [],
+    created_at: `2026-12-01T10:0${number}:00Z`,
+  }));
+
+  return {
+    component,
+    props: {
+      ...props,
+      space: { ...spaceOf(space), type: 'chat', description: `About ${space}` },
+      posts: null,
+      chat: { messages, has_more: false, first_unread_cuid: null },
+    },
+  };
+};
 
 const postPage = (post: string): Answer => ({
   component: 'Posts/Show',
@@ -286,6 +314,46 @@ describe('the component of a page follows its space or its item', () => {
     expect(channelsOf([left])).toContain('private-community.harbour.space.talk');
     expect(channelsOf([...joined, left]).filter((name) => !name.includes('.space.'))).toEqual([]);
     [...joined, left].forEach((spy) => spy.mockRestore());
+  });
+
+  it('gives a new room at a click between two chat spaces: no text, edit or place of the first one (#1582)', async () => {
+    const layout = stubListLayout(1000, 400);
+    Element.prototype.scrollIntoView = vi.fn();
+    const read = vi.spyOn(knowiiApiClient.communities.chat, 'markAsRead').mockResolvedValue({ ok: true, message: '', data: undefined });
+    await visit(spaceUrl('talk'), chatPage('talk'));
+    answers.set(spaceUrl('plans'), chatPage('plans'));
+    const first = await screen.findByRole('log', { name: 'Messages' });
+    expect(first).toHaveTextContent('Message 2 of talk');
+    const about = screen.getByRole('button', { name: 'About this space' });
+    await userEvent.click(about);
+    expect(about).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Message Space talk' }), 'A draft');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Edit the message by Ada' })[0] as HTMLElement);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Edit your message' }), ', changed');
+    first.scrollTop = 100;
+    fireEvent.scroll(first);
+
+    const navigation = screen.getAllByRole('navigation', { name: 'Spaces' })[0] as HTMLElement;
+    await userEvent.click(within(navigation).getByRole('link', { name: 'Space plans' }));
+    await title('Space plans');
+
+    const log = screen.getByRole('log', { name: 'Messages' });
+    expect(log).not.toBe(first);
+    expect(log).toHaveTextContent('Message 2 of plans');
+    expect(log).not.toHaveTextContent('of talk');
+    expect(screen.queryByRole('textbox', { name: 'Edit your message' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Message Space plans' })).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'About this space' })).toHaveAttribute('aria-expanded', 'false');
+    // The new room starts at the bottom, and stays there
+    expect(log.scrollTop).toBe(1000);
+    layout.scrollHeight = 1400;
+    layout.resize();
+    expect(log.scrollTop).toBe(1400);
+    expect(read).toHaveBeenLastCalledWith('harbour', 'plans', 'plans-message-2');
+    // The shell stayed
+    expect(navigation).toBeInTheDocument();
+    read.mockRestore();
+    layout.restore();
   });
 
   it('closes the report of an item of the space before, after a clear and "Back"', async () => {
