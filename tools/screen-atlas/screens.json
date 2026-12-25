@@ -1427,7 +1427,7 @@
       "path": "/community/{garden}/space/{spaces.chat}",
       "roles": ["member", "moderator"],
       "component": "Pages/Spaces/Show.tsx",
-      "steps": [["click", "role=button[name=/^5 replies/]"], ["waitDialog"], ["settle"]]
+      "steps": [["click", "role=button[name=/^5 replies/]"], ["waitFor", "role=button[name=\"Close the thread\"]"], ["settle"]]
     },
     {
       "area": "chat",

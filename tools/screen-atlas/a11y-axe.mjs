@@ -95,7 +95,16 @@ const screens = {
       ],
     ],
     ['chat', g + '/space/lounge'],
-    ['chat-thread', g + '/space/lounge', [['click', 'role=button[name=/^5 replies/]'], ['waitDialog'], ['wait', 1500]]],
+    [
+      'chat-thread',
+      g + '/space/lounge',
+      [
+        ['click', 'role=button[name=/^5 replies/]'],
+        // A column on a large screen, else a drawer
+        ['waitFor', 'role=button[name="Close the thread"]'],
+        ['wait', 1500],
+      ],
+    ],
     [
       'chat-edit',
       g + '/space/lounge',
