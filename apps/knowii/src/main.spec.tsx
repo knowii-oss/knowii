@@ -95,7 +95,11 @@ const chatPage = (space: string): Answer => {
     cuid: `${space}-message-${number}`,
     body: `Message ${number} of ${space}`,
     body_html: `<p>Message ${number} of ${space}</p>`,
-    author: { cuid: 'ada', name: 'Ada', username: 'ada', avatar_url: null },
+    // The first one is of the reader, who can edit it. The last one is not: an own message marks nothing as read
+    author:
+      number === 1
+        ? { cuid: 'ada', name: 'Ada', username: 'ada', avatar_url: null }
+        : { cuid: 'grace', name: 'Grace', username: 'grace', avatar_url: null },
     parent_cuid: null,
     reply_count: 0,
     last_reply_at: null,
