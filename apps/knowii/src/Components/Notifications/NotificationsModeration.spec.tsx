@@ -1,0 +1,131 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
+import type { Notification } from '@knowii/common';
+import { emitSocketEvent } from '@/test-utils/fake-echo';
+import { makeNotification, page, spyOnNotificationApi } from '@/test-utils/notifications';
+import { NotificationBell } from './NotificationBell';
+import { NOTIFICATION_DEBOUNCE_MS, NotificationsProvider } from './NotificationsProvider';
+
+vi.mock('@inertiajs/react', () => ({
+  Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+  usePage: () => ({ props: { communityCount: 1 }, url: '/' }),
+}));
+vi.mock('ziggy-js', () => ({
+  useRoute: () => (name: string, params: Record<string, string>) => `/${name}?${new URLSearchParams(params).toString()}`,
+}));
+
+/**
+ * A line about a decision on a report (#1480): level 0, no author, no space, the words of the server
+ */
+function decisionLine(cuid: string, changes: Partial<Notification>): Notification {
+  return makeNotification(cuid, {
+    kind: 'moderation_decision',
+    level: 0,
+    reason: 'decision_about_you',
+    message: 'Your post in Knowii was removed',
+    actor: null,
+    actors: [],
+    title: null,
+    excerpt: '',
+    space: null,
+    target: { ...makeNotification('target').target, post_slug: null, post_cuid: null, comment_cuid: null, decision_cuid: `d-${cuid}` },
+    ...changes,
+  });
+}
+
+const result = (cuid: string) =>
+  decisionLine(cuid, {
+    kind: 'report_result',
+    reason: 'sent_report',
+    message: 'Your report on a post in Knowii was handled: kept',
+    target: { ...decisionLine(cuid, {}).target, decision_cuid: null, report_cuid: `r-${cuid}` },
+  });
+
+function renderBell() {
+  return render(
+    <NotificationsProvider userCuid="u1">
+      <NotificationBell />
+    </NotificationsProvider>,
+  );
+}
+
+const panel = () => screen.getByRole('region', { name: 'Notifications' });
+const lineOf = (text: string) => within(panel()).getByText(text).closest('li') as HTMLElement;
+
+describe('the lines about a decision on a report (#1480)', () => {
+  beforeEach(() => {
+    spyOnNotificationApi().list.mockResolvedValue(page([decisionLine('a', {}), result('b')]));
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function openPanel() {
+    const user = userEvent.setup();
+    renderBell();
+    await user.click(screen.getByRole('button', { name: /^Notifications/ }));
+    await within(panel()).findByText('Your post in Knowii was removed');
+    return user;
+  }
+
+  it('shows the words of the server, each a link to its row on "Your reports", with a flag and no name', async () => {
+    await openPanel();
+
+    expect(within(panel()).getByRole('link', { name: /Your post in Knowii was removed/ })).toHaveAttribute(
+      'href',
+      '/user-reports.index?decision=d-a&view=decisions#decision-d-a',
+    );
+    expect(within(panel()).getByRole('link', { name: /Your report on a post in Knowii was handled: kept/ })).toHaveAttribute(
+      'href',
+      '/user-reports.index?report=r-b#report-r-b',
+    );
+    for (const text of ['Your post in Knowii was removed', 'Your report on a post in Knowii was handled: kept']) {
+      expect(lineOf(text).querySelector('[data-line-icon="decision"]')).toHaveAttribute('aria-hidden', 'true');
+      expect(lineOf(text)).not.toHaveTextContent('Deleted member');
+      expect(within(lineOf(text)).getByRole('button', { name: `Done: ${text}` })).toBeInTheDocument();
+    }
+  });
+
+  it('gives the reason, and offers no mute and no setting: no choice turns them off', async () => {
+    const user = await openPanel();
+    const text = 'Your post in Knowii was removed';
+    await user.click(within(lineOf(text)).getByRole('button', { name: `More for: ${text}` }));
+
+    expect(screen.queryByRole('menuitem', { name: /Mute/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Why did I get this?' }));
+    expect(lineOf(text)).toHaveTextContent('The team of Knowii decided about your content or your membership.');
+    expect(within(lineOf(text)).queryByRole('link', { name: /settings/ })).not.toBeInTheDocument();
+    expect(
+      (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations,
+    ).toEqual([]);
+  });
+});
+
+describe('the arrival of a line about a decision on a report (#1480)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('is said in the live region, and shows no pop-up', async () => {
+    const api = spyOnNotificationApi();
+    renderBell();
+    api.list.mockResolvedValue(page([decisionLine('new', {})]));
+    emitSocketEvent('user.u1', 'notifications.changed', { notification_cuid: 'new', community_cuid: 'c1' });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTIFICATION_DEBOUNCE_MS + 1000);
+    });
+
+    expect(screen.getByText('Your post in Knowii was removed').closest('[aria-live="polite"]')).not.toBeNull();
+    expect(screen.queryByTestId('notification-popup')).not.toBeInTheDocument();
+  });
+});

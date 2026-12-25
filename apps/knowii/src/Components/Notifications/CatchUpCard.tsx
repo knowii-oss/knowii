@@ -35,7 +35,7 @@ const STATUS_MS = 4000;
 type CardState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: CatchUp };
 
 function lineKey(line: CatchUpLine, index: number): string {
-  return `${line.kind}-${line.target.post_cuid ?? line.target.chat_message_cuid ?? line.target.resource_cuid ?? line.target.page_slug ?? line.target.event_cuid ?? ''}-${index}`;
+  return `${line.kind}-${line.target.post_cuid ?? line.target.chat_message_cuid ?? line.target.resource_cuid ?? line.target.page_slug ?? line.target.event_cuid ?? line.target.decision_cuid ?? line.target.report_cuid ?? ''}-${index}`;
 }
 
 /**

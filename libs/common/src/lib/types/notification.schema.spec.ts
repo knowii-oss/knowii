@@ -5,6 +5,7 @@ import {
   catchUpSchema,
   eventChangeSchema,
   FOLLOWING_KINDS,
+  MODERATION_KINDS,
   NOTIFICATION_NEW_MARKER,
   notificationKindSchema,
   notificationActorNames,
@@ -129,9 +130,14 @@ describe('notificationSentence (#1484)', () => {
     expect(notificationSentence({ ...parsed, actors: [person('Anna'), person('Ben')], items_count: 2 })).toBe(
       'Anna and Ben commented on your event',
     );
-    expect(notificationReasonSentence({ reason: 'hosts_event', follow_reason: null, space: parsed.space })).toBe(
-      'You host this event, and someone commented on it.',
-    );
+    expect(
+      notificationReasonSentence({
+        reason: 'hosts_event',
+        follow_reason: null,
+        community: { cuid: 'c1', slug: 'knowii', name: 'Knowii' },
+        space: parsed.space,
+      }),
+    ).toBe('You host this event, and someone commented on it.');
     expect(notificationSentenceHasTitle(parsed)).toBe(false);
     expect(FOLLOWING_KINDS).not.toContain('event_comment');
   });
@@ -162,6 +168,22 @@ describe('notificationSentence (#1484)', () => {
       }
     }
     expect(checked).toBe(notificationKindSchema.options.length * variants.length);
+  });
+
+  it('shows the words of the server for a decision on a report, whatever else the line holds (#1480)', () => {
+    for (const kind of MODERATION_KINDS) {
+      const line = notification({
+        kind,
+        level: 0,
+        message: 'Your post in Knowii was removed',
+        title: null,
+        actor: null,
+        actors: [],
+        space: null,
+      });
+      expect(notificationSentence(line)).toBe('Your post in Knowii was removed');
+    }
+    expect(MODERATION_KINDS).toEqual(['moderation_decision', 'report_result']);
   });
 
   it('uses the last author when the bundle has no list, and "Deleted member" without an author', () => {
@@ -374,12 +396,13 @@ describe('the "Following" kinds (#1497)', () => {
     });
 
     it('says why: the answer of the member', () => {
+      const community = { cuid: 'c1', slug: 'knowii', name: 'Knowii' };
       const space = { cuid: 's3', slug: 'office-hours', name: 'Office hours' };
-      expect(notificationReasonSentence({ reason: 'answered_event', follow_reason: null, space })).toBe(
+      expect(notificationReasonSentence({ reason: 'answered_event', follow_reason: null, space, community })).toBe(
         'You said Yes or Replay only to this event.',
       );
-      expect(notificationReasonSentence({ reason: 'said_yes', follow_reason: null, space })).toBe('You said Yes to this event.');
-      expect(notificationReasonSentence({ reason: 'asked_replay', follow_reason: null, space })).toBe(
+      expect(notificationReasonSentence({ reason: 'said_yes', follow_reason: null, space, community })).toBe('You said Yes to this event.');
+      expect(notificationReasonSentence({ reason: 'asked_replay', follow_reason: null, space, community })).toBe(
         'You said Replay only to this event, so you are told when its replay is ready.',
       );
     });
@@ -403,20 +426,26 @@ describe('the "Following" kinds (#1497)', () => {
 
   it('says why in a sentence for each reason, and names the link after its setting', () => {
     const space = { cuid: 's1', slug: 'open', name: 'Open discussion' };
-    expect(notificationReasonSentence({ reason: 'wrote_post', follow_reason: null, space })).toBe(
+    const community = { cuid: 'c1', slug: 'knowii', name: 'Knowii' };
+    // A decision on a report (#1480)
+    expect(notificationReasonSentence({ reason: 'sent_report', follow_reason: null, space: null, community })).toBe('You sent a report.');
+    expect(notificationReasonSentence({ reason: 'decision_about_you', follow_reason: null, space: null, community })).toBe(
+      'The team of Knowii decided about your content or your membership.',
+    );
+    expect(notificationReasonSentence({ reason: 'wrote_post', follow_reason: null, space, community })).toBe(
       'You wrote this post, and someone replied to it.',
     );
-    expect(notificationReasonSentence({ reason: 'mentioned', follow_reason: null, space })).toBe('Someone mentioned you.');
-    expect(notificationReasonSentence({ reason: 'follows_thread', follow_reason: 'wrote', space })).toBe(
+    expect(notificationReasonSentence({ reason: 'mentioned', follow_reason: null, space, community })).toBe('Someone mentioned you.');
+    expect(notificationReasonSentence({ reason: 'follows_thread', follow_reason: 'wrote', space, community })).toBe(
       'You follow this thread because you wrote it.',
     );
-    expect(notificationReasonSentence({ reason: 'follows_thread', follow_reason: 'replied', space })).toBe(
+    expect(notificationReasonSentence({ reason: 'follows_thread', follow_reason: 'replied', space, community })).toBe(
       'You follow this thread because you replied in it.',
     );
-    expect(notificationReasonSentence({ reason: 'follows_thread', follow_reason: 'manual', space })).toBe(
+    expect(notificationReasonSentence({ reason: 'follows_thread', follow_reason: 'manual', space, community })).toBe(
       'You follow this thread because you chose to follow it.',
     );
-    expect(notificationReasonSentence({ reason: 'space_everything', follow_reason: null, space })).toContain('Open discussion');
+    expect(notificationReasonSentence({ reason: 'space_everything', follow_reason: null, space, community })).toContain('Open discussion');
     expect(notificationSettingsLinkName({ space, community: { cuid: 'c1', slug: 'knowii', name: 'Knowii' } })).toBe(
       'Notification settings for Open discussion',
     );
@@ -474,6 +503,12 @@ describe('the catch-up and the tab title (#1476)', () => {
     // A text that shows nothing, for example a line only
     expect(catchUpLineHeadline({ title: null, excerpt: '' })).toBe('No text to preview');
     expect(catchUpLineDetail({ title: 'A title', excerpt: '' })).toBeNull();
+  });
+
+  it('shows the words of the server for a line about a decision on a report (#1480)', () => {
+    const message = 'Your report on a post in Knowii was handled: removed';
+    expect(catchUpLineHeadline({ message, title: null, excerpt: '' })).toBe(message);
+    expect(catchUpLineHeadline({ message: null, title: 'A title', excerpt: '' })).toBe('A title');
   });
 
   it('says what happened on a line of an event that the member answered (#1482)', () => {

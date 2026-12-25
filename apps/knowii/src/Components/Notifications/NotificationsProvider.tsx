@@ -284,7 +284,8 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, [seeArrivals, seePage]);
 
-  // A new level 1 row that the member did not see: say who and what, once (the count is never announced)
+  // A new row of level 0 or 1 that the member did not see: say who and what, once (the count is never announced). The pop-up
+  // stays for level 1
   const announceArrivals = useCallback(
     async (cuids: string[]) => {
       const result = await knowiiApiClient.notifications.list({ limit: ANNOUNCE_LOOKUP });
@@ -293,7 +294,7 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
       }
       const fresh = result.data.items.filter((item) => {
         const updatedAt = item.updated_at.getTime();
-        const isNew = cuids.includes(item.cuid) && item.seen_at === null && item.read_at === null && item.level === 1;
+        const isNew = cuids.includes(item.cuid) && item.seen_at === null && item.read_at === null && item.level <= 1;
         const known = announced.current.get(item.cuid);
         if (!isNew || (known !== undefined && known >= updatedAt)) {
           return false;

@@ -78,7 +78,3 @@ export function kindInCommunity(report: Pick<Report, 'item_kind' | 'community'>)
   const kind = REPORT_ITEM_KIND_LABELS[report.item_kind];
   return `${kind.charAt(0).toUpperCase()}${kind.slice(1)} in ${report.community.name}`;
 }
-
-export function notDecidedText(operator: string, contact: string): string {
-  return `The team did not decide. You can write to ${operator}, who runs this platform: ${contact}.`;
-}

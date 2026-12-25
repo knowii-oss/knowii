@@ -1,5 +1,15 @@
 import type { Notification } from '@knowii/common';
-import { EVENT_URL, POST_URL, RESOURCE_URL, SPACE_URL } from '@knowii/common';
+import {
+  EVENT_URL,
+  POST_URL,
+  RESOURCE_URL,
+  SPACE_URL,
+  USER_REPORTS_DECISION_QUERY_PARAM,
+  USER_REPORTS_REPORT_QUERY_PARAM,
+  USER_REPORTS_URL,
+  USER_REPORTS_VIEW_QUERY_PARAM,
+} from '@knowii/common';
+import { decisionAnchor, reportAnchor } from '@/Components/Reports/anchors';
 
 type RouteFn = (name: string, params: Record<string, string>) => string;
 
@@ -49,13 +59,23 @@ export const messageInAddress = (): string | null => itemInAddress(messageAnchor
  * 4. a mention in a post: the post page
  * 5. a new event: the page of the event (#1514), or the page of its space when the target has no slug of the event
  * 6. a comment of an event (#1516): the event page with `#comment-{cuid}`
+ * 7. a decision on a report (#1480): the report or the decision on "Your reports", which needs no space and no community. The
+ *    query is in alphabetical order, so that the router keeps the fragment
  *
- * The server builds the same addresses for its emails (ItemAddress.php): one table of cases tests both.
+ * The server builds the same addresses for its emails (ItemAddress.php): one table of cases tests both. The ones of point 7
+ * are in ModerationMessages.php.
  *
  * Null when the notification has no space (it cannot be opened). A line of the "Catch up" card (#1476) has the same target.
  */
 export function notificationHref(notification: Pick<Notification, 'community' | 'space' | 'target'>, route: RouteFn): string | null {
   const { community, space, target } = notification;
+  if (target.decision_cuid) {
+    const query = { [USER_REPORTS_DECISION_QUERY_PARAM]: target.decision_cuid, [USER_REPORTS_VIEW_QUERY_PARAM]: 'decisions' };
+    return `${route(USER_REPORTS_URL, query)}#${decisionAnchor(target.decision_cuid)}`;
+  }
+  if (target.report_cuid) {
+    return `${route(USER_REPORTS_URL, { [USER_REPORTS_REPORT_QUERY_PARAM]: target.report_cuid })}#${reportAnchor(target.report_cuid)}`;
+  }
   if (!space) {
     return null;
   }

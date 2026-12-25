@@ -128,6 +128,8 @@ export const reportSchema = z.object({
   result: reportResultSchema,
   // The words of the result, from the server: shown as they come
   result_label: z.string(),
+  // Who decided, or why nobody did, and how to contest, from the server (#1480); null while the report is open
+  result_text: z.string().nullable(),
   // The address of the item while the reporter can read it, else null
   item_url: z.string().nullable(),
   created_at: z.coerce.date(),

@@ -60,7 +60,7 @@ export const EMAIL_SETTINGS_WORDS = {
 
   accountTitle: 'Emails about your account',
   accountText:
-    'Sign-in links, password resets and the emails about your account always come. They are required for the safety of your account, so you cannot turn them off.',
+    'You cannot turn off sign-in links, password resets, the emails about your account, the emails about a decision on your content or your membership, and the emails about the result of your reports. They keep your account safe and tell you your rights.',
 } as const;
 
 /**
