@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { stubPointer } from '@/test-utils/pointer';
@@ -44,6 +44,62 @@ describe('the button "Send" (#1582)', () => {
     expect(onSend).toHaveBeenCalledExactlyOnceWith('Hello');
     expect(blurred).not.toHaveBeenCalled();
     expect(field).toHaveFocus();
+  });
+});
+
+describe('the text of the field (#1582)', () => {
+  it.each([
+    ['after the sent text', ' and two', 'and two'],
+    ['on a new line', '{Shift>}{Enter}{/Shift}two', 'two'],
+    ['before the sent text', '{Home}Zero, ', 'Zero, One'],
+  ])('keeps what the member typed while the message is sent: %s', async (_case, typed, left) => {
+    let answer: (saved: boolean) => void = () => undefined;
+    const onTypingChange = vi.fn();
+    const { field } = renderComposer({ onSend: () => new Promise((resolve) => (answer = resolve)), onTypingChange });
+    await userEvent.type(field, 'One{Enter}');
+    await userEvent.keyboard(typed);
+
+    await act(async () => answer(true));
+
+    expect(field).toHaveValue(left);
+    expect(field).toHaveFocus();
+    expect(onTypingChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it('is empty once the message is sent, and stays when the send is refused', async () => {
+    const onTypingChange = vi.fn();
+    const onSend = vi.fn(() => Promise.resolve(false));
+    const { field } = renderComposer({ onSend, onTypingChange });
+    await userEvent.type(field, 'One{Enter}');
+    expect(field).toHaveValue('One');
+
+    onSend.mockResolvedValue(true);
+    await userEvent.keyboard('{Enter}');
+
+    expect(field).toHaveValue('');
+    expect(onTypingChange).toHaveBeenLastCalledWith(false);
+  });
+});
+
+describe('the buttons of an edit (#1582)', () => {
+  it('are the last row with little room, under the messages of the application; the field has its own row', () => {
+    renderComposer({ onCancel: vi.fn(), submitLabel: 'Save' });
+
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    const buttons = cancel.parentElement;
+    expect(buttons).toContainElement(screen.getByRole('button', { name: 'Save' }));
+    // jsdom has no layout: the hint is in row 2, and nothing is under row 3
+    expect(buttons).toHaveClass('compact-editor:row-start-3');
+    expect(document.getElementById('composer-hint')).toHaveClass('compact-editor:row-start-2');
+    expect(buttons?.closest('[data-edits-message]')).toContainElement(screen.getByRole('textbox'));
+  });
+
+  it('has no "Cancel" and no mark for a new message, whose "Send" is in the row of the field', () => {
+    renderComposer();
+
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-edits-message]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Send' }).parentElement).toHaveClass('compact-editor:row-start-1');
   });
 });
 
@@ -119,13 +175,22 @@ describe('what Enter does (#1582)', () => {
     expect(field).toHaveAttribute('enterkeyhint', 'send');
   });
 
-  it('sends nothing while an input method composes a word', () => {
+  it.each([
+    ['isComposing', { isComposing: true }],
+    // The Enter that ends a word in Safari
+    ['the key code 229', { keyCode: 229 }],
+  ])('sends nothing and cancels nothing while an input method composes a word: %s', (_case, composing) => {
     stubPointer('fine');
-    const { onSend, field } = renderComposer({ initialValue: 'Hello' });
+    const onCancel = vi.fn();
+    const { onSend, field } = renderComposer({ initialValue: 'Hello', onCancel });
 
-    fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
-
+    fireEvent.keyDown(field, { key: 'Enter', ...composing });
+    fireEvent.keyDown(field, { key: 'Escape', ...composing });
     expect(onSend).not.toHaveBeenCalled();
+    expect(onCancel).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalledOnce();
   });
 
   it.each(['fine', 'coarse'] as const)(

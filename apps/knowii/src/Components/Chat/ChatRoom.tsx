@@ -66,6 +66,8 @@ const MESSAGE_HASH = '#message-';
 // WARNING: aligned with THREAD_QUERY_PARAM in Notifications/notification-link.ts
 const THREAD_QUERY_PARAM = 'thread';
 
+type Place = 'room' | 'thread';
+
 const sortByTime = (messages: ChatMessage[]) =>
   [...messages].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
 
@@ -82,7 +84,15 @@ export function ChatRoom(props: ChatRoomProps) {
   const olderRef = useRef<HTMLDivElement>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   // The message that the member edits, and where: the first message of a thread is in the room and in the thread
-  const [editing, setEditing] = useState<{ cuid: string; place: 'room' | 'thread' } | null>(null);
+  const [editing, setEditing] = useState<{ cuid: string; place: Place; text: string } | null>(null);
+  // The texts of the edits that are not saved: the form can go away without a "Cancel", and the next edit starts with them
+  const editTexts = useRef(new Map<string, string>());
+  // The message field stays in the page, out of view, when the member may no longer write: it keeps its text (a block that
+  // the member takes back)
+  const [hasField, setHasField] = useState(props.canWrite);
+  if (props.canWrite && !hasField) {
+    setHasField(true);
+  }
   const [toDelete, setToDelete] = useState<ChatMessage | null>(null);
   // The author who reads why the team deletes their message (#1394). The name stays in the dialog while it closes
   const [toldAuthor, setToldAuthor] = useState<string | null>(null);
@@ -111,6 +121,28 @@ export function ChatRoom(props: ChatRoomProps) {
   const handledJump = useRef<typeof jump>(null);
   const focusAfterRender = useFocusAfterRender();
   const coarsePointer = useCoarsePointer();
+  // The field that had the focus is gone, and nothing else took the focus (another person deleted the message in edit, the
+  // right to write ended): the message field of the same place gets it, else the messages. After a save or a "Cancel",
+  // stopEditing chose the element already: its effect runs before this one
+  const focusLostIn = useRef<Place | null>(null);
+  useEffect(() => {
+    const place = focusLostIn.current;
+    focusLostIn.current = null;
+    // A browser leaves the focus for a moment in a field that is hidden now
+    const focused = document.activeElement !== document.body && !document.activeElement?.closest('[hidden]');
+    if (place === null || focused) {
+      return;
+    }
+    const field = document.getElementById(place === 'thread' ? 'thread-composer' : 'chat-composer');
+    const list = place === 'thread' ? document.getElementById('thread-replies') : logRef.current;
+    (field && !field.closest('[hidden]') ? field : list)?.focus({ preventScroll: true });
+  });
+  const onFocusLostInRoom = useCallback(() => {
+    focusLostIn.current = 'room';
+  }, []);
+  const onFocusLostInThread = useCallback(() => {
+    focusLostIn.current = 'thread';
+  }, []);
   const latest = useRef({ messages, hasMore, editing });
 
   const presence = usePresence({
@@ -152,16 +184,8 @@ export function ChatRoom(props: ChatRoomProps) {
         setMessages((current) => upsert(current, message));
         setThreadOf((current) => (current?.cuid === message.cuid ? message : current));
       }
-      // Another person deleted the message that the member edits: the form goes away, and the message field gets its focus
-      if (message.deleted_at && editing?.cuid === message.cuid) {
-        focusAfterRender(() =>
-          document.activeElement === document.body
-            ? document.getElementById(editing.place === 'thread' ? 'thread-composer' : 'chat-composer')
-            : null,
-        );
-      }
     },
-    [editing, focusAfterRender, threadOf?.cuid, upsert],
+    [threadOf?.cuid, upsert],
   );
 
   const reload = useCallback(
@@ -224,7 +248,6 @@ export function ChatRoom(props: ChatRoomProps) {
         if (!result.ok) {
           break;
         }
-        stick(false);
         known = sortByTime([...result.data.messages.filter((item) => !shown.some((message) => message.cuid === item.cuid)), ...shown]);
         more = result.data.hasMore;
         setMessages(known);
@@ -236,7 +259,7 @@ export function ChatRoom(props: ChatRoomProps) {
     void followLink();
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, [listMessages, openThreadOf, stick]);
+  }, [listMessages, openThreadOf]);
 
   useEffect(() => {
     if (!jump || handledJump.current === jump) {
@@ -264,14 +287,15 @@ export function ChatRoom(props: ChatRoomProps) {
     }
     setLoadingOlder(true);
     stick(false);
-    const log = logRef.current;
-    const before = log ? log.scrollHeight - log.scrollTop : 0;
     const result = await backend.list(oldest.cuid);
     setLoadingOlder(false);
     if (!result.ok) {
       showToast({ severity: 'error', summary: result.message });
       return;
     }
+    // The place of now: the member can scroll while the messages load
+    const log = logRef.current;
+    const before = log ? log.scrollHeight - log.scrollTop : 0;
     setMessages((current) =>
       sortByTime([...result.data.messages.filter((item) => !current.some((shown) => shown.cuid === item.cuid)), ...current]),
     );
@@ -309,14 +333,23 @@ export function ChatRoom(props: ChatRoomProps) {
       return false;
     }
     applyMessage(result.data);
+    if ((editTexts.current.get(message.cuid) ?? body) !== body) {
+      // The member typed on during the save: the text stays, and so does the form
+      return false;
+    }
     stopEditing(message, true);
     return true;
   };
+
+  const startEditing = (message: ChatMessage, place: Place) =>
+    setEditing({ cuid: message.cuid, place, text: editTexts.current.get(message.cuid) ?? message.body ?? '' });
+  const keepEditText = (message: ChatMessage, text: string) => editTexts.current.set(message.cuid, text);
 
   // The focus once the edit field is gone. In the thread panel (#1624): on the saved message, or back on its "Edit"
   // button after Cancel or Escape. In the room: back in the message field (keyboard flow of #1185, the Up arrow edits). With
   // a finger, or without a message field: on the message, so that the keyboard of a phone does not open again (#1582).
   const stopEditing = (message: ChatMessage, saved: boolean) => {
+    editTexts.current.delete(message.cuid);
     // A save ends its own edit only: the member can be in the edit of another message, or somewhere else after "Cancel"
     if (latest.current.editing !== editing) {
       return;
@@ -375,7 +408,7 @@ export function ChatRoom(props: ChatRoomProps) {
   const editLast = () => {
     const last = [...messages].reverse().find((message) => !message.deleted_at && message.author?.cuid === currentUserCuid);
     if (last) {
-      setEditing({ cuid: last.cuid, place: 'room' });
+      startEditing(last, 'room');
     }
   };
 
@@ -450,7 +483,7 @@ export function ChatRoom(props: ChatRoomProps) {
                   {...item}
                   message={message}
                   editing={editedInRoom?.cuid === message.cuid}
-                  onEdit={(m) => setEditing({ cuid: m.cuid, place: 'room' })}
+                  onEdit={(m) => startEditing(m, 'room')}
                   onOpenThread={backend.thread ? (m) => void openThread(m) : undefined}
                 />
               </li>
@@ -467,15 +500,18 @@ export function ChatRoom(props: ChatRoomProps) {
         <ChatEditComposer
           key={editedInRoom.cuid}
           message={editedInRoom}
+          text={editing?.text ?? ''}
           communityCuid={props.communityCuid}
           onSave={save}
           onCancel={(message) => stopEditing(message, false)}
+          onTextChange={keepEditText}
+          onFocusLost={onFocusLostInRoom}
         />
       )}
-      {props.canWrite && (
+      {hasField && (
         <ChatComposer
           // It keeps its text during an edit
-          hidden={editedInRoom !== null}
+          hidden={!props.canWrite || editedInRoom !== null}
           id="chat-composer"
           communityCuid={props.communityCuid}
           label={props.composerLabel}
@@ -483,6 +519,7 @@ export function ChatRoom(props: ChatRoomProps) {
           onSend={(body) => send(body)}
           onEditLast={editLast}
           onTypingChange={(typing) => onTypingChange('', typing)}
+          onFocusLost={onFocusLostInRoom}
         />
       )}
 
@@ -497,11 +534,15 @@ export function ChatRoom(props: ChatRoomProps) {
         parent={threadOf}
         replies={replies}
         canWrite={props.canWrite}
+        hasField={hasField}
         onReply={(body) => (threadOf ? send(body, threadOf.cuid) : Promise.resolve(false))}
-        item={{ ...item, onEdit: (message) => setEditing({ cuid: message.cuid, place: 'thread' }) }}
+        item={{ ...item, onEdit: (message) => startEditing(message, 'thread') }}
         edited={editedInThread}
+        editedText={editing?.text ?? ''}
         onSaveEdit={save}
         onCancelEdit={(message) => stopEditing(message, false)}
+        onEditTextChange={keepEditText}
+        onFocusLost={onFocusLostInThread}
         typists={threadOf ? presence.typists(threadOf.cuid) : []}
         onTypingChange={(typing) => threadOf && onTypingChange(threadOf.cuid, typing)}
       />

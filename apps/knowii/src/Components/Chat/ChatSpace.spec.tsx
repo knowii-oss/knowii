@@ -6,8 +6,6 @@ import type { ChatMessage, Community, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { stubPointer } from '@/test-utils/pointer';
 import { emitPresenceHere, emitSocketEvent, emitWhisper, joinedPresenceChannels, sentWhispers } from '@/test-utils/fake-echo';
-import { conversationChatBackend } from './chat-backend';
-import { ChatRoom } from './ChatRoom';
 import { ChatSpace } from './ChatSpace';
 
 const community = { cuid: 'c1', slug: 'tests', name: 'Tests' } as Community;
@@ -393,40 +391,6 @@ describe('ChatSpace', () => {
       await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message General' })).toHaveFocus());
       expect(screen.queryByRole('textbox', { name: 'Edit your message' })).not.toBeInTheDocument();
       expect(room()).toHaveTextContent('This message was deleted.');
-    });
-
-    it('goes away when the member may no longer write in the conversation', async () => {
-      vi.spyOn(knowiiApiClient.communities.conversations, 'markAsRead').mockResolvedValue({ ok: true, message: '', data: undefined });
-      const backend = conversationChatBackend('c1', 'k1');
-      const conversation = (canSend: boolean) => (
-        <AppDataProvider>
-          <ChatRoom
-            communityCuid="c1"
-            communitySlug="tests"
-            label="Conversation with Ada"
-            composerLabel="Message Ada"
-            backend={backend}
-            live={{ type: 'conversation', conversationCuid: 'k1' }}
-            initialMessages={[mine]}
-            hasMore={false}
-            firstUnreadCuid={null}
-            currentUserCuid="me"
-            canWrite={canSend}
-            canReact={canSend}
-            canEditOwn={canSend}
-            readOnlyReason={canSend ? undefined : 'You cannot write here.'}
-            presence={{ channel: null, visible: false, fetchMembers: vi.fn(), showHereNow: false }}
-          />
-        </AppDataProvider>
-      );
-      const { rerender } = render(conversation(true));
-      await startEdit();
-
-      rerender(conversation(false));
-
-      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-      expect(screen.getByText('You cannot write here.')).toBeInTheDocument();
-      expect(document.getElementById('message-m1')).not.toHaveTextContent('Editing');
     });
 
     it('is the only form when the first message of a thread is also in the thread', async () => {

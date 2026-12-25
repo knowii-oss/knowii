@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { chatMessageFormSchema, knowiiApiClient, MAX_LENGTH_CHAT_MESSAGE, useAppData } from '@knowii/common';
 import { FaCheck, FaPaperPlane } from 'react-icons/fa6';
@@ -43,6 +43,14 @@ export interface ChatComposerProps {
    * The member types (true) or sent the message, emptied the field (false): typing indicators (#1187)
    */
   onTypingChange?: ((typing: boolean) => void) | undefined;
+  /**
+   * Each change of the text by the member
+   */
+  onTextChange?: ((text: string) => void) | undefined;
+  /**
+   * The field leaves the view or the page while it has the focus. The same function at each render
+   */
+  onFocusLost?: (() => void) | undefined;
 }
 
 /**
@@ -66,11 +74,16 @@ export function ChatComposer({
   hidden = false,
   autoFocus = false,
   onTypingChange,
+  onTextChange,
+  onFocusLost,
 }: ChatComposerProps) {
   const { showToast } = useAppData();
   const [value, setValue] = useState(initialValue);
   const [sending, setSending] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const container = useRef<HTMLDivElement>(null);
+  // The text of now, for the end of a request that started with an older one
+  const latestText = useRef(initialValue);
   const coarsePointer = useCoarsePointer();
   const mentions = useMentionSource(communityCuid);
   const images = useImageUploader(communityCuid);
@@ -86,6 +99,22 @@ export function ChatComposer({
       field.setSelectionRange(field.value.length, field.value.length);
     }
   }, [autoFocus]);
+
+  // The cleanup runs while the field is still in the page, so it sees the focus in it
+  useLayoutEffect(() => {
+    const element = container.current;
+    return () => {
+      if (element?.contains(document.activeElement)) {
+        onFocusLost?.();
+      }
+    };
+  }, [hidden, onFocusLost]);
+
+  const changeText = (text: string) => {
+    latestText.current = text;
+    setValue(text);
+    onTypingChange?.(text.trim() !== '');
+  };
 
   const send = async () => {
     // The field stays usable while a message is sent (the focus stays in it); a second Enter waits
@@ -103,14 +132,24 @@ export function ChatComposer({
     const saved = await onSend(value);
     setSending(false);
     if (saved) {
-      setValue('');
-      onTypingChange?.(false);
+      // What the member typed after the sent text stays in the field
+      const text = latestText.current;
+      changeText(text.startsWith(value) ? text.slice(value.length).trimStart() : text);
       textarea.current?.focus();
     }
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.nativeEvent.isComposing) {
+    // An input method composes a word: its keys are not for the field. Safari says so with the key code 229 only, for the
+    // Enter that ends the word
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+      if (event.key === 'Escape') {
+        // Not for the thread panel around the field either
+        event.preventDefault();
+      }
+      return;
+    }
+    if (event.key === 'Enter' && !event.shiftKey && !event.altKey) {
       if (!coarsePointer || event.ctrlKey || event.metaKey) {
         event.preventDefault();
         void send();
@@ -135,27 +174,35 @@ export function ChatComposer({
     // The room has a limited height: a tall composer (several images that wait, #1207) takes 70% of it at most and scrolls,
     // so it never goes over what follows the chat, and the messages keep some room. The padding keeps the focus rings of
     // its edges visible. A container: with little room, the text field and the button share one row (#1582)
-    <div className="@container -m-1 max-h-[70%] shrink-0 overflow-y-auto p-1" hidden={hidden}>
-      {onCancel && (
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-sm font-bold">Editing your message</p>
-          <Button variant="ghost" size="sm" onClick={onCancel} className="h-11 md:h-8">
-            Cancel
-          </Button>
-        </div>
-      )}
+    <div
+      ref={container}
+      className="@container -m-1 max-h-[70%] shrink-0 overflow-y-auto p-1"
+      hidden={hidden}
+      // The messages of the application go higher (styles.css)
+      data-edits-message={onCancel ? true : undefined}
+    >
       <label htmlFor={id} className="sr-only">
         {label}
       </label>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-        <div className="col-span-2 compact-editor:col-span-1 compact-editor:col-start-1 compact-editor:row-start-1">
+        {onCancel && (
+          // With little room, in the row of the buttons. They are the last row, under the messages of the application
+          <p className="col-span-2 text-sm font-bold compact-editor:col-span-1 compact-editor:row-start-3">Editing your message</p>
+        )}
+        <div
+          className={cn(
+            'col-span-2 compact-editor:col-start-1 compact-editor:row-start-1',
+            // An edit has two buttons: the field keeps the whole row
+            !onCancel && 'compact-editor:col-span-1',
+          )}
+        >
           <MarkdownEditor
             id={id}
             ref={textarea}
             value={value}
             onChange={(text) => {
-              setValue(text);
-              onTypingChange?.(text.trim() !== '');
+              changeText(text);
+              onTextChange?.(text);
             }}
             onKeyDown={onKeyDown}
             autoFocus={autoFocus}
@@ -192,7 +239,17 @@ export function ChatComposer({
             </>
           )}
         </p>
-        <span className="flex compact-editor:col-start-2 compact-editor:row-start-1 compact-editor:self-end">
+        <span
+          className={cn(
+            'flex items-center gap-2 compact-editor:col-start-2',
+            onCancel ? 'compact-editor:row-start-3' : 'compact-editor:row-start-1 compact-editor:self-end',
+          )}
+        >
+          {onCancel && (
+            <Button variant="ghost" size="sm" onClick={onCancel} className="h-11 md:h-8 compact-editor:h-11">
+              Cancel
+            </Button>
+          )}
           <Button
             size="sm"
             title={submitLabel}
