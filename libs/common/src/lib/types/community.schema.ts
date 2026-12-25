@@ -10,7 +10,7 @@ import { authorSchema } from './post.schema';
 import { slugSchema } from './slug.schema';
 
 const communityVisibilitySchema = z.enum(['personal', 'private', 'public'], {
-  error: 'Please select the visibility level for your community',
+  error: 'Choose the visibility of the community',
 });
 export type CommunityVisibility = z.infer<typeof communityVisibilitySchema>;
 
@@ -48,11 +48,11 @@ export const newCommunitySchema = z.object({
   name: z
     .string()
     .min(MIN_LENGTH_COMMUNITY_NAME, {
-      error: `Please choose a name for your new community (between ${MIN_LENGTH_COMMUNITY_NAME} and ${MAX_LENGTH_COMMUNITY_NAME} characters)`,
+      error: `Use between ${MIN_LENGTH_COMMUNITY_NAME} and ${MAX_LENGTH_COMMUNITY_NAME} characters`,
     })
     .max(MAX_LENGTH_COMMUNITY_NAME, { error: `The name is too long (maximum ${MAX_LENGTH_COMMUNITY_NAME} characters)` })
     .regex(new RegExp(ALLOWED_COMMUNITY_NAME_CHARACTERS_REGEX), {
-      error: 'Please use only letters, numbers, spaces, hyphens, or arobases',
+      error: 'Use only letters, numbers, spaces, hyphens, apostrophes and the sign @',
     }),
   description: z.string().max(MAX_LENGTH_COMMUNITY_DESCRIPTION, {
     error: `Your description is too long (maximum ${MAX_LENGTH_COMMUNITY_DESCRIPTION} characters)`,
