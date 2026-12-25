@@ -125,8 +125,10 @@ export default function LoginPage({ canResetPassword, status, warning }: Props) 
                 autoFocus={true}
                 required
                 disabled={form.processing}
+                invalid={!!form.errors.email}
+                aria-describedby={form.errors.email ? 'email-error' : undefined}
               />
-              <InputError className="mt-2" message={form.errors.email} />
+              <InputError id="email-error" className="mt-2" message={form.errors.email} />
             </div>
 
             {/* Password */}
@@ -142,8 +144,10 @@ export default function LoginPage({ canResetPassword, status, warning }: Props) 
                 required
                 autoComplete="current-password"
                 disabled={form.processing}
+                invalid={!!form.errors.password}
+                aria-describedby={form.errors.password ? 'password-error' : undefined}
               />
-              <InputError className="mt-2" message={form.errors.password} />
+              <InputError id="password-error" className="mt-2" message={form.errors.password} />
             </div>
 
             {/* Remember me */}

@@ -52,8 +52,10 @@ export default function ForgotPasswordPage(props: Props) {
               autoComplete="username"
               autoFocus={true}
               required
+              invalid={!!form.errors.email}
+              aria-describedby={form.errors.email ? 'email-error' : undefined}
             />
-            <InputError className="mt-2" message={form.errors.email} />
+            <InputError id="email-error" className="mt-2" message={form.errors.email} />
           </div>
           <div className="mt-4 flex items-center justify-end">
             <Button type="submit" className="ml-4" loading={form.processing}>

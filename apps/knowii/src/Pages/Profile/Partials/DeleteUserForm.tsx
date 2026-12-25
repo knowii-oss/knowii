@@ -116,8 +116,8 @@ export default function DeleteUserForm({ deletion }: Props) {
           name="delete_content"
           checked={form.data.delete_content}
           onChange={(e) => form.setData('delete_content', e.target.checked)}
-          aria-invalid={!!form.errors.delete_content}
-          aria-describedby="delete-user-content-help"
+          aria-invalid={!!form.errors.delete_content || undefined}
+          aria-describedby={form.errors.delete_content ? 'delete-user-content-help delete-user-content-error' : 'delete-user-content-help'}
         />
         <span className="pt-0.5">Also delete my posts, comments and messages</span>
       </label>
@@ -127,7 +127,7 @@ export default function DeleteUserForm({ deletion }: Props) {
           'Your resources, pages and lessons stay, under the name "Deleted member". A post or a comment that has replies stays as an empty marker.'
         }
       </p>
-      <InputError className="mt-2" message={form.errors.delete_content} />
+      <InputError id="delete-user-content-error" className="mt-2" message={form.errors.delete_content} />
     </div>
   );
 
@@ -155,8 +155,9 @@ export default function DeleteUserForm({ deletion }: Props) {
         inputMode="text"
         autoComplete="one-time-code"
         invalid={!!form.errors.code}
+        aria-describedby={form.errors.code ? 'delete-user-code-error' : undefined}
       />
-      <InputError className="mt-2" message={form.errors.code} />
+      <InputError id="delete-user-code-error" className="mt-2" message={form.errors.code} />
     </div>
   ) : null;
 
@@ -179,8 +180,9 @@ export default function DeleteUserForm({ deletion }: Props) {
             required
             autoComplete="current-password"
             invalid={!!form.errors.password}
+            aria-describedby={form.errors.password ? 'delete-user-password-error' : undefined}
           />
-          <InputError className="mt-2" message={form.errors.password} />
+          <InputError id="delete-user-password-error" className="mt-2" message={form.errors.password} />
         </div>
         {codeField}
       </>

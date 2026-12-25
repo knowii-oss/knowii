@@ -204,8 +204,9 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
                 placeholder="Choose an admin"
                 invalid={!!errors['member']?.length}
                 disabled={busy}
+                aria-describedby={errors['member']?.[0] ? 'transfer-ownership-member-error' : undefined}
               />
-              <InputError className="mt-2" message={errors['member']?.[0]} />
+              <InputError id="transfer-ownership-member-error" className="mt-2" message={errors['member']?.[0]} />
             </div>
             <div>
               <label htmlFor="transfer-ownership-password" className="text-sm">
@@ -222,8 +223,9 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
                 autoComplete="current-password"
                 invalid={!!errors['password']?.length}
                 readOnly={busy}
+                aria-describedby={errors['password']?.[0] ? 'transfer-ownership-password-error' : undefined}
               />
-              <InputError className="mt-2" message={errors['password']?.[0]} />
+              <InputError id="transfer-ownership-password-error" className="mt-2" message={errors['password']?.[0]} />
             </div>
             {asksCode && (
               <div>
@@ -241,8 +243,9 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
                   autoComplete="one-time-code"
                   invalid={!!errors['code']?.length}
                   readOnly={busy}
+                  aria-describedby={errors['code']?.[0] ? 'transfer-ownership-code-error' : undefined}
                 />
-                <InputError className="mt-2" message={errors['code']?.[0]} />
+                <InputError id="transfer-ownership-code-error" className="mt-2" message={errors['code']?.[0]} />
               </div>
             )}
           </form>

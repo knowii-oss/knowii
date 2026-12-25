@@ -101,8 +101,10 @@ export default function ResetPasswordPage(props: Props) {
               autoComplete="new-password"
               required
               disabled={form.processing}
+              invalid={!!form.errors.password_confirmation}
+              aria-describedby={form.errors.password_confirmation ? 'password_confirmation-error' : undefined}
             />
-            <InputError className="mt-2" message={form.errors.password_confirmation} />
+            <InputError id="password_confirmation-error" className="mt-2" message={form.errors.password_confirmation} />
           </div>
 
           {/* Actions */}

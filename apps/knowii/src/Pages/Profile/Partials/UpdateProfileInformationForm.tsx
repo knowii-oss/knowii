@@ -310,8 +310,10 @@ export default function UpdateProfileInformationForm(props: Props) {
           autoComplete="name"
           required
           disabled={form.processing || userEmailNotVerified}
+          invalid={!!form.errors.name}
+          aria-describedby={form.errors.name ? 'name-error' : undefined}
         />
-        <InputError className="mt-2" message={form.errors.name} />
+        <InputError id="name-error" className="mt-2" message={form.errors.name} />
       </div>
 
       {/* Email */}
@@ -332,8 +334,10 @@ export default function UpdateProfileInformationForm(props: Props) {
           required
           // An address that was never verified can be corrected (#1706): the link goes to the new address, as a change
           disabled={form.processing}
+          invalid={!!form.errors.email}
+          aria-describedby={form.errors.email ? 'email-error' : undefined}
         />
-        <InputError className="mt-2" message={form.errors.email} />
+        <InputError id="email-error" className="mt-2" message={form.errors.email} />
 
         {pendingEmail !== null && (
           <div className="mt-2 text-sm">
@@ -433,8 +437,10 @@ export default function UpdateProfileInformationForm(props: Props) {
           autoComplete="username"
           disabled={form.processing || userEmailNotVerified}
           required
+          invalid={!!form.errors.username}
+          aria-describedby={form.errors.username ? 'username-error' : undefined}
         />
-        <InputError className="mt-2" message={form.errors.username} />
+        <InputError id="username-error" className="mt-2" message={form.errors.username} />
       </div>
 
       {/* Headline (#1688): one line of plain text, shown under the name */}
@@ -477,9 +483,11 @@ export default function UpdateProfileInformationForm(props: Props) {
           }}
           disabled={form.processing || userEmailNotVerified}
           maxLength={MAX_LENGTH_USER_BIO}
+          invalid={!!form.errors.bio}
+          aria-describedby={form.errors.bio ? 'bio-error' : undefined}
         />
         {visibilityToggle('bio', 'Bio')}
-        <InputError className="mt-2" message={form.errors.bio} />
+        <InputError id="bio-error" className="mt-2" message={form.errors.bio} />
       </div>
 
       {/* Location */}
@@ -497,9 +505,11 @@ export default function UpdateProfileInformationForm(props: Props) {
           }}
           disabled={form.processing || userEmailNotVerified}
           maxLength={MAX_LENGTH_USER_LOCATION}
+          invalid={!!form.errors.location}
+          aria-describedby={form.errors.location ? 'location-error' : undefined}
         />
         {visibilityToggle('location', 'Location')}
-        <InputError className="mt-2" message={form.errors.location} />
+        <InputError id="location-error" className="mt-2" message={form.errors.location} />
       </div>
 
       {/* Phone */}
@@ -518,9 +528,11 @@ export default function UpdateProfileInformationForm(props: Props) {
           disabled={form.processing || userEmailNotVerified}
           maxLength={MAX_LENGTH_USER_PHONE}
           allowedCharacters={USER_PHONE_REGEX}
+          invalid={!!form.errors.phone}
+          aria-describedby={form.errors.phone ? 'phone-error' : undefined}
         />
         {visibilityToggle('phone', 'Phone')}
-        <InputError className="mt-2" message={form.errors.phone} />
+        <InputError id="phone-error" className="mt-2" message={form.errors.phone} />
       </div>
 
       {/* Social Links */}
@@ -542,9 +554,11 @@ export default function UpdateProfileInformationForm(props: Props) {
                   form.clearErrors(link as keyof typeof form.errors);
                 }}
                 disabled={form.processing || userEmailNotVerified}
+                invalid={!!form.errors[link as keyof typeof form.errors]}
+                aria-describedby={form.errors[link as keyof typeof form.errors] ? `${link as string}-error` : undefined}
               />
               {visibilityToggle(link, SOCIAL_MEDIA_LINK_NAMES[link as keyof typeof SOCIAL_MEDIA_LINK_NAMES])}
-              <InputError className="mt-2" message={form.errors[link as keyof typeof form.errors]} />
+              <InputError id={`${link as string}-error`} className="mt-2" message={form.errors[link as keyof typeof form.errors]} />
             </div>
           );
         })}
