@@ -209,7 +209,7 @@ test('for a member of the community, a mention is a link to the member page', fu
     foreach ($reads['html'] as $where => $read) {
         $html = stripslashes($read($reader));
 
-        if ($where === 'the API: the newest posts of the public page') {
+        if (in_array($where, ['the space page: the list of posts', 'the API: the list of posts', 'the API: the newest posts of the public page'], true)) {
             // An excerpt is plain text for every reader
             expect(str_contains($html, '@'.$this->admin))->toBeTrue($where)
                 ->and(str_contains($html, 'class="mention"'))->toBeFalse($where);

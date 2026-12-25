@@ -51,7 +51,7 @@ function post(cuid: string, title: string, pinned = false): Post {
     cuid,
     title,
     slug: title.toLowerCase(),
-    body_html: `<p>${title} body</p>`,
+    body_html: null,
     excerpt: `${title} body`,
     images_count: 0,
     videos_count: 0,

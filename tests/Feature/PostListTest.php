@@ -81,7 +81,7 @@ function postListUpload(): string
     ])->url();
 }
 
-test('a list of posts holds the excerpt, the counts of the media and a small picture', function (string $list, string $reader) {
+test('a list of posts holds the excerpt, the counts of the media and a small picture, never the full text', function (string $list, string $reader) {
     $image = postListUpload();
     $this->actingAs($this->c['member'])->postJson(postListPath(), [
         'title' => 'Our garden',
@@ -98,7 +98,9 @@ test('a list of posts holds the excerpt, the counts of the media and a small pic
         ->and($items[0]['videos_count'])->toBe(1)
         ->and($items[0]['thumbnail_url'])->toBe(str_replace('.webp', '-640.webp', $image))
         ->and($items[0]['comments_count'])->toBe(0)
-        ->and($items[0])->not->toHaveKey('body');
+        ->and($items[0]['body_html'])->toBeNull()
+        ->and($items[0])->not->toHaveKey('body')
+        ->and((string) json_encode($items))->not->toContain('THE-END-OF-THE-TEXT')->not->toContain('youtube');
 })->with(['page', 'api'])->with(['member', 'outsider', 'visitor']);
 
 test('a post with a picture of another site only has the count and no small picture', function () {

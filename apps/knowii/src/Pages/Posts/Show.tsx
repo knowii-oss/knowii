@@ -279,7 +279,7 @@ export default function PostPage(props: Props) {
 
           {!isMarker && (
             <ErrorBoundary variant="block" label="this post">
-              <MarkdownContent html={post.body_html} />
+              <MarkdownContent html={post.body_html ?? ''} />
               <ReactionBar
                 target={{ communityCuid: community.cuid, spaceCuid: space.cuid, postCuid: post.cuid }}
                 initialReactions={post.reactions}
