@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import type { ApiResult, ChatMessage } from '@knowii/common';
+import type { ApiResult, ChatMessage, ReactionSummary } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import {
   dropAndReconnect,
@@ -12,7 +12,8 @@ import {
   emitSocketEvent,
   fakeEcho,
 } from '@/test-utils/fake-echo';
-import { stubListLayout } from '@/test-utils/list-layout';
+import { stubListLayout, stubMessagePlaces } from '@/test-utils/list-layout';
+import { stubScreen } from '@/test-utils/pointer';
 import { conversationChatBackend, spaceChatBackend } from './chat-backend';
 import { ChatRoom } from './ChatRoom';
 import type { ChatRoomProps } from './ChatRoom';
@@ -118,6 +119,11 @@ const comes = (next: ChatMessage) => {
     emitSocketEvent(CHANNEL, 'space.message.created', { space_cuid: 's1', message_cuid: next.cuid, parent_cuid: null }),
   );
 };
+
+const thumbs = (count: number, reacted: boolean): ReactionSummary => [{ emoji: '👍', count, reacted }];
+const toggleGives = (count: number) => vi.spyOn(knowiiApiClient.communities.reactions, 'toggle').mockResolvedValue(ok(thumbs(count, true)));
+const inMessage = (id: string) => within(document.getElementById(id) as HTMLElement);
+const thumbOf = (id: string) => inMessage(id).getByRole('button', { name: /^👍/ });
 
 beforeEach(() => {
   server = range(1, 3);
@@ -288,6 +294,50 @@ describe('the messages that were there are those of the server (#1849)', () => {
 });
 
 describe('after a very long time without a connection (#1849)', () => {
+  it('says "at least" also when the member sent a message before the page knew of the loss', async () => {
+    render(room());
+    server = [...range(1, 61), message(62, {}, 'me')];
+    vi.spyOn(chat, 'create').mockResolvedValue(ok(message(62, {}, 'me')));
+    await userEvent.type(field(), 'Text 62{Enter}');
+
+    await reconnect();
+
+    expect(shown()).toEqual(texts(13, 62));
+    expect(line()).toHaveTextContent('At least 49 new messages');
+    expect(log()).toHaveTextContent('The older messages are not shown any more.');
+  });
+
+  it('leaves no gap under a message that came live after a read that failed', async () => {
+    vi.useFakeTimers();
+    try {
+      render(room());
+      server = range(1, 61);
+      vi.mocked(chat.list).mockResolvedValueOnce(refused(500));
+      await reconnect();
+      await comes(message(62));
+      expect(shown()).toEqual([...texts(1, 3), 'Text 62.']);
+
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      await reconnect();
+
+      expect(shown()).toEqual(texts(13, 62));
+      expect(log()).toHaveTextContent('The older messages are not shown any more.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('closes an open edit whose message left the log and was deleted in that time', async () => {
+    server = [message(1, {}, 'me'), ...range(2, 3)];
+    render(room());
+    await userEvent.click(screen.getByRole('button', { name: 'Edit the message by Me' }));
+    server = [message(1, deleted), ...range(2, 62)];
+
+    await reconnect();
+
+    expect(screen.queryByRole('textbox', { name: 'Edit your message' })).toBeNull();
+  });
+
   it('holds the messages of the longest read without a gap, says it in words, and "Load older messages" goes on without a gap', async () => {
     render(room());
     server = range(1, 62);
@@ -343,6 +393,147 @@ describe('after a very long time without a connection (#1849)', () => {
   });
 });
 
+describe('one loss, one read (#1849)', () => {
+  it('also when the channel is confirmed once more', async () => {
+    vi.useFakeTimers();
+    try {
+      render(room());
+      await reconnect();
+
+      await act(async () => emitChannelHeard(CHANNEL));
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+
+      expect(chat.list).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('and two reads start three seconds apart at least', async () => {
+    vi.useFakeTimers();
+    try {
+      render(room());
+      await reconnect();
+      await reconnect();
+
+      await act(() => vi.advanceTimersByTimeAsync(2900));
+      expect(chat.list).toHaveBeenCalledOnce();
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      expect(chat.list).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('the open thread after a lost connection (#1849)', () => {
+  const first = message(1, { reply_count: 1, reactions: thumbs(1, false) });
+  const edited = { ...first, body_html: '<p>Edited</p>' };
+  const reply = message(9, { parent_cuid: 'm1' });
+  type Answer = { message: ChatMessage; replies: ChatMessage[] };
+  // The next answer comes when the test says so
+  const slowThread = (answer: Answer) => {
+    let end: () => void = () => undefined;
+    vi.mocked(chat.thread).mockReturnValueOnce(new Promise((resolve) => (end = () => resolve(ok(answer)))));
+    return () => act(async () => end());
+  };
+  const openThread = () => userEvent.click(inMessage('message-m1').getByRole('button', { name: 'Reply in thread' }));
+
+  beforeEach(() => {
+    server = [first, ...range(2, 3)];
+    vi.spyOn(chat, 'thread').mockResolvedValue(ok({ message: first, replies: [] }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('shows an own reaction in the room too, and one from the room in the thread', async () => {
+    // The thread is a column: the member reads and writes in both
+    stubScreen({ pointer: 'fine', width: 1280 });
+    render(room());
+    await openThread();
+    toggleGives(2);
+    await userEvent.click(thumbOf('thread-message-m1'));
+    expect(thumbOf('message-m1')).toHaveAccessibleName(/^👍: 2/);
+
+    toggleGives(1);
+    await userEvent.click(thumbOf('message-m1'));
+    expect(thumbOf('thread-message-m1')).toHaveAccessibleName(/^👍: 1/);
+  });
+
+  it('keeps an own reaction to a reply when the column becomes a drawer', async () => {
+    const changeScreen = stubScreen({ pointer: 'fine', width: 1280 });
+    vi.mocked(chat.thread).mockResolvedValue(ok({ message: first, replies: [{ ...reply, reactions: thumbs(1, false) }] }));
+    render(room());
+    await openThread();
+    toggleGives(2);
+    await userEvent.click(thumbOf('thread-message-m9'));
+
+    changeScreen({ width: 360 });
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(thumbOf('thread-message-m9')).toHaveAccessibleName(/^👍: 2/);
+  });
+
+  it('keeps an own reaction of the time when it loads again', async () => {
+    render(room());
+    await openThread();
+    const answer = slowThread({ message: first, replies: [] });
+    await reconnect();
+    toggleGives(2);
+    await userEvent.click(thumbOf('thread-message-m1'));
+
+    await answer();
+
+    expect(thumbOf('thread-message-m1')).toHaveAccessibleName(/^👍: 2/);
+  });
+
+  it('shows the missed edit, also after an own reaction to the message of before', async () => {
+    render(room());
+    await openThread();
+    server = [edited, ...range(2, 3)];
+    const answer = slowThread({ message: edited, replies: [] });
+    await reconnect();
+    toggleGives(2);
+    await userEvent.click(thumbOf('thread-message-m1'));
+
+    await answer();
+
+    expect(document.getElementById('thread-message-m1')).toHaveTextContent('Edited');
+    expect(thumbOf('thread-message-m1')).toHaveAccessibleName(/^👍: 2/);
+  });
+
+  it('keeps an edit that comes while the server saves an own reaction', async () => {
+    render(room());
+    await openThread();
+    let saved: () => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities.reactions, 'toggle').mockReturnValue(
+      new Promise((resolve) => (saved = () => resolve(ok(thumbs(2, true))))),
+    );
+    await userEvent.click(thumbOf('thread-message-m1'));
+    await comes(edited);
+
+    await act(async () => saved());
+
+    expect(document.getElementById('message-m1')).toHaveTextContent('Edited');
+    expect(document.getElementById('thread-message-m1')).toHaveTextContent('Edited');
+    expect(thumbOf('thread-message-m1')).toHaveAccessibleName(/^👍: 2/);
+  });
+
+  it('loads again when it was still loading: its answer can be older than the confirmation of the channel', async () => {
+    window.history.replaceState(null, '', '/?thread=m1#message-m9');
+    const answer = slowThread({ message: first, replies: [] });
+    vi.mocked(chat.thread).mockResolvedValue(ok({ message: first, replies: [reply] }));
+    render(room());
+
+    await reconnect();
+    await answer();
+
+    // The link names the missed reply: it gets the focus
+    await waitFor(() => expect(document.getElementById('thread-message-m9')).toHaveFocus());
+  });
+});
+
 describe('the line of new messages after a lost connection (#1849)', () => {
   it('stands over the first missed message, in place of the line of the page load', async () => {
     render(room({ firstUnreadCuid: 'm3' }));
@@ -383,22 +574,19 @@ describe('the place of the reader after a lost connection (#1849)', () => {
   let layout: ReturnType<typeof stubListLayout>;
   // Each message has 100 px, an edited one 300 px, and the log shows 400 px
   const heightOf = (article: Element) => (article.textContent?.includes('Longer') ? 300 : 100);
-  const heightBefore = (article: Element) => {
-    const articles = [...log().querySelectorAll('article')];
-    return articles.slice(0, articles.indexOf(article as HTMLElement)).reduce((sum, item) => sum + heightOf(item), 0);
-  };
   const placeOf = (cuid: string) => (document.getElementById(`message-${cuid}`) as HTMLElement).getBoundingClientRect().top;
 
   beforeEach(() => {
     server = range(1, 10);
     layout = stubListLayout((list) => [...list.querySelectorAll('article')].reduce((sum, item) => sum + heightOf(item), 0), 400);
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const isMessage = this.tagName === 'ARTICLE';
-      const top = isMessage ? heightBefore(this) - log().scrollTop : 0;
-      return { top, bottom: top + (isMessage ? heightOf(this) : 400) } as DOMRect;
-    });
+    stubMessagePlaces(log, heightOf, 400);
   });
   afterEach(() => layout.restore());
+
+  const scrollTo = (top: number) => {
+    log().scrollTop = top;
+    fireEvent.scroll(log());
+  };
 
   it('stays at the bottom', async () => {
     render(room({ initialMessages: server, hasMore: false }));
@@ -443,6 +631,92 @@ describe('the place of the reader after a lost connection (#1849)', () => {
     }
   });
 
+  it('is counted from their last visit of the bottom, also when they went up again', async () => {
+    vi.useFakeTimers();
+    try {
+      render(room({ initialMessages: server, hasMore: false }));
+      scrollTo(350);
+      server = range(1, 12);
+      await reconnect();
+      expect(line()).toHaveTextContent('2 new messages');
+      scrollTo(800);
+      await comes(message(13));
+      scrollTo(350);
+      server = range(1, 15);
+      await reconnect();
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+
+      expect(line()).toHaveTextContent('2 new messages');
+      expect(line()?.nextElementSibling).toHaveAttribute('id', 'message-m14');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['nothing', 55, null],
+    ['a few messages', 58, '3 new messages'],
+  ])('stays in a log that is longer than the longest read when they missed %s', async (_missed, last, text) => {
+    server = range(1, 55);
+    render(room({ initialMessages: server, hasMore: false }));
+    scrollTo(150);
+    const before = placeOf('m2');
+    server = range(1, last);
+    changeOnServer(2, { body_html: '<p>Changed too far up</p>' });
+    changeOnServer(20, { body_html: '<p>Changed</p>' });
+
+    await reconnect();
+
+    // The read covers the newest 50 messages. The older ones stay as they were
+    expect(shown()).toEqual([...texts(1, 19), 'Changed', ...texts(21, last)]);
+    expect(placeOf('m2')).toBe(before);
+    expect(line()?.textContent ?? null).toBe(text);
+    expect(log()).not.toHaveTextContent('The older messages are not shown any more.');
+    expect(screen.queryByRole('button', { name: 'Load older messages' })).toBeNull();
+  });
+
+  it('stays when each loss was short, also when more messages than a read holds came in all', async () => {
+    vi.useFakeTimers();
+    try {
+      server = range(1, 10);
+      render(room({ initialMessages: server, hasMore: false }));
+      scrollTo(150);
+      const before = placeOf('m2');
+      server = range(1, 40);
+      await reconnect();
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      server = range(1, 70);
+      await reconnect();
+      expect(shown()).toEqual(texts(1, 70));
+      expect(placeOf('m2')).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stays after more live messages than a read holds: nothing is missing under them', async () => {
+    vi.useFakeTimers();
+    try {
+      server = range(1, 10);
+      render(room({ initialMessages: server, hasMore: false }));
+      scrollTo(150);
+      const before = placeOf('m2');
+      await reconnect();
+      for (let number = 11; number <= 65; number++) {
+        await comes(message(number));
+      }
+      // A change of an older message says nothing about the newest ones
+      await comes(message(5, { reactions: thumbs(1, false) }));
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      await reconnect();
+
+      expect(shown()).toEqual(texts(1, 65));
+      expect(placeOf('m2')).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('is the oldest message of the log when the message that they read is not shown any more', async () => {
     render(room({ initialMessages: server, hasMore: false }));
     log().scrollTop = 350;
@@ -456,7 +730,105 @@ describe('the place of the reader after a lost connection (#1849)', () => {
   });
 });
 
+describe('the place of the reader when older messages load', () => {
+  let layout: ReturnType<typeof stubListLayout>;
+
+  beforeEach(() => {
+    layout = stubListLayout((list) => 100 * list.querySelectorAll('article').length, 400);
+    stubMessagePlaces(log, () => 100, 400);
+  });
+  afterEach(() => layout.restore());
+
+  it('is right before the browser paints, also at the very top, where no browser corrects it', async () => {
+    server = range(1, 20);
+    render(room({ initialMessages: range(6, 20), hasMore: true }));
+    log().scrollTop = 0;
+    fireEvent.scroll(log());
+    const place = () => document.getElementById('message-m6')?.getBoundingClientRect().top;
+    const before = place();
+    // A frame can come before React shows the messages
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((run) => {
+      run(0);
+      return 0;
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load older messages' }));
+    await act(async () => undefined);
+
+    expect(shown()).toEqual(texts(1, 20));
+    expect(place()).toBe(before);
+  });
+
+  it('is right after the last page too, and the messages take the focus of the button', async () => {
+    server = range(1, 8);
+    render(room());
+    log().scrollTop = 0;
+    fireEvent.scroll(log());
+    const place = () => document.getElementById('message-m4')?.getBoundingClientRect().top;
+    const before = place();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Load older messages' }));
+
+    expect(shown()).toEqual(texts(1, 8));
+    expect(screen.queryByRole('button', { name: 'Load older messages' })).toBeNull();
+    expect(place()).toBe(before);
+    expect(log()).toHaveFocus();
+  });
+});
+
+describe('what came before the read (#1849)', () => {
+  it('a live message does not win over an edit of the time without a connection', async () => {
+    render(room());
+    await comes(message(3, { body_html: '<p>Live</p>' }));
+    changeOnServer(3, { body_html: '<p>Changed later</p>' });
+
+    await reconnect();
+
+    expect(shown()).toEqual(['Text 1.', 'Text 2.', 'Changed later']);
+  });
+
+  it('an own reaction does not win over the reactions of that time', async () => {
+    changeOnServer(3, { reactions: thumbs(1, false) });
+    render(room());
+    toggleGives(2);
+    await userEvent.click(thumbOf('message-m3'));
+    changeOnServer(3, { reactions: thumbs(5, true) });
+
+    await reconnect();
+
+    expect(thumbOf('message-m3')).toHaveAccessibleName(/^👍: 5/);
+  });
+});
+
 describe('what the member does during the read (#1849)', () => {
+  it('a live message wins over an own reaction before it', async () => {
+    changeOnServer(3, { reactions: thumbs(1, false) });
+    render(room());
+    const ends = slowPages();
+    await reconnect();
+    toggleGives(2);
+    await userEvent.click(thumbOf('message-m3'));
+    await comes(message(3, { reactions: thumbs(3, true) }));
+
+    await ends[0]?.();
+
+    expect(thumbOf('message-m3')).toHaveAccessibleName(/^👍: 3/);
+  });
+
+  it('an own reaction stays on a message that also came live', async () => {
+    render(room());
+    const ends = slowPages();
+    await reconnect();
+    await comes(message(3, { body_html: '<p>Changed live</p>', reactions: thumbs(1, false) }));
+    toggleGives(2);
+    await userEvent.click(thumbOf('message-m3'));
+
+    await ends[0]?.();
+
+    expect(shown()).toEqual(['Text 1.', 'Text 2.', 'Changed live']);
+    expect(thumbOf('message-m3')).toHaveAccessibleName(/^👍: 2/);
+  });
+
   it('the typed text and an open edit stay', async () => {
     server = [message(1, {}, 'me'), ...range(2, 3)];
     render(room());
@@ -539,6 +911,46 @@ describe('a read that fails (#1849)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(log()).toHaveFocus();
   }, 20_000);
+
+  it('is busy and says that it loads after "Try again", and gives the button back after a second failure', async () => {
+    render(room());
+    vi.mocked(chat.list).mockResolvedValue(refused(500));
+    await reconnect();
+    const button = () => screen.getByRole('button', { name: /Try again/ });
+
+    await userEvent.click(button());
+    expect(screen.getByRole('alert')).toHaveTextContent('Loading the newest messages.');
+    expect(button()).toHaveAttribute('aria-busy', 'true');
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('The newest messages did not load.'), { timeout: 5000 });
+    expect(chat.list).toHaveBeenCalledTimes(2);
+    expect(button()).not.toHaveAttribute('aria-busy', 'true');
+  }, 10_000);
+
+  it('takes the focus to the messages only from "Try again"', async () => {
+    render(room());
+    vi.mocked(chat.list).mockResolvedValueOnce(refused(500));
+    await reconnect();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(document.body).toHaveFocus();
+
+    await reconnect();
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull(), { timeout: 5000 });
+    expect(document.body).toHaveFocus();
+  }, 10_000);
+
+  it('takes the focus from "Try again" to the message field in a room that is still empty', async () => {
+    server = [];
+    render(room());
+    vi.mocked(chat.list).mockResolvedValueOnce(refused(500));
+    await reconnect();
+    screen.getByRole('button', { name: 'Try again' }).focus();
+    await userEvent.keyboard('{Enter}');
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull(), { timeout: 5000 });
+    expect(field()).toHaveFocus();
+  }, 10_000);
 
   it.each([403, 404])('says nothing when the server refuses the member (%i)', async (status) => {
     render(room());

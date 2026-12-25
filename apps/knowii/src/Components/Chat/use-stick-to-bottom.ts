@@ -78,7 +78,10 @@ export interface StickToBottom {
    * Nothing changes for a reader at the bottom
    */
   keepPlace: () => void;
-  isAtBottom: () => boolean;
+  /**
+   * Whether the reader was at the bottom at a moment since the last call
+   */
+  takeReachedBottom: () => boolean;
 }
 
 /**
@@ -90,6 +93,8 @@ export interface StickToBottom {
 export function useStickToBottom(content: unknown, keepInViewId: string | null = null): StickToBottom {
   const listRef = useRef<HTMLElement | null>(null);
   const stickToBottom = useRef(true);
+  // Since the last takeReachedBottom()
+  const reachedBottom = useRef(true);
   // Where the list was after its last move: a scroll event says that it moved, not who moved it
   const lastTop = useRef(0);
   const keptId = useRef(keepInViewId);
@@ -170,6 +175,7 @@ export function useStickToBottom(content: unknown, keepInViewId: string | null =
     if (list) {
       // Only a move up leaves the bottom: the content can grow between a move to the bottom and its scroll event
       stickToBottom.current = isAtBottom(list) || (stickToBottom.current && list.scrollTop >= lastTop.current);
+      reachedBottom.current ||= stickToBottom.current;
       if (list.scrollTop !== lastTop.current) {
         revealedId.current = null;
       }
@@ -181,6 +187,7 @@ export function useStickToBottom(content: unknown, keepInViewId: string | null =
 
   const stick = useCallback((atBottom: boolean) => {
     stickToBottom.current = atBottom;
+    reachedBottom.current ||= atBottom;
   }, []);
 
   const reveal = useCallback(
@@ -196,7 +203,12 @@ export function useStickToBottom(content: unknown, keepInViewId: string | null =
     places.current = list && !stickToBottom.current ? placesInView(list) : null;
   }, []);
 
-  const isStuck = useCallback(() => stickToBottom.current, []);
+  const takeReachedBottom = useCallback(() => {
+    const reached = reachedBottom.current || stickToBottom.current;
+    // The list of a reader at the bottom follows the next messages: they read these too
+    reachedBottom.current = stickToBottom.current;
+    return reached;
+  }, []);
 
-  return { listRef, attachList, onScroll, stick, reveal, keepPlace, isAtBottom: isStuck };
+  return { listRef, attachList, onScroll, stick, reveal, keepPlace, takeReachedBottom };
 }

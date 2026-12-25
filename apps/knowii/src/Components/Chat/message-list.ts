@@ -1,4 +1,4 @@
-import type { ChatMessage } from '@knowii/common';
+import type { ChatMessage, ReactionSummary } from '@knowii/common';
 
 const sortByTime = (messages: ChatMessage[]) =>
   [...messages].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
@@ -40,13 +40,70 @@ export function withLiveMessage(feed: Feed, message: ChatMessage): Feed {
 }
 
 /**
+ * What a page received since a request started. The answer of that request can be older: these messages win over it, and an
+ * own reaction, whose live update does not come back to the page, stays
+ */
+export class ReceivedMessages {
+  private readonly messages = new Map<string, ChatMessage>();
+  private readonly reactions = new Map<string, ReactionSummary>();
+
+  clear(): void {
+    this.messages.clear();
+    this.reactions.clear();
+  }
+
+  add(message: ChatMessage): void {
+    this.messages.set(message.cuid, message);
+  }
+
+  react(cuid: string, reactions: ReactionSummary): void {
+    const message = this.messages.get(cuid);
+    if (message) {
+      this.messages.set(cuid, { ...message, reactions });
+    } else {
+      this.reactions.set(cuid, reactions);
+    }
+  }
+
+  all(): ChatMessage[] {
+    return [...this.messages.values()];
+  }
+
+  /**
+   * The message of the answer, as it is now
+   */
+  newest(message: ChatMessage): ChatMessage {
+    const reactions = this.reactions.get(message.cuid);
+    return this.messages.get(message.cuid) ?? (reactions ? { ...message, reactions } : message);
+  }
+}
+
+export const withReactions = (list: ChatMessage[], cuid: string, reactions: ReactionSummary): ChatMessage[] =>
+  list.map((item) => (item.cuid === cuid ? { ...item, reactions } : item));
+
+const cuidsUpTo = (list: ChatMessage[], cuid: string | null): string[] =>
+  list.slice(0, list.findIndex((message) => message.cuid === cuid) + 1).map((message) => message.cuid);
+
+/**
+ * What a read of the newest messages has to reach, noted when it starts
+ */
+export interface ReadTarget {
+  /**
+   * The oldest message of the room, null for an empty room
+   */
+  oldest: string | null;
+  /**
+   * The newest message of the room with no missed message under it, null when no message is sure. A message that came later
+   * (a live one before the read, an own one) can stand over missed messages
+   */
+  joint: string | null;
+}
+
+/**
  * The newest messages of the server, read again after a lost connection (#1849): without a gap, oldest first
  */
 export interface NewestMessages extends Feed {
-  /**
-   * The oldest message of the room when the read started, null for an empty room
-   */
-  oldestShown: string | null;
+  target: ReadTarget;
 }
 
 export interface CaughtUp {
@@ -56,11 +113,11 @@ export interface CaughtUp {
    */
   missed: ChatMessage[];
   /**
-   * The read ended before the oldest message of the room: the older messages of the room left the feed
+   * More messages were missed than one read holds: the messages of before left the feed, because a gap would be over them
    */
   isCut: boolean;
   /**
-   * The read did not come down to any message of the room: more messages can have been missed than these
+   * More messages were missed than these
    */
   missedMore: boolean;
 }
@@ -68,32 +125,42 @@ export interface CaughtUp {
 /**
  * The feed after a read of the newest messages: they replace the part of the feed that they cover, so edits, deletions and
  * reactions are those of the server, and no gap stays. What came during the read (`received`) is newer than its answer.
+ *
+ * A read has a limit. In a longer feed, the messages that are older than the read stay as they were: a reader keeps their
+ * place, and an edit of the time without a connection does not show there before the page loads again. They leave the feed
+ * only when the read did not come down to `joint` or to a message under it: there can be a gap between them and the read.
  */
-export function catchUp(shown: Feed, newest: NewestMessages, received: ChatMessage[]): CaughtUp {
-  const start = newest.messages.findIndex((message) => message.cuid === newest.oldestShown);
-  // The start of the chat is there, also when the oldest message of the room is not: nothing is older
-  const isCut = newest.oldestShown !== null && start === -1 && newest.hasMore;
-  // The older messages that the member loaded during the read
-  const older = isCut
-    ? []
-    : shown.messages.slice(
-        0,
-        Math.max(
-          0,
-          shown.messages.findIndex((message) => message.cuid === newest.oldestShown),
-        ),
-      );
-  const read = newest.messages.slice(Math.max(0, start));
+export function catchUp(shown: Feed, newest: NewestMessages, received: ReceivedMessages): CaughtUp {
   const known = new Set(shown.messages.map((message) => message.cuid));
-  const feed = received.reduce(withLiveMessage, {
-    messages: [...older, ...read],
-    hasMore: start === -1 ? newest.hasMore : shown.hasMore,
+  // The part of the feed without a gap. Each of its messages proves that nothing is missing under it
+  const sure = new Set(cuidsUpTo(shown.messages, newest.target.joint));
+  const joins = newest.messages.some((message) => sure.has(message.cuid));
+  // The start of the chat is there: nothing is older
+  const isWhole = !newest.hasMore;
+  const readStart = newest.messages[0];
+  const firstKnown = newest.messages.findIndex((message) => known.has(message.cuid));
+  const older =
+    joins && !isWhole && readStart
+      ? shown.messages
+          .slice(
+            0,
+            shown.messages.findIndex((message) => message.cuid === newest.messages[firstKnown]?.cuid),
+          )
+          .filter((message) => new Date(message.created_at) <= new Date(readStart.created_at))
+      : [];
+  // The read can go back beyond the feed: "Load older messages" brings that part
+  const start = joins && older.length === 0 ? firstKnown : 0;
+  const read = newest.messages.slice(start);
+  const feed = received.all().reduce(withLiveMessage, {
+    messages: [...older, ...read.map((message) => received.newest(message))],
+    hasMore: older.length > 0 ? shown.hasMore : start > 0 || newest.hasMore,
   });
+  const oldest = shown.messages[0];
   return {
     feed,
     missed: read.filter((message) => !known.has(message.cuid)),
-    isCut,
-    missedMore: newest.oldestShown === null ? newest.hasMore : isCut && !read.some((message) => known.has(message.cuid)),
+    isCut: !joins && !isWhole && oldest !== undefined && !newest.messages.some((message) => message.cuid === oldest.cuid),
+    missedMore: !joins && !isWhole,
   };
 }
 
@@ -111,14 +178,14 @@ export interface NewMessagesLine {
 
 /**
  * The line of new messages after a read (#1849). It counts as the unread counts of the server do: not the messages of the
- * member, sent from another tab or device, and not the deleted ones. A reader who was not at the bottom since the last line
- * did not read what it counts: the line stays, and counts on.
+ * member, sent from another tab or device, and not the deleted ones. A reader who did not reach the bottom since the last read
+ * (`reachedBottom`) did not read what the line counts: it stays, and counts on.
  */
 export function newMessagesLine(
   line: NewMessagesLine | null,
   { feed, missed, missedMore }: CaughtUp,
   currentUserCuid: string | null,
-  wasAtBottom: boolean,
+  reachedBottom: boolean,
 ): NewMessagesLine | null {
   const counts = (message: ChatMessage) => !message.deleted_at && (message.author === null || message.author.cuid !== currentUserCuid);
   const news = missed.filter(counts);
@@ -128,7 +195,7 @@ export function newMessagesLine(
   if (first === undefined) {
     return lineAt === -1 ? null : line;
   }
-  if (line !== null && lineAt !== -1 && !wasAtBottom) {
+  if (line !== null && lineAt !== -1 && !reachedBottom) {
     const from = Math.min(lineAt, place(first.cuid));
     const unread = feed.messages.slice(from).filter(counts);
     return { cuid: feed.messages[from]?.cuid ?? first.cuid, count: unread.length, atLeast: line.atLeast };

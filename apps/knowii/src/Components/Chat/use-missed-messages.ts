@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChatMessage } from '@knowii/common';
 import { useSpacedRun } from '@/Components/Spaces/use-spaced-run';
 import type { ChatBackend } from './chat-backend';
-import type { NewestMessages } from './message-list';
+import type { NewestMessages, ReadTarget } from './message-list';
 
 /**
  * The minimum time between the starts of two reads: a connection can come and go several times in a row
@@ -41,9 +41,9 @@ async function pageInTime(page: ReturnType<ChatBackend['list']>): ReturnType<Cha
 
 /**
  * Reads the pages from the newest message back to the oldest one that the room shows, or to the start of the chat, or to
- * the limit of a read
+ * the limit of a read. An empty room takes the newest page
  */
-async function readNewest(list: ChatBackend['list'], oldestShown: string | null, isGone: () => boolean): Promise<Outcome> {
+async function readNewest(list: ChatBackend['list'], target: ReadTarget, isGone: () => boolean): Promise<Outcome> {
   let messages: ChatMessage[] = [];
   let hasMore = true;
   for (let page = 0; page < CATCH_UP_MAX_PAGES && hasMore; page++) {
@@ -60,11 +60,12 @@ async function readNewest(list: ChatBackend['list'], oldestShown: string | null,
     }
     messages = [...result.data.messages, ...messages];
     hasMore = result.data.hasMore;
-    if (oldestShown === null || messages.some((message) => message.cuid === oldestShown)) {
+    // Without a sure message, missed ones can be older than the oldest one of the room
+    if (target.oldest === null || (target.joint !== null && messages.some((message) => message.cuid === target.oldest))) {
       break;
     }
   }
-  return { newest: { messages, hasMore, oldestShown } };
+  return { newest: { messages, hasMore, target } };
 }
 
 export interface MissedMessages {
@@ -89,8 +90,8 @@ export interface MissedMessages {
  */
 export function useMissedMessages(
   list: ChatBackend['list'],
-  // The start of a read: gives the oldest message that the room shows
-  onStart: () => string | null,
+  // The start of a read: gives what it has to reach
+  onStart: () => ReadTarget,
   onRead: (newest: NewestMessages) => void,
 ): MissedMessages {
   const [failed, setFailed] = useState(false);
