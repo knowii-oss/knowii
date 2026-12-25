@@ -83,8 +83,10 @@ test('the account settings ask for the empty fields', function () {
 
     $this->actingAs($user)->put('/user/profile-information', ['name' => '', 'username' => '', 'email' => $user->email])
         ->assertSessionHasErrorsIn('updateProfileInformation', ['name' => 'Enter your name.', 'username' => 'Enter a username.']);
-    $this->actingAs($user)->put('/user/profile-information', ['name' => 'Ada', 'username' => 'ada lovelace', 'email' => $user->email])
-        ->assertSessionHasErrorsIn('updateProfileInformation', ['username' => 'Use only the letters a to z, numbers and dashes for the username.']);
+    foreach (['ada lovelace', "o'brien"] as $username) {
+        $this->actingAs($user)->put('/user/profile-information', ['name' => 'Ada', 'username' => $username, 'email' => $user->email])
+            ->assertSessionHasErrorsIn('updateProfileInformation', ['username' => 'Use only the letters a to z, numbers and dashes for the username.']);
+    }
     // The profile form gives the same words before a save (username.schema.spec.ts)
     $this->actingAs($user)->put('/user/profile-information', ['name' => 'Ada', 'username' => 'ab', 'email' => $user->email])
         ->assertSessionHasErrorsIn('updateProfileInformation', ['username' => 'Use at least 3 characters for the username.']);
