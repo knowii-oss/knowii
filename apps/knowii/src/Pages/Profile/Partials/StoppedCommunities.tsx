@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import type { NotificationEmailSettings } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
+import { MAIL_STOP_WORDS, NO_COMMUNITY_STATUSES } from '@/Components/Mail/mail-stop-words';
 import { EMAIL_SETTINGS_WORDS } from '@/Components/Notifications/email-settings-words';
 import { Button, focusTargetClasses, neighbourOf, useFocusAfterRender } from '@/Components/ui';
 import type { EmailSettingsPartProps } from './EmailSettingsForm';
@@ -9,7 +10,8 @@ type StoppedCommunity = NotificationEmailSettings['stopped_communities'][number]
 
 /**
  * The communities whose email the member stopped (#1393), with "Turn on again". After it, the row is gone: the focus goes to the
- * button of the row that takes its place, or to the title when the list is empty.
+ * button of the row that takes its place, or to the title when the list is empty. The row of a community that the member is not
+ * in any more goes too, and the status says why.
  */
 export function StoppedCommunities({ settings, onChange, onStatus, reasonId }: EmailSettingsPartProps) {
   const id = useId();
@@ -31,7 +33,8 @@ export function StoppedCommunities({ settings, onChange, onStatus, reasonId }: E
     const result = await knowiiApiClient.notifications.turnOnCommunityEmail(community.cuid);
     running.current.delete(community.cuid);
     setBusy(new Set(running.current));
-    if (!result.ok) {
+    const gone = !result.ok && NO_COMMUNITY_STATUSES.includes(result.status);
+    if (!result.ok && !gone) {
       setFailed((current) => new Set([...current, community.cuid]));
       return;
     }
@@ -42,7 +45,7 @@ export function StoppedCommunities({ settings, onChange, onStatus, reasonId }: E
     // Only a member who is still at this row moves with it
     const wasHere = list.current?.querySelector(`[data-community="${community.cuid}"]`)?.contains(document.activeElement) ?? false;
     onChange({ turnedOn: community.cuid });
-    onStatus(EMAIL_SETTINGS_WORDS.turnedOn(community.name));
+    onStatus(gone ? MAIL_STOP_WORDS.noCommunity : EMAIL_SETTINGS_WORDS.turnedOn(community.name));
     if (wasHere) {
       focusAfterRender(() => list.current?.querySelector<HTMLElement>(`[data-community="${neighbour}"] button`) ?? title.current);
     }
@@ -64,7 +67,9 @@ export function StoppedCommunities({ settings, onChange, onStatus, reasonId }: E
               data-community={community.cuid}
               className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"
             >
-              <span className="min-w-0 font-bold wrap-anywhere">{community.name}</span>
+              <span dir="auto" className="min-w-0 font-bold wrap-anywhere">
+                {community.name}
+              </span>
               <Button
                 variant="secondary"
                 size="sm"
@@ -75,7 +80,9 @@ export function StoppedCommunities({ settings, onChange, onStatus, reasonId }: E
                 onClick={() => void turnOn(community)}
               >
                 {EMAIL_SETTINGS_WORDS.turnOn}
-                <span className="sr-only">: {community.name}</span>
+                <span className="sr-only">
+                  : <span dir="auto">{community.name}</span>
+                </span>
               </Button>
               {failed.has(community.cuid) && (
                 <p role="alert" className="w-full text-sm text-danger-text">

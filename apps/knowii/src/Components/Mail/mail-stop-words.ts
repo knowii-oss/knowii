@@ -28,6 +28,9 @@ export const emailGroupNames = (groups: readonly NotificationEmailGroup[]): stri
 
 const isSummary = (groups: readonly NotificationEmailGroup[]): boolean => groups.length === 1 && groups[0] === 'weekly_summary';
 
+// The answers of the API for a person who is not in the community any more, or for a community that is gone (`noCommunity`)
+export const NO_COMMUNITY_STATUSES: readonly number[] = [403, 404];
+
 export const MAIL_STOP_WORDS = {
   // The confirm state: the browser title and the heading
   confirmTitle: (groups: readonly NotificationEmailGroup[]): string =>
@@ -58,7 +61,8 @@ export const MAIL_STOP_WORDS = {
   // The undone state. The page does not know what the member chose before, so it never says that the emails are on
   undoneTitle: (groups: readonly NotificationEmailGroup[]): string =>
     isSummary(groups) ? 'The stop of the weekly summary is undone.' : `The stop of emails about ${emailGroupNames(groups)} is undone.`,
-  undoneText: 'Your choices about these emails are as they were before the stop. Your email settings show them.',
+  undoneText:
+    'If you stopped these emails another time too, or turned them off in your settings, they can still be off. Your email settings show what is on.',
   // "Undo" more than 24 hours after the stop
   undoTooLate: '"Undo" worked for 24 hours. Open your email settings to turn these emails on again.',
 

@@ -97,6 +97,15 @@ describe('the actions of the stop page for the reader of the account (#1393)', (
     expect(screen.getByRole('alert')).toHaveTextContent('You are not in this community any more, so it sends you no email.');
   });
 
+  it.each([403, 404])('a refused pause says nothing about the community (%i)', async (status) => {
+    vi.spyOn(api, 'pauseEmail').mockResolvedValue(refused(status));
+    render(<MailStopActions communityCuid="c1" />);
+
+    await userEvent.click(button(MAIL_STOP_WORDS.pauseTwoWeeks));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(MAIL_STOP_WORDS.failed);
+  });
+
   it('one call at a time: a second press, on any button, does nothing while the first one runs', async () => {
     const pause = vi.spyOn(api, 'pauseEmail').mockReturnValue(new Promise(() => undefined));
     const stop = vi.spyOn(api, 'stopCommunityEmail').mockResolvedValue(saved);

@@ -20,7 +20,9 @@ const stored: NotificationEmailSettings = {
 
 type Answer = ApiResult<NotificationEmailSettings>;
 const accepts = (changes: Partial<NotificationEmailSettings> = {}): Answer => ({ ok: true, message: '', data: { ...stored, ...changes } });
-const refused: Answer = { ok: false, status: 500, message: 'Failed', errors: {} };
+const refused: Answer = { ok: false, status: 422, message: 'Failed', errors: {} };
+// No clear answer: the server can have taken the value
+const lost: Answer = { ok: false, status: 0, message: 'Failed', errors: {} };
 
 // An answer that the test gives when it wants
 function later() {
@@ -60,10 +62,12 @@ const setTime = (name: string, value: string) => fireEvent.change(time(name), { 
 describe('the email settings of a member (#1393)', () => {
   beforeEach(() => {
     onStatus.mockClear();
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T10:00:00Z') });
     // jsdom has no scrollIntoView
     Element.prototype.scrollIntoView = vi.fn();
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -136,6 +140,52 @@ describe('the email settings of a member (#1393)', () => {
 
       expect(save.mock.calls).toEqual([[{ rhythm: 'twice_a_day' }], [{ rhythm: 'never' }]]);
       expect(radio('Never')).toBeChecked();
+      expect(onStatus).toHaveBeenCalledExactlyOnceWith('Saved');
+    });
+
+    it('a refused first choice does not take the second one away', async () => {
+      const first = later();
+      const save = vi
+        .spyOn(api, 'updateEmailSettings')
+        .mockReturnValueOnce(first.promise)
+        .mockResolvedValue(accepts({ rhythm: 'never' }));
+      await renderForm();
+
+      await userEvent.click(radio('Twice a day'));
+      await userEvent.click(radio('Never'));
+      await first.answer(refused);
+
+      expect(save.mock.calls).toEqual([[{ rhythm: 'twice_a_day' }], [{ rhythm: 'never' }]]);
+      expect(radio('Never')).toBeChecked();
+      expect(onStatus).toHaveBeenCalledExactlyOnceWith('Saved');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('a choice after a save is sent too', async () => {
+      const save = vi.spyOn(api, 'updateEmailSettings').mockResolvedValue(accepts());
+      await renderForm();
+
+      await userEvent.click(radio('Twice a day'));
+      await userEvent.click(radio('Never'));
+
+      expect(save.mock.calls).toEqual([[{ rhythm: 'twice_a_day' }], [{ rhythm: 'never' }]]);
+    });
+
+    it.each([
+      ['a refusal: the server has the first value, and nothing more is sent', refused, 1],
+      ['a lost answer: nobody knows what the server has, so the first value is sent', lost, 2],
+      ['an error of the server: the same', { ...lost, status: 502 }, 2],
+    ] as const)('back to the first value after %s', async (_name, answer, calls) => {
+      const first = later();
+      const save = vi.spyOn(api, 'updateEmailSettings').mockReturnValueOnce(first.promise).mockResolvedValue(accepts());
+      await renderForm();
+
+      await userEvent.click(radio('Never'));
+      await userEvent.click(radio('Soon, then together'));
+      await first.answer(answer);
+
+      expect(save.mock.calls).toEqual([[{ rhythm: 'never' }], [{ rhythm: 'soon' }]].slice(0, calls));
+      expect(radio('Soon, then together')).toBeChecked();
       expect(onStatus).toHaveBeenCalledExactlyOnceWith('Saved');
     });
 
@@ -286,6 +336,58 @@ describe('the email settings of a member (#1393)', () => {
     });
   });
 
+  describe('the quiet hours after a refusal', () => {
+    it('a refused start goes back alone: the end that the member types stays, and is saved', async () => {
+      const first = later();
+      const save = vi
+        .spyOn(api, 'updateEmailSettings')
+        .mockReturnValueOnce(first.promise)
+        .mockResolvedValue(accepts({ quiet_hours: { from: '22:00', until: '06:30' } }));
+      await renderForm();
+      await userEvent.click(time('Quiet hours start'));
+      setTime('Quiet hours start', '21:00');
+      await userEvent.click(time('Quiet hours end'));
+      setTime('Quiet hours end', '06:30');
+
+      await first.answer(refused);
+      expect(time('Quiet hours start')).toHaveValue('22:00');
+      expect(time('Quiet hours end')).toHaveValue('06:30');
+
+      await userEvent.tab();
+      expect(save).toHaveBeenLastCalledWith({ quiet_hours: { from: '22:00', until: '06:30' } });
+    });
+
+    it('a refused end goes back alone too', async () => {
+      const first = later();
+      vi.spyOn(api, 'updateEmailSettings').mockReturnValueOnce(first.promise);
+      await renderForm();
+      await userEvent.click(time('Quiet hours end'));
+      setTime('Quiet hours end', '07:00');
+      await userEvent.click(time('Quiet hours start'));
+      setTime('Quiet hours start', '21:30');
+
+      await first.answer(refused);
+
+      expect(time('Quiet hours start')).toHaveValue('21:30');
+      expect(time('Quiet hours end')).toHaveValue('08:00');
+    });
+
+    it('the alert goes at the next try', async () => {
+      vi.spyOn(api, 'updateEmailSettings').mockResolvedValueOnce(refused).mockReturnValue(later().promise);
+      await renderForm();
+      const tryStart = async () => {
+        await userEvent.click(time('Quiet hours start'));
+        setTime('Quiet hours start', '20:00');
+        await userEvent.keyboard('{Enter}');
+      };
+
+      await tryStart();
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      await tryStart();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
+
   describe('the pause', () => {
     const until = '2027-01-08T10:00:00.000000Z';
     const paused = /^All notification email is paused until Friday 8 January 2027, 11:00 Central European (Standard )?Time\.$/;
@@ -326,6 +428,48 @@ describe('the email settings of a member (#1393)', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('Not saved. Retry.');
       expect(screen.getByText(paused)).toBeInTheDocument();
       expect(button('End the pause')).toHaveFocus();
+    });
+
+    it('a pause works after a refusal, and the alert goes at the next try', async () => {
+      const second = later();
+      const pause = vi.spyOn(api, 'pauseEmail').mockResolvedValueOnce(refused).mockReturnValue(second.promise);
+      await renderForm();
+
+      await userEvent.click(button('Pause for 2 weeks'));
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      await userEvent.click(button('Pause for 2 weeks'));
+      expect(pause).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      await second.answer(accepts({ paused_until: until }));
+      expect(screen.getByText(paused)).toBeInTheDocument();
+    });
+
+    it('does not take the focus from a member who moved on', async () => {
+      const answer = later();
+      vi.spyOn(api, 'pauseEmail').mockReturnValue(answer.promise);
+      await renderForm();
+
+      await userEvent.click(button('Pause for 2 weeks'));
+      await userEvent.click(time('Quiet hours start'));
+      await answer.answer(accepts({ paused_until: until }));
+
+      expect(button('End the pause')).toBeInTheDocument();
+      expect(time('Quiet hours start')).toHaveFocus();
+    });
+
+    it('a pause that ends while the page is open gives the pauses back, and keeps the focus in place', async () => {
+      vi.useFakeTimers({ now: new Date('2027-01-08T09:58:30Z') });
+      vi.spyOn(api, 'emailSettings').mockResolvedValue(accepts({ paused_until: until }));
+      render(form());
+      await act(async () => vi.advanceTimersByTimeAsync(60_000));
+      expect(screen.getByText(paused)).toBeInTheDocument();
+      act(() => button('End the pause').focus());
+
+      await act(async () => vi.advanceTimersByTimeAsync(60_000));
+
+      expect(screen.queryByText(paused)).not.toBeInTheDocument();
+      expect(button('Pause for 2 weeks')).toHaveFocus();
     });
 
     it('one call at a time', async () => {
@@ -382,6 +526,29 @@ describe('the email settings of a member (#1393)', () => {
 
       expect(names()).toHaveLength(2);
       expect(radio('Soon, then together')).toHaveFocus();
+    });
+
+    it.each([403, 404])('a member who is not in the community any more (%i): the row goes, and the status says why', async (status) => {
+      vi.spyOn(api, 'turnOnCommunityEmail').mockResolvedValue({ ...refused, status });
+      await renderForm({ stopped_communities: three });
+
+      await userEvent.click(button('Turn on again: Birds'));
+
+      expect(names()).toEqual(['Turn on again: Apples', 'Turn on again: Cats']);
+      expect(onStatus).toHaveBeenCalledExactlyOnceWith('You are not in this community any more, so it sends you no email.');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(button('Turn on again: Cats')).toHaveFocus();
+    });
+
+    it('the alert goes at the next try', async () => {
+      vi.spyOn(api, 'turnOnCommunityEmail').mockResolvedValueOnce(refused).mockReturnValue(later().promise);
+      await renderForm({ stopped_communities: three });
+
+      await userEvent.click(button('Turn on again: Birds'));
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      await userEvent.click(button('Turn on again: Birds'));
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
     it('a refusal keeps the row, with an alert in it and the focus on the button', async () => {

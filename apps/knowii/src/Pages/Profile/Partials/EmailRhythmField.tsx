@@ -4,7 +4,7 @@ import { knowiiApiClient, NOTIFICATION_EMAIL_RHYTHMS } from '@knowii/common';
 import { EMAIL_SETTINGS_WORDS } from '@/Components/Notifications/email-settings-words';
 import { Radio } from '@/Components/ui';
 import type { EmailSettingsPartProps } from './EmailSettingsForm';
-import { useLatestSave } from './use-latest-save';
+import { sendOutcome, useLatestSave } from './use-latest-save';
 
 /**
  * "Email me when I am away" (#1393, design 5.9 point 5): three radios, each one described by what it does. A choice is saved at
@@ -18,7 +18,7 @@ export function EmailRhythmField({ settings, onChange, onStatus, reasonId }: Ema
     if (result.ok) {
       onChange({ rhythm: result.data.rhythm });
     }
-    return result.ok;
+    return sendOutcome(result);
   });
 
   const choose = async (next: NotificationEmailRhythm) => {

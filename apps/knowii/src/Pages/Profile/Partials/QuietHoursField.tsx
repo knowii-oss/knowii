@@ -4,7 +4,7 @@ import { knowiiApiClient } from '@knowii/common';
 import { EMAIL_SETTINGS_WORDS } from '@/Components/Notifications/email-settings-words';
 import { InputLabel, TextInput } from '@/Components/ui';
 import type { EmailSettingsPartProps } from './EmailSettingsForm';
-import { useLatestSave } from './use-latest-save';
+import { sendOutcome, useLatestSave } from './use-latest-save';
 
 type QuietHours = NotificationEmailSettings['quiet_hours'];
 
@@ -32,7 +32,7 @@ export function QuietHoursField({ settings, onChange, onStatus, reasonId, zone }
       if (result.ok) {
         onChange({ quiet_hours: result.data.quiet_hours });
       }
-      return result.ok;
+      return sendOutcome(result);
     },
     sameHours,
   );
@@ -47,11 +47,15 @@ export function QuietHoursField({ settings, onChange, onStatus, reasonId, zone }
       return;
     }
     setError('');
-    const { outcome, value } = await hours.save(typed);
+    const { outcome, value, sent } = await hours.save(typed);
     if (outcome === 'saved') {
       onStatus(EMAIL_SETTINGS_WORDS.saved);
     } else if (outcome === 'refused') {
-      setTyped(value);
+      // Only what was refused goes back: a time that the member typed since stays
+      setTyped((now) => ({
+        from: now.from === sent.from ? value.from : now.from,
+        until: now.until === sent.until ? value.until : now.until,
+      }));
       setError(EMAIL_SETTINGS_WORDS.notSaved);
     }
   };
