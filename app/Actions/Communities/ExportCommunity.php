@@ -18,13 +18,11 @@ use App\Models\InvitationImport;
 use App\Models\InvitationImportRow;
 use App\Models\InviteLink;
 use App\Models\InviteLinkUse;
-use App\Models\LessonProgress;
 use App\Models\MemberTag;
 use App\Models\ModerationCase;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\Quiz;
-use App\Models\QuizResult;
 use App\Models\Reaction;
 use App\Models\Report;
 use App\Models\Space;
@@ -52,6 +50,8 @@ use ZipArchive;
  *   the rendered HTML (derived from the Markdown), nor the data of another community.
  * - Direct messages, the reactions to them and the reports on them only with the option: they are private between
  *   their participants.
+ * - Never the lessons that the members marked as done nor their quiz results (#1860, ADR 0034 and ADR 0038): each
+ *   member gets their own in the export of their account.
  * - The file is a copy of personal data: `retention:prune` deletes it after `retention.exports_days`.
  *
  * @phpstan-import-type Row from JsonExportFile
@@ -106,8 +106,6 @@ final class ExportCommunity implements ExportsCommunities
                 'reactions.json' => [[], ['reactions' => $this->reactions($community, $withDirectMessages)]],
                 'resources.json' => [[], ['resources' => $this->resources($community)]],
                 'quizzes.json' => [[], ['quizzes' => $this->quizzes($community)]],
-                'quiz-results.json' => [[], ['quiz_results' => $this->quizResults($community)]],
-                'lesson-progress.json' => [[], ['lesson_progress' => $this->lessonProgress($community)]],
                 'course-materials.json' => [[], ['course_materials' => $this->courseMaterials($community)]],
                 'uploads.json' => [[], ['uploads' => $this->uploads($community)]],
                 'lock-screens.json' => [[], ['lock_screens' => $this->lockScreens($community)]],
@@ -633,41 +631,6 @@ final class ExportCommunity implements ExportsCommunities
     /**
      * @return Generator<int, Row>
      */
-    private function quizResults(Community $community): Generator
-    {
-        foreach (QuizResult::query()->where('community_id', $community->id)->with(['user', 'quiz'])->lazyById(self::CHUNK) as $result) {
-            yield [
-                'cuid' => $result->cuid,
-                'quiz' => $result->quiz->cuid,
-                ...$this->person('user', $result->user),
-                'best_score' => $result->best_score,
-                'last_score' => $result->last_score,
-                'last_answers' => $result->last_answers,
-                'attempts' => $result->attempts,
-                'passed_at' => $this->date($result->passed_at),
-                'updated_at' => $this->date($result->updated_at),
-            ];
-        }
-    }
-
-    /**
-     * @return Generator<int, Row>
-     */
-    private function lessonProgress(Community $community): Generator
-    {
-        foreach (LessonProgress::query()->where('community_id', $community->id)->with(['user', 'space', 'page'])->lazyById(self::CHUNK) as $progress) {
-            yield [
-                ...$this->person('user', $progress->user),
-                'space' => $progress->space->cuid,
-                'page' => $progress->page->cuid,
-                'completed_at' => $this->date($progress->completed_at),
-            ];
-        }
-    }
-
-    /**
-     * @return Generator<int, Row>
-     */
     private function courseMaterials(Community $community): Generator
     {
         foreach (CourseMaterial::query()->where('community_id', $community->id)->with(['space', 'page'])->lazyById(self::CHUNK) as $material) {
@@ -906,8 +869,6 @@ final class ExportCommunity implements ExportsCommunities
             'reactions.json' => 'the reactions to posts, comments and messages',
             'resources.json' => 'the resources with their address and the saved copy of the page (Markdown)',
             'quizzes.json' => 'the quizzes with their questions and choices',
-            'quiz-results.json' => 'the results of the members in the quizzes',
-            'lesson-progress.json' => 'the lessons that members marked as done',
             'course-materials.json' => 'the course materials (links and files)',
             'uploads.json' => 'the uploaded images',
             'lock-screens.json' => 'the lock screens of the spaces: what the managers write for the members who cannot read a space (Markdown), its image and its ways in',
@@ -928,6 +889,7 @@ final class ExportCommunity implements ExportsCommunities
         $lines[] = '2. The internal numeric identifiers, the password hashes, the tokens, the two-factor secrets and the HTML that Knowii derives from the Markdown.';
         $lines[] = '3. The data of other communities, the avatars and profile fields of the members (a reported profile has its copy in moderation.json), the mentions and the read markers.';
         $lines[] = '4. The reports about the content and the profile of the owner: an author never reads who reported them. The owner gets the reports about their content in the export of their own data.';
+        $lines[] = '5. The lessons that the members marked as done and their quiz results: each member finds their own in the export of their own data.';
 
         return implode("\n", $lines)."\n";
     }

@@ -9,6 +9,7 @@ use App\Enums\KnowiiInvitationImportOutcome;
 use App\Enums\KnowiiMailDeliveryStatus;
 use App\Enums\KnowiiMailKind;
 use App\Enums\KnowiiModerationContentAction;
+use App\Enums\KnowiiSpaceType;
 use App\Models\AccessGroup;
 use App\Models\ChatMessage;
 use App\Models\Comment;
@@ -20,6 +21,7 @@ use App\Models\InvitationImport;
 use App\Models\InvitationImportRow;
 use App\Models\InviteLink;
 use App\Models\InviteLinkUse;
+use App\Models\LessonProgress;
 use App\Models\MailDelivery;
 use App\Models\MailDeliveryItem;
 use App\Models\MemberTag;
@@ -27,7 +29,10 @@ use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\NotificationFollow;
 use App\Models\NotificationSpaceLevel;
+use App\Models\Page;
 use App\Models\Post;
+use App\Models\Quiz;
+use App\Models\QuizResult;
 use App\Models\Reaction;
 use App\Models\Report;
 use App\Models\Space;
@@ -225,6 +230,29 @@ test('the export has nothing that another member wrote, no secret and no interna
             expect(json_decode($content, true))->toBeArray()->and($content)->not->toMatch('/"(id|owner_id|community_id|user_id|post_id|space_id|author_id|curator_id|last_read_message_id)":/');
         }
     }
+});
+
+test('the export holds the lessons that the member marked as done and their quiz results, and none of another member (#1860)', function () {
+    $f = userExportFixture();
+    $course = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $f['community']->id]))->create(['type' => KnowiiSpaceType::Course]);
+    $lesson = Page::factory()->inSpace($course)->create(['title' => 'The first lesson']);
+    $quiz = Quiz::query()->create(['community_id' => $f['community']->id, 'page_id' => $lesson->id, 'pass_mark' => 70]);
+    foreach ([[$f['member'], 100], [$f['other'], 40]] as [$user, $score]) {
+        LessonProgress::query()->create(['user_id' => $user->id, 'community_id' => $f['community']->id, 'space_id' => $course->id, 'page_id' => $lesson->id, 'completed_at' => '2025-03-04 05:06:07']);
+        QuizResult::query()->create(['user_id' => $user->id, 'quiz_id' => $quiz->id, 'community_id' => $f['community']->id, 'best_score' => $score, 'last_score' => $score, 'last_answers' => [], 'attempts' => 1]);
+    }
+
+    $files = runUserExport($f['member']);
+    $activity = json_decode($files['activity.json'], true);
+
+    expect($activity['lessons_done'])->toHaveCount(1)
+        ->and($activity['lessons_done'][0]['page'])->toBe($lesson->cuid)
+        ->and($activity['lessons_done'][0]['page_title'])->toBe('The first lesson')
+        ->and($activity['lessons_done'][0]['completed_at'])->toStartWith('2025-03-04T05:06:07')
+        ->and($activity['quiz_results'])->toHaveCount(1)
+        ->and($activity['quiz_results'][0]['quiz'])->toBe($quiz->cuid)
+        ->and($activity['quiz_results'][0]['best_score'])->toBe(100)
+        ->and($files['README.txt'])->toContain('the lessons you marked as done, your quiz results');
 });
 
 test('the export is one zip file under exports/ of the local disk, named after the username', function () {

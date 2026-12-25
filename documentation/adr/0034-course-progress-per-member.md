@@ -1,6 +1,6 @@
 # 0034. Course progress is one row per lesson done, private to the member
 
-- Status: Accepted
+- Status: Accepted, amended in place on 2026-12-26 (#1860: point 7, the exports)
 - Date: 2026-11-10
 - Issue: #1304
 - Pull request: #1337
@@ -19,6 +19,7 @@ The progress is personal data about the member, in a community. It must go with 
 4. `SpacePolicy::trackProgress`: members of the community who can read the space. A signed-in outsider reads a public course without a progress (403 on the API, no progress in the pages).
 5. API: `GET .../spaces/{space}/progress`, `PUT` and `DELETE .../pages/{page}/progress`, idempotent. They need `pages:read` only: they change the member's own data. Each answers with the progress of the course (`App\Support\CourseProgress`): `total`, `completed`, `completed_lessons`, `next_lesson` (the first lesson in the order that is not done).
 6. The lesson page has "Mark as done" and "Mark as not done". Going to the next lesson with its link marks the current lesson as done first. The outline shows a check per lesson (with a text alternative), the count, and "Start the course", "Continue" or "Review the course".
+7. The lessons that a member marked as done are in the export of their own data (`lessons_done` in `activity.json`), and in no other export. The community export does not hold them, and its `README.txt` says so (#1860).
 
 ## Consequences
 

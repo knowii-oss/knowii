@@ -6,6 +6,7 @@ use App\Contracts\Spaces\UpdatesSpaceLockScreens;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiInvitationImportOutcome;
 use App\Enums\KnowiiInvitationImportRefusal;
+use App\Enums\KnowiiQuizQuestionKind;
 use App\Enums\KnowiiSpaceType;
 use App\Models\AccessGroup;
 use App\Models\ChatMessage;
@@ -18,8 +19,12 @@ use App\Models\InvitationImport;
 use App\Models\InvitationImportRow;
 use App\Models\InviteLink;
 use App\Models\InviteLinkUse;
+use App\Models\LessonProgress;
 use App\Models\MemberTag;
+use App\Models\Page;
 use App\Models\Post;
+use App\Models\Quiz;
+use App\Models\QuizResult;
 use App\Models\Reaction;
 use App\Models\Space;
 use App\Models\SpaceGroup;
@@ -117,7 +122,7 @@ test('the export holds the members with their email addresses, the content and t
     $community = json_decode($files['community.json'], true);
     $posts = json_decode($files['posts.json'], true);
 
-    expect(array_keys($files))->toContain('README.txt', 'community.json', 'posts.json', 'comments.json', 'pages.json', 'chat-messages.json', 'reactions.json', 'resources.json', 'quizzes.json', 'quiz-results.json', 'lesson-progress.json', 'course-materials.json', 'uploads.json')
+    expect(array_keys($files))->toContain('README.txt', 'community.json', 'posts.json', 'comments.json', 'pages.json', 'chat-messages.json', 'reactions.json', 'resources.json', 'quizzes.json', 'course-materials.json', 'uploads.json')
         ->and($community['format_version'])->toBe(1)
         ->and($community['community']['cuid'])->toBe($f['community']->cuid)
         ->and($community['community']['owner'])->toBe($f['owner']->cuid)
@@ -200,6 +205,46 @@ test('the export has no internal id, password, derived HTML or data of another c
         }
     }
 });
+
+test('the export holds the quizzes with their questions, and no progress or quiz result of a member (#1860)', function (bool $withDirectMessages) {
+    $f = communityExportFixture();
+    $course = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $f['community']->id]))->create(['type' => KnowiiSpaceType::Course]);
+    $lesson = Page::factory()->inSpace($course)->create(['title' => 'The first lesson']);
+    $quiz = Quiz::query()->create(['community_id' => $f['community']->id, 'page_id' => $lesson->id, 'pass_mark' => 70]);
+    $question = $quiz->questions()->create(['position' => 0, 'kind' => KnowiiQuizQuestionKind::Single, 'prompt' => 'What is 2 + 2?', 'prompt_html' => '<p>What is 2 + 2?</p>']);
+    $choice = $question->choices()->create(['position' => 0, 'label' => 'Four', 'is_correct' => true]);
+
+    // Dates that nothing else of the export has: they find a progress or a result under any name
+    LessonProgress::query()->create(['user_id' => $f['member']->id, 'community_id' => $f['community']->id, 'space_id' => $course->id, 'page_id' => $lesson->id, 'completed_at' => '2025-03-04 05:06:07']);
+    $result = QuizResult::query()->create([
+        'user_id' => $f['member']->id, 'quiz_id' => $quiz->id, 'community_id' => $f['community']->id, 'best_score' => 100, 'last_score' => 50,
+        'last_answers' => [$question->cuid => [$choice->cuid]], 'attempts' => 3, 'passed_at' => '2025-04-05 06:07:08',
+    ]);
+
+    $files = runCommunityExport($f['community'], $withDirectMessages);
+
+    expect($files)->not->toHaveKey('lesson-progress.json')
+        ->and($files)->not->toHaveKey('quiz-results.json')
+        ->and(json_decode($files['pages.json'], true)['pages'][0]['title'])->toBe('The first lesson');
+
+    $quizzes = json_decode($files['quizzes.json'], true)['quizzes'];
+    expect($quizzes)->toHaveCount(1)
+        ->and($quizzes[0]['questions'][0]['prompt'])->toBe('What is 2 + 2?')
+        ->and($quizzes[0]['questions'][0]['choices'][0]['label'])->toBe('Four');
+
+    foreach ($files as $name => $content) {
+        if (str_ends_with($name, '.json')) {
+            expect($content)->not->toMatch('/"(lesson_progress|lessons_done|completed_at|quiz_results|best_score|last_score|last_answers|attempts|passed_at)":/')
+                ->and($content)->not->toContain('2025-03-04')
+                ->and($content)->not->toContain('2025-04-05')
+                ->and($content)->not->toContain($result->cuid);
+        }
+    }
+
+    expect($files['README.txt'])->toContain('The lessons that the members marked as done and their quiz results: each member finds their own in the export of their own data.')
+        ->and($files['README.txt'])->not->toContain('lesson-progress.json')
+        ->and($files['README.txt'])->not->toContain('quiz-results.json');
+})->with(['without direct messages' => false, 'with direct messages' => true]);
 
 test('the export is logged with the community, not with its content', function () {
     $f = communityExportFixture();

@@ -1,6 +1,6 @@
 # 0038. A lesson has at most one quiz, graded by the server, with one result per member
 
-- Status: Accepted
+- Status: Accepted, amended in place on 2026-12-26 (#1860: point 6, the exports)
 - Date: 2026-11-14
 - Issue: #1335
 - Pull request: #1363
@@ -18,7 +18,7 @@ Three things shape the design. The correct answers must not be readable in the b
 3. Tables: `quizzes` (`community_id`, `page_id`, `pass_mark`), `quiz_questions` (`quiz_id`, `position`, `kind`, `prompt`, `prompt_html`, `explanation`, `explanation_html`), `quiz_choices` (`quiz_question_id`, `position`, `label`, `is_correct`), `quiz_results` (`user_id`, `quiz_id`, `community_id`, `best_score`, `last_score`, `last_answers`, `attempts`, `passed_at`). Every foreign key cascades: a quiz goes with its lesson, its space and its community; a result also goes with the account.
 4. The pass mark is a percent from 0 to 100 (70 by default). A pass mark of 0 makes the quiz a self-check: every attempt passes.
 5. The server grades. The member view of a quiz has the rendered prompts and the labels of the choices only. `is_correct`, the Markdown sources and the explanations are serialized for the managers of the course only (`QuizResource::withAnswers()`, and `is_correct` is a hidden attribute of the model). A member gets the correct choices and the explanations only in the review of an attempt.
-6. Results: one row per member and quiz, no history of attempts (data minimisation). It keeps the best score, the last score, the answers of the last attempt, the number of attempts and the date of the first pass. A worse attempt later does not take a pass back. Only the member reads their result: managers get no scores in this version.
+6. Results: one row per member and quiz, no history of attempts (data minimisation). It keeps the best score, the last score, the answers of the last attempt, the number of attempts and the date of the first pass. A worse attempt later does not take a pass back. Only the member reads their result: managers get no scores in this version. The result is in the export of the member's own data (`quiz_results` in `activity.json`), and in no other export: the community export holds the quizzes with their questions, without the results (#1860).
 7. Attempts are unlimited and rate limited (`quiz-attempts`). A member can try again at once.
 8. A quiz never blocks the next lesson. A pass marks the lesson as done for the member (`TracksLessonProgress`); "Mark as done" stays, so a member can also mark the lesson by hand, and "Mark as not done" still works after a pass.
 9. Who: the managers of the course write and delete a quiz (`SpacePolicy::managePages`); members of the community who can read the course answer and read their result (`SpacePolicy::trackProgress`); a reader who is not a member reads the questions of a public course and keeps no result (`SpacePolicy::view`).
