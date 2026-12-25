@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import type { ModerationCase } from '@knowii/common';
 import { MODERATION_CASE_URL, NO_TEXT_TO_PREVIEW, REPORT_REASON_LABELS } from '@knowii/common';
-import { Card, RelativeTime, useAccountTimeZone } from '@/Components/ui';
+import { Card, RelativeTime, sentence, useAccountTimeZone } from '@/Components/ui';
 import { DecisionReasons } from './DecisionReasons';
 import { authorName, caseDate, kindAndPlace, MODERATION_WORDS, peopleReported } from './moderation-words';
 
@@ -61,7 +61,8 @@ export function ModerationCaseList({ cases, communitySlug, label, busy = false }
             {moderationCase.status !== 'open' && (
               <p className="text-sm">
                 <span className="font-semibold">{moderationCase.result}</span>
-                {moderationCase.status === 'decided' && `. Decided by ${moderationCase.decided_by?.name ?? MODERATION_WORDS.deletedMember}`}
+                {moderationCase.status === 'decided' &&
+                  sentence`. Decided by ${moderationCase.decided_by?.name ?? MODERATION_WORDS.deletedMember}`}
               </p>
             )}
             <DecisionReasons decision={moderationCase} short />

@@ -69,7 +69,7 @@ export const INVITE_LINK_WORDS = {
   createdDescription: 'Copy the link and share it. You can copy it again from the list at any time.',
   addressLabel: 'Address of the link',
   done: 'Done',
-  saved: (name: string) => `Invite link "${name}" saved`,
+  saved: (name: string) => sentence`Invite link "${name}" saved`,
 
   // The question of a delete: the title, then the details by the number of joins (the count holds the people who left)
   deleteTitle: (name: string) => sentence`Delete the invite link "${name}"?`,
@@ -82,7 +82,7 @@ export const INVITE_LINK_WORDS = {
     }
     return `It stops working at once. ${count} people joined through it: those who are still members keep their groups and tags. The list of who joined goes. This cannot be undone.`;
   },
-  deleted: (name: string) => `Invite link "${name}" deleted`,
+  deleted: (name: string) => sentence`Invite link "${name}" deleted`,
 
   // "Who joined"
   whoJoinedTitle: (name: string) => sentence`Who joined through "${name}"`,

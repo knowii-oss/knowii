@@ -258,7 +258,7 @@ describe('InviteLinksManager (#1391)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(update).toHaveBeenCalledWith('c1', 'l3', { name: 'Webinar replay', max_uses: null }));
-    expect(await screen.findByText('Invite link "Webinar replay" saved')).toBeInTheDocument();
+    expect(await screen.findByText(sentenceText('Invite link "Webinar replay" saved'))).toBeInTheDocument();
     expect(await rowOf('Webinar replay')).toBeInTheDocument();
   });
 

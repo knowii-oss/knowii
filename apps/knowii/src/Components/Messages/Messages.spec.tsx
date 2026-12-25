@@ -66,6 +66,9 @@ describe('ConversationList (#1186)', () => {
     }
     expect(first).toHaveAttribute('href', '/messages/c1');
     expect(first).toHaveTextContent('Ada Lovelace: See you soon');
+    // The name and the message, each in its own direction of writing
+    expect(within(first).getAllByText('Ada Lovelace')[1]).toHaveAttribute('dir', 'auto');
+    expect(within(first).getByText('See you soon')).toHaveAttribute('dir', 'auto');
     expect(within(first).getByText('unread')).toBeInTheDocument();
     expect(first).toHaveTextContent('2');
 
@@ -92,6 +95,7 @@ describe('ConversationList, a member who left a group (ADR 0028)', () => {
     );
 
     expect(screen.getByRole('link')).toHaveTextContent('Carol Danvers left the conversation.');
+    expect(screen.getByText('Carol Danvers')).toHaveAttribute('dir', 'auto');
   });
 });
 

@@ -49,6 +49,9 @@ describe('DeleteCommunityForm', () => {
     );
     const field = within(dialog).getByRole('textbox', { name: 'Type the name of the community to confirm: Knowledge Builders' });
     await waitFor(() => expect(field).toHaveFocus());
+    // The name in the title and in the label, each in its own direction of writing
+    const names = within(dialog).getAllByText('Knowledge Builders');
+    expect(names.map((name) => name.getAttribute('dir'))).toEqual(['auto', 'auto']);
     expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
   });
 

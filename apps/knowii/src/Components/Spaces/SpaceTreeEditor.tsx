@@ -14,6 +14,7 @@ import {
   focusTargetClasses,
   neighbourOf,
   useFocusAfterRemoval,
+  sentence,
 } from '@/Components/ui';
 import type { ConfirmDialogProps } from '@/Components/ui';
 import { SpaceDialog } from './SpaceDialog';
@@ -47,7 +48,7 @@ type PendingDeletion = { kind: 'group'; spaceGroup: SpaceGroup } | { kind: 'spac
  */
 function groupQuestion(group: SpaceGroup): Pick<ConfirmDialogProps, 'title' | 'description' | 'cannotBeUndone'> {
   const count = (group.spaces ?? []).length;
-  const title = `Delete ${group.name}?`;
+  const title = sentence`Delete ${group.name}?`;
   if (count > 0) {
     return { title, description: count === 1 ? 'Move or delete its space first.' : `Move or delete its ${count} spaces first.` };
   }
@@ -55,7 +56,7 @@ function groupQuestion(group: SpaceGroup): Pick<ConfirmDialogProps, 'title' | 'd
 }
 
 function spaceQuestion(name: string): Pick<ConfirmDialogProps, 'title' | 'description' | 'cannotBeUndone'> {
-  return { title: `Delete ${name}?`, description: 'The space and all its content are deleted.', cannotBeUndone: true };
+  return { title: sentence`Delete ${name}?`, description: 'The space and all its content are deleted.', cannotBeUndone: true };
 }
 
 /**

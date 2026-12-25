@@ -338,7 +338,7 @@ describe('the decision of the team on a report (#1394, design 6.4 point 6)', () 
     await chooseRule('Spam');
     await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
     const dialog = await screen.findByRole('dialog', { name: `Remove ${name} from Atlas Garden?` });
-    expect(within(dialog).getByText(`Remove ${name} from Atlas Garden?`)).toHaveClass('wrap-anywhere');
+    expect(within(dialog).getByRole('heading', { name: `Remove ${name} from Atlas Garden?` })).toHaveClass('wrap-anywhere');
     const confirm = within(dialog).getByRole('button', { name: `Remove ${name}` });
     expect(confirm).toHaveClass('whitespace-normal', 'wrap-anywhere', 'h-auto', 'min-h-10');
     expect(confirm).not.toHaveClass('whitespace-nowrap', 'h-10');

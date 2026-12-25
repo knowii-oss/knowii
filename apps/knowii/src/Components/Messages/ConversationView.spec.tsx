@@ -89,6 +89,16 @@ it('shortens a long name of the title in its own direction of writing', () => {
   expect(title).toHaveAttribute('dir', 'auto');
 });
 
+it.each([
+  ['Block', false],
+  ['Unblock', true],
+])('the button "%s" gives the name its own direction of writing', (word, blockedByMe) => {
+  renderView([me, ada], { blockedByMe });
+
+  const button = screen.getByRole('button', { name: `${word} Ada Lovelace` });
+  expect(within(button).getByText('Ada Lovelace')).toHaveAttribute('dir', 'auto');
+});
+
 it('says who the member blocked, with the name in its own direction of writing', () => {
   renderView([me, ada], { canSend: false, blockedByMe: true });
 
