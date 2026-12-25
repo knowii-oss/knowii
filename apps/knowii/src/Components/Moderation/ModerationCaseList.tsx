@@ -3,7 +3,7 @@ import type { ModerationCase } from '@knowii/common';
 import { MODERATION_CASE_URL, NO_TEXT_TO_PREVIEW, REPORT_REASON_LABELS } from '@knowii/common';
 import { Card, RelativeTime, sentence, useAccountTimeZone } from '@/Components/ui';
 import { DecisionReasons } from './DecisionReasons';
-import { authorName, caseDate, kindAndPlace, MODERATION_WORDS, peopleReported } from './moderation-words';
+import { caseDate, caseLine, MODERATION_WORDS, peopleReported } from './moderation-words';
 
 export interface ModerationCaseListProps {
   cases: readonly ModerationCase[];
@@ -39,7 +39,7 @@ export function ModerationCaseList({ cases, communitySlug, label, busy = false }
                 data-case-cuid={moderationCase.cuid}
                 className="touch-target rounded text-secondary-text underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                {`${kindAndPlace(moderationCase)} by ${authorName(moderationCase)}`}
+                {caseLine(moderationCase)}
               </Link>
             </h2>
             {(moderationCase.content_title || moderationCase.excerpt !== null) && (

@@ -1,4 +1,5 @@
 import type { InviteLinkStatus } from '@knowii/common';
+import { isolate } from '@knowii/common';
 import { sentence } from '@/Components/ui';
 
 /**
@@ -23,22 +24,22 @@ export const INVITE_LINK_WORDS = {
   ends: 'Ends',
   gives: 'Gives',
   givesNothing: 'Gives no access group and no tag',
-  fedByRule: (group: string) => `${group}: a rule on an entitlement feeds this group, so this link does not give it.`,
+  fedByRule: (group: string) => `${isolate(group)}: a rule on an entitlement feeds this group, so this link does not give it.`,
   copyLink: 'Copy the link',
-  copyLinkOf: (name: string) => `Copy the link ${name}`,
+  copyLinkOf: (name: string) => `Copy the link ${isolate(name)}`,
   linkCopied: 'Link copied',
   copyFailed: 'Could not copy the link',
   on: 'On',
   // Read before "On" by a screen reader: the switch names its link ("The link Course buyers: On")
-  onHidden: (name: string) => `The link ${name}:`,
+  onHidden: (name: string) => `The link ${isolate(name)}:`,
   savedOn: 'Saved: on',
   savedOff: 'Saved: off',
   edit: 'Edit',
-  editOf: (name: string) => `Edit the link ${name}`,
+  editOf: (name: string) => `Edit the link ${isolate(name)}`,
   whoJoined: 'Who joined',
-  whoJoinedOf: (name: string) => `Who joined through the link ${name}`,
+  whoJoinedOf: (name: string) => `Who joined through the link ${isolate(name)}`,
   delete: 'Delete',
-  deleteOf: (name: string) => `Delete the link ${name}`,
+  deleteOf: (name: string) => `Delete the link ${isolate(name)}`,
 
   // The dialog of a new link and of a change
   newTitle: 'New invite link',
@@ -92,7 +93,7 @@ export const INVITE_LINK_WORDS = {
   close: 'Done',
 
   // The page of a link
-  pageTitle: (community: string) => `Join ${community}`,
+  pageTitle: (community: string) => `Join ${isolate(community)}`,
   signUpToJoin: 'Sign up to join',
   signIn: 'Sign in',
   visitorHint: 'After you confirm your email address, open this link again if you do not come back to this page.',

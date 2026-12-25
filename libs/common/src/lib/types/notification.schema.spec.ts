@@ -170,6 +170,31 @@ describe('notificationSentence (#1484)', () => {
     expect(checked).toBe(notificationKindSchema.options.length * variants.length);
   });
 
+  it('gives each name and each title its own direction, for every kind that the client writes', () => {
+    const [space, title, author] = ['الحديقة', 'סיור בגן', 'דוד בן'];
+    const isolated = [space, title, author].map((text) => `\u2068${text}\u2069`);
+    const at = new Date('2026-11-18T16:00:00Z');
+    const line = { title, space: { cuid: 's1', slug: 'garden', name: space }, actor: person(author), actors: [person(author)] };
+    let checked = 0;
+    for (const kind of notificationKindSchema.options.filter((option) => !MODERATION_KINDS.includes(option))) {
+      for (const variant of [
+        {},
+        { items_count: 5 },
+        { others_count: 2 },
+        { title: null },
+        ...eventChangeSchema.options.map((event_change) => ({ event_change })),
+      ]) {
+        const sentence = notificationSentence(notification({ kind, ...line, event_starts_at: at, ...variant }), 'Europe/Brussels');
+        const rest = isolated.reduce((text, name) => text.replaceAll(name, ''), sentence);
+        expect(rest, `${kind}: ${sentence}`).not.toMatch(/[\p{Script=Hebrew}\p{Script=Arabic}\u2068\u2069]/u);
+        checked += rest === sentence ? 0 : 1;
+      }
+    }
+    expect(checked).toBeGreaterThan(50);
+    expect(notificationReasonSentence(notification({ reason: 'space_everything', space: line.space }))).toContain(isolated[0]);
+    expect(notificationSettingsLinkName(notification({ space: line.space }))).toBe(`Notification settings for ${isolated[0]}`);
+  });
+
   it('shows the words of the server for a decision on a report, whatever else the line holds (#1480)', () => {
     for (const kind of MODERATION_KINDS) {
       const line = notification({

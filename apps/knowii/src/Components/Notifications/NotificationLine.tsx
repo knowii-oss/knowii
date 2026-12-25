@@ -6,6 +6,7 @@ import type { Notification } from '@knowii/common';
 import {
   EVENT_ANSWER_KINDS,
   formatFullDateTime,
+  isolate,
   MODERATION_KINDS,
   NOTIFICATION_NEW_MARKER,
   notificationReasonSentence,
@@ -65,11 +66,14 @@ export function NotificationLine(props: NotificationLineProps) {
   const zone = useAccountTimeZone();
   // The time of a new event is written in the zone of the account, else of the browser (#1513)
   const sentence = notificationSentence(notification, zone);
-  const where = [notification.space?.name, showCommunity ? notification.community.name : null].filter(Boolean).join(' · ');
+  const where = [notification.space?.name, showCommunity ? notification.community.name : null]
+    .filter((name) => name != null && name !== '')
+    .map((name) => isolate(name ?? ''))
+    .join(' · ');
   // A line for several new posts or lessons shows no title and no excerpt, and none is in its names (#1509)
   const showsItem = notificationShowsItem(notification);
   const showsTitle = showsItem && !!notification.title && !notificationSentenceHasTitle(notification);
-  const label = `${sentence}${showsTitle ? `: ${notification.title}` : ''}`;
+  const label = `${sentence}${showsTitle ? `: ${isolate(notification.title ?? '')}` : ''}`;
   const avatar = notification.actor;
   const isFollowing = notification.level === 2;
   const isAboutDecision = MODERATION_KINDS.includes(notification.kind);

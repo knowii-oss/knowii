@@ -1,3 +1,5 @@
+import { isolate } from '@knowii/common';
+
 /**
  * The words of the onboarding of new members (#1398, ADR 0083, design 6.1 to 6.4). First the setting "New members", its mark in the
  * access groups, and the line of the rule editor.
@@ -17,7 +19,7 @@ export const ONBOARDING_WORDS = {
   landing: 'Landing space',
   communityHome: 'The community home',
   /** The name of a space first: typing its first letters finds it in the list */
-  spaceOption: (space: string, spaceGroup: string) => `${space} (${spaceGroup})`,
+  spaceOption: (space: string, spaceGroup: string) => `${isolate(space)} (${isolate(spaceGroup)})`,
   landingHint:
     'Where a new member lands after joining, unless they joined from a page that they can now read. A member who cannot read this space lands on the community home.',
   notReadable: 'Some new members cannot read this space. They land on the community home.',
@@ -29,7 +31,7 @@ export const ONBOARDING_WORDS = {
   changedMeanwhile:
     'Someone else changed this setting in the meantime. You now see their changes, and what you changed yourself is still here. Check the setting, then save again.',
   /** Both people changed the landing space: the choice of this person stays, and the message names the other one */
-  otherLanding: (space: string) => `They chose "${space}" as the landing space. Your choice replaces it when you save.`,
+  otherLanding: (space: string) => `They chose "${isolate(space)}" as the landing space. Your choice replaces it when you save.`,
 
   marker: 'Every new member',
   ruleClearsMark:
@@ -41,18 +43,18 @@ export const ONBOARDING_WORDS = {
  */
 export const GETTING_STARTED_WORDS = {
   title: 'Getting started',
-  titleIn: (community: string) => `Getting started in ${community}`,
+  titleIn: (community: string) => `Getting started in ${isolate(community)}`,
   intro: 'A few steps to find your way around. Each one ticks itself when you do it.',
   progress: (done: number, total: number) => `${done} of ${total} done`,
 
   profile: 'Complete your profile',
   profileHelp: 'Add a picture or a headline so members know who you are.',
-  landingSpace: (space: string) => `Read ${space}`,
+  landingSpace: (space: string) => `Read ${isolate(space)}`,
   landingSpaceHelp: 'The team put the essentials there.',
   firstPost: 'Write your first post or message',
   firstPostHelp: 'Say hello, ask a question or answer someone.',
 
-  openCommunity: (community: string) => `Open ${community}`,
+  openCommunity: (community: string) => `Open ${isolate(community)}`,
 
   hide: 'Hide',
   hideHelp: 'You can show it again from the About page.',
@@ -60,11 +62,11 @@ export const GETTING_STARTED_WORDS = {
   hidden: {
     before: 'Getting started is hidden. You can show it again from the ',
     about: 'About',
-    after: (community: string) => ` page of ${community}.`,
+    after: (community: string) => ` page of ${isolate(community)}.`,
   },
 
   allSet: 'You are all set',
-  finished: (community: string) => `You finished getting started in ${community}.`,
+  finished: (community: string) => `You finished getting started in ${isolate(community)}.`,
   close: 'Close',
 
   stepsDone: (done: number, total: number) => `${done} of ${total} steps done.`,

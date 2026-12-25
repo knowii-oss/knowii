@@ -36,7 +36,7 @@ const TOAST_WORDS = ['summary', 'detail'];
 const NAME_OR_TITLE = /^(?![A-Z_]+\.).*(\bname|Name|\.title|\.label)$/;
 
 // The parameters and the properties that hold a name in a file of words
-const NAME_OF = /(^|\.)(name|community|\w+Name)$/;
+const NAME_OF = /(^|\.)(name|community|space|spaceGroup|group|title|author|owner|\w+Name)$/;
 
 // The texts of members that the rule cannot know by their name
 const HELD_TEXTS: Record<string, string[]> = {
@@ -186,26 +186,9 @@ const paths = readdirSync(import.meta.dirname, { recursive: true, encoding: 'utf
 const files = paths.filter((path) => path.endsWith('.tsx') && !/\.(spec|stories)\.tsx$/.test(path));
 
 // The files of words (`invite-link-words.ts`) build their sentences in functions: the ones with the name of a member, a
-// community or an item use `sentence`. These give a plain string:
-// - for an attribute (`aria-label`) or the title of the browser, which hold no element;
-// - for a text that is no title and no toast, where the name keeps the direction of the sentence for now.
-const PLAIN_SENTENCES: Record<string, string[]> = {
-  'Components/Communities/membership-texts.ts': ['joinLabel', 'signUpToJoinLabel'],
-  'Components/Communities/no-access-texts.ts': ['noAccessReason'],
-  'Components/Communities/onboarding-texts.ts': ['titleIn', 'openCommunity', 'after', 'finished'],
-  'Components/Events/event-words.ts': ['scopeOpened', 'hostedBy', 'myEventsContext'],
-  'Components/InviteLinks/invite-link-words.ts': ['copyLinkOf', 'onHidden', 'editOf', 'whoJoinedOf', 'deleteOf', 'pageTitle'],
-  'Components/Moderation/moderation-words.ts': [
-    'kindAndPlace',
-    'removeLabel',
-    'removeMemberLabel',
-    'noteLabel',
-    'formerMemberText',
-    'readsNote',
-  ],
-  'Components/Notifications/email-settings-words.ts': ['turnedOn'],
-  'Components/Reports/report-words.ts': ['whoSees', 'kindInCommunity'],
-};
+// community or an item use `sentence`, or `isolate(name)` in a plain string (an accessible name, the title of the browser).
+// The name of a scope of the list of events is a word of the application.
+const PLAIN_SENTENCES: Record<string, string[]> = { 'Components/Events/event-words.ts': ['scopeOpened'] };
 
 /**
  * The functions and the entries of a file of words that put a name in a plain template string
@@ -241,6 +224,7 @@ describe('The direction of the texts of members', () => {
     ['the name of an item', 'function line(event: E) { return { text: `By ${event.host?.name ?? "someone"}` }; }', ['text']],
     ['a community', 'const W = { joined: (community: string) => `You joined ${community}` };', ['joined']],
     ['a sentence of the toolkit', 'const saved = (name: string) => sentence`"${name}" saved`;', []],
+    ['an isolated name', 'const saved = (name: string) => `"${isolate(name)}" saved`;', []],
     ['a number', 'const left = (count: number) => `${count} left`;', []],
   ])('is checked in a file of words for %s', (_name, source, found) => {
     expect(plainSentences(source)).toEqual(found);

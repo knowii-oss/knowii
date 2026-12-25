@@ -169,6 +169,13 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
     await expectNoAxeViolations();
   });
 
+  it('keeps the direction of the name of the author in the heading and in the title of the browser', () => {
+    renderPage({ ...openCase, author: { cuid: 'u9', name: 'דוד בן', username: 'david', avatar_url: null } });
+
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Report on a post by \u2068דוד בן\u2069');
+    expect(layout.title).toBe('Report on a post by \u2068דוד בן\u2069 - Atlas Garden');
+  });
+
   it('shows the content as reported, the reports with who sent them, and the form; one h1 and an h2 per part', async () => {
     const { container } = renderPage(openCase);
 

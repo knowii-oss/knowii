@@ -1,4 +1,5 @@
 import type { EventAnswerValue } from '@knowii/common';
+import { isolate } from '@knowii/common';
 
 /**
  * The three answers, in the words of the design (3.6)
@@ -50,7 +51,7 @@ export const EVENT_WORDS = {
   draftNotice: 'Draft. Only the host, the owner and the admins see it.',
 
   // The host
-  hostedBy: (name: string) => `Hosted by ${name}`,
+  hostedBy: (name: string) => `Hosted by ${isolate(name)}`,
   deletedMember: 'Deleted member',
   host: 'Host',
   // ADR 0053 point 5: for the owner and the admins, when another member created the event
@@ -254,7 +255,7 @@ export const EVENT_WORDS = {
   // The calendar file of an event (#1515, design 6.5)
   addToCalendar: 'Add to calendar',
   // [W] On a row of a list, the title follows the visible words in the name of the link: "Add to calendar: Weekly review"
-  addToCalendarOfTitle: (title: string) => `: ${title}`,
+  addToCalendarOfTitle: (title: string) => `: ${isolate(title)}`,
 
   // "My events" (#1515, design 6.8)
   myEvents: 'My events',
@@ -263,7 +264,7 @@ export const EVENT_WORDS = {
   // [W] The label of an event that the reader hosts (the design writes "I host")
   youHost: 'You host',
   // [W] The line above the title of a row: "Example community, Office hours", or the space alone in one community
-  myEventsContext: (community: string | null, space: string) => (community === null ? space : `${community}, ${space}`),
+  myEventsContext: (community: string | null, space: string) => (community === null ? space : `${isolate(community)}, ${isolate(space)}`),
   // [W] The texts of the two empty lists of "My events"
   myEventsEmptyUpcomingDescription: 'The events that you answer Yes or Replay only, and the events that you host, show here.',
   myEventsEmptyPastDescription: 'Your events that ended show here.',

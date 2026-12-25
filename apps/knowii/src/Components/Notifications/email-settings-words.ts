@@ -1,5 +1,5 @@
 import type { NotificationEmailPause, NotificationEmailRhythm, NotificationEmailSettings } from '@knowii/common';
-import { formatEventRange, timeZonePlace } from '@knowii/common';
+import { formatEventRange, isolate, timeZonePlace } from '@knowii/common';
 
 /**
  * The words of the settings of the notification email (#1393, ADR 0084, design 5.9 and 9.6), in one place: the section
@@ -56,7 +56,7 @@ export const EMAIL_SETTINGS_WORDS = {
   communitiesNone: 'You did not stop the email of a community.',
   communitiesText: 'You stopped all notification email from these communities.',
   turnOn: 'Turn on again',
-  turnedOn: (name: string): string => `The email from ${name} is on again`,
+  turnedOn: (name: string): string => `The email from ${isolate(name)} is on again`,
 
   accountTitle: 'Emails about your account',
   accountText:
