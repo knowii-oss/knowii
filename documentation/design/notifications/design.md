@@ -1,6 +1,6 @@
 # Notification experience design for the Knowii Platform (final, approved on 2026-11-15)
 
-Status: approved by the owner on 2026-11-15 (the 16 decisions are in section 12). Tracking issue: #1392, with the build slices #1474 to #1483. Built so far: slices 1 to 3 (ADR 0042, ADR 0048). This file is the text of the two design comments on #1392.
+Status: approved by the owner on 2026-11-15 (the 16 decisions are in section 12). Tracking issue: #1392, with the build slices #1474 to #1483. Built so far: slices 1 to 3 (ADR 0042, ADR 0048), the email groundwork (ADR 0054) and the rules and the settings of the notification email (ADR 0084). No notification email goes out yet. This file is the text of the two design comments on #1392.
 
 This design covers #1392 (in the app), #1393 (email), #191 (weekly summary) and #841 (settings). It comes from a research step, three member voices (a member who left, an overwhelmed member, a community builder), a first draft, and five reviews of that draft (a hostile reader, the overwhelmed member, the member who left, a feasibility check against the code, an accessibility check). The owner approved it with the 16 decisions of section 12. Every number is a first value to test with the real community.
 
@@ -312,7 +312,7 @@ Paul was a member of the community. He did not visit for 6 months. The community
 5. One button, named after its target: "Open the reply from Anna". Under it: "Open the thread to answer." The link goes to the exact reply. It does not sign the member in (decision 11). A member who is signed out sees the sign-in page with the address filled in and "Email me a sign-in link". After the sign-in the thread opens at the reply.
 6. The reason: "You got this because you wrote this post."
 7. Footer, three links: "Stop emails like this" (one click, no login), "Weekly summary only", "Settings". Then the postal address.
-8. "Stop emails like this" stops one group: replies and mentions, direct messages, important news, the weekly summary, or event emails. The page after the click says in words what stopped and what still arrives, and it has "Undo", "Pause all email for 2 weeks", "Pause all email for 1 month" and "Stop all email from <community>". A pause ends by itself, with no message.
+8. "Stop emails like this" stops one group: replies and mentions, direct messages, important news, the weekly summary, or event emails. The page after the click says in words what stopped and what still arrives, and it has "Undo" for 24 hours and "Email settings". A reader who is signed in to the account of the link also has "Pause all email for 2 weeks", "Pause all email for 1 month" and "Stop all email from <community>". A pause ends by itself, with no message. An email with several groups stops all of them with one click, and the page names each one (#1393, ADR 0084).
 9. Headers: `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. They stop the same group as the footer link. Account mail has no such header.
 10. No tracking pixel, no link that counts a person, system fonts, a plain-text part.
 

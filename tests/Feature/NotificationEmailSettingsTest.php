@@ -1,15 +1,24 @@
 <?php
 
+use App\Contracts\Comments\CreatesComments;
+use App\Contracts\Conversations\StartsConversations;
+use App\Contracts\Posts\CreatesPosts;
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationEmailRhythm;
+use App\Mail\NotificationMail;
+use App\Models\MailDelivery;
+use App\Models\Notification;
 use App\Models\NotificationEmailChoice;
 use App\Models\NotificationEmailSetting;
+use App\Models\Space;
+use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\NotificationMailChoices;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 
 /*
  * What a member chose for the notification email (#1393, ADR 0084): the rhythm, the quiet hours and the pause
@@ -18,6 +27,21 @@ use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
     $this->ada = User::factory()->create(['email' => 'ada@example.com']);
+});
+
+test('no email goes out for a reply, a mention or a direct message yet, and no mail class is a notification mail (#1393)', function () {
+    Mail::fake();
+    $c = communityWithMembers();
+    $space = Space::factory()->create(['community_id' => $c['community']->id, 'space_group_id' => SpaceGroup::factory()->create(['community_id' => $c['community']->id])->id]);
+    $post = app(CreatesPosts::class)->create($c['admin'], $space, ['title' => 'Hello', 'body' => 'A first post']);
+
+    app(CreatesComments::class)->create($c['member'], $post, ['body' => 'A reply for @'.$c['moderator']->username]);
+    app(StartsConversations::class)->start($c['member'], $c['community'], ['participant_cuids' => [$c['admin']->cuid], 'body' => 'A message']);
+
+    expect(Notification::query()->pluck('user_id')->all())->toEqualCanonicalizing([$c['admin']->id, $c['moderator']->id]);
+    Mail::assertNothingOutgoing();
+    expect(MailDelivery::query()->count())->toBe(0)
+        ->and(array_filter(applicationMailClasses(), static fn (string $class): bool => is_subclass_of($class, NotificationMail::class)))->toBe([]);
 });
 
 test('an account without a row has the defaults: soon, quiet from 22:00 to 08:00, no pause, and reading them stores nothing (#1393)', function () {
