@@ -75,7 +75,7 @@ export function ChatMessageItem(props: ChatMessageItemProps) {
       // The target of a link from a notification gets the focus, and its outline stays until the focus leaves (#1484)
       tabIndex={-1}
       aria-label={`Message by ${authorName}`}
-      className="group flex gap-3 rounded-lg px-2 py-2 outline-none focus:outline-2 focus:outline-solid focus:outline-primary focus-within:bg-overlay/5 hover:bg-overlay/5"
+      className="group flex scroll-mt-24 gap-3 rounded-lg px-2 py-2 outline-none focus:outline-2 focus:outline-solid focus:outline-primary focus-within:bg-overlay/5 hover:bg-overlay/5"
     >
       <Avatar name={authorName} imageUrl={message.author?.avatar_url ?? null} size="sm" />
       <div className="flex min-w-0 grow flex-col gap-1">
