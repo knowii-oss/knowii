@@ -105,6 +105,23 @@ describe('Dialog', () => {
     expect(button).toHaveFocus();
   });
 
+  it('does not scroll when its owner refuses to close: a long dialog stays where the person reads', async () => {
+    render(
+      <Dialog open onClose={() => undefined} title="Send the message">
+        <input aria-label="Name" />
+      </Dialog>,
+    );
+    const field = await screen.findByRole('textbox', { name: 'Name' });
+    act(() => field.focus());
+    const focus = vi.spyOn(field, 'focus');
+
+    await userEvent.click(document.querySelector('[class*="bg-black/70"]') as HTMLElement);
+
+    expect(field).toHaveFocus();
+    expect(focus).toHaveBeenCalled();
+    expect(focus.mock.calls.every(([options]) => options?.preventScroll === true)).toBe(true);
+  });
+
   it('calls onAfterClose once it is closed', async () => {
     const onAfterClose = vi.fn();
     const { rerender } = render(

@@ -75,8 +75,8 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
     }
   }, [open, hasLoadedAdmins]);
 
-  // A wrong password or code: the focus goes back to the field, once it is enabled again (a disabled field refuses the
-  // focus)
+  // A wrong password or code: the focus goes to its field. The two fields are read-only while the form is sent, and not
+  // disabled: a disabled field loses the focus, and Enter in a field sends the form
   const passwordError = errors['password']?.[0];
   const codeError = errors['code']?.[0];
   // The server asks for the code of an owner with two-factor authentication, also when the page did not know it
@@ -218,7 +218,7 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
                 required
                 autoComplete="current-password"
                 invalid={!!errors['password']?.length}
-                disabled={busy}
+                readOnly={busy}
               />
               <InputError className="mt-2" message={errors['password']?.[0]} />
             </div>
@@ -237,7 +237,7 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
                   inputMode="text"
                   autoComplete="one-time-code"
                   invalid={!!errors['code']?.length}
-                  disabled={busy}
+                  readOnly={busy}
                 />
                 <InputError className="mt-2" message={errors['code']?.[0]} />
               </div>

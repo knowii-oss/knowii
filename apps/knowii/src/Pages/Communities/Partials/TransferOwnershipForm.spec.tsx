@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Community, CommunityMember, CommunityRole, Paginated } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient, secondFactorIsOn } from '@knowii/common';
@@ -171,6 +171,36 @@ describe('TransferOwnershipForm', () => {
     await waitFor(() => expect(password).toHaveFocus());
     expect(password).toHaveAttribute('aria-invalid', 'true');
     expect(onTransferred).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { field: 'Your password, to confirm', typed: 'secret' },
+    { field: CODE_LABEL, typed: '123456' },
+  ])('keeps the focus in "$field" when Enter sends the form, and changes nothing while it is sent', async ({ field, typed }) => {
+    const refused = { ok: false as const, status: 500, message: 'We could not do it', errors: {} };
+    let answer: (value: typeof refused) => void = () => undefined;
+    const transfer = vi
+      .spyOn(knowiiApiClient.communities, 'transferOwnership')
+      .mockImplementation(() => new Promise<typeof refused>((resolve) => (answer = resolve)));
+    renderForm(true);
+    const dialog = await openDialog();
+    await userEvent.click(await within(dialog).findByRole('button', { name: /New owner/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Alan (@alan)' }));
+    const input = within(dialog).getByLabelText(field);
+    await userEvent.type(input, typed);
+    // Enter in the field: jsdom does not know the submit button of the footer, which is outside the form
+    fireEvent.submit(input.closest('form') as HTMLFormElement);
+
+    await waitFor(() => expect(transfer).toHaveBeenCalledOnce());
+    expect(input).toHaveFocus();
+    // A browser takes the focus from a disabled field, jsdom does not
+    expect(input).toBeEnabled();
+    await userEvent.keyboard('more');
+    expect(input).toHaveValue(typed);
+
+    answer(refused);
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Transfer' })).not.toHaveAttribute('aria-busy', 'true'));
+    expect(input).toHaveFocus();
   });
 
   it('explains what to do when the community has no admin (#1339)', async () => {
