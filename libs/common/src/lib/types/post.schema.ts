@@ -24,6 +24,12 @@ export const postSchema = baseEntitySchema.extend({
   // Only present when the post is loaded alone (to edit it)
   body: z.string().optional(),
   body_html: z.string(),
+  // The beginning of the text as plain text (POST_EXCERPT_LENGTH characters at most): empty for a post with only pictures or videos
+  excerpt: z.string(),
+  images_count: z.number().int(),
+  videos_count: z.number().int(),
+  // The smallest version of the first picture; null without a picture, and when the first one is not an upload of the instance
+  thumbnail_url: z.string().nullable(),
   is_pinned: z.boolean(),
   pinned_at: z.coerce.date().nullable(),
   edited_at: z.coerce.date().nullable(),
