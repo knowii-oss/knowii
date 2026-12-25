@@ -5,6 +5,7 @@ use App\Enums\KnowiiNotificationEmailRhythm;
 use App\Models\NotificationEmailChoice;
 use App\Models\NotificationEmailSetting;
 use App\Models\User;
+use App\Support\NotificationMailChoices;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -80,4 +81,26 @@ test('the deletion of the account removes its settings (#1393)', function () {
 
     expect(NotificationEmailSetting::query()->count())->toBe(1)
         ->and(NotificationEmailSetting::query()->where('user_id', $this->ada->id)->exists())->toBeFalse();
+});
+
+test('the choices of an account as one value: its zone, its row and the groups that are off (#1393)', function () {
+    config(['app.timezone' => 'Europe/Brussels']);
+    $defaults = NotificationMailChoices::of($this->ada);
+    expect($defaults)->toEqual(new NotificationMailChoices('Europe/Brussels'));
+
+    $until = CarbonImmutable::parse('2027-01-08T10:00:00Z');
+    $this->ada->forceFill(['time_zone' => 'Asia/Kolkata'])->save();
+    NotificationEmailSetting::factory()->rhythm(KnowiiNotificationEmailRhythm::Never)->quiet('21:30', '07:15')->pausedUntil($until)->create(['user_id' => $this->ada->id]);
+    NotificationEmailChoice::query()->create(['user_id' => $this->ada->id, 'group' => KnowiiNotificationEmailGroup::Events, 'state' => NotificationEmailChoice::STATE_OFF]);
+    NotificationEmailChoice::query()->create(['user_id' => $this->ada->id, 'group' => KnowiiNotificationEmailGroup::WeeklySummary, 'state' => 'weekly']);
+    // The choices of another account do not count
+    NotificationEmailChoice::query()->create(['user_id' => User::factory()->create()->id, 'group' => KnowiiNotificationEmailGroup::ImportantNews, 'state' => NotificationEmailChoice::STATE_OFF]);
+
+    $choices = NotificationMailChoices::of($this->ada);
+
+    expect($choices->zone)->toBe('Asia/Kolkata')
+        ->and($choices->rhythm)->toBe(KnowiiNotificationEmailRhythm::Never)
+        ->and([$choices->quietFrom, $choices->quietUntil])->toBe(['21:30', '07:15'])
+        ->and($choices->pausedUntil?->equalTo($until))->toBeTrue()
+        ->and($choices->stoppedGroups)->toBe([KnowiiNotificationEmailGroup::Events]);
 });
