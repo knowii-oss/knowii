@@ -55,6 +55,14 @@ test('an account without a row has the defaults: soon, quiet from 22:00 to 08:00
         ->and(NotificationEmailSetting::query()->count())->toBe(0);
 });
 
+test('an account reads its own row, never the one of another account (#1393)', function () {
+    NotificationEmailSetting::factory()->rhythm(KnowiiNotificationEmailRhythm::Never)->create();
+    expect(NotificationEmailSetting::of($this->ada->id)->rhythm)->toBe(KnowiiNotificationEmailRhythm::Soon);
+
+    NotificationEmailSetting::factory()->rhythm(KnowiiNotificationEmailRhythm::TwiceADay)->create(['user_id' => $this->ada->id]);
+    expect(NotificationEmailSetting::of($this->ada->id)->rhythm)->toBe(KnowiiNotificationEmailRhythm::TwiceADay);
+});
+
 test('the defaults of the columns are the defaults of the model (#1393)', function () {
     DB::table('notification_email_settings')->insert(['cuid' => 'emailsettingsfortestsaaa', 'user_id' => $this->ada->id]);
 
