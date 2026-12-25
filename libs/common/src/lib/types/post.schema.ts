@@ -23,7 +23,8 @@ export const postSchema = baseEntitySchema.extend({
   slug: z.string(),
   // Only present when the post is loaded alone (to edit it)
   body: z.string().optional(),
-  body_html: z.string(),
+  // The full text: null in a list of posts (#1593)
+  body_html: z.string().nullable(),
   // The beginning of the text as plain text (POST_EXCERPT_LENGTH characters at most): empty for a post with only pictures or videos
   excerpt: z.string(),
   images_count: z.number().int(),

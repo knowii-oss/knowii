@@ -33,6 +33,11 @@ class PostApiController extends Controller
 
     /**
      * List the posts of a space: pinned first, then the newest. The markers of deleted posts are not listed. Offset pagination (ADR 0011).
+     *
+     * A list does not hold the full text: `body_html` is null, get one post to read it. Each post has an `excerpt` (the first
+     * words as plain text, 200 characters at most, without the pictures, the videos and the code blocks), `images_count`,
+     * `videos_count`, and `thumbnail_url` (the smallest version of its first picture, null when that picture is not an
+     * upload of this instance).
      */
     #[QueryParameter('limit', description: 'Number of posts (default 10, maximum 100)', type: 'int', example: 10)]
     #[QueryParameter('offset', description: 'Number of posts to skip (default 0)', type: 'int', example: 0)]
@@ -82,8 +87,9 @@ class PostApiController extends Controller
     }
 
     /**
-     * Get a post, with its HTML. A member of the community also gets its Markdown source (`body`), which the editor needs;
-     * a visitor and a person who is not a member do not (ADR 0044).
+     * Get a post, with its HTML (`body_html`), the fields of the list and the number of its comments. A member of the
+     * community also gets its Markdown source (`body`), which the editor needs; a visitor and a person who is not a member do
+     * not (ADR 0044).
      */
     final public function show(Request $request, Community $community, Space $space, Post $post): JsonResponse
     {

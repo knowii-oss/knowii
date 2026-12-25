@@ -15,6 +15,6 @@ headers {
 }
 
 docs {
-  Returns a post with its HTML (body_html). A member of the community also gets its Markdown source (body); a visitor and a person who is not a member do not.
+  Returns a post with its HTML (body_html), the fields of the list (excerpt, images_count, videos_count, thumbnail_url) and the number of its comments. A member of the community also gets its Markdown source (body); a visitor and a person who is not a member do not.
   Public: in a public space this request works without a session and without a token (the response carries the name, username and avatar of the authors, never more). Every other space answers 401 without an account.
 }
