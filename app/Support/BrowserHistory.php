@@ -12,7 +12,8 @@ use Inertia\Inertia;
  * the storage of the tab. After a sign-out, the next page of the session tells the browser to forget that key
  * (Inertia::clearHistory()): the pages of before cannot be read any more, and "Back" asks the server, which answers a
  * visitor. The web application forgets the key by itself too, in every tab, when a page arrives for another account or
- * for no account (apps/knowii/src/history-account.ts).
+ * for no account (apps/knowii/src/history-account.ts), and when the access to a space ends: the tab then forgets the pages
+ * of that space (apps/knowii/src/history-spaces.ts).
  *
  * A browser encrypts only in a secure context, and its links stop when a page asks for an encryption that it cannot do.
  * So a page asks for it only when the request came over https, or to a loopback name (`localhost`, `127.0.0.1`, `[::1]`).

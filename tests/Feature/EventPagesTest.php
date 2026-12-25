@@ -12,6 +12,7 @@ use App\Http\Controllers\Inertia\SpaceController;
 use App\Models\AccessGroup;
 use App\Models\Event as EventModel;
 use App\Models\EventAnswer;
+use App\Models\ModerationCase;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
@@ -310,8 +311,11 @@ test('the permissions of the event page follow the policies, for each role', fun
 
     foreach ($expected as $reader => $rights) {
         $props = evpProps(evpGet($reader, evpEventUrl($this->published[$visibility]))->assertOk());
+        $rights = is_string($rights) ? $named[$rights] : [...$none, ...$rights];
 
-        expect($props['permissions'])->toBe(is_string($rights) ? $named[$rights] : [...$none, ...$rights], "{$reader} in the {$visibility} space");
+        expect($props['permissions'])->toBe($rights, "{$reader} in the {$visibility} space")
+            // The team names the rule that the event of another host breaks, and the host reads it (#1394)
+            ->and($props['deleteReaderName'])->toBe($rights['canDelete'] && $reader !== 'host' ? $this->c['host']->name : null, "{$reader} in the {$visibility} space");
     }
 })->with([
     // Only the moderators create an event in the public space: the host, a plain member, cannot duplicate there
@@ -349,6 +353,47 @@ test('the event page says when "Delete" must offer the cancel: a published event
     // Without a host there is no rule to name: the team cancels it first
     $event->update(['state' => KnowiiEventState::Published, 'host_id' => null]);
     expect($must('moderator'))->toBeTrue()->and($must('member'))->toBeFalse();
+});
+
+test('the event page names the person who reads the rule of a delete: the author of the open case, else another host', function () {
+    $event = $this->published['members'];
+    $rights = function (string $reader) use ($event): array {
+        $props = evpProps(evpGet($reader, evpEventUrl($event->fresh()))->assertOk());
+
+        return ['mustCancelBeforeDelete' => $props['permissions']['mustCancelBeforeDelete'], 'deleteReaderName' => $props['deleteReaderName']];
+    };
+    // Members still expect the event
+    EventAnswer::factory()->to($event)->of($this->c['member'])->yes()->create();
+    $event->update(['host_id' => $this->c['admin']->id]);
+    $own = ['mustCancelBeforeDelete' => true, 'deleteReaderName' => null];
+    $nothing = ['mustCancelBeforeDelete' => false, 'deleteReaderName' => null];
+    expect($rights('admin'))->toBe($own)
+        ->and($rights('owner'))->toBe(['mustCancelBeforeDelete' => false, 'deleteReaderName' => $this->c['admin']->name]);
+
+    // A case about the host of before is open: the delete of the admin decides it, so it names the rule
+    $case = ModerationCase::query()->forceCreate([
+        'community_id' => $event->community_id, 'item_kind' => 'event', 'event_id' => $event->id, 'item_cuid' => $event->cuid,
+        'space_id' => $event->space_id, 'author_id' => $this->c['host']->id, 'source' => 'report',
+    ]);
+    $toHost = ['mustCancelBeforeDelete' => false, 'deleteReaderName' => $this->c['host']->name];
+    expect($rights('admin'))->toBe($toHost)
+        ->and($rights('owner'))->toBe($toHost)
+        ->and($rights('moderator'))->toBe($nothing)
+        ->and($rights('member'))->toBe($nothing);
+
+    // The author of the case has a deleted account: the page names the host of today to another person, and nobody to the host
+    $case->forceFill(['author_id' => null])->save();
+    expect($rights('admin'))->toBe($own)
+        ->and($rights('owner'))->toBe(['mustCancelBeforeDelete' => false, 'deleteReaderName' => $this->c['admin']->name]);
+    $event->update(['host_id' => null]);
+    expect($rights('owner'))->toBe($own);
+
+    // A host who may not decide on the case names no rule
+    foreach (['member' => $this->c['host'], 'moderator' => $this->c['admin']] as $host => $author) {
+        $event->update(['host_id' => $this->c[$host]->id]);
+        $case->forceFill(['author_id' => $author->id])->save();
+        expect($rights($host))->toBe($own, $host);
+    }
 });
 
 test('the page of a draft gives nobody the answers: not its host, not the owner, not an admin', function () {

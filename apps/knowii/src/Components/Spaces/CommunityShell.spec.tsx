@@ -19,7 +19,7 @@ vi.mock('@inertiajs/react', () => ({
       {children}
     </a>
   ),
-  router: { reload: vi.fn(), visit: vi.fn() },
+  router: { reload: vi.fn(), visit: vi.fn(), clearHistory: vi.fn() },
   usePage: () => ({ props: { auth: { user: signedIn.user } }, url: signedIn.url }),
 }));
 
@@ -713,6 +713,30 @@ describe('a reload that the server refuses (#1817)', () => {
 
     expect(reloadAt(-1).onHttpException?.({ status: 403, data: { component, props: {} } })).not.toBe(false);
     expect(visit).not.toHaveBeenCalled();
+  });
+
+  it('forgets the pages of the history when the server refuses the open page, also when the home itself is refused', () => {
+    const clearHistory = vi.mocked(router.clearHistory);
+    clearHistory.mockClear();
+    renderAt('/community/tests/space/general');
+    comeBack();
+
+    act(() => {
+      reloadAt(-1).onHttpException?.({ status: 503, data: '' });
+      reloadAt(-1).onHttpException?.({ status: 419, data: '' });
+    });
+    expect(clearHistory).not.toHaveBeenCalled();
+
+    act(() => {
+      reloadAt(-1).onHttpException?.({ status: 403, data: '' });
+    });
+    expect(clearHistory).toHaveBeenCalledOnce();
+
+    window.history.replaceState(null, '', '/community/tests');
+    act(() => {
+      reloadAt(-1).onHttpException?.({ status: 404, data: '' });
+    });
+    expect(clearHistory).toHaveBeenCalledTimes(2);
   });
 
   it('leaves an expired page to the router', () => {

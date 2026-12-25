@@ -126,7 +126,8 @@ export const spaceSchema = baseEntitySchema.extend({
   url: z.string().nullable().optional(),
   visibility: spaceVisibilitySchema,
   posting_policy: spacePostingPolicySchema,
-  position: z.number().int(),
+  // The place in the space group, for the people who manage the spaces only. The server sends the lists in this order
+  position: z.number().int().optional(),
   // Chat spaces in the navigation of a member: the messages not read yet (#1185)
   unread_count: z.number().int().optional(),
   // The dot of the navigation (#1476): something new since the last visit. For a member only (absent for a visitor and an outsider)
@@ -162,7 +163,8 @@ export type LockedSpace = z.infer<typeof lockedSpaceSchema>;
 
 export const spaceGroupSchema = baseEntitySchema.extend({
   name: z.string(),
-  position: z.number().int(),
+  // The place in the navigation, for the people who manage the spaces only. The server sends the lists in this order
+  position: z.number().int().optional(),
   // Only the spaces that the current user reads
   spaces: z.array(spaceSchema).optional(),
 });

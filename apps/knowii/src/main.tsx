@@ -13,9 +13,11 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { AppDataProvider, removeExpiredKeptTexts } from '@knowii/common';
 import { ErrorBoundary, Toaster } from '@/Components/ui';
 import { ApplicationToolkitProvider } from '@/Components/ApplicationToolkit';
+import { PageOfAddress } from '@/Components/PageOfAddress';
 import { pageComponents } from './page-components';
 import { startPageViews } from './statistics';
 import { startHistoryOfOneAccount } from './history-account';
+import { startHistoryOfReadableSpaces } from './history-spaces';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
@@ -37,6 +39,8 @@ createInertiaApp({
     // The history of the tab keeps the pages of one account (App\Support\BrowserHistory): before the first page goes in the
     // history, and then before each page that a visit brings
     startHistoryOfOneAccount(props.initialPage.props);
+    // After the account: the history keeps no page of a space whose access ended
+    startHistoryOfReadableSpaces(props.initialPage);
 
     const root = ReactDOM.createRoot(el);
 
@@ -49,7 +53,8 @@ createInertiaApp({
             <Toaster />
             {/* Last resort: a page that fails outside its content area (the layout) shows this instead of a blank screen */}
             <ErrorBoundary className="mt-10">
-              <App {...props} />
+              {/* A page for another space or another item starts again, also when the visit keeps the state of the page */}
+              <App {...props}>{({ renderPage }) => <PageOfAddress>{renderPage()}</PageOfAddress>}</App>
             </ErrorBoundary>
           </AppDataProvider>
         </ApplicationToolkitProvider>

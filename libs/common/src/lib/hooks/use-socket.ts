@@ -318,6 +318,28 @@ export const useAccountConnection = (userCuid: string) => {
 };
 
 /**
+ * Call back each time the connection to the server starts: the first one of the document, and each one after a drop, also
+ * when the component mounted during the drop. The caller does what it cannot know from the events it missed.
+ */
+export const useSocketConnected = (callback: () => void) => {
+  const callbackRef = useRef(callback);
+  callbackRef.current = callback;
+
+  useEffect(() => {
+    const connection = window.Echo.connector.pusher.connection;
+    const handler = (states: { previous: string; current: string }) => {
+      if (states.current === 'connected') {
+        callbackRef.current();
+      }
+    };
+    connection.bind('state_change', handler);
+    return () => {
+      connection.unbind('state_change', handler);
+    };
+  }, []);
+};
+
+/**
  * Call back when the connection to the server comes back after a drop (#1484): events were missed meanwhile, so the
  * caller loads again what it shows. Not called for the first connection. `enabled` false: nothing is bound, so a visitor
  * opens no connection.

@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import type { AddressedPage } from './same-page';
+import { isSamePage } from './same-page';
+
+const COMMUNITY = { cuid: 'harbour', name: 'Harbour' };
+const PLANS = { cuid: 'plans', name: 'Plans' };
+const TALK = { cuid: 'talk', name: 'Talk' };
+
+const pageOf = (component: string, url: string, props: Record<string, unknown>): AddressedPage => ({
+  component,
+  url,
+  props: { auth: { user: { cuid: 'ada' } }, errors: {}, community: COMMUNITY, ...props },
+});
+
+describe('isSamePage', () => {
+  it.each([
+    ['a space', 'Spaces/Show', { space: PLANS }, { space: TALK }],
+    ['a post', 'Posts/Show', { space: PLANS, post: { cuid: 'one' } }, { space: PLANS, post: { cuid: 'two' } }],
+    ['a resource', 'Resources/Show', { space: PLANS, resource: { cuid: 'one' } }, { space: PLANS, resource: { cuid: 'two' } }],
+    ['an event', 'Events/Show', { space: PLANS, event: { cuid: 'one' } }, { space: PLANS, event: { cuid: 'two' } }],
+    [
+      'the form of an event, after the one of a new event',
+      'Events/Form',
+      { space: PLANS, event: null },
+      { space: PLANS, event: { cuid: 'one' } },
+    ],
+    ['a lesson', 'SpacePages/Show', { space: PLANS, page: { cuid: 'one' } }, { space: PLANS, page: { cuid: 'two' } }],
+    ['a member', 'Members/Show', { member: { cuid: 'one' } }, { member: { cuid: 'two' } }],
+    ['a case', 'Moderation/Show', { moderationCase: { cuid: 'one' } }, { moderationCase: { cuid: 'two' } }],
+    ['a community', 'Communities/Show', {}, { community: { cuid: 'library' } }],
+  ])('is false for another address that shows another item: %s', (_what, component, before, after) => {
+    expect(isSamePage(pageOf(component, '/one', before), pageOf(component, '/two', after))).toBe(false);
+  });
+
+  it('is false for another component', () => {
+    expect(isSamePage(pageOf('Spaces/Locked', '/plans', { space: PLANS }), pageOf('Spaces/Show', '/plans', { space: PLANS }))).toBe(false);
+  });
+
+  it('is true for the same path, whatever a reload brings', () => {
+    const before = pageOf('SpacePages/Show', '/plans/page/one', { space: PLANS, page: { cuid: 'one' }, next: { cuid: 'two' }, quiz: null });
+    const after = pageOf('SpacePages/Show', '/plans/page/one#comments', {
+      space: { ...PLANS, name: 'Plans of 2027' },
+      page: { cuid: 'one' },
+      next: { cuid: 'three' },
+      quiz: { cuid: 'quiz' },
+    });
+    expect(isSamePage(before, after)).toBe(true);
+    // Another tab, another search
+    expect(
+      isSamePage(pageOf('Spaces/Show', '/plans', { space: PLANS }), pageOf('Spaces/Show', '/plans?scope=past', { space: PLANS })),
+    ).toBe(true);
+  });
+
+  it('is true for a new address of the same item', () => {
+    const before = pageOf('Posts/Show', '/plans/post/hello', { space: PLANS, post: { cuid: 'one', title: 'Hello' } });
+    const after = pageOf('Posts/Show', `${window.location.origin}/plans/post/deleted-one`, {
+      space: PLANS,
+      post: { cuid: 'one', title: '' },
+    });
+    expect(isSamePage(before, after)).toBe(true);
+  });
+});

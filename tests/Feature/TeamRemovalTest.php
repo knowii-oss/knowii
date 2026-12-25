@@ -41,6 +41,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 
@@ -424,6 +425,173 @@ test('an open case that the person may decide is decided by the delete, also aft
         ->and($case->refresh()->author_id)->toBe($this->c['member']->id)
         ->and($case->content_action?->value)->toBe('removed');
 });
+
+/**
+ * An event with an open case about its host of the report, which has another host now (null: none)
+ *
+ * @return array{EventModel, ModerationCase}
+ */
+function trmReportedThenGivenTo(string $author, ?string $host): array
+{
+    $event = trmItem('event', test()->c[$author]);
+    $case = trmReport('event', $event->cuid);
+    $event->update(['host_id' => $host === null ? null : test()->c[$host]->id]);
+
+    return [$event, $case];
+}
+
+test('a person of the team who deletes an event with an open case about another person names a rule, also when the event is theirs now', function (string $user, ?string $host) {
+    [$event, $case] = trmReportedThenGivenTo('member', $host);
+    // Members still expect it: the removal takes one step
+    EventAnswer::factory()->to($event)->of($this->reporter)->yes()->create();
+
+    trmDelete($this->c[$user], $event)->assertStatus(400)->assertJsonValidationErrorFor('ground');
+    expect($event->fresh())->not->toBeNull()
+        ->and($case->refresh()->isOpen())->toBeTrue();
+
+    trmDelete($this->c[$user], $event, ['ground' => 'community_rules', 'note' => 'Rule 3: no selling.'])->assertNoContent();
+
+    // The delete decides the case about the author of the report's time: no second case
+    expect($event->fresh())->toBeNull()
+        ->and(ModerationCase::query()->sole()->id)->toBe($case->id)
+        ->and($case->refresh()->source->value)->toBe('report')
+        ->and($case->status->value)->toBe('decided')
+        ->and($case->author_id)->toBe($this->c['member']->id)
+        ->and($case->content_action?->value)->toBe('removed')
+        ->and($case->ground?->value)->toBe('community_rules')
+        ->and($case->decided_by)->toBe($this->c[$user]->id)
+        ->and($case->resultForReporter())->toBe(KnowiiReportResult::Removed);
+    // That person reads the statement
+    Sanctum::actingAs($this->c['member'], ['reports:read']);
+    $this->getJson(ApiRoutes::path(ApiRoutes::USER_MODERATION_DECISIONS))->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.note', 'Rule 3: no selling.');
+})->with([
+    'a moderator, the host now' => ['moderator', 'moderator'],
+    'an admin, the host now' => ['admin', 'admin'],
+    'the owner, the host now' => ['owner', 'owner'],
+    'a moderator, and the event has no host now' => ['moderator', null],
+]);
+
+test('the delete of an own event names no rule when the person may not decide on its open case', function (string $user, string $author) {
+    $this->c['another admin'] = User::factory()->withUserProfile()->create();
+    $this->c['community']->users()->attach($this->c['another admin'], ['role' => KnowiiCommunityMemberRole::Admin]);
+    [$event, $case] = trmReportedThenGivenTo($author, $user);
+    $plain = trmItem('event', $this->c[$user]);
+    if ($user === 'moderator') {
+        trmModerators([KnowiiModeratorPermission::DeleteContent->value => false]);
+    }
+
+    // The same answers as for an event that nobody reported
+    foreach ([['ground' => 'policy_spam'], []] as $body) {
+        $answers = array_map(fn (EventModel $item): array => [($answer = trmDelete(User::query()->findOrFail($this->c[$user]->id), $item, $body))->status(), (string) $answer->getContent()], [$event, $plain]);
+        expect($answers[0])->toBe($answers[1]);
+    }
+
+    expect($event->fresh())->toBeNull()
+        ->and(ModerationCase::query()->sole()->id)->toBe($case->id)
+        ->and($case->refresh()->isOpen())->toBeTrue();
+    app(ClosesModerationCases::class)->closeGone();
+    expect($case->refresh()->status->value)->toBe('gone');
+})->with([
+    'a member' => ['member', 'admin'],
+    'a moderator without the right to delete content' => ['moderator', 'member'],
+    'a moderator, and a case about an admin' => ['moderator', 'admin'],
+    'an admin, and a case about another admin' => ['admin', 'another admin'],
+    'an admin, and a case about themself' => ['admin', 'admin'],
+]);
+
+test('an own event with an open case about a deleted account takes no rule: nobody would read it', function () {
+    [$event, $case] = trmReportedThenGivenTo('member', 'admin');
+    $case->forceFill(['author_id' => null])->save();
+
+    trmDelete($this->c['admin'], $event, ['ground' => 'policy_spam'])->assertStatus(400)->assertJsonValidationErrorFor('ground');
+    trmDelete($this->c['admin'], $event)->assertNoContent();
+
+    expect($case->refresh()->isOpen())->toBeTrue();
+
+});
+
+test('the event of another host, with an open case about a deleted account: the host of today reads the rule and the note', function () {
+    [$event, $case] = trmReportedThenGivenTo('member', 'moderator');
+    $case->forceFill(['author_id' => null])->save();
+
+    trmDelete($this->c['admin'], $event)->assertStatus(400)->assertJsonValidationErrorFor('ground');
+    trmDelete($this->c['admin'], $event, ['ground' => 'community_rules', 'note' => 'Rule 3: no selling.'])->assertNoContent();
+
+    // The delete makes a decided case about the host; the case without an author closes at night
+    $own = ModerationCase::query()->whereKeyNot($case->id)->sole();
+    expect($event->fresh())->toBeNull()
+        ->and($own->source->value)->toBe('team')
+        ->and($own->status->value)->toBe('decided')
+        ->and($own->author_id)->toBe($this->c['moderator']->id)
+        ->and($case->refresh()->isOpen())->toBeTrue();
+    Sanctum::actingAs($this->c['moderator'], ['reports:read']);
+    $this->getJson(ApiRoutes::path(ApiRoutes::USER_MODERATION_DECISIONS))->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.note', 'Rule 3: no selling.');
+
+    app(ClosesModerationCases::class)->closeGone();
+    expect($case->refresh()->status->value)->toBe('gone');
+});
+
+test('the person who decides a case with the delete ranks above its author, and is the host of today or ranks above them', function () {
+    [$event, $case] = trmReportedThenGivenTo('member', 'moderator');
+    $may = fn (string $role, string $ability): bool => Gate::forUser($this->c[$role])->allows($ability, ModerationCase::query()->findOrFail($case->id));
+
+    expect(collect(['owner', 'admin', 'moderator', 'member'])->mapWithKeys(fn (string $role): array => [$role => [$may($role, 'decide'), $may($role, 'decideByDelete')]])->all())
+        ->toBe(['owner' => [true, true], 'admin' => [true, true], 'moderator' => [false, true], 'member' => [false, false]]);
+
+    $event->update(['host_id' => $this->c['admin']->id]);
+    expect([$may('admin', 'decide'), $may('admin', 'decideByDelete')])->toBe([false, true])
+        ->and([$may('moderator', 'decide'), $may('moderator', 'decideByDelete')])->toBe([false, false]);
+});
+
+test('the case of an own event is read under the lock: the rule is asked for the case of that moment', function () {
+    // Another person of the team keeps the event at the same moment: no rule is left to name, and no case is made
+    [$kept, $case] = trmReportedThenGivenTo('member', 'admin');
+    $openCase = ModerationCase::query()->findOrFail($case->id);
+    trmBetweenCheckAndLock(fn () => app(DecidesModerationCases::class)->decide($this->c['owner'], $this->c['community'], $openCase, ['content_action' => 'kept']), 'delete');
+    trmDelete($this->c['admin'], $kept, ['ground' => 'policy_spam'])->assertStatus(400)->assertJsonValidationErrorFor('ground');
+    expect($kept->fresh())->not->toBeNull()
+        ->and(ModerationCase::query()->sole()->decided_by)->toBe($this->c['owner']->id);
+    trmDelete($this->c['admin'], $kept)->assertNoContent();
+
+    // The event of a member gets a report and a new host at the same moment: the rule that the admin named decides the case
+    $event = trmItem('event', $this->c['member']);
+    trmBetweenCheckAndLock(function () use ($event): void {
+        trmReport('event', $event->cuid);
+        EventModel::query()->findOrFail($event->id)->update(['host_id' => $this->c['admin']->id]);
+    }, 'delete');
+    trmDelete($this->c['admin'], $event, ['ground' => 'policy_spam'])->assertNoContent();
+    expect(ModerationCase::query()->where('item_cuid', $event->cuid)->sole()->author_id)->toBe($this->c['member']->id);
+});
+
+test('a case about another person that opens while its host deletes the event asks for the rule', function () {
+    [$event, $case] = trmReportedThenGivenTo('member', 'admin');
+    $attributes = $case->getAttributes();
+    $case->delete();
+    trmBetweenCheckAndLock(fn () => DB::table('moderation_cases')->insert($attributes), 'delete');
+
+    trmDelete($this->c['admin'], $event)->assertStatus(400)->assertJsonValidationErrorFor('ground');
+
+    expect($event->fresh())->not->toBeNull()
+        ->and(ModerationCase::query()->sole()->isOpen())->toBeTrue();
+});
+
+test('the host of an event can change, with and without an open case', function (string $to) {
+    $answers = array_map(function (bool $reported) use ($to): array {
+        $event = trmItem('event', $this->c['member']);
+        if ($reported) {
+            trmReport('event', $event->cuid);
+        }
+        Sanctum::actingAs($this->c['admin'], ['*']);
+        $answer = $this->patchJson(ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_SPACE => $this->events->cuid, ApiRoutes::PARAM_EVENT => $event->cuid]), ['host_cuid' => $this->c[$to]->cuid])->assertOk();
+        expect($event->refresh()->host_id)->toBe($this->c[$to]->id);
+
+        return [$answer->json('message'), array_keys($answer->json('data')), $answer->json('data.host')];
+    }, [true, false]);
+
+    expect($answers[0])->toBe($answers[1]);
+})->with(['the admin themself' => 'admin', 'a moderator' => 'moderator']);
 
 test('the host is read on the locked event: the answer of a delete is the answer for the host of that moment', function (string $user, string $before, ?string $after, array $body, int $status) {
     $event = trmItem('event', $this->c[$before]);

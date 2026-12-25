@@ -210,7 +210,8 @@ class AccessGroupApiController extends Controller
     }
 
     /**
-     * List the space groups that the group opens whole, in navigation order (#1422, ADR 0041).
+     * List the space groups that the group opens whole, in navigation order (#1422, ADR 0041). `position` is only in the
+     * answer of a person who manages the spaces of the community.
      */
     final public function spaceGroups(Community $community, AccessGroup $accessGroup): JsonResponse
     {

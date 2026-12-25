@@ -102,8 +102,8 @@ export interface EventPermissions {
   canComment: boolean;
   // Delete the comments of others and their replies: the people who moderate the space
   canModerate: boolean;
-  // A delete would be refused (#1516): an own event, or an event without a host, is published, not over, and members
-  // answered Yes or Replay only. "Delete" offers to cancel it first
+  // A delete would be refused (#1516): it names no rule (an own event, or an event without a host), and the event is
+  // published, not over, and members answered Yes or Replay only. "Delete" offers to cancel it first
   mustCancelBeforeDelete: boolean;
 }
 

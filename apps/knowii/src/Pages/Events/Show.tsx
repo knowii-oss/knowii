@@ -49,6 +49,9 @@ interface Props {
   // The first page of the comments (ADR 0073)
   commentsPagination: Pagination;
   permissions: EventPermissions;
+  // The person who reads the rule that a delete names (#1394): another host, or the author of the open case that the delete
+  // decides. Null: the delete names no rule, or the reader may not delete the event
+  deleteReaderName: string | null;
 }
 
 /**
@@ -68,7 +71,16 @@ interface Props {
  * cancels the one that runs, a save of the answer cancels it too, and no load starts while a save runs: the load after
  * the save brings what the server then holds. An older event never lands after a newer one.
  */
-export default function EventPage({ community, space, spaceGroups, event, comments, commentsPagination, permissions }: Props) {
+export default function EventPage({
+  community,
+  space,
+  spaceGroups,
+  event,
+  comments,
+  commentsPagination,
+  permissions,
+  deleteReaderName,
+}: Props) {
   const user = useTypedPage().props.auth.user;
   const now = useNow();
   const isMember = community.is_member === true;
@@ -183,7 +195,15 @@ export default function EventPage({ community, space, spaceGroups, event, commen
               {event.title}
             </h1>
             <EventStateLine event={event} now={now} />
-            <EventActions community={community} space={space} event={event} permissions={permissions} now={now} onChanged={reloadPage} />
+            <EventActions
+              community={community}
+              space={space}
+              event={event}
+              permissions={permissions}
+              deleteReaderName={deleteReaderName}
+              now={now}
+              onChanged={reloadPage}
+            />
           </header>
 
           {/* An empty description marks a decoration: screen readers skip the picture */}

@@ -39,7 +39,8 @@ class EventController extends Controller
 
         JsonResource::withoutWrapping();
         $comments = CommentThread::page($event, CommentThread::firstPage(), $request->user());
-        $canDelete = Gate::check('delete', $event);
+        $canDelete = $user !== null && Gate::check('delete', $event);
+        $deleteReader = $canDelete ? DeleteEvent::reader($user, $event) : null;
 
         // WARNING: The props passed here must remain aligned with the props expected by the page (Pages/Events/Show.tsx)
         return Jetstream::inertia()->render($request, 'Events/Show', [
@@ -67,10 +68,13 @@ class EventController extends Controller
                 'canComment' => Gate::check('comment', $event),
                 // Delete the comments of others, and their replies
                 'canModerate' => Gate::check('moderate', $space),
-                // "Delete" offers the cancel (#1516): the server would refuse the delete of an own event that members still
-                // expect. Only for the people who may delete it; it names no member and gives no count
-                'mustCancelBeforeDelete' => $canDelete && $user !== null && DeleteEvent::mustCancelFirst($user, $event),
+                // "Delete" offers the cancel (#1516): the server would refuse a delete that names no rule of an event that
+                // members still expect. Only for the people who may delete it; it names no member and gives no count
+                'mustCancelBeforeDelete' => $canDelete && $deleteReader === null && DeleteEvent::isExpected($event),
             ],
+            // "Delete" asks for the rule that the event breaks (#1394): the name of the person who reads it. Null when the
+            // delete names no rule, and for a reader who may not delete the event
+            'deleteReaderName' => $deleteReader?->name,
         ]);
     }
 

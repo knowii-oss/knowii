@@ -4,9 +4,8 @@ namespace App\Http\Resources;
 
 use App\Models\AccessGroup;
 use App\Models\Space;
-use App\Models\User;
+use App\Support\ReaderMembership;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 
 /**
  * @mixin Space
@@ -43,7 +42,9 @@ class SpaceResource extends AbstractKnowiiJsonResource
             // The members without access see the space with a lock (#1421, ADR 0082). A setting, for the people who manage the
             // spaces only: a policy decides whether a member sees the space locked, never this field
             'show_locked' => $this->when($this->canManageSpaces($request), fn () => $this->show_locked),
-            'position' => $this->position,
+            // The place in the space group. The lists are in this order already: the number is for the people who manage the
+            // spaces only
+            'position' => $this->when($this->canManageSpaces($request), fn () => $this->position),
             // Chat spaces in the navigation (#1185): the messages that the member did not read yet
             'unread_count' => $this->when($this->unreadCount() !== null, fn () => $this->unreadCount()),
             // The dot and the level of the navigation (#1476): set by SpaceTree for a member only, absent for a visitor and an outsider
@@ -58,24 +59,12 @@ class SpaceResource extends AbstractKnowiiJsonResource
         ];
     }
 
-    /**
-     * Whether the reader manages the spaces of the community: false for a visitor. Asked once per community and request.
-     */
     private function canManageSpaces(Request $request): bool
     {
-        $user = $request->user();
-        if (! $user instanceof User) {
-            return false;
-        }
-
         /** @var Space $space */
         $space = $this->resource;
-        $key = 'knowii.manage_spaces.'.$space->community_id;
-        if (! $request->attributes->has($key)) {
-            $request->attributes->set($key, Gate::forUser($user)->check('manageSpaces', $space->loadMissing('community')->community));
-        }
 
-        return $request->attributes->get($key) === true;
+        return ReaderMembership::managesSpaces($request, $space);
     }
 
     /**

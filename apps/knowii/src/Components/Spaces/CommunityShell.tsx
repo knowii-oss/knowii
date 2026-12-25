@@ -100,8 +100,14 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
             }
             return false;
           }
+          if (!isPlainRefusal(response)) {
+            return undefined;
+          }
+          // The access to the open page ended: the history of the tab keeps no page of before (history-spaces.ts), also when
+          // the member keeps this page open to copy what they typed
+          router.clearHistory();
           // The home itself is refused: the router shows the answer, there is no better page
-          if (!isPlainRefusal(response) || isCurrentUrl(homeHref, path)) {
+          if (isCurrentUrl(homeHref, path)) {
             return undefined;
           }
           // Two reloads can be refused one after the other, and the member may be on another page already: one message

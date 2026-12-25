@@ -28,7 +28,8 @@ class SpaceApiController extends Controller
     private const array EDITABLE_FIELDS = ['name', 'description', 'emoji', 'visibility', 'posting_policy', 'space_group_cuid', 'access_groups', 'url'];
 
     /**
-     * Get a space.
+     * Get a space. `position`, `access_groups`, `default_notification_level` and `show_locked` are only in the answer of a
+     * person who manages the spaces of the community.
      */
     final public function show(Community $community, Space $space): JsonResponse
     {

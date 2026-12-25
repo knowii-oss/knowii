@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type { Community, ContentRemovalInput, EventPermissions, EventState, Space, SpaceEvent } from '@knowii/common';
-import { EVENT_EDIT_URL, knowiiApiClient, SPACE_URL, useAppData, useTypedPage } from '@knowii/common';
+import { EVENT_EDIT_URL, knowiiApiClient, SPACE_URL, useAppData } from '@knowii/common';
 import { FaEllipsis, FaFlag, FaPen, FaUsers } from 'react-icons/fa6';
 import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
 import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
@@ -19,6 +19,10 @@ export interface EventActionsProps {
   space: Space;
   event: SpaceEvent;
   permissions: EventPermissions;
+  /**
+   * The person who reads the rule that the delete names. Null: the delete names no rule
+   */
+  deleteReaderName: string | null;
   now: Date;
   /**
    * The event changed on the server: the page gets it again
@@ -44,12 +48,12 @@ type Action = 'publish' | 'cancel' | 'publish-again' | 'draft' | 'duplicate' | '
  * another host in one step. A refusal of the server after the page loaded shows in the alert, as today.
  *
  * "Report this event" (#1394, reports design 6.1): for a member who is not the host. It is often the only entry of the menu.
- * "Delete" on the event of another host asks for the rule that it breaks and a note, which the host reads.
+ * "Delete" asks for the rule that the event breaks and a note when another person reads them (`deleteReaderName`):
+ * the host, or the author of the open case that the delete decides.
  */
-export function EventActions({ community, space, event, permissions, now, onChanged }: EventActionsProps) {
+export function EventActions({ community, space, event, permissions, deleteReaderName, now, onChanged }: EventActionsProps) {
   const { showToast } = useAppData();
   const { canReport, report } = useReport();
-  const currentUserCuid = useTypedPage().props.auth.user?.cuid ?? null;
   const [busy, setBusy] = useState<Action | null>(null);
   const busyRef = useRef(false);
   const [confirming, setConfirming] = useState<'cancel' | 'delete' | 'cancel-first' | null>(null);
@@ -89,8 +93,6 @@ export function EventActions({ community, space, event, permissions, now, onChan
   };
   const canReportEvent = canReport(reportTarget);
   const hasMenu = canCancel || canPublishAgain || canBackToDraft || permissions.canDuplicate || permissions.canDelete || canReportEvent;
-  // The host reads why the team deletes their event. Null for one's own event and for the event of a deleted account
-  const toldHost = event.host !== null && event.host.cuid !== currentUserCuid ? event.host.name : null;
   const menuButton = () => containerRef.current?.querySelector<HTMLElement>('[data-slot="event-menu"] button') ?? null;
 
   if (!permissions.canUpdate && !permissions.canViewAnswers && !hasMenu) {
@@ -149,10 +151,18 @@ export function EventActions({ community, space, event, permissions, now, onChan
     const result = await knowiiApiClient.communities.events.delete(...ids, reason ?? {});
     busyRef.current = false;
     setBusy(null);
-    // An error of the rule or of the note shows next to its field: the dialog stays open
     const fieldErrors = result.ok ? null : removalErrorsOf(result.errors);
     if (fieldErrors) {
-      return fieldErrors;
+      // The server may ask for a rule that the page did not ask, or take none any more: the page gets its props again
+      onChanged();
+      if (reason !== null) {
+        // The error shows next to its field: the dialog stays open
+        return fieldErrors;
+      }
+      // The short question has no fields: the next "Delete" asks for the rule
+      setConfirming(null);
+      setError(fieldErrors.ground ?? fieldErrors.note ?? null);
+      return;
     }
     setConfirming(null);
     if (!result.ok) {
@@ -309,7 +319,7 @@ export function EventActions({ community, space, event, permissions, now, onChan
         onAfterClose={focusMenuButton}
         title={EVENT_WORDS.deleteQuestion}
         description={EVENT_WORDS.deleteExplanation}
-        authorName={toldHost}
+        authorName={deleteReaderName}
         busy={busy === 'delete'}
         cancelLabel={EVENT_WORDS.keep}
         onDelete={remove}
