@@ -41,7 +41,7 @@ use Throwable;
 use Visus\Cuid2\Cuid2;
 
 /**
- * The base of every notification mail (#1477, ADR 0054; the first one comes with slice 4c). It fixes how the mail is
+ * The base of every notification mail (#1477, ADR 0054; the first one is NeedsYou). It fixes how the mail is
  * delivered, so that a subclass only builds its content:
  *
  * - the queue: `config('mail.queue')` (`mail` by default, read by a worker of its own), set when the mail is queued. The

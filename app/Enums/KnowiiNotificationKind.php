@@ -53,13 +53,16 @@ enum KnowiiNotificationKind: string
 
     /**
      * The group of notification emails (KnowiiNotificationEmailGroup, #1478, ADR 0054) of a kind, or null for a kind that is
-     * never mailed. A kind is mailed only when it is mapped here, and no kind is yet: the email slice (#1393) adds each
-     * mapping, with its moment, and widens the return type to the group (for the kinds of events, the email part of #1482:
-     * T-24 h, T-1 h, the settle time of a change, the calendar file). No code sends a mail for a notification row yet.
+     * never mailed. A kind is mailed only when it is mapped here: its lines then make the account wait for the email of the
+     * group (#1393, ADR 0084). WARNING: aligned with NotificationMailItems::KINDS, which reads what these lines hold. The kinds
+     * of events come with the email part of #1482 (T-24 h, T-1 h, the settle time of a change, the calendar file).
      */
-    final public function emailGroup(): null
+    final public function emailGroup(): ?KnowiiNotificationEmailGroup
     {
-        return null;
+        return match ($this) {
+            self::Mention, self::CommentReply, self::PostComment, self::EventComment => KnowiiNotificationEmailGroup::RepliesAndMentions,
+            default => null,
+        };
     }
 
     /**
