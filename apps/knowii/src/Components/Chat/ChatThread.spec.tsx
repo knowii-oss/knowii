@@ -15,6 +15,7 @@ import { spaceChatBackend } from './chat-backend';
 import { ChatRoom } from './ChatRoom';
 import type { ChatRoomProps } from './ChatRoom';
 import { THREAD_COLUMN_QUERY } from './thread-column';
+import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from './typed-texts';
 
 /*
  * The thread of a chat (#1582): a column beside the room on a large screen, else a drawer, with the address that follows it
@@ -1252,5 +1253,38 @@ describe('what a screen reader hears (#1582)', () => {
 
     expect(screen.getByRole('log', { name: 'Replies' })).toHaveAttribute('aria-live', 'polite');
     expect(screen.getByRole('log', { name: 'Replies' })).toHaveTextContent('Answer to the first');
+  });
+});
+
+describe('the texts of a room go with its access (#1582)', () => {
+  const typeAndLeave = async (props: Partial<ChatRoomProps> = {}) => {
+    const { unmount } = render(room(props));
+    await userEvent.type(roomField(), 'Words');
+    unmount();
+  };
+  const left = (props: Partial<ChatRoomProps> = {}) => {
+    const { unmount } = render(room(props));
+    const value = (roomField() as HTMLTextAreaElement).value;
+    unmount();
+    return value;
+  };
+  const conversation: Partial<ChatRoomProps> = { live: { type: 'conversation', conversationCuid: 'd1' } as never };
+
+  it('when the space closes, not the ones of a conversation', async () => {
+    await typeAndLeave();
+    await typeAndLeave(conversation);
+
+    forgetTextsOfClosedSpaces('c1', new Set());
+
+    expect(left()).toBe('');
+    expect(left(conversation)).toBe('Words');
+  });
+
+  it('when the community refuses the reader', async () => {
+    await typeAndLeave();
+
+    forgetTextsOfCommunity('tests');
+
+    expect(left()).toBe('');
   });
 });
