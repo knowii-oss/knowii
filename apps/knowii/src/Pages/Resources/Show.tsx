@@ -15,6 +15,7 @@ import {
 import type { BreadcrumbItem } from '@/Components/ui';
 import { Button } from '@/Components/ui';
 import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
+import { ModerationRulesProvider } from '@/Components/Moderation/ModerationRules';
 import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
 import { FaTrash } from 'react-icons/fa6';
@@ -172,15 +173,18 @@ export default function ResourcePage(props: Props) {
         />
       </CommunityShell>
 
-      <DeleteContentDialog
-        open={confirmingDeletion}
-        onClose={() => setConfirmingDeletion(false)}
-        title="Delete this resource?"
-        description="Its comments, its reactions and the copy of the page are deleted too. This cannot be undone."
-        authorName={toldCurator}
-        busy={deleting}
-        onDelete={deleteResource}
-      />
+      {/* Outside CommunityShell, which gives the rules to its content only */}
+      <ModerationRulesProvider community={community}>
+        <DeleteContentDialog
+          open={confirmingDeletion}
+          onClose={() => setConfirmingDeletion(false)}
+          title="Delete this resource?"
+          description="Its comments, its reactions and the copy of the page are deleted too. This cannot be undone."
+          authorName={toldCurator}
+          busy={deleting}
+          onDelete={deleteResource}
+        />
+      </ModerationRulesProvider>
     </AppLayout>
   );
 }

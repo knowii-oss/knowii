@@ -6,6 +6,8 @@ import type { Comment, Community, Pagination, Post, PostPermissions, Space } fro
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { ReportContext } from '@/Components/Reports/report-context';
 import PostPage from './Show';
+import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
+import { sentenceText } from '@/test-utils/sentence-text';
 
 // The comments of the page fit in one page (ADR 0073)
 const ONE_PAGE = (comments: Comment[]): Pagination => ({
@@ -253,6 +255,21 @@ describe('PostPage, the delete that keeps the comments of other people (#1565)',
     // The page asks the server whether a marker stayed
     await waitFor(() => expect(get).toHaveBeenCalled());
     await waitFor(() => expect(router.visit).toHaveBeenCalledWith('/spaces.show'));
+  });
+
+  it('shows a moderator what the author reads about the chosen rule (#1480)', async () => {
+    renderPage([], moderator, { ...post, author: bob }, ONE_PAGE([]), {
+      cuid: 'c1',
+      slug: 'tests',
+      name: 'Tests',
+      visibility: 'private',
+      moderation_rules: MODERATION_RULES,
+    } as Community);
+
+    const dialog = await openDeleteDialog();
+    await chooseSpam(dialog);
+
+    expect(within(dialog).getByText(sentenceText(`What Bob reads: ${SPAM_RULE}`))).toBeInTheDocument();
   });
 
   it('shows the error of the server next to the note, and stays on the page (#1394)', async () => {

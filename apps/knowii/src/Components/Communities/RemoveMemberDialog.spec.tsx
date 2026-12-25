@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { RemoveMemberDialogProps } from './RemoveMemberDialog';
 import { RemoveMemberDialog } from './RemoveMemberDialog';
+import { WithModerationRules } from '@/test-utils/moderation-rules';
 
 const AXE_OPTIONS = { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } };
 
@@ -15,7 +16,9 @@ beforeEach(() => {
 function renderDialog(changes: Partial<RemoveMemberDialogProps> = {}) {
   const onRemove = vi.fn<RemoveMemberDialogProps['onRemove']>().mockResolvedValue(undefined);
   const onClose = vi.fn();
-  render(<RemoveMemberDialog open name="Bruno" mayRemoveForContent busy={false} onClose={onClose} onRemove={onRemove} {...changes} />);
+  render(<RemoveMemberDialog open name="Bruno" mayRemoveForContent busy={false} onClose={onClose} onRemove={onRemove} {...changes} />, {
+    wrapper: WithModerationRules,
+  });
   return { onRemove, onClose, user: userEvent.setup() };
 }
 
@@ -124,7 +127,7 @@ describe('RemoveMemberDialog (#1394, reports design decision 15)', () => {
       <RemoveMemberDialog open={open} name={name} mayRemoveForContent busy={false} onClose={vi.fn()} onRemove={vi.fn()} />
     );
     const user = userEvent.setup();
-    const { rerender } = render(dialog(true, 'Bruno'));
+    const { rerender } = render(dialog(true, 'Bruno'), { wrapper: WithModerationRules });
     await user.click(because());
     await chooseSpam(user);
     await user.type(screen.getByRole('textbox'), 'About Bruno');

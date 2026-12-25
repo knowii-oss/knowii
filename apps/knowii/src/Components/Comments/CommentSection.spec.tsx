@@ -6,6 +6,7 @@ import type { Comment, Community, Paginated } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { CommentSection } from './CommentSection';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
+import { WithModerationRules } from '@/test-utils/moderation-rules';
 
 const now = new Date();
 const ada = { cuid: 'ada', name: 'Ada', username: 'ada' };
@@ -72,6 +73,7 @@ function renderSection(overrides: Partial<Parameters<typeof CommentSection>[0]> 
         {...overrides}
       />
     </AppDataProvider>,
+    { wrapper: WithModerationRules },
   );
   return onCountChange;
 }

@@ -9,6 +9,9 @@ import { emitChannelRefused, emitConnectionState, emitSocketEvent, fakeEcho, res
 import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { Toaster } from '@/Components/ui';
 import { CommunityShell, SHELL_RELOAD_GAP_MS } from './CommunityShell';
+import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
+import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
+import { sentenceText } from '@/test-utils/sentence-text';
 
 // The user of the page: null for a visitor. And the address of the page that is open
 const signedIn = vi.hoisted(() => ({ user: null as { cuid: string; username?: string; show_online_status: boolean } | null, url: '/' }));
@@ -91,6 +94,32 @@ describe('CommunityShell (#1264)', () => {
     renderShell();
 
     expect(screen.getByRole('complementary', { name: 'Tests spaces' })).toBeInTheDocument();
+  });
+});
+
+describe('CommunityShell, the rules of a removal (#1480)', () => {
+  it('gives the dialogs of its content what the author reads about the chosen rule', async () => {
+    const user = userEvent.setup();
+    render(
+      <AppDataProvider>
+        <CommunityShell community={{ ...community, moderation_rules: MODERATION_RULES }} spaceGroups={[]}>
+          <DeleteContentDialog
+            open
+            title="Delete this comment?"
+            description="This cannot be undone."
+            authorName="Bruno"
+            busy={false}
+            onClose={vi.fn()}
+            onDelete={vi.fn()}
+          />
+        </CommunityShell>
+      </AppDataProvider>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: /Which rule does it break\?/ }));
+    await user.click(await screen.findByRole('option', { name: 'Spam' }));
+
+    expect(screen.getByText(sentenceText(`What Bruno reads: ${SPAM_RULE}`))).toBeInTheDocument();
   });
 });
 

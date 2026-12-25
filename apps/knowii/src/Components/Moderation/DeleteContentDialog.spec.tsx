@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { DeleteContentDialogProps } from './DeleteContentDialog';
 import { DeleteContentDialog } from './DeleteContentDialog';
+import { WithModerationRules } from '@/test-utils/moderation-rules';
 
 const AXE_OPTIONS = { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } };
 
@@ -26,6 +27,7 @@ function renderDialog(changes: Partial<DeleteContentDialogProps> = {}) {
       onDelete={onDelete}
       {...changes}
     />,
+    { wrapper: WithModerationRules },
   );
   return { onDelete, onClose, user: userEvent.setup() };
 }
@@ -136,7 +138,7 @@ describe('DeleteContentDialog (#1394, reports design decision 15)', () => {
       />
     );
     const user = userEvent.setup();
-    const { rerender } = render(dialog(true, 'Bruno'));
+    const { rerender } = render(dialog(true, 'Bruno'), { wrapper: WithModerationRules });
     await choose(user, 'Illegal content');
     await user.type(screen.getByRole('textbox'), 'About Bruno');
 

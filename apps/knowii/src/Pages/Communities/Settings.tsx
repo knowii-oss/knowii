@@ -30,6 +30,7 @@ import { CommunityMembersManager } from '@/Components/Communities/CommunityMembe
 import { InviteLinksManager } from '@/Components/Communities/InviteLinksManager';
 import { MemberTagsManager } from '@/Components/Communities/MemberTagsManager';
 import { UpdateCommunityForm } from '@/Components/Communities/UpdateCommunityForm';
+import { ModerationRulesProvider } from '@/Components/Moderation/ModerationRules';
 import { useCallback, useState } from 'react';
 
 interface Props {
@@ -130,145 +131,148 @@ export default function CommunitySettingsPage(props: Props) {
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
     >
-      {props.permissions.canUpdateCommunity && (
-        <>
-          <UpdateCommunityForm community={props.community} onSaved={() => router.reload({ only: ['community'] })} />
-          <Divider className="my-10" />
-          <DirectMessagesSetting community={props.community} onSaved={() => router.reload({ only: ['community'] })} />
-          <Divider className="my-10" />
-        </>
-      )}
+      {/* This page has no CommunityShell: the dialog that removes a member gets the rules here (#1480) */}
+      <ModerationRulesProvider community={props.community}>
+        {props.permissions.canUpdateCommunity && (
+          <>
+            <UpdateCommunityForm community={props.community} onSaved={() => router.reload({ only: ['community'] })} />
+            <Divider className="my-10" />
+            <DirectMessagesSetting community={props.community} onSaved={() => router.reload({ only: ['community'] })} />
+            <Divider className="my-10" />
+          </>
+        )}
 
-      {/* Owner and admins: who can join (#1486). A personal community has nobody to let in */}
-      {props.permissions.canManageJoinPolicy === true && props.community.visibility !== 'personal' && (
-        <>
-          <JoinPolicySetting community={props.community} onSaved={() => router.reload({ only: ['community'] })} />
-          <Divider className="my-10" />
-        </>
-      )}
+        {/* Owner and admins: who can join (#1486). A personal community has nobody to let in */}
+        {props.permissions.canManageJoinPolicy === true && props.community.visibility !== 'personal' && (
+          <>
+            <JoinPolicySetting community={props.community} onSaved={() => router.reload({ only: ['community'] })} />
+            <Divider className="my-10" />
+          </>
+        )}
 
-      {/* Owner and admins of a shared community: what every new member gets, and where they land (#1398, ADR 0083) */}
-      {props.permissions.canManageOnboarding === true && (
-        <>
-          <NewMembersSetting
+        {/* Owner and admins of a shared community: what every new member gets, and where they land (#1398, ADR 0083) */}
+        {props.permissions.canManageOnboarding === true && (
+          <>
+            <NewMembersSetting
+              communityCuid={props.community.cuid}
+              spaceGroups={props.spaceGroups}
+              refreshKey={accessGroupsVersion}
+              onSaved={accessGroupsChanged}
+              onOutdated={reloadSpaceTree}
+            />
+            <Divider className="my-10" />
+          </>
+        )}
+
+        {/* Owner and admins: search engines and the public spaces (#1487). A personal community has no public space */}
+        {props.permissions.canManageIndexing === true && props.community.visibility !== 'personal' && (
+          <>
+            <IndexingSetting community={props.community} onSaved={() => router.reload({ only: ['community'] })} />
+            <Divider className="my-10" />
+          </>
+        )}
+
+        {props.permissions.canManageSpaces && (
+          <SpaceTreeEditor
             communityCuid={props.community.cuid}
             spaceGroups={props.spaceGroups}
-            refreshKey={accessGroupsVersion}
-            onSaved={accessGroupsChanged}
-            onOutdated={reloadSpaceTree}
+            onChanged={reloadSpaceTree}
+            spaceHref={spaceHref}
+            lockScreenHref={lockScreenHref}
+            personalCommunity={props.community.visibility === 'personal'}
           />
-          <Divider className="my-10" />
-        </>
-      )}
+        )}
 
-      {/* Owner and admins: search engines and the public spaces (#1487). A personal community has no public space */}
-      {props.permissions.canManageIndexing === true && props.community.visibility !== 'personal' && (
-        <>
-          <IndexingSetting community={props.community} onSaved={() => router.reload({ only: ['community'] })} />
-          <Divider className="my-10" />
-        </>
-      )}
+        {props.permissions.canManageModeratorPermissions && (
+          <>
+            {props.permissions.canManageSpaces && <Divider className="my-10" />}
+            <ModeratorPermissionsForm community={props.community} />
+          </>
+        )}
 
-      {props.permissions.canManageSpaces && (
-        <SpaceTreeEditor
-          communityCuid={props.community.cuid}
-          spaceGroups={props.spaceGroups}
-          onChanged={reloadSpaceTree}
-          spaceHref={spaceHref}
-          lockScreenHref={lockScreenHref}
-          personalCommunity={props.community.visibility === 'personal'}
-        />
-      )}
+        {canManageMembers && (
+          <>
+            {(props.permissions.canManageSpaces || props.permissions.canManageModeratorPermissions) && <Divider className="my-10" />}
+            <CommunityMembersManager
+              communityCuid={props.community.cuid}
+              communitySlug={props.community.slug}
+              currentRole={props.currentRole}
+              permissions={props.permissions}
+              refreshKey={membersVersion + membersTagsVersion}
+              grantsRefreshKey={accessGroupsVersion + membersTagsVersion}
+              onMemberTagsChanged={() => setMemberTagsVersion((version) => version + 1)}
+            />
+          </>
+        )}
 
-      {props.permissions.canManageModeratorPermissions && (
-        <>
-          {props.permissions.canManageSpaces && <Divider className="my-10" />}
-          <ModeratorPermissionsForm community={props.community} />
-        </>
-      )}
+        {/* Invite links (#1391, ADR 0062): the owner and the admins of a shared community, after the members */}
+        {canManageInviteLinks && (
+          <>
+            {(props.permissions.canManageSpaces || props.permissions.canManageModeratorPermissions || canManageMembers) && (
+              <Divider className="my-10" />
+            )}
+            <InviteLinksManager
+              communityCuid={props.community.cuid}
+              permissions={props.permissions}
+              refreshKey={accessGroupsVersion + memberTagsVersion + membersTagsVersion}
+            />
+          </>
+        )}
 
-      {canManageMembers && (
-        <>
-          {(props.permissions.canManageSpaces || props.permissions.canManageModeratorPermissions) && <Divider className="my-10" />}
-          <CommunityMembersManager
-            communityCuid={props.community.cuid}
-            communitySlug={props.community.slug}
-            currentRole={props.currentRole}
-            permissions={props.permissions}
-            refreshKey={membersVersion + membersTagsVersion}
-            grantsRefreshKey={accessGroupsVersion + membersTagsVersion}
-            onMemberTagsChanged={() => setMemberTagsVersion((version) => version + 1)}
-          />
-        </>
-      )}
+        {canSeeMemberTags && (
+          <>
+            {(props.permissions.canManageSpaces ||
+              props.permissions.canManageModeratorPermissions ||
+              canManageMembers ||
+              canManageInviteLinks) && <Divider className="my-10" />}
+            <MemberTagsManager
+              communityCuid={props.community.cuid}
+              permissions={props.permissions}
+              refreshKey={memberTagsVersion}
+              onChanged={() => setMembersTagsVersion((version) => version + 1)}
+            />
+          </>
+        )}
 
-      {/* Invite links (#1391, ADR 0062): the owner and the admins of a shared community, after the members */}
-      {canManageInviteLinks && (
-        <>
-          {(props.permissions.canManageSpaces || props.permissions.canManageModeratorPermissions || canManageMembers) && (
+        {canSeeAccessGroups && (
+          <>
+            {(props.permissions.canManageSpaces ||
+              props.permissions.canManageModeratorPermissions ||
+              canManageMembers ||
+              canSeeMemberTags) && <Divider className="my-10" />}
+            <AccessGroupsManager
+              communityCuid={props.community.cuid}
+              permissions={props.permissions}
+              refreshKey={accessGroupsVersion}
+              onChanged={accessGroupsChanged}
+            />
+          </>
+        )}
+
+        {props.permissions.canTransferOwnership && (
+          <>
             <Divider className="my-10" />
-          )}
-          <InviteLinksManager
-            communityCuid={props.community.cuid}
-            permissions={props.permissions}
-            refreshKey={accessGroupsVersion + memberTagsVersion + membersTagsVersion}
-          />
-        </>
-      )}
+            <TransferOwnershipForm
+              communityCuid={props.community.cuid}
+              communityName={props.community.name}
+              refreshKey={membersVersion}
+              onTransferred={() => router.reload()}
+              twoFactor={secondFactorIsOn(page.props.auth.user)}
+            />
+          </>
+        )}
 
-      {canSeeMemberTags && (
-        <>
-          {(props.permissions.canManageSpaces ||
-            props.permissions.canManageModeratorPermissions ||
-            canManageMembers ||
-            canManageInviteLinks) && <Divider className="my-10" />}
-          <MemberTagsManager
-            communityCuid={props.community.cuid}
-            permissions={props.permissions}
-            refreshKey={memberTagsVersion}
-            onChanged={() => setMembersTagsVersion((version) => version + 1)}
-          />
-        </>
-      )}
+        {(props.permissions.canManageSpaces ||
+          props.permissions.canManageModeratorPermissions ||
+          canManageMembers ||
+          canSeeMemberTags ||
+          canSeeAccessGroups) &&
+          props.permissions.canDeleteCommunity && <Divider className="my-10" />}
 
-      {canSeeAccessGroups && (
-        <>
-          {(props.permissions.canManageSpaces ||
-            props.permissions.canManageModeratorPermissions ||
-            canManageMembers ||
-            canSeeMemberTags) && <Divider className="my-10" />}
-          <AccessGroupsManager
-            communityCuid={props.community.cuid}
-            permissions={props.permissions}
-            refreshKey={accessGroupsVersion}
-            onChanged={accessGroupsChanged}
-          />
-        </>
-      )}
-
-      {props.permissions.canTransferOwnership && (
-        <>
-          <Divider className="my-10" />
-          <TransferOwnershipForm
-            communityCuid={props.community.cuid}
-            communityName={props.community.name}
-            refreshKey={membersVersion}
-            onTransferred={() => router.reload()}
-            twoFactor={secondFactorIsOn(page.props.auth.user)}
-          />
-        </>
-      )}
-
-      {(props.permissions.canManageSpaces ||
-        props.permissions.canManageModeratorPermissions ||
-        canManageMembers ||
-        canSeeMemberTags ||
-        canSeeAccessGroups) &&
-        props.permissions.canDeleteCommunity && <Divider className="my-10" />}
-
-      {props.permissions.canDeleteCommunity && (
-        <DeleteCommunityForm communityCuid={props.community.cuid} communityName={props.community.name} />
-      )}
+        {props.permissions.canDeleteCommunity && (
+          <DeleteCommunityForm communityCuid={props.community.cuid} communityName={props.community.name} />
+        )}
+      </ModerationRulesProvider>
     </AppLayout>
   );
 }

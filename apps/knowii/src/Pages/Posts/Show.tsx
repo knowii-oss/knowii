@@ -30,6 +30,7 @@ import { PostComposer } from '@/Components/Posts/PostComposer';
 import { CommentSection } from '@/Components/Comments/CommentSection';
 import { countAllComments, postBecomesMarker, postDeletionLine } from '@/Components/Comments/delete-rules';
 import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
+import { ModerationRulesProvider } from '@/Components/Moderation/ModerationRules';
 import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
@@ -318,34 +319,40 @@ export default function PostPage(props: Props) {
         onSaved={setPost}
       />
 
-      <DeleteContentDialog
-        open={confirmDelete}
-        onClose={() => setConfirmDelete(false)}
-        onAfterClose={afterDeletionDialog}
-        authorName={toldAuthor}
-        busy={deleting}
-        onDelete={deletePost}
-        title="Delete this post?"
-        description={[postDeletionLine(post, comments, currentUserCuid, deletesComments, commentsState.complete), 'This cannot be undone.']
-          .filter((line) => line !== null)
-          .join(' ')}
-      >
-        {/* A moderator chooses to delete the comments of other people too (#1565). A marker always goes with them. */}
-        {!isMarker && permissions.canDeletePostWithComments && commentCount > 0 ? (
-          <label className="flex cursor-pointer items-start gap-3 text-sm">
-            <Checkbox
-              checked={deleteComments}
-              onChange={(event) => {
-                // Busy: the choice stays as it was sent
-                if (!deleting) {
-                  setDeleteComments(event.target.checked);
-                }
-              }}
-            />
-            <span className="pt-0.5">Also delete the comments ({commentCount})</span>
-          </label>
-        ) : null}
-      </DeleteContentDialog>
+      {/* Outside CommunityShell, which gives the rules to its content only */}
+      <ModerationRulesProvider community={community}>
+        <DeleteContentDialog
+          open={confirmDelete}
+          onClose={() => setConfirmDelete(false)}
+          onAfterClose={afterDeletionDialog}
+          authorName={toldAuthor}
+          busy={deleting}
+          onDelete={deletePost}
+          title="Delete this post?"
+          description={[
+            postDeletionLine(post, comments, currentUserCuid, deletesComments, commentsState.complete),
+            'This cannot be undone.',
+          ]
+            .filter((line) => line !== null)
+            .join(' ')}
+        >
+          {/* A moderator chooses to delete the comments of other people too (#1565). A marker always goes with them. */}
+          {!isMarker && permissions.canDeletePostWithComments && commentCount > 0 ? (
+            <label className="flex cursor-pointer items-start gap-3 text-sm">
+              <Checkbox
+                checked={deleteComments}
+                onChange={(event) => {
+                  // Busy: the choice stays as it was sent
+                  if (!deleting) {
+                    setDeleteComments(event.target.checked);
+                  }
+                }}
+              />
+              <span className="pt-0.5">Also delete the comments ({commentCount})</span>
+            </label>
+          ) : null}
+        </DeleteContentDialog>
+      </ModerationRulesProvider>
     </AppLayout>
   );
 }

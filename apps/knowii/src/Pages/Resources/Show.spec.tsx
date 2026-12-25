@@ -5,6 +5,8 @@ import { router } from '@inertiajs/react';
 import type { Community, CommunityResource, Pagination, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import ResourcePage from './Show';
+import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
+import { sentenceText } from '@/test-utils/sentence-text';
 
 vi.mock('@inertiajs/react', () => ({
   router: { reload: vi.fn(), visit: vi.fn() },
@@ -31,7 +33,7 @@ function renderPage(curator: CommunityResource['curator']) {
   render(
     <AppDataProvider>
       <ResourcePage
-        community={{ cuid: 'c1', slug: 'tests', name: 'Tests', visibility: 'private' } as Community}
+        community={{ cuid: 'c1', slug: 'tests', name: 'Tests', visibility: 'private', moderation_rules: MODERATION_RULES } as Community}
         space={{ cuid: 's1', slug: 'links', name: 'Links', type: 'resources', emoji: null } as unknown as Space}
         spaceGroups={[]}
         resource={
@@ -106,6 +108,8 @@ describe('ResourcePage, the delete (#324, #1394)', () => {
     expect(within(dialog).getByRole('alert')).toHaveTextContent('Choose the rule that it breaks.');
     await userEvent.click(within(dialog).getByRole('button', { name: /Which rule does it break\?/ }));
     await userEvent.click(await screen.findByRole('option', { name: 'Spam' }));
+    // What the author reads about the rule (#1480)
+    expect(within(dialog).getByText(sentenceText(`What Bruno reads: ${SPAM_RULE}`))).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     expect(remove).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'r1', { ground: 'policy_spam', note: null });

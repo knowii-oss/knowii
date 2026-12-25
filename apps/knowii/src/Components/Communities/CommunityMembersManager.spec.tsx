@@ -14,6 +14,7 @@ import type {
 import { AppDataProvider, canActOnRole, grantableRoles, knowiiApiClient } from '@knowii/common';
 import { INVITATION_WORDS } from './invitation-words';
 import { CommunityMembersManager } from './CommunityMembersManager';
+import { WithModerationRules } from '@/test-utils/moderation-rules';
 
 vi.mock('@inertiajs/react', () => ({
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
@@ -88,6 +89,7 @@ function renderManager(currentRole: CommunityRole, permissions: Omit<typeof allR
     <AppDataProvider>
       <CommunityMembersManager communityCuid="c1" communitySlug="tests" currentRole={currentRole} permissions={permissions} />
     </AppDataProvider>,
+    { wrapper: WithModerationRules },
   );
 }
 
