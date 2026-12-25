@@ -1,0 +1,96 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\KnowiiProgramStepKind;
+use App\Traits\GeneratesCuid;
+use Carbon\Carbon;
+use Database\Factories\ProgramStepFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * One thing to do or to read in a stage of a program (#1861, ADR 0085). It points at one target, and copies nothing of it.
+ * A row is one step with one target: another target is another row, so `created_at` says when the content of the step
+ * arrived. A step of the kind `page` without a page has lost its target: the managers repair it.
+ *
+ * @property-read int $id
+ * @property-read string $cuid
+ * @property int $community_id
+ * @property int $program_id
+ * @property int $program_stage_id
+ * @property int $position The place in the stage
+ * @property KnowiiProgramStepKind $kind It never changes
+ * @property ?int $page_id
+ * @property ?string $url
+ * @property ?string $title The words of the program. Null: the title of the target
+ * @property ?int $minutes
+ * @property bool $required
+ * @property ?string $only_if The line of an optional step
+ * @property Carbon $created_at
+ * @property Carbon $updated_at
+ * @property-read ProgramStage $stage
+ * @property-read ?Page $page
+ *
+ * @method static \Database\Factories\ProgramStepFactory factory($count = null, $state = [])
+ */
+class ProgramStep extends Model
+{
+    use GeneratesCuid;
+
+    /** @use HasFactory<ProgramStepFactory> */
+    use HasFactory;
+
+    /**
+     * @var list<string>
+     */
+    protected $fillable = ['cuid', 'community_id', 'program_id', 'program_stage_id', 'position', 'kind', 'page_id', 'url', 'title', 'minutes', 'required', 'only_if'];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = ['id', 'community_id', 'program_id', 'program_stage_id', 'page_id'];
+
+    /**
+     * @return array<string, string>
+     */
+    final public function casts(): array
+    {
+        return [
+            'position' => 'integer',
+            'kind' => KnowiiProgramStepKind::class,
+            'minutes' => 'integer',
+            'required' => 'boolean',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<ProgramStage, covariant $this>
+     */
+    final public function stage(): BelongsTo
+    {
+        return $this->belongsTo(ProgramStage::class, 'program_stage_id');
+    }
+
+    /**
+     * @return BelongsTo<Page, covariant $this>
+     */
+    final public function page(): BelongsTo
+    {
+        return $this->belongsTo(Page::class);
+    }
+
+    /**
+     * Whether the target of the step was deleted. A web address is in the row itself: it is never lost
+     */
+    final public function hasLostItsTarget(): bool
+    {
+        return $this->kind === KnowiiProgramStepKind::Page && $this->page_id === null;
+    }
+
+    final public function getRouteKeyName(): string
+    {
+        return 'cuid';
+    }
+}

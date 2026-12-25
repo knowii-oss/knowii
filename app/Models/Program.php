@@ -1,0 +1,142 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\KnowiiProgramState;
+use App\Traits\GeneratesCuid;
+use Carbon\Carbon;
+use Closure;
+use Cocur\Slugify\Slugify;
+use Cviebrock\EloquentSluggable\Sluggable;
+use Database\Factories\ProgramFactory;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * A path of a community to one outcome (#1861, ADR 0085): stages with steps that point at what exists. A program opens
+ * nothing: each step follows the reading rule of its target. The steps for a reader come from ProgramPaths only.
+ *
+ * @property-read int $id
+ * @property-read string $cuid
+ * @property int $community_id
+ * @property string $title
+ * @property-read string $slug It stays after a change of the title
+ * @property ?string $emoji
+ * @property ?string $outcome One line. Null in a draft only
+ * @property ?string $description Plain text of several lines
+ * @property KnowiiProgramState $state
+ * @property int $position The order of the list of programs
+ * @property int $version One more at each save of the program or of its path
+ * @property ?Carbon $published_at The first publication
+ * @property Carbon $created_at
+ * @property Carbon $updated_at
+ * @property-read Community $community
+ * @property-read Collection<int, ProgramStage> $stages
+ *
+ * @method static \Database\Factories\ProgramFactory factory($count = null, $state = [])
+ */
+class Program extends Model
+{
+    use GeneratesCuid;
+
+    /** @use HasFactory<ProgramFactory> */
+    use HasFactory;
+
+    use Sluggable;
+
+    /**
+     * The slug of a title without a letter and without a digit
+     */
+    private const string SLUG_WITHOUT_WORDS = 'program';
+
+    /**
+     * The column holds 128 characters: the number of a second slug fits after it
+     */
+    private const int MAX_LENGTH_SLUG_BEFORE_ITS_NUMBER = 120;
+
+    /**
+     * @var list<string>
+     */
+    protected $fillable = ['cuid', 'community_id', 'title', 'emoji', 'outcome', 'description', 'state', 'position', 'version', 'published_at'];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = ['id', 'community_id'];
+
+    /**
+     * @return array<string, string>
+     */
+    final public function casts(): array
+    {
+        return [
+            'state' => KnowiiProgramState::class,
+            'position' => 'integer',
+            'version' => 'integer',
+            'published_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<Community, covariant $this>
+     */
+    final public function community(): BelongsTo
+    {
+        return $this->belongsTo(Community::class);
+    }
+
+    /**
+     * The stages, in their order
+     *
+     * @return HasMany<ProgramStage, covariant $this>
+     */
+    final public function stages(): HasMany
+    {
+        return $this->hasMany(ProgramStage::class)->orderBy('position')->orderBy('id');
+    }
+
+    final public function isDraft(): bool
+    {
+        return $this->state === KnowiiProgramState::Draft;
+    }
+
+    /**
+     * @return array<string, array<string, string|int|Closure>>
+     */
+    final public function sluggable(): array
+    {
+        return [
+            'slug' => [
+                'source' => 'title',
+                'method' => static function (string $title, string $separator): string {
+                    $slug = (new Slugify)->slugify($title, $separator);
+
+                    return $slug === '' ? self::SLUG_WITHOUT_WORDS : $slug;
+                },
+                'maxLength' => self::MAX_LENGTH_SLUG_BEFORE_ITS_NUMBER,
+            ],
+        ];
+    }
+
+    /**
+     * Slugs only need to be unique within the community.
+     *
+     * @param  Builder<Program>  $query
+     * @param  array<string, array<string>|bool|Closure|int|string|null>  $config
+     * @return Builder<Program>
+     */
+    final public function scopeWithUniqueSlugConstraints(Builder $query, Model $model, string $attribute, array $config, string $slug): Builder
+    {
+        /** @var Program $model */
+        return $query->where('community_id', $model->community_id);
+    }
+
+    final public function getRouteKeyName(): string
+    {
+        return 'cuid';
+    }
+}
