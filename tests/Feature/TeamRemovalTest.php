@@ -12,6 +12,7 @@ use App\Contracts\Reports\ReportsContent;
 use App\Contracts\Resources\DeletesCommunityResources;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiModerationGround;
 use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiReportItemKind;
 use App\Enums\KnowiiReportResult;
@@ -221,7 +222,7 @@ test('each kind, for another person: a decided team case, and the author reads t
     $answer = $this->getJson(ApiRoutes::path(ApiRoutes::USER_MODERATION_DECISIONS))->assertOk()->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.source', 'team')
         ->assertJsonPath('data.0.note', 'Rule 3: no selling.')
-        ->assertJsonPath('data.0.statement.rule', 'It breaks: a rule of this community.')
+        ->assertJsonPath('data.0.statement.rule', 'It breaks: a rule of this community. '.KnowiiModerationGround::CommunityRules->explanation())
         ->assertJsonPath('data.0.statement.origin', 'The team found it. A person of the team decided. No automated tool was used.');
     expect($answer->json('data.0.statement.decision'))->toContain('removed your '.$case->item_kind->label())
         ->and((string) $answer->getContent())->not->toContain($this->c['moderator']->cuid)->not->toContain($this->c['moderator']->username);

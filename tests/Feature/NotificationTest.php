@@ -23,6 +23,7 @@ use App\Contracts\Posts\UpdatesPosts;
 use App\Contracts\Spaces\UpdatesSpaces;
 use App\Contracts\Users\BlocksMembers;
 use App\Enums\KnowiiApiResponseType;
+use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
@@ -38,6 +39,7 @@ use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Models\Conversation;
 use App\Models\Event as EventModel;
+use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\Post;
 use App\Models\Space;
@@ -747,6 +749,13 @@ test('the list runs the same number of queries for 2 rows and for 20', function 
         $reply = ChatMessage::factory()->replyTo($chatRoot)->create(['author_id' => $this->replier->id]);
         Notification::factory()->state(['user_id' => $this->author->id, 'kind' => KnowiiNotificationKind::Mention, 'comment_id' => null, 'chat_message_id' => $reply->id, 'community_id' => $this->community->id, 'space_id' => $this->chat->id, 'actor_id' => $this->replier->id])->create();
     };
+    // The lines about a decision on a report (#1480), each with a case of its own
+    $makeCaseRows = function (int $count) {
+        foreach (range(1, $count) as $ignored) {
+            $case = ModerationCase::factory()->onPost(Post::factory()->inSpace($this->space)->create(['author_id' => $this->author->id]))->decided(KnowiiModerationContentAction::Removed, $this->replier)->create();
+            Notification::factory()->forCase($case, $this->author, KnowiiNotificationKind::ModerationDecision)->create();
+        }
+    };
     $queries = function () {
         DB::flushQueryLog();
         DB::enableQueryLog();
@@ -758,11 +767,13 @@ test('the list runs the same number of queries for 2 rows and for 20', function 
     };
 
     $makeRows(1);
+    $makeCaseRows(1);
     $queries();
     $few = $queries();
-    expect(Notification::query()->count())->toBe(2);
+    expect(Notification::query()->count())->toBe(3);
 
-    $makeRows(17);
+    $makeRows(11);
+    $makeCaseRows(5);
     expect(Notification::query()->count())->toBe(20);
     $many = $queries();
 

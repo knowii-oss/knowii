@@ -235,6 +235,21 @@ class ModerationCase extends Model
         };
     }
 
+    /**
+     * Whether the copy holds words that the author can post again: a title or a text, not a picture alone
+     */
+    final public function copyHasWords(): bool
+    {
+        $copy = PlainText::oneLine((string) $this->content_copy);
+        if (trim((string) $this->content_title) !== '' || $copy === null || in_array($this->item_kind, [KnowiiReportItemKind::Resource, KnowiiReportItemKind::Profile], true)) {
+            return trim($this->content_title.$copy) !== '';
+        }
+        $preview = ContentPreview::ofMarkdown((string) $this->content_copy, 1);
+
+        // A block of code has no excerpt, and it is a text
+        return $preview->excerpt !== '' || $preview->imagesCount + $preview->videosCount === 0;
+    }
+
     final public function getRouteKeyName(): string
     {
         return 'cuid';

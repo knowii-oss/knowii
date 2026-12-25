@@ -31,7 +31,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property Carbon $updated_at
  * @property-read ?User $user
  * @property-read ?CommunityInvitation $communityInvitation
- * @property-read ?Notification $notification
  * @property-read Collection<int, MailDeliveryItem> $items
  *
  * @method static \Illuminate\Database\Eloquent\Builder<static>|MailDelivery newModelQuery()
@@ -104,17 +103,7 @@ class MailDelivery extends Model
     }
 
     /**
-     * The line of the application that the mail goes with (#1480), or null
-     *
-     * @return BelongsTo<Notification, covariant $this>
-     */
-    final public function notification(): BelongsTo
-    {
-        return $this->belongsTo(Notification::class);
-    }
-
-    /**
-     * What the notification mail carried (#1393)
+     * What the notification mail carried (#1393), and the line that an email about a decision on a report goes with (#1480)
      *
      * @return HasMany<MailDeliveryItem, covariant $this>
      */

@@ -22,6 +22,7 @@ import { Button, cn, CountBadge, Drawer, isCurrentUrl, NavItem } from '@/Compone
 import { useContentKey } from '@/Components/content-key';
 import { OnlineMembers } from '@/Components/Presence/OnlineMembers';
 import { MODERATION_WORDS } from '@/Components/Moderation/moderation-words';
+import { ModerationRulesProvider } from '@/Components/Moderation/ModerationRules';
 import { ReportDialogProvider } from '@/Components/Reports/ReportDialogProvider';
 import type { RefusedAnswer } from './refused-reload';
 import { isPlainRefusal, isServerFailure, LOST_ACCESS_TEXT, LOST_ACCESS_TOAST_LIFE, NOT_REFRESHED_TEXT } from './refused-reload';
@@ -302,13 +303,15 @@ export function CommunityShell({
 
       {/* A container: the layouts inside adapt to the width left by the navigation, not to the window (#1264) */}
       <div className={cn('@container min-w-0 grow', fillsScreen && 'fill-screen-part')}>
-        <ReportDialogProvider key={contentKey} community={community}>
-          {contentWidth === 'readable' ? (
-            <div className={cn('readable-width', fillsScreen && 'fill-screen-part')}>{children}</div>
-          ) : (
-            children
-          )}
-        </ReportDialogProvider>
+        <ModerationRulesProvider community={community}>
+          <ReportDialogProvider key={contentKey} community={community}>
+            {contentWidth === 'readable' ? (
+              <div className={cn('readable-width', fillsScreen && 'fill-screen-part')}>{children}</div>
+            ) : (
+              children
+            )}
+          </ReportDialogProvider>
+        </ModerationRulesProvider>
       </div>
     </div>
   );

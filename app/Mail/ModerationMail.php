@@ -7,13 +7,14 @@ use App\Enums\KnowiiMailDeliveryStatus;
 use App\Enums\KnowiiNotificationKind;
 use App\Jobs\Middleware\HideMailErrorText;
 use App\Jobs\Middleware\HoldModerationMail;
-use App\Mail\Concerns\HasDeliveryRow;
+use App\Mail\Concerns\ClaimsDeliveryRow;
 use App\Models\MailDelivery;
 use App\Models\ModerationCase;
 use App\Models\User;
 use App\Support\MailSettings;
 use App\Support\ModerationNotices;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\Factory;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -30,14 +31,14 @@ use Throwable;
  * It is account mail: it goes at once, it has no stop link, and no choice of the member, no quiet hours and no budget of the
  * notification emails applies to it. The queue is the one of the notification mail, with its hold and its rate limit: many
  * decisions at once never take the queue, the rate or the quota that the sign-in links need. A mail that is not sent leaves
- * the line in the application, with the same words.
+ * the line in the application, with the same words. It goes out at most once (ClaimsDeliveryRow).
  *
  * The job holds the account and the case, never an address or a text: the words, the address and the right to get the mail
  * are read at the send. Encrypted in the queue, as every mail (ADR 0064).
  */
 abstract class ModerationMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
-    use HasDeliveryRow, Queueable, SerializesModels;
+    use ClaimsDeliveryRow, Queueable, SerializesModels;
 
     /**
      * The person is no longer the author or a reporter of the case
@@ -74,13 +75,33 @@ abstract class ModerationMail extends Mailable implements ShouldBeEncrypted, Sho
     }
 
     /**
-     * To the address of this moment, when the person still has their role in the case
-     *
-     * {@inheritDoc}
+     * Why the mail may not go now, or null: the person has no role in the case any more, or their address gets no mail. The
+     * hold asks it before the rate limit, and the claim asks it again under the lock of the account
      */
-    public function send($mailer)
+    public function refusal(User $reader): ?string
     {
-        $refusal = ModerationNotices::hasRole($this->case, $this->reader->id, $this->kind()) ? ModerationNotices::mailRefusal($this->reader) : self::NO_ROLE;
+        return ModerationNotices::hasRole($this->case, $reader->id, $this->kind()) ? ModerationNotices::mailRefusal($reader) : self::NO_ROLE;
+    }
+
+    protected function claimAccount(): User
+    {
+        return $this->reader;
+    }
+
+    protected function logName(): string
+    {
+        return 'An email about a decision on a report';
+    }
+
+    /**
+     * To the address of this moment
+     *
+     * @return ?array{kind?: string, claimed_at?: CarbonInterface}
+     */
+    protected function readyToSend(MailDelivery $row, ?User $account): ?array
+    {
+        $reader = $account ?? $this->reader;
+        $refusal = $this->refusal($reader);
         if ($refusal !== null) {
             $this->endWithout(KnowiiMailDeliveryStatus::Skipped, $refusal);
 
@@ -88,22 +109,24 @@ abstract class ModerationMail extends Mailable implements ShouldBeEncrypted, Sho
         }
 
         $this->to = $this->cc = $this->bcc = [];
-        $this->to($this->reader->email);
+        $this->to($reader->email);
 
-        return parent::send($mailer);
+        return [];
     }
 
     /**
-     * The mail does not go: its row says so, and the log names the case, never the account
+     * The mail does not go: its row says so, and the log names the case, never the account. After a lost answer the row stays
+     * `unsure`: the mail can be in the mailbox
      */
     public function endWithout(KnowiiMailDeliveryStatus $status, string $reason): void
     {
+        $words = $this->canBeInTheMailbox() ? ' is not tried again: an earlier try can have sent it' : ' is not sent';
         $this->markDelivery($status);
-        Log::info('An email about a decision on a report is not sent', ['reason' => $reason, 'case' => $this->case->cuid, 'kind' => $this->kind()->value]);
+        Log::info($this->logName().$words, ['reason' => $reason, 'case' => $this->case->cuid, 'kind' => $this->kind()->value]);
     }
 
     /**
-     * The hold comes before the rate limit: a held mail does not use a place of it
+     * The hold and the check of the mail come before the rate limit: a mail that does not go uses no place of it
      *
      * @return list<object>
      */
@@ -125,16 +148,12 @@ abstract class ModerationMail extends Mailable implements ShouldBeEncrypted, Sho
         return [60, 300, 1800];
     }
 
+    /**
+     * The queue gave the job up. A mail that waited until the end of its time is `failed`; a mail that a run claimed keeps
+     * its state, because it can be in the mailbox
+     */
     public function failed(?Throwable $exception): void
     {
-        $this->markDelivery(KnowiiMailDeliveryStatus::Failed);
-    }
-
-    /**
-     * A row that is sent stays sent
-     */
-    private function markDelivery(KnowiiMailDeliveryStatus $status): void
-    {
-        MailDelivery::query()->where('cuid', $this->deliveryCuid)->where('status', KnowiiMailDeliveryStatus::Queued->value)->update(['status' => $status->value, 'updated_at' => now()]);
+        MailDelivery::query()->where('cuid', $this->deliveryCuid)->where('status', KnowiiMailDeliveryStatus::Queued->value)->update(['status' => KnowiiMailDeliveryStatus::Failed->value, 'updated_at' => now()]);
     }
 }

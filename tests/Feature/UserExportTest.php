@@ -355,7 +355,7 @@ test('the export names the report and the decision of the lines about a decision
 
     expect($lines['moderation_decision'])->toMatchArray(['moderation_decision' => $decision->cuid, 'report' => null, 'post' => null])
         ->and($lines['report_result'])->toMatchArray(['report' => $report->cuid, 'moderation_decision' => null, 'post' => null])
-        ->and(collect($activity['mail_deliveries'])->where('kind', 'account')->pluck('notifications')->flatten()->sort()->values()->all())
+        ->and(collect($activity['mail_deliveries'])->whereIn('kind', ['moderation_decision', 'report_result'])->pluck('notifications')->flatten()->sort()->values()->all())
         ->toBe($lines->pluck('cuid')->sort()->values()->all())
         // Never the case of a report that the member sent, a text, or the person who reported or decided
         ->and(json_encode([$activity['notifications'], $activity['mail_deliveries']]))->not->toContain($case->cuid)->not->toContain('Secret words')->not->toContain($f['other']->cuid)

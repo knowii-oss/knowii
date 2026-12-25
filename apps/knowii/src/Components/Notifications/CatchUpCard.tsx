@@ -5,6 +5,7 @@ import type { CatchUp, CatchUpLine, Community } from '@knowii/common';
 import { catchUpLineDetail, catchUpLineHeadline, knowiiApiClient, NOTIFICATIONS_URL, useTypedPage } from '@knowii/common';
 import { useRoute } from 'ziggy-js';
 import { Button, RelativeTime, useAccountTimeZone } from '@/Components/ui';
+import { cn } from '@/Components/ui/cn';
 import { clearCatchUp, useActiveCatchUp } from './catch-up-state';
 import { notificationHref } from './notification-link';
 import { useNotificationsOptional } from './NotificationsProvider';
@@ -167,7 +168,8 @@ export function CatchUpCard({ community, headingLevel = 2, showCommunity = false
               const detail = catchUpLineDetail(line);
               const body = (
                 <>
-                  <span dir="auto" className="block truncate text-sm font-bold text-primary">
+                  {/* The result comes last in a line about a decision on a report (#1480): it is never cut */}
+                  <span dir="auto" className={cn('block text-sm font-bold text-primary', line.message ? 'wrap-anywhere' : 'truncate')}>
                     {catchUpLineHeadline(line, zone)}
                   </span>
                   <span dir={detail === null ? undefined : 'auto'} className="block truncate text-sm text-muted">

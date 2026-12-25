@@ -112,6 +112,13 @@ export function noteLabel(name: string, required: boolean): string {
   return `Note to ${name} (they see it)${required ? ' (required)' : ''}`;
 }
 
+/**
+ * Under the chosen rule: the sentence that the author gets in the statement, in the words of the server (#1480)
+ */
+export function ruleText(name: string, text: string): ReactNode {
+  return sentence`What ${name} reads: ${text}`;
+}
+
 export function removeMemberQuestion(name: string, community: string): { title: ReactNode; text: string; confirm: ReactNode } {
   return {
     title: sentence`Remove ${name} from ${community}?`,

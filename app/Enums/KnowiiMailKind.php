@@ -4,7 +4,7 @@ namespace App\Enums;
 
 /**
  * What a sent mail is, on its row of the delivery log (#1478, ADR 0054): the group of a notification mail, an invitation, a
- * mail about the account, a mail that the person asked for a moment ago (the sign-in link, the address check, the password
+ * mail about the account, one of the two emails about a decision on a report (#1480), a mail that the person asked for a moment ago (the sign-in link, the address check, the password
  * reset, the confirmation of a new address), or the alert of the operator. App\Support\MailKinds maps each mail class to it.
  */
 enum KnowiiMailKind: string
@@ -16,6 +16,9 @@ enum KnowiiMailKind: string
     case Events = 'events';
     case Invitation = 'invitation';
     case Account = 'account';
+    // About a decision on a report: to the author, and to a reporter. The limit of these emails counts each kind
+    case ModerationDecision = 'moderation_decision';
+    case ReportResult = 'report_result';
     case AskedFor = 'asked_for';
     case Operator = 'operator';
 

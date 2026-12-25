@@ -5,7 +5,6 @@ namespace App\Mail\Concerns;
 use App\Enums\KnowiiMailDeliveryStatus;
 use App\Models\CommunityInvitation;
 use App\Models\MailDelivery;
-use App\Models\Notification;
 use App\Models\User;
 use App\Support\MailKinds;
 use Illuminate\Mail\Mailables\Headers;
@@ -26,10 +25,9 @@ trait HasDeliveryRow
     public ?string $deliveryCuid = null;
 
     /**
-     * Writes the row, `queued`, for the account or the invitation that the mail is for (neither: the alert of the operator).
-     * The row of a mail that goes with a line of the application names the line (#1480), and one line has one mail
+     * Writes the row, `queued`, for the account or the invitation that the mail is for (neither: the alert of the operator)
      */
-    public function recordDelivery(?User $user = null, ?CommunityInvitation $invitation = null, ?Notification $notification = null): static
+    public function recordDelivery(?User $user = null, ?CommunityInvitation $invitation = null): static
     {
         $kind = MailKinds::of(static::class) ?? throw new LogicException('The mail class '.static::class.' has no kind in App\Support\MailKinds');
 
@@ -39,7 +37,6 @@ trait HasDeliveryRow
             'kind' => $kind,
             'user_id' => $user?->id,
             'community_invitation_id' => $invitation?->id,
-            'notification_id' => $notification?->id,
             'channel' => MailDelivery::CHANNEL_EMAIL,
             'status' => KnowiiMailDeliveryStatus::Queued,
         ])->cuid;

@@ -3,6 +3,7 @@
 use App\ApiRoutes;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiModerationCaseStatus;
+use App\Enums\KnowiiModerationGround;
 use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
@@ -272,6 +273,24 @@ test('the count of open reports in an answer of the API needs moderation:read wi
     expect($this->getJson($path)->assertOk()->json('data.open_moderation_cases'))->toBe(1);
 
     expect(mcpPage(mcpVisit($this->c['moderator'], 'members.index'))['props']['community']['open_moderation_cases'])->toBe(1);
+});
+
+test('what each rule forbids, in the words that the author reads, for the people who decide only (#1480)', function () {
+    $path = ApiRoutes::path(ApiRoutes::COMMUNITY, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid]);
+    $expected = [];
+    foreach (KnowiiModerationGround::cases() as $ground) {
+        $expected[$ground->value] = $ground->explanation();
+    }
+
+    Sanctum::actingAs($this->c['moderator'], ['communities:read', 'moderation:read']);
+    expect($this->getJson($path)->assertOk()->json('data.moderation_rules'))->toBe($expected);
+    Sanctum::actingAs($this->c['moderator'], ['communities:read']);
+    expect($this->getJson($path)->assertOk()->json('data'))->not->toHaveKey('moderation_rules');
+    Sanctum::actingAs($this->c['member'], ['communities:read', 'moderation:read']);
+    expect($this->getJson($path)->assertOk()->json('data'))->not->toHaveKey('moderation_rules');
+
+    // The pages with the dialog of a removal
+    expect(mcpPage(mcpVisit($this->c['moderator'], 'members.index'))['props']['community']['moderation_rules'])->toBe($expected);
 });
 
 test('can_remove_member with a token needs the ability of the decision route that removes a member', function () {

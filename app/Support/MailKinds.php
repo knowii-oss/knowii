@@ -58,10 +58,11 @@ final class MailKinds
         CommunityOwnershipTransferred::class => KnowiiMailKind::Account,
         EmailAddressChanged::class => KnowiiMailKind::Account,
         SecondFactorLocked::class => KnowiiMailKind::Account,
-        // About a decision on a report, with the hold of the notification mail (#1480, ADR 0081)
+        // About a decision on a report: account mail with the hold of the notification mail (#1480, ADR 0081). The base is
+        // never sent: each email has its own kind, which its limit counts
         ModerationMail::class => KnowiiMailKind::Account,
-        ContentDecision::class => KnowiiMailKind::Account,
-        ReportHandled::class => KnowiiMailKind::Account,
+        ContentDecision::class => KnowiiMailKind::ModerationDecision,
+        ReportHandled::class => KnowiiMailKind::ReportResult,
         // To the operator, never to a member
         MailBudgetAlert::class => KnowiiMailKind::Operator,
         IllegalContentReported::class => KnowiiMailKind::Operator,

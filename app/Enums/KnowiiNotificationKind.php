@@ -94,6 +94,20 @@ enum KnowiiNotificationKind: string
     }
 
     /**
+     * The ability that a token needs for the lines of the kind, next to `notifications:read`, or null. A line about a decision
+     * on a report needs the one of the reports and the decisions themselves (#1480). No `default`: a new kind says it here
+     */
+    final public function ability(): ?string
+    {
+        return match ($this) {
+            self::ModerationDecision, self::ReportResult => 'reports:read',
+            self::PostComment, self::CommentReply, self::Mention, self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat,
+            self::LessonNew, self::EventNew, self::EventComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h,
+            self::EventReplay, self::EventReplayYes => null,
+        };
+    }
+
+    /**
      * The code of the reason, which the client turns into a sentence (design 8.1)
      */
     final public function reason(): KnowiiNotificationReason

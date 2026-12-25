@@ -245,17 +245,17 @@ class Notification extends Model
     }
 
     /**
-     * The rows that the credential of the member reads: with a token, the lines about a decision on a report need the ability
-     * `reports:read` too, as the reports and the decisions themselves (#1480)
+     * The rows that the credential of the member reads: a kind that needs a second ability (KnowiiNotificationKind::ability())
+     * shows only to a token that has it
      *
      * @param  Builder<Notification>  $query
      * @return Builder<Notification>
      */
     final public function scopeReadableWith(Builder $query, User $user): Builder
     {
-        return InvitationGrants::tokenAllows($user, 'reports:read')
-            ? $query
-            : $query->whereNotIn('kind', array_column(KnowiiNotificationKind::ofModeration(), 'value'));
+        $readable = array_filter(KnowiiNotificationKind::cases(), static fn (KnowiiNotificationKind $kind): bool => $kind->ability() === null || InvitationGrants::tokenAllows($user, $kind->ability()));
+
+        return $query->whereIn('kind', array_column($readable, 'value'));
     }
 
     /**

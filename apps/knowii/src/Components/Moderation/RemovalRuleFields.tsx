@@ -2,7 +2,8 @@ import { useId, useMemo } from 'react';
 import type { ModerationGround } from '@knowii/common';
 import { MODERATION_GROUND_LABELS, MODERATION_GROUNDS, MODERATION_NOTE_MAX_LENGTH, moderationGroundNeedsNote } from '@knowii/common';
 import { CharacterCount, InputError, InputLabel, Select, Textarea } from '@/Components/ui';
-import { MODERATION_WORDS, noteLabel } from './moderation-words';
+import { MODERATION_WORDS, noteLabel, ruleText } from './moderation-words';
+import { useModerationRule } from './ModerationRules';
 
 export interface RemovalRuleFieldsProps {
   /**
@@ -24,10 +25,11 @@ export interface RemovalRuleFieldsProps {
 /**
  * The rule that a removal applies and the note to the person who wrote the content (#1394, reports design decision 19): the
  * same two fields for a decision in the queue, a direct delete and the removal of a member. The label of the note says
- * that the person sees it, and whether it is required.
+ * that the person sees it, and whether it is required. Under the chosen rule, the sentence that the person reads about it
+ * (#1480).
  *
- * Accessibility: each field has its label; the hint, the count and the error belong to the note through
- * `aria-describedby`; an error is `role="alert"`.
+ * Accessibility: each field has its label; the sentence of the rule and its error belong to the rule, and the hint, the
+ * count and the error belong to the note, through `aria-describedby`; an error is `role="alert"`.
  */
 export function RemovalRuleFields({
   name,
@@ -41,6 +43,7 @@ export function RemovalRuleFields({
 }: RemovalRuleFieldsProps) {
   const id = useId();
   const groundOptions = useMemo(() => MODERATION_GROUNDS.map((value) => ({ value, label: MODERATION_GROUND_LABELS[value] })), []);
+  const rule = useModerationRule(ground);
   const noteRequired = noteAlwaysRequired || (ground !== null && moderationGroundNeedsNote(ground));
 
   return (
@@ -54,8 +57,15 @@ export function RemovalRuleFields({
           onChange={onGroundChange}
           placeholder={MODERATION_WORDS.chooseRule}
           invalid={!!errors.ground}
-          aria-describedby={errors.ground ? `${id}-ground-error` : undefined}
+          aria-describedby={
+            [rule !== null ? `${id}-ground-text` : null, errors.ground ? `${id}-ground-error` : null].filter(Boolean).join(' ') || undefined
+          }
         />
+        {rule !== null && (
+          <p id={`${id}-ground-text`} className="text-sm wrap-anywhere text-muted">
+            {ruleText(name, rule)}
+          </p>
+        )}
         <InputError id={`${id}-ground-error`} message={errors.ground} />
       </div>
 

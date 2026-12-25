@@ -12,6 +12,7 @@ use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiNotificationKind;
 use App\Events\Notifications\NotificationsChanged;
+use App\Jobs\TellAboutModerationCases;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\MailDelivery;
@@ -26,6 +27,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 
@@ -236,6 +238,35 @@ test('a second run writes nothing twice, and the database holds the rule (#1480)
 
     expect(fn () => DB::transaction(fn () => Notification::factory()->forCase($case, $this->reporter)->create()))->toThrow(QueryException::class, 'notifications_moderation_case_unique');
 });
+
+test('two reporters of one item: each line opens the own report (#1480)', function () {
+    $case = rmtCase();
+    $second = Report::factory()->on($case)->by($this->c['admin'])->create();
+    $first = Report::query()->where('reporter_id', $this->reporter->id)->sole();
+    rmtDecide($case, RMT_REMOVE);
+
+    expect(rmtList($this->reporter)->json('data.0.target.report_cuid'))->toBe($first->cuid)
+        ->and(rmtList($this->c['admin'])->json('data.0.target.report_cuid'))->toBe($second->cuid);
+});
+
+test('the job waits for the commit of the decision, and holds 50 cases at most (#1480)', function () {
+    Queue::fake();
+    app(Notifies::class)->notifyModeration(range(1, 120));
+
+    $jobs = Queue::pushed(TellAboutModerationCases::class);
+    expect($jobs->map(static fn (TellAboutModerationCases $job): int => count($job->caseIds))->all())->toBe([50, 50, 20])
+        ->and($jobs->every(static fn (TellAboutModerationCases $job): bool => $job->afterCommit === true && $job->queue === 'notifications'))->toBeTrue();
+});
+
+test('a token reads the kinds that need no other ability, and with reports:read all of them (#1480)', function (array $abilities, bool $all) {
+    Sanctum::actingAs($this->author, $abilities);
+    $kinds = array_filter(KnowiiNotificationKind::cases(), static fn (KnowiiNotificationKind $kind): bool => $all || ! in_array($kind, [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult], true));
+    $query = Notification::query()->readableWith($this->author);
+
+    // An allow list: a kind that nobody named is not readable
+    expect($query->getBindings())->toBe(array_column($kinds, 'value'))
+        ->and($query->toSql())->toContain('"kind" in (')->not->toContain('not in');
+})->with([[['notifications:read'], false], [['notifications:read', 'reports:read'], true]]);
 
 test('a decision that is rolled back tells nobody (#1480)', function () {
     $case = rmtCase();

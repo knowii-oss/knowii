@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\KnowiiModerationGround;
 use App\Models\Community;
 use App\Models\ModerationCase;
 use App\Models\User;
@@ -77,6 +78,14 @@ class CommunityResource extends AbstractKnowiiJsonResource
                     && InvitationGrants::tokenAllows($user, 'moderation:read')
                     && Gate::forUser($user)->allows('viewAny', [ModerationCase::class, $community]),
                 fn () => ModerationCases::openCount($user, $community),
+            ),
+            // What each rule of a removal forbids, by the value of the rule (#1480): the author reads the same sentence in the
+            // statement. For the same people as the count above
+            'moderation_rules' => $this->when(
+                $this->serializeLargeFields
+                    && InvitationGrants::tokenAllows($user, 'moderation:read')
+                    && Gate::forUser($user)->allows('viewAny', [ModerationCase::class, $community]),
+                static fn (): array => KnowiiModerationGround::explanations(),
             ),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
