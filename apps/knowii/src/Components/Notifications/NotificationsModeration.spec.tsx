@@ -21,7 +21,7 @@ vi.mock('ziggy-js', () => ({
 }));
 
 /**
- * A line about a decision on a report (#1480): level 0, no author, no space, the words of the server
+ * A line about a report or a decision on it (#1480): level 0, no author, no space, the words of the server
  */
 function decisionLine(cuid: string, changes: Partial<Notification>): Notification {
   return makeNotification(cuid, {
@@ -45,6 +45,18 @@ const result = (cuid: string) =>
     reason: 'sent_report',
     message: 'Your report on a post in Knowii was handled: kept',
     target: { ...decisionLine(cuid, {}).target, decision_cuid: null, report_cuid: `r-${cuid}` },
+  });
+
+/**
+ * A line about a new report, for a person who may decide on it: level 1
+ */
+const newReport = (cuid: string) =>
+  decisionLine(cuid, {
+    kind: 'report_new',
+    level: 1,
+    reason: 'moderates_community',
+    message: 'Report: Spam in Open discussion',
+    target: { ...decisionLine(cuid, {}).target, decision_cuid: null, moderation_case_cuid: `m-${cuid}` },
   });
 
 function renderBell() {
@@ -86,7 +98,7 @@ describe('the lines about a decision on a report (#1480)', () => {
       '/user-reports.index?report=r-b#report-r-b',
     );
     for (const text of ['Your post in Knowii was removed', 'Your report on a post in Knowii was handled: kept']) {
-      expect(lineOf(text).querySelector('[data-line-icon="decision"]')).toHaveAttribute('aria-hidden', 'true');
+      expect(lineOf(text).querySelector('[data-line-icon="report"]')).toHaveAttribute('aria-hidden', 'true');
       expect(lineOf(text)).not.toHaveTextContent('Deleted member');
       expect(within(lineOf(text)).getByRole('button', { name: `Done: ${text}` })).toBeInTheDocument();
     }
@@ -100,6 +112,40 @@ describe('the lines about a decision on a report (#1480)', () => {
     expect(screen.queryByRole('menuitem', { name: /Mute/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: 'Why did I get this?' }));
     expect(lineOf(text)).toHaveTextContent('The team of Knowii decided about your content or your membership.');
+    expect(within(lineOf(text)).queryByRole('link', { name: /settings/ })).not.toBeInTheDocument();
+    expect(
+      (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations,
+    ).toEqual([]);
+  });
+});
+
+describe('the line about a new report, for the people who decide (#1480)', () => {
+  const text = 'Report: Spam in Open discussion';
+  beforeEach(() => {
+    spyOnNotificationApi().list.mockResolvedValue(page([newReport('a')]));
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('opens the case, shows a flag and no name, says why, and offers no mute and no setting', async () => {
+    const user = userEvent.setup();
+    renderBell();
+    await user.click(screen.getByRole('button', { name: /^Notifications/ }));
+    await within(panel()).findByText(text);
+
+    expect(within(panel()).getByRole('link', { name: new RegExp(text) })).toHaveAttribute(
+      'href',
+      '/moderation-cases.show?communitySlug=knowii&moderationCase=m-a',
+    );
+    expect(lineOf(text).querySelector('[data-line-icon="report"]')).toHaveAttribute('aria-hidden', 'true');
+    expect(lineOf(text)).not.toHaveTextContent('Deleted member');
+    expect(within(lineOf(text)).getByRole('button', { name: `Done: ${text}` })).toBeInTheDocument();
+
+    await user.click(within(lineOf(text)).getByRole('button', { name: `More for: ${text}` }));
+    expect(screen.queryByRole('menuitem', { name: /Mute/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Why did I get this?' }));
+    expect(lineOf(text)).toHaveTextContent('You moderate Knowii.');
     expect(within(lineOf(text)).queryByRole('link', { name: /settings/ })).not.toBeInTheDocument();
     expect(
       (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations,

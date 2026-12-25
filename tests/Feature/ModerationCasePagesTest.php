@@ -5,12 +5,14 @@ use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiModerationGround;
 use App\Enums\KnowiiModeratorPermission;
+use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Community;
 use App\Models\ModerationCase;
+use App\Models\Notification;
 use App\Models\Post;
 use App\Models\Report;
 use App\Models\Space;
@@ -178,7 +180,7 @@ test('the page of a case: the case with its reports, whether the person may remo
     $forModerator = mcpPage(mcpVisit($this->c['moderator'], 'moderation-cases.show', ['moderationCase' => $case->cuid])->assertOk());
 
     expect($forAdmin['component'])->toBe('Moderation/Show')
-        ->and(mcpOwnProps($forAdmin['props']))->toBe(['community', 'moderationCase', 'spaceGroups'])
+        ->and(mcpOwnProps($forAdmin['props']))->toBe(['community', 'moderationCase', 'spaceGroups', 'unseenNotifications'])
         ->and($forAdmin['props']['moderationCase']['cuid'])->toBe($case->cuid)
         ->and($forAdmin['props']['moderationCase']['reports'])->toHaveCount(1)
         ->and($forAdmin['props']['moderationCase']['held'])->toBeFalse()
@@ -196,6 +198,22 @@ test('the page of a case: the case with its reports, whether the person may remo
     // The last open case has no next one
     $next->forceFill(['status' => KnowiiModerationCaseStatus::Gone, 'content_title' => null, 'content_copy' => null, 'closed_at' => now()])->save();
     expect(mcpPage(mcpVisit($this->c['moderator'], 'moderation-cases.show', ['moderationCase' => $case->cuid]))['props']['moderationCase']['next_case_cuid'])->toBeNull();
+});
+
+test('the page of a case gives the line of the person about this report while it is not seen, and no other line (#1480)', function () {
+    $case = mcpCase($this->c['member']);
+    $line = static fn (User $user, ModerationCase $of): Notification => Notification::factory()->forCase($of, $user, KnowiiNotificationKind::ReportNew)->create();
+    $mine = $line($this->c['admin'], $case);
+    $line($this->c['moderator'], $case);
+    $line($this->c['admin'], mcpCase($this->c['member']));
+    $unseen = fn (): array => mcpPage(mcpVisit($this->c['admin'], 'moderation-cases.show', ['moderationCase' => $case->cuid])->assertOk())['props']['unseenNotifications'];
+
+    expect($unseen())->toBe([['cuid' => $mine->cuid, 'updated_at' => $mine->refresh()->updated_at->toIso8601ZuluString()]])
+        // The page never marks it: the client does, when the tab is visible
+        ->and($mine->refresh()->seen_at)->toBeNull();
+
+    $mine->forceFill(['seen_at' => now()])->save();
+    expect($unseen())->toBe([]);
 });
 
 test('the removal of the member is not offered for an author who left, a deleted account, or a rank that the person cannot act on', function () {
