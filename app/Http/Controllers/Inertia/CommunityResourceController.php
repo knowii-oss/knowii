@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Inertia;
 
+use App\Contracts\Notifications\MarksNotificationsSeen;
 use App\Contracts\Notifications\TracksSpaceVisits;
 use App\Enums\KnowiiResourceType;
 use App\Enums\KnowiiSpaceType;
@@ -38,6 +39,11 @@ class CommunityResourceController extends Controller
         // cut as the API read (CommunityResourceApiController::show)
         $isMember = $request->user()?->belongsToCommunity($community) ?? false;
         $resource = $space->resources()->where('slug', $resourceSlug)->with($isMember ? ['curator', 'resource', 'capture', 'space'] : ['curator', 'resource', 'space'])->firstOrFail();
+
+        // The member sees the comments of the resource: the notifications about them are seen, not read (#1393)
+        if ($request->user() !== null) {
+            app(MarksNotificationsSeen::class)->seenOn($request->user(), $resource);
+        }
 
         JsonResource::withoutWrapping();
         $comments = CommentThread::page($resource, CommentThread::firstPage(), $request->user());

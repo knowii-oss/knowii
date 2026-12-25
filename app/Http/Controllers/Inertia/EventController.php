@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Inertia;
 
 use App\Actions\Events\DeleteEvent;
+use App\Contracts\Notifications\MarksNotificationsSeen;
 use App\Contracts\Notifications\TracksSpaceVisits;
 use App\Enums\KnowiiSpaceType;
 use App\Models\Community;
@@ -36,6 +37,11 @@ class EventController extends Controller
         [$community, $space] = self::space($request, $communitySlug, $spaceSlug);
         $event = self::event($community, $space, $eventSlug);
         $user = $request->user();
+
+        // The member sees the comments of the event: the notifications about them are seen, not read (#1393)
+        if ($user !== null) {
+            app(MarksNotificationsSeen::class)->seenOn($user, $event);
+        }
 
         JsonResource::withoutWrapping();
         $comments = CommentThread::page($event, CommentThread::firstPage(), $request->user());

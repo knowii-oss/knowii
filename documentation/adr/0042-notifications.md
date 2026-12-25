@@ -25,7 +25,7 @@ The first slice: It has one table, one action and three kinds of notification. T
 ### One source of truth per thing
 
 4. The bell number, the list, the markers in the navigation and the tab title use the same server values (design 5.2). New chat messages stay in `chat_reads`, direct messages in the cursor of the conversation, everything else in the notification rows. The server value replaces the value of the client on every event, on focus and on page load. The client never adds 1.
-5. A mention in a chat is a row and is also behind the chat cursor. Reading the chat marks the mention rows of the space up to the message as seen and read. Marking a chat mention row as read moves the cursor of the member forward to its message (the root message for a reply in a thread), never backward. Marking a row as unread leaves the cursor where it is.
+5. A mention in a chat is a row and is also behind the chat cursor. Reading the chat marks the mention rows of its first-level messages up to the message as seen and read. Reading a thread marks the mention rows of its replies the same way (#1393): the read route takes the last reply that was on screen, and the cursor stays. Marking a chat mention row as read moves the cursor of the member forward to its message (the root message for a reply in a thread), never backward. Marking a row as unread leaves the cursor where it is.
 
 ### The table
 

@@ -17,10 +17,10 @@ headers {
 
 body:json {
   {
-    "message_cuid": "<cuid of the last first-level message seen>"
+    "message_cuid": "<cuid of the last first-level message seen, or of the last reply seen in a thread>"
   }
 }
 
 docs {
-  Remembers the last first-level message that the member read (unread markers). The marker never goes back. Ability chat:read.
+  Remembers the last first-level message that the member read (unread markers). The marker never goes back. With a reply, the mentions of its thread up to it are read, and the marker stays. Ability chat:read.
 }

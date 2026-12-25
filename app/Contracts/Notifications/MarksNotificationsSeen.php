@@ -2,6 +2,8 @@
 
 namespace App\Contracts\Notifications;
 
+use App\Models\CommunityResource;
+use App\Models\Event;
 use App\Models\Post;
 use App\Models\User;
 
@@ -16,7 +18,8 @@ interface MarksNotificationsSeen
     public function seen(User $user, array $input): void;
 
     /**
-     * The member loads a post page: the rows about the post or one of its comments are seen (not read).
+     * The member loads the page of a post, of a resource or of an event: the rows about its comments, and about the post
+     * itself, are seen (not read).
      */
-    public function seenForPost(User $user, Post $post): void;
+    public function seenOn(User $user, Post|CommunityResource|Event $item): void;
 }

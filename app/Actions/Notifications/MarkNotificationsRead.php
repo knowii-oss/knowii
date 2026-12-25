@@ -64,11 +64,24 @@ final class MarkNotificationsRead implements MarksNotificationsRead
 
     final public function readChat(User $user, Space $space, int $lastReadMessageId): void
     {
+        $this->readMentions($user, ChatMessage::query()->where('space_id', $space->id)->whereNull('parent_id')->where('id', '<=', $lastReadMessageId));
+    }
+
+    final public function readThread(User $user, int $threadId, int $lastReadReplyId): void
+    {
+        $this->readMentions($user, ChatMessage::query()->where('parent_id', $threadId)->where('id', '<=', $lastReadReplyId));
+    }
+
+    /**
+     * @param  Builder<ChatMessage>  $messages  the messages that were on screen
+     */
+    private function readMentions(User $user, Builder $messages): void
+    {
         $rows = Notification::query()
             ->where('user_id', $user->id)
             ->where('kind', KnowiiNotificationKind::Mention->value)
             ->whereNull('read_at')
-            ->whereIn('chat_message_id', ChatMessage::query()->where('space_id', $space->id)->where('id', '<=', $lastReadMessageId)->select('id'));
+            ->whereIn('chat_message_id', $messages->select('id'));
 
         $changed = (clone $rows)->get(['notifications.id', 'notifications.cuid', 'notifications.user_id', 'notifications.community_id']);
         if ($changed->isEmpty()) {

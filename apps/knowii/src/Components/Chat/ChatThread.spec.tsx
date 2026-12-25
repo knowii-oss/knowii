@@ -1289,3 +1289,39 @@ describe('the texts of a room go with its access (#1582)', () => {
     expect(left()).toBe('');
   });
 });
+
+describe('what the member read (#1393)', () => {
+  const setVisibility = (state: 'visible' | 'hidden') =>
+    act(() => {
+      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  const marked = () => vi.mocked(chat.markAsRead).mock.calls.map(([, , cuid]) => cuid);
+  afterEach(() => setVisibility('visible'));
+
+  it('marks the newest message of the room, then the newest reply of the thread that opens, and the next one that comes', async () => {
+    vi.spyOn(chat, 'get').mockImplementation((_community, _space, cuid) =>
+      Promise.resolve(ok(cuid === 'm2' ? second : reply('r22', 'One more answer', 'm2'))),
+    );
+    render(room());
+    expect(marked()).toEqual(['m3']);
+
+    await open('m2');
+    expect(marked()).toEqual(['m3', 'r21']);
+
+    await goLive({ message_cuid: 'r22', parent_cuid: 'm2' });
+    await waitFor(() => expect(marked()).toEqual(['m3', 'r21', 'r22']));
+  });
+
+  it('marks nothing while the tab is hidden, and marks it when the member comes back', async () => {
+    setVisibility('hidden');
+    window.history.replaceState({ page: {} }, '', `${PAGE}?thread=m2`);
+    render(room());
+    await screen.findByRole('log', { name: 'Replies' });
+    expect(marked()).toEqual([]);
+
+    setVisibility('visible');
+
+    expect(marked()).toEqual(['m3', 'r21']);
+  });
+});

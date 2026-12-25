@@ -140,11 +140,12 @@ class ChatMessageApiController extends Controller
     }
 
     /**
-     * Remember the last first-level message that the member read in the space (unread markers).
+     * Remember the last first-level message that the member read in the space (unread markers). With a reply, the mentions
+     * of its thread up to it are read, and the marker of the space stays.
      *
      * @throws AuthenticationException
      */
-    #[BodyParameter('message_cuid', description: 'The last first-level message that the member saw', required: true, type: 'string')]
+    #[BodyParameter('message_cuid', description: 'The last first-level message that the member saw, or the last reply that they saw in a thread', required: true, type: 'string')]
     final public function read(Request $request, Community $community, Space $space): JsonResponse
     {
         app(MarksChatAsRead::class)->markAsRead($request->user() ?? throw new AuthenticationException, $space, $request->only(['message_cuid']));

@@ -5,6 +5,8 @@ namespace App\Actions\Notifications;
 use App\Constants;
 use App\Contracts\Notifications\MarksNotificationsSeen;
 use App\Models\Comment;
+use App\Models\CommunityResource;
+use App\Models\Event;
 use App\Models\Notification;
 use App\Models\Post;
 use App\Models\User;
@@ -29,11 +31,17 @@ final class MarkNotificationsSeen implements MarksNotificationsSeen
         $this->markSeen(Notification::query()->where('user_id', $user->id)->whereIn('cuid', $validated['notification_cuids']));
     }
 
-    final public function seenForPost(User $user, Post $post): void
+    final public function seenOn(User $user, Post|CommunityResource|Event $item): void
     {
-        $this->markSeen(Notification::query()->where('user_id', $user->id)->where(function (Builder $query) use ($post): void {
-            $query->where('post_id', $post->id)
-                ->orWhereIn('comment_id', Comment::query()->where('post_id', $post->id)->select('id'));
+        $column = match (true) {
+            $item instanceof Post => 'post_id',
+            $item instanceof CommunityResource => 'community_resource_id',
+            $item instanceof Event => 'event_id',
+        };
+        $this->markSeen(Notification::query()->where('user_id', $user->id)->where(function (Builder $query) use ($item, $column): void {
+            $query->whereIn('comment_id', Comment::query()->where($column, $item->id)->select('id'))
+                // A mention in the post, or a new post
+                ->when($item instanceof Post, static fn (Builder $post) => $post->orWhere('post_id', $item->id));
         }));
     }
 

@@ -432,3 +432,70 @@ describe('the pop-up of a line of an event that the member answered (#1482)', ()
     expect(results.violations.map((violation) => violation.id)).toEqual([]);
   });
 });
+
+describe('a line about what the open page shows is seen (#1393, design 6.1)', () => {
+  let api: ReturnType<typeof spyOnNotificationApi>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    setVisibility('visible');
+    shared.props = { communityCount: 1, auth: { user: { cuid: 'u1' } } };
+    window.history.pushState({}, '', '/posts.show/knowii/open/post-n1');
+    api = spyOnNotificationApi();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    setVisibility('visible');
+  });
+
+  const arrival = async (cuid: string, changes = {}) => {
+    api.list.mockResolvedValue(page([makeNotification(cuid, changes)]));
+    emitSocketEvent(channel, 'notifications.changed', { notification_cuid: cuid, community_cuid: 'c1' });
+    await settle(NOTIFICATION_DEBOUNCE_MS);
+  };
+  const open = async () => {
+    render(<NotificationsProvider userCuid="u1">{null}</NotificationsProvider>);
+    await settle();
+  };
+
+  it('marks the line of a new comment of the open page, once', async () => {
+    await open();
+
+    await arrival('n1');
+    act(() => setVisibility('visible'));
+
+    expect(api.seen).toHaveBeenCalledExactlyOnceWith(['n1']);
+  });
+
+  it('marks no line of another page, and no line that is about no comment and no message', async () => {
+    await open();
+
+    await arrival('n2');
+    await arrival('n1', { kind: 'mention', target: { ...makeNotification('n1').target, comment_cuid: null } });
+
+    expect(api.seen).not.toHaveBeenCalled();
+  });
+
+  it('waits in a hidden tab until the member comes back', async () => {
+    await open();
+    setVisibility('hidden');
+    await arrival('n1');
+    expect(api.seen).not.toHaveBeenCalled();
+
+    act(() => setVisibility('visible'));
+
+    expect(api.seen).toHaveBeenCalledExactlyOnceWith(['n1']);
+  });
+
+  it('forgets the line when the member comes back to another page', async () => {
+    await open();
+    setVisibility('hidden');
+    await arrival('n1');
+    window.history.pushState({}, '', '/posts.show/knowii/open/post-other');
+
+    act(() => setVisibility('visible'));
+
+    expect(api.seen).not.toHaveBeenCalled();
+  });
+});

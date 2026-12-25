@@ -36,6 +36,7 @@ use App\Models\Comment;
 use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Models\Conversation;
+use App\Models\Event as EventModel;
 use App\Models\Notification;
 use App\Models\Post;
 use App\Models\Space;
@@ -876,6 +877,27 @@ test('reading a chat space reads the mentions of the space up to the message tha
         ->and($rows->filter(fn (Notification $row) => $row->read_at === null))->toHaveCount(2);
 });
 
+test('a mention in a thread is read with its thread only: the read route takes the last reply on screen, and the cursor stays (#1393)', function () {
+    $root = ntfChatMessage($this->third, $this->chat, 'Root');
+    $otherRoot = ntfChatMessage($this->third, $this->chat, 'Other root');
+    $reply = fn (ChatMessage $parent, string $body) => app(CreatesChatMessages::class)->create($this->replier, $this->chat, ['body' => $body.' @'.$this->author->username, 'parent_cuid' => $parent->cuid]);
+    [$first, $second, $elsewhere] = [$reply($root, 'One'), $reply($root, 'Two'), $reply($otherRoot, 'Three')];
+    $last = ntfChatMessage($this->third, $this->chat, 'After the replies');
+    $read = fn (ChatMessage $message) => $this->actingAs($this->author)->postJson(ntfPath(ApiRoutes::COMMUNITY_SPACE_MESSAGES_READ, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid, ApiRoutes::PARAM_SPACE => $this->chat->cuid]), ['message_cuid' => $message->cuid])->assertOk();
+    $open = fn () => ntfRows($this->author)->whereNull('read_at')->pluck('chat_message_id')->all();
+
+    // The room shows no reply
+    $read($last);
+    expect($open())->toBe([$first->id, $second->id, $elsewhere->id]);
+
+    $read($first);
+    expect($open())->toBe([$second->id, $elsewhere->id])
+        ->and(ntfRows($this->author)->first()->seen_at)->not->toBeNull()
+        ->and(ChatRead::query()->where('user_id', $this->author->id)->value('last_read_message_id'))->toBe($last->id);
+    $read($second);
+    expect($open())->toBe([$elsewhere->id]);
+});
+
 test('reading a chat mention moves the chat cursor forward, never backward', function () {
     // Two authors: three unread mentions from one author in an hour are the most
     $messages = collect(range(1, 5))->map(fn ($index) => ntfChatMessage($index % 2 === 0 ? $this->replier : $this->third, $this->chat, 'Message '.$index.' @'.$this->author->username));
@@ -930,6 +952,27 @@ test('the post page marks the notifications about the post and its comments as s
         ->and(Notification::query()->where('comment_id', $unrelated->id)->value('seen_at'))->toBeNull();
     expect(Notification::query()->where('user_id', $this->author->id)->where('comment_id', $comment->id)->value('seen_at'))->not->toBeNull();
 });
+
+test('the pages of a resource and of an event mark the notifications about their comments as seen, not read (#1393)', function (string $kind) {
+    $resources = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Resources]);
+    $events = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Events]);
+    $make = fn () => $kind === 'resource'
+        ? CommunityResource::factory()->create(['community_id' => $this->community->id, 'space_id' => $resources->id])
+        : EventModel::factory()->create(['community_id' => $this->community->id, 'space_id' => $events->id, 'host_id' => $this->third->id]);
+    [$item, $other] = [$make(), $make()];
+    $comment = fn ($subject) => app(CreatesComments::class)->create($this->replier, $subject, ['body' => 'Hello @'.$this->author->username]);
+    [$onPage, $elsewhere] = [$comment($item), $comment($other)];
+    $slugs = ['communitySlug' => $this->community->slug, 'spaceSlug' => $item->space->slug];
+
+    $this->actingAs($this->author)
+        ->get($kind === 'resource' ? route('resources.show', [...$slugs, 'resourceSlug' => $item->slug]) : route('events.show', [...$slugs, 'eventSlug' => $item->slug]))
+        ->assertOk();
+
+    $rows = ntfRows($this->author)->keyBy('comment_id');
+    expect($rows[$onPage->id]->seen_at)->not->toBeNull()
+        ->and($rows[$onPage->id]->read_at)->toBeNull()
+        ->and($rows[$elsewhere->id]->seen_at)->toBeNull();
+})->with(['resource', 'event']);
 
 // The event
 
