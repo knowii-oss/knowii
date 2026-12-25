@@ -221,7 +221,7 @@ class ModerationCase extends Model
 
     /**
      * The first words of the copy as plain text, "" without a copy. The copy of a post, a comment, a message and an event
-     * is Markdown; the copy of a resource and of a profile is plain text (App\Support\ReportableItems).
+     * is Markdown (a copy without words says what it holds: "Picture"); the copy of a resource and of a profile is plain text (App\Support\ReportableItems).
      *
      * @param  int  $length  The longest excerpt, in characters
      */
@@ -231,7 +231,7 @@ class ModerationCase extends Model
 
         return match ($this->item_kind) {
             KnowiiReportItemKind::Resource, KnowiiReportItemKind::Profile => PlainText::cut(PlainText::oneLine($copy) ?? '', $length),
-            default => ContentPreview::ofMarkdown($copy, $length)->excerpt,
+            default => ContentPreview::ofMarkdown($copy, $length)->summary,
         };
     }
 

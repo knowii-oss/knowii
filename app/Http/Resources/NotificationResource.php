@@ -137,6 +137,6 @@ class NotificationResource extends AbstractKnowiiJsonResource
             return '';
         }
 
-        return ContentPreview::ofHtml($item->body_html, Constants::NOTIFICATIONS_EXCERPT_LENGTH)->excerpt;
+        return ContentPreview::ofHtml($item->body_html, Constants::NOTIFICATIONS_EXCERPT_LENGTH)->summary;
     }
 }

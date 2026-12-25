@@ -72,7 +72,7 @@ final class IcsFile
         $meetingUrl = $meetingUrl === '' ? null : $meetingUrl;
         $place = $place === '' ? null : $place;
 
-        $excerpt = ContentPreview::ofHtml($descriptionHtml, self::DESCRIPTION_LENGTH)->excerpt;
+        $excerpt = ContentPreview::ofHtml($descriptionHtml, self::DESCRIPTION_LENGTH)->summary;
         $details = [
             ...($excerpt === '' ? [] : [$excerpt, '']),
             self::PAGE_LABEL.$pageUrl,

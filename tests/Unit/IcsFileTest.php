@@ -143,6 +143,10 @@ test('the file of an event without a description: the address of the page alone,
     );
 });
 
+test('a description of a picture alone gives its alternative text', function () {
+    expect(icsFile(['descriptionHtml' => '<p><img src="/storage/a.webp" alt="The garden" /></p>']))->toContain('DESCRIPTION:The garden\n\nEvent page:');
+});
+
 test('the file of a cancelled event says it in its status and in its summary', function () {
     expect(icsFile(['cancelled' => true, 'sequence' => 4, 'meetingUrl' => null, 'place' => null, 'descriptionHtml' => '']))->toBe(
         "BEGIN:VCALENDAR\r\n"

@@ -14,6 +14,10 @@ namespace App\Support;
  * pictures with their alternative text, the videos with their address, and the code blocks. A text with nothing else
  * than code blocks gives their code. A mention is its text, for every reader (ADR 0044).
  *
+ * A list of posts shows the excerpt next to the counts and the small picture. A reader that shows words only (a
+ * notification, "Catch up", a moderation case, a calendar file) takes the summary: the excerpt, and for a text without words
+ * the alternative text of its first picture, else "Picture", "Video" or "Code".
+ *
  * The work has a limit: the reading of the words stops when the excerpt is known, after MAX_BYTES of text, and after
  * MAX_STEPS tags and pieces of text. The counts search the whole HTML for a fixed text, without reading it.
  */
@@ -61,6 +65,7 @@ final readonly class ContentPreview
 
     private function __construct(
         public string $excerpt,
+        public string $summary,
         public int $imagesCount,
         public int $videosCount,
         public ?string $thumbnailUrl,
@@ -71,26 +76,57 @@ final readonly class ContentPreview
      */
     public static function ofHtml(string $html, int $length): self
     {
+        return self::read($html, $length, false);
+    }
+
+    /**
+     * @param  bool  $withCode  Whether the excerpt keeps the code blocks next to a text
+     */
+    private static function read(string $html, int $length, bool $withCode): self
+    {
         $images = substr_count($html, '<img ');
         $videos = substr_count($html, '<div class="video-embed ');
 
-        $excerpt = self::words($html, $length, false);
+        $excerpt = self::words($html, $length, $withCode);
         if ($excerpt === '' && $images === 0 && $videos === 0 && str_contains($html, self::CODE_BLOCK)) {
             $excerpt = self::words($html, $length, true);
         }
 
-        return new self($excerpt, $images, $videos, $images === 0 ? null : self::thumbnail($html));
+        $summary = match (true) {
+            $excerpt !== '' => $excerpt,
+            $images > 0 => self::alternativeText($html, $length) ?? 'Picture',
+            $videos > 0 => 'Video',
+            str_contains($html, self::CODE_BLOCK) => 'Code',
+            default => '',
+        };
+
+        return new self($excerpt, $summary, $images, $videos, $images === 0 ? null : self::thumbnail($html));
+    }
+
+    /**
+     * The alternative text of the first picture, null when it has none or shows nothing
+     */
+    private static function alternativeText(string $html, int $length): ?string
+    {
+        if (preg_match('/<img [^>]*>/', $html, $image) !== 1 || preg_match('/ alt="([^"]*)"/', $image[0], $text) !== 1) {
+            return null;
+        }
+
+        $words = PlainText::cut(PlainText::oneLine(html_entity_decode($text[1], ENT_QUOTES | ENT_HTML5)) ?? '', $length);
+
+        return $words === '' ? null : $words;
     }
 
     /**
      * The preview of a Markdown text that has no stored HTML: the copy of a moderation case. It renders the beginning of
-     * the text, with no query. A video link stays a link, so the excerpt has its address.
+     * the text, with no query. A video link stays a link, so the excerpt has its address. The team decides about the whole
+     * text, so the excerpt keeps the code blocks too.
      *
      * @param  int  $length  The longest excerpt, in characters
      */
     public static function ofMarkdown(string $markdown, int $length): self
     {
-        return self::ofHtml(Markdown::render(mb_substr($markdown, 0, self::MAX_MARKDOWN), imageSizes: false, videos: false), $length);
+        return self::read(Markdown::render(mb_substr($markdown, 0, self::MAX_MARKDOWN), imageSizes: false, videos: false), $length, true);
     }
 
     /**
@@ -98,7 +134,7 @@ final readonly class ContentPreview
      */
     public static function empty(): self
     {
-        return new self('', 0, 0, null);
+        return new self('', '', 0, 0, null);
     }
 
     private static function words(string $html, int $length, bool $withCode): string

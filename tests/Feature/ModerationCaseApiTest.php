@@ -3,6 +3,7 @@
 use App\ApiRoutes;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiModerationCaseStatus;
+use App\Enums\KnowiiReportItemKind;
 use App\Enums\KnowiiReportReason;
 use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
@@ -14,7 +15,9 @@ use App\Models\Post;
 use App\Models\Report;
 use App\Models\Space;
 use App\Models\SpaceGroup;
+use App\Models\Upload;
 use App\Models\User;
+use App\Support\Markdown;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Laravel\Jetstream\Jetstream;
@@ -109,9 +112,46 @@ test('the excerpt of a case keeps the signs that a person typed, with the same n
     mcqList()->assertOk();
     [, $queries] = $excerptAndQueries('Plain words');
 
-    // The copy of a post is Markdown. Its pictures cost no query
-    expect($excerptAndQueries("I <3 notes, a < b. Call **foo_bar()** in C#\n\n![IMG_1](/storage/a.webp)"))->toBe(['I <3 notes, a < b. Call foo_bar() in C#', $queries]);
+    // The copy of a post is Markdown. Its picture is an upload of the instance, and costs no query
+    $picture = Upload::create([
+        'community_id' => $this->c['community']->id,
+        'user_id' => $this->c['member']->id,
+        'disk' => 'public',
+        'path' => 'uploads/garden.webp',
+        'mime_type' => 'image/webp',
+        'size_bytes' => 10,
+        'width' => 300,
+        'height' => 200,
+        'alt' => '',
+    ]);
+    // The address of an upload holds its cuid: the renderer asks for the picture when it writes sizes
+    $picture->forceFill(['path' => "uploads/{$this->c['community']->cuid}/2026/12/{$picture->cuid}.webp"])->save();
+    $copy = "I <3 notes, a < b. Call **foo_bar()** in C#\n\n![IMG_1]({$picture->url()})";
+    expect(Markdown::render($copy))->toContain(' width="300"')
+        ->and($excerptAndQueries($copy))->toBe(['I <3 notes, a < b. Call foo_bar() in C#', $queries]);
 });
+
+test('the line of a case says what was reported when the copy has no words', function (string $copy, string $excerpt) {
+    ModerationCase::factory()->onPost($this->post)->create(['content_copy' => $copy]);
+    Sanctum::actingAs($this->c['owner'], ['moderation:read']);
+
+    expect(mcqList()->assertOk()->json('data.0.excerpt'))->toBe($excerpt);
+})->with([
+    'a picture' => ['![The garden](/storage/a.webp)', 'The garden'],
+    'a picture without an alternative text' => ['![](/storage/a.webp)', 'Picture'],
+    'only code' => ["```\nnpm test\n```", 'npm test'],
+    'code next to a text' => ["Hi\n\n```\nnpm test\n```", 'Hi npm test'],
+    'a line' => ['---', ''],
+]);
+
+test('the excerpt of a case reads the copy of each kind as its author wrote it: Markdown, or plain text', function (KnowiiReportItemKind $kind) {
+    $case = (new ModerationCase)->forceFill(['item_kind' => $kind, 'content_copy' => 'I **like** foo_bar']);
+
+    expect($case->copyExcerpt(200))->toBe(match ($kind) {
+        KnowiiReportItemKind::Post, KnowiiReportItemKind::Comment, KnowiiReportItemKind::ChatMessage, KnowiiReportItemKind::DirectMessage, KnowiiReportItemKind::Event => 'I like foo_bar',
+        KnowiiReportItemKind::Resource, KnowiiReportItemKind::Profile => 'I **like** foo_bar',
+    });
+})->with(KnowiiReportItemKind::cases());
 
 test('the excerpt of a profile is its plain text: no sign has a meaning', function () {
     ModerationCase::factory()->onProfile($this->c['member'], $this->c['community'])->create(['content_copy' => "Username: ada\nBio: I _like_ # and <b> and [this](x)"]);
