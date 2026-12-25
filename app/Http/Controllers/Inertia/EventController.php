@@ -67,9 +67,9 @@ class EventController extends Controller
                 'canComment' => Gate::check('comment', $event),
                 // Delete the comments of others, and their replies
                 'canModerate' => Gate::check('moderate', $space),
-                // "Delete" offers the cancel (#1516): the server would refuse the delete of an event that members still
+                // "Delete" offers the cancel (#1516): the server would refuse the delete of an own event that members still
                 // expect. Only for the people who may delete it; it names no member and gives no count
-                'mustCancelBeforeDelete' => $canDelete && DeleteEvent::mustCancelFirst($event),
+                'mustCancelBeforeDelete' => $canDelete && $user !== null && DeleteEvent::mustCancelFirst($user, $event),
             ],
         ]);
     }

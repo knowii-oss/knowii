@@ -15,6 +15,7 @@ use App\Models\Event;
 use App\Models\ModerationCase;
 use App\Models\User;
 use App\Support\RemovalReason;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -25,12 +26,14 @@ use Illuminate\Support\Facades\Log;
  * images that nothing else uses.
  *
  * The delete of the event of another host names the rule and makes a decided case, or decides the open report on it (#1394,
- * TeamRemovals): the host reads a statement. An event without a host has nobody to tell.
+ * TeamRemovals), and its author reads a statement. This removal, and the removal by a decision on a report, take one step.
  *
- * Cancel it first (#1516, design 7.2 point 3, decision 17): a published event whose end is not passed (an event that
- * happens now too) and that a member who can read the space today answered Yes or Replay only is refused, so that the
- * members are told by the cancel. The rule is read from the row of the event in a lock, as SetEventState does: a change
- * of state or an answer that runs at the same moment comes before or after it, never in between.
+ * Cancel it first (#1516, design 7.2 point 3, decision 17), for the host, and for an event without a host, whose delete
+ * names no rule: a published event whose end is not passed (an event that happens now too) and that a member who can read
+ * the space today answered Yes or Replay only is refused.
+ *
+ * Every rule is read from the row of the event in a lock, as SetEventState does: a change of the host or of the state and
+ * an answer that run at the same moment come before or after the delete, never in between.
  */
 class DeleteEvent implements DeletesEvents
 {
@@ -39,39 +42,61 @@ class DeleteEvent implements DeletesEvents
     final public function delete(User $user, Event $event, array $input = []): void
     {
         EventPublication::assertVisible($user, $event);
-        Gate::forUser($user)->authorize('delete', $event);
-        // The host reads why (#1394)
-        $reason = RemovalReason::forContent($input, $event->host_id !== null && $event->host_id !== $user->id);
+        $reason = self::reason($user, $event, $input);
         if ($reason === null) {
-            self::apply($user, $event);
+            self::apply($user, $event, static function (Event $locked) use ($user, $input): void {
+                self::reason($user, $locked, $input);
+                if (self::mustCancelFirst($user, $locked)) {
+                    throw new BusinessException(self::CANCEL_FIRST_MESSAGE);
+                }
+            });
 
             return;
         }
 
         TeamRemovals::remove(
             $user, $event->community, KnowiiReportItemKind::Event, $event, $reason, KnowiiModerationContentAction::Removed, false,
-            static fn (Event $locked) => self::apply($user, $locked),
+            static fn (Event $item) => self::apply($user, $item, static function (Event $locked) use ($user, $input): void {
+                self::reason($user, $locked, $input);
+            }),
         );
     }
 
     final public function removeByDecision(User $user, Event $event, ModerationCase $case): void
     {
-        ModerationDecisions::assertRemoves($user, $case, $event);
+        // On the locked row: the right to decide also reads the host of today
+        self::apply($user, $event, static fn (Event $locked) => ModerationDecisions::assertRemoves($user, $case, $locked));
+    }
 
-        self::apply($user, $event);
+    /**
+     * The right to delete the event, and the rule that it breaks: the event of another host needs one, any other event
+     * takes none (#1394)
+     *
+     * @param  array<mixed>  $input
+     */
+    private static function reason(User $user, Event $event, array $input): ?RemovalReason
+    {
+        Gate::forUser($user)->authorize('delete', $event);
+
+        return RemovalReason::forContent($input, self::hasAnotherHost($user, $event));
+    }
+
+    private static function hasAnotherHost(User $user, Event $event): bool
+    {
+        return $event->host_id !== null && $event->host_id !== $user->id;
     }
 
     /**
      * The broadcast leaves after the commit of the transaction around it: a decision that is refused sends nothing
+     *
+     * @param  Closure(Event): void  $assertMayDelete  Reads the rules of this delete from the locked row
      */
-    private static function apply(User $user, Event $event): void
+    private static function apply(User $user, Event $event, Closure $assertMayDelete): void
     {
-        $broadcast = DB::transaction(static function () use ($event): ?SpaceContentChanged {
+        $broadcast = DB::transaction(static function () use ($event, $assertMayDelete): ?SpaceContentChanged {
             // Another delete at the same moment ends first: this one then finds nothing (404)
             $locked = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
-            if (self::mustCancelFirst($locked)) {
-                throw new BusinessException(self::CANCEL_FIRST_MESSAGE);
-            }
+            $assertMayDelete($locked);
             // Built before the delete: it needs the space of the event. A draft sends nothing on the space channel
             $broadcast = $locked->isDraft() ? null : SpaceContentChanged::forEvent(SpaceContentChanged::EVENT_DELETED, $event);
             $locked->delete();
@@ -86,12 +111,14 @@ class DeleteEvent implements DeletesEvents
     }
 
     /**
-     * Whether a delete of the event is refused: published, its end now or later, and a Yes or a Replay only answer of a
-     * member who can read the space today. A No alone does not block it, nor the answer of a member who lost the access.
+     * Whether the person must cancel the event before its delete: the delete names no rule (the own event, or an event
+     * without a host), and the event is published, its end is now or later, and a member who can read the space today
+     * answered Yes or Replay only. A No alone does not block it, nor the answer of a member who lost the access.
      */
-    public static function mustCancelFirst(Event $event): bool
+    public static function mustCancelFirst(User $user, Event $event): bool
     {
-        return $event->state === KnowiiEventState::Published
+        return ! self::hasAnotherHost($user, $event)
+            && $event->state === KnowiiEventState::Published
             && ! $event->isPast()
             && $event->answers()->ofReaders()->whereIn('answer', [KnowiiEventAnswer::Yes->value, KnowiiEventAnswer::Replay->value])->exists();
     }

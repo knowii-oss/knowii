@@ -93,6 +93,12 @@ final class TeamRemovals
             // A first report can arrive before the item is locked
             $case ??= self::openCase($community, $kind, $item->cuid);
 
+            // The host of an event can change after a report: a case that the person may not decide on stays as it is, and
+            // the delete makes a case of its own, about the host of today. The open one closes when the night finds no event
+            if ($case !== null && $locked->model instanceof Event && ! Gate::forUser($user)->allows('decide', $case)) {
+                $case = null;
+            }
+
             if ($case !== null) {
                 self::assertMayRemove($user, $case, $locked);
                 // Read before the decision: the case was in the queue of these people
@@ -116,8 +122,9 @@ final class TeamRemovals
 
     /**
      * The right, read again under the lock. For a resource and an event, the policy of the delete is the one place of the
-     * rule (CommunityResourcePolicy::delete, EventPolicy::delete): it is the same rule as ModerationCasePolicy::decide, and a
-     * change of who deletes the item of another person is a change of that policy only.
+     * rule (CommunityResourcePolicy::delete, EventPolicy::delete): a change of who deletes the item of another person is a
+     * change of that policy only. For an event, it is the rule of ModerationCasePolicy::decide while the author of the case
+     * is the host of today; after a change of the host, remove() asks both.
      */
     private static function assertMayRemove(User $user, ModerationCase $case, ReportableItem $item): void
     {

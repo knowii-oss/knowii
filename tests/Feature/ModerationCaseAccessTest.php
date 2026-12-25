@@ -217,6 +217,27 @@ test('an event without a host has no author: rank 0; a host who left has the ran
         ->and(mcaReadersOf($ofFormerMember))->toBe(['owner', 'admin', 'moderator']);
 });
 
+test('a case of an event goes to the people who rank above its author and above the host of today', function (Closure $author, Closure $host, array $readers) {
+    $space = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $event = EventModel::factory()->inSpace($space)->hostedBy($author())->create();
+    $reporter = User::factory()->withUserProfile()->create();
+    $this->c['community']->users()->attach($reporter, ['role' => KnowiiCommunityMemberRole::Member]);
+    $case = app(ReportsContent::class)->report($reporter, $this->c['community'], ['item_kind' => 'event', 'item_cuid' => $event->cuid, 'reason' => 'spam'])->moderationCase;
+
+    $event->update(['host_id' => $host()?->id]);
+
+    expect($case->refresh()->author_id)->toBe($author()->id)
+        ->and(mcaReadersOf($case))->toBe($readers);
+})->with([
+    'a member, then the owner' => [fn () => test()->c['member'], fn () => test()->c['owner'], []],
+    'a member, then an admin' => [fn () => test()->c['member'], fn () => test()->c['admin'], ['owner']],
+    'a member, then another moderator' => [fn () => test()->c['member'], fn () => test()->c['otherModerator'], ['owner', 'admin']],
+    'a member, then no host' => [fn () => test()->c['member'], fn () => null, ['owner', 'admin', 'moderator']],
+    'a member, then a person who is not a member' => [fn () => test()->c['member'], fn () => test()->c['outsider'], ['owner', 'admin', 'moderator']],
+    'an admin, then a member' => [fn () => test()->c['otherAdmin'], fn () => test()->c['member'], ['owner']],
+    'a moderator, then a member' => [fn () => test()->c['otherModerator'], fn () => test()->c['member'], ['owner', 'admin']],
+]);
+
 test('the owner who also has a row of a member keeps the highest rank, as author and as reader', function () {
     $this->c['community']->users()->attach($this->c['owner'], ['role' => KnowiiCommunityMemberRole::Member]);
 

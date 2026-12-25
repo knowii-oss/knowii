@@ -29,15 +29,23 @@ final class ModerationCases
     private const int CASES_PER_QUERY = 500;
 
     /**
-     * The rank of the author of a case in its community, as CommunityRoles::rankOfUser() gives it: the owner the highest,
-     * then the role of their membership (one "when" for each role of KnowiiCommunityMemberRole), 0 for a deleted account or
-     * a person who is not a member. The ranks and the roles are bound (authorRankBindings()).
+     * The rank of a person of a case in its community, as CommunityRoles::rankOfUser() gives it: the owner the highest, then
+     * the role of their membership (one "when" for each role of KnowiiCommunityMemberRole), 0 for a deleted account, a person
+     * who is not a member or nobody. The ranks and the roles are bound (rankBindings()). AUTHOR_RANK_SQL is the author of
+     * the case, HOST_RANK_SQL the host of today of its event.
      */
     private const string AUTHOR_RANK_SQL = '(case when moderation_cases.author_id is null then 0'
         .' when moderation_cases.author_id = communities.owner_id then ?::int'
         .' else coalesce((select case author_member.role when ? then ?::int when ? then ?::int when ? then ?::int end'
         .' from community_members as author_member'
         .' where author_member.community_id = moderation_cases.community_id and author_member.user_id = moderation_cases.author_id'
+        .' limit 1), 0) end)';
+
+    private const string HOST_RANK_SQL = '(case when events.host_id is null then 0'
+        .' when events.host_id = communities.owner_id then ?::int'
+        .' else coalesce((select case host_member.role when ? then ?::int when ? then ?::int when ? then ?::int end'
+        .' from community_members as host_member'
+        .' where host_member.community_id = moderation_cases.community_id and host_member.user_id = events.host_id'
         .' limit 1), 0) end)';
 
     /**
@@ -186,8 +194,9 @@ final class ModerationCases
 
     /**
      * The pairs (community, person) of the cases: the people of the team who hold "delete content" (the owner, the admins,
-     * the moderators when the community gives them the right), who rank above the author of a case, and who read its space
-     * (the owner and the admins read every space; a profile and a direct message have none)
+     * the moderators when the community gives them the right), who rank above the author of a case and above the host of
+     * today of its event, and who read its space (the owner and the admins read every space; a profile and a direct message
+     * have none)
      *
      * @param  list<int>  $caseIds
      */
@@ -222,8 +231,10 @@ final class ModerationCases
             ->join('communities', 'communities.id', '=', 'moderation_cases.community_id')
             ->joinSub($owners->unionAll($team), 'deciders', 'deciders.community_id', '=', 'moderation_cases.community_id')
             ->join('users', 'users.id', '=', 'deciders.user_id')
+            ->leftJoin('events', 'events.id', '=', 'moderation_cases.event_id')
             ->whereIn('moderation_cases.id', $caseIds)
-            ->whereRaw(self::AUTHOR_RANK_SQL.' < deciders.decider_rank', self::authorRankBindings())
+            ->whereRaw(self::AUTHOR_RANK_SQL.' < deciders.decider_rank', self::rankBindings())
+            ->whereRaw(self::HOST_RANK_SQL.' < deciders.decider_rank', self::rankBindings())
             ->where(static function (QueryBuilder $space) use ($adminRank): void {
                 $space->where('deciders.decider_rank', '>=', $adminRank)
                     ->orWhere(static fn (QueryBuilder $none) => $none->whereNull('moderation_cases.space_id')->whereIn('moderation_cases.item_kind', KnowiiReportItemKind::withoutSpace()))
@@ -237,11 +248,12 @@ final class ModerationCases
     }
 
     /**
-     * The bindings of AUTHOR_RANK_SQL: the rank of the owner, then each role with its rank (CommunityRoles::rankOf())
+     * The bindings of AUTHOR_RANK_SQL and of HOST_RANK_SQL: the rank of the owner, then each role with its rank
+     * (CommunityRoles::rankOf())
      *
      * @return list<int|string>
      */
-    private static function authorRankBindings(): array
+    private static function rankBindings(): array
     {
         $bindings = [CommunityRoles::rankOf(null)];
         foreach (KnowiiCommunityMemberRole::cases() as $role) {

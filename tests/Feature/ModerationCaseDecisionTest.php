@@ -2,7 +2,6 @@
 
 use App\ApiRoutes;
 use App\Contracts\Chat\DeletesChatMessages;
-use App\Contracts\Events\SetsEventStates;
 use App\Contracts\Reports\DecidesModerationCases;
 use App\Contracts\Reports\ReportsContent;
 use App\Enums\KnowiiCommunityMemberRole;
@@ -31,6 +30,7 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Auth\Access\Events\GateEvaluated;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
@@ -431,25 +431,65 @@ test('a chat message, a resource and an event have no option for their replies',
     expect($case->fresh()?->status)->toBe(KnowiiModerationCaseStatus::Open);
 })->with(['chat_message', 'resource', 'event']);
 
-test('an event that a member plans to attend is cancelled first: "Remove" is refused and changes nothing, "Keep" stands', function () {
+test('the team removes an event that a member plans to attend in one step', function () {
     [$case, $event] = mcdReported('event');
     EventAnswer::factory()->to($event)->of($this->other)->yes()->create();
-    $remove = ['content_action' => 'removed', 'ground' => 'policy_spam'];
 
-    expect(mcdDecide($this->c['moderator'], $case->cuid, $remove)->assertStatus(422)->json('message'))->toBe('Cancel it first, so members are told.')
-        ->and($case->fresh()?->status)->toBe(KnowiiModerationCaseStatus::Open)
-        ->and($event->fresh())->not->toBeNull();
+    mcdDecide($this->c['moderator'], $case->cuid, ['content_action' => 'removed', 'ground' => 'policy_spam'])->assertOk();
 
-    // The people who decide on the event may cancel it
-    app(SetsEventStates::class)->setState($this->c['moderator'], $event->refresh(), ['state' => 'cancelled']);
-    mcdDecide($this->c['moderator'], $case->cuid, $remove)->assertOk();
     expect($event->fresh())->toBeNull()
         ->and($case->refresh()->resultForReporter())->toBe(KnowiiReportResult::Removed);
+});
 
-    [$kept, $other] = mcdReported('event');
-    EventAnswer::factory()->to($other)->of($this->other)->yes()->create();
-    mcdDecide($this->c['moderator'], $kept->cuid, ['content_action' => 'kept'])->assertOk();
-    expect($other->fresh())->not->toBeNull();
+test('the author of the case is the host at the first report: this person reads the statement, also after a change of the host', function () {
+    [$case, $event] = mcdReported('event');
+    $event->update(['host_id' => $this->other->id]);
+
+    mcdDecide($this->c['moderator'], $case->cuid, ['content_action' => 'removed', 'ground' => 'policy_spam'])->assertOk();
+
+    expect($event->fresh())->toBeNull()
+        ->and($case->refresh()->author_id)->toBe($this->author->id)
+        ->and(ModerationCase::query()->decisionsAbout($this->author)->pluck('id')->all())->toBe([$case->id])
+        ->and(ModerationCase::query()->decisionsAbout($this->other)->count())->toBe(0);
+});
+
+test('a decision on an event asks a rank above the author of the case and above the host of today', function () {
+    [$case, $event] = mcdReported('event');
+    $event->update(['host_id' => $this->c['admin']->id]);
+    $remove = ['content_action' => 'removed', 'ground' => 'policy_spam'];
+
+    mcdDecide($this->c['moderator'], $case->cuid, $remove)->assertNotFound();
+    mcdDecide($this->c['moderator'], $case->cuid, ['content_action' => 'kept'])->assertNotFound();
+    mcdDecide($this->c['admin'], $case->cuid, $remove)->assertNotFound();
+    expect($event->fresh())->not->toBeNull()->and($case->fresh()?->isOpen())->toBeTrue();
+
+    mcdDecide($this->c['owner'], $case->cuid, $remove)->assertOk();
+    expect($event->fresh())->toBeNull();
+});
+
+test('the rank above the host is read on the locked event: a host who changes at the same moment stops the removal', function () {
+    [$case, $event] = mcdReported('event');
+    $steps = [];
+    Event::listen(GateEvaluated::class, function (GateEvaluated $gate) use (&$steps, $event): void {
+        if ($gate->ability === 'decide') {
+            // Another host, after the first check of the right and before the lock
+            if ($steps === []) {
+                EventModel::query()->findOrFail($event->id)->update(['host_id' => $this->c['admin']->id]);
+            }
+            $steps[] = 'right';
+        }
+    });
+    Event::listen(QueryExecuted::class, function (QueryExecuted $query) use (&$steps): void {
+        if (str_contains($query->sql, 'from "events"') && str_contains($query->sql, 'for update')) {
+            $steps[] = 'lock';
+        }
+    });
+
+    mcdDecide($this->c['moderator'], $case->cuid, ['content_action' => 'removed', 'ground' => 'policy_spam'])->assertForbidden();
+
+    expect($steps)->toBe(['right', 'lock', 'right'])
+        ->and($event->fresh())->not->toBeNull()
+        ->and($case->fresh()?->isOpen())->toBeTrue();
 });
 
 test('an event that its host put back to draft: the team still decides on its case, and a moderator reads the copy only', function () {
