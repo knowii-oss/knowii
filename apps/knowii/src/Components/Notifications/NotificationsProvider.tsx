@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { Notification } from '@knowii/common';
+import type { Notification, UnseenLine } from '@knowii/common';
 import {
   knowiiApiClient,
   NOTIFICATIONS_URL,
@@ -54,6 +54,15 @@ interface NotificationsContextValue {
    * Called after each burst of events, and after a reconnection. Returns the function that stops listening.
    */
   subscribe: (listener: (change: NotificationsChange) => void) => () => void;
+  /**
+   * The page shows more comments now: these are their lines (#1853). They are marked as seen when the tab is visible
+   */
+  seeLines: (lines: UnseenLine[]) => void;
+  /**
+   * While the page has a later page of comments that is not loaded, a line that comes can be about a comment of that page:
+   * `load` then asks which lines the page shows, and calls seeLines(). Null when the page shows every comment
+   */
+  registerCommentPages: (load: (() => void) | null) => void;
 }
 
 interface PopupState {
@@ -75,15 +84,10 @@ const ANNOUNCE_LOOKUP = 5;
 // The lines of the pages that were marked, each one in the state that the page knew. "Back" shows an old page with its old lines:
 // a line that got a new reply since then stays new
 const seenPageLines = new Set<string>();
-const pageLineKey = (line: LineState) => `${line.cuid} ${line.updated_at}`;
-
-interface LineState {
-  cuid: string;
-  updated_at: string;
-}
+const pageLineKey = (line: UnseenLine) => `${line.cuid} ${line.updated_at}`;
 
 // The state that the page has goes with each line: a reply that the page does not show can have joined the line since then
-const markSeen = (lines: LineState[]) =>
+const markSeen = (lines: UnseenLine[]) =>
   knowiiApiClient.notifications.seen(
     [...new Set(lines.map((line) => line.cuid))],
     Object.fromEntries(lines.map((line) => [line.cuid, line.updated_at])),
@@ -256,8 +260,10 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
   // cannot see the tab. So a page that loads, or loads again, in a hidden tab waits for the member
   const unseenOnPage = page.props.unseenNotifications;
   const unseenOnPageRef = useRef(unseenOnPage);
+  // The lines of the comments that the page showed after its load
+  const shownLater = useRef<UnseenLine[]>([]);
   const seePage = useCallback(async () => {
-    const lines = (unseenOnPageRef.current ?? []).filter((line) => !seenPageLines.has(pageLineKey(line)));
+    const lines = [...(unseenOnPageRef.current ?? []), ...shownLater.current].filter((line) => !seenPageLines.has(pageLineKey(line)));
     if (lines.length === 0 || !isTabVisible()) {
       return;
     }
@@ -274,6 +280,17 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
     unseenOnPageRef.current = unseenOnPage;
     void seePage();
   }, [unseenOnPage, seePage]);
+  const seeLines = useCallback(
+    (lines: UnseenLine[]) => {
+      shownLater.current.push(...lines);
+      void seePage();
+    },
+    [seePage],
+  );
+  const loadShownLines = useRef<(() => void) | null>(null);
+  const registerCommentPages = useCallback((load: (() => void) | null) => {
+    loadShownLines.current = load;
+  }, []);
 
   useEffect(() => {
     const onVisibilityChange = () => {
@@ -304,7 +321,12 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
       });
       announce(fresh);
       showPopup(fresh);
-      arrivedOnPage.current.push(...fresh.filter(isOnPage));
+      const onPage = fresh.filter(isOnPage);
+      if (loadShownLines.current !== null && onPage.length > 0) {
+        loadShownLines.current();
+        return;
+      }
+      arrivedOnPage.current.push(...onPage);
       seeArrivals();
     },
     [announce, isOnPage, seeArrivals, showPopup],
@@ -421,8 +443,8 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
   );
 
   const value = useMemo<NotificationsContextValue>(
-    () => ({ count, messages, openPanel, registerPanel, setPanelOpen, refreshCount, subscribe }),
-    [count, messages, openPanel, registerPanel, setPanelOpen, refreshCount, subscribe],
+    () => ({ count, messages, openPanel, registerPanel, setPanelOpen, refreshCount, subscribe, seeLines, registerCommentPages }),
+    [count, messages, openPanel, registerPanel, setPanelOpen, refreshCount, subscribe, seeLines, registerCommentPages],
   );
 
   return (

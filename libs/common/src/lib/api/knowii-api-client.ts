@@ -199,8 +199,8 @@ import type { LockScreenUpdateInput, SpaceLockScreen } from '../types/space-lock
 import { spaceLockScreenSchema } from '../types/space-lock-screen.schema';
 import type { Author, Paginated, Pagination, Post, PostCreateInput, PostForm } from '../types/post.schema';
 import { authorSchema, paginationSchema, postSchema } from '../types/post.schema';
-import type { Comment, CommentForm } from '../types/comment.schema';
-import { commentSchema } from '../types/comment.schema';
+import type { Comment, CommentForm, CommentPage } from '../types/comment.schema';
+import { commentSchema, unseenLineSchema } from '../types/comment.schema';
 import type { Conversation, NewConversationForm } from '../types/conversation.schema';
 import { conversationSchema } from '../types/conversation.schema';
 import type { CatchUp, Notification } from '../types/notification.schema';
@@ -1194,14 +1194,22 @@ export const knowiiApiClient = {
     comments: {
       /**
        * One page of the comments (ADR 0073): at most `limit` comments, the replies counted, each thread then the next
-       * one. A page that starts inside a thread has its top-level comment again, with the next replies only
+       * one. A page that starts inside a thread has its top-level comment again, with the next replies only.
+       * `unseenNotifications`: the lines whose last comment is on this page (#1853)
        */
-      list: (subject: CommentSubject, offset = 0, limit: number = COMMENTS_PER_PAGE): Promise<ApiResult<Paginated<Comment>>> =>
-        apiPageRequest(
+      list: async (subject: CommentSubject, offset = 0, limit: number = COMMENTS_PER_PAGE): Promise<ApiResult<CommentPage>> => {
+        const result = await apiPageRequestWith(
           `${commentsPath(subject)}?${new URLSearchParams({ limit: String(limit), offset: String(offset) }).toString()}`,
           commentSchema,
+          z.object({ unseenNotifications: z.array(unseenLineSchema) }),
           'Failed to load the comments.',
-        ),
+        );
+        if (!result.ok) {
+          return result;
+        }
+        const { items, pagination, metadata } = result.data;
+        return { ok: true, message: result.message, data: { items, pagination, unseenNotifications: metadata.unseenNotifications } };
+      },
       create: (subject: CommentSubject, input: CommentForm & { parent_cuid?: string | null }): Promise<ApiResult<Comment>> =>
         apiRequest('post', commentsPath(subject), commentSchema, 'Failed to publish the comment.', input),
       update: (subject: CommentSubject, commentCuid: string, input: CommentForm): Promise<ApiResult<Comment>> =>

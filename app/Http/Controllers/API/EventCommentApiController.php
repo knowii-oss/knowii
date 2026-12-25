@@ -13,6 +13,7 @@ use App\Models\Event;
 use App\Models\Space;
 use App\Support\CommentThread;
 use App\Support\ItemDeleteRights;
+use App\Support\UnseenOnPage;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
@@ -37,7 +38,9 @@ class EventCommentApiController extends Controller
      * published or cancelled event of a public space (404 elsewhere, and for a draft), as the event itself.
      * Paged with `limit` and `offset` (at most 100 comments in one answer, the replies counted, default 100): a page that
      * starts inside a thread has its top-level comment again, with the next replies only. `metadata.totalCount` counts
-     * every comment of the item.
+     * every comment of the item. `metadata.unseenNotifications` holds the lines of your notifications that you did not see
+     * and whose last comment is on this page (`cuid` and `updated_at`): send them to `POST /notifications/seen` when the
+     * page is on screen. It is empty for a visitor, and for a token without the ability `notifications:read`.
      */
     #[QueryParameter('limit', description: 'Comments per answer, the replies counted (1 to 100, default 100)', type: 'int', example: 100)]
     #[QueryParameter('offset', description: 'Comments to skip, the replies counted (default 0)', type: 'int', example: 0)]
@@ -49,7 +52,7 @@ class EventCommentApiController extends Controller
 
         $page = CommentThread::page($event, CommentThread::pagination($request), $request->user());
 
-        return self::success('Comments', $page['metadata'], $page['items']->toResourceCollection());
+        return self::success('Comments', [...$page['metadata'], 'unseenNotifications' => UnseenOnPage::ofComments($request, $event, $page['shown'])], $page['items']->toResourceCollection());
     }
 
     /**

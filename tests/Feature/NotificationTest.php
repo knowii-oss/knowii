@@ -45,6 +45,8 @@ use App\Models\Post;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\CommentThread;
+use App\Support\Pagination;
 use App\Support\UnseenOnPage;
 use Illuminate\Broadcasting\BroadcastEvent;
 use Illuminate\Database\Eloquent\Collection;
@@ -1058,6 +1060,89 @@ test('a reply that joins a line after the page loaded keeps the line new; the ot
     expect($unseen())->toBe([]);
     $mark(['as_of' => [$joined->cuid => 'no date']])->assertStatus(400);
 });
+
+test('a page of comments gives only the lines whose last comment it shows, and the API gives the others with their page (#1853)', function (string $kind) {
+    $resources = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Resources]);
+    $events = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Events]);
+    $item = match ($kind) {
+        'post' => Post::factory()->inSpace($this->space)->create(['author_id' => $this->third->id]),
+        'resource' => CommunityResource::factory()->create(['community_id' => $this->community->id, 'space_id' => $resources->id]),
+        default => EventModel::factory()->create(['community_id' => $this->community->id, 'space_id' => $events->id, 'host_id' => $this->third->id]),
+    };
+    // 120 threads: the first ones and the last ones are one minute apart
+    $on = ['community_id' => $item->community_id, 'post_id' => null, 'community_resource_id' => null, 'event_id' => null];
+    $on[match ($kind) {
+        'post' => 'post_id', 'resource' => 'community_resource_id', default => 'event_id'
+    }] = $item->id;
+    $threads = Comment::factory()->count(120)
+        ->sequence(static fn ($sequence): array => ['created_at' => now()->subMinutes(200 - $sequence->index)])
+        ->create([...$on, 'author_id' => $this->author->id])->values();
+    $reply = fn (Comment $to) => app(CreatesComments::class)->create($this->replier, $item, ['body' => 'A reply', 'parent_cuid' => $to->cuid]);
+    [$early, $late] = [$reply($threads[0]), $reply($threads[119])];
+    $rows = ntfRows($this->author)->keyBy('comment_id');
+    $line = fn (Comment $comment): array => ['cuid' => $rows[$comment->id]->cuid, 'updated_at' => $rows[$comment->id]->updated_at?->toIso8601ZuluString()];
+
+    $slugs = ['communitySlug' => $this->community->slug, 'spaceSlug' => $item->space->slug];
+    $cuids = ['community' => $this->community->cuid, 'space' => $item->space->cuid];
+    [$url, $api] = match ($kind) {
+        'post' => [route('posts.show', [...$slugs, 'postSlug' => $item->slug]), ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_POST_COMMENTS, [...$cuids, 'post' => $item->cuid])],
+        'resource' => [route('resources.show', [...$slugs, 'resourceSlug' => $item->slug]), ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_RESOURCE_COMMENTS, [...$cuids, 'resource' => $item->cuid])],
+        default => [route('events.show', [...$slugs, 'eventSlug' => $item->slug]), ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENTS, [...$cuids, 'event' => $item->cuid])],
+    };
+
+    $this->actingAs($this->author)->get($url)->assertInertia(fn ($page) => $page->where('unseenNotifications', [$line($early)]));
+    expect($this->getJson($api)->assertOk()->json('metadata.unseenNotifications'))->toBe([$line($early)])
+        ->and($this->getJson($api.'?offset=100')->assertOk()->json('metadata.unseenNotifications'))->toBe([$line($late)])
+        // No answer marks a line, and nobody else gets it
+        ->and(ntfRows($this->author)->pluck('seen_at')->filter()->all())->toBe([])
+        ->and($this->actingAs($this->replier)->getJson($api.'?offset=100')->assertOk()->json('metadata.unseenNotifications'))->toBe([]);
+})->with(['post', 'resource', 'event']);
+
+test('a line that holds several comments belongs to the page of the last one (#1853)', function () {
+    $post = Post::factory()->inSpace($this->space)->create(['author_id' => $this->author->id]);
+    $first = ntfComment($this->replier, $post);
+    $mention = ntfComment($this->replier, $post, 'Hello @'.$this->author->username);
+    $second = ntfComment($this->third, $post);
+    $line = Notification::query()->where('user_id', $this->author->id)->where('comment_id', $first->id)->sole();
+    $given = fn (int $offset): array => array_column(UnseenOnPage::of($this->author, $post, CommentThread::page($post, new Pagination(1, $offset), $this->author)['shown']), 'cuid');
+    $mentionLine = Notification::query()->where('user_id', $this->author->id)->where('comment_id', $mention->id)->sole();
+
+    // The comment that mentions the member has its own line
+    expect([$given(0), $given(1), $given(2)])->toBe([[], [$mentionLine->cuid], [$line->cuid]]);
+
+    // A comment that is not there any more, or of a person whom the member blocked, holds nothing back
+    $second->forceFill(['deleted_at' => now()])->save();
+    expect($given(0))->toBe([$line->cuid]);
+    $second->forceFill(['deleted_at' => null])->save();
+    DB::table('user_blocks')->insert(['blocker_id' => $this->author->id, 'blocked_id' => $this->third->id, 'created_at' => now()]);
+    expect($given(0))->toBe([$line->cuid]);
+});
+
+test('a line about replies in several threads comes when all of them were shown (#1853)', function () {
+    $post = Post::factory()->inSpace($this->space)->create(['author_id' => $this->replier->id]);
+    [$one, $two] = [
+        Comment::factory()->onPost($post)->create(['author_id' => $this->replier->id, 'created_at' => now()->subMinutes(9)]),
+        Comment::factory()->onPost($post)->create(['author_id' => $this->replier->id, 'created_at' => now()->subMinutes(8)]),
+    ];
+    // The newest reply is in the first thread, the older one in the second
+    $older = Comment::factory()->replyTo($two)->create(['author_id' => $this->third->id, 'created_at' => now()->subMinutes(5)]);
+    Comment::factory()->replyTo($one)->create(['author_id' => $this->third->id, 'created_at' => now()->subMinutes(4)]);
+    $line = Notification::factory()->forComment($older, $this->author)->create(['kind' => KnowiiNotificationKind::ThreadComment, 'unseen_since' => null]);
+    $given = fn (int $offset): array => array_column(UnseenOnPage::of($this->author, $post, CommentThread::page($post, new Pagination(2, $offset), $this->author)['shown']), 'cuid');
+
+    expect([$given(0), $given(2)])->toBe([[], [$line->cuid]]);
+});
+
+test('a token reads the lines of a page of comments only with the ability of the notifications (#1853)', function (array $abilities, int $lines) {
+    $post = ntfPost($this->author, $this->space);
+    ntfComment($this->replier, $post);
+    $token = $this->author->createToken('Tests', $abilities)->plainTextToken;
+
+    $answer = $this->withToken($token)->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_POST_COMMENTS, ['community' => $this->community->cuid, 'space' => $this->space->cuid, 'post' => $post->cuid]))->assertOk();
+
+    expect($answer->json('data'))->toHaveCount(1)
+        ->and($answer->json('metadata.unseenNotifications'))->toHaveCount($lines);
+})->with([[['posts:read'], 0], [['posts:read', 'notifications:read'], 1]]);
 
 // The event
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { baseEntitySchema } from './base-entity.schema';
+import type { Paginated } from './post.schema';
 import { authorSchema } from './post.schema';
 import { MAX_LENGTH_COMMENT_BODY } from '../constants';
 
@@ -30,6 +31,18 @@ export type Comment = z.infer<typeof commentBaseSchema> & { replies?: Comment[] 
 export const commentSchema: z.ZodType<Comment> = commentBaseSchema.extend({
   replies: z.lazy(() => z.array(commentSchema)).optional(),
 });
+
+/**
+ * A line of the notifications that the page shows and that the member did not see yet, in the state that the page knows
+ * (#1393, #1853). WARNING: aligned with App\Support\UnseenOnPage (back-end)
+ */
+export const unseenLineSchema = z.object({ cuid: z.string(), updated_at: z.string() });
+export type UnseenLine = z.infer<typeof unseenLineSchema>;
+
+/**
+ * One page of comments (ADR 0073), with the lines whose last comment is on this page (#1853)
+ */
+export type CommentPage = Paginated<Comment> & { unseenNotifications: UnseenLine[] };
 
 /**
  * WARNING: aligned with CreateComment.php

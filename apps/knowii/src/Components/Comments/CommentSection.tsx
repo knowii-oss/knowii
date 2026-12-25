@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import type { Comment, CommentSubject, Community, ContentRemovalInput, Pagination, SpaceContentPayload } from '@knowii/common';
+import type { Comment, CommentSubject, Community, ContentRemovalInput, Pagination, SpaceContentPayload, UnseenLine } from '@knowii/common';
 import { knowiiApiClient, useAppData, useSocket } from '@knowii/common';
 import { FaChevronDown, FaChevronRight, FaLink, FaPen, FaReply, FaTrash } from 'react-icons/fa6';
 import { Button, Checkbox, ErrorBoundary, LoadMoreButton, MarkdownContent, RelativeTime, useFocusAfterRender } from '@/Components/ui';
 import { CommentForm } from './CommentForm';
 import { commentBecomesMarker, commentDeletionLine, commentsAfterDeletion } from './delete-rules';
 import { COMMENT_QUERY_PARAM, commentInAddress } from '@/Components/Notifications/notification-link';
+import { useNotificationsOptional } from '@/Components/Notifications/NotificationsProvider';
 import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
 import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
@@ -177,6 +178,8 @@ export function CommentSection(props: CommentSectionProps) {
   const { community, subject, currentUserCuid, canComment, closed = false, canModerate, onCountChange, onCommentsChange } = props;
   const { showToast } = useAppData();
   const isVisitor = useIsVisitor();
+  // The lines of the comments that the page shows count as seen, those of a later page do not (#1853)
+  const notifications = useNotificationsOptional();
   const [comments, setComments] = useState<Comment[]>(props.initialComments);
   // The next page of the comments (ADR 0073), null once every comment is loaded
   const [nextOffset, setNextOffset] = useState<number | null>(props.initialPagination?.nextOffset ?? null);
@@ -275,6 +278,7 @@ export function CommentSection(props: CommentSectionProps) {
         return;
       }
       update(withPage(latest.current.comments, result.data.items), result.data.pagination);
+      notifications?.seeLines(result.data.unseenNotifications);
     }
   };
 
@@ -367,19 +371,35 @@ export function CommentSection(props: CommentSectionProps) {
     let loaded: Comment[] = [];
     let offset: number | null = 0;
     let last: Pagination | null = null;
+    const lines: UnseenLine[] = [];
     while (offset !== null && (last === null || until === null || offset < until)) {
       const result = await knowiiApiClient.communities.comments.list(subject, offset);
       if (!result.ok) {
         return;
       }
       loaded = withPage(loaded, result.data.items);
+      lines.push(...result.data.unseenNotifications);
       last = result.data.pagination;
       offset = last.nextOffset;
     }
     if (last !== null) {
       update(loaded, { nextOffset: offset, totalCount: last.totalCount });
+      notifications?.seeLines(lines);
     }
   };
+  const reloadRef = useRef(reload);
+  useEffect(() => {
+    reloadRef.current = reload;
+  });
+  const hasLaterPage = nextOffset !== null;
+  const registerCommentPages = notifications?.registerCommentPages;
+  useEffect(() => {
+    if (!hasLaterPage || registerCommentPages === undefined) {
+      return;
+    }
+    registerCommentPages(() => void reloadRef.current());
+    return () => registerCommentPages(null);
+  }, [hasLaterPage, registerCommentPages]);
 
   const loadMore = async () => {
     const offset = latest.current.nextOffset;
@@ -395,6 +415,7 @@ export function CommentSection(props: CommentSectionProps) {
     }
     const before = latest.current.comments;
     update(withPage(before, result.data.items), result.data.pagination);
+    notifications?.seeLines(result.data.unseenNotifications);
     // The focus goes to the first new thread, else it stays on the button
     const first = result.data.items.find((thread) => !before.some((comment) => comment.cuid === thread.cuid));
     if (first) {

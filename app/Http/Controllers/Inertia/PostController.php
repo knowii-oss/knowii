@@ -46,7 +46,7 @@ class PostController extends Controller
             // The pagination of the comments (ADR 0073): the page loads the next ones
             'commentsPagination' => $comments['metadata']['pagination'],
             // The lines about this page: the client marks them as seen when the tab is visible (#1393). A partial reload has none
-            'unseenNotifications' => static fn (): array => UnseenOnPage::of($request->user(), $post),
+            'unseenNotifications' => static fn (): array => UnseenOnPage::of($request->user(), $post, $comments['shown']),
             'permissions' => [
                 'canManageSpaces' => Gate::check('manageSpaces', $community),
                 'canContribute' => Gate::check('contribute', $space),

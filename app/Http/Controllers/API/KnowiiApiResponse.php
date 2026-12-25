@@ -18,7 +18,7 @@ class KnowiiApiResponse implements JsonSerializable
     /**
      * Pagination and flags about the answer
      *
-     * @var array<string, bool|int|string|array<string, int|null>|null>|null
+     * @var array<string, bool|int|string|array<string, int|null>|list<array<string, string>>|null>|null
      */
     private ?array $metadata;
 
@@ -37,7 +37,7 @@ class KnowiiApiResponse implements JsonSerializable
     private bool $list = false;
 
     /**
-     * @param  array<string, bool|int|string|array<string, int|null>|null>|null  $metadata
+     * @param  array<string, bool|int|string|array<string, int|null>|list<array<string, string>>|null>|null  $metadata
      * @param  array<mixed>|JsonResource|null  $data  the JSON payload of the endpoint
      * @param  array<string, array<int, string>>|null  $errors
      */

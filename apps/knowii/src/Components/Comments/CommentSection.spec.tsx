@@ -2,7 +2,7 @@ import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import axe from 'axe-core';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Comment, Community, Paginated } from '@knowii/common';
+import type { Comment, CommentPage, Community } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { CommentSection } from './CommentSection';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
@@ -30,7 +30,7 @@ function comment(cuid: string, author: typeof ada, body: string, parent: string 
 /**
  * One page of comments that holds every comment (ADR 0073)
  */
-function onePage(items: Comment[], nextOffset: number | null = null, totalCount?: number): Paginated<Comment> {
+function onePage(items: Comment[], nextOffset: number | null = null, totalCount?: number): CommentPage {
   const total = totalCount ?? items.reduce((count, item) => count + 1 + (item.replies?.length ?? 0), 0);
   return {
     items,
@@ -43,6 +43,7 @@ function onePage(items: Comment[], nextOffset: number | null = null, totalCount?
       pageCount: Math.max(1, Math.ceil(total / 100)),
       totalCount: total,
     },
+    unseenNotifications: [],
   };
 }
 

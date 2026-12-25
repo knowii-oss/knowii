@@ -403,6 +403,16 @@ describe('the calls of the comments of an event (#1516)', () => {
     ]);
   });
 
+  it('gives the lines whose last comment is on the page (#1853)', async () => {
+    const pagination = { limit: 100, offset: 0, previousOffset: null, nextOffset: null, currentPage: 1, pageCount: 1, totalCount: 1 };
+    const unseenNotifications = [{ cuid: 'n1', updated_at: '2026-12-20T10:00:00Z' }];
+    answer({ data: [{ ...comment, deleted_at: null }], metadata: { totalCount: 1, pagination, unseenNotifications } });
+
+    const result = await knowiiApiClient.communities.comments.list(subject);
+
+    expect(result).toMatchObject({ ok: true, data: { pagination, unseenNotifications } });
+  });
+
   it('keeps the addresses of the comments of a post and of a resource', async () => {
     let fetchMock = answer({ data: [] });
     await knowiiApiClient.communities.comments.list({ communityCuid: 'c1', spaceCuid: 's1', postCuid: 'p1' });
