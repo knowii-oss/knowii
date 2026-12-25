@@ -105,7 +105,8 @@ test('a text without words says what it has, and the quote is the start of what 
     $post = (new Post)->forceFill(['body_html' => '<p>'.str_repeat('harbour ', 60).'</p>']);
 
     expect($of('<p>I use one inbox</p>'))->toBe(['I use one inbox'])
-        ->and($of('<p><img src="/a.png" alt="" /></p>'))->toBe(['Anna sent an image.'])
+        ->and($of('<p><img src="/a.png" alt="" /></p>'))->toBe(['Picture'])
+        ->and($of('<p><img src="/a.png" alt="A boat &amp; the sea" /></p>'))->toBe(['Picture: A boat & the sea'])
         ->and($of('<div class="video-embed not-prose"><p><a href="x">x</a></p></div>'))->toBe(['Anna sent a video.'])
         ->and(NotificationMailWords::quote(nmwItem()))->toBeNull()
         ->and(mb_strlen((string) NotificationMailWords::quote(nmwItem(with: ['quoted' => $post]))))->toBeGreaterThan(140)->toBeLessThanOrEqual(160);

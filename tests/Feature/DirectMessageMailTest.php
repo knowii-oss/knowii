@@ -241,16 +241,16 @@ test('the job holds no message, and the email holds its text, its conversation a
         ->and(NotificationMailWait::query()->sole()->due_at->toIso8601ZuluString())->toBe('2026-11-24T17:00:00Z');
 });
 
-test('the words that a member typed are text in the email, and an image is a sentence (#1393)', function () {
+test('the words that a member typed are text in the email, and a message with only a picture is its alternative text (#1393)', function () {
     $this->marc->forceFill(['name' => '<i>x</i>"'])->save();
-    waitingMessage($this->ada, $this->marc, ['body' => '![a](/x.png)', 'body_html' => '<p><img src="/x.png" alt="a" /></p>', 'created_at' => now()->subMinutes(5)], $this->talk);
+    waitingMessage($this->ada, $this->marc, ['body' => '![A boat at sea](/x.png)', 'body_html' => '<p><img src="/x.png" alt="A boat at sea" /></p>', 'created_at' => now()->subMinutes(5)], $this->talk);
     $this->message->forceFill(['body_html' => '<p>One &lt;b&gt;two <a href="https://other.example/x">three</a></p>'])->save();
 
     dmmQueueAndRun($this->ada);
 
     $html = (string) dmmSent()[0]->getHtmlBody();
     expect($html)->toContain('One &lt;b&gt;two three')->not->toContain('<i>')->not->toContain('<img')->not->toContain('other.example')
-        ->and(dmmText())->toContain(' sent an image.');
+        ->and(dmmText())->toContain('"Picture: A boat at sea"');
 });
 
 test('the messages of one conversation are one block, the oldest one first; another conversation is another block (#1393)', function () {
