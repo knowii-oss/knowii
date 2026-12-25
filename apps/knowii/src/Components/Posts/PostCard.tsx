@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import type { Post } from '@knowii/common';
 import { FaThumbtack } from 'react-icons/fa6';
-import { Card, MarkdownContent, RelativeTime } from '@/Components/ui';
+import { Card, RelativeTime } from '@/Components/ui';
 import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
 
@@ -12,11 +12,32 @@ export interface PostCardProps {
   canReact: boolean;
 }
 
+const countOf = (count: number, one: string, more: string) => `${count} ${count === 1 ? one : more}`;
+
 /**
- * A post in the list of a space: title (link to the post), author, date, the beginning of the text.
+ * "3 comments · 4 pictures · 1 video". The media only when there are some
+ */
+function countsOf(post: Post): string {
+  return [
+    post.comments_count !== undefined && countOf(post.comments_count, 'comment', 'comments'),
+    post.images_count > 0 && countOf(post.images_count, 'picture', 'pictures'),
+    post.videos_count > 0 && countOf(post.videos_count, 'video', 'videos'),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/**
+ * A post in the list of a space (#1593): title, author, date, the beginning of the text as plain text, a small picture, the
+ * reactions and the counts. A pinned post has the same card, with its marker.
+ *
+ * Accessibility: the title is the only heading and the only link, so the headings of the page are the titles of the posts.
+ * The picture is decorative: the counts say how many pictures and videos the post has.
  */
 export function PostCard({ post, href, communityCuid, canReact }: PostCardProps) {
   const headingId = `post-${post.cuid}-title`;
+  const counts = countsOf(post);
+
   return (
     <Card as="article" aria-labelledby={headingId} className="flex flex-col gap-2 p-4">
       <header className="flex flex-col gap-1">
@@ -43,16 +64,32 @@ export function PostCard({ post, href, communityCuid, canReact }: PostCardProps)
         <p className="text-xs wrap-anywhere text-muted">
           {post.author ? post.author.name : 'Deleted member'} · <RelativeTime date={post.created_at} />
           {post.edited_at && ' · edited'}
-          {post.comments_count !== undefined && ` · ${post.comments_count === 1 ? '1 comment' : `${post.comments_count} comments`}`}
         </p>
       </header>
-      <MarkdownContent html={post.body_html} className="line-clamp-4 text-sm" />
-      <ReactionBar
-        target={{ communityCuid, spaceCuid: post.space_cuid, postCuid: post.cuid }}
-        initialReactions={post.reactions}
-        canReact={canReact}
-        itemLabel={post.title}
-      />
+      {(post.excerpt || post.thumbnail_url) && (
+        <div data-slot="post-preview" className="flex items-start gap-3">
+          {post.excerpt && <p className="line-clamp-3 min-w-0 grow text-sm wrap-anywhere">{post.excerpt}</p>}
+          {post.thumbnail_url && (
+            <img
+              src={post.thumbnail_url}
+              alt=""
+              loading="lazy"
+              // The size is fixed, so the list does not move when the picture loads
+              className="size-16 shrink-0 rounded-md bg-overlay/10 object-cover sm:h-20 sm:w-30"
+            />
+          )}
+        </div>
+      )}
+      {/* The reactions come first: the emoji picker opens under its button, and needs the room on its right */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <ReactionBar
+          target={{ communityCuid, spaceCuid: post.space_cuid, postCuid: post.cuid }}
+          initialReactions={post.reactions}
+          canReact={canReact}
+          itemLabel={post.title}
+        />
+        {counts && <p className="text-xs text-muted">{counts}</p>}
+      </div>
     </Card>
   );
 }
