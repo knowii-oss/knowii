@@ -89,7 +89,7 @@ export function ChatRoom(props: ChatRoomProps) {
   const [deleting, setDeleting] = useState(false);
   const [threadOf, setThreadOf] = useState<ChatMessage | null>(null);
   const [replies, setReplies] = useState<ChatMessage[] | null>(null);
-  // The form goes away when the message is deleted, or when the member may no longer edit
+  // The form goes away when the message is deleted, when its thread closes, or when the member may no longer edit
   const editable = editing?.place === 'thread' ? [...(threadOf ? [threadOf] : []), ...(replies ?? [])] : messages;
   const edited =
     (editing && props.canEditOwn !== false && editable.find((message) => message.cuid === editing.cuid && !message.deleted_at)) || null;
@@ -491,7 +491,6 @@ export function ChatRoom(props: ChatRoomProps) {
         onClose={() => {
           setThreadOf(null);
           setReplies(null);
-          setEditing((current) => (current?.place === 'thread' ? null : current));
         }}
         communityCuid={props.communityCuid}
         follow={props.follow}
