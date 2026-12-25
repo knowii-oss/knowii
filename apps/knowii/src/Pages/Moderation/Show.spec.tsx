@@ -4,8 +4,9 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
 import type { Community, ModerationCase } from '@knowii/common';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient, MODERATION_GROUND_LABELS } from '@knowii/common';
 import { fakeEcho } from '@/test-utils/fake-echo';
+import { sentenceText } from '@/test-utils/sentence-text';
 import ModerationShowPage from './Show';
 
 const layout = vi.hoisted(() => ({ title: '', breadcrumb: [] as Array<{ label: string; href?: string }> }));
@@ -305,9 +306,9 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
           cuid: 'm0',
           result: 'Kept',
           content_action: 'kept',
-          member_removed: false,
-          ground: null,
-          note: null,
+          member_removed: true,
+          ground: 'policy_harassment',
+          note: 'It insults a member',
           decided_by: ana,
           decided_at: new Date('2026-12-10T09:00:00Z'),
         },
@@ -316,6 +317,10 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
 
     const earlier = screen.getByRole('region', { name: 'Earlier decisions on this item' });
     expect(earlier).toHaveTextContent('Kept. Decided by Ana Admin on Dec 10, 2026.');
+    expect(within(earlier).getByText(`Rule: ${MODERATION_GROUND_LABELS.policy_harassment}`)).toBeInTheDocument();
+    expect(within(earlier).getByText('It insults a member')).toHaveAttribute('dir', 'auto');
+    // The open case has no decision of its own
+    expect(screen.getAllByText(/^Rule: /)).toHaveLength(1);
     await expectNoAxeViolations();
   });
 
@@ -326,12 +331,18 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
       result: 'Removed',
       content_action: 'removed',
       ground: 'policy_spam',
+      note: 'The same link\nin every space',
       decided_by: ana,
       decided_at: new Date('2026-12-20T09:00:00Z'),
       closed_at: new Date('2026-12-20T09:00:00Z'),
     });
 
-    expect(screen.getByText('Decided by Ana Admin on Dec 20, 2026: Removed.')).toBeInTheDocument();
+    const state = screen.getByText('Decided by Ana Admin on Dec 20, 2026: Removed.');
+    const rule = screen.getByText(`Rule: ${MODERATION_GROUND_LABELS.policy_spam}`);
+    const note = screen.getByText(sentenceText('Note to the author: The same link\nin every space'));
+    // The decision reads in one go: who, the rule, the note
+    expect(state.compareDocumentPosition(rule)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(rule.compareDocumentPosition(note)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.getByRole('link', { name: 'Next open report' })).toHaveAttribute('href', '/moderation-cases.show/atlas/m2');
     expect(screen.queryByRole('group', { name: 'What do you do?' })).not.toBeInTheDocument();
     await expectNoAxeViolations();

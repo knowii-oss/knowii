@@ -4,8 +4,9 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
 import type { Community, ModerationCase } from '@knowii/common';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient, MODERATION_GROUND_LABELS } from '@knowii/common';
 import { emitSocketEvent, fakeEcho } from '@/test-utils/fake-echo';
+import { sentenceText } from '@/test-utils/sentence-text';
 import ModerationIndexPage from './Index';
 
 const layout = vi.hoisted(() => ({ title: '', breadcrumb: [] as Array<{ label: string; href?: string }> }));
@@ -164,14 +165,24 @@ describe('the queue of the team (#1394, design 6.4 points 2 to 4)', () => {
         status: 'decided',
         result: 'Kept, and the author was removed from the community',
         decided_by: { cuid: 'u2', name: 'Ana Admin', username: 'ana', avatar_url: null },
+        ground: 'community_rules',
+        note: 'Rule 3: no selling.',
       }),
       line('m2', { status: 'gone', result: 'No longer there', excerpt: null, content_title: null }),
     ]);
 
     const items = within(screen.getByRole('list', { name: 'Closed reports' })).getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('Kept, and the author was removed from the community. Decided by Ana Admin');
+    expect(items[0]).toHaveTextContent(`Rule: ${MODERATION_GROUND_LABELS.community_rules}`);
+    // Two lines of the note at most: the page of the case has the whole note
+    expect(
+      within(items[0] as HTMLElement)
+        .getByText(sentenceText('Note to the author: Rule 3: no selling.'))
+        .closest('p'),
+    ).toHaveClass('line-clamp-2');
     expect(items[1]).toHaveTextContent('No longer there');
     expect(items[1]).not.toHaveTextContent('Decided by');
+    expect(items[1]).not.toHaveTextContent('Rule:');
     expect(within(screen.getByRole('navigation', { name: 'Reports by state' })).getByRole('link', { name: 'Closed' })).toHaveAttribute(
       'aria-current',
       'page',

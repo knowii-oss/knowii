@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import type { ModerationCase } from '@knowii/common';
 import { MODERATION_CASE_URL, NO_TEXT_TO_PREVIEW, REPORT_REASON_LABELS } from '@knowii/common';
 import { Card, RelativeTime, useAccountTimeZone } from '@/Components/ui';
+import { DecisionReasons } from './DecisionReasons';
 import { authorName, caseDate, kindAndPlace, MODERATION_WORDS, peopleReported } from './moderation-words';
 
 export interface ModerationCaseListProps {
@@ -20,8 +21,9 @@ export interface ModerationCaseListProps {
 /**
  * The lines of the queue of the team (#1394, reports design 6.4 point 3): a `ul`, one `li` per case, each with a heading
  * whose link opens the case. A line says the kind and the place, the author, the excerpt of the copy as plain text, how
- * many people reported and their reasons in words (or that the team found it), and the age (the full date for a screen reader). A closed line adds
- * the result, in the words of the server, and who decided. It never names who reported.
+ * many people reported and their reasons in words (or that the team found it), and the age (the full date for a screen
+ * reader). A closed line adds the result, in the words of the server, who decided, the rule and the start of the note. It never
+ * names who reported.
  */
 export function ModerationCaseList({ cases, communitySlug, label, busy = false }: ModerationCaseListProps) {
   const zone = useAccountTimeZone();
@@ -62,6 +64,7 @@ export function ModerationCaseList({ cases, communitySlug, label, busy = false }
                 {moderationCase.status === 'decided' && `. Decided by ${moderationCase.decided_by?.name ?? MODERATION_WORDS.deletedMember}`}
               </p>
             )}
+            <DecisionReasons decision={moderationCase} short />
           </Card>
         </li>
       ))}
