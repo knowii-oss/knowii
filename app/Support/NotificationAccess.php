@@ -48,20 +48,21 @@ final class NotificationAccess
 
     /**
      * The spaces of the community that the member can view, by id (#1476): the reading rule of SpacePolicy::view for each
-     * space, with the spaces, their access groups and their space groups loaded at once and the role of the member read once
-     * (no query per space).
+     * space, with no query per space (ReadableSpaces).
      *
      * @return Collection<int, Space>
      */
     public static function viewableSpaces(User $user, Community $community): Collection
     {
-        $spaces = Space::query()->with(['accessGroups', 'spaceGroup.accessGroups'])->where('community_id', $community->id)->get();
+        // A public space is readable by everyone, but only a member of the community is told about it
+        if (! $user->belongsToCommunity($community)) {
+            return new Collection;
+        }
 
-        return CommunityRoles::withKnownAdmins(
-            $community,
-            [$user->id],
-            static fn (): Collection => $spaces->filter(static fn (Space $space): bool => self::canView($user, $community, $space))->keyBy('id'),
-        );
+        $spaces = Space::query()->where('community_id', $community->id)->get();
+        $spaces->each(static fn (Space $space) => $space->setRelation('community', $community));
+
+        return ReadableSpaces::among($user, $spaces);
     }
 
     /**
