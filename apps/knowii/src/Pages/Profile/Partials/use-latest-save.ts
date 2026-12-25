@@ -17,7 +17,8 @@ export interface LatestSave<T> {
   value: T;
   busy: boolean;
   save: (next: T) => Promise<SaveOutcome>;
-  // The server has another value, from another place. While a save runs, nothing changes: that save wins
+  // The server has another value, from another place. While a save runs, the control keeps its value: that save wins, and the
+  // other value comes back only when it is refused
   follow: (value: T) => void;
 }
 
@@ -70,8 +71,8 @@ export function useLatestSave<T extends string>(storedAtStart: T, send: (value: 
   };
 
   const follow = useCallback((next: T) => {
+    stored.current = next;
     if (!running.current) {
-      stored.current = next;
       wanted.current = next;
       certain.current = true;
       setValue(next);
