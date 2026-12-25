@@ -248,4 +248,22 @@ describe('the lines of the comments that the page shows are seen (#1853)', () =>
       lines.slice(100).map(({ cuid }) => cuid),
     ]);
   });
+
+  it('sends the lines again at the next return to the tab when one of the parts failed', async () => {
+    await open('parts');
+    await waitFor(() => expect(api.seen).toHaveBeenCalledTimes(1));
+    const lines = Array.from({ length: 150 }, (_, number) => line(`parts-${number}`));
+    list.mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { items: [comment('c2')], pagination: pagination(null), unseenNotifications: lines },
+    });
+    api.seen.mockResolvedValueOnce({ ok: false, message: 'Failed', errors: {} } as never);
+    await userEvent.click(screen.getByRole('button', { name: 'Load more comments' }));
+    await waitFor(() => expect(api.seen).toHaveBeenCalledTimes(3));
+
+    await act(async () => setVisibility('visible'));
+
+    expect(api.seen).toHaveBeenCalledTimes(5);
+  });
 });
