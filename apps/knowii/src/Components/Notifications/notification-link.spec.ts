@@ -122,6 +122,36 @@ describe('notificationHref (#1484)', () => {
     expect(threadOf(makeNotification('a', { kind: 'event_comment', level: 1, target }))).toBeNull();
   });
 
+  it('opens the report or the decision on "Your reports", without a space (#1480)', () => {
+    const none: NotificationTarget = {
+      post_slug: null,
+      post_cuid: null,
+      comment_cuid: null,
+      chat_message_cuid: null,
+      thread_cuid: null,
+      resource_cuid: null,
+      resource_slug: null,
+      page_slug: null,
+      event_cuid: null,
+      event_slug: null,
+      report_cuid: null,
+      decision_cuid: null,
+    };
+    const withQuery = (name: string, params: Record<string, string>) => `/${name}?${new URLSearchParams(params).toString()}`;
+
+    expect(
+      notificationHref(makeNotification('a', { kind: 'report_result', space: null, target: { ...none, report_cuid: 'r1' } }), withQuery),
+    ).toBe('/user-reports.index?report=r1#report-r1');
+    // The query in alphabetical order: the router keeps the fragment
+    expect(
+      notificationHref(
+        makeNotification('a', { kind: 'moderation_decision', space: null, target: { ...none, decision_cuid: 'd1' } }),
+        withQuery,
+      ),
+    ).toBe('/user-reports.index?decision=d1&view=decisions#decision-d1');
+    expect(threadOf(makeNotification('a', { kind: 'report_result', space: null, target: { ...none, report_cuid: 'r1' } }))).toBeNull();
+  });
+
   it('has no address without a space, or without a target', () => {
     expect(notificationHref(makeNotification('a', { space: null }), route)).toBeNull();
     const empty: NotificationTarget = {

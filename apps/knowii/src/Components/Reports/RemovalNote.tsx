@@ -1,10 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { USER_REPORTS_DECISION_QUERY_PARAM, USER_REPORTS_URL, USER_REPORTS_VIEW_QUERY_PARAM } from '@knowii/common';
-
-/**
- * The element of one decision on the page "Your reports"
- */
-export const decisionAnchor = (cuid: string) => `decision-${cuid}`;
+import { decisionAnchor } from './anchors';
 
 export interface RemovalNoteProps {
   communityName: string;

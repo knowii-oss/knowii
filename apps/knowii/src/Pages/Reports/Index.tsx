@@ -6,17 +6,18 @@ import {
   REPORT_ITEM_KIND_LABELS,
   REPORT_REASON_LABELS,
   useAppData,
+  USER_REPORTS_DECISION_QUERY_PARAM,
   USER_REPORTS_PAGE_SIZE,
+  USER_REPORTS_REPORT_QUERY_PARAM,
   USER_REPORTS_URL,
   USER_REPORTS_VIEW_QUERY_PARAM,
-  useTypedPage,
 } from '@knowii/common';
 import { FaFlag } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import { caseDate } from '@/Components/Moderation/moderation-words';
-import { decisionAnchor } from '@/Components/Reports/RemovalNote';
-import { kindInCommunity, notDecidedText, REPORT_WORDS } from '@/Components/Reports/report-words';
+import { decisionAnchor, reportAnchor } from '@/Components/Reports/anchors';
+import { kindInCommunity, REPORT_WORDS } from '@/Components/Reports/report-words';
 import {
   Button,
   ConfirmDialog,
@@ -42,8 +43,6 @@ const linkClasses =
   'touch-target w-fit rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 const rowClasses =
   'flex scroll-mt-24 scroll-mb-4 flex-col gap-2 rounded-lg border border-border p-4 outline-none focus:outline-2 focus:outline-offset-2 focus:outline-solid focus:outline-primary';
-
-const reportAnchor = (cuid: string) => `report-${cuid}`;
 
 /**
  * "Your reports" (#1394, reports design 6.3): the reports that the person sent, with the result in the words of the server
@@ -160,6 +159,40 @@ function useRows<T extends { cuid: string }>(
   return { items, nextOffset, loaded, error, loading, loadMore, remove, refresh };
 }
 
+/**
+ * The row that the address of the page names gets the focus: by its hash, else by its query, because the hash is lost when
+ * the sign-in page comes first
+ */
+function useLinkedRow(anchor: (cuid: string) => string, parameter: string) {
+  useEffect(() => {
+    const { hash, search } = window.location;
+    const cuid = new URLSearchParams(search).get(parameter);
+    const id = hash.startsWith(`#${anchor('')}`) ? hash.slice(1) : cuid !== null ? anchor(cuid) : null;
+    const target = id !== null ? document.getElementById(id) : null;
+    if (!target) {
+      return;
+    }
+    focusInView(target);
+    // After Back, Forward or a reload, Inertia restores the old scroll position in the frame that follows its event
+    // `navigate`. The row that has the focus comes into view after that, in the same frame
+    let frame = 0;
+    const stop = router.on('navigate', () => {
+      stop();
+      frame = window.requestAnimationFrame(() => {
+        if (document.activeElement === target) {
+          // The scroll of the page is smooth: the one of the router is stopped first, else it goes on after this one
+          window.scrollTo({ top: window.scrollY, behavior: 'instant' });
+          target.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        }
+      });
+    });
+    return () => {
+      stop();
+      window.cancelAnimationFrame(frame);
+    };
+  }, [anchor, parameter]);
+}
+
 function MoreRows({ rows }: { rows: Pick<ReturnType<typeof useRows>, 'loaded' | 'error' | 'loading' | 'loadMore' | 'nextOffset'> }) {
   return (
     <>
@@ -183,8 +216,9 @@ function MoreRows({ rows }: { rows: Pick<ReturnType<typeof useRows>, 'loaded' | 
 function SentList({ reports, nextOffset }: { reports: Report[]; nextOffset: number | null }) {
   const zone = useAccountTimeZone();
   const { showToast } = useAppData();
-  const instance = useTypedPage().props.instance;
   const rows = useRows(reports, nextOffset, knowiiApiClient.users.reports.list, reportAnchor);
+  // The line and the email about a result open one report (#1480)
+  useLinkedRow(reportAnchor, USER_REPORTS_REPORT_QUERY_PARAM);
   const [asking, setAsking] = useState<Report | null>(null);
   // The row that gets the focus once the question is closed after a withdraw: the button that opened it is gone
   const focusAfterClose = useRef<string | null>(null);
@@ -235,9 +269,8 @@ function SentList({ reports, nextOffset }: { reports: Report[]; nextOffset: numb
                   {REPORT_WORDS.yourText}: <span dir="auto">{report.text}</span>
                 </p>
               )}
-              {report.result === 'not_decided' && instance?.contactEmail && (
-                <p className="text-sm">{notDecidedText(instance.operator, instance.contactEmail)}</p>
-              )}
+              {/* Who decided, or why nobody did, and how to contest: the words of the server (#1480) */}
+              {report.result_text !== null && <p className="text-sm wrap-anywhere">{report.result_text}</p>}
               {(report.item_url !== null || report.result === 'open') && (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                   {report.item_url !== null && (
@@ -285,34 +318,8 @@ function SentList({ reports, nextOffset }: { reports: Report[]; nextOffset: numb
 
 function DecisionList({ decisions, nextOffset }: { decisions: ModerationDecision[]; nextOffset: number | null }) {
   const rows = useRows(decisions, nextOffset, knowiiApiClient.users.moderationDecisions.list, decisionAnchor);
-
-  // "See why" of a marker opens one decision: it gets the focus
-  useEffect(() => {
-    const target = window.location.hash.startsWith(`#${decisionAnchor('')}`)
-      ? document.getElementById(window.location.hash.slice(1))
-      : null;
-    if (!target) {
-      return;
-    }
-    focusInView(target);
-    // After Back, Forward or a reload, Inertia restores the old scroll position in the frame that follows its event
-    // `navigate`. The decision that has the focus comes into view after that, in the same frame
-    let frame = 0;
-    const stop = router.on('navigate', () => {
-      stop();
-      frame = window.requestAnimationFrame(() => {
-        if (document.activeElement === target) {
-          // The scroll of the page is smooth: the one of the router is stopped first, else it goes on after this one
-          window.scrollTo({ top: window.scrollY, behavior: 'instant' });
-          target.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-        }
-      });
-    });
-    return () => {
-      stop();
-      window.cancelAnimationFrame(frame);
-    };
-  }, []);
+  // "See why" of a marker, and the line and the email about a decision (#1480), open one decision
+  useLinkedRow(decisionAnchor, USER_REPORTS_DECISION_QUERY_PARAM);
 
   return (
     <>

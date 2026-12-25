@@ -99,6 +99,8 @@ export const USER_REPORTS_URL = 'user-reports.index';
 // UserReportsPageController.php
 export const USER_REPORTS_VIEW_QUERY_PARAM = 'view';
 export const USER_REPORTS_DECISION_QUERY_PARAM = 'decision';
+// The report that a line or an email about its result opens (#1480)
+export const USER_REPORTS_REPORT_QUERY_PARAM = 'report';
 export const USER_REPORTS_PAGE_SIZE = 20;
 
 // Resources

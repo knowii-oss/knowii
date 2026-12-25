@@ -5,7 +5,7 @@ import { followReasonSchema } from './notification-follow.schema';
 import { authorSchema } from './post.schema';
 
 /**
- * The kinds of notifications (#1474, #1497, ADR 0042): level 1 ("Needs you") and level 2 ("Following").
+ * The kinds of notifications (#1474, #1497, ADR 0042): level 0 ("Account"), level 1 ("Needs you") and level 2 ("Following").
  * WARNING: aligned with KnowiiNotificationKind.php
  */
 export const notificationKindSchema = z.enum([
@@ -29,6 +29,10 @@ export const notificationKindSchema = z.enum([
   // The replay of an event that the member answered: Replay only (level 1), Yes (level 2) (#1482, kind 29)
   'event_replay',
   'event_replay_yes',
+  // The team of a community removed content of the person, or the person from the community (#1480, level 0)
+  'moderation_decision',
+  // The result of a report that the person sent (#1480, level 0)
+  'report_result',
 ]);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
 
@@ -48,6 +52,9 @@ export const notificationReasonSchema = z.enum([
   'answered_event',
   'said_yes',
   'asked_replay',
+  // The two reasons of a line about a decision on a report (#1480)
+  'decision_about_you',
+  'sent_report',
 ]);
 export type NotificationReason = z.infer<typeof notificationReasonSchema>;
 
@@ -77,6 +84,9 @@ export const notificationTargetSchema = z.object({
   // A new event (#1513), or the event of a comment (#1516, then with `comment_cuid`): the line opens the event page
   event_cuid: z.string().nullable(),
   event_slug: z.string().nullable(),
+  // A line about a decision on a report (#1480): the report of the reader, or the decision about the reader
+  report_cuid: z.string().nullable().optional(),
+  decision_cuid: z.string().nullable().optional(),
 });
 export type NotificationTarget = z.infer<typeof notificationTargetSchema>;
 
@@ -87,7 +97,7 @@ export type NotificationTarget = z.infer<typeof notificationTargetSchema>;
 export const notificationSchema = z.object({
   cuid: z.string(),
   kind: notificationKindSchema,
-  // 1 "Needs you", 2 "Following"
+  // 0 "Account" (in "Needs you"), 1 "Needs you", 2 "Following"
   level: z.number().int(),
   // The code of "Why did I get this?"
   reason: notificationReasonSchema,
@@ -103,6 +113,8 @@ export const notificationSchema = z.object({
   others_count: z.coerce.number().int(),
   // The live posts, comments, replies or lessons that a bundled row holds
   items_count: z.coerce.number().int(),
+  // The whole line in the words of the server, for a line about a decision on a report (#1480); null for the other kinds
+  message: z.string().nullable().optional(),
   title: z.string().nullable(),
   excerpt: z.string(),
   // What the client needs to open the exact item
@@ -189,6 +201,11 @@ export const EVENT_ANSWER_KINDS: readonly NotificationKind[] = [
 ];
 
 /**
+ * The lines about a decision on a report (#1480): the server gives their words, and they name nobody
+ */
+export const MODERATION_KINDS: readonly NotificationKind[] = ['moderation_decision', 'report_result'];
+
+/**
  * The word of the marker of an unread line, shown before its sentence: no sentence starts with it (#1799)
  */
 export const NOTIFICATION_NEW_MARKER = 'New';
@@ -204,6 +221,7 @@ export const NOTIFICATION_NEW_MARKER = 'New';
  * 4. For an event that the member answered (#1482): "Moved: <title>. New time: <start>", "Place or meeting address changed:
  *    <title>", "Cancelled: <title>", "Back on: <title>, <start>"; "Tomorrow, 17:00 Central European Standard Time: <title>"
  *    for a reminder (the day in words when it is today or tomorrow); "The replay of <title> is ready". No name, no count.
+ * 5. For a decision on a report (#1480): the words of the server, as they come
  *
  * No sentence starts with the word of the marker of an unread line (`NOTIFICATION_NEW_MARKER`, #1799).
  */
@@ -249,6 +267,9 @@ export function notificationSentence(notification: Notification, zone?: string |
     case 'event_replay':
     case 'event_replay_yes':
       return eventAnswerSentence({ ...notification, kind: notification.kind }, zone) ?? '';
+    case 'moderation_decision':
+    case 'report_result':
+      return notification.message ?? 'A decision about a report';
   }
 }
 
@@ -347,7 +368,7 @@ export function notificationShowsItem(notification: Pick<Notification, 'kind' | 
 /**
  * The sentence of "Why did I get this?", from the code of the reason (design 8.1)
  */
-export function notificationReasonSentence(notification: Pick<Notification, 'reason' | 'follow_reason' | 'space'>): string {
+export function notificationReasonSentence(notification: Pick<Notification, 'reason' | 'follow_reason' | 'space' | 'community'>): string {
   const space = notification.space?.name;
   switch (notification.reason) {
     case 'wrote_post':
@@ -377,6 +398,11 @@ export function notificationReasonSentence(notification: Pick<Notification, 'rea
       return 'You said Yes to this event.';
     case 'asked_replay':
       return 'You said Replay only to this event, so you are told when its replay is ready.';
+    // [W] #1480
+    case 'decision_about_you':
+      return `The team of ${notification.community.name} decided about your content or your membership.`;
+    case 'sent_report':
+      return 'You sent a report.';
   }
 }
 
@@ -398,6 +424,8 @@ export type CatchUpLineKind = z.infer<typeof catchUpLineKindSchema>;
  */
 export const catchUpLineSchema = z.object({
   kind: catchUpLineKindSchema,
+  // The whole line, for a line about a decision on a report (#1480); null for the other lines
+  message: z.string().nullable().optional(),
   title: z.string().nullable(),
   excerpt: z.string(),
   space: namedSchema.nullable(),
@@ -432,11 +460,11 @@ export const NO_TEXT_TO_PREVIEW = 'No text to preview';
 /**
  * The first line of a line of the card: the title, else the excerpt, else the words for a text that shows nothing,
  * so that the link always has a text. A line about an event that the member answered gives
- * the sentence of what happened, in the zone of the reader (#1482)
+ * the sentence of what happened, in the zone of the reader (#1482), and a line about a decision on a report its words (#1480)
  */
 export function catchUpLineHeadline(
   line: Pick<CatchUpLine, 'title' | 'excerpt'> &
-    Partial<Pick<CatchUpLine, 'notification_kind' | 'event_change' | 'event_starts_at' | 'event_ends_at'>>,
+    Partial<Pick<CatchUpLine, 'message' | 'notification_kind' | 'event_change' | 'event_starts_at' | 'event_ends_at'>>,
   zone?: string | null,
 ): string {
   // A line about an event that the member answered says what happened (#1482): "Cancelled: <title>"
@@ -447,7 +475,7 @@ export function catchUpLineHeadline(
       return sentence;
     }
   }
-  return line.title || line.excerpt || NO_TEXT_TO_PREVIEW;
+  return line.message || line.title || line.excerpt || NO_TEXT_TO_PREVIEW;
 }
 
 /**

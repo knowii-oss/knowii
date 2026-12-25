@@ -41,7 +41,7 @@ beforeAll(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  window.location.hash = '';
+  window.history.replaceState(null, '', '/');
 });
 
 const atlas = { cuid: 'c1', slug: 'atlas', name: 'Atlas Garden' };
@@ -56,6 +56,7 @@ const report = (values: Partial<Report> = {}): Report => ({
   good_faith: false,
   result: 'open',
   result_label: 'Open',
+  result_text: null,
   item_url: '/the-post',
   created_at: new Date('2026-12-18T09:00:00Z'),
   ...values,
@@ -117,7 +118,13 @@ describe('"Reports you sent" (#1394, design 6.3)', () => {
       reports: [
         report(),
         report({ cuid: 'r2', result: 'kept_member_removed', result_label: 'Words of the server', item_url: null, text: null }),
-        report({ cuid: 'r3', result: 'not_decided', result_label: 'Not decided', item_url: null }),
+        report({
+          cuid: 'r3',
+          result: 'not_decided',
+          result_label: 'Not decided',
+          result_text: 'The words of the server on how to contest.',
+          item_url: null,
+        }),
         report({ cuid: 'r4', item_url: null }),
         report({ cuid: 'r5', item_kind: 'event', item_url: '/the-event', result: 'removed', result_label: 'Removed' }),
       ],
@@ -143,8 +150,9 @@ describe('"Reports you sent" (#1394, design 6.3)', () => {
     // An open report on an item that the reader can no longer open
     expect(within(rows[3]).getByRole('button', { name: /^Withdraw/ })).toBeInTheDocument();
     expect(within(rows[3]).queryByText('Open the post')).not.toBeInTheDocument();
-    expect(rows[2]).toHaveTextContent('You can write to Example Ltd, who runs this platform: help@example.com.');
-    expect(rows[1]).not.toHaveTextContent('help@example.com');
+    // How to contest: the words of the server only (#1480)
+    expect(rows[2]).toHaveTextContent('The words of the server on how to contest.');
+    expect(document.body).not.toHaveTextContent('help@example.com');
     expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
   });
 
@@ -363,6 +371,27 @@ describe('"Decisions about your content" (#1394, design 6.3 and 11.3)', () => {
     inertia.navigated.forEach((listener) => listener());
     await frame();
     expect(scroll).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['sent', '?report=r2', '', 'report-r2'],
+    ['decisions', '?decision=d2&view=decisions', '', 'decision-d2'],
+    ['sent', '?report=r1', '#report-r2', 'report-r2'],
+  ] as const)(
+    'gives the focus on "%s" to the row of the address %s%s, also when the sign-in lost the hash (#1480)',
+    (view, query, hash, id) => {
+      window.history.replaceState(null, '', `/user/reports${query}${hash}`);
+      renderPage({ view, reports: [report(), report({ cuid: 'r2' })], decisions: [decision(), decision({ cuid: 'd2' })] });
+
+      expect(document.getElementById(id)).toHaveFocus();
+    },
+  );
+
+  it('moves no focus for a row that is not in the list, or for the other list (#1480)', () => {
+    window.history.replaceState(null, '', '/user/reports?report=gone&decision=r1');
+    renderPage({ reports: [report()] });
+
+    expect(document.body).toHaveFocus();
   });
 
   it('leaves room around a decision that comes into view', () => {

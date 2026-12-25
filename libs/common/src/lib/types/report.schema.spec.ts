@@ -100,6 +100,7 @@ describe('reportSchema (#1394)', () => {
       good_faith: true,
       result: 'open',
       result_label: 'Open',
+      result_text: null,
       item_url: null,
       created_at: '2026-12-20T09:00:00.000000Z',
     });
@@ -120,6 +121,7 @@ describe('reportSchema (#1394)', () => {
       good_faith: false,
       result: 'open',
       result_label: 'Open',
+      result_text: null,
       item_url: null,
       created_at: '2026-12-20T09:00:00.000000Z',
     };

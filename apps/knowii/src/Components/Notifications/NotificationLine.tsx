@@ -1,11 +1,12 @@
 import type { MouseEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@inertiajs/react';
-import { FaEllipsis, FaRegCalendar } from 'react-icons/fa6';
+import { FaEllipsis, FaFlag, FaRegCalendar } from 'react-icons/fa6';
 import type { Notification } from '@knowii/common';
 import {
   EVENT_ANSWER_KINDS,
   formatFullDateTime,
+  MODERATION_KINDS,
   NOTIFICATION_NEW_MARKER,
   notificationReasonSentence,
   notificationSentence,
@@ -55,7 +56,7 @@ export interface NotificationLineProps {
 
 /**
  * A line of the Notifications panel (design 5.1): the avatar of the last author (a calendar mark for the lines of an event
- * that the member answered, which name nobody, #1482), one sentence, the title, a 2-line
+ * that the member answered, a flag for a decision on a report: they name nobody, #1482, #1480), one sentence, the title, a 2-line
  * excerpt, the space and the time. One link (the sentence, stretched over the line) and real buttons: "Done" on a
  * "Needs you" line, "Stop following" on a thread line of "Following", and a small menu on each line (#1497).
  */
@@ -71,6 +72,7 @@ export function NotificationLine(props: NotificationLineProps) {
   const label = `${sentence}${showsTitle ? `: ${notification.title}` : ''}`;
   const avatar = notification.actor;
   const isFollowing = notification.level === 2;
+  const isAboutDecision = MODERATION_KINDS.includes(notification.kind);
   const thread = threadOf(notification);
 
   // "Why did I get this?": the reason, shown under the line, with the focus on it so that it is read
@@ -113,14 +115,15 @@ export function NotificationLine(props: NotificationLineProps) {
       }}
       className="relative flex gap-3 rounded-lg px-2 py-3 focus-within:bg-overlay/5 hover:bg-overlay/5"
     >
-      {EVENT_ANSWER_KINDS.includes(notification.kind) ? (
-        // A line about an event that the member answered names nobody (#1482): a calendar mark, never "Deleted member"
+      {EVENT_ANSWER_KINDS.includes(notification.kind) || isAboutDecision ? (
+        // A line about an event that the member answered (#1482) or about a decision on a report (#1480) names nobody: a
+        // mark, never "Deleted member"
         <span
           aria-hidden="true"
-          data-line-icon="event"
+          data-line-icon={isAboutDecision ? 'decision' : 'event'}
           className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-well text-primary"
         >
-          <FaRegCalendar className="size-4" />
+          {isAboutDecision ? <FaFlag className="size-4" /> : <FaRegCalendar className="size-4" />}
         </span>
       ) : (
         <Avatar name={avatar ? avatar.name : 'Deleted member'} imageUrl={avatar?.avatar_url ?? null} size="sm" />
@@ -171,12 +174,15 @@ export function NotificationLine(props: NotificationLineProps) {
             className="relative z-10 flex flex-col gap-1 rounded-lg border border-border bg-well px-3 py-2 text-sm outline-none focus:outline-2 focus:outline-solid focus:outline-primary"
           >
             <p>{notificationReasonSentence(notification)}</p>
-            <Link
-              href={props.settingsHref}
-              className="w-fit rounded font-bold underline focus-visible:outline-2 focus-visible:outline-primary"
-            >
-              {notificationSettingsLinkName(notification)}
-            </Link>
+            {/* No setting turns off a line of level 0 (#1480) */}
+            {notification.level !== 0 && (
+              <Link
+                href={props.settingsHref}
+                className="w-fit rounded font-bold underline focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                {notificationSettingsLinkName(notification)}
+              </Link>
+            )}
           </div>
         )}
       </div>

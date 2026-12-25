@@ -98,7 +98,9 @@ describe('the email settings of a member (#1393)', () => {
     await renderForm();
 
     const region = screen.getByRole('region', { name: 'Emails about your account' });
-    expect(region).toHaveTextContent('They are required for the safety of your account, so you cannot turn them off.');
+    expect(region).toHaveTextContent(
+      'You cannot turn off sign-in links, password resets, the emails about your account, the emails about a decision on your content or your membership, and the emails about the result of your reports.',
+    );
     expect(within(region).queryByRole('switch')).not.toBeInTheDocument();
   });
 
