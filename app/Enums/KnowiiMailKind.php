@@ -25,6 +25,16 @@ enum KnowiiMailKind: string
     }
 
     /**
+     * The kind of a mail that holds several groups: its first group, in the order of the enum (#1393)
+     *
+     * @param  non-empty-list<KnowiiNotificationEmailGroup>  $groups
+     */
+    public static function ofGroups(array $groups): self
+    {
+        return self::ofGroup(KnowiiNotificationEmailGroup::inOrder($groups)[0] ?? $groups[0]);
+    }
+
+    /**
      * @return list<string>
      */
     public static function toStringArray(): array

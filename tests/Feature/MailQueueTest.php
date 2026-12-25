@@ -457,12 +457,13 @@ test('a sent mail counts each recipient: to, cc and bcc (#1477)', function () {
 
 test('two sends give the sum, and a notification mail counts too (#1477)', function () {
     Mail::to('ada@example.com')->sendNow(new MagicLink('a-token'));
+    // The notification mail goes to the address of its account only (#1393)
     Mail::to(['bob@example.com', 'cy@example.com'])->queue(new TestNotificationMail);
     mailQueueRunWorker();
 
     $rows = DB::table('mail_usage_months')->get();
     expect($rows)->toHaveCount(1)
-        ->and((int) $rows[0]->sent_count)->toBe(3)
+        ->and((int) $rows[0]->sent_count)->toBe(2)
         ->and($rows[0]->cuid)->toBeString()->not->toBe('');
 });
 

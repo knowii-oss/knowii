@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Support\InstanceValues;
 use App\Support\MailSettings;
 use App\Support\MailStopLink;
+use App\Support\NotificationMailGate;
 use Carbon\CarbonImmutable;
 use DateInterval;
 use DateTimeInterface;
@@ -38,7 +39,7 @@ use Visus\Cuid2\Cuid2;
  *
  * - the queue: `config('mail.queue')` (`mail` by default, read by a worker of its own), set when the mail is queued. The
  *   job holds the address of the recipient, so it is encrypted in the queue (ADR 0064);
- * - the middleware: the hold of the mail budget, then the skip of a suppressed address or a stopped group (#1478), then
+ * - the middleware: the hold of the mail budget, then the skip of a mail that may not go (NotificationMailGate, #1478, #1393), then
  *   the rate limiter `mail` (`AppServiceProvider`). A job that the limiter releases is not failed;
  * - the retries: until Constants::MAIL_NOTIFICATION_RETRY_HOURS after the mail was due (the time it was queued, or the
  *   end of its delay). In that time the worker ignores its `--tries`, so the releases of the limiter never fail a job.
@@ -48,13 +49,20 @@ use Visus\Cuid2\Cuid2;
  *
  * - at most once (#1478, ADR 0054 consequence 4): the row of the delivery log is written `queued` before the mail goes to
  *   the queue, of the account and the group of the mail (and of its notification, when it has one: one row per
- *   notification). The job claims it with one conditional update (`queued` or `failed` to `sending`) just before the
- *   send; when nothing changes, another run sent it or sends it, and the job ends without a send. The listener of
+ *   notification). The job claims it (`queued` or `failed` to `sending`) just before the send; when another run claimed it
+ *   before, that run sent it or sends it, and the job ends without a send. The listener of
  *   MessageSent sets `sent`, an error of the transport sets `failed` (the next try claims it again), the hold sets
  *   `held` and the skip sets `skipped`. A crash after the provider took the mail and before the listener leaves the row
  *   `sending`: the mail is not sent again.
  *
- * A subclass names its account (account()) and its group (emailGroup()).
+ * - the check at the last moment (#1393, ADR 0084): the claim takes the lock of the account, reads the account, its choices
+ *   and what it got before again, and asks NotificationMailGate. A mail that may not go is `skipped`. So two mails of one
+ *   account, in two workers, count each other in the weekly budget and in the two emails a day. The mail goes to the address
+ *   that the account has at that moment, whatever address it was queued for.
+ *
+ * - a closed account: the job ends, and its row went with the account.
+ *
+ * A subclass names its account (account()) and its groups (emailGroups()): one mail can hold several groups.
  *
  * Account mail (`MagicLink`, `CommunityInvitation`, `CommunityOwnershipTransferred`, `MailBudgetAlert`, the address
  * verification) does not extend it: it stays on `default`, with no limiter and no hold.
@@ -64,11 +72,23 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
     use HasDeliveryRow, Queueable, SerializesModels;
 
     /**
+     * The states of a mail that a run can claim: no run sends it, and no mailbox has it
+     *
+     * @var list<KnowiiMailDeliveryStatus>
+     */
+    private const array CLAIMABLE = [KnowiiMailDeliveryStatus::Queued, KnowiiMailDeliveryStatus::Failed];
+
+    /**
      * Only real exceptions count: a release by the rate limiter is not one
      *
      * @var int
      */
     public $maxExceptions = 3;
+
+    /**
+     * The account of the mail is gone: the job ends as done, it does not fail
+     */
+    public bool $deleteWhenMissingModels = true;
 
     /**
      * When a delayed mail is due (`later()`); null for a mail that is queued to go at once. The retry limit counts from it
@@ -86,9 +106,11 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
     abstract public function account(): User;
 
     /**
-     * The notification email group of the mail: what its stop link stops
+     * The notification email groups that the mail holds: its stop link stops them all
+     *
+     * @return non-empty-list<KnowiiNotificationEmailGroup>
      */
-    abstract public function emailGroup(): KnowiiNotificationEmailGroup;
+    abstract public function emailGroups(): array;
 
     /**
      * The mail is about this notification: it goes to the queue once
@@ -132,17 +154,17 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
     }
 
     /**
-     * The stop link of the mail: the group of the mail, for its account. Built when the mail is sent, never stored in the
+     * The stop link of the mail: the groups of the mail, for its account. Built when the mail is sent, never stored in the
      * queued job (ADR 0064 point 11)
      */
     public function stopLink(): string
     {
-        return MailStopLink::for($this->account(), $this->emailGroup());
+        return MailStopLink::for($this->account(), ...$this->emailGroups());
     }
 
     /**
      * The row of the delivery log, and the one-click stop of RFC 8058 (#1478, design 5.6 point 9): `List-Unsubscribe` with
-     * the stop link of the group, the same address as the footer link, and `List-Unsubscribe-Post`. Account mail has
+     * the stop link of its groups, the same address as the footer link, and `List-Unsubscribe-Post`. Account mail has
      * neither header
      */
     public function headers(): Headers
@@ -172,24 +194,24 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
     }
 
     /**
-     * Claims the row of the delivery log, then sends. A mail without a row (sent without the queue) gets one now
+     * Claims the row of the delivery log, then sends to the address of the account. A mail without a row (sent without the
+     * queue) gets one now
      *
      * {@inheritDoc}
      */
     public function send($mailer)
     {
-        if ($this->deliveryCuid === null) {
-            if (! $this->writeDeliveryRow(KnowiiMailDeliveryStatus::Sending)) {
-                return null;
-            }
-        } elseif (MailDelivery::query()
-            ->where('cuid', $this->deliveryCuid)
-            ->whereIn('status', [KnowiiMailDeliveryStatus::Queued->value, KnowiiMailDeliveryStatus::Failed->value])
-            ->update(['status' => KnowiiMailDeliveryStatus::Sending->value, 'updated_at' => now()]) !== 1) {
-            Log::info('A notification mail is not sent: its row of the delivery log was claimed before', ['delivery' => $this->deliveryCuid]);
-
+        if ($this->deliveryCuid === null && ! $this->writeDeliveryRow(KnowiiMailDeliveryStatus::Queued)) {
             return null;
         }
+
+        $address = $this->claim();
+        if ($address === null) {
+            return null;
+        }
+        // The address of this moment, the address only (ADR 0069), and nobody else
+        $this->to = $this->cc = $this->bcc = [];
+        $this->to($address);
 
         try {
             return parent::send($mailer);
@@ -201,7 +223,17 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
     }
 
     /**
-     * Sets the state of the row of the delivery log (held, skipped, failed). Never throws
+     * The mail does not go, for this reason (a code of NotificationMailGate): its row is `skipped`
+     */
+    public function skip(string $refusal): void
+    {
+        $this->markDelivery(KnowiiMailDeliveryStatus::Skipped);
+        Log::info('A notification mail is not sent', ['reason' => $refusal, 'delivery' => $this->deliveryCuid, 'user' => $this->account()->cuid, 'kind' => KnowiiMailKind::ofGroups($this->emailGroups())->value]);
+    }
+
+    /**
+     * Sets the state of the row of the delivery log (held, skipped, failed). Never throws. Only a claimed mail fails, and only
+     * a mail that is not claimed is held or skipped: a claimed mail can be in the mailbox, so it stays counted
      */
     public function markDelivery(KnowiiMailDeliveryStatus $status): void
     {
@@ -209,8 +241,9 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
             return;
         }
 
+        $from = $status === KnowiiMailDeliveryStatus::Failed ? [KnowiiMailDeliveryStatus::Sending] : self::CLAIMABLE;
         try {
-            MailDelivery::query()->where('cuid', $this->deliveryCuid)->where('status', '!=', KnowiiMailDeliveryStatus::Sent->value)->update(['status' => $status->value, 'updated_at' => now()]);
+            MailDelivery::query()->where('cuid', $this->deliveryCuid)->whereIn('status', $from)->update(['status' => $status->value, 'updated_at' => now()]);
         } catch (Throwable $exception) {
             Log::error('The state of a row of the delivery log could not be written', ['delivery' => $this->deliveryCuid, 'exception' => $exception::class]);
         }
@@ -219,7 +252,7 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
     /**
      * A failed send keeps no text of the error, which can name the recipient (HideMailErrorText, outside the others, so
      * that the hold still reads a refusal for a quota). The hold comes first: a held mail does not use a place of the rate
-     * limit. Then the skip of a suppressed address or a stopped group, before the limit too
+     * limit. Then the skip of a mail that may not go, before the limit too
      *
      * @return list<object>
      */
@@ -252,6 +285,37 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
     }
 
     /**
+     * The claim, in one short transaction: the lock of the account, then the check of the row and of the gate on fresh data,
+     * then `sending`. The address to send to, or null when the mail does not go.
+     *
+     * The lock is `for no key update`: another send of the account and its deletion wait, and the inserts that name the
+     * account go on
+     */
+    private function claim(): ?string
+    {
+        return DB::transaction(function (): ?string {
+            $user = User::query()->whereKey($this->account()->id)->lock('for no key update')->first();
+            $row = MailDelivery::query()->where('cuid', $this->deliveryCuid)->whereIn('status', self::CLAIMABLE);
+            // The row goes with the account, so a closed account ends here too
+            if ($user === null || ! $row->exists()) {
+                Log::info('A notification mail is not sent: its row of the delivery log was claimed before, or its account is closed', ['delivery' => $this->deliveryCuid]);
+
+                return null;
+            }
+
+            $refusal = NotificationMailGate::refusal($user, $this->emailGroups(), $this->deliveryCuid);
+            if ($refusal !== null) {
+                $this->skip($refusal);
+
+                return null;
+            }
+
+            // Conditional too: the row is claimed once, whatever changed it
+            return $row->update(['status' => KnowiiMailDeliveryStatus::Sending->value, 'claimed_at' => now(), 'updated_at' => now()]) === 1 ? $user->email : null;
+        });
+    }
+
+    /**
      * Writes the row of the delivery log of the mail. False when its notification has a row already: the mail went to the
      * queue before, and does not go again
      */
@@ -262,7 +326,7 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
             // transaction of the caller usable
             $this->deliveryCuid = DB::transaction(fn (): string => MailDelivery::query()->forceCreate([
                 'cuid' => (new Cuid2(24))->toString(),
-                'kind' => KnowiiMailKind::ofGroup($this->emailGroup()),
+                'kind' => KnowiiMailKind::ofGroups($this->emailGroups()),
                 'user_id' => $this->account()->id,
                 'notification_id' => $this->notificationId,
                 'channel' => MailDelivery::CHANNEL_EMAIL,

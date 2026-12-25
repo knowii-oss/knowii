@@ -16,6 +16,17 @@ enum KnowiiNotificationEmailGroup: string
     case Events = 'events';
 
     /**
+     * The groups in the order of the enum, each one once: one list of groups has one kind and one stop link
+     *
+     * @param  list<self>  $groups
+     * @return list<self>
+     */
+    public static function inOrder(array $groups): array
+    {
+        return array_values(array_filter(self::cases(), static fn (self $group): bool => in_array($group, $groups, true)));
+    }
+
+    /**
      * @return list<string>
      */
     public static function toStringArray(): array
