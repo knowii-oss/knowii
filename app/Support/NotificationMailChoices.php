@@ -5,14 +5,15 @@ namespace App\Support;
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationEmailRhythm;
 use App\Models\NotificationEmailChoice;
+use App\Models\NotificationEmailCommunityStop;
 use App\Models\NotificationEmailSetting;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 
 /**
  * What a member chose for the notification email, as one value (#1393, ADR 0084): the time zone of the account, the rhythm,
- * the quiet hours, the pause and the groups that are off. The rhythm and the gate read it, and no other code reads the two
- * tables to decide about a mail.
+ * the quiet hours, the pause, the groups that are off and the communities that are stopped. The rhythm and the gate read it,
+ * and no other code reads the three tables to decide about a mail.
  */
 final readonly class NotificationMailChoices
 {
@@ -33,6 +34,7 @@ final readonly class NotificationMailChoices
 
     /**
      * @param  list<KnowiiNotificationEmailGroup>  $stoppedGroups
+     * @param  list<int>  $stoppedCommunityIds
      */
     public function __construct(
         public string $zone,
@@ -41,6 +43,7 @@ final readonly class NotificationMailChoices
         public string $quietUntil = NotificationEmailSetting::DEFAULT_QUIET_UNTIL,
         public ?CarbonImmutable $pausedUntil = null,
         public array $stoppedGroups = [],
+        public array $stoppedCommunityIds = [],
     ) {}
 
     /**
@@ -72,6 +75,9 @@ final readonly class NotificationMailChoices
             $settings->quiet_until,
             $settings->paused_until?->toImmutable(),
             array_values($stopped),
+            array_values(NotificationEmailCommunityStop::query()->where('user_id', $user->id)->orderBy('id')->get(['community_id'])
+                ->map(static fn (NotificationEmailCommunityStop $stop): int => $stop->community_id)
+                ->all()),
         );
     }
 
@@ -82,6 +88,14 @@ final readonly class NotificationMailChoices
     {
         return ! in_array($group, $this->stoppedGroups, true)
             && ! ($this->rhythm === KnowiiNotificationEmailRhythm::Never && in_array($group, self::RHYTHM_GROUPS, true));
+    }
+
+    /**
+     * The community sends email: the member did not stop it
+     */
+    public function allowsCommunity(int $communityId): bool
+    {
+        return ! in_array($communityId, $this->stoppedCommunityIds, true);
     }
 
     public function isPausedAt(CarbonImmutable $moment): bool

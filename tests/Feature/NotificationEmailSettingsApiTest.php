@@ -2,12 +2,15 @@
 
 use App\ApiRoutes;
 use App\Contracts\Notifications\PausesNotificationEmail;
+use App\Contracts\Notifications\StopsCommunityEmail;
 use App\Contracts\Notifications\StopsEmailGroups;
 use App\Contracts\Notifications\UpdatesNotificationEmailSettings;
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationEmailPause;
 use App\Enums\KnowiiNotificationEmailRhythm;
+use App\Models\Community;
 use App\Models\NotificationEmailChoice;
+use App\Models\NotificationEmailCommunityStop;
 use App\Models\NotificationEmailSetting;
 use App\Models\User;
 use App\Support\NotificationMailChoices;
@@ -18,7 +21,7 @@ use Laravel\Sanctum\Sanctum;
 
 /*
  * The settings of the notification email through the API (#1393, ADR 0084): the rhythm, the quiet hours, the groups and the
- * pause of the account of the request, and of no other account.
+ * pause of the account of the request, and of no other account, and the communities whose email the member stopped.
  */
 
 beforeEach(function () {
@@ -33,11 +36,29 @@ const NESA_DEFAULTS = [
     'quiet_hours' => ['from' => '22:00', 'until' => '08:00'],
     'groups' => ['replies_and_mentions' => true, 'direct_messages' => true],
     'paused_until' => null,
+    'stopped_communities' => [],
+    'time_zone' => 'Europe/Brussels',
 ];
 
 function nesaSettings(): string
 {
     return ApiRoutes::path(ApiRoutes::NOTIFICATIONS_EMAIL_SETTINGS);
+}
+
+function nesaStop(Community $community): string
+{
+    return ApiRoutes::path(ApiRoutes::COMMUNITY_EMAIL_STOP, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]);
+}
+
+/**
+ * A community with this name, and the account as one of its members
+ */
+function nesaCommunity(User $member, string $name): Community
+{
+    $community = Community::factory()->create(['name' => $name]);
+    $community->users()->attach($member, ['role' => 'member']);
+
+    return $community;
 }
 
 function nesaPause(): string
@@ -66,8 +87,7 @@ test('each field changes alone, and the others stay (#1393)', function () {
         'rhythm' => 'twice_a_day',
         'quiet_hours' => ['from' => '21:30', 'until' => '07:15'],
         'groups' => ['replies_and_mentions' => true, 'direct_messages' => false],
-        'paused_until' => null,
-    ]);
+    ] + NESA_DEFAULTS);
     expect(NotificationEmailSetting::query()->count())->toBe(1);
 });
 
@@ -188,7 +208,7 @@ test('a duration that is not valid starts no pause (#1393)', function (array $in
 ]);
 
 test('every route acts on the account of the request only (#1393)', function () {
-    $other = User::factory()->create();
+    $other = User::factory()->create(['time_zone' => 'Asia/Tokyo']);
     NotificationEmailSetting::factory()->create(['user_id' => $other->id]);
     $elsewhere = ['user' => $other->cuid, 'user_id' => $other->id, 'user_cuid' => $other->cuid];
     $query = '?'.http_build_query($elsewhere);
@@ -206,7 +226,7 @@ test('every route acts on the account of the request only (#1393)', function () 
 
     // The other way: the choices of the first account do not show, and its pause and its row stay
     $this->actingAs($other);
-    $this->getJson(nesaSettings().'?user='.$this->ada->cuid)->assertOk()->assertJsonPath('data', NESA_DEFAULTS);
+    $this->getJson(nesaSettings().'?user='.$this->ada->cuid)->assertOk()->assertJsonPath('data', array_replace(NESA_DEFAULTS, ['time_zone' => 'Asia/Tokyo']));
     $this->deleteJson(nesaPause())->assertOk();
     $this->patchJson(nesaSettings(), ['groups' => ['direct_messages' => true]])->assertOk();
     $choices = NotificationMailChoices::of($this->ada);
@@ -218,11 +238,59 @@ test('no route of the notification email settings takes another account, and the
     $routes = collect(Route::getRoutes()->getRoutes())->filter(fn ($route) => str_contains($route->uri(), 'notifications/email-'));
     expect($routes->flatMap(fn ($route) => $route->parameterNames())->all())->toBe([])
         ->and($routes->count())->toBe(6);
+    $stops = collect(Route::getRoutes()->getRoutes())->filter(fn ($route) => str_ends_with($route->uri(), '/email-stop'));
+    expect($stops->map(fn ($route) => $route->parameterNames())->values()->all())->toBe([['community'], ['community']]);
 
-    foreach ([[UpdatesNotificationEmailSettings::class, 'update'], [PausesNotificationEmail::class, 'pause'], [PausesNotificationEmail::class, 'end']] as [$contract, $method]) {
+    foreach ([[UpdatesNotificationEmailSettings::class, 'update'], [PausesNotificationEmail::class, 'pause'], [PausesNotificationEmail::class, 'end'], [StopsCommunityEmail::class, 'stop'], [StopsCommunityEmail::class, 'turnOn']] as [$contract, $method]) {
         $names = array_map(static fn (ReflectionParameter $parameter): string => $parameter->getName(), (new ReflectionMethod($contract, $method))->getParameters());
-        expect(array_values(array_diff($names, ['user', 'input'])))->toBe([]);
+        expect(array_values(array_diff($names, ['user', 'input', 'community'])))->toBe([]);
     }
+});
+
+test('an account without a time zone reads the zone of the instance, the one of its quiet hours (#1393)', function () {
+    config(['app.timezone' => 'Asia/Kolkata']);
+    $this->ada->forceFill(['time_zone' => null])->save();
+
+    $this->actingAs($this->ada)->getJson(nesaSettings())->assertOk()->assertJsonPath('data.time_zone', 'Asia/Kolkata');
+});
+
+test('a member stops the email of a community and turns it on again, and the other communities stay on (#1393)', function () {
+    [$zebra, $apple, $other] = [nesaCommunity($this->ada, 'Zebra'), nesaCommunity($this->ada, 'Apple'), nesaCommunity($this->ada, 'Other')];
+    $row = static fn (Community $community): array => ['cuid' => $community->cuid, 'name' => $community->name, 'slug' => $community->slug];
+    $this->actingAs($this->ada);
+
+    $this->putJson(nesaStop($zebra))->assertOk()->assertJsonPath('data', array_replace(NESA_DEFAULTS, ['stopped_communities' => [$row($zebra)]]));
+    // By name, and a second call changes nothing
+    $this->putJson(nesaStop($apple))->assertOk();
+    $this->putJson(nesaStop($apple))->assertOk()->assertJsonPath('data.stopped_communities', [$row($apple), $row($zebra)]);
+    expect(NotificationEmailCommunityStop::query()->count())->toBe(2);
+    $choices = NotificationMailChoices::of($this->ada);
+    expect([$choices->allowsCommunity($zebra->id), $choices->allowsCommunity($apple->id), $choices->allowsCommunity($other->id)])->toBe([false, false, true]);
+
+    $this->deleteJson(nesaStop($zebra))->assertOk()->assertJsonPath('data.stopped_communities', [$row($apple)]);
+    $this->deleteJson(nesaStop($zebra))->assertOk()->assertJsonPath('data.stopped_communities', [$row($apple)]);
+});
+
+test('the owner of a community stops its email too, and the stop of one member is not the one of another member (#1393)', function () {
+    $community = nesaCommunity($this->ada, 'Tests');
+    $owner = $community->owner;
+    $this->actingAs($owner)->putJson(nesaStop($community))->assertOk()->assertJsonPath('data.stopped_communities.0.cuid', $community->cuid);
+
+    $this->actingAs($this->ada);
+    $this->getJson(nesaSettings())->assertJsonPath('data.stopped_communities', []);
+    $this->deleteJson(nesaStop($community))->assertOk();
+    expect(NotificationEmailCommunityStop::query()->pluck('user_id')->all())->toBe([$owner->id]);
+});
+
+test('only a member of the community stops its email and turns it on again (#1393)', function () {
+    $community = Community::factory()->create();
+    $this->actingAs($this->ada);
+
+    $this->putJson(nesaStop($community))->assertForbidden();
+    expect(NotificationEmailCommunityStop::query()->count())->toBe(0);
+    NotificationEmailCommunityStop::query()->create(['user_id' => $this->ada->id, 'community_id' => $community->id]);
+    $this->deleteJson(nesaStop($community))->assertForbidden();
+    expect(NotificationEmailCommunityStop::query()->count())->toBe(1);
 });
 
 test('the read needs notifications:read, each change needs notifications:write, and a visitor gets 401 (#1393)', function () {
@@ -230,12 +298,17 @@ test('the read needs notifications:read, each change needs notifications:write, 
     $this->patchJson(nesaSettings(), ['rhythm' => 'never'])->assertUnauthorized();
     $this->putJson(nesaPause(), ['duration' => 'two_weeks'])->assertUnauthorized();
     $this->deleteJson(nesaPause())->assertUnauthorized();
+    $community = nesaCommunity($this->ada, 'Tests');
+    $this->putJson(nesaStop($community))->assertUnauthorized();
+    $this->deleteJson(nesaStop($community))->assertUnauthorized();
 
     Sanctum::actingAs($this->ada, ['notifications:read']);
     $this->getJson(nesaSettings())->assertOk();
     $this->patchJson(nesaSettings(), ['rhythm' => 'never'])->assertForbidden();
     $this->putJson(nesaPause(), ['duration' => 'two_weeks'])->assertForbidden();
     $this->deleteJson(nesaPause())->assertForbidden();
+    $this->putJson(nesaStop($community))->assertForbidden();
+    $this->deleteJson(nesaStop($community))->assertForbidden();
     expect(NotificationEmailSetting::query()->count())->toBe(0);
 
     Sanctum::actingAs($this->ada, ['notifications:write']);
@@ -243,4 +316,6 @@ test('the read needs notifications:read, each change needs notifications:write, 
     $this->patchJson(nesaSettings(), ['rhythm' => 'never'])->assertOk();
     $this->putJson(nesaPause(), ['duration' => 'two_weeks'])->assertOk();
     $this->deleteJson(nesaPause())->assertOk();
+    $this->putJson(nesaStop($community))->assertOk();
+    $this->deleteJson(nesaStop($community))->assertOk();
 });

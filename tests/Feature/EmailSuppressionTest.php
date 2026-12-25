@@ -12,9 +12,11 @@ use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationEmailRhythm;
 use App\Mail\EmailAddressChanged;
 use App\Mail\MailBudgetAlert;
+use App\Models\Community;
 use App\Models\EmailSuppression as EmailSuppressionRow;
 use App\Models\MailDelivery;
 use App\Models\NotificationEmailChoice;
+use App\Models\NotificationEmailCommunityStop;
 use App\Models\NotificationEmailSetting;
 use App\Models\User;
 use App\Support\EmailSuppression;
@@ -526,6 +528,12 @@ test('the member export holds the suppression and the email choices; an account 
     NotificationEmailSetting::factory()->rhythm(KnowiiNotificationEmailRhythm::Never)->create();
     NotificationEmailSetting::factory()->rhythm(KnowiiNotificationEmailRhythm::TwiceADay)->pausedUntil(now()->addWeeks(2))->create(['user_id' => $this->ada->id]);
 
+    $stopped = Community::factory()->create();
+    // The stop of another account, first in the table
+    foreach ([$stopped->owner_id, $this->ada->id] as $id) {
+        NotificationEmailCommunityStop::query()->create(['user_id' => $id, 'community_id' => $stopped->id]);
+    }
+
     $status = Artisan::call('users:export', ['email' => 'ada@example.com']);
     expect($status)->toBe(0);
     $zip = new ZipArchive;
@@ -542,6 +550,7 @@ test('the member export holds the suppression and the email choices; an account 
         'soft_bounces' => 0,
     ])
         ->and($account['email_choices'])->toBe([['group' => 'weekly_summary', 'state' => 'off', 'stopped_by_link_at' => '2026-11-23T10:00:00+00:00', 'state_before' => 'weekly']])
+        ->and($account['email_community_stops'])->toBe([['community' => $stopped->cuid, 'community_slug' => $stopped->slug, 'stopped_at' => '2026-11-23T10:00:00+00:00']])
         ->and($account['email_settings'])->toBe(['rhythm' => 'twice_a_day', 'quiet_from' => '22:00', 'quiet_until' => '08:00', 'paused_until' => '2026-12-07T10:00:00+00:00'])
         ->and($readme)->toContain('notification emails');
 

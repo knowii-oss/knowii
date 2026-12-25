@@ -11,6 +11,7 @@ use App\Jobs\Middleware\HideMailErrorText;
 use App\Jobs\Middleware\HoldNotificationMail;
 use App\Jobs\Middleware\SkipSuppressedNotificationMail;
 use App\Mail\Concerns\HasDeliveryRow;
+use App\Models\Community;
 use App\Models\MailDelivery;
 use App\Models\User;
 use App\Support\InstanceValues;
@@ -72,7 +73,8 @@ use Visus\Cuid2\Cuid2;
  *
  * - a closed account: the job ends, and its row went with the account.
  *
- * A subclass names its account (account()) and its groups (emailGroups()): one mail can hold several groups.
+ * A subclass names its account (account()), its groups (emailGroups()) and its community (community()): one mail can hold
+ * several groups, and items of several communities.
  *
  * Account mail (`MagicLink`, `CommunityInvitation`, `CommunityOwnershipTransferred`, `MailBudgetAlert`, the address
  * verification) does not extend it: it stays on `default`, with no limiter and no hold.
@@ -131,6 +133,12 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
      * @return non-empty-list<KnowiiNotificationEmailGroup>
      */
     abstract public function emailGroups(): array;
+
+    /**
+     * The community that the whole mail is about, or null for a mail with items of several communities. A mail about a
+     * community that the member stopped does not go
+     */
+    abstract public function community(): ?Community;
 
     /**
      * The mail is about this notification: it goes to the queue once
@@ -375,7 +383,7 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
 
             $this->wasUnsure = $before->status === KnowiiMailDeliveryStatus::Unsure;
 
-            $refusal = NotificationMailGate::refusal($user, $this->emailGroups(), $this->deliveryCuid);
+            $refusal = NotificationMailGate::refusal($user, $this->emailGroups(), $this->community()?->id, $this->deliveryCuid);
             if ($refusal !== null) {
                 $this->skip($refusal);
 

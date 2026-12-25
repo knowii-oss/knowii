@@ -326,6 +326,9 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         Route::patch(ApiRoutes::NOTIFICATIONS_EMAIL_SETTINGS, [NotificationEmailSettingsApiController::class, 'update'])->middleware('ability:notifications:write');
         Route::put(ApiRoutes::NOTIFICATIONS_EMAIL_PAUSE, [NotificationEmailSettingsApiController::class, 'pause'])->middleware('ability:notifications:write');
         Route::delete(ApiRoutes::NOTIFICATIONS_EMAIL_PAUSE, [NotificationEmailSettingsApiController::class, 'endPause'])->middleware('ability:notifications:write');
+        // "Stop all email from this community": the own choice of a member of the community
+        Route::put(ApiRoutes::COMMUNITY_EMAIL_STOP, [NotificationEmailSettingsApiController::class, 'stopCommunity'])->middleware('ability:notifications:write');
+        Route::delete(ApiRoutes::COMMUNITY_EMAIL_STOP, [NotificationEmailSettingsApiController::class, 'turnOnCommunity'])->middleware('ability:notifications:write');
         Route::put(ApiRoutes::NOTIFICATION_READ, [NotificationApiController::class, 'read'])->middleware('ability:notifications:write');
         Route::post(ApiRoutes::NOTIFICATION_UNREAD, [NotificationApiController::class, 'unread'])->middleware('ability:notifications:write');
 

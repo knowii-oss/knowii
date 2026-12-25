@@ -4,6 +4,7 @@ use App\Contracts\Auth\SendsMagicLinks;
 use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\Mail\ChecksMailBudgets;
+use App\Contracts\Notifications\StopsCommunityEmail;
 use App\Contracts\Users\ChangesEmailAddresses;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiEmailSuppressionReason;
@@ -22,6 +23,7 @@ use App\Mail\IllegalContentReported;
 use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
 use App\Mail\NotificationMail;
+use App\Models\Community;
 use App\Models\EmailSuppression;
 use App\Models\MailDelivery;
 use App\Models\Notification;
@@ -483,6 +485,31 @@ test('the send asks again, on fresh data: what changed after the first check sto
         ->and(MailDelivery::query()->whereNull('claimed_at')->sole()->status)->toBe(KnowiiMailDeliveryStatus::Skipped);
     Log::shouldHaveReceived('info')->withArgs(static fn (string $message, array $context = []): bool => ($context['reason'] ?? null) === $reason)->once();
 })->with(mdRefusals());
+
+test('a mail about a community that the member stopped does not go; one about another community or about several ones goes (#1393)', function () {
+    config(['queue.default' => 'database', 'mail.rate_limit_per_second' => 5]);
+    [$stopped, $other] = [communityWithMembers(), communityWithMembers()];
+    $ada = $stopped['member'];
+    $mail = static fn (?Community $about): TestNotificationMail => new TestNotificationMail('Hello', $ada, about: $about);
+    Mail::to($ada)->queue($mail($stopped['community']));
+    app(StopsCommunityEmail::class)->stop($ada, $stopped['community']);
+    // The stop of another member of the other community does not count for this one
+    app(StopsCommunityEmail::class)->stop($other['member'], $other['community']);
+    Log::spy();
+
+    mdRunWorker();
+    expect(mdSent())->toHaveCount(0)
+        ->and(RateLimiter::attempts(md5('mail'.'mail')))->toBe(0);
+    // The claim alone, without the middleware
+    Mail::to($ada)->sendNow($mail($stopped['community']));
+    expect(mdSent())->toHaveCount(0)
+        ->and(MailDelivery::query()->pluck('status')->all())->toBe([KnowiiMailDeliveryStatus::Skipped, KnowiiMailDeliveryStatus::Skipped]);
+    Log::shouldHaveReceived('info')->withArgs(static fn (string $message, array $context = []): bool => ($context['reason'] ?? null) === NotificationMailGate::COMMUNITY_STOPPED)->twice();
+
+    Mail::to($ada)->sendNow($mail($other['community']));
+    Mail::to($ada)->sendNow($mail(null));
+    expect(mdSent())->toHaveCount(2);
+});
 
 test('what does not stop a mail: the emails that do not count, and the edges of the rules (#1393)', function (Closure $change, KnowiiNotificationEmailGroup $group = KnowiiNotificationEmailGroup::RepliesAndMentions) {
     $ada = User::factory()->create(['email' => 'ada@example.com']);

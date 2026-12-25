@@ -12,6 +12,7 @@ use App\Models\Comment;
 use App\Models\Community;
 use App\Models\Event;
 use App\Models\Notification;
+use App\Models\NotificationEmailCommunityStop;
 use App\Models\NotificationFollow;
 use App\Models\NotificationSpaceLevel;
 use App\Models\Page;
@@ -50,6 +51,7 @@ final class PruneNotifications implements PrunesNotifications
         // Their choices in this community go with them (#1475, ADR 0042)
         NotificationFollow::query()->where('user_id', $member->id)->where('community_id', $community->id)->delete();
         NotificationSpaceLevel::query()->where('user_id', $member->id)->whereIn('space_id', $community->spaces()->select('id'))->delete();
+        NotificationEmailCommunityStop::query()->where('user_id', $member->id)->where('community_id', $community->id)->delete();
 
         return $this->delete(Notification::query()->where('community_id', $community->id)->where('user_id', $member->id));
     }

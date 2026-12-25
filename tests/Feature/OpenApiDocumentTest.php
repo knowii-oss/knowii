@@ -107,6 +107,8 @@ test('every write operation documents its request body', function () {
         'POST /v1/communities/{community}/invitation-imports/{invitationImport}/confirm',
         // Join through an invite link (#1391): the person is the signed-in account, the link is in the path
         'POST /v1/invite-links/{inviteLinkToken}/membership',
+        // Stop the notification email about a community (#1393): the community is in the path
+        'PUT /v1/communities/{community}/email-stop',
     ];
     $withoutBody = [];
     foreach (openApiDocument()['paths'] as $path => $operations) {
@@ -176,7 +178,10 @@ test('the settings of the notification email and its pause are documented, each 
         ->and(array_keys($change['properties']['quiet_hours']['properties'] ?? []))->toEqualCanonicalizing(['from', 'until'])
         ->and(array_keys($change['properties']['groups']['properties'] ?? []))->toEqualCanonicalizing(['replies_and_mentions', 'direct_messages'])
         ->and($pause)->toHaveKeys(['put', 'delete'])
-        ->and($pause['put']['requestBody']['content']['application/json']['schema']['required'] ?? [])->toBe(['duration']);
+        ->and($pause['put']['requestBody']['content']['application/json']['schema']['required'] ?? [])->toBe(['duration'])
+        // "Stop all email from this community" names the community in its address, and takes no body
+        ->and($paths['/v1/communities/{community}/email-stop'] ?? [])->toHaveKeys(['put', 'delete'])
+        ->and($paths['/v1/communities/{community}/email-stop']['put'])->not->toHaveKey('requestBody');
 });
 
 test('the open join documents its optional page, and the join through an invite link takes none (#1398)', function () {

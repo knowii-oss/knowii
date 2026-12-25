@@ -419,6 +419,9 @@ final class ApiRoutes
 
     public const NOTIFICATIONS_EMAIL_PAUSE = self::NOTIFICATIONS.'/email-pause';
 
+    // "Stop all email from this community", for the current member (#1393, ADR 0084)
+    public const COMMUNITY_EMAIL_STOP = self::COMMUNITY.'/email-stop';
+
     public const NOTIFICATION = self::NOTIFICATIONS.'/{'.self::PARAM_NOTIFICATION.'}';
 
     public const NOTIFICATION_READ = self::NOTIFICATION.'/read';
