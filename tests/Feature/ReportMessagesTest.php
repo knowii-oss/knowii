@@ -265,15 +265,20 @@ test('the job waits for the commit of the decision, and holds 50 cases at most (
         ->and($jobs->every(static fn (TellAboutModerationCases $job): bool => $job->afterCommit === true && $job->queue === 'notifications'))->toBeTrue();
 });
 
-test('a token reads the kinds that need no other ability, and with reports:read all of them (#1480)', function (array $abilities, bool $all) {
+test('a token reads the kinds that need no other ability, and the others with the ability of each (#1480)', function (array $abilities, array $hidden) {
     Sanctum::actingAs($this->author, $abilities);
-    $kinds = array_filter(KnowiiNotificationKind::cases(), static fn (KnowiiNotificationKind $kind): bool => $all || ! in_array($kind, [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult], true));
+    $kinds = array_filter(KnowiiNotificationKind::cases(), static fn (KnowiiNotificationKind $kind): bool => ! in_array($kind, $hidden, true));
     $query = Notification::query()->readableWith($this->author);
 
     // An allow list: a kind that nobody named is not readable
     expect($query->getBindings())->toBe(array_column($kinds, 'value'))
         ->and($query->toSql())->toContain('"kind" in (')->not->toContain('not in');
-})->with([[['notifications:read'], false], [['notifications:read', 'reports:read'], true]]);
+})->with([
+    'no other ability' => [['notifications:read'], [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult, KnowiiNotificationKind::ReportNew]],
+    'reports:read' => [['notifications:read', 'reports:read'], [KnowiiNotificationKind::ReportNew]],
+    'moderation:read' => [['notifications:read', 'moderation:read'], [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult]],
+    'both' => [['notifications:read', 'reports:read', 'moderation:read'], []],
+]);
 
 test('a decision that is rolled back tells nobody (#1480)', function () {
     $case = rmtCase();

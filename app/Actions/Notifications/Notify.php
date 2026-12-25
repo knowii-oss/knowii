@@ -4,6 +4,7 @@ namespace App\Actions\Notifications;
 
 use App\Constants;
 use App\Contracts\Notifications\Notifies;
+use App\Contracts\Notifications\PrunesNotifications;
 use App\Enums\KnowiiEventChange;
 use App\Enums\KnowiiEventNotice;
 use App\Enums\KnowiiNotificationKind;
@@ -194,6 +195,8 @@ final class Notify implements Notifies
 
     final public function deliverModeration(array $caseIds): void
     {
+        // A closed case waits for nobody: the lines about its new reports go first
+        app(PrunesNotifications::class)->forModerationCases($caseIds);
         ModerationCase::query()->with('community')->whereKey($caseIds)->orderBy('id')->get()->each(ModerationNotices::tell(...));
     }
 

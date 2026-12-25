@@ -23,6 +23,9 @@ use Illuminate\Support\Facades\Mail;
  *
  * The role of the person in the case is the whole rule: not the membership (a person who left or was removed is told, and
  * keeps the line), not a mute, not a block and not a choice of emails. A withdrawn report and a deleted account have no role.
+ *
+ * The line about a new report is for the people who may decide on its case, and it stands only while the case waits for them
+ * (ModerationCases::awaitedDeciders()).
  */
 final class ModerationNotices
 {
@@ -46,7 +49,7 @@ final class ModerationNotices
 
     /**
      * The rows, among the given ones, whose recipient has the role of the line in its case, by the id of the row. At most one
-     * query for each of the two kinds.
+     * query for each of the three kinds, for each part of 500 cases.
      *
      * @param  Collection<int, Notification>  $rows
      * @return array<int, true>
@@ -54,7 +57,7 @@ final class ModerationNotices
     public static function withStandingRole(Collection $rows): array
     {
         $standing = [];
-        foreach (KnowiiNotificationKind::ofModeration() as $kind) {
+        foreach ([...KnowiiNotificationKind::ofModeration(), KnowiiNotificationKind::ReportNew] as $kind) {
             $ofKind = $rows->filter(static fn (Notification $row): bool => $row->kind === $kind && $row->moderation_case_id !== null);
             if ($ofKind->isEmpty()) {
                 continue;
@@ -135,6 +138,17 @@ final class ModerationNotices
      */
     private static function roles(array $caseIds, array $userIds, KnowiiNotificationKind $kind): array
     {
+        if ($kind === KnowiiNotificationKind::ReportNew) {
+            $standing = [];
+            foreach (ModerationCases::awaitedDeciders(array_values(array_unique($caseIds)), array_values(array_unique($userIds))) as $caseId => $deciderIds) {
+                foreach ($deciderIds as $deciderId) {
+                    $standing[$caseId.':'.$deciderId] = true;
+                }
+            }
+
+            return $standing;
+        }
+
         $pairs = $kind === KnowiiNotificationKind::ModerationDecision
             ? ModerationCase::query()->actingDecisions()->whereIn('id', $caseIds)->whereIn('author_id', $userIds)->get(['id', 'author_id'])
                 ->map(static fn (ModerationCase $case): string => $case->id.':'.$case->author_id)

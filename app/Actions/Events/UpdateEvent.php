@@ -12,6 +12,7 @@ use App\Enums\KnowiiEventNotice;
 use App\Enums\KnowiiEventState;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\BusinessException;
+use App\Jobs\PruneUnviewableNotifications;
 use App\Models\Event;
 use App\Models\User;
 use App\Rules\MaxMarkdownImages;
@@ -191,6 +192,10 @@ class UpdateEvent implements UpdatesEvents
         // Another host (#1516): the rows "commented on your event" of the former host go; the new host gets the next ones
         if ($formerHostId !== null && $formerHostId !== $event->host_id) {
             app(PrunesNotifications::class)->forFormerHost($event, $formerHostId);
+        }
+        // A person decides on the reports about an event only with a rank above its host of today (#1480)
+        if ($formerHostId !== $event->host_id) {
+            PruneUnviewableNotifications::dispatch($event->community);
         }
         self::tellAnswers($user, $event, $change, $startMoved, $replayAdded);
 

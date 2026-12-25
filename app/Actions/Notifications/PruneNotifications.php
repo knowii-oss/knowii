@@ -51,7 +51,8 @@ final class PruneNotifications implements PrunesNotifications
         // The follows and the levels of the members who lost the access go too (#1475): only the rows count here
         NotificationAccess::pruneChoices($community, $space);
 
-        return NotificationAccess::prune($rows);
+        // The rows about a new report have no space (#1480): their rule reads the role, the right and the space of the case
+        return NotificationAccess::prune($rows) + NotificationAccess::prune(self::ofNewReports()->where('community_id', $community->id));
     }
 
     final public function forMember(User $member, Community $community): int
@@ -62,7 +63,12 @@ final class PruneNotifications implements PrunesNotifications
         NotificationEmailCommunityStop::query()->where('user_id', $member->id)->where('community_id', $community->id)->delete();
 
         // The lines about a decision on a report stay (#1480): the person reads the decision and the result also after they left
-        return $this->delete(Notification::query()->where('community_id', $community->id)->where('user_id', $member->id)->whereNull('moderation_case_id'));
+        return $this->delete(Notification::query()->where('community_id', $community->id)->where('user_id', $member->id)->whereNotIn('kind', array_column(KnowiiNotificationKind::ofModeration(), 'value')));
+    }
+
+    final public function forModerationCases(array $caseIds): int
+    {
+        return $caseIds === [] ? 0 : NotificationAccess::prune(self::ofNewReports()->whereIn('moderation_case_id', $caseIds));
     }
 
     final public function forBlock(User $blocker, User $blocked): int
@@ -209,6 +215,14 @@ final class PruneNotifications implements PrunesNotifications
 
             return $this->delete(Notification::query()->whereIntegerInRaw($column, $ids));
         });
+    }
+
+    /**
+     * @return Builder<Notification>
+     */
+    private static function ofNewReports(): Builder
+    {
+        return Notification::query()->where('kind', KnowiiNotificationKind::ReportNew->value);
     }
 
     /**

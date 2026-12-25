@@ -32,4 +32,6 @@ enum KnowiiNotificationReason: string
     case DecisionAboutYou = 'decision_about_you';
     // You sent a report (#1480)
     case SentReport = 'sent_report';
+    // You are of the team that decides about the reports of the community (#1480)
+    case ModeratesCommunity = 'moderates_community';
 }

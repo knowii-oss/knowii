@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Gate;
  *
  * "Can view" is the community membership plus SpacePolicy::view, the one place that knows the rule (ADR 0025, 0041). The
  * lines about a decision on a report (level 0, #1480) follow the role of the person in the case (ModerationNotices), never
- * the membership.
+ * the membership. The line about a new report stands while its case is open and waits for the person.
  */
 final class NotificationAccess
 {

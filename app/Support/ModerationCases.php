@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\Gate;
 final class ModerationCases
 {
     /**
-     * The cases that one query of deciderCuidsByCommunity() names at most
+     * The cases that one query of deciderCuidsByCommunity() or of awaitedDeciders() names at most
      */
     private const int CASES_PER_QUERY = 500;
 
@@ -246,7 +246,13 @@ final class ModerationCases
     {
         $byCommunity = [];
         foreach (array_chunk($caseIds, self::CASES_PER_QUERY) as $part) {
-            $rows = self::decidersQuery($part)->get();
+            $rows = self::decidersQuery($part)
+                ->groupBy('communities.cuid', 'users.cuid')
+                ->selectRaw('communities.cuid as community_cuid, users.cuid as user_cuid, max(deciders.decider_rank) as decider_rank, min(users.id) as user_id')
+                ->orderBy('community_cuid')
+                ->orderByDesc('decider_rank')
+                ->orderBy('user_id')
+                ->get();
             foreach ($rows as $row) {
                 /** @var object{community_cuid: string, user_cuid: string} $row */
                 $byCommunity[$row->community_cuid][$row->user_cuid] = true;
@@ -257,7 +263,42 @@ final class ModerationCases
     }
 
     /**
-     * The pairs (community, person) of the cases: the people of the team who hold "delete content" (the owner, the admins,
+     * The people whom an open case waits for (#1480), by the id of the case, the owner first: the ones who may decide on it
+     * now, except for a person who is the only one who reported the item. It is the whole rule of the line about a new report
+     * (KnowiiNotificationKind::ReportNew), when it is written and each time it is read. One query for each part of 500 cases.
+     *
+     * @param  list<int>  $caseIds
+     * @param  ?list<int>  $userIds  only these people; null: everyone
+     * @return array<int, list<int>>
+     */
+    public static function awaitedDeciders(array $caseIds, ?array $userIds = null): array
+    {
+        $awaited = [];
+        foreach (array_chunk($caseIds, self::CASES_PER_QUERY) as $part) {
+            $rows = self::decidersQuery($part)
+                ->where('moderation_cases.status', KnowiiModerationCaseStatus::Open->value)
+                ->when($userIds !== null, static fn (QueryBuilder $query) => $query->whereIn('deciders.user_id', $userIds ?? []))
+                // The report of a deleted account has no reporter: it is the report of another person
+                ->whereExists(static fn (QueryBuilder $others) => $others->from('reports')
+                    ->whereColumn('reports.moderation_case_id', 'moderation_cases.id')
+                    ->whereNull('reports.withdrawn_at')
+                    ->where(static fn (QueryBuilder $reporter) => $reporter->whereNull('reports.reporter_id')->orWhereColumn('reports.reporter_id', '!=', 'deciders.user_id')))
+                ->select(['moderation_cases.id as case_id', 'deciders.user_id'])
+                ->orderBy('moderation_cases.id')
+                ->orderByDesc('deciders.decider_rank')
+                ->orderBy('deciders.user_id')
+                ->get();
+            foreach ($rows as $row) {
+                /** @var object{case_id: int, user_id: int} $row */
+                $awaited[$row->case_id][] = $row->user_id;
+            }
+        }
+
+        return $awaited;
+    }
+
+    /**
+     * The cases, each with the people of the team who hold "delete content" (the owner, the admins,
      * the moderators when the community gives them the right), who rank above the author of a case and above the host of
      * today of its event, and who read its space (the owner and the admins read every space; a profile and a direct message
      * have none)
@@ -303,12 +344,7 @@ final class ModerationCases
                 $space->where('deciders.decider_rank', '>=', $adminRank)
                     ->orWhere(static fn (QueryBuilder $none) => $none->whereNull('moderation_cases.space_id')->whereIn('moderation_cases.item_kind', KnowiiReportItemKind::withoutSpace()))
                     ->orWhereExists(SpaceReaders::exists('moderation_cases.space_id', 'deciders.user_id'));
-            })
-            ->groupBy('communities.cuid', 'users.cuid')
-            ->selectRaw('communities.cuid as community_cuid, users.cuid as user_cuid, max(deciders.decider_rank) as decider_rank, min(users.id) as user_id')
-            ->orderBy('community_cuid')
-            ->orderByDesc('decider_rank')
-            ->orderBy('user_id');
+            });
     }
 
     /**
