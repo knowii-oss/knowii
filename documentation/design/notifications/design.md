@@ -1,6 +1,6 @@
 # Notification experience design for the Knowii Platform (final, approved on 2026-11-15)
 
-Status: approved by the owner on 2026-11-15 (the 16 decisions are in section 12). Tracking issue: #1392, with the build slices #1474 to #1483. Built so far: slices 1 to 3 (ADR 0042, ADR 0048), the email groundwork (ADR 0054) and the rules, the settings with their screen, and the stop page of the notification email (ADR 0084). No notification email goes out yet. This file is the text of the two design comments on #1392.
+Status: approved by the owner on 2026-11-15 (the 16 decisions are in section 12). Tracking issue: #1392, with the build slices #1474 to #1483. Built so far: slices 1 to 3 (ADR 0042, ADR 0048), the email groundwork (ADR 0054) and the rules, the settings with their screen, the stop page, and the email about replies and mentions (ADR 0084). The email about direct messages comes next. This file is the text of the two design comments on #1392.
 
 This design covers #1392 (in the app), #1393 (email), #191 (weekly summary) and #841 (settings). It comes from a research step, three member voices (a member who left, an overwhelmed member, a community builder), a first draft, and five reviews of that draft (a hostile reader, the overwhelmed member, the member who left, a feasibility check against the code, an accessibility check). The owner approved it with the 16 decisions of section 12. Every number is a first value to test with the real community.
 
