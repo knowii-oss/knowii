@@ -48,7 +48,7 @@ beforeAll(async () => {
     resolveComponent: (name) => Promise.resolve(name),
     swapComponent: () => {
       shownAt = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-      document.body.innerHTML = '<article id="comment-k1"></article><article id="message-m1"></article>';
+      document.body.innerHTML = '<article id="comment-k1"></article><article id="message-m1"></article><article id="message-m2"></article>';
 
       return Promise.resolve();
     },
@@ -89,9 +89,10 @@ describe('the item that the address of a page names', () => {
   it('is in view when the visit starts on the page of the item: a chat, and a message of it', async () => {
     window.history.replaceState(window.history.state, '', ROOM);
 
-    await signIn(`${ROOM}?message=m1`);
+    // Not the message of the next test: that one starts on an address that no test opened before
+    await signIn(`${ROOM}?message=m2`);
 
-    expect(shownAt).toBe(`${ROOM}?message=m1#message-m1`);
+    expect(shownAt).toBe(`${ROOM}?message=m2#message-m2`);
   });
 
   it('keeps the address of a page that loads again', async () => {

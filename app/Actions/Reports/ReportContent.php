@@ -115,7 +115,7 @@ class ReportContent implements ReportsContent
 
             if ($case === null) {
                 // A delete at the same moment ends first: a report never opens a case on an item that just went
-                $item = ReportableItems::lock($community, $item->kind, $item->cuid())
+                $item = ReportableItems::lock($community, $item->kind, $item->cuid(), 'for no key update')
                     ?? throw (new ModelNotFoundException)->setModel(Report::class, [$item->cuid()]);
                 self::assertReportable($user, $item);
                 // Another request of the same person can open the case first: its report is then the answer

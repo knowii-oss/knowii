@@ -56,9 +56,10 @@ final class ReportableItems
 
     /**
      * The item as it is now, with its row locked until the end of the transaction: the membership for a profile. Null for an
-     * item that went. A delete at the same moment is over when this answers.
+     * item that went. A delete at the same moment is over when this answers. `for update` says that the item goes, and a line
+     * of the notifications leaves it out (ADR 0084, point 36): an action that keeps the item takes `for no key update`.
      */
-    public static function lock(Community $community, KnowiiReportItemKind $kind, string $cuid): ?ReportableItem
+    public static function lock(Community $community, KnowiiReportItemKind $kind, string $cuid, string $lock = 'for update'): ?ReportableItem
     {
         $model = self::find($community, $kind, $cuid)?->model;
         if ($model === null) {
@@ -66,7 +67,7 @@ final class ReportableItems
         }
         $model instanceof User
             ? CommunityMember::query()->where('community_id', $community->id)->where('user_id', $model->id)->lockForUpdate()->first()
-            : $model->newQuery()->whereKey($model->id)->lockForUpdate()->first();
+            : $model->newQuery()->whereKey($model->id)->lock($lock)->first();
 
         return self::find($community, $kind, $cuid);
     }
