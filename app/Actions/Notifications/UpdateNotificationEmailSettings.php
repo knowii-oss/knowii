@@ -9,6 +9,7 @@ use App\Models\NotificationEmailChoice;
 use App\Models\NotificationEmailSetting;
 use App\Models\User;
 use App\Support\NotificationMailChoices;
+use App\Support\NotificationMailWaits;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -47,6 +48,7 @@ final class UpdateNotificationEmailSettings implements UpdatesNotificationEmailS
             foreach ($choices as $name => $on) {
                 self::choose($user, KnowiiNotificationEmailGroup::from($name), (bool) $on);
             }
+            NotificationMailWaits::wake($user);
         });
 
         Log::info('Notification email settings changed', ['user' => $user->cuid, 'fields' => array_keys($validated)]);

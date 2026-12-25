@@ -11,6 +11,7 @@ use App\Models\UserProfile;
 use App\Rules\KnownTimeZone;
 use App\Support\ActionProof;
 use App\Support\EmailChangeBudget;
+use App\Support\NotificationMailWaits;
 use App\Support\PasswordTries;
 use App\Support\PlainText;
 use App\Support\ProfileFieldVisibility;
@@ -161,6 +162,7 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
             if (array_key_exists('time_zone', $input)) {
                 $zone = $input['time_zone'];
                 $user->forceFill(['time_zone' => is_string($zone) ? TimeZones::current($zone) : null])->save();
+                NotificationMailWaits::wake($user);
             }
 
             if (isset($input['field_visibility'])) {

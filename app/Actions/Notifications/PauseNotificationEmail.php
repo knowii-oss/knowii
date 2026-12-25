@@ -7,6 +7,7 @@ use App\Enums\KnowiiNotificationEmailPause;
 use App\Models\NotificationEmailSetting;
 use App\Models\User;
 use App\Support\NotificationMailChoices;
+use App\Support\NotificationMailWaits;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -26,6 +27,7 @@ final class PauseNotificationEmail implements PausesNotificationEmail
         $until = KnowiiNotificationEmailPause::from($validated['duration'])
             ->until(now()->toImmutable()->setTimezone(NotificationMailChoices::zoneOf($user)));
         NotificationEmailSetting::query()->updateOrCreate(['user_id' => $user->id], ['paused_until' => $until->utc()]);
+        NotificationMailWaits::wake($user);
 
         Log::info('Notification email paused', ['user' => $user->cuid, 'duration' => $validated['duration']]);
     }
@@ -34,6 +36,7 @@ final class PauseNotificationEmail implements PausesNotificationEmail
     {
         $ended = NotificationEmailSetting::query()->where('user_id', $user->id)->whereNotNull('paused_until')->update(['paused_until' => null]);
         if ($ended > 0) {
+            NotificationMailWaits::wake($user);
             Log::info('The pause of the notification email ended', ['user' => $user->cuid]);
         }
     }
