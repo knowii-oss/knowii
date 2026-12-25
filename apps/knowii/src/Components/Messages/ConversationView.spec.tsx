@@ -62,17 +62,13 @@ function renderView(participants: Author[]) {
 }
 
 // jsdom has no layout: the class is what a test can see
-it('breaks a long name in the button "Block"', () => {
+it('breaks a long name in the button "Block", which keeps its icon and the height of a touch target', () => {
   renderView([me, ada]);
 
-  expect(screen.getByRole('button', { name: 'Block Ada Lovelace' })).toHaveClass(
-    'h-auto',
-    'min-h-8',
-    'max-w-full',
-    'shrink',
-    'whitespace-normal',
-    'wrap-anywhere',
-  );
+  const button = screen.getByRole('button', { name: 'Block Ada Lovelace' });
+  expect(button.querySelector('svg')).toHaveClass('shrink-0');
+  // 44 px on a small screen
+  expect(button).toHaveClass('h-auto', 'min-h-11', 'md:min-h-8', 'max-w-full', 'shrink', 'whitespace-normal', 'wrap-anywhere');
 });
 
 describe('ConversationView, "Leave conversation" (ADR 0028)', () => {
