@@ -7,6 +7,8 @@ use App\Contracts\Reports\ReportsContent;
 use App\Contracts\Reports\WithdrawsReports;
 use App\Contracts\Users\DeletesAccounts;
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiEventLocationVisibility;
+use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiReportItemKind;
 use App\Enums\KnowiiReportReason;
@@ -29,6 +31,7 @@ use App\Models\Resource;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\ItemReaders;
 use App\Support\ModerationCases;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -72,12 +75,20 @@ beforeEach(function () {
     $this->events = $space(KnowiiSpaceType::Events);
     $this->hiddenChat = $space(KnowiiSpaceType::Chat, KnowiiSpaceVisibility::Groups);
     $this->hiddenResources = $space(KnowiiSpaceType::Resources, KnowiiSpaceVisibility::Groups);
+    $this->hiddenEvents = $space(KnowiiSpaceType::Events, KnowiiSpaceVisibility::Groups);
 });
+
+// An event of November 2030, in the time of Paris, with every field that a member reads on its page
+const RPT_EVENT = [
+    'title' => 'A free seminar', 'body' => 'Bring your **bank card**',
+    'starts_at' => '2030-11-18 16:00:00', 'ends_at' => '2030-11-18 17:30:00', 'time_zone' => 'Europe/Paris',
+    'meeting_url' => 'https://meet.example.com/secret-room', 'place' => '12 Secret Street',
+];
 
 /**
  * An item of the given kind, written by the given person (the author by default), in the space of its kind
  *
- * @return array{0: KnowiiReportItemKind, 1: Post|Comment|ChatMessage|CommunityResource|User}
+ * @return array{0: KnowiiReportItemKind, 1: Post|Comment|ChatMessage|CommunityResource|EventModel|User}
  */
 function rptItem(string $kind, ?User $author = null, ?Space $space = null): array
 {
@@ -92,6 +103,8 @@ function rptItem(string $kind, ?User $author = null, ?Space $space = null): arra
             'space_id' => ($space ?? test()->resources)->id, 'community_id' => test()->c['community']->id, 'curator_id' => $author->profile->id,
             'name' => 'A scam site', 'description' => 'It sells nothing', 'resource_id' => Resource::factory()->create(['url' => 'https://scam.example/offer'])->id,
         ])],
+        // Its author is its host
+        'event' => [KnowiiReportItemKind::Event, EventModel::factory()->inSpace($space ?? test()->events)->hostedBy($author)->create(RPT_EVENT)],
         'profile' => [KnowiiReportItemKind::Profile, $author],
     };
 }
@@ -99,14 +112,14 @@ function rptItem(string $kind, ?User $author = null, ?Space $space = null): arra
 /**
  * @param  array<string, mixed>  $fields
  */
-function rptReport(User $user, KnowiiReportItemKind $kind, Post|Comment|ChatMessage|CommunityResource|User $item, array $fields = [], ?Community $community = null): Report
+function rptReport(User $user, KnowiiReportItemKind $kind, Post|Comment|ChatMessage|CommunityResource|EventModel|User $item, array $fields = [], ?Community $community = null): Report
 {
     return app(ReportsContent::class)->report($user, $community ?? test()->c['community'], [
         'item_kind' => $kind->value, 'item_cuid' => $item->cuid, 'reason' => 'spam', ...$fields,
     ]);
 }
 
-const RPT_KINDS = ['post', 'comment', 'comment of an event', 'chat message', 'resource', 'profile'];
+const RPT_KINDS = ['post', 'comment', 'comment of an event', 'chat message', 'resource', 'event', 'profile'];
 
 /**
  * A direct message of the first person (or the given author) in a conversation of these people; two people make a
@@ -151,7 +164,7 @@ test('a member reports an item of each kind: the first report opens its case, wi
         ->and(ModerationCases::hasOpenCase($this->c['community'], $kind, $item->cuid))->toBeTrue();
     // The space of the item scopes the team that reads the case; a profile has none
     expect($case->space_id)->toBe($kind === KnowiiReportItemKind::Profile ? null : match ($name) {
-        'comment of an event' => $this->events->id,
+        'comment of an event', 'event' => $this->events->id,
         'chat message' => $this->chat->id,
         'resource' => $this->resources->id,
         default => $this->discussion->id,
@@ -232,6 +245,7 @@ test('a report keeps how many members other than the author could read the item 
     // The owner, the admin, the moderator, the member and the reporter
     'a post of a space for the members' => [fn () => rptItem('post'), 5],
     'a profile' => [fn () => rptItem('profile'), 5],
+    'an event of a space for the members' => [fn () => rptItem('event'), 5],
     // A space for some groups: the owner, the admin and the reporter, who is in its access group
     'a chat message of a space for some groups' => [function () {
         $group = AccessGroup::query()->create(['community_id' => test()->c['community']->id, 'name' => 'Buyers']);
@@ -269,6 +283,60 @@ test('the copy holds what the reporters saw: the title and the source, the addre
         // The phone is hidden by default, and the email address is never shown
         ->and($profileCase->content_copy)->not->toContain('+32')
         ->and($profileCase->content_copy)->not->toContain($this->author->email);
+});
+
+test('the copy of an event holds its title, its description, its date in its own zone, its notes and its replay link', function () {
+    [, $event] = rptItem('event');
+    $event->update(['notes' => "The **slides**\nof the seminar", 'replay_url' => 'https://video.example/replay']);
+
+    $case = rptReport($this->reporter, KnowiiReportItemKind::Event, $event)->moderationCase;
+
+    expect($case->content_title)->toBe('A free seminar')
+        ->and($case->content_copy)->toBe(implode("\n\n", [
+            'Bring your **bank card**',
+            'When: 18 November 2030 17:00 to 18 November 2030 18:30 (Europe/Paris)',
+            "Notes: The **slides**\nof the seminar",
+            'Replay: https://video.example/replay',
+        ]));
+});
+
+test('the copy of an event never holds the meeting link or the place: their readers are fewer than those of the event', function (KnowiiEventLocationVisibility $visibility) {
+    [, $event] = rptItem('event');
+    $event->update(['location_visibility' => $visibility]);
+
+    $case = rptReport($this->reporter, KnowiiReportItemKind::Event, $event)->moderationCase;
+
+    expect($case->content_copy)->toBe("Bring your **bank card**\n\nWhen: 18 November 2030 17:00 to 18 November 2030 18:30 (Europe/Paris)");
+})->with(KnowiiEventLocationVisibility::cases());
+
+test('the author of an event is its host at the moment of the report, never the account that created it', function () {
+    [, $event] = rptItem('event');
+    $event->update(['created_by' => $this->reporter->id]);
+
+    // The person who created the event for another host reports it like every reader
+    expect(rptReport($this->reporter, KnowiiReportItemKind::Event, $event)->moderationCase->author_id)->toBe($this->author->id);
+});
+
+test('an event without a host has no author; a host who left the community stays its author', function () {
+    [, $withoutHost] = rptItem('event');
+    $withoutHost->update(['host_id' => null]);
+    [, $ofFormerMember] = rptItem('event');
+    $this->c['community']->users()->detach($this->author->id);
+
+    expect(rptReport($this->reporter, KnowiiReportItemKind::Event, $withoutHost)->moderationCase->author_id)->toBeNull()
+        ->and(rptReport($this->reporter, KnowiiReportItemKind::Event, $ofFormerMember)->moderationCase->author_id)->toBe($this->author->id);
+});
+
+test('the case of an event counts the people who read it: the owner and the admins for a draft, the readers of the space after its publication', function () {
+    [, $event] = rptItem('event');
+    $event->update(['state' => KnowiiEventState::Draft]);
+
+    $report = rptReport($this->c['admin'], KnowiiReportItemKind::Event, $event);
+
+    expect($report->readers_at_report)->toBe(2)
+        ->and(ItemReaders::ofCase($report->moderationCase))->toBe(2);
+    $event->update(['state' => KnowiiEventState::Published]);
+    expect(ItemReaders::ofCase($report->moderationCase))->toBe(5);
 });
 
 test('the case keeps its copy and its author when the item changes or becomes a marker', function () {
@@ -372,6 +440,15 @@ test('a person who cannot read the item gets the answer of an item that does not
     }],
     'a chat message of a chat space for some groups' => [fn () => [test()->reporter, 'chat_message', rptItem('chat message', null, test()->hiddenChat)[1]->cuid, null]],
     'a resource of a resources space for some groups' => [fn () => [test()->reporter, 'resource', rptItem('resource', null, test()->hiddenResources)[1]->cuid, null]],
+    'an event of an events space for some groups' => [fn () => [test()->reporter, 'event', rptItem('event', null, test()->hiddenEvents)[1]->cuid, null]],
+    'a draft event, for a member who is not its host' => [function () {
+        $event = rptItem('event')[1];
+        $event->update(['state' => KnowiiEventState::Draft]);
+
+        return [test()->reporter, 'event', $event->cuid, null];
+    }],
+    'an event of another community' => [fn () => [test()->reporter, 'event', EventModel::factory()->create()->cuid, null]],
+    'an event, through another community' => [fn () => [test()->reporter, 'event', rptItem('event')[1]->cuid, communityWithMembers()['community']]],
     'a comment of a draft event, for a member who is not its host' => [fn () => [test()->reporter, 'comment', Comment::factory()->onEvent(EventModel::factory()->inSpace(test()->events)->draft()->create())->create(['author_id' => test()->author->id])->cuid, null]],
 ]);
 
@@ -390,6 +467,7 @@ test('the own item, a marker and the content of the owner are refused (422), and
     'the own post' => [fn () => [test()->author, ...rptItem('post')], 'You cannot report your own post.'],
     'the own profile' => [fn () => [test()->author, ...rptItem('profile')], 'You cannot report your own profile.'],
     'the own resource' => [fn () => [test()->author, ...rptItem('resource')], 'You cannot report your own resource.'],
+    'the event that the person hosts' => [fn () => [test()->author, ...rptItem('event')], 'You cannot report your own event.'],
     'the own comment' => [fn () => [test()->author, ...rptItem('comment')], 'You cannot report your own comment.'],
     'the own chat message' => [fn () => [test()->author, ...rptItem('chat message')], 'You cannot report your own chat message.'],
     'a marker of a post' => [function () {
@@ -406,6 +484,7 @@ test('the own item, a marker and the content of the owner are refused (422), and
     }, 'This chat message is no longer there.'],
     'a post of the owner' => [fn () => [test()->reporter, ...rptItem('post', test()->c['owner'])], 'runs this community, so its team cannot decide on what they write. To report it, write to Example Ltd (Ireland), who runs this platform: operator@example.com.'],
     'a resource that the owner curates' => [fn () => [test()->reporter, ...rptItem('resource', test()->c['owner'])], 'write to Example Ltd (Ireland)'],
+    'an event that the owner hosts' => [fn () => [test()->reporter, ...rptItem('event', test()->c['owner'])], 'write to Example Ltd (Ireland)'],
     'the profile of the owner' => [fn () => [test()->c['admin'], KnowiiReportItemKind::Profile, test()->c['owner']], 'write to Example Ltd (Ireland)'],
     'a comment of the owner' => [fn () => [test()->reporter, ...rptItem('comment', test()->c['owner'])], 'write to Example Ltd (Ireland)'],
     'a chat message of the owner' => [fn () => [test()->reporter, ...rptItem('chat message', test()->c['owner'])], 'write to Example Ltd (Ireland)'],
@@ -487,19 +566,25 @@ test('an edit before the decision does not open a new report after "Keep"', func
     expect(fn () => rptReport($this->reporter, KnowiiReportItemKind::Post, $post))->toThrow(BusinessException::class, 'The team kept this post');
 });
 
-test('after the team kept a resource or a profile, a new report needs another copy: they have no time of edit', function (string $name, Closure $change) {
+test('after the team kept a resource, an event or a profile, a new report needs another copy: they have no time of edit', function (string $name, Closure $change) {
     [$kind, $item] = rptItem($name);
     $case = rptReport($this->reporter, $kind, $item)->moderationCase;
     $case->forceFill(['status' => 'decided', 'content_action' => 'kept', 'decided_at' => now(), 'closed_at' => now()])->save();
 
     // A change that the reporters do not see moves `updated_at`, not the copy
-    $item instanceof CommunityResource ? $item->update(['is_featured' => ! $item->is_featured]) : $item->profile->forceFill(['phone' => '+32 2 111 11 11'])->save();
+    match (true) {
+        $item instanceof CommunityResource => $item->update(['is_featured' => ! $item->is_featured]),
+        $item instanceof EventModel => $item->update(['capacity' => 20]),
+        default => $item->profile->forceFill(['phone' => '+32 2 111 11 11'])->save(),
+    };
     expect(fn () => rptReport($this->reporter, $kind, $item->fresh()))->toThrow(BusinessException::class, 'The team kept this '.$kind->label());
 
     $change($item);
     expect(rptReport($this->reporter, $kind, $item->fresh())->wasRecentlyCreated)->toBeTrue();
 })->with([
     'a resource' => ['resource', fn (CommunityResource $resource) => $resource->update(['description' => 'It sells something else'])],
+    'an event, its description' => ['event', fn (EventModel $event) => $event->update(['body' => 'Bring cash'])],
+    'an event, its date' => ['event', fn (EventModel $event) => $event->update(['starts_at' => $event->starts_at->subHour()])],
     'a profile' => ['profile', fn (User $user) => $user->profile->forceFill(['headline' => 'Seller'])->save()],
 ]);
 
@@ -554,6 +639,22 @@ test('a report "Against the law" mails the operator, without the name, the usern
             && str_contains($mail->itemUrl, '/post/'.$post->slug)
             && $mail->itemKind === 'post'
             && $mail->itemCuid === $post->cuid;
+    });
+});
+
+test('the mail to the operator names an event with its article and the address of its page, never its meeting link', function () {
+    [, $event] = rptItem('event');
+
+    rptReport($this->reporter, KnowiiReportItemKind::Event, $event, ['reason' => 'illegal', 'text' => 'It sells stolen goods.', 'good_faith' => true]);
+
+    Mail::assertQueued(IllegalContentReported::class, function (IllegalContentReported $mail) use ($event): bool {
+        $rendered = $mail->render();
+        expect($rendered)->toContain('reported an event as against the law')
+            ->and($rendered)->toContain('Open the page of the event')
+            ->and($rendered)->not->toContain('meet.example.com')
+            ->and($rendered)->not->toContain('Secret Street');
+
+        return $mail->itemKind === 'event' && str_contains((string) $mail->itemUrl, '/event/'.$event->slug);
     });
 });
 

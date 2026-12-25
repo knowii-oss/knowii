@@ -10,6 +10,7 @@ use App\Mail\IllegalContentReported;
 use App\Models\ChatMessage;
 use App\Models\Community;
 use App\Models\Conversation;
+use App\Models\Event;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\Report;
@@ -71,6 +72,25 @@ test('a member reports a post: 201 with the report, then 200 with the same repor
     expect(array_keys($created->json('data')))->toEqualCanonicalizing(['cuid', 'community', 'item_kind', 'item_cuid', 'reason', 'text', 'good_faith', 'result', 'result_label', 'item_url', 'created_at']);
     $again->assertJsonPath('data.cuid', $report->cuid)->assertJsonPath('data.reason', 'spam')
         ->assertJsonPath('message', 'You reported this already.');
+});
+
+test('a member reports an event with the same ability, and never reads its meeting link in the answer', function () {
+    $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $this->c['community']->id]))->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $event = Event::factory()->inSpace($space)->hostedBy($this->author)->create();
+    $body = ['item_kind' => 'event', 'item_cuid' => $event->cuid, 'reason' => 'spam'];
+
+    Sanctum::actingAs($this->c['member'], ['reports:read', 'events:write']);
+    rpaReport($body)->assertForbidden();
+    Sanctum::actingAs($this->c['member'], ['reports:write']);
+    $created = rpaReport($body)->assertCreated()
+        ->assertJsonPath('data.item_kind', 'event')
+        ->assertJsonPath('data.item_cuid', $event->cuid)
+        ->assertJsonPath('data.item_url', route('events.show', ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $space->slug, 'eventSlug' => $event->slug]));
+    expect((string) $created->getContent())->not->toContain('meet.example.com');
+
+    // The person withdraws it, as for every kind
+    $this->deleteJson(ApiRoutes::path(ApiRoutes::COMMUNITY_REPORT, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_REPORT => $created->json('data.cuid')]))->assertNoContent();
+    expect(ModerationCase::query()->count())->toBe(0);
 });
 
 test('a person who cannot read the item gets the same answer as for an item that does not exist', function () {

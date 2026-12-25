@@ -1,5 +1,6 @@
 <?php
 
+use App\Contracts\Events\DeletesEvents;
 use App\Contracts\Retention\PrunesExpiredData;
 use App\Enums\KnowiiEmailSuppressionReason;
 use App\Enums\KnowiiMailDeliveryStatus;
@@ -19,6 +20,7 @@ use App\Models\MailWebhookEvent;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\Report;
+use App\Models\Space;
 use App\Models\User;
 use App\Support\Retention;
 use Carbon\CarbonImmutable;
@@ -230,6 +232,30 @@ test('an open report case whose content went closes at night, without its copy; 
         // A decided case keeps its copy for its period: it is the record of the decision
         ->and($decided->fresh()?->status->value)->toBe('decided')
         ->and($decided->fresh()?->content_copy)->not->toBeNull();
+});
+
+test('an open report case on an event closes at night when the event goes in another way: its host, or its space (#1394)', function () {
+    $caseOn = function (EventModel $event): ModerationCase {
+        return ModerationCase::factory()->onEvent($event)->create();
+    };
+    $deleted = $caseOn(EventModel::factory()->create());
+    $deleted->community->users()->attach($deleted->author_id, ['role' => 'member']);
+    $spaceGone = $caseOn(EventModel::factory()->create());
+    $cancelled = $caseOn(EventModel::factory()->cancelled()->create());
+    app(DeletesEvents::class)->delete(User::query()->findOrFail($deleted->author_id), EventModel::query()->findOrFail($deleted->event_id));
+    Space::query()->whereKey($spaceGone->space_id)->delete();
+    expect($deleted->fresh()?->status->value)->toBe('open');
+
+    $this->artisan('retention:prune')->assertSuccessful();
+
+    foreach ([$deleted, $spaceGone] as $case) {
+        $case->refresh();
+        expect($case->status->value)->toBe('gone')
+            ->and($case->content_title)->toBeNull()
+            ->and($case->content_copy)->toBeNull();
+    }
+    // A cancelled event is still there: the team decides on it
+    expect($cancelled->fresh()?->status->value)->toBe('open');
 });
 
 test('an open report case that waited 365 days, or that nobody may decide, closes at night as not decided, without its copy (#1394)', function () {

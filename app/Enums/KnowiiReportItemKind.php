@@ -5,7 +5,7 @@ namespace App\Enums;
 /**
  * The kinds of items that a member reports (#1394, ADR 0081). A comment of a post, of a resource and of an event is one
  * kind: it is one table. A direct message is a chat message of a conversation, reported by its participants only (slice
- * R2c). App\Support\ReportableItems is the only place that finds an item of a kind.
+ * R2c). The author of an event is its host. App\Support\ReportableItems is the only place that finds an item of a kind.
  * WARNING: aligned with REPORT_ITEM_KINDS (report.schema.ts) and the checks of the table `moderation_cases`
  */
 enum KnowiiReportItemKind: string
@@ -15,6 +15,7 @@ enum KnowiiReportItemKind: string
     case ChatMessage = 'chat_message';
     case DirectMessage = 'direct_message';
     case Resource = 'resource';
+    case Event = 'event';
     // The profile of a member: its item cuid is the cuid of the user
     case Profile = 'profile';
 
@@ -28,6 +29,7 @@ enum KnowiiReportItemKind: string
             self::Comment => 'comment_id',
             self::ChatMessage, self::DirectMessage => 'chat_message_id',
             self::Resource => 'community_resource_id',
+            self::Event => 'event_id',
             self::Profile => 'profile_user_id',
         };
     }
@@ -39,7 +41,7 @@ enum KnowiiReportItemKind: string
     public function inSpace(): bool
     {
         return match ($this) {
-            self::Post, self::Comment, self::ChatMessage, self::Resource => true,
+            self::Post, self::Comment, self::ChatMessage, self::Resource, self::Event => true,
             self::DirectMessage, self::Profile => false,
         };
     }
@@ -65,6 +67,7 @@ enum KnowiiReportItemKind: string
             self::ChatMessage => 'chat message',
             self::DirectMessage => 'direct message',
             self::Resource => 'resource',
+            self::Event => 'event',
             self::Profile => 'profile',
         };
     }

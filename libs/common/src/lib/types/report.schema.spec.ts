@@ -51,7 +51,7 @@ describe('moderationDecisionSchema (#1394)', () => {
 
 describe('reportSchema (#1394)', () => {
   it('knows the values of the enums of the server', () => {
-    expect(REPORT_ITEM_KINDS).toEqual(['post', 'comment', 'chat_message', 'direct_message', 'resource', 'profile']);
+    expect(REPORT_ITEM_KINDS).toEqual(['post', 'comment', 'chat_message', 'direct_message', 'resource', 'event', 'profile']);
     expect(REPORT_REASONS).toEqual(['spam', 'harassment', 'rules', 'illegal', 'other']);
     expect(REPORT_RESULTS).toEqual([
       'open',

@@ -4,10 +4,10 @@ import { authorSchema } from './post.schema';
 
 /**
  * The kinds of items that a member reports (#1394, ADR 0081). A comment of a post, of a resource and of an event is one
- * kind. `direct_message` comes with the reports of direct messages (slice R2c).
+ * kind. The author of an event is its host.
  * WARNING: aligned with KnowiiReportItemKind.php
  */
-export const REPORT_ITEM_KINDS = ['post', 'comment', 'chat_message', 'direct_message', 'resource', 'profile'] as const;
+export const REPORT_ITEM_KINDS = ['post', 'comment', 'chat_message', 'direct_message', 'resource', 'event', 'profile'] as const;
 export const reportItemKindSchema = z.enum(REPORT_ITEM_KINDS);
 export type ReportItemKind = z.infer<typeof reportItemKindSchema>;
 
@@ -20,6 +20,7 @@ export const REPORT_ITEM_KIND_LABELS: Record<ReportItemKind, string> = {
   chat_message: 'chat message',
   direct_message: 'direct message',
   resource: 'resource',
+  event: 'event',
   profile: 'profile',
 };
 

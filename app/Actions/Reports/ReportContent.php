@@ -256,8 +256,9 @@ class ReportContent implements ReportsContent
 
     /**
      * After the team kept an item that the person reported, a new report of the same person needs a change of the item
-     * (decision 5 of the reports design): for a post, a comment and a message, an edit after the decision; for a resource
-     * and a profile, which have no time of edit, a copy that differs from the copy of the kept case (ADR 0081, point 14)
+     * (decision 5 of the reports design): for a post, a comment and a message, an edit after the decision; for a resource,
+     * an event and a profile, which have no time of edit, a copy that differs from the copy of the kept case (ADR 0081,
+     * point 14)
      */
     private static function assertChangedSinceKept(User $user, Community $community, ReportableItem $item): void
     {

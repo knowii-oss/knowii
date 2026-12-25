@@ -51,6 +51,8 @@ class IllegalContentReported extends Mailable implements ShouldBeEncrypted, Shou
         return $this->markdown('emails.illegal-content-reported', [
             'community' => $this->communityName,
             'kind' => $this->itemKind,
+            // "a post", "an event"
+            'aKind' => (in_array($this->itemKind[0] ?? '', ['a', 'e', 'i', 'o', 'u'], true) ? 'an ' : 'a ').$this->itemKind,
             'url' => $this->itemUrl,
             'item' => $this->itemCuid,
             'words' => $this->reportText,
