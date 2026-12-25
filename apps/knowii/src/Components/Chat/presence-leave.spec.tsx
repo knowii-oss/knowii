@@ -7,14 +7,14 @@ const channel = 'community.c1.online';
 
 const renderPresence = () =>
   renderHook(
-    ({ visible }: { visible: boolean }) =>
+    ({ visible, name = channel }: { visible: boolean; name?: string }) =>
       usePresence({
-        channel,
+        channel: name,
         visible,
         fetchMembers: () => Promise.resolve({ ok: true, message: '', data: [] }),
         currentUserCuid: 'me',
       }),
-    { initialProps: { visible: true } },
+    { initialProps: { visible: true } as { visible: boolean; name?: string } },
   );
 
 describe('leaving every presence channel at once (#1187)', () => {
@@ -34,6 +34,22 @@ describe('leaving every presence channel at once (#1187)', () => {
     vi.advanceTimersByTime(3000);
 
     expect(fakeEcho.leaveChannel).toHaveBeenCalledExactlyOnceWith(`presence-${channel}`);
+  });
+
+  it('a page that comes back to a channel after it left joins it again', () => {
+    vi.spyOn(fakeEcho, 'join');
+    const page = renderPresence();
+    page.rerender({ visible: true, name: 'community.c2.online' });
+    vi.advanceTimersByTime(5000);
+    expect(fakeEcho.leaveChannel).toHaveBeenCalledExactlyOnceWith(`presence-${channel}`);
+
+    page.rerender({ visible: true });
+    const ada = { cuid: 'ada', name: 'Ada', username: 'ada', avatar_url: null };
+    act(() => emitPresenceHere(channel, [ada]));
+    vi.advanceTimersByTime(10_000);
+
+    expect(fakeEcho.join).toHaveBeenCalledTimes(3);
+    expect(page.result.current.members).toEqual([ada]);
   });
 
   it('leaves now, and nothing of a page that went runs later', () => {
