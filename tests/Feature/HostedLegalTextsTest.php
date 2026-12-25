@@ -556,8 +556,9 @@ test('the legal texts tell about the reports of content, with the period of the 
             && str_contains($html, 'For a direct message, they see the reported message and up to five earlier messages of its author and of the people who reported it. A message of another participant in between shows without its text or the name of its author. They see nothing else of the conversation.'))
     );
     $this->get('/content-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-25')
         ->where('html', fn (string $html) => str_contains($html, 'A person always decides. We do not use automated tools to remove content.')
+            && str_contains($html, 'on a post, a comment, a chat message, a direct message, a resource, an event or a member profile.')
             && str_contains($html, 'DeveloPassion SRL also receives such a report, without your name.')
             && str_contains($html, 'When you report one, the team sees that message and up to five earlier messages that its author, you or another person who reported it wrote in the conversation. A message of another participant in between shows without its text or name. The team sees nothing else.')
             && str_contains($html, 'Anyone can also report content by email, members and people who are not members alike: for the content of the owner of a community, when you are not a member, or if you prefer email, write to <a href="mailto:contact@developassion.be">'))
