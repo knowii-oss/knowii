@@ -60,7 +60,7 @@ The rules of [ADR 0042](0042-notifications.md) stay: one table, one action behin
 
 ### No mail in this part
 
-22. No `NotificationMail` subclass exists and no code sends a mail for a notification row: these kinds send no mail. A test fakes the mail and checks that the four moments queue and send none. `KnowiiNotificationKind::emailGroup()` names the group of notification emails of a kind and returns null for every kind (its return type is `null` until then), with a test that pins it over all the kinds: the email slice (#1393) adds each mapping and widens the type, and part E5 adds the kinds of events, each with its own moment. Part E5 (#1393) adds the mails of rows 26 to 29 (with the `.ics` file, the settle time of a change, the budget rule of decision 12 and the quiet hours) and the "Coming up" block of the weekly summary (#191).
+22. These kinds send no mail. A test fakes the mail and checks that the four moments queue and send none. `KnowiiNotificationKind::emailGroup()` names the group of notification emails of a kind and returns null for these kinds, with a test that pins it over all the kinds (ADR 0084, point 34): part E5 adds the kinds of events, each with its own moment. Part E5 (#1393) adds the mails of rows 26 to 29 (with the `.ics` file, the settle time of a change, the budget rule of decision 12 and the quiet hours) and the "Coming up" block of the weekly summary (#191).
 
 ### API
 
