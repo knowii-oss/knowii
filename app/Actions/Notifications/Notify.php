@@ -10,16 +10,19 @@ use App\Enums\KnowiiNotificationKind;
 use App\Events\Notifications\NotificationsChanged;
 use App\Jobs\FanOutNotifications;
 use App\Jobs\NotifyEventAnswers;
+use App\Jobs\TellAboutModerationCases;
 use App\Jobs\WriteNotifications;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\Event;
+use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\Space;
 use App\Models\User;
+use App\Support\ModerationNotices;
 use App\Support\NotificationAccess;
 use App\Support\NotificationItem;
 use App\Support\NotificationMailWaits;
@@ -180,6 +183,18 @@ final class Notify implements Notifies
         if ($next !== null) {
             NotifyEventAnswers::dispatch($event, $notice, $change, $actorId, $startsAt, $next, $size);
         }
+    }
+
+    final public function notifyModeration(array $caseIds): void
+    {
+        if ($caseIds !== []) {
+            TellAboutModerationCases::dispatch($caseIds);
+        }
+    }
+
+    final public function deliverModeration(array $caseIds): void
+    {
+        ModerationCase::query()->with('community')->whereKey($caseIds)->orderBy('id')->get()->each(ModerationNotices::tell(...));
     }
 
     final public function deliver(Post|Comment|ChatMessage $item): void

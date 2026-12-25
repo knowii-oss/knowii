@@ -57,4 +57,20 @@ interface Notifies
      * @param  ?int  $size  the answers of a chunk (default 500)
      */
     public function deliverAnswers(Event $event, KnowiiEventNotice $notice, ?KnowiiEventChange $change, ?int $actorId, string $startsAt, int $after = 0, ?int $size = null): void;
+
+    /**
+     * Queue the lines and the emails about closed moderation cases (#1480, ADR 0081): to the author of the content when the
+     * decision removed the content or the author, and to each reporter. On the queue `notifications`, after the commit of the
+     * caller. Notify::silenced() does not stop it: a person has the right to read a decision about them.
+     *
+     * @param  list<int>  $caseIds
+     */
+    public function notifyModeration(array $caseIds): void;
+
+    /**
+     * Write the lines and queue the emails of these cases now. The queued job calls this: callers use notifyModeration().
+     *
+     * @param  list<int>  $caseIds
+     */
+    public function deliverModeration(array $caseIds): void;
 }

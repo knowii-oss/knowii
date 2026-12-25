@@ -68,8 +68,9 @@ test('a member reports a post: 201 with the report, then 200 with the same repor
         ->assertJsonPath('data.good_faith', false)
         ->assertJsonPath('data.result', 'open')
         ->assertJsonPath('data.result_label', 'Open')
+        ->assertJsonPath('data.result_text', null)
         ->assertJsonPath('data.item_url', route('posts.show', ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $this->space->slug, 'postSlug' => $this->post->slug]));
-    expect(array_keys($created->json('data')))->toEqualCanonicalizing(['cuid', 'community', 'item_kind', 'item_cuid', 'reason', 'text', 'good_faith', 'result', 'result_label', 'item_url', 'created_at']);
+    expect(array_keys($created->json('data')))->toEqualCanonicalizing(['cuid', 'community', 'item_kind', 'item_cuid', 'reason', 'text', 'good_faith', 'result', 'result_label', 'result_text', 'item_url', 'created_at']);
     $again->assertJsonPath('data.cuid', $report->cuid)->assertJsonPath('data.reason', 'spam')
         ->assertJsonPath('message', 'You reported this already.');
 });

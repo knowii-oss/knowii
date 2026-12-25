@@ -1,10 +1,12 @@
 <?php
 
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Mail\CommunityInvitation;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\ConfirmNewEmailAddress;
+use App\Mail\ContentDecision;
 use App\Mail\EmailAddressChanged;
 use App\Mail\EmailAddressHasAccount;
 use App\Mail\FinishSignUp;
@@ -13,9 +15,14 @@ use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
 use App\Mail\NeedsYou;
 use App\Mail\ProofLink;
+use App\Mail\ReportHandled;
 use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
 use App\Models\Community;
+use App\Models\ModerationCase;
+use App\Models\Post;
+use App\Models\Report;
+use App\Models\Space;
 use App\Models\User;
 use App\Notifications\ResetPasswordLink;
 use App\Notifications\VerifyEmailAddress;
@@ -164,6 +171,31 @@ function mailPlainTextCase(string $class): array
                 'values' => 0,
                 'subject' => 'You already have an account on Knowii',
                 'anchors' => [['Sign in', 'https://knowii.test/login', true], ['Reset my password', 'https://knowii.test/forgot-password', false]],
+            ];
+        case ContentDecision::class:
+            $community = Community::factory()->create(['name' => MAIL_PLAIN_TEXT_TYPED]);
+            $post = Post::factory()->inSpace(Space::factory()->create(['community_id' => $community->id]))->create();
+            $case = ModerationCase::factory()->onPost($post)->decided(KnowiiModerationContentAction::Removed)->create(['content_title' => MAIL_PLAIN_TEXT_TYPED, 'note' => MAIL_PLAIN_TEXT_TYPED]);
+
+            return [
+                'send' => $to(new ContentDecision($post->author ?? $person(), $case)),
+                // The sentence of the decision (the community and the title), the note and why the email came
+                'values' => 3,
+                'subject' => 'Your post in '.MAIL_PLAIN_TEXT_PRINTED.' was removed',
+                'anchors' => [['See the decision', 'https://knowii.test/user/reports?decision='.$case->cuid.'&view=decisions#decision-'.$case->cuid, true]],
+            ];
+        case ReportHandled::class:
+            $community = Community::factory()->create(['name' => MAIL_PLAIN_TEXT_TYPED]);
+            $post = Post::factory()->inSpace(Space::factory()->create(['community_id' => $community->id]))->create(['title' => MAIL_PLAIN_TEXT_TYPED]);
+            $case = ModerationCase::factory()->onPost($post)->kept()->create();
+            $report = Report::factory()->on($case)->create();
+
+            return [
+                'send' => $to(new ReportHandled($report->reporter ?? $person(), $case)),
+                // The sentence of the report: the community, never the title of the item
+                'values' => 1,
+                'subject' => 'Your report in '.MAIL_PLAIN_TEXT_PRINTED.' was handled',
+                'anchors' => [['See your report', 'https://knowii.test/user/reports?report='.$report->cuid.'#report-'.$report->cuid, true]],
             ];
         case NeedsYou::class:
             $reader = User::factory()->withUserProfile()->create();

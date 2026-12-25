@@ -79,7 +79,7 @@ test('the decisions about the content of the member: the removals, newest first,
     }
     expect(str_contains($body, 'Qxmda'))->toBeFalse('the answer holds the text of a report')
         ->and(str_contains($body, 'decided_by'))->toBeFalse('the answer has the field decided_by')
-        ->and(str_contains($body, 'reports'))->toBeFalse('the answer has the reports');
+        ->and(str_contains($body, '"reports":'))->toBeFalse('the answer has the reports');
 });
 
 test('a member removed from the community still reads the decision', function () {
@@ -147,7 +147,7 @@ test('the statement of a removed content', function () {
         'rule' => 'It breaks: Spam.',
         'origin' => 'This started with a report of a member. A person of the team decided. No automated tool was used.',
         'effect' => 'Your post is removed everywhere on the platform, for good.',
-        'contest' => 'If you think this is wrong, write to operator@example.com within six months. If the team was wrong, you can post your text again from the copy below. You can also go to a court.',
+        'contest' => 'If you think this is wrong, write to operator@example.com within six months. If the team was wrong, you can post your text again from its copy in "Your reports". You can also go to a court.',
     ]);
 });
 
@@ -183,7 +183,7 @@ test('the statement of a removed content and a removed member says both', functi
     expect(mdaStatement())->toMatchArray([
         'decision' => 'On December 20, 2026, the team of Example community removed your post "A loud post" and removed you from Example community.',
         'effect' => 'Your post is removed everywhere on the platform, for good. The removal stops you from joining the community again by yourself, until the team lets you back.',
-        'contest' => 'If you think this is wrong, write to operator@example.com within six months. If the team was wrong, it can let you back in, and you can post your text again from the copy below. You can also go to a court.',
+        'contest' => 'If you think this is wrong, write to operator@example.com within six months. If the team was wrong, it can let you back in, and you can post your text again from its copy in "Your reports". You can also go to a court.',
     ]);
 });
 
@@ -200,5 +200,5 @@ test('the statement of a removed direct message quotes its first words only to a
     ]);
 
     expect(mdaStatement()['decision'])->toContain('removed your direct message "Qxmda a private line".')
-        ->and(implode(' ', mdaStatement(['reports:read'])))->toContain('removed your direct message.')->not->toContain('Qxmda')->not->toContain('copy below');
+        ->and(implode(' ', mdaStatement(['reports:read'])))->toContain('removed your direct message.')->not->toContain('Qxmda')->not->toContain('its copy');
 });

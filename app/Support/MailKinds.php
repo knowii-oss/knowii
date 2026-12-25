@@ -6,15 +6,18 @@ use App\Enums\KnowiiMailKind;
 use App\Mail\CommunityInvitation;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\ConfirmNewEmailAddress;
+use App\Mail\ContentDecision;
 use App\Mail\EmailAddressChanged;
 use App\Mail\EmailAddressHasAccount;
 use App\Mail\FinishSignUp;
 use App\Mail\IllegalContentReported;
 use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
+use App\Mail\ModerationMail;
 use App\Mail\NeedsYou;
 use App\Mail\NotificationMail;
 use App\Mail\ProofLink;
+use App\Mail\ReportHandled;
 use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
 use App\Notifications\ResetPasswordLink;
@@ -55,6 +58,10 @@ final class MailKinds
         CommunityOwnershipTransferred::class => KnowiiMailKind::Account,
         EmailAddressChanged::class => KnowiiMailKind::Account,
         SecondFactorLocked::class => KnowiiMailKind::Account,
+        // About a decision on a report, with the hold of the notification mail (#1480, ADR 0081)
+        ModerationMail::class => KnowiiMailKind::Account,
+        ContentDecision::class => KnowiiMailKind::Account,
+        ReportHandled::class => KnowiiMailKind::Account,
         // To the operator, never to a member
         MailBudgetAlert::class => KnowiiMailKind::Operator,
         IllegalContentReported::class => KnowiiMailKind::Operator,

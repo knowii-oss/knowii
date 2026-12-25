@@ -53,7 +53,8 @@ final class PruneNotifications implements PrunesNotifications
         NotificationSpaceLevel::query()->where('user_id', $member->id)->whereIn('space_id', $community->spaces()->select('id'))->delete();
         NotificationEmailCommunityStop::query()->where('user_id', $member->id)->where('community_id', $community->id)->delete();
 
-        return $this->delete(Notification::query()->where('community_id', $community->id)->where('user_id', $member->id));
+        // The lines about a decision on a report stay (#1480): the person reads the decision and the result also after they left
+        return $this->delete(Notification::query()->where('community_id', $community->id)->where('user_id', $member->id)->whereNull('moderation_case_id'));
     }
 
     final public function forBlock(User $blocker, User $blocked): int

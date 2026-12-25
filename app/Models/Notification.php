@@ -6,6 +6,7 @@ use App\Enums\KnowiiEventChange;
 use App\Enums\KnowiiFollowReason;
 use App\Enums\KnowiiNotificationKind;
 use App\Http\Resources\NotificationResource;
+use App\Support\InvitationGrants;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Database\Factories\NotificationFactory;
@@ -18,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A notification (#1474, ADR 0042): one row per recipient, about one item (a post, a comment, a chat message, a
- * lesson or an event, exactly one, ADR 0014). It holds no text of content: the list builds titles and excerpts from the live content.
+ * lesson, an event or a moderation case, exactly one, ADR 0014). It holds no text of content: the list builds titles and excerpts from the live content.
  *
  * Seen means the line was on screen, read means it was opened or marked done (design 6.1). An open row (not read)
  * bundles the next comments on the same thing; a read row is never opened again.
@@ -35,6 +36,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?int $chat_message_id
  * @property ?int $page_id
  * @property ?int $event_id
+ * @property ?int $moderation_case_id The case of a line about a decision on a report (#1480)
  * @property ?KnowiiEventChange $event_change What a line of the kind `event_changed` says (#1482); null for the other kinds
  * @property string $dedupe_key
  * @property ?Carbon $seen_at
@@ -51,9 +53,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read ?ChatMessage $chatMessage
  * @property-read ?Page $page
  * @property-read ?Event $event
+ * @property-read ?ModerationCase $moderationCase
  * @property-read Collection<int, User> $bundledActors The authors that a bundled row names (set by the list, not stored)
  * @property-read int $others_count The authors that a bundled row does not name (set by the list, not stored)
  * @property-read int $items_count The live posts, comments, replies or lessons that a bundled row holds (set by the list, not stored)
+ * @property-read ?string $report_cuid The report of the recipient, for a line of the kind `report_result` (set by the list, not stored)
  * @property-read ?KnowiiFollowReason $follow_reason Why the member follows the thread of a level 2 thread row (set by the list, not stored)
  *
  * @method static \Database\Factories\NotificationFactory factory($count = null, $state = [])
@@ -63,6 +67,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @method TResource toResource<TResource of \Illuminate\Http\Resources\Json\JsonResource = \App\Http\Resources\NotificationResource>(class-string<TResource>|null $resourceClass = null)
  * @method static Builder<static>|Notification following()
  * @method static Builder<static>|Notification needingYou()
+ * @method static Builder<static>|Notification readableWith(User $user)
  * @method static Builder<static>|Notification whereActorId($value)
  * @method static Builder<static>|Notification whereChatMessageId($value)
  * @method static Builder<static>|Notification whereCommentId($value)
@@ -74,6 +79,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @method static Builder<static>|Notification whereEventId($value)
  * @method static Builder<static>|Notification whereId($value)
  * @method static Builder<static>|Notification whereKind($value)
+ * @method static Builder<static>|Notification whereModerationCaseId($value)
  * @method static Builder<static>|Notification wherePageId($value)
  * @method static Builder<static>|Notification wherePostId($value)
  * @method static Builder<static>|Notification whereReadAt($value)
@@ -109,6 +115,7 @@ class Notification extends Model
         'chat_message_id',
         'page_id',
         'event_id',
+        'moderation_case_id',
         'event_change',
         'dedupe_key',
         'seen_at',
@@ -130,6 +137,7 @@ class Notification extends Model
         'chat_message_id',
         'page_id',
         'event_id',
+        'moderation_case_id',
         'dedupe_key',
         'unseen_since',
     ];
@@ -224,6 +232,30 @@ class Notification extends Model
     final public function event(): BelongsTo
     {
         return $this->belongsTo(Event::class);
+    }
+
+    /**
+     * The item of a line about a decision on a report (#1480): App\Support\ModerationMessages gives its words
+     *
+     * @return BelongsTo<ModerationCase, covariant $this>
+     */
+    final public function moderationCase(): BelongsTo
+    {
+        return $this->belongsTo(ModerationCase::class);
+    }
+
+    /**
+     * The rows that the credential of the member reads: with a token, the lines about a decision on a report need the ability
+     * `reports:read` too, as the reports and the decisions themselves (#1480)
+     *
+     * @param  Builder<Notification>  $query
+     * @return Builder<Notification>
+     */
+    final public function scopeReadableWith(Builder $query, User $user): Builder
+    {
+        return InvitationGrants::tokenAllows($user, 'reports:read')
+            ? $query
+            : $query->whereNotIn('kind', array_column(KnowiiNotificationKind::ofModeration(), 'value'));
     }
 
     /**

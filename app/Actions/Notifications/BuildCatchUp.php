@@ -19,6 +19,7 @@ use App\Models\Post;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\ContentPreview;
+use App\Support\ModerationMessages;
 use App\Support\NotificationAccess;
 use App\Support\NotificationBundles;
 use App\Support\SpaceNotificationLevels;
@@ -85,7 +86,7 @@ final class BuildCatchUp implements BuildsCatchUp
     }
 
     /**
-     * The open rows of level 1 of "Needs you": the same rows as the list, after the access check
+     * The open rows of levels 0 and 1 of "Needs you": the same rows as the list, after the access check
      *
      * @param  list<int>  $blocked
      * @return array{0: list<Line>, 1: bool}
@@ -96,6 +97,7 @@ final class BuildCatchUp implements BuildsCatchUp
             ->where('user_id', $user->id)
             ->where('community_id', $community->id)
             ->needingYou()
+            ->readableWith($user)
             ->whereNull('read_at')
             ->where('updated_at', '>=', now()->subDays(Constants::NOTIFICATIONS_FOLD_DAYS));
 
@@ -114,6 +116,8 @@ final class BuildCatchUp implements BuildsCatchUp
             $space = $row->space;
             $lines[] = [
                 'kind' => 'needs_you',
+                // The whole line, for a line about a decision on a report (#1480)
+                'message' => ModerationMessages::ofLine($row),
                 'title' => NotificationResource::titleOf($row),
                 'excerpt' => NotificationResource::excerptOf($row),
                 'space' => $space === null ? null : ['cuid' => $space->cuid, 'slug' => $space->slug, 'name' => $space->name],
@@ -169,6 +173,7 @@ final class BuildCatchUp implements BuildsCatchUp
         foreach ($posts->take(self::ANNOUNCEMENT_LINES) as $post) {
             $lines[] = [
                 'kind' => 'announcement',
+                'message' => null,
                 'title' => $post->title,
                 'excerpt' => ContentPreview::ofHtml($post->body_html, Constants::NOTIFICATIONS_EXCERPT_LENGTH)->summary,
                 'space' => $this->space($spaces->get($post->space_id)),
@@ -248,6 +253,7 @@ final class BuildCatchUp implements BuildsCatchUp
 
         return [[[
             'kind' => 'thread',
+            'message' => null,
             'title' => $post->title,
             'excerpt' => ContentPreview::ofHtml($comment->body_html, Constants::NOTIFICATIONS_EXCERPT_LENGTH)->summary,
             'space' => $this->space($spaces->get($post->space_id)),
@@ -312,6 +318,8 @@ final class BuildCatchUp implements BuildsCatchUp
             'page_slug' => null,
             'event_cuid' => null,
             'event_slug' => null,
+            'report_cuid' => null,
+            'decision_cuid' => null,
         ];
     }
 }

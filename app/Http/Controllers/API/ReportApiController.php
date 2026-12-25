@@ -99,7 +99,8 @@ class ReportApiController extends Controller
      * The reports that you sent, in every community, newest first: the community, the kind and the cuid of the item, the
      * reason, your text, and `result`: open, removed, kept, gone (the item went before a decision), not_decided,
      * removed_from_community (a profile), or kept_member_removed (the team kept the item and removed its author from the
-     * community). `result_label` holds the words of the result. `item_url` is the address of the item while you can read it
+     * community). `result_label` holds the words of the result, and `result_text` says who decided, or why nobody did, and how to
+     * contest (null while the report is open). `item_url` is the address of the item while you can read it
      * (a direct message: its conversation; with a token, also `messages:read`), else null: the item is gone, or you no longer
      * have access. Never another reporter, the rule, the note or who decided. Offset pagination (ADR 0011).
      *

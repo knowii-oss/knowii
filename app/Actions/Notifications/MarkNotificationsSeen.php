@@ -29,7 +29,7 @@ final class MarkNotificationsSeen implements MarksNotificationsSeen
 
         $cuids = $validated['notification_cuids'];
         $asOf = array_intersect_key($validated['as_of'] ?? [], array_flip($cuids));
-        $this->markSeen(Notification::query()->where('user_id', $user->id)->where(static function (Builder $lines) use ($cuids, $asOf): void {
+        $this->markSeen(Notification::query()->where('user_id', $user->id)->readableWith($user)->where(static function (Builder $lines) use ($cuids, $asOf): void {
             $lines->whereIn('cuid', array_values(array_diff($cuids, array_keys($asOf))));
             // The page did not show what joined the line after the state that it had: the line stays new
             foreach ($asOf as $cuid => $date) {

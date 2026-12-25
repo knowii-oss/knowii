@@ -124,13 +124,13 @@ test('the contracts are bound to the actions (ADR 0042)', function () {
         ->and(app(PrunesNotifications::class))->toBeInstanceOf(PruneNotifications::class);
 });
 
-test('every kind has a level: the three kinds of the first slice are level 1, the five of the second are level 2 (#1475)', function () {
+test('every kind has a level: the three kinds of the first slice are level 1, the five of the second are level 2 (#1475), the two about a decision on a report are level 0 (#1480)', function () {
     foreach ([KnowiiNotificationKind::PostComment, KnowiiNotificationKind::CommentReply, KnowiiNotificationKind::Mention] as $kind) {
         expect($kind->level())->toBe(1);
     }
     expect(KnowiiNotificationKind::valuesOfLevel(1))->toBe(['post_comment', 'comment_reply', 'mention', 'event_comment', 'event_changed', 'event_reminder_24h', 'event_reminder_1h', 'event_replay'])
         ->and(KnowiiNotificationKind::valuesOfLevel(2))->toBe(['thread_comment', 'thread_reply', 'space_post', 'space_chat', 'lesson_new', 'event_new', 'event_replay_yes'])
-        ->and(KnowiiNotificationKind::valuesOfLevel(0))->toBe([])
+        ->and(KnowiiNotificationKind::valuesOfLevel(0))->toBe(['moderation_decision', 'report_result'])
         ->and(KnowiiNotificationKind::valuesOfLevel(3))->toBe([]);
 });
 
@@ -611,7 +611,7 @@ test('the list has the documented shape, built from the live content', function 
         ->and($item['actors'])->toHaveCount(1)
         ->and($item['others_count'])->toBe(0)
         ->and($item['title'])->toBe('My title')
-        ->and($item['target'])->toBe(['post_slug' => $post->slug, 'post_cuid' => $post->cuid, 'comment_cuid' => $comment->cuid, 'chat_message_cuid' => null, 'thread_cuid' => null, 'resource_cuid' => null, 'resource_slug' => null, 'page_slug' => null, 'event_cuid' => null, 'event_slug' => null])
+        ->and($item['target'])->toBe(['post_slug' => $post->slug, 'post_cuid' => $post->cuid, 'comment_cuid' => $comment->cuid, 'chat_message_cuid' => null, 'thread_cuid' => null, 'resource_cuid' => null, 'resource_slug' => null, 'page_slug' => null, 'event_cuid' => null, 'event_slug' => null, 'report_cuid' => null, 'decision_cuid' => null])
         ->and($item['event_starts_at'])->toBeNull()
         ->and($item['seen_at'])->toBeNull()
         ->and($item['read_at'])->toBeNull()

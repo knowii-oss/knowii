@@ -73,6 +73,14 @@ enum KnowiiReportItemKind: string
     }
 
     /**
+     * "a post", "an event"
+     */
+    public function withArticle(): string
+    {
+        return ($this === self::Event ? 'an ' : 'a ').$this->label();
+    }
+
+    /**
      * @return list<string>
      */
     public static function toStringArray(): array

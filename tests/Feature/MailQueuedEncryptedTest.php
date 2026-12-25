@@ -4,23 +4,29 @@ use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\Mail\ChecksMailBudgets;
 use App\Contracts\Users\ChangesEmailAddresses;
+use App\Enums\KnowiiModerationContentAction;
 use App\Jobs\Middleware\HideMailErrorText;
 use App\Jobs\SendInvitationImportMail;
 use App\Mail\CommunityInvitation;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\ConfirmNewEmailAddress;
+use App\Mail\ContentDecision;
 use App\Mail\EmailAddressChanged;
 use App\Mail\EmailAddressHasAccount;
 use App\Mail\FinishSignUp;
 use App\Mail\IllegalContentReported;
 use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
+use App\Mail\ModerationMail;
 use App\Mail\NeedsYou;
 use App\Mail\NotificationMail;
 use App\Mail\ProofLink;
+use App\Mail\ReportHandled;
 use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
 use App\Models\Community;
+use App\Models\ModerationCase;
+use App\Models\Report;
 use App\Models\User;
 use App\Notifications\ResetPasswordLink;
 use App\Notifications\VerifyEmailAddress;
@@ -60,7 +66,7 @@ const MAIL_QUEUED_ADDRESS = 'reader.secret@example.com';
 /**
  * The class that stands for an abstract mail class in these tests
  */
-const MAIL_QUEUED_FIXTURES = [NotificationMail::class => TestNotificationMail::class];
+const MAIL_QUEUED_FIXTURES = [NotificationMail::class => TestNotificationMail::class, ModerationMail::class => ContentDecision::class];
 
 beforeEach(function () {
     Carbon::setTestNow(CarbonImmutable::parse('2026-11-24T10:00:00Z'));
@@ -121,6 +127,18 @@ function mailQueuedCase(string $class): Closure
             return $queue(new SecondFactorLocked(CarbonImmutable::parse('2026-11-24T11:00:00Z'), 'Europe/Brussels'));
         case SignUpAccountExists::class:
             return $queue(new SignUpAccountExists);
+        case ContentDecision::class:
+        case ModerationMail::class:
+            $author = $account();
+            $case = ModerationCase::factory()->decided(KnowiiModerationContentAction::Removed)->create(['author_id' => $author->id]);
+
+            return $queue((new ContentDecision($author, $case))->recordDelivery($author));
+        case ReportHandled::class:
+            $reporter = $account();
+            $case = ModerationCase::factory()->kept()->create();
+            Report::factory()->on($case)->by($reporter)->create();
+
+            return $queue((new ReportHandled($reporter, $case))->recordDelivery($reporter));
         case NeedsYou::class:
             $reader = $account();
             waitingReply($reader);

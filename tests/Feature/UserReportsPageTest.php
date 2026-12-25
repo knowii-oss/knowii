@@ -110,6 +110,21 @@ test('the first page of the decisions grows until it holds the decision of the l
         ->and($count('&decision[]=x'))->toBe(Constants::USER_REPORTS_PAGE_SIZE);
 });
 
+test('the first page of the reports is long enough to hold the report of the link, and only a report of the person (#1480)', function () {
+    $mine = [];
+    foreach (range(0, 24) as $index) {
+        $mine[] = Report::factory()->on(ModerationCase::factory()->onPost($this->post)->gone()->create())->by($this->c['member'])->create(['created_at' => now()->subHours($index)]);
+    }
+    $theirs = Report::factory()->on(ModerationCase::factory()->onPost($this->post)->gone()->create())->create();
+    $count = fn (string $query): int => count(urpPage($this->c['member'], $query)->assertOk()->viewData('page')['props']['reports']);
+
+    expect($count(''))->toBe(Constants::USER_REPORTS_PAGE_SIZE)
+        ->and($count('?report='.$mine[21]->cuid))->toBe(22)
+        ->and($count('?report='.$mine[0]->cuid))->toBe(Constants::USER_REPORTS_PAGE_SIZE)
+        ->and($count('?report='.$theirs->cuid))->toBe(Constants::USER_REPORTS_PAGE_SIZE)
+        ->and($count('?report[]=x'))->toBe(Constants::USER_REPORTS_PAGE_SIZE);
+});
+
 test('the first page of the decisions has a longest length', function () {
     $decisions = ModerationCase::factory()->onPost($this->post)->decided(KnowiiModerationContentAction::Removed, $this->c['admin'])
         ->count(Constants::USER_REPORTS_MAX_FIRST_PAGE + 1)

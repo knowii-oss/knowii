@@ -27,6 +27,7 @@ final class ListNotifications implements ListsNotifications
     final public function list(User $user, Pagination $pagination, ?string $communityCuid = null, bool $older = false, ?bool $read = false, int $level = 1): array
     {
         $rows = $level === 2 ? Notification::query()->where('user_id', $user->id)->following() : $this->ofMember($user);
+        $rows->readableWith($user);
         if ($communityCuid !== null && $communityCuid !== '') {
             $rows->whereIn('community_id', Community::query()->where('cuid', $communityCuid)->select('id'));
         }
@@ -58,7 +59,7 @@ final class ListNotifications implements ListsNotifications
 
     final public function unseenCount(User $user): int
     {
-        $rows = $this->ofMember($user)->whereNull('seen_at')->where('updated_at', '>=', now()->subDays(Constants::NOTIFICATIONS_FOLD_DAYS));
+        $rows = $this->ofMember($user)->readableWith($user)->whereNull('seen_at')->where('updated_at', '>=', now()->subDays(Constants::NOTIFICATIONS_FOLD_DAYS));
 
         NotificationAccess::prune($rows);
 

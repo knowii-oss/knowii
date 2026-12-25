@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Report;
+use App\Support\ReportResultText;
 use Illuminate\Http\Request;
 
 /**
@@ -43,6 +44,8 @@ class ReportResource extends AbstractKnowiiJsonResource
             'result' => $case->resultForReporter(),
             // The words of the result, as the screens show them: "Kept, and the author was removed from the community"
             'result_label' => $case->resultForReporter()->label(),
+            // Who decided, or why nobody did, and how to contest (#1480); null while the case is open
+            'result_text' => ReportResultText::of($case),
             // The address of the item while the reporter can read it, else null (ReportableItems::attachUrls())
             'item_url' => $report->itemUrl,
             'created_at' => $report->created_at,
