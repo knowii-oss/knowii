@@ -1,9 +1,12 @@
-import { useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { ApiResult, NotificationEmailPause, NotificationEmailSettings } from '@knowii/common';
 import { knowiiApiClient, NOTIFICATION_EMAIL_PAUSES } from '@knowii/common';
 import { EMAIL_SETTINGS_WORDS } from '@/Components/Notifications/email-settings-words';
 import { Button, useFocusAfterRender } from '@/Components/ui';
 import type { EmailSettingsPartProps } from './EmailSettingsForm';
+
+// How often an open page looks if the pause is over
+const CHECK_MS = 60_000;
 
 export interface EmailPauseControlProps extends EmailSettingsPartProps {
   // The zone of the end of the pause: the one of the account, or of the instance
@@ -12,7 +15,8 @@ export interface EmailPauseControlProps extends EmailSettingsPartProps {
 
 /**
  * "Pause all email" (#1393, design 5.9 point 5): two weeks or one month. During a pause, its end and "End the pause". The
- * buttons take the place of each other, so the focus goes to the first button that is there after the action.
+ * buttons take the place of each other, so the focus goes to the first button that is there after the action, unless the
+ * member moved on. A pause that ends while the page is open gives the pauses back.
  */
 export function EmailPauseControl({ settings, onChange, onStatus, reasonId, zone }: EmailPauseControlProps) {
   const id = useId();
@@ -21,7 +25,29 @@ export function EmailPauseControl({ settings, onChange, onStatus, reasonId, zone
   const running = useRef(false);
   const buttons = useRef<HTMLDivElement>(null);
   const focusAfterRender = useFocusAfterRender();
-  const until = settings.paused_until;
+  const [now, setNow] = useState(() => Date.now());
+  const pausedUntil = settings.paused_until;
+  const until = pausedUntil !== null && Date.parse(pausedUntil) > now ? pausedUntil : null;
+
+  // The new buttons get the focus only from the button that goes away
+  const keepFocus = useCallback(() => {
+    if (buttons.current?.contains(document.activeElement)) {
+      focusAfterRender(() => buttons.current?.querySelector('button'));
+    }
+  }, [focusAfterRender]);
+
+  useEffect(() => {
+    if (until === null) {
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      if (Date.parse(until) <= Date.now()) {
+        keepFocus();
+        setNow(Date.now());
+      }
+    }, CHECK_MS);
+    return () => clearInterval(timer);
+  }, [until, keepFocus]);
 
   const run = async (
     action: NotificationEmailPause | 'end',
@@ -41,9 +67,9 @@ export function EmailPauseControl({ settings, onChange, onStatus, reasonId, zone
       setFailed(true);
       return;
     }
+    keepFocus();
     onChange({ paused_until: result.data.paused_until });
     onStatus(done(result.data));
-    focusAfterRender(() => buttons.current?.querySelector('button'));
   };
 
   const unavailable = { 'aria-disabled': reasonId !== undefined || undefined, 'aria-describedby': reasonId };

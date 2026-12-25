@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { ApiResult, NotificationEmailSettings } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
-import { MAIL_STOP_WORDS } from '@/Components/Mail/mail-stop-words';
+import { MAIL_STOP_WORDS, NO_COMMUNITY_STATUSES } from '@/Components/Mail/mail-stop-words';
 import { EMAIL_SETTINGS_WORDS } from '@/Components/Notifications/email-settings-words';
 import { Button } from '@/Components/ui';
 
@@ -11,9 +11,6 @@ export interface MailStopActionsProps {
 }
 
 type Action = 'two_weeks' | 'one_month' | 'community';
-
-// The person is not in the community any more, or the community is gone
-const NO_COMMUNITY_STATUSES: readonly number[] = [403, 404];
 
 /**
  * What else a member can do after a stop (#1393, ADR 0084, design 5.6 point 8): pause all email for 2 weeks or 1 month, and

@@ -120,6 +120,21 @@ describe('the stop page of a notification email (#1478)', () => {
     expect(shared.visit).not.toHaveBeenCalled();
   });
 
+  it('the alert goes at the next try (#1393)', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(answer(urls.doneUrl, 429))
+      .mockReturnValue(new Promise(() => undefined));
+    const user = userEvent.setup();
+    renderPage('confirm');
+
+    const button = screen.getByRole('button', { name: 'Stop emails about events' });
+    await user.click(button);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await user.click(button);
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('done: what stopped and what still arrives, in text, with "Undo" and "Email settings"', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(answer(urls.undoneUrl));
     const user = userEvent.setup();
@@ -198,7 +213,11 @@ describe('the stop page of a notification email (#1478)', () => {
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('The stop of emails about events is undone.');
     expect(screen.getByRole('link', { name: MAIL_STOP_WORDS.emailSettings })).toBeInTheDocument();
-    expect(screen.getByText(MAIL_STOP_WORDS.undoneText)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'If you stopped these emails another time too, or turned them off in your settings, they can still be off. Your email settings show what is on.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
