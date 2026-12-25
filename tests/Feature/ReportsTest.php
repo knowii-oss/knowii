@@ -385,7 +385,7 @@ test('a second person joins the open case; the same person counts once and chang
         ->and(Report::query()->count())->toBe(2)
         ->and(RateLimiter::attempts(ReportContent::dailyKey($this->reporter, $this->c['community'])))->toBe(1);
     // The second report "Against the law" of the same person changes nothing, so no mail goes
-    Mail::assertNothingQueued();
+    Mail::assertNotQueued(IllegalContentReported::class);
 });
 
 test('every role reports, the team too, and a block changes nothing', function () {
@@ -684,14 +684,14 @@ test('one account causes at most 10 mails "Against the law" to the operator in 2
 
     expect(Report::query()->where('reporter_id', $this->reporter->id)->count())->toBe(12)
         ->and(ModerationCase::query()->where('status', 'open')->count())->toBe(12);
-    Mail::assertQueuedCount(10);
+    Mail::assertQueued(IllegalContentReported::class, 10);
 
     // Another account has its own count, and the count ends after 24 hours
     rptReport($this->c['member'], KnowiiReportItemKind::Post, rptItem('post')[1], $illegal);
-    Mail::assertQueuedCount(11);
+    Mail::assertQueued(IllegalContentReported::class, 11);
     $this->travel(ReportContent::DAY_SECONDS + 1)->seconds();
     rptReport($this->reporter, KnowiiReportItemKind::Post, rptItem('post')[1], $illegal);
-    Mail::assertQueuedCount(12);
+    Mail::assertQueued(IllegalContentReported::class, 12);
 });
 
 test('the number of mails "Against the law" per account comes from the configuration', function () {
@@ -702,7 +702,7 @@ test('the number of mails "Against the law" per account comes from the configura
         expect(rptReport($this->reporter, KnowiiReportItemKind::Post, rptItem('post')[1], $illegal)->wasRecentlyCreated)->toBeTrue();
     }
 
-    Mail::assertQueuedCount(2);
+    Mail::assertQueued(IllegalContentReported::class, 2);
 });
 
 /**
@@ -720,14 +720,14 @@ test('one account causes at most 10 mails "Against the law" in any 24 hours: the
     foreach (range(1, 9) as $i) {
         rptIllegal($this->reporter);
     }
-    Mail::assertQueuedCount(10);
+    Mail::assertQueued(IllegalContentReported::class, 10);
 
     // Hour 25: the mail of hour 0 left the window, the nine of hour 23 did not
     $this->travelTo('2026-11-25 11:00:00');
     rptIllegal($this->reporter);
-    Mail::assertQueuedCount(11);
+    Mail::assertQueued(IllegalContentReported::class, 11);
     expect(rptIllegal($this->reporter)->wasRecentlyCreated)->toBeTrue();
-    Mail::assertQueuedCount(11);
+    Mail::assertQueued(IllegalContentReported::class, 11);
 });
 
 test('the instance sends at most the number of its setting of mails "Against the law" in any 24 hours, for all accounts together', function () {
@@ -737,12 +737,12 @@ test('the instance sends at most the number of its setting of mails "Against the
     $this->travelTo('2026-11-25 09:00:00');
     rptIllegal($this->reporter);
     rptIllegal($this->c['member']);
-    Mail::assertQueuedCount(3);
+    Mail::assertQueued(IllegalContentReported::class, 3);
 
     // A report over the number is stored and opens its case, with one line in the log: no reporter, no text
     Log::spy();
     $report = rptIllegal($this->c['admin']);
-    Mail::assertQueuedCount(3);
+    Mail::assertQueued(IllegalContentReported::class, 3);
     expect($report->wasRecentlyCreated)->toBeTrue()
         ->and($report->moderationCase->status)->toBe(KnowiiModerationCaseStatus::Open);
     Log::shouldHaveReceived('warning')->once()->with(
@@ -753,9 +753,9 @@ test('the instance sends at most the number of its setting of mails "Against the
     // Hour 25: one place is free again, and one only
     $this->travelTo('2026-11-25 11:00:00');
     rptIllegal($this->c['admin']);
-    Mail::assertQueuedCount(4);
+    Mail::assertQueued(IllegalContentReported::class, 4);
     rptIllegal($this->c['member']);
-    Mail::assertQueuedCount(4);
+    Mail::assertQueued(IllegalContentReported::class, 4);
 });
 
 test('a mail "Against the law" that is not sent takes no place, of the account or of the instance', function () {
@@ -770,15 +770,15 @@ test('a mail "Against the law" that is not sent takes no place, of the account o
         ['community' => $this->c['community']->cuid, 'case' => $report->moderationCase->cuid],
     );
     rptIllegal($this->c['member']);
-    Mail::assertQueuedCount(2);
+    Mail::assertQueued(IllegalContentReported::class, 2);
 
     // Over the number of the instance: the account keeps its place for the moment when the instance has room again
     $this->travelTo('2026-11-24 20:00:00');
     rptIllegal($this->c['admin']);
-    Mail::assertQueuedCount(2);
+    Mail::assertQueued(IllegalContentReported::class, 2);
     $this->travelTo('2026-11-25 10:00:00');
     rptIllegal($this->c['admin']);
-    Mail::assertQueuedCount(3);
+    Mail::assertQueued(IllegalContentReported::class, 3);
 });
 
 test('the withdraw of a report "Against the law" gives no place of its mail back', function () {
@@ -786,7 +786,7 @@ test('the withdraw of a report "Against the law" gives no place of its mail back
     app(WithdrawsReports::class)->withdraw($this->reporter, $this->c['community'], rptIllegal($this->reporter));
     rptIllegal($this->reporter);
 
-    Mail::assertQueuedCount(1);
+    Mail::assertQueued(IllegalContentReported::class, 1);
 });
 
 /**
@@ -835,7 +835,7 @@ test('the request stores a report "Against the law" and queues one job after the
         ->and(serialize($job))->not->toContain('It names a home address.')
         ->and(serialize($job))->not->toContain($this->reporter->cuid)
         ->and(serialize($job))->not->toContain($this->reporter->name);
-    Mail::assertNothingQueued();
+    Mail::assertNotQueued(IllegalContentReported::class);
 
     // The same report again queues nothing more
     rptReport($this->reporter, KnowiiReportItemKind::Post, Post::query()->where('cuid', $report->moderationCase->item_cuid)->firstOrFail(), ['reason' => 'illegal', 'text' => 'It names a home address.', 'good_faith' => true]);
@@ -852,7 +852,7 @@ test('a queue that fails changes nothing of the answer to the reporter, and leav
     ])->assertCreated();
 
     $report = Report::query()->sole();
-    Mail::assertNothingQueued();
+    Mail::assertNotQueued(IllegalContentReported::class);
     Log::shouldHaveReceived('warning')->with('Mail of a report against the law not sent: its job was not queued', [...rptLogContext($report), 'error' => InvalidArgumentException::class])->once();
     Log::shouldHaveReceived('warning')->with('Live update of the queue of the reports not sent', [...rptLogContext($report), 'error' => InvalidArgumentException::class])->once();
 });
@@ -869,7 +869,7 @@ test('a cache that fails in the job: the job tries again, and its last try leave
     Log::shouldNotHaveReceived('warning');
     rptRunJob($report, SendIllegalReportMail::TRIES)->assertNotReleased();
     Log::shouldHaveReceived('warning')->once()->with('Mail of a report against the law not sent: the job ended with an error', ['report' => $report->cuid, 'error' => RuntimeException::class]);
-    Mail::assertNothingQueued();
+    Mail::assertNotQueued(IllegalContentReported::class);
 
     // The cache works again
     Cache::swap($cache);
@@ -888,7 +888,7 @@ test('while another job holds the counts of the mails "Against the law", the job
     Log::shouldNotHaveReceived('warning');
     rptRunJob($report, SendIllegalReportMail::TRIES)->assertNotReleased();
     Log::shouldHaveReceived('warning')->once()->with('Mail of a report against the law not sent: the counts are busy', rptLogContext($report));
-    Mail::assertNothingQueued();
+    Mail::assertNotQueued(IllegalContentReported::class);
 
     $lock->release();
     rptRunJob($report, 2)->assertNotReleased();
@@ -1099,12 +1099,12 @@ test('a value of LEGAL_OPERATOR_ACCOUNT that is not an email address is left out
     Log::shouldHaveReceived('warning')->withArgs(fn (string $message) => str_contains($message, 'LEGAL_OPERATOR_ACCOUNT'))->once();
 });
 
-test('the other reasons mail nobody', function (string $reason) {
+test('the other reasons send no mail to the operator', function (string $reason) {
     [, $post] = rptItem('post');
 
     rptReport($this->reporter, KnowiiReportItemKind::Post, $post, ['reason' => $reason, 'text' => 'Words']);
 
-    Mail::assertNothingQueued();
+    Mail::assertNotQueued(IllegalContentReported::class);
 })->with(['spam', 'harassment', 'rules', 'other']);
 
 test('a reporter withdraws their report: the last report takes the case with it', function () {

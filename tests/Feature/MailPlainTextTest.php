@@ -3,6 +3,7 @@
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiNotificationEmailGroup;
+use App\Enums\KnowiiNotificationKind;
 use App\Mail\CommunityInvitation;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\ConfirmNewEmailAddress;
@@ -14,12 +15,14 @@ use App\Mail\IllegalContentReported;
 use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
 use App\Mail\NeedsYou;
+use App\Mail\NewReports;
 use App\Mail\ProofLink;
 use App\Mail\ReportHandled;
 use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
 use App\Models\Community;
 use App\Models\ModerationCase;
+use App\Models\Notification;
 use App\Models\Post;
 use App\Models\Report;
 use App\Models\Space;
@@ -210,6 +213,24 @@ function mailPlainTextCase(string $class): array
                 'anchors' => [
                     ['Open the reply from '.MAIL_PLAIN_TEXT_PRINTED, $page.'?comment='.$reply->cuid.'#comment-'.$reply->cuid, true],
                     ['Stop emails like this', MailStopLink::for($reader, [KnowiiNotificationEmailGroup::RepliesAndMentions], $reply->community)->address(), false],
+                    ['Settings', 'https://knowii.test/user/notifications', false],
+                ],
+            ];
+        case NewReports::class:
+            $decider = $person();
+            $community = Community::factory()->create(['owner_id' => $decider->id, 'name' => MAIL_PLAIN_TEXT_TYPED]);
+            $post = Post::factory()->inSpace(Space::factory()->create(['community_id' => $community->id, 'name' => MAIL_PLAIN_TEXT_TYPED]))->create();
+            $case = ModerationCase::factory()->onPost($post)->create();
+            Report::factory()->on($case)->create();
+            Notification::factory()->forCase($case, $decider, KnowiiNotificationKind::ReportNew)->create(['unseen_since' => now()]);
+
+            return [
+                'send' => $to(new NewReports($decider)),
+                // The space of the report, its community, and the community in the reason
+                'values' => 3,
+                'subject' => 'Report: Spam in '.MAIL_PLAIN_TEXT_PRINTED,
+                'anchors' => [
+                    ['Open the report', 'https://knowii.test/community/'.$community->slug.'/reports/'.$case->cuid, true],
                     ['Settings', 'https://knowii.test/user/notifications', false],
                 ],
             ];

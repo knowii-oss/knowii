@@ -14,6 +14,7 @@ use App\Models\Community;
 use App\Models\MailDelivery;
 use App\Models\User;
 use App\Support\InstanceValues;
+use App\Support\MailKinds;
 use App\Support\MailSettings;
 use App\Support\MailStopLink;
 use App\Support\NotificationMailGate;
@@ -34,6 +35,7 @@ use Illuminate\Queue\Middleware\RateLimited;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use LogicException;
 use Visus\Cuid2\Cuid2;
 
 /**
@@ -71,6 +73,8 @@ use Visus\Cuid2\Cuid2;
  *
  * A subclass names its account (account()), its groups (emailGroups()) and its community (community()): one mail can hold
  * several groups, and items of several communities. A subclass that chooses its content at the send has chooseContent() too.
+ * A mail without a group (NewReports) has no stop link and no one-click stop, and it names its kind (kind()): the pause and the
+ * stop of a community still apply.
  *
  * Account mail (`MagicLink`, `CommunityInvitation`, `CommunityOwnershipTransferred`, `MailBudgetAlert`, the address
  * verification) does not extend it: it stays on `default`, with no limiter and no hold.
@@ -107,11 +111,25 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
     abstract public function account(): User;
 
     /**
-     * The notification email groups that the mail holds: its stop link stops them all
+     * The notification email groups that the mail holds: its stop link stops them all. None: the mail has no stop link
      *
-     * @return non-empty-list<KnowiiNotificationEmailGroup>
+     * @return list<KnowiiNotificationEmailGroup>
      */
     abstract public function emailGroups(): array;
+
+    /**
+     * The kind of the mail on its row of the delivery log: the one of its first group, or the one of the map for a mail without
+     * a group
+     */
+    public function kind(): KnowiiMailKind
+    {
+        $groups = $this->emailGroups();
+        if ($groups !== []) {
+            return KnowiiMailKind::ofGroups($groups);
+        }
+
+        return MailKinds::of(static::class) ?? throw new LogicException('The notification mail '.static::class.' has no group, and no kind in App\Support\MailKinds');
+    }
 
     /**
      * The community that the whole mail is about, or null for a mail with items of several communities. A mail about a
@@ -190,25 +208,28 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
 
     /**
      * The row of the delivery log, and the one-click stop of RFC 8058 (#1478, design 5.6 point 9): `List-Unsubscribe` with
-     * the stop link of all its groups (footerData()), and `List-Unsubscribe-Post`. Account mail has
+     * the stop link of all its groups (footerData()), and `List-Unsubscribe-Post`. Account mail and a mail without a group have
      * neither header. With the transport `resend`, also the idempotency key, which the client takes out of the mail
      */
     public function headers(): Headers
     {
         $key = $this->hasKey && $this->deliveryCuid !== null ? [ResendClient::KEY_HEADER => $this->deliveryCuid] : [];
 
-        return new Headers(text: $this->deliveryHeaders() + $key + [
+        $stop = $this->emailGroups() === [] ? [] : [
             'List-Unsubscribe' => '<'.$this->stopLink().'>',
             'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click',
-        ]);
+        ];
+
+        return new Headers(text: $this->deliveryHeaders() + $key + $stop);
     }
 
     /**
      * The values of the footer partial `emails.partials.notification-footer`: the stop links, the settings and the line of
      * the operator ("<operator>, <postal address>", or the operator alone without an address). A mail with one group has the
-     * link of its header; a mail with several groups has one link for each, and its header stops them all
+     * link of its header; a mail with several groups has one link for each, and its header stops them all. A mail without a
+     * group has a note in place of a link
      *
-     * @return array{stopLinks: list<array{label: string, url: string}>, settingsUrl: string, operatorLine: string}
+     * @return array{stopLinks: list<array{label: string, url: string}>, stopNote: ?string, settingsUrl: string, operatorLine: string}
      */
     public function footerData(): array
     {
@@ -217,9 +238,18 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
 
         return [
             'stopLinks' => $this->footerStopLinks(),
+            'stopNote' => $this->stopNote(),
             'settingsUrl' => route('profile.notifications'),
             'operatorLine' => $address === '' ? $operator : $operator.', '.$address,
         ];
+    }
+
+    /**
+     * How the reader stops a mail that has no stop link, or null
+     */
+    protected function stopNote(): ?string
+    {
+        return null;
     }
 
     /**
@@ -261,7 +291,7 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
     {
         $words = $this->canBeInTheMailbox() ? 'A notification mail is not tried again: an earlier try can have sent it' : 'A notification mail is not sent';
         $this->markDelivery(KnowiiMailDeliveryStatus::Skipped);
-        Log::info($words, ['reason' => $refusal, 'delivery' => $this->deliveryCuid, 'user' => $this->account()->cuid, 'kind' => KnowiiMailKind::ofGroups($this->emailGroups())->value]);
+        Log::info($words, ['reason' => $refusal, 'delivery' => $this->deliveryCuid, 'user' => $this->account()->cuid, 'kind' => $this->kind()->value]);
     }
 
     /**
@@ -328,7 +358,7 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
         $this->to = $this->cc = $this->bcc = [];
         $this->to($user->email);
 
-        return ['kind' => KnowiiMailKind::ofGroups($this->emailGroups())->value, 'claimed_at' => now()];
+        return ['kind' => $this->kind()->value, 'claimed_at' => now()];
     }
 
     /**
@@ -342,7 +372,7 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
             // transaction of the caller usable
             $this->deliveryCuid = DB::transaction(fn (): string => MailDelivery::query()->forceCreate([
                 'cuid' => (new Cuid2(24))->toString(),
-                'kind' => KnowiiMailKind::ofGroups($this->emailGroups()),
+                'kind' => $this->kind(),
                 'user_id' => $this->account()->id,
                 'notification_id' => $this->notificationId,
                 'channel' => MailDelivery::CHANNEL_EMAIL,

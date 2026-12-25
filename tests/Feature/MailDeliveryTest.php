@@ -22,6 +22,7 @@ use App\Mail\EmailAddressChanged;
 use App\Mail\IllegalContentReported;
 use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
+use App\Mail\NewReports;
 use App\Mail\NotificationMail;
 use App\Models\Community;
 use App\Models\EmailSuppression;
@@ -152,6 +153,7 @@ test('the kinds of the mails (#1478)', function () {
         ->and(MailKinds::of(EmailAddressChanged::class))->toBe(KnowiiMailKind::Account)
         ->and(MailKinds::of(MailBudgetAlert::class))->toBe(KnowiiMailKind::Operator)
         ->and(MailKinds::of(IllegalContentReported::class))->toBe(KnowiiMailKind::Operator)
+        ->and(MailKinds::of(NewReports::class))->toBe(KnowiiMailKind::NewReport)
         ->and(MailKinds::of(TestNotificationMail::class))->toBeNull();
 });
 

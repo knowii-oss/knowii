@@ -6,6 +6,7 @@ use App\Contracts\Posts\CreatesPosts;
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationEmailRhythm;
 use App\Mail\NeedsYou;
+use App\Mail\NewReports;
 use App\Mail\NotificationMail;
 use App\Models\Community;
 use App\Models\MailDelivery;
@@ -46,7 +47,7 @@ test('a reply and a mention make two members wait for an email and send none at 
     Mail::assertNothingOutgoing();
     expect(MailDelivery::query()->count())->toBe(0)
         ->and(NotificationMailWait::query()->pluck('user_id')->all())->toEqualCanonicalizing([$c['admin']->id, $c['moderator']->id])
-        ->and(array_values(array_filter(applicationMailClasses(), static fn (string $class): bool => is_subclass_of($class, NotificationMail::class))))->toBe([NeedsYou::class]);
+        ->and(array_values(array_filter(applicationMailClasses(), static fn (string $class): bool => is_subclass_of($class, NotificationMail::class))))->toBe([NeedsYou::class, NewReports::class]);
 });
 
 test('an account without a row has the defaults: soon, quiet from 22:00 to 08:00, no pause, and reading them stores nothing (#1393)', function () {

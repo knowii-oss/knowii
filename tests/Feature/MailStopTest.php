@@ -8,6 +8,7 @@ use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Http\Controllers\Inertia\MagicLinkController;
 use App\Mail\MailBudgetAlert;
+use App\Mail\NewReports;
 use App\Mail\NotificationMail;
 use App\Models\Community;
 use App\Models\NotificationEmailChoice;
@@ -612,10 +613,11 @@ test('a mail with two groups has one stop link for each in its footer, and its h
         ->and((string) $message->getTextBody())->not->toContain('Stop emails like this');
 });
 
-test('no other mail has the one-click headers: every mail class that is not a notification mail, and the two notifications (#1478)', function () {
+test('no other mail has the one-click headers: every mail class that is not a notification mail, the email about new reports (#1480), and the two notifications (#1478)', function () {
     foreach (glob(dirname(__DIR__, 2).'/app/Mail/*.php') ?: [] as $file) {
         $class = 'App\\Mail\\'.basename($file, '.php');
-        if ($class === NotificationMail::class || is_subclass_of($class, NotificationMail::class)) {
+        // The email about new reports has no group, so it has nothing to stop
+        if ($class === NotificationMail::class || (is_subclass_of($class, NotificationMail::class) && $class !== NewReports::class)) {
             continue;
         }
         $reflection = new ReflectionClass($class);

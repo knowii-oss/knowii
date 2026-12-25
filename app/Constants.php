@@ -539,6 +539,12 @@ class Constants
 
     public const int NOTIFICATION_MAIL_BUDGET_HOURS = 168;
 
+    // The emails about new reports of an account (#1480, ADR 0081): this many minutes between two of them, and this many in any
+    // 7 x 24 hours. The weekly budget counts them too, so the other notification emails keep their places
+    public const int NEW_REPORT_MAIL_GAP_MINUTES = 60;
+
+    public const int NEW_REPORT_MAILS_PER_WEEK = 3;
+
     // The delivery log stays at least this many days, whatever the configuration says (#1393, ADR 0084): the weekly budget of the
     // notification email reads the last 7 days of it
     public const int MAIL_DELIVERIES_MIN_RETENTION_DAYS = 8;
