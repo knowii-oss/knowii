@@ -99,6 +99,21 @@ The policy has no `'unsafe-inline'` for scripts or styles ([ADR 0007](../adr/000
 3. A pinned post has the same card with the marker "Pinned".
 4. On a live update, the list gets the post again and puts it in the place of the old one: the answer for one post holds the preview and the number of comments.
 
+## Chat (#1185, #1186, #1582)
+
+`ChatRoom` (`Components/Chat`) shows a chat space and a conversation of direct messages, and `ThreadPanel` the thread of a message. Both use the same message field (`ChatComposer`) and the same scroll rules.
+
+1. A chat fills a small screen. Under `md`, the page of a chat space and the page of an open conversation give `fillsScreen` to `AppLayout` and to `CommunityShell`. The page wrapper has the height of the screen (`dvh`), and each element from there to the room has the utility `fill-screen-part` (`styles.css`): one element without it ends the chain. The log takes the height that the bars and the message field leave. No script measures anything. From `md` up, the room is a box of 70 % of the window, and the footer follows it.
+2. The room has a minimum height. When the bars leave less (the keyboard of a phone is open, a zoom of 400 %), the page scrolls, and the message field shows with the last messages above it.
+3. No footer shows under a chat on a small screen. `SpaceHeader` with `folds` is one row there, and its button "About this space" shows the description, the notification level, the legal links and "Report content". The way to join never folds.
+4. The viewport tag (`app.blade.php`) has `interactive-widget=resizes-content`: the keyboard of a phone makes the page lower in Chrome and Firefox. Safari does not know it, and moves the visible part of the page to the field.
+5. A toast shows above the message field: `Toaster` reads `--toaster-bottom`, which `styles.css` sets on a small screen for a page with `data-fills-screen`.
+6. The message field is one row where it has little room: `MarkdownEditor` with `compact`, and the variant `compact-editor` (a container under 36rem wide, or a window under 36rem high). The button "Formatting and preview" shows the tabs, the toolbar and the Markdown hint. The other editors of the application do not change.
+7. The main pointer of the device decides what Enter does (`useCoarsePointer`). With a mouse or a touchpad, Enter sends and Shift+Enter adds a line. With a finger, Enter adds a line and the button sends. Ctrl+Enter and Cmd+Enter send on every device. The hint of the field and the Enter key of an on-screen keyboard (`enterkeyhint`) say which one it is. A page cannot know that a keyboard is connected, so nothing guesses it.
+8. The edit of a message takes the place of the message field (`ChatEditComposer`), in the room and in the thread. The message in the list says "Editing" and stays in view, and the message field keeps its text for after the edit. `ChatRoom` knows where the edit runs, because the first message of a thread is in the room and in the thread.
+9. The scroll rules are in `useStickToBottom`, for the log and for the replies. A reader at the bottom stays there when a message comes and when a size changes (a `ResizeObserver`). A reader of older messages keeps their place. A jump to a message and "Load older messages", the first row of the log, turn the rule off until the reader is at the bottom again.
+10. The log is an element with `role="log"` around the list of the messages, never the list itself: the list keeps its role, so a screen reader counts the messages (#1597).
+
 ## Notifications: the bell and the panel
 
 The bell and its panel (#1484, [ADR 0042](../adr/0042-notifications.md), design 5.1, 5.2, 6.12 and 9) are in `Components/Notifications`. They show "Needs you" and, since #1497, "Following" (the level 2 lines). `<AppLayout>` renders them for a signed-in member, on every page. A visitor gets no bell, no count request, no socket and no live region.
