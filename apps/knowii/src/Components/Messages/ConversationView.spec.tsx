@@ -61,6 +61,12 @@ function renderView(participants: Author[]) {
   );
 }
 
+it('hands the height of a small screen down to the chat (#1582)', () => {
+  renderView([me, ada]);
+
+  expect(screen.getByTestId('chat-room').parentElement).toHaveClass('fill-screen-part');
+});
+
 // jsdom has no layout: the class is what a test can see
 it('breaks a long name in the button "Block", which keeps its icon and the height of a touch target', () => {
   renderView([me, ada]);
