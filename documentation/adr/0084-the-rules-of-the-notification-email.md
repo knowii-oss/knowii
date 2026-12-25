@@ -53,7 +53,7 @@ This record holds these rules, the settings, the page after a stop and the email
 
 ### The settings in the API
 
-22. `GET` and `PATCH /api/v1/notifications/email-settings` (`rhythm`, `quiet_hours`, `groups`, each one optional), and `PUT` and `DELETE /api/v1/notifications/email-pause` (`duration`). The read needs `notifications:read`, a change needs `notifications:write`. Every route acts on the account of the request, and no input names another account: a manager never turns on the email of a member.
+22. `GET` and `PATCH /api/v1/notifications/email-settings` (`rhythm`, `quiet_hours`, `groups`, each one optional, and so is each time of the quiet hours: what is not given does not change), and `PUT` and `DELETE /api/v1/notifications/email-pause` (`duration`). The read needs `notifications:read`, a change needs `notifications:write`. Every route acts on the account of the request, and no input names another account: a manager never turns on the email of a member.
 23. The settings show the groups of `NotificationMailChoices::SETTINGS_GROUPS` (replies and mentions, direct messages). The slice that builds the email of another group adds the group there.
 24. A group that is turned off in the settings loses `stopped_by_link_at` and `state_before`. A group that is turned on loses its row.
 
@@ -74,7 +74,7 @@ This record holds these rules, the settings, the page after a stop and the email
 
 ### The settings on the screen
 
-31. "Email" on the notification settings page (`EmailSettingsForm`) holds the rhythm, the two groups, the quiet hours, the pause, the stopped communities and a text about the account mail. The settings of the API give what it needs beside the choices: the stopped communities by name (only communities that the member belongs to), and the time zone that applies. A change is saved at once. A refused change shows the old value and an alert next to the control. After an answer that does not arrive, the next choice of the rhythm or of the quiet hours is always sent, because the page does not know which value the server has.
+31. "Email" on the notification settings page (`EmailSettingsForm`) holds the rhythm, the two groups, the quiet hours, the pause, the stopped communities and a text about the account mail. The settings of the API give what it needs beside the choices: the stopped communities by name (only communities that the member belongs to), and the time zone that applies. A change is saved at once. A change of one time of the quiet hours sends only that time, and the page then shows the other one as the answer gives it. A refused change shows the old value and an alert next to the control. After an answer that does not arrive, the next choice of the rhythm or of the quiet hours is always sent, because the page does not know which value the server has.
 32. The screen turns the email of a community on again and does not stop it: the stop is on the page of a stop link and in the API.
 33. With a suppressed address, the choices stay readable and cannot change, and a text says why no email goes. With an address that is not verified, only that text shows, because the API asks for a verified address.
 

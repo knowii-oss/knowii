@@ -50,7 +50,7 @@ class NotificationEmailSettingsApiController extends Controller
      * @throws ValidationException
      */
     #[BodyParameter('rhythm', description: 'When the emails about replies, mentions and direct messages go: `soon`, `twice_a_day` or `never`', required: false, type: 'string', example: 'twice_a_day')]
-    #[BodyParameter('quiet_hours', description: 'No notification email between these two times (`HH:MM`, in the time zone of the account). The same value twice: no quiet hours', required: false, type: 'array{from: string, until: string}', example: ['from' => '22:00', 'until' => '08:00'])]
+    #[BodyParameter('quiet_hours', description: 'No notification email between these two times (`HH:MM`, in the time zone of the account). A time that is not given does not change. The same value twice: no quiet hours', required: false, type: 'array{from?: string, until?: string}', example: ['from' => '22:00', 'until' => '08:00'])]
     #[BodyParameter('groups', description: 'false: the member turns the group off. true: the group is on, and its emails follow the rhythm. A group that is not given does not change', required: false, type: 'array{replies_and_mentions?: bool, direct_messages?: bool}', example: ['direct_messages' => false])]
     final public function update(Request $request): JsonResponse
     {

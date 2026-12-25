@@ -24,12 +24,12 @@ final class UpdateNotificationEmailSettings implements UpdatesNotificationEmailS
     final public function update(User $user, array $input): void
     {
         $groups = array_column(NotificationMailChoices::SETTINGS_GROUPS, 'value');
-        /** @var array{rhythm?: string, quiet_hours?: array{from: string, until: string}, groups?: array<string, bool>} $validated */
+        /** @var array{rhythm?: string, quiet_hours?: array{from?: string, until?: string}, groups?: array<string, bool>} $validated */
         $validated = Validator::make($input, [
             'rhythm' => ['sometimes', 'required', 'string', Rule::enum(KnowiiNotificationEmailRhythm::class)],
             'quiet_hours' => ['sometimes', 'required', 'array:from,until'],
-            'quiet_hours.from' => ['required_with:quiet_hours', 'string', 'date_format:H:i'],
-            'quiet_hours.until' => ['required_with:quiet_hours', 'string', 'date_format:H:i'],
+            'quiet_hours.from' => ['sometimes', 'required', 'string', 'date_format:H:i'],
+            'quiet_hours.until' => ['sometimes', 'required', 'string', 'date_format:H:i'],
             'groups' => ['sometimes', 'required', 'array:'.implode(',', $groups)],
             'groups.*' => ['required', 'boolean'],
         ])->validate();

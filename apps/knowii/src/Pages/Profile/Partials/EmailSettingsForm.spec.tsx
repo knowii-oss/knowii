@@ -272,7 +272,8 @@ describe('the email settings of a member (#1393)', () => {
       expect(save).not.toHaveBeenCalled();
       await userEvent.click(time('Quiet hours end'));
 
-      expect(save).toHaveBeenCalledExactlyOnceWith({ quiet_hours: { from: '21:00', until: '08:00' } });
+      // Only the time that changed
+      expect(save).toHaveBeenCalledExactlyOnceWith({ quiet_hours: { from: '21:00' } });
       expect(group()).toHaveTextContent('No email from 21:00 to 08:00, Paris time.');
       expect(onStatus).toHaveBeenCalledExactlyOnceWith('Saved');
     });
@@ -287,7 +288,86 @@ describe('the email settings of a member (#1393)', () => {
       expect(time('Quiet hours end')).toHaveFocus();
       await userEvent.tab();
 
-      expect(save).toHaveBeenCalledExactlyOnceWith({ quiet_hours: { from: '22:00', until: '07:00' } });
+      expect(save).toHaveBeenCalledExactlyOnceWith({ quiet_hours: { until: '07:00' } });
+    });
+
+    it('shows the other time as the answer gives it, and never writes the old one back', async () => {
+      // Another tab changed the end
+      const save = vi.spyOn(api, 'updateEmailSettings').mockResolvedValue(accepts({ quiet_hours: { from: '21:00', until: '06:00' } }));
+      await renderForm();
+
+      await userEvent.click(time('Quiet hours start'));
+      setTime('Quiet hours start', '21:00');
+      await userEvent.click(time('Quiet hours end'));
+      await waitFor(() => expect(time('Quiet hours end')).toHaveValue('06:00'));
+      expect(group()).toHaveTextContent('No email from 21:00 to 06:00, Paris time.');
+
+      await userEvent.tab();
+      expect(save).toHaveBeenCalledOnce();
+      // An empty field goes back to the time of the answer
+      setTime('Quiet hours end', '');
+      fireEvent.blur(time('Quiet hours end'));
+      expect(time('Quiet hours end')).toHaveValue('06:00');
+      // The time of before is a change now, so it is sent
+      setTime('Quiet hours end', '08:00');
+      fireEvent.blur(time('Quiet hours end'));
+      expect(save).toHaveBeenLastCalledWith({ quiet_hours: { until: '08:00' } });
+    });
+
+    it('a time that the member types stays when the answer of the other one brings another value', async () => {
+      const first = later();
+      vi.spyOn(api, 'updateEmailSettings').mockReturnValueOnce(first.promise);
+      await renderForm();
+      await userEvent.click(time('Quiet hours start'));
+      setTime('Quiet hours start', '21:00');
+      await userEvent.click(time('Quiet hours end'));
+      setTime('Quiet hours end', '05:00');
+
+      await first.answer(accepts({ quiet_hours: { from: '21:00', until: '06:00' } }));
+
+      expect(time('Quiet hours end')).toHaveValue('05:00');
+    });
+
+    it('a time that changes again during its save stays, and is sent after it', async () => {
+      const first = later();
+      const second = later();
+      const save = vi.spyOn(api, 'updateEmailSettings').mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+      await renderForm();
+      for (const start of ['21:00', '20:00']) {
+        setTime('Quiet hours start', start);
+        fireEvent.blur(time('Quiet hours start'));
+      }
+
+      await first.answer(accepts({ quiet_hours: { from: '21:00', until: '08:00' } }));
+      expect(time('Quiet hours start')).toHaveValue('20:00');
+      expect(save).toHaveBeenLastCalledWith({ quiet_hours: { from: '20:00' } });
+
+      await second.answer(accepts({ quiet_hours: { from: '20:00', until: '08:00' } }));
+      expect(time('Quiet hours start')).toHaveValue('20:00');
+      expect(group()).toHaveTextContent('No email from 20:00 to 08:00, Paris time.');
+    });
+
+    it.each([
+      ['the answer of the start comes last', ['until', 'from']],
+      ['the answer of the end comes last', ['from', 'until']],
+    ] as const)('two saves at the same time: %s, and both new times show', async (_name, order) => {
+      const answers = { from: later(), until: later() };
+      vi.spyOn(api, 'updateEmailSettings').mockReturnValueOnce(answers.from.promise).mockReturnValueOnce(answers.until.promise);
+      await renderForm();
+      setTime('Quiet hours start', '21:00');
+      fireEvent.blur(time('Quiet hours start'));
+      setTime('Quiet hours end', '07:00');
+      fireEvent.blur(time('Quiet hours end'));
+
+      // Each answer has the other time as it was before the save of that time
+      const values = { from: { from: '21:00', until: '08:00' }, until: { from: '22:00', until: '07:00' } };
+      for (const name of order) {
+        await answers[name].answer(accepts({ quiet_hours: values[name] }));
+      }
+
+      expect(time('Quiet hours start')).toHaveValue('21:00');
+      expect(time('Quiet hours end')).toHaveValue('07:00');
+      expect(group()).toHaveTextContent('No email from 21:00 to 07:00, Paris time.');
     });
 
     it('a field that did not change saves nothing and says nothing', async () => {
@@ -354,7 +434,7 @@ describe('the email settings of a member (#1393)', () => {
       expect(time('Quiet hours end')).toHaveValue('06:30');
 
       await userEvent.tab();
-      expect(save).toHaveBeenLastCalledWith({ quiet_hours: { from: '22:00', until: '06:30' } });
+      expect(save).toHaveBeenLastCalledWith({ quiet_hours: { until: '06:30' } });
     });
 
     it('a refused end goes back alone too', async () => {

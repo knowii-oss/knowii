@@ -13,7 +13,8 @@ import { StoppedCommunities } from './StoppedCommunities';
  * What a part saved: only its own fields. The answers of two parts can come in another order than the calls, so a part never
  * writes the fields of another one
  */
-export type EmailSettingsChange = Partial<Pick<NotificationEmailSettings, 'rhythm' | 'quiet_hours' | 'paused_until'>> & {
+export type EmailSettingsChange = Partial<Pick<NotificationEmailSettings, 'rhythm' | 'paused_until'>> & {
+  quiet_hours?: Partial<NotificationEmailSettings['quiet_hours']>;
   groups?: Partial<NotificationEmailSettings['groups']>;
   // The community whose email is on again
   turnedOn?: string;
@@ -83,12 +84,13 @@ export function EmailSettingsForm({ timeZone, verified, suppressed, onStatus }: 
     );
   }
 
-  const change = ({ groups, turnedOn, ...fields }: EmailSettingsChange) =>
+  const change = ({ quiet_hours, groups, turnedOn, ...fields }: EmailSettingsChange) =>
     setSettings(
       (current) =>
         current && {
           ...current,
           ...fields,
+          quiet_hours: { ...current.quiet_hours, ...quiet_hours },
           groups: { ...current.groups, ...groups },
           stopped_communities: current.stopped_communities.filter((community) => community.cuid !== turnedOn),
         },

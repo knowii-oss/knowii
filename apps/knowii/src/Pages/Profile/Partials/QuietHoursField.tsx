@@ -1,14 +1,15 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { NotificationEmailSettings } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { EMAIL_SETTINGS_WORDS } from '@/Components/Notifications/email-settings-words';
 import { InputLabel, TextInput } from '@/Components/ui';
 import type { EmailSettingsPartProps } from './EmailSettingsForm';
+import type { SendOutcome } from './use-latest-save';
 import { sendOutcome, useLatestSave } from './use-latest-save';
 
-type QuietHours = NotificationEmailSettings['quiet_hours'];
+type TimeName = keyof NotificationEmailSettings['quiet_hours'];
 
-const sameHours = (a: QuietHours, b: QuietHours) => a.from === b.from && a.until === b.until;
+const OTHER = { from: 'until', until: 'from' } as const;
 
 export interface QuietHoursFieldProps extends EmailSettingsPartProps {
   // The zone of the times: the one of the account, or of the instance
@@ -16,67 +17,85 @@ export interface QuietHoursFieldProps extends EmailSettingsPartProps {
 }
 
 /**
+ * One of the two times: its save, and what the member types until then (null: the field shows the value of the save)
+ */
+function useQuietTime(saved: string, send: (time: string) => Promise<SendOutcome>) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const { value, busy, save, follow } = useLatestSave(saved, send);
+
+  // The answer of the other time can bring another value: another tab changed it
+  useEffect(() => follow(saved), [saved, follow]);
+
+  return { typed, setTyped, value, busy, save };
+}
+
+/**
  * The quiet hours (#1393, design 6.7 and 9.6 point 3): two time fields in one fieldset, and the result as text with the zone.
  * A time is saved when the member leaves the field or presses Enter, not at each key: a time that is half typed is no choice.
- * On an error, or with no time in a field, the fields show the saved times again.
+ * Only that time is sent, so the page never writes an old value of the other one. On an error, or with no time in a field, the
+ * field shows its saved time again.
  */
 export function QuietHoursField({ settings, onChange, onStatus, reasonId, zone }: QuietHoursFieldProps) {
   const id = useId();
   const saved = settings.quiet_hours;
-  const [typed, setTyped] = useState(saved);
   const [error, setError] = useState('');
-  const hours = useLatestSave(
-    saved,
-    async (next: QuietHours) => {
-      const result = await knowiiApiClient.notifications.updateEmailSettings({ quiet_hours: next });
-      if (result.ok) {
-        onChange({ quiet_hours: result.data.quiet_hours });
-      }
-      return sendOutcome(result);
-    },
-    sameHours,
-  );
+  // The starts and the ends of the requests of each time
+  const moves = useRef({ from: 0, until: 0 });
 
-  const commit = async () => {
-    if (reasonId !== undefined || sameHours(typed, hours.value)) {
+  const sendTime = (name: TimeName) => async (time: string) => {
+    moves.current[name] += 1;
+    const movesOfOther = moves.current[OTHER[name]];
+    const result = await knowiiApiClient.notifications.updateEmailSettings({ quiet_hours: { [name]: time } });
+    moves.current[name] += 1;
+    if (result.ok) {
+      const hours = result.data.quiet_hours;
+      // The answer has the other time too. It can be older than a save of that time that ran meanwhile
+      const isNewest = movesOfOther === moves.current[OTHER[name]];
+      onChange({ quiet_hours: isNewest ? hours : { [name]: hours[name] } });
+    }
+    return sendOutcome(result);
+  };
+  const times = { from: useQuietTime(saved.from, sendTime('from')), until: useQuietTime(saved.until, sendTime('until')) };
+
+  const commit = async (name: TimeName) => {
+    const { typed, setTyped, value, save } = times[name];
+    if (reasonId !== undefined || typed === null) {
       return;
     }
-    if (typed.from === '' || typed.until === '') {
-      setTyped(hours.value);
+    setTyped(null);
+    if (typed === value) {
+      return;
+    }
+    if (typed === '') {
       setError(EMAIL_SETTINGS_WORDS.quietNoTime);
       return;
     }
     setError('');
-    const { outcome, value, sent } = await hours.save(typed);
+    const outcome = await save(typed);
     if (outcome === 'saved') {
       onStatus(EMAIL_SETTINGS_WORDS.saved);
     } else if (outcome === 'refused') {
-      // Only what was refused goes back: a time that the member typed since stays
-      setTyped((now) => ({
-        from: now.from === sent.from ? value.from : now.from,
-        until: now.until === sent.until ? value.until : now.until,
-      }));
       setError(EMAIL_SETTINGS_WORDS.notSaved);
     }
   };
 
-  const field = (name: keyof QuietHours, label: string) => (
+  const field = (name: TimeName, label: string) => (
     <div className="min-w-0">
       <InputLabel htmlFor={`${id}-${name}`}>{label}</InputLabel>
       <TextInput
         id={`${id}-${name}`}
         type="time"
         wrapperClassName="mt-1"
-        value={typed[name]}
+        value={times[name].typed ?? times[name].value}
         className={reasonId === undefined ? undefined : 'cursor-not-allowed opacity-60'}
         readOnly={reasonId !== undefined}
         aria-disabled={reasonId !== undefined || undefined}
         aria-describedby={`${id}-result${reasonId === undefined ? '' : ` ${reasonId}`}`}
-        onChange={(event) => setTyped({ ...typed, [name]: event.target.value })}
-        onBlur={() => void commit()}
+        onChange={(event) => times[name].setTyped(event.target.value)}
+        onBlur={() => void commit(name)}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
-            void commit();
+            void commit(name);
           }
         }}
       />
@@ -84,7 +103,7 @@ export function QuietHoursField({ settings, onChange, onStatus, reasonId, zone }
   );
 
   return (
-    <fieldset className="min-w-0" aria-busy={hours.busy || undefined}>
+    <fieldset className="min-w-0" aria-busy={times.from.busy || times.until.busy || undefined}>
       <legend className="mb-3 text-base font-extrabold">{EMAIL_SETTINGS_WORDS.quietLegend}</legend>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {field('from', EMAIL_SETTINGS_WORDS.quietFrom)}

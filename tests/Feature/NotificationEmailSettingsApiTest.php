@@ -95,6 +95,16 @@ test('each field changes alone, and the others stay (#1393)', function () {
     expect(NotificationEmailSetting::query()->count())->toBe(1);
 });
 
+test('one time of the quiet hours changes alone (#1393)', function () {
+    $this->actingAs($this->ada);
+
+    // The first change makes the row: the other time has its default
+    $this->patchJson(nesaSettings(), ['quiet_hours' => ['from' => '21:30']])->assertOk()
+        ->assertJsonPath('data.quiet_hours', ['from' => '21:30', 'until' => '08:00']);
+    $this->patchJson(nesaSettings(), ['quiet_hours' => ['until' => '07:15']])->assertOk()
+        ->assertJsonPath('data.quiet_hours', ['from' => '21:30', 'until' => '07:15']);
+});
+
 test('the check at the send reads what the API saves (#1393)', function () {
     $this->actingAs($this->ada)->patchJson(nesaSettings(), [
         'rhythm' => 'never',
@@ -151,8 +161,10 @@ test('a value that is not valid changes nothing (#1393)', function (array $input
 })->with([
     'another rhythm' => [['rhythm' => 'hourly'], 'rhythm'],
     'no rhythm' => [['rhythm' => null], 'rhythm'],
-    'one quiet hour' => [['quiet_hours' => ['from' => '22:00']], 'quiet_hours.until'],
-    'the other quiet hour' => [['quiet_hours' => ['until' => '08:00']], 'quiet_hours.from'],
+    'quiet hours without a time' => [['quiet_hours' => []], 'quiet_hours'],
+    'a quiet hour that is empty' => [['quiet_hours' => ['from' => null, 'until' => '08:00']], 'quiet_hours.from'],
+    'the other quiet hour that is empty' => [['quiet_hours' => ['until' => '']], 'quiet_hours.until'],
+    'a quiet hour that does not exist' => [['quiet_hours' => ['from' => '22:00', 'at' => '23:00']], 'quiet_hours'],
     'an hour that does not exist' => [['quiet_hours' => ['from' => '24:00', 'until' => '08:00']], 'quiet_hours.from'],
     'an hour in another form' => [['quiet_hours' => ['from' => '22:00', 'until' => '8 am']], 'quiet_hours.until'],
     'quiet hours that are a text' => [['quiet_hours' => '22:00'], 'quiet_hours'],

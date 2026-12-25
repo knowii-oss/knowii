@@ -13,7 +13,8 @@ interface UpdatesNotificationEmailSettings
 {
     /**
      * Each key is optional, and what is not given does not change. `rhythm`: KnowiiNotificationEmailRhythm. `quiet_hours`:
-     * `from` and `until`, "22:00" and "08:00", wall times of the account; the same value twice means no quiet hours.
+     * `from`, `until` or both, "22:00" and "08:00", wall times of the account: a time that is not given does not change, and the
+     * same value twice means no quiet hours.
      * `groups`: true (the group is on, and its emails follow the rhythm) or false (off), by the name of the group
      *
      * @param  array<mixed>  $input

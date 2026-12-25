@@ -26,7 +26,7 @@ export function EmailRhythmField({ settings, onChange, onStatus, reasonId }: Ema
       return;
     }
     setFailed(false);
-    const { outcome } = await rhythm.save(next);
+    const outcome = await rhythm.save(next);
     if (outcome === 'saved') {
       onStatus(EMAIL_SETTINGS_WORDS.saved);
     } else if (outcome === 'refused') {

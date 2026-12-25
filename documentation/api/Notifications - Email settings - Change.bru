@@ -29,5 +29,5 @@ body:json {
 }
 
 docs {
-  Change the settings of the notification email (#1393). Each field is optional, and a field that is not given does not change. `rhythm`: `soon`, `twice_a_day` or `never`. `quiet_hours`: `from` and `until` together, as `HH:MM`. `groups`: `replies_and_mentions` and `direct_messages`, each true or false. Answers with the settings. Own settings only. Needs notifications:write.
+  Change the settings of the notification email (#1393). Each field is optional, and a field that is not given does not change. `rhythm`: `soon`, `twice_a_day` or `never`. `quiet_hours`: `from`, `until` or both, as `HH:MM`: a time that is not given does not change. `groups`: `replies_and_mentions` and `direct_messages`, each true or false. Answers with the settings. Own settings only. Needs notifications:write.
 }

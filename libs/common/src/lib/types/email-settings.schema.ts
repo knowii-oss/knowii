@@ -26,10 +26,10 @@ export const notificationEmailSettingsSchema = z.object({
 export type NotificationEmailSettings = z.infer<typeof notificationEmailSettingsSchema>;
 
 /**
- * A change of the settings: what is not given does not change
+ * A change of the settings: what is not given does not change, also one of the two times of the quiet hours
  */
 export type NotificationEmailSettingsChange = {
   rhythm?: NotificationEmailRhythm;
-  quiet_hours?: NotificationEmailSettings['quiet_hours'];
+  quiet_hours?: Partial<NotificationEmailSettings['quiet_hours']>;
   groups?: Partial<NotificationEmailSettings['groups']>;
 };

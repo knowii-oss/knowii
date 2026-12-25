@@ -176,6 +176,7 @@ test('the settings of the notification email and its pause are documented, each 
         ->and(array_keys($change['properties'] ?? []))->toEqualCanonicalizing(['rhythm', 'quiet_hours', 'groups'])
         ->and($change['required'] ?? [])->toBe([])
         ->and(array_keys($change['properties']['quiet_hours']['properties'] ?? []))->toEqualCanonicalizing(['from', 'until'])
+        ->and($change['properties']['quiet_hours']['required'] ?? [])->toBe([])
         ->and(array_keys($change['properties']['groups']['properties'] ?? []))->toEqualCanonicalizing(['replies_and_mentions', 'direct_messages'])
         ->and($pause)->toHaveKeys(['put', 'delete'])
         ->and($pause['put']['requestBody']['content']['application/json']['schema']['required'] ?? [])->toBe(['duration'])
