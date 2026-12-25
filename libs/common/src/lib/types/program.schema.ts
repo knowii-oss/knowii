@@ -1,0 +1,121 @@
+import { z } from 'zod';
+import { baseEntitySchema } from './base-entity.schema';
+import { lockedSpaceSchema } from './space.schema';
+
+/**
+ * The state of a program (#1861, ADR 0085): a draft is for the people who write the programs only. WARNING: aligned with
+ * KnowiiProgramState.php
+ */
+export const programStateSchema = z.enum(['draft', 'published', 'archived']);
+export type ProgramState = z.infer<typeof programStateSchema>;
+
+/**
+ * What a step of a program points at. WARNING: aligned with KnowiiProgramStepType.php
+ */
+export const programStepTypeSchema = z.enum(['lesson', 'page', 'link']);
+export type ProgramStepType = z.infer<typeof programStepTypeSchema>;
+
+/**
+ * Where an open step goes: a page or a lesson with what its address needs, or a web address (use `safeHttpUrl()` before a
+ * link)
+ */
+export const programStepTargetSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('page'),
+    cuid: z.string(),
+    slug: z.string(),
+    space: z.object({ cuid: z.string(), slug: z.string() }),
+  }),
+  z.object({ type: z.literal('link'), url: z.string() }),
+]);
+export type ProgramStepTarget = z.infer<typeof programStepTargetSchema>;
+
+/**
+ * A step of a program, as this reader gets it. A closed step (`can_open` is false) has no `target`, and no title when the
+ * program gives none. WARNING: aligned with ProgramStepResource.php
+ */
+export const programStepSchema = z.object({
+  cuid: z.string(),
+  type: programStepTypeSchema,
+  title: z.string().nullable(),
+  minutes: z.number().int().nullable(),
+  required: z.boolean(),
+  only_if: z.string().nullable(),
+  can_open: z.boolean(),
+  target: programStepTargetSchema.optional(),
+  // A closed step in a space that its managers show locked
+  locked_space: lockedSpaceSchema.optional(),
+  // For the people who write the programs only: the title as they wrote it, and whether the target was deleted
+  own_title: z.string().nullable().optional(),
+  gone: z.boolean().optional(),
+});
+export type ProgramStep = z.infer<typeof programStepSchema>;
+
+/**
+ * A stage of a program. WARNING: aligned with ProgramStageResource.php
+ */
+export const programStageSchema = z.object({
+  cuid: z.string(),
+  // Null while the program has one stage
+  title: z.string().nullable(),
+  text: z.string().nullable(),
+  result: z.string().nullable(),
+  steps: z.array(programStepSchema),
+});
+export type ProgramStage = z.infer<typeof programStageSchema>;
+
+/**
+ * A program. WARNING: aligned with ProgramResource.php
+ */
+export const programSchema = baseEntitySchema.extend({
+  title: z.string(),
+  slug: z.string(),
+  emoji: z.string(),
+  // Null in a draft only
+  outcome: z.string().nullable(),
+  description: z.string().nullable(),
+  published_at: z.coerce.date().nullable(),
+  // Not in a list
+  stages: z.array(programStageSchema).optional(),
+  // For the people who write the programs only
+  state: programStateSchema.optional(),
+  version: z.number().int().optional(),
+});
+export type Program = z.infer<typeof programSchema>;
+
+/**
+ * The fields of a new program: the title is enough
+ */
+export interface ProgramInput {
+  title: string;
+  emoji?: string | null;
+  outcome?: string | null;
+  description?: string | null;
+}
+
+/**
+ * A change of the fields: a missing field stays, null clears it. With the version that the client read, a program that
+ * another person changed meanwhile is refused (409)
+ */
+export type ProgramChanges = Partial<ProgramInput> & { expected_version?: number };
+
+/**
+ * A step in the body of a path. With its `cuid`, the step keeps its row: a missing field stays, null clears it, and
+ * without a `target` it keeps its own. Another page is a new step, with the words of the body only
+ */
+export interface ProgramStepInput {
+  cuid?: string;
+  target?: { type: 'page'; cuid: string } | { type: 'link'; url: string };
+  title?: string | null;
+  minutes?: number | null;
+  required?: boolean;
+  only_if?: string | null;
+}
+
+/**
+ * The whole path, in its order: a stage or a step that is not in it goes
+ */
+export interface ProgramPathInput {
+  expected_version?: number;
+  stages: { cuid?: string; title?: string | null; text?: string | null; result?: string | null; steps: ProgramStepInput[] }[];
+}

@@ -1,0 +1,82 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { knowiiApiClient } from './knowii-api-client';
+
+// The shape that ProgramResource.php sends to a person who writes the programs
+const program = {
+  cuid: 'p1',
+  title: 'Notes that work',
+  slug: 'notes-that-work',
+  emoji: '',
+  outcome: null,
+  description: null,
+  published_at: null,
+  created_at: '2026-12-26T10:00:00.000000Z',
+  updated_at: '2026-12-26T10:00:00.000000Z',
+  stages: [],
+  state: 'draft',
+  version: 3,
+};
+
+function answer(body: unknown, status = 200) {
+  const fetchMock = vi.fn().mockResolvedValue({ ok: status < 400, status, json: () => Promise.resolve(body) });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+const callOf = (fetchMock: ReturnType<typeof answer>) => {
+  const options = fetchMock.mock.calls[0]?.[1] as { method: string; body?: string };
+  return [options.method, fetchMock.mock.calls[0]?.[0] as string, options.body === undefined ? undefined : JSON.parse(options.body)];
+};
+
+describe('the calls of the programs (#1861, ADR 0085)', () => {
+  const { programs } = knowiiApiClient.communities;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('reads a page of the list, and a program', async () => {
+    const pagination = { limit: 20, offset: 40, previousOffset: 20, nextOffset: null, currentPage: 3, pageCount: 3, totalCount: 41 };
+    let fetchMock = answer({ message: 'Programs', metadata: { pagination }, data: [program] });
+    expect(await programs.list('c1', 20, 40)).toMatchObject({ ok: true });
+    expect(callOf(fetchMock)).toEqual(['GET', '/api/v1/communities/c1/programs?limit=20&offset=40', undefined]);
+
+    fetchMock = answer({ message: 'Program', data: program });
+    expect(await programs.get('c1', 'p1')).toMatchObject({ ok: true, data: { cuid: 'p1', version: 3 } });
+    expect(callOf(fetchMock)).toEqual(['GET', '/api/v1/communities/c1/programs/p1', undefined]);
+  });
+
+  it('creates, publishes and deletes', async () => {
+    let fetchMock = answer({ message: 'Program created', data: program }, 201);
+    await programs.create('c1', { title: 'Notes that work' });
+    expect(callOf(fetchMock)).toEqual(['POST', '/api/v1/communities/c1/programs', { title: 'Notes that work' }]);
+
+    fetchMock = answer({ message: 'Program published', data: program });
+    await programs.publish('c1', 'p1');
+    expect(callOf(fetchMock).slice(0, 2)).toEqual(['POST', '/api/v1/communities/c1/programs/p1/publish']);
+
+    fetchMock = answer(null, 204);
+    expect(await programs.remove('c1', 'p1')).toMatchObject({ ok: true });
+    expect(callOf(fetchMock).slice(0, 2)).toEqual(['DELETE', '/api/v1/communities/c1/programs/p1']);
+  });
+
+  it('sends the version that it read with a save, and a 409 gives the program of now', async () => {
+    const refusal = { message: 'Another person changed this program', data: program };
+    let fetchMock = answer(refusal, 409);
+    const changes = { outcome: null, expected_version: 2 };
+    expect(await programs.update('c1', 'p1', changes)).toMatchObject({ ok: false, status: 409, current: { version: 3 } });
+    expect(callOf(fetchMock)).toEqual(['PATCH', '/api/v1/communities/c1/programs/p1', changes]);
+
+    fetchMock = answer(refusal, 409);
+    const path = { expected_version: 2, stages: [{ steps: [{ cuid: 's1' }, { target: { type: 'page' as const, cuid: 'pg1' } }] }] };
+    expect(await programs.savePath('c1', 'p1', path)).toMatchObject({ ok: false, status: 409, current: { version: 3 } });
+    expect(callOf(fetchMock)).toEqual(['PUT', '/api/v1/communities/c1/programs/p1/path', path]);
+  });
+
+  it('keeps the place of a refused step', async () => {
+    const errors = { 'stages.0.steps.3.target': ['No'] };
+    answer({ message: 'The path was not saved', errors }, 422);
+
+    expect(await programs.savePath('c1', 'p1', { stages: [] })).toMatchObject({ ok: false, errors });
+  });
+});

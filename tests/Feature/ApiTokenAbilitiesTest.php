@@ -8,6 +8,7 @@ use App\Models\AccessGroup;
 use App\Models\Event as EventModel;
 use App\Models\ModerationCase;
 use App\Models\Post;
+use App\Models\Program;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -15,6 +16,7 @@ use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route as RouteFacade;
 use Illuminate\Testing\TestResponse;
+use Laravel\Jetstream\Jetstream;
 use Laravel\Sanctum\Sanctum;
 
 // The web routes that need no token ability (#1478): their proof is a signature, never a session
@@ -119,6 +121,31 @@ test('a read-only token reads the setting of new members; a change of its groups
 
     Sanctum::actingAs($this->c['owner'], ['communities:write', 'groups:write']);
     $this->putJson($path, ['access_groups' => [$group->cuid], 'landing_space' => null])->assertOk();
+});
+
+test('a token reads the programs with programs:read and writes them with programs:write; only the first one is in the default set (#1861, ADR 0085)', function () {
+    $community = $this->c['community'];
+    $program = Program::factory()->published()->create(['community_id' => $community->id]);
+    $list = ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAMS, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]);
+    $one = $list.'/'.$program->cuid;
+    $writes = [['POST', $list, ['title' => 'Notes that work']], ['PATCH', $one, ['title' => 'Notes that stay']], ['PUT', $one.'/path', ['stages' => []]], ['POST', $one.'/publish', []], ['DELETE', $one, []]];
+
+    Sanctum::actingAs($this->c['owner'], ['programs:read', 'pages:write', 'communities:write']);
+    $this->getJson($list)->assertOk();
+    $this->getJson($one)->assertOk();
+    foreach ($writes as [$method, $url, $body]) {
+        $this->json($method, $url, $body)->assertForbidden();
+    }
+
+    Sanctum::actingAs($this->c['owner'], ['programs:write', 'communities:read', 'pages:read']);
+    $this->getJson($list)->assertForbidden();
+    $this->getJson($one)->assertForbidden();
+    foreach ($writes as [$method, $url, $body]) {
+        expect($this->json($method, $url, $body)->status())->not->toBe(403, $method.' '.$url);
+    }
+
+    expect(Jetstream::$defaultPermissions)->toContain('programs:read')->not->toContain('programs:write')
+        ->and(Jetstream::$permissions)->toContain('programs:read', 'programs:write');
 });
 
 test('a token without user:write cannot change the avatar (#689)', function () {

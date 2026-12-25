@@ -1,0 +1,19 @@
+meta {
+  name: Programs - Publish
+  type: http
+  seq: 275
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/publish
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Shows the program to the members (#1861). It needs an outcome, a step, a required step, and no step that lost its target: the 422 has a line for each thing that is missing. A second publish changes nothing. Owner, admins, moderators with the manage spaces right. Token ability: programs:write.
+}

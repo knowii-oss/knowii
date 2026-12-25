@@ -1,0 +1,29 @@
+meta {
+  name: Programs - Create
+  type: http
+  seq: 271
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "title": "Notes that work",
+    "emoji": "🌱",
+    "outcome": "A small set of notes that you use each day",
+    "description": "For a person who starts."
+  }
+}
+
+docs {
+  Creates a program (#1861), a draft at the end of the list. The title is enough. Owner, admins, moderators with the manage spaces right. A community has at most 50 programs, and a personal community has none (422). Returns 201 with the program. Token ability: programs:write.
+}

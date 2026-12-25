@@ -1,0 +1,36 @@
+meta {
+  name: Programs - Save the path
+  type: http
+  seq: 274
+}
+
+put {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/path
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "expected_version": 2,
+    "stages": [
+      {
+        "text": "Start small.",
+        "result": "Ten notes that link to each other",
+        "steps": [
+          { "target": { "type": "page", "cuid": "<page cuid>" }, "minutes": 10 },
+          { "target": { "type": "link", "url": "https://example.com/video" }, "title": "The video", "required": false, "only_if": "Only if you use a tablet" }
+        ]
+      }
+    ]
+  }
+}
+
+docs {
+  Replaces the whole path (#1861): a step that is not in the body goes. A step with its cuid keeps its row and the fields that are not in the entry; without a target it keeps its own. A target is a page or a lesson that the caller can read, or an http or https address. Owner, admins, moderators with the manage spaces right. A 400 or a 422 names the place, for example stages.0.steps.3.target. With expected_version, a change of another person gives a 409. Token ability: programs:write.
+}

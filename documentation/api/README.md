@@ -42,6 +42,8 @@ A personal API token (created on the "API tokens" page of the user menu) has abi
 | `events:read`       | Read the events of events spaces, the upcoming events of a community, and your own answer to an event (ADR 0053) |
 | `events:write`      | Create, change, publish, cancel, duplicate and delete events, set and clear your own answer to an event (not in the default set) |
 | `event-answers:read` | Read who answered the events that you host or manage: the names of Yes and of Replay only, the counts, and the limit of places (`capacity`) of these events (not in the default set). Your own answer needs `events:read` |
+| `programs:read`     | Read the programs of a community and their paths. The titles and the addresses of the pages that you can read come with it, never their text, which needs `pages:read` |
+| `programs:write`    | Create, change, publish and delete programs, and save their paths (not in the default set) |
 | `groups:read`       | Read access groups and their members                                  |
 | `groups:write`      | Manage access groups and their members (a sync from another system), and the access groups of every new member (with `communities:write`) |
 | `member-tags:read`  | Read the member tags of a community and the members who have them (not in the default set). The member list holds the tags of each member with `communities:read` |
@@ -295,6 +297,31 @@ A space for access groups has a lock screen: what its managers write for the mem
 | `GET /v1/communities/{community}/space-groups?include=locked` | The navigation of a member: the space groups with the spaces that the member reads (`locked: false`) and, in their place in the order of the managers, the spaces that the member sees locked, with their locked shape only (`cuid`, `name`, `slug`, `emoji`, `type`, `space_group_cuid`, `locked: true`: no dot, no count, no level). A space group that holds only locked spaces is listed. Without `include=locked`, the route gives the spaces that the member reads, as before. For a member, another value of `include` is a 400. A visitor and a person who is not a member get the public spaces, whatever `include` holds. Ability `communities:read` |
 
 The writers are the owner, the admins and the moderators with "manage spaces" who read the space. A space that the reader cannot read answers as every route under a space. `POST /v1/markdown/preview` with `videos: false` gives the HTML that the save stores.
+
+## Programs
+
+A program is a path of a community to one outcome ([ADR 0085](../adr/0085-a-program-points-at-its-steps-and-opens-nothing.md), #1835): stages, with steps that point at a page, a lesson or a web address. The members read the published programs. The owner, the admins and the moderators with "manage spaces" write them and see the drafts. A program opens nothing: each step follows the reading rule of its target.
+
+| Route | What it does |
+| ----- | ------------ |
+| `GET /v1/communities/{community}/programs` | The programs in their order, with `limit` and `offset`, without their steps. A member gets the published ones; the people who write them get all of them, with `state` (`draft`, `published`, `archived`) and `version`. Ability `programs:read` |
+| `POST /v1/communities/{community}/programs` | Create a draft at the end of the list: `title` (3 to 100 characters), and optional `emoji`, `outcome` (200), `description` (1000). 201. 50 programs per community at most, none in a personal community (422). Ability `programs:write` |
+| `GET /v1/communities/{community}/programs/{program}` | The program with its `stages` (`cuid`, `title`, `text`, `result`, `steps`). Ability `programs:read` |
+| `PATCH /v1/communities/{community}/programs/{program}` | Change the fields of the request; null clears one. The `slug` stays. Ability `programs:write` |
+| `PUT /v1/communities/{community}/programs/{program}/path` | Replace the whole path. Ability `programs:write` |
+| `POST /v1/communities/{community}/programs/{program}/publish` | Show the program to the members. It needs an outcome, a step, a required step, and no step that lost its target: the 422 has a line for each thing that is missing. A second publish changes nothing. Ability `programs:write` |
+| `DELETE /v1/communities/{community}/programs/{program}` | Delete the program with its path: 204. The pages stay. Ability `programs:write` |
+
+A step holds `cuid`, `type` (`lesson`, `page` or `link`), `title`, `minutes`, `required`, `only_if` and `can_open`. An open step has `target`: the page (`cuid`, `slug`, and the `cuid` and the `slug` of its `space`) or the address (`url`). A closed step has no `target`, and its `title` is the one that the program gives, or null. When the managers of its space show the space locked to the caller, it also has `locked_space`, the locked shape of "Lock screens". The people who write the programs get two fields more: `own_title`, the title as the program gives it (null: the title of the target shows), and `gone`, true for a step whose target was deleted. The members do not get that step.
+
+The body of `PUT .../path` is `{"stages": [{"steps": [...]}]}`, in the order of the path. For now, a program has one stage, without a title, and at most 100 steps.
+
+1. A step with its `cuid` stays the same step. A field that is not in the entry keeps its value, and null clears it. Without a `target` it keeps its own, so you can move a step that you cannot open. To keep the title of the target, send `own_title` back as `title`, or no `title`.
+2. A step without a `cuid` needs a `target`: `{"type": "page", "cuid": "..."}` for a page or a lesson, `{"type": "link", "url": "https://..."}` for an address. A link needs a `title`. A step with another page is a new step, with the words of the request only; another address of a link is a correction of the same step.
+3. A stage or a step that is not in the body goes.
+4. A target is a page that you can read. A page that you cannot read, a page of another community and a page that does not exist get the same 422. A section heading is not a step, and a page is a step of a program once.
+
+`PATCH` and `PUT .../path` take `expected_version`, the `version` that you read. When the stored one is another one, nothing is saved, and the 409 holds the program of now in `data`. Without it, the request replaces what is stored. The refusals come in this order: 404 for a program that you do not see, with the body of one that does not exist; 403 without the right; 400 for the shape of the body and 422 for a limit; 409; 422 for a rule, on its place (`stages.0.steps.3.target`).
 
 ## Notifications, follows and levels
 

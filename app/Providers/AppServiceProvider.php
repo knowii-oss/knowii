@@ -317,6 +317,7 @@ use App\Support\EmailChangeBudget;
 use App\Support\LeakedPasswordCheck;
 use App\Support\MailSettings;
 use App\Support\MemberTagsOfMembers;
+use App\Support\ProgramAccess;
 use App\Support\ProviderRemovals;
 use App\Support\RequestCredential;
 use App\Support\ResendClient;
@@ -497,6 +498,8 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(SavesProgramPaths::class, SaveProgramPath::class);
         app()->singleton(PublishesPrograms::class, PublishProgram::class);
         app()->singleton(DeletesPrograms::class, DeleteProgram::class);
+        // A program that the reader does not see: the answer of a program that does not exist (ProgramAccess)
+        Route::bind(ApiRoutes::PARAM_PROGRAM, ProgramAccess::bindRoute(...));
         app()->singleton(AcceptsCommunityInvitations::class, AcceptCommunityInvitation::class);
         app()->singleton(SubscribesToNewsletter::class, SubscribeToNewsletter::class);
         app()->singleton(CreatesSpaceGroups::class, CreateSpaceGroup::class);

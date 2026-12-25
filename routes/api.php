@@ -40,6 +40,7 @@ use App\Http\Controllers\API\OnlineMemberApiController;
 use App\Http\Controllers\API\PageApiController;
 use App\Http\Controllers\API\PingApiController;
 use App\Http\Controllers\API\PostApiController;
+use App\Http\Controllers\API\ProgramApiController;
 use App\Http\Controllers\API\QuizApiController;
 use App\Http\Controllers\API\ReactionApiController;
 use App\Http\Controllers\API\ReportApiController;
@@ -389,6 +390,17 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::get(ApiRoutes::COMMUNITY_MEMBER_TAG_MEMBERS, [MemberTagApiController::class, 'members'])->middleware('ability:member-tags:read');
             Route::post(ApiRoutes::COMMUNITY_MEMBER_TAG_MEMBERS, [MemberTagApiController::class, 'addMember'])->middleware('ability:member-tags:write')->middleware('throttle:member-tag-members');
             Route::delete(ApiRoutes::COMMUNITY_MEMBER_TAG_MEMBER, [MemberTagApiController::class, 'removeMember'])->middleware('ability:member-tags:write')->middleware('throttle:member-tag-members');
+        });
+
+        // Programs (#1861, ADR 0085). scopeBindings: a program of another community gives a 404
+        Route::scopeBindings()->group(function () {
+            Route::get(ApiRoutes::COMMUNITY_PROGRAMS, [ProgramApiController::class, 'index'])->middleware('ability:programs:read');
+            Route::post(ApiRoutes::COMMUNITY_PROGRAMS, [ProgramApiController::class, 'store'])->middleware('ability:programs:write');
+            Route::get(ApiRoutes::COMMUNITY_PROGRAM, [ProgramApiController::class, 'show'])->middleware('ability:programs:read');
+            Route::patch(ApiRoutes::COMMUNITY_PROGRAM, [ProgramApiController::class, 'update'])->middleware('ability:programs:write');
+            Route::delete(ApiRoutes::COMMUNITY_PROGRAM, [ProgramApiController::class, 'destroy'])->middleware('ability:programs:write');
+            Route::put(ApiRoutes::COMMUNITY_PROGRAM_PATH, [ProgramApiController::class, 'updatePath'])->middleware('ability:programs:write');
+            Route::post(ApiRoutes::COMMUNITY_PROGRAM_PUBLISH, [ProgramApiController::class, 'publish'])->middleware('ability:programs:write');
         });
 
         // Invitations (#1242). scopeBindings: an invitation of another community gives a 404
