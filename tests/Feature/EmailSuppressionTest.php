@@ -522,6 +522,8 @@ test('the member export holds the suppression and the email choices; an account 
     Storage::fake('local');
     esSuppress($this->ada, KnowiiEmailSuppressionReason::HardBounce);
     NotificationEmailChoice::query()->create(['user_id' => $this->ada->id, 'group' => KnowiiNotificationEmailGroup::WeeklySummary, 'state' => NotificationEmailChoice::STATE_OFF, 'stopped_by_link_at' => now(), 'state_before' => 'weekly']);
+    // The settings of another account, first in the table: they are not in the export
+    NotificationEmailSetting::factory()->rhythm(KnowiiNotificationEmailRhythm::Never)->create();
     NotificationEmailSetting::factory()->rhythm(KnowiiNotificationEmailRhythm::TwiceADay)->pausedUntil(now()->addWeeks(2))->create(['user_id' => $this->ada->id]);
 
     $status = Artisan::call('users:export', ['email' => 'ada@example.com']);
@@ -571,5 +573,5 @@ test('the member export holds the suppression and the email choices; an account 
     $this->ada->delete();
     expect(EmailSuppressionRow::query()->count())->toBe(0)
         ->and(NotificationEmailChoice::query()->count())->toBe(0)
-        ->and(NotificationEmailSetting::query()->count())->toBe(0);
+        ->and(NotificationEmailSetting::query()->where('user_id', $this->ada->id)->count())->toBe(0);
 });
