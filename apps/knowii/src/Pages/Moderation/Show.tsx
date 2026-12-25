@@ -35,7 +35,8 @@ const linkClasses =
 /**
  * The page of one report for the team (#1394, reports design 6.4 points 5 to 9): the content as it was reported, the
  * reports with who sent them, the earlier decisions on the item, and the form of the decision while the case is open.
- * After the save, the state line gets the focus, with "Next open report" when there is one.
+ * After the save, the state line gets the focus, with "Next open report" when there is one. When another person decided
+ * first, the answer of the server gets it: it is above the state line, so both are in view.
  */
 export default function ModerationShowPage({ community, spaceGroups, moderationCase: initialCase }: Props) {
   const zone = useAccountTimeZone();
@@ -86,13 +87,13 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
                 ref={noticeRef}
                 tabIndex={-1}
                 role="alert"
-                className="text-danger-text focus-visible:outline-2 focus-visible:outline-primary"
+                className="wrap-anywhere text-danger-text focus-visible:outline-2 focus-visible:outline-primary"
               >
                 {notice}
               </p>
             )}
             {!isOpen && (
-              <p ref={stateRef} tabIndex={-1} className="font-semibold focus-visible:outline-2 focus-visible:outline-primary">
+              <p ref={stateRef} tabIndex={-1} className="font-semibold wrap-anywhere focus-visible:outline-2 focus-visible:outline-primary">
                 {stateLine(moderationCase, date(moderationCase.decided_at ?? moderationCase.closed_at))}
               </p>
             )}
@@ -233,7 +234,7 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
                   setNotice(message);
                   router.reload({
                     only: ['moderationCase', 'community'],
-                    onSuccess: () => focusAfterRender(() => stateRef.current ?? noticeRef.current),
+                    onSuccess: () => focusAfterRender(() => noticeRef.current),
                   });
                 }}
               />
