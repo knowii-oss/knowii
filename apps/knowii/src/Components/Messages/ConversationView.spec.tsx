@@ -71,6 +71,14 @@ it('breaks a long name in the button "Block", which keeps its icon and the heigh
   expect(button).toHaveClass('h-auto', 'min-h-11', 'md:min-h-8', 'max-w-full', 'shrink', 'whitespace-normal', 'wrap-anywhere');
 });
 
+it('shortens a long name of the title in its own direction of writing', () => {
+  renderView([me, ada]);
+
+  const title = screen.getByRole('heading', { name: 'Ada Lovelace' });
+  expect(title).toHaveClass('truncate');
+  expect(title).toHaveAttribute('dir', 'auto');
+});
+
 describe('ConversationView, "Leave conversation" (ADR 0028)', () => {
   it('offers "Leave conversation" in the menu of a group, and asks first with what happens', async () => {
     const user = userEvent.setup();

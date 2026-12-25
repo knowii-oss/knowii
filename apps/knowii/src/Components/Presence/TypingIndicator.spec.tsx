@@ -45,6 +45,8 @@ describe('TypingIndicator (#1187)', () => {
     expect(line).toHaveClass('grid', 'grid-cols-[minmax(0,auto)_auto_minmax(0,auto)_auto]', 'justify-start');
     const parts = [...line.children];
     expect(parts.filter((part) => part.classList.contains('truncate')).map((part) => part.textContent)).toEqual(shortened);
+    // A name has its own direction of writing: a right-to-left name keeps its beginning
+    parts.filter((part) => part.classList.contains('truncate')).forEach((part) => expect(part).toHaveAttribute('dir', 'auto'));
     const others = parts.filter((part) => !part.classList.contains('truncate'));
     expect(others.map((part) => part.textContent)).toEqual(words);
     // The words keep the spaces around the names. A line without a name can wrap when the text is very large
