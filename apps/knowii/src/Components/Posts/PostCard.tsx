@@ -19,7 +19,7 @@ const countOf = (count: number, one: string, more: string) => `${count} ${count 
  */
 function countsOf(post: Post): string {
   return [
-    post.comments_count !== undefined && countOf(post.comments_count, 'comment', 'comments'),
+    countOf(post.comments_count, 'comment', 'comments'),
     post.images_count > 0 && countOf(post.images_count, 'picture', 'pictures'),
     post.videos_count > 0 && countOf(post.videos_count, 'video', 'videos'),
   ]

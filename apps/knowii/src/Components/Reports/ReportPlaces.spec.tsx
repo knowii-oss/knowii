@@ -111,7 +111,16 @@ const comments = (items: Comment[]) => (
   />
 );
 
-const post = { cuid: 'p1', title: 'A loud post', excerpt: '', author: bruno, deleted_at: null, space_cuid: 's1', ...dates } as Post;
+const post = {
+  cuid: 'p1',
+  title: 'A loud post',
+  excerpt: '',
+  author: bruno,
+  comments_count: 0,
+  deleted_at: null,
+  space_cuid: 's1',
+  ...dates,
+} as Post;
 
 const resource = {
   cuid: 'r1',
