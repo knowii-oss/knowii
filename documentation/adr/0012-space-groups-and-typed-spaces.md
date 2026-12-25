@@ -10,7 +10,7 @@ The Knowii Community on Circle is organized in space groups and spaces (40 space
 
 ## Decision
 
-1. A community has ordered **space groups**. A space group has ordered **spaces**. The order is a `position` column (0-based, gaps allowed). Reordering is one action per list (`ReorderSpaceGroups`, `ReorderSpaces`) that receives the complete list of cuids.
+1. A community has ordered **space groups**. A space group has ordered **spaces**. The order is a `position` column (0-based, gaps allowed). Reordering is one action per list (`ReorderSpaceGroups`, `ReorderSpaces`) that receives the complete list of cuids. Every reader gets the lists in this order. The navigation gives the position of a space, and of a space group, only to a person who manages the spaces of the community (`App\Support\ReaderMembership::managesSpaces()`, on the pages and in the API).
 2. A space has a **type**: `discussion`, `chat`, `pages` or `course`. The type decides which content tables point to the space (posts, chat messages, pages). **The type never changes** after creation: the content depends on it. Course spaces reuse the pages model (a lesson is a page with a video, #1188). Resource collections stay a separate concept for now.
 3. `spaces.community_id` is stored next to `space_group_id` (denormalized) so that queries, slugs and permissions are scoped to the community without a join ([ADR 0004](0004-multi-community-scoping.md)). Actions keep both consistent: a space only moves to a group of the same community.
 4. Slugs are unique per community (`unique(community_id, slug)`) and do not change on rename, so links keep working.

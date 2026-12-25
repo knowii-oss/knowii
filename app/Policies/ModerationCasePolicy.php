@@ -40,6 +40,14 @@ class ModerationCasePolicy
 
     final public function view(User $user, ModerationCase $case): bool
     {
+        return $this->mayRead($user, $case, false);
+    }
+
+    /**
+     * The rule of a case. With $asHost, the host of today may be this person
+     */
+    private function mayRead(User $user, ModerationCase $case, bool $asHost): bool
+    {
         $community = $case->community;
         if (! $this->viewAny($user, $community)) {
             return false;
@@ -51,7 +59,7 @@ class ModerationCasePolicy
 
         // An event without a host, and an event that is gone, ask nothing more
         $hostId = $case->event_id === null ? null : Event::query()->whereKey($case->event_id)->first(['id', 'host_id'])?->host_id;
-        if ($hostId !== null && ! CommunityRoles::ranksAbove($user, $hostId, $community)) {
+        if ($hostId !== null && ! ($asHost && $hostId === $user->id) && ! CommunityRoles::ranksAbove($user, $hostId, $community)) {
             return false;
         }
 
@@ -75,5 +83,14 @@ class ModerationCasePolicy
     final public function decide(User $user, ModerationCase $case): bool
     {
         return $this->view($user, $case);
+    }
+
+    /**
+     * Decide the open case of an event with its delete (TeamRemovals): the rule of `decide`, also for the host of today, who
+     * deletes their own event. They rank above the author of the case. The page of the event asks for the rule.
+     */
+    final public function decideByDelete(User $user, ModerationCase $case): bool
+    {
+        return $this->mayRead($user, $case, true);
     }
 }

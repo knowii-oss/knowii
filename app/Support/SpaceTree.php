@@ -95,6 +95,8 @@ final class SpaceTree
         $shown = [];
 
         foreach ($groups as $group) {
+            // SpaceGroupResource asks who manages the spaces of the community: no query for it
+            $group->setRelation('community', $community);
             $allSpaces[$group->id] = $group->spaces;
             $readable = [];
 

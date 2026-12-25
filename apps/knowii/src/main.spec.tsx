@@ -1,0 +1,309 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, router } from '@inertiajs/react';
+import { knowiiApiClient } from '@knowii/common';
+import { emitSocketEvent } from '@/test-utils/fake-echo';
+import { spyOnFollowApi } from '@/test-utils/notifications';
+import { HISTORY_SPACES_KEY } from './history-spaces';
+
+/*
+ * The application as main.tsx starts it, with the real pages, router and encryption of the history: only the network, the
+ * live connection and the layout around the page are replaced.
+ */
+
+vi.mock('./bootstrap', () => ({}));
+vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
+
+const ORIGIN = window.location.origin;
+const PERMISSIONS = { canManageSpaces: false, canContribute: true, canModerate: false, canReact: true, canManagePages: false };
+const ONE_PAGE = { limit: 20, offset: 0, previousOffset: null, nextOffset: null, currentPage: 1, pageCount: 1, totalCount: 1 };
+
+const spaceOf = (cuid: string) => ({
+  cuid,
+  slug: cuid,
+  name: `Space ${cuid}`,
+  description: '',
+  type: 'discussion',
+  visibility: 'members',
+  posting_policy: 'members',
+  emoji: '',
+  notification_level: 'all',
+});
+
+const postOf = (cuid: string) => ({
+  cuid,
+  slug: cuid,
+  title: `Post ${cuid}`,
+  body: '',
+  body_html: `<p>Words of ${cuid}</p>`,
+  excerpt: '',
+  author: { cuid: 'grace', name: 'Grace', username: 'grace', avatar_url: null },
+  is_pinned: false,
+  comments_count: 0,
+  reactions: [],
+  deleted_at: null,
+  edited_at: null,
+  created_at: '2026-12-01T10:00:00Z',
+  updated_at: '2026-12-01T10:00:00Z',
+});
+
+interface Answer {
+  component: string;
+  props: Record<string, unknown>;
+}
+
+const sharedProps = (account: string) => ({
+  errors: {},
+  auth: { user: { cuid: account, name: account, username: account, show_online_status: true } },
+  jetstream: { flash: {} },
+  instance: { operator: '', contactEmail: '' },
+});
+
+/**
+ * The props that every page of the community has: `spaces` is what its navigation holds
+ */
+const communityProps = (spaces: string[], account: string) => ({
+  ...sharedProps(account),
+  community: { cuid: 'harbour', slug: 'harbour', name: 'Harbour', visibility: 'private', is_member: true },
+  spaceGroups: [{ cuid: 'group', name: 'Group', spaces: spaces.map(spaceOf) }],
+});
+
+const spacePage = (space: string, spaces = ['plans', 'talk'], account = 'ada'): Answer => ({
+  component: 'Spaces/Show',
+  props: {
+    ...communityProps(spaces, account),
+    space: spaceOf(space),
+    permissions: PERMISSIONS,
+    posts: { items: [postOf(`${space}-post`)], pagination: ONE_PAGE },
+    resources: null,
+    events: null,
+    eventsScope: null,
+    pages: null,
+    progress: null,
+    chat: null,
+  },
+});
+
+const postPage = (post: string): Answer => ({
+  component: 'Posts/Show',
+  props: {
+    ...communityProps(['plans', 'talk'], 'ada'),
+    space: spaceOf('plans'),
+    post: postOf(post),
+    comments: [],
+    commentsPagination: { ...ONE_PAGE, totalCount: 0 },
+    permissions: {
+      canUpdatePost: true,
+      canDeletePost: false,
+      canDeletePostWithComments: false,
+      canPinPost: false,
+      canComment: true,
+      canModerate: false,
+      canReact: true,
+    },
+  },
+});
+
+const pageAt = (url: string, { component, props }: Answer) => ({
+  component,
+  url,
+  version: 'spec',
+  props,
+  flash: {},
+  rescuedProps: [],
+  rememberedState: {},
+  encryptHistory: true,
+});
+
+// The server of this spec: what it answers for each address, and the addresses that it was asked for
+const answers = new Map<string, Answer>();
+let asked: string[] = [];
+// A clear of the history, and each write in the history of the browser
+let order: string[] = [];
+
+const spaceUrl = (space: string) => `/community/harbour/space/${space}`;
+const postUrl = (post: string) => `${spaceUrl('plans')}/post/${post}`;
+
+async function visit(url: string, answer: Answer): Promise<void> {
+  answers.set(url, answer);
+  order = [];
+  await act(async () => {
+    await router.visit(url);
+  });
+  await waitFor(() => expect(window.location.pathname).toBe(url));
+}
+
+async function back(url: string): Promise<void> {
+  asked = [];
+  act(() => window.history.back());
+  await waitFor(() => expect(window.location.pathname).toBe(url));
+}
+
+const title = (name: string) => screen.findByRole('heading', { level: 1, name });
+
+beforeAll(async () => {
+  Object.defineProperty(globalThis, 'route', {
+    value: (name: string, params: Record<string, string> = {}) => {
+      const { communitySlug, spaceSlug, postSlug } = params;
+      if (postSlug) {
+        return `${ORIGIN}/community/${communitySlug}/space/${spaceSlug}/post/${postSlug}`;
+      }
+      return spaceSlug ? `${ORIGIN}/community/${communitySlug}/space/${spaceSlug}` : `${ORIGIN}/${name}`;
+    },
+    writable: true,
+  });
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+  vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+  http.setClient({
+    request: (config) => {
+      const url = new URL(String(config.url), ORIGIN);
+      asked.push(url.pathname);
+      const answer = answers.get(url.pathname);
+      if (answer === undefined) {
+        return Promise.reject(new Error(`no answer for ${url.pathname}`));
+      }
+      // A partial reload answers the props that it asked for only
+      const only = config.headers?.['X-Inertia-Partial-Data'];
+      const props = typeof only === 'string' ? Object.fromEntries(only.split(',').map((key) => [key, answer.props[key]])) : answer.props;
+
+      return Promise.resolve({
+        status: 200,
+        headers: { 'x-inertia': 'true' },
+        data: JSON.stringify(pageAt(url.pathname, { ...answer, props })),
+      });
+    },
+  });
+
+  const clearHistory = router.clearHistory.bind(router);
+  vi.spyOn(router, 'clearHistory').mockImplementation(() => {
+    order.push('clear');
+    clearHistory();
+  });
+  const replaceState = window.history.replaceState.bind(window.history);
+  vi.spyOn(window.history, 'replaceState').mockImplementation((...args) => {
+    order.push('write');
+    replaceState(...args);
+  });
+
+  // The tab read the space "vault" before this load of the document
+  window.sessionStorage.setItem(HISTORY_SPACES_KEY, JSON.stringify({ harbour: { spaces: ['plans', 'talk', 'vault'], publicChats: [] } }));
+  window.history.pushState(null, '', spaceUrl('plans'));
+  const first = pageAt(spaceUrl('plans'), spacePage('plans'));
+  answers.set(first.url, spacePage('plans'));
+  const app = document.createElement('div');
+  app.id = 'app';
+  const data = document.createElement('script');
+  data.type = 'application/json';
+  data.dataset['page'] = 'app';
+  data.textContent = JSON.stringify(first);
+  document.body.append(data, app);
+  order = [];
+  spyOnFollowApi();
+  vi.spyOn(knowiiApiClient.communities, 'onlineMembers').mockReturnValue(new Promise(() => undefined));
+
+  await act(async () => {
+    await import('./main');
+  });
+  await title('Space plans');
+}, 30_000);
+
+// The spies above stay for the whole file: the application starts once
+afterAll(() => {
+  vi.restoreAllMocks();
+});
+
+describe('the start of the application', () => {
+  it('compares the first page with what the tab could read, before the page goes in the history', async () => {
+    await waitFor(() => expect(order).toContain('write'));
+    expect(order[0]).toBe('clear');
+  });
+
+  it('watches the spaces of each page: the history is cleared when one closes', async () => {
+    await visit(spaceUrl('talk'), spacePage('talk', ['talk']));
+    expect(order).toContain('clear');
+
+    await visit(spaceUrl('talk'), spacePage('talk'));
+    expect(order).not.toContain('clear');
+  });
+
+  it('watches the account of each page, then its spaces: the spaces of the new account are known', async () => {
+    await visit(spaceUrl('plans'), spacePage('plans', ['plans', 'talk'], 'grace'));
+    expect(order).toContain('clear');
+
+    await visit(spaceUrl('plans'), spacePage('plans', ['plans'], 'grace'));
+    expect(order).toContain('clear');
+  });
+});
+
+describe('the component of a page follows its space or its item', () => {
+  beforeEach(async () => {
+    await visit(spaceUrl('plans'), spacePage('plans'));
+    await visit(spaceUrl('talk'), spacePage('talk'));
+    await title('Space talk');
+    // The texts that were not sent, which the composer of a space keeps
+    window.localStorage.clear();
+    asked = [];
+  });
+
+  const writeAPost = async (text: string) => {
+    await userEvent.click(screen.getByRole('button', { name: 'New post' }));
+    await userEvent.type(await screen.findByRole('textbox', { name: /Title/ }), text);
+  };
+
+  it('shows the posts of the space after a click in the navigation, between two spaces of one type', async () => {
+    const navigation = screen.getAllByRole('navigation', { name: 'Spaces' })[0] as HTMLElement;
+    await userEvent.click(within(navigation).getByRole('link', { name: 'Space plans' }));
+
+    await title('Space plans');
+    expect(screen.getByRole('link', { name: 'Post plans-post' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Post talk-post' })).toBeNull();
+    expect(asked).toEqual([spaceUrl('plans')]);
+  });
+
+  it('shows the posts of the space after a clear and "Back", with no text of the space before', async () => {
+    await writeAPost('For the space talk only');
+    act(() => router.clearHistory());
+    await back(spaceUrl('plans'));
+
+    await title('Space plans');
+    expect(asked).toEqual([spaceUrl('plans')]);
+    expect(screen.queryByDisplayValue('For the space talk only')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Post plans-post' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Post talk-post' })).toBeNull();
+  });
+
+  it('shows the post of the address after a clear and "Back"', async () => {
+    await visit(postUrl('one'), postPage('one'));
+    await visit(postUrl('two'), postPage('two'));
+    await title('Post two');
+    act(() => router.clearHistory());
+    await back(postUrl('one'));
+
+    expect(await title('Post one')).toBeInTheDocument();
+    expect(asked).toEqual([postUrl('one')]);
+    expect(screen.getByText('Words of one')).toBeInTheDocument();
+    expect(screen.queryByText('Words of two')).toBeNull();
+  });
+
+  it('keeps the typed text when the same page loads again: a live update, a partial reload, a full reload', async () => {
+    await writeAPost('A text that stays');
+    const field = screen.getByDisplayValue('A text that stays');
+
+    const renamed = spacePage('talk', ['plans', 'talk', 'news']);
+    answers.set(spaceUrl('talk'), { ...renamed, props: { ...renamed.props, space: { ...spaceOf('talk'), name: 'Space talk, renamed' } } });
+    act(() => emitSocketEvent('community.harbour', 'community.space_tree.changed', { community_cuid: 'harbour' }));
+    await waitFor(() => expect(document.querySelector('h1')).toHaveTextContent('Space talk, renamed'));
+    expect(screen.getByDisplayValue('A text that stays')).toBe(field);
+
+    await act(async () => {
+      await router.reload({ only: ['spaceGroups'] });
+      await router.reload();
+    });
+    await waitFor(() => expect(asked).toHaveLength(3));
+    expect(screen.getByDisplayValue('A text that stays')).toBe(field);
+    expect(field).toHaveFocus();
+  });
+});

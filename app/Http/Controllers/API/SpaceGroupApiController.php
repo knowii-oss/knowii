@@ -43,6 +43,9 @@ class SpaceGroupApiController extends Controller
      * signed-in person who is not a member get the public spaces only, without any chat space, when the community has
      * a public space (#1485, ADR 0044): 404 to a visitor and 403 to the signed-in person otherwise.
      *
+     * The space groups, and the spaces of each one, are in the order of the navigation. `position` is only in the answer
+     * of a person who manages the spaces of the community.
+     *
      * With `include=locked`, a member gets the navigation (#1421, ADR 0082): the same list plus, in their place, the spaces
      * that the managers show locked and that the member cannot read. Such an entry has only `cuid`, `name`, `slug`,
      * `emoji`, `type`, `space_group_cuid` and `locked: true`; every other entry has `locked: false`. A space group that

@@ -1,4 +1,5 @@
 import { router } from '@inertiajs/react';
+import { forgetHistory } from './history-spaces';
 
 /*
  * The history of a tab keeps the pages of one account. Inertia keeps each page in the history of the browser, encrypted
@@ -85,10 +86,9 @@ export function forgetHistoryOfAnotherAccount(props: unknown, clearHistory: () =
  * the props of the first page, before the application starts. It returns the stop
  */
 export function startHistoryOfOneAccount(initialProps: unknown): () => void {
-  const clearHistory = () => router.clearHistory();
-  forgetHistoryOfAnotherAccount(initialProps, clearHistory);
+  forgetHistoryOfAnotherAccount(initialProps, forgetHistory);
 
   return router.on('beforeUpdate', (event) => {
-    forgetHistoryOfAnotherAccount(event.detail.page.props, clearHistory);
+    forgetHistoryOfAnotherAccount(event.detail.page.props, forgetHistory);
   });
 }

@@ -7,11 +7,13 @@ import {
   notificationSentence,
   useAccountConnection,
   useSocket,
+  useSocketConnected,
   useSocketReconnected,
   useTypedPage,
 } from '@knowii/common';
 import { useRoute } from 'ziggy-js';
 import { useAccountTimeZone } from '@/Components/ui';
+import { forgetHistoryOfOtherCommunities } from '../../history-spaces';
 import { NotificationPopup } from './NotificationPopup';
 import { notificationHref } from './notification-link';
 import { isOpenThread } from './notification-open-thread';
@@ -285,6 +287,12 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
 
   // Every signed-in page: the live connection is known by its account (ADR 0075)
   useAccountConnection(userCuid);
+
+  // The server ends the connections of an account whose access shrinks. The shell asks for the spaces of the community on
+  // the screen; the pages of the other communities leave the history of the tab
+  useSocketConnected(() => {
+    forgetHistoryOfOtherCommunities(page.props);
+  });
 
   const userChannel = useMemo(() => ({ type: 'user' as const, userCuid }), [userCuid]);
   useSocket({

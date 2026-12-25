@@ -128,9 +128,13 @@ interface Options {
   zone?: string | null;
   permissions?: EventPermissions;
   comments?: Comment[];
+  deleteReaderName?: string | null;
 }
 
-function renderPage(event: SpaceEvent, { reader = 'member', zone = 'America/New_York', permissions = NONE, comments = [] }: Options = {}) {
+function renderPage(
+  event: SpaceEvent,
+  { reader = 'member', zone = 'America/New_York', permissions = NONE, comments = [], deleteReaderName = null }: Options = {},
+) {
   shared.user = reader === 'visitor' ? null : { cuid: 'me', time_zone: zone };
   const community = { ...eventsCommunity, is_member: reader === 'member' } as Community;
   return render(
@@ -143,6 +147,7 @@ function renderPage(event: SpaceEvent, { reader = 'member', zone = 'America/New_
         comments={comments}
         commentsPagination={ONE_PAGE(comments)}
         permissions={permissions}
+        deleteReaderName={deleteReaderName}
       />
       <Toaster />
     </AppDataProvider>,
@@ -541,6 +546,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
             comments={[]}
             commentsPagination={ONE_PAGE([])}
             permissions={NONE}
+            deleteReaderName={null}
           />
           <Toaster />
         </AppDataProvider>
@@ -841,6 +847,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
             comments={[]}
             commentsPagination={ONE_PAGE([])}
             permissions={ALL}
+            deleteReaderName={null}
           />
         </AppDataProvider>
       );
@@ -967,7 +974,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
         .spyOn(knowiiApiClient.communities.events, 'delete')
         .mockResolvedValueOnce({ ok: false, status: 400, message: 'Invalid', errors: { note: ['The note is too long.'] } })
         .mockResolvedValue({ ok: true, message: '', data: undefined });
-      renderPage(withBody(), { permissions: MODERATOR });
+      renderPage(withBody(), { permissions: MODERATOR, deleteReaderName: 'Ada Lovelace' });
 
       await openMenu();
       await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
@@ -1003,6 +1010,42 @@ describe('the page of an event (#1514, design 6.2)', () => {
       await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
       const dialog = await screen.findByRole('dialog', { name: 'Delete this event?' });
       expect(within(dialog).queryByText(/Which rule does it break/)).toBeNull();
+    });
+
+    it('asks for the rule of the own event too when another person reads it (#1394)', async () => {
+      const remove = vi.spyOn(knowiiApiClient.communities.events, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
+      renderPage(withBody({ host: MY_HOST }), { permissions: ALL, deleteReaderName: 'Grace Hopper' });
+
+      await openMenu();
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Delete this event?' });
+      expect(within(dialog).getByText(/^Grace Hopper will read the rule and your note/)).toBeInTheDocument();
+      await userEvent.click(within(dialog).getByRole('button', { name: /Which rule does it break\?/ }));
+      await userEvent.click(await screen.findByRole('option', { name: 'Spam' }));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      expect(remove).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', { ground: 'policy_spam', note: null });
+      await waitFor(() => expect(shared.visit).toHaveBeenCalledWith('/community/tests/space/office-hours'));
+    });
+
+    it('says that a rule is asked, and gets the page again, when the server asks for one after the page loaded', async () => {
+      vi.spyOn(knowiiApiClient.communities.events, 'delete').mockResolvedValue({
+        ok: false,
+        status: 400,
+        message: 'Choose the rule that it breaks.',
+        errors: { ground: ['Choose the rule that it breaks.'] },
+      });
+      renderPage(withBody({ host: MY_HOST }), { permissions: ALL });
+
+      await openMenu();
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Delete this event?' });
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(document.querySelector('[data-slot="event-actions-error"]')).toHaveTextContent('Choose the rule that it breaks.');
+      expect(shared.reload).toHaveBeenCalledExactlyOnceWith(WHOLE_PAGE);
+      expect(shared.visit).not.toHaveBeenCalled();
     });
 
     describe('"Report this event" (#1394, reports design 6.1)', () => {
@@ -1218,6 +1261,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
               comments={[]}
               commentsPagination={ONE_PAGE([])}
               permissions={ALL}
+              deleteReaderName={null}
             />
             <Toaster />
           </AppDataProvider>
@@ -1293,6 +1337,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
               comments={[]}
               commentsPagination={ONE_PAGE([])}
               permissions={NONE}
+              deleteReaderName={null}
             />
             <Toaster />
           </AppDataProvider>,
@@ -1391,6 +1436,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
           comments={[]}
           commentsPagination={ONE_PAGE([])}
           permissions={NONE}
+          deleteReaderName={null}
         />
         <Toaster />
       </AppDataProvider>

@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\Space;
 use App\Models\SpaceGroup;
+use App\Support\ReaderMembership;
 use App\Support\SpaceTree;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -20,10 +21,15 @@ class SpaceGroupResource extends AbstractKnowiiJsonResource
      */
     final public function toArray(Request $request): array
     {
+        /** @var SpaceGroup $group */
+        $group = $this->resource;
+
         return [
             'cuid' => $this->cuid,
             'name' => $this->name,
-            'position' => $this->position,
+            // The place in the navigation. The lists are in this order already: the number is for the people who manage the
+            // spaces only
+            'position' => $this->when(ReaderMembership::managesSpaces($request, $group), fn () => $this->position),
             // Only the spaces that the current user can see (see SpaceTree). In the navigation, a space that the user sees
             // locked has its locked shape only (#1421, ADR 0082)
             'spaces' => $this->whenLoaded('spaces', fn () => $this->spaces->map(

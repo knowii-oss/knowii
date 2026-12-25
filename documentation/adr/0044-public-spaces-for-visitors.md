@@ -33,7 +33,7 @@ On 2026-11-15 the owner decided which spaces of the Knowii Community are public 
 
 ### The reading rule
 
-5. `SpacePolicy::view` is the one place of the reading rule. A public space is readable by anyone, except a chat space: it holds running talk, and it stays for signed-in people, also when it is public. The space form says so when a manager chooses "public" for a chat space. An outsider keeps what they have today.
+5. `SpacePolicy::view` is the one place of the reading rule. A public space is readable by anyone, except a chat space: it holds running talk, and it stays for signed-in people, also when it is public. The space form says so when a manager chooses "public" for a chat space. An outsider keeps what they have today. One rule says who reads a public space of a personal community: its owner. `App\Support\SpaceReaders`, the form of this rule for the database, gives the same readers.
 
 ### What a visitor gets of members
 

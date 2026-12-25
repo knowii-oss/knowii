@@ -26,11 +26,13 @@ use Illuminate\Support\Facades\Log;
  * images that nothing else uses.
  *
  * The delete of the event of another host names the rule and makes a decided case, or decides the open report on it (#1394,
- * TeamRemovals), and its author reads a statement. This removal, and the removal by a decision on a report, take one step.
+ * TeamRemovals), and its author reads a statement. A person of the team who deletes an event with an open case about another
+ * person names the rule too, also when the event is theirs now or has no host: the delete decides that case. This removal,
+ * and the removal by a decision on a report, take one step.
  *
- * Cancel it first (#1516, design 7.2 point 3, decision 17), for the host, and for an event without a host, whose delete
- * names no rule: a published event whose end is not passed (an event that happens now too) and that a member who can read
- * the space today answered Yes or Replay only is refused.
+ * Cancel it first (#1516, design 7.2 point 3, decision 17), for a delete that names no rule: a published event whose end is
+ * not passed (an event that happens now too) and that a member who can read the space today answered Yes or Replay only is
+ * refused.
  *
  * Every rule is read from the row of the event in a lock, as SetEventState does: a change of the host or of the state and
  * an answer that run at the same moment come before or after the delete, never in between.
@@ -46,7 +48,7 @@ class DeleteEvent implements DeletesEvents
         if ($reason === null) {
             self::apply($user, $event, static function (Event $locked) use ($user, $input): void {
                 self::reason($user, $locked, $input);
-                if (self::mustCancelFirst($user, $locked)) {
+                if (self::isExpected($locked)) {
                     throw new BusinessException(self::CANCEL_FIRST_MESSAGE);
                 }
             });
@@ -56,8 +58,11 @@ class DeleteEvent implements DeletesEvents
 
         TeamRemovals::remove(
             $user, $event->community, KnowiiReportItemKind::Event, $event, $reason, KnowiiModerationContentAction::Removed, false,
-            static fn (Event $item) => self::apply($user, $item, static function (Event $locked) use ($user, $input): void {
-                self::reason($user, $locked, $input);
+            static fn (Event $item, ModerationCase $case) => self::apply($user, $item, static function (Event $locked) use ($user, $input, $case): void {
+                Gate::forUser($user)->authorize('delete', $locked);
+                // The rule is for another person: the host of this moment, or the author of the case that was open under the
+                // lock. A case that another person of the team decided meanwhile leaves no rule to name for an own event
+                RemovalReason::forContent($input, self::isAnotherPerson($user, $locked->host_id) || self::isAnotherPerson($user, $case->author_id));
             }),
         );
     }
@@ -69,8 +74,22 @@ class DeleteEvent implements DeletesEvents
     }
 
     /**
-     * The right to delete the event, and the rule that it breaks: the event of another host needs one, any other event
-     * takes none (#1394)
+     * The person who reads why this user deletes the event: the author of its open case, when the delete decides that case,
+     * else its host, when that is another person. Null: the delete names no rule, because nobody reads it
+     */
+    public static function reader(User $user, Event $event): ?User
+    {
+        $case = TeamRemovals::openCaseDecidedByDelete($user, $event);
+        if ($case !== null) {
+            return $case->author;
+        }
+
+        return self::isAnotherPerson($user, $event->host_id) ? $event->host : null;
+    }
+
+    /**
+     * The right to delete the event, and the rule that it breaks: a delete that another person reads needs one, any other
+     * delete takes none (#1394)
      *
      * @param  array<mixed>  $input
      */
@@ -78,12 +97,12 @@ class DeleteEvent implements DeletesEvents
     {
         Gate::forUser($user)->authorize('delete', $event);
 
-        return RemovalReason::forContent($input, self::hasAnotherHost($user, $event));
+        return RemovalReason::forContent($input, self::reader($user, $event) !== null);
     }
 
-    private static function hasAnotherHost(User $user, Event $event): bool
+    private static function isAnotherPerson(User $user, ?int $id): bool
     {
-        return $event->host_id !== null && $event->host_id !== $user->id;
+        return $id !== null && $id !== $user->id;
     }
 
     /**
@@ -111,14 +130,13 @@ class DeleteEvent implements DeletesEvents
     }
 
     /**
-     * Whether the person must cancel the event before its delete: the delete names no rule (the own event, or an event
-     * without a host), and the event is published, its end is now or later, and a member who can read the space today
-     * answered Yes or Replay only. A No alone does not block it, nor the answer of a member who lost the access.
+     * Whether members still expect the event: it is published, its end is now or later, and a member who can read the space
+     * today answered Yes or Replay only. A No alone does not count, nor the answer of a member who lost the access. A delete
+     * that names no rule (reader() is null) is then refused: the person cancels the event first.
      */
-    public static function mustCancelFirst(User $user, Event $event): bool
+    public static function isExpected(Event $event): bool
     {
-        return ! self::hasAnotherHost($user, $event)
-            && $event->state === KnowiiEventState::Published
+        return $event->state === KnowiiEventState::Published
             && ! $event->isPast()
             && $event->answers()->ofReaders()->whereIn('answer', [KnowiiEventAnswer::Yes->value, KnowiiEventAnswer::Replay->value])->exists();
     }

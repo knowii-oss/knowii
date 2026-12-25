@@ -5,6 +5,7 @@ namespace App\Actions\Reports;
 use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiModerationSource;
+use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiReportItemKind;
 use App\Events\ModerationCases\ModerationCasesChanged;
 use App\Exceptions\BusinessException;
@@ -16,11 +17,13 @@ use App\Models\Event;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\User;
+use App\Support\CommunityRoles;
 use App\Support\RemovalReason;
 use App\Support\ReportableItem;
 use App\Support\ReportableItems;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -32,7 +35,8 @@ use Illuminate\Support\Facades\Gate;
  * source stays `report`, and its reporters read the result.
  *
  * The delete actions call it for the content of another person only: one's own content, a marker and content without an
- * author make no case.
+ * author make no case. The host of an event can change after a report: a person of the team who deletes an event with an open
+ * case about another person decides that case, also when the event is theirs now (openCaseDecidedByDelete()).
  */
 final class TeamRemovals
 {
@@ -72,7 +76,7 @@ final class TeamRemovals
      * @template TResult
      *
      * @param  TItem  $item
-     * @param  Closure(TItem): TResult  $apply  The removal itself, inside the transaction
+     * @param  Closure(TItem, ModerationCase): TResult  $apply  The removal itself, inside the transaction, with the decided case
      * @return TResult
      */
     public static function remove(
@@ -93,9 +97,9 @@ final class TeamRemovals
             // A first report can arrive before the item is locked
             $case ??= self::openCase($community, $kind, $item->cuid);
 
-            // The host of an event can change after a report: a case that the person may not decide on stays as it is, and
-            // the delete makes a case of its own, about the host of today. The open one closes when the night finds no event
-            if ($case !== null && $locked->model instanceof Event && ! Gate::forUser($user)->allows('decide', $case)) {
+            // The host of an event can change after a report: a case that the delete does not decide stays as it is, and the
+            // delete makes a case of its own, about the host of today. The open one closes when the night finds no event
+            if ($case !== null && $locked->model instanceof Event && ! self::isDecidedByDelete($user, $case)) {
                 $case = null;
             }
 
@@ -116,15 +120,40 @@ final class TeamRemovals
             /** @var TItem $model The kind finds a model of the class of the item */
             $model = $locked->model;
 
-            return $apply($model);
+            return $apply($model, $case);
         }, self::ATTEMPTS);
+    }
+
+    /**
+     * The open case about another person that the delete of this event by this user decides, or null. It is read without a
+     * lock: remove() reads it again under its own. A person without the right to delete content gets null before any read of
+     * the cases.
+     */
+    public static function openCaseDecidedByDelete(User $user, Event $event): ?ModerationCase
+    {
+        if (! CommunityRoles::allows($user, $event->community, KnowiiModeratorPermission::DeleteContent)) {
+            return null;
+        }
+        $case = self::openCases($event->community, KnowiiReportItemKind::Event, $event->cuid)->first();
+
+        return $case !== null && self::isDecidedByDelete($user, $case) ? $case : null;
+    }
+
+    /**
+     * Whether the delete of an event by this user decides this open case of the event: the author of the case reads the rule,
+     * and the user may decide on it (ModerationCasePolicy::decideByDelete). Nobody ranks above themself, so the case is never
+     * about this user. A case about a deleted account has no reader: the delete does not decide it
+     */
+    private static function isDecidedByDelete(User $user, ModerationCase $case): bool
+    {
+        return $case->author_id !== null && Gate::forUser($user)->allows('decideByDelete', $case);
     }
 
     /**
      * The right, read again under the lock. For a resource and an event, the policy of the delete is the one place of the
      * rule (CommunityResourcePolicy::delete, EventPolicy::delete): a change of who deletes the item of another person is a
      * change of that policy only. For an event, it is the rule of ModerationCasePolicy::decide while the author of the case
-     * is the host of today; after a change of the host, remove() asks both.
+     * is the host of today; after a change of the host, remove() asks ModerationCasePolicy::decideByDelete too.
      */
     private static function assertMayRemove(User $user, ModerationCase $case, ReportableItem $item): void
     {
@@ -146,13 +175,21 @@ final class TeamRemovals
 
     private static function openCase(Community $community, KnowiiReportItemKind $kind, string $itemCuid): ?ModerationCase
     {
+        return self::openCases($community, $kind, $itemCuid)->lockForUpdate()->first();
+    }
+
+    /**
+     * The open case of an item: one at most
+     *
+     * @return Builder<ModerationCase>
+     */
+    private static function openCases(Community $community, KnowiiReportItemKind $kind, string $itemCuid): Builder
+    {
         return ModerationCase::query()
             ->where('community_id', $community->id)
             ->where('item_kind', $kind->value)
             ->where('item_cuid', $itemCuid)
-            ->where('status', KnowiiModerationCaseStatus::Open->value)
-            ->lockForUpdate()
-            ->first();
+            ->where('status', KnowiiModerationCaseStatus::Open->value);
     }
 
     /**

@@ -12,11 +12,12 @@ interface DeletesEvents
 {
     /**
      * Delete an event (#1513, ADR 0053): the host, and the moderators of the space who rank above the host. Input: `ground`
-     * and `note`, for the event of another host only (#1394): its author reads them in a statement.
+     * and `note`, for the event of another host, and for an event with an open case about another person that this person may
+     * decide on, also when the event is theirs now (#1394): the author of the case reads them in a statement.
      *
      * @param  array<mixed>  $input
      *
-     * @throws BusinessException for an own event, or an event without a host, that members still expect: cancel it first
+     * @throws BusinessException for a delete without a rule of an event that members still expect: cancel it first
      */
     public function delete(User $user, Event $event, array $input = []): void;
 
