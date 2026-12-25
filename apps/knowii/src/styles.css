@@ -320,6 +320,39 @@
 }
 
 /*
+ * The text field of a compact editor grows with its text (`field-sizing`, MarkdownEditor). Where the browser does not know
+ * `field-sizing`, a copy of the text that nobody sees gives the height, and the field fills it. Its padding and its limits
+ * are the ones of the field.
+ */
+@layer components {
+  @supports not (field-sizing: content) {
+    .growing-field {
+      @variant compact-editor {
+        position: relative;
+
+        &::after {
+          content: attr(data-text) ' ';
+          display: block;
+          min-height: calc(var(--spacing) * 11);
+          max-height: min(10rem, 40dvh);
+          padding: calc(var(--spacing) * 2.5) calc(var(--spacing) * 3);
+          overflow: hidden;
+          overflow-wrap: break-word;
+          white-space: pre-wrap;
+          visibility: hidden;
+        }
+
+        & > textarea {
+          position: absolute;
+          inset: 0;
+          height: 100%;
+        }
+      }
+    }
+  }
+}
+
+/*
  * Galleries in member content (#1207, ADR 0039). The server marks the images that follow each other
  * (App\Support\MarkdownGalleries): each image is a link to its file. The grid is CSS only, chosen from the number of
  * images, so it is right before any script runs. MarkdownContent opens the viewer.

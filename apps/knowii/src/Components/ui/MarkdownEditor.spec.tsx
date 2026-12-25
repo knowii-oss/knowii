@@ -438,6 +438,20 @@ describe('MarkdownEditor with compact (#1582)', () => {
     );
   });
 
+  it('has a copy of its text for the height, for a browser that cannot do it alone', async () => {
+    render(<MarkdownEditor id="empty" value="" onChange={vi.fn()} renderPreview={vi.fn()} placeholder="Write a message" compact />);
+    expect(screen.getByPlaceholderText('Write a message').parentElement).toHaveAttribute('data-text', 'Write a message');
+
+    render(<Harness renderPreview={vi.fn()} compact />);
+    const field = screen.getByRole('textbox', { name: 'Body' });
+    const around = field.parentElement;
+
+    // styles.css gives the class its layout, with the same letters as the field
+    expect(around).toHaveClass('growing-field', 'font-mono', 'text-sm', 'pointer-coarse:text-base');
+    await userEvent.type(field, 'One{Enter}Two');
+    expect(around).toHaveAttribute('data-text', 'One\nTwo');
+  });
+
   it('changes nothing for an editor that is not compact', () => {
     const { container } = render(<Harness renderPreview={vi.fn()} />);
 
