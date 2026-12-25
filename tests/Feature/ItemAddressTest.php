@@ -4,6 +4,7 @@ use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\CommunityResource;
+use App\Models\Conversation;
 use App\Models\Event;
 use App\Models\Post;
 use App\Models\Space;
@@ -44,4 +45,14 @@ test('the address of an item in an email is the one of the application, and its 
         expect(ItemAddress::forMail($item, $community, $space, $page))
             ->toBe(route($case['page']['route'], ['communitySlug' => 'knowii', 'spaceSlug' => 'open', ...$slug]).$case['mail'], $name);
     }
+});
+
+test('the address of a direct message in an email is its conversation, and names the message in the query and after the "#" (#1393)', function () {
+    $address = ItemAddress::ofDirectMessage(
+        (new ChatMessage)->forceFill(['cuid' => 'm1']),
+        (new Community)->forceFill(['slug' => 'knowii']),
+        (new Conversation)->forceFill(['cuid' => 'd1']),
+    );
+
+    expect($address)->toBe(url('/community/knowii/messages/d1').'?message=m1#message-m1');
 });

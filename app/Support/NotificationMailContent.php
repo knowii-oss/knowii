@@ -12,12 +12,13 @@ use App\Models\Community;
 final readonly class NotificationMailContent
 {
     /**
-     * @param  list<NotificationMailItem>  $items
+     * @param  list<NotificationMailItem|NotificationMailMessage>  $items
      * @param  array<int, int>  $carried  the highest item of each line, by the id of the notification
      * @param  list<int>  $unviewable  the notifications whose page the member cannot view any more: they are deleted after the
      *                                 transaction of the claim
+     * @param  array<int, int>  $carriedMessages  the highest message of each conversation, by the id of the conversation
      */
-    public function __construct(public array $items, public array $carried, public array $unviewable) {}
+    public function __construct(public array $items, public array $carried, public array $unviewable, public array $carriedMessages = []) {}
 
     public function isEmpty(): bool
     {
@@ -25,13 +26,13 @@ final readonly class NotificationMailContent
     }
 
     /**
-     * The groups of the items: the stop link of the email stops them
+     * The groups of the items, in the order of the enum: the stop link of the email stops them
      *
      * @return list<KnowiiNotificationEmailGroup>
      */
     public function groups(): array
     {
-        return $this->items === [] ? [] : [KnowiiNotificationEmailGroup::RepliesAndMentions];
+        return KnowiiNotificationEmailGroup::inOrder(array_map(static fn (NotificationMailItem|NotificationMailMessage $item): KnowiiNotificationEmailGroup => $item->group(), $this->items));
     }
 
     /**

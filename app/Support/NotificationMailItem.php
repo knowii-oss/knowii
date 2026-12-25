@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationKind;
 use App\Models\ChatMessage;
 use App\Models\Comment;
@@ -11,6 +12,7 @@ use App\Models\Event;
 use App\Models\Post;
 use App\Models\Space;
 use App\Models\User;
+use LogicException;
 
 /**
  * One reply or mention that a notification email holds (#1393, ADR 0084), with what the email may show around it. Only
@@ -41,4 +43,9 @@ final readonly class NotificationMailItem
         public bool $isRestricted,
         public string $thread,
     ) {}
+
+    public function group(): KnowiiNotificationEmailGroup
+    {
+        return $this->kind->emailGroup() ?? throw new LogicException('No email holds a line of the kind '.$this->kind->value);
+    }
 }

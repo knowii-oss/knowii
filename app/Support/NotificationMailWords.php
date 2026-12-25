@@ -3,26 +3,34 @@
 namespace App\Support;
 
 use App\Constants;
+use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationKind;
 use App\Models\ChatMessage;
+use App\Models\Community;
 use App\Models\Post;
 
 /**
- * The words of the email about replies and mentions (#1393, ADR 0084, design 5.6), in one place: another language changes this
+ * The words of the email about replies, mentions and direct messages (#1393, ADR 0084, design 5.6), in one place: another language changes this
  * file. The sentences are the ones of the list of the notifications (notificationSentence(), notification.schema.ts).
  *
  * Every name and title is one clean line. The views escape them.
  */
 final class NotificationMailWords
 {
-    public const string ANSWER = 'Open the thread to answer.';
+    /**
+     * The words of the stop link of an email with one group. An email with several groups has one link for each: stopGroup()
+     */
+    public const string STOP = 'Stop emails like this';
 
     /**
-     * "Anna replied to your post"
+     * "Anna replied to your post", "Anna sent you a message"
      */
-    public static function headline(NotificationMailItem $item): string
+    public static function headline(NotificationMailItem|NotificationMailMessage $item): string
     {
         $who = self::name($item);
+        if ($item instanceof NotificationMailMessage) {
+            return $who.' sent you a message';
+        }
 
         return match ($item->kind) {
             KnowiiNotificationKind::PostComment => $who.' replied to your post',
@@ -33,7 +41,8 @@ final class NotificationMailWords
     }
 
     /**
-     * The subject. A restricted space, and a title that the email may not show, give the name of the space in place of the title
+     * The subject. A restricted space, and a title that the email may not show, give the name of the space in place of the title.
+     * A direct message never gives its text
      */
     public static function subject(NotificationMailContent $content): string
     {
@@ -43,18 +52,21 @@ final class NotificationMailWords
             $headline = self::headline($item);
 
             return match (true) {
+                $item instanceof NotificationMailMessage => $headline,
                 ! $item->isRestricted && $item->title !== null => $headline.': '.MailText::subject($item->title),
                 $item->kind === KnowiiNotificationKind::Mention => $headline,
                 default => $headline.' in '.MailText::subject($item->space->name),
             };
         }
 
-        $mentions = count(array_filter($content->items, static fn (NotificationMailItem $item): bool => $item->kind === KnowiiNotificationKind::Mention));
-        $things = match ($mentions) {
-            0 => 'replies',
-            $count => 'mentions',
-            default => 'replies and mentions',
-        };
+        $found = array_map(static fn (NotificationMailItem|NotificationMailMessage $item): string => match (true) {
+            $item instanceof NotificationMailMessage => 'messages',
+            $item->kind === KnowiiNotificationKind::Mention => 'mentions',
+            default => 'replies',
+        }, $content->items);
+        $names = array_values(array_intersect(['replies', 'mentions', 'messages'], $found));
+        $last = array_pop($names);
+        $things = $names === [] ? $last : implode(', ', $names).' and '.$last;
         $community = $content->community();
 
         return $count.' '.$things.' for you '.($community === null ? 'on '.self::instance() : 'in '.MailText::subject($community->name));
@@ -71,7 +83,7 @@ final class NotificationMailWords
             return self::instance();
         }
 
-        $authors = array_unique(array_map(static fn (NotificationMailItem $item): int => $item->author->id, $content->items));
+        $authors = array_unique(array_map(static fn (NotificationMailItem|NotificationMailMessage $item): int => $item->author->id, $content->items));
 
         return (count($authors) === 1 ? self::name($content->items[0]).' on ' : '').MailText::subject($community->name);
     }
@@ -79,9 +91,10 @@ final class NotificationMailWords
     /**
      * "Open the reply from Anna": the button names its target
      */
-    public static function button(NotificationMailItem $item): string
+    public static function button(NotificationMailItem|NotificationMailMessage $item): string
     {
         $what = match (true) {
+            $item instanceof NotificationMailMessage,
             $item->item instanceof ChatMessage => 'message',
             $item->item instanceof Post => 'post',
             $item->kind === KnowiiNotificationKind::EventComment, $item->kind === KnowiiNotificationKind::Mention && $item->item->parent_id === null => 'comment',
@@ -92,10 +105,26 @@ final class NotificationMailWords
     }
 
     /**
+     * Where the member answers, or null for a conversation where nobody writes any more
+     */
+    public static function answer(NotificationMailItem|NotificationMailMessage $item): ?string
+    {
+        return match (true) {
+            $item instanceof NotificationMailItem => 'Open the thread to answer.',
+            $item->community->allowsDirectMessages() => 'Open the conversation to answer.',
+            default => null,
+        };
+    }
+
+    /**
      * "You got this because you wrote this post."
      */
-    public static function reason(NotificationMailItem $item): string
+    public static function reason(NotificationMailItem|NotificationMailMessage $item): string
     {
+        if ($item instanceof NotificationMailMessage) {
+            return 'You got this because '.($item->conversation->isDirect() ? self::name($item).' wrote to you.' : 'you are in this conversation.');
+        }
+
         return 'You got this because '.match ($item->kind) {
             KnowiiNotificationKind::PostComment => 'you wrote this post.',
             KnowiiNotificationKind::EventComment => 'you host this event.',
@@ -109,7 +138,7 @@ final class NotificationMailWords
      *
      * @return list<string>
      */
-    public static function text(NotificationMailItem $item): array
+    public static function text(NotificationMailItem|NotificationMailMessage $item): array
     {
         $text = MailMemberText::ofHtml($item->item->body_html, Constants::NOTIFICATION_MAIL_TEXT_MAX_LENGTH);
 
@@ -122,11 +151,18 @@ final class NotificationMailWords
     }
 
     /**
-     * "In Open discussion", and its community when the email holds several ones
+     * "In Open discussion", "In your conversation with Anna", and the community when the email holds several ones. The others of
+     * a group conversation are not named: the member can have blocked one of them
      */
-    public static function place(NotificationMailItem $item, bool $withCommunity): string
+    public static function place(NotificationMailItem|NotificationMailMessage $item, bool $withCommunity): string
     {
-        return 'In '.MailText::subject($item->space->name).($withCommunity ? ', '.MailText::subject($item->community->name) : '');
+        $where = match (true) {
+            $item instanceof NotificationMailItem => MailText::subject($item->space->name),
+            $item->conversation->isDirect() => 'your conversation with '.self::name($item),
+            default => 'a group conversation',
+        };
+
+        return 'In '.$where.($withCommunity ? ', '.MailText::subject($item->community->name) : '');
     }
 
     /**
@@ -156,14 +192,36 @@ final class NotificationMailWords
     }
 
     /**
-     * The items that are not in the email
+     * The replies and the mentions that are not in the email
      */
     public static function more(int $count): string
     {
         return 'and '.$count.' more';
     }
 
-    private static function name(NotificationMailItem $item): string
+    /**
+     * The direct messages of a community that are not in the email
+     */
+    public static function moreMessages(int $count, Community $community): string
+    {
+        return 'and '.$count.' more '.($count === 1 ? 'message' : 'messages').' in '.MailText::subject($community->name);
+    }
+
+    /**
+     * The words of the stop link of one group. WARNING: aligned with EMAIL_GROUP_PARTS (mail-stop-words.ts)
+     */
+    public static function stopGroup(KnowiiNotificationEmailGroup $group): string
+    {
+        return 'Stop emails about '.match ($group) {
+            KnowiiNotificationEmailGroup::RepliesAndMentions => 'replies and mentions',
+            KnowiiNotificationEmailGroup::DirectMessages => 'direct messages',
+            KnowiiNotificationEmailGroup::ImportantNews => 'important news',
+            KnowiiNotificationEmailGroup::WeeklySummary => 'the weekly summary',
+            KnowiiNotificationEmailGroup::Events => 'events',
+        };
+    }
+
+    private static function name(NotificationMailItem|NotificationMailMessage $item): string
     {
         return MailText::subject($item->author->name);
     }

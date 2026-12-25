@@ -17,14 +17,16 @@
 {!! $item['button'] !!}: {!! $item['url'] !!}
 
 @endforeach
-{!! $answer !!}
+@if ($thread['answer'] !== null)
+{!! $thread['answer'] !!}
+@endif
 @foreach ($thread['reasons'] as $reason)
 {!! $reason !!}
 @endforeach
 
 @endforeach
-@if ($more !== null)
-{!! $more !!}: {!! $moreUrl !!}
+@foreach ($more as $link)
+{!! $link['label'] !!}: {!! $link['url'] !!}
 
-@endif
+@endforeach
 @include('emails.partials.notification-footer', ['plain' => true])

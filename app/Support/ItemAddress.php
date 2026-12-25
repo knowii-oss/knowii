@@ -6,6 +6,7 @@ use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\CommunityResource;
+use App\Models\Conversation;
 use App\Models\Event;
 use App\Models\Post;
 use App\Models\Space;
@@ -59,7 +60,7 @@ final class ItemAddress
             $thread = $item->parent === null ? [] : [self::THREAD => $item->parent->cuid];
             $room = route('spaces.show', ['communitySlug' => $community->slug, 'spaceSlug' => $space->slug]);
 
-            return $room.'?'.http_build_query([...$thread, self::MESSAGE => $item->cuid]).'#message-'.$item->cuid;
+            return $room.'?'.http_build_query([...$thread, self::MESSAGE => $item->cuid]).self::messageAnchor($item);
         }
         if ($page === null) {
             return route('spaces.show', ['communitySlug' => $community->slug, 'spaceSlug' => $space->slug]);
@@ -71,10 +72,27 @@ final class ItemAddress
     }
 
     /**
+     * The address of a direct message for an email, in the form of forMail(): the page of the conversation, and the message in it
+     */
+    public static function ofDirectMessage(ChatMessage $message, Community $community, Conversation $conversation): string
+    {
+        return route('messages.show', ['communitySlug' => $community->slug, 'conversationCuid' => $conversation->cuid])
+            .'?'.http_build_query([self::MESSAGE => $message->cuid]).self::messageAnchor($message);
+    }
+
+    /**
      * WARNING: aligned with commentAnchor() (CommentSection.tsx)
      */
     private static function commentAnchor(Comment $comment): string
     {
         return '#comment-'.$comment->cuid;
+    }
+
+    /**
+     * WARNING: aligned with messageAnchor() (notification-link.ts)
+     */
+    private static function messageAnchor(ChatMessage $message): string
+    {
+        return '#message-'.$message->cuid;
     }
 }
