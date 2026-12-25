@@ -56,6 +56,7 @@ beforeAll(() => {
         listen: (event: string, handler: () => void) => live.handlers.set(event, handler),
         stopListening: () => undefined,
         error: () => undefined,
+        subscribed: () => undefined,
       }),
       leaveChannel: () => undefined,
       connector: {

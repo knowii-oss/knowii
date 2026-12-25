@@ -499,6 +499,7 @@ describe('SpacePage', () => {
         listen: (event: string, handler: (payload: unknown) => void) => handlers.set(event, handler),
         stopListening: (event: string) => handlers.delete(event),
         error: () => undefined,
+        subscribed: () => undefined,
       };
       vi.stubGlobal('Echo', { private: () => channel, leaveChannel: () => undefined });
       reader.user = { cuid: 'u1' };
