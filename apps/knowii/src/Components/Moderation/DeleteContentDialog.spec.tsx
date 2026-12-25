@@ -50,6 +50,15 @@ describe('DeleteContentDialog (#1394, reports design decision 15)', () => {
     expect(onDelete).toHaveBeenCalledExactlyOnceWith(null);
   });
 
+  it('names the button that changes nothing with other words, for an event that can be cancelled too', async () => {
+    const { onClose, onDelete, user } = renderDialog({ title: 'Delete this event?', cancelLabel: 'Keep the event' });
+
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Keep the event' }));
+    expect(onClose).toHaveBeenCalled();
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
   it('breaks a long name without spaces (#1824)', () => {
     const name = 'N'.repeat(100);
     renderDialog({ authorName: name });

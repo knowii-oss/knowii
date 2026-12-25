@@ -30,6 +30,7 @@ export const MODERATION_WORDS = {
   windowDeleted: 'This message was deleted.',
   changedSince: 'Changed since the report',
   openCurrent: 'Open the current version',
+  openEvent: 'Open the event',
   reportsHeading: 'Reports',
   youReported: 'You reported this',
   heldNoReport: 'No report is left. The operator holds this case.',
@@ -54,10 +55,12 @@ export const MODERATION_WORDS = {
 } as const;
 
 /**
- * "Report on a post by Ana", or "Decision on a post by Ana" when the team removed it without a report
+ * "Report on a post by Ana", "Report on an event by Ana", or "Decision on a post by Ana" when the team removed it without a
+ * report
  */
 export function caseTitle(moderationCase: Pick<ModerationCase, 'item_kind' | 'author' | 'source'>): string {
-  return `${moderationCase.source === 'team' ? 'Decision' : 'Report'} on a ${REPORT_ITEM_KIND_LABELS[moderationCase.item_kind]} by ${authorName(moderationCase)}`;
+  const kind = REPORT_ITEM_KIND_LABELS[moderationCase.item_kind];
+  return `${moderationCase.source === 'team' ? 'Decision' : 'Report'} on ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind} by ${authorName(moderationCase)}`;
 }
 
 export function authorName(moderationCase: Pick<ModerationCase, 'author'>): string {

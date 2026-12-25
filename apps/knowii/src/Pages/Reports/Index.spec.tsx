@@ -119,6 +119,7 @@ describe('"Reports you sent" (#1394, design 6.3)', () => {
         report({ cuid: 'r2', result: 'kept_member_removed', result_label: 'Words of the server', item_url: null, text: null }),
         report({ cuid: 'r3', result: 'not_decided', result_label: 'Not decided', item_url: null }),
         report({ cuid: 'r4', item_url: null }),
+        report({ cuid: 'r5', item_kind: 'event', item_url: '/the-event', result: 'removed', result_label: 'Removed' }),
       ],
     });
 
@@ -128,10 +129,13 @@ describe('"Reports you sent" (#1394, design 6.3)', () => {
       HTMLElement,
       HTMLElement,
       HTMLElement,
+      HTMLElement,
     ];
     expect(within(rows[0]).getByRole('heading', { name: 'Post in Atlas Garden' })).toBeInTheDocument();
     expect(within(rows[0]).getByRole('link', { name: 'Open the post' })).toHaveAttribute('href', '/the-post');
     expect(rows[0]).toHaveTextContent('Reason: Spam');
+    expect(within(rows[4]).getByRole('heading', { name: 'Event in Atlas Garden' })).toBeInTheDocument();
+    expect(within(rows[4]).getByRole('link', { name: 'Open the event' })).toHaveAttribute('href', '/the-event');
     expect(within(rows[1]).getByText('Words of the server')).toBeInTheDocument();
     expect(within(rows[1]).queryByRole('link')).not.toBeInTheDocument();
     // Only an open report can be withdrawn

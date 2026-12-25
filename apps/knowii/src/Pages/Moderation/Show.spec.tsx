@@ -209,6 +209,57 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
     await expectNoAxeViolations();
   });
 
+  it('names an event with its article, and links to its page: the copy leaves out the meeting link and the place', async () => {
+    const event = { ...openCase, item_kind: 'event' as const, content_title: 'A free seminar' };
+    const { unmount } = renderPage(event);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Report on an event by Bruno Author' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open the event' })).toHaveAttribute('href', '/the-post');
+    expect(screen.getByRole('radio', { name: 'Remove the event' })).toBeInTheDocument();
+    await expectNoAxeViolations();
+    unmount();
+
+    // One link only once the event changed
+    const changed = renderPage({ ...event, current: { ...current, changed: true } });
+    expect(screen.getByRole('link', { name: 'Open the current version' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open the event' })).toBeNull();
+    changed.unmount();
+
+    // A draft has no address for a moderator, and the other kinds have no such link
+    const draft = renderPage({ ...event, current: { ...current, title: null, copy: null, url: null } });
+    expect(screen.queryByRole('link', { name: 'Open the event' })).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Keep it' })).toBeInTheDocument();
+    draft.unmount();
+    const post = renderPage(openCase);
+    expect(screen.queryByRole('link', { name: 'Open the event' })).toBeNull();
+    post.unmount();
+
+    // The team kept it: there is nothing left to cancel first
+    renderPage({ ...event, status: 'decided', content_action: 'kept', decided_at: new Date('2026-12-20T09:00:00Z') });
+    expect(screen.queryByRole('radio', { name: 'Keep it' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Open the event' })).toBeNull();
+  });
+
+  it('says that an event must be cancelled first, and keeps the form and the link to the event', async () => {
+    vi.spyOn(knowiiApiClient.communities.moderationCases, 'decide').mockResolvedValue({
+      ok: false,
+      status: 422,
+      message: 'Cancel it first, so members are told.',
+      errors: {},
+    });
+    const user = userEvent.setup();
+    renderPage({ ...openCase, item_kind: 'event' });
+
+    await user.click(screen.getByRole('radio', { name: 'Remove the event' }));
+    await user.click(screen.getByRole('button', { name: /Which rule does it break\?/ }));
+    await user.click(await screen.findByRole('option', { name: 'Spam' }));
+    await user.click(screen.getByRole('button', { name: 'Save decision' }));
+
+    expect(await screen.findByText('Cancel it first, so members are told.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open the event' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save decision' })).toBeInTheDocument();
+  });
+
   it('gives no link to a direct message that changed since the report: only its participants open a conversation', () => {
     renderPage({
       ...openCase,

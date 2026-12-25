@@ -152,7 +152,7 @@ describe('the decision of the team on a report (#1394, design 6.4 point 6)', () 
     await waitFor(() => expect(decide).toHaveBeenCalledWith('c1', 'm1', { content_action: 'kept' }));
   });
 
-  it('names the replies of a comment, and offers no box when nothing answers the item, nor for a resource', async () => {
+  it('names the replies of a comment, and offers no box when nothing answers the item, nor for a resource or an event', async () => {
     const { unmount } = renderForm({ item_kind: 'comment' });
     await userEvent.click(screen.getByRole('radio', { name: 'Remove the comment' }));
     expect(screen.getByRole('checkbox', { name: 'Also delete the replies (3)' })).toBeInTheDocument();
@@ -163,9 +163,12 @@ describe('the decision of the team on a report (#1394, design 6.4 point 6)', () 
     expect(screen.queryByRole('checkbox', { name: /Also delete/ })).not.toBeInTheDocument();
     second.unmount();
 
-    renderForm({ item_kind: 'resource', current: { ...current, replies_count: null } });
-    await userEvent.click(screen.getByRole('radio', { name: 'Remove the resource' }));
-    expect(screen.queryByRole('checkbox', { name: /Also delete/ })).not.toBeInTheDocument();
+    for (const kind of ['resource', 'event'] as const) {
+      const form = renderForm({ item_kind: kind, current: { ...current, replies_count: null } });
+      await userEvent.click(screen.getByRole('radio', { name: `Remove the ${kind}` }));
+      expect(screen.queryByRole('checkbox', { name: /Also delete/ })).not.toBeInTheDocument();
+      form.unmount();
+    }
   });
 
   it('removes the member with a keep after a question, which "Cancel" closes without a send', async () => {

@@ -21,6 +21,10 @@ export interface DeleteContentDialogProps {
    */
   authorName: string | null;
   busy: boolean;
+  /**
+   * The words of the button that changes nothing: "Cancel", or "Keep the event", because an event can be cancelled too
+   */
+  cancelLabel?: string;
   onClose: () => void;
   onAfterClose?: (() => void) | undefined;
   /**
@@ -36,15 +40,15 @@ export interface DeleteContentDialogProps {
 const EMPTY = { ground: null as ModerationGround | null, note: '' };
 
 /**
- * The question before a delete of a post, a comment, a chat message or a resource. For the content of another person it
- * asks for the rule and the note (#1394, decision 15 of the reports design), and says, before the send, that the author
- * reads both.
+ * The question before a delete of a post, a comment, a chat message, a resource or an event. For the content of another
+ * person (the author of an event is its host) it asks for the rule and the note (#1394, decision 15 of the reports
+ * design), and says, before the send, that the author reads both.
  *
  * Accessibility: a short question puts the focus on "Cancel"; errors are `role="alert"` next to their field, and the first
  * field with an error gets the focus; a typed note asks "Discard your text?" before the dialog closes.
  */
 export function DeleteContentDialog(props: DeleteContentDialogProps) {
-  const { open, title, description, authorName, busy, onClose, onAfterClose, onDelete, children } = props;
+  const { open, title, description, authorName, busy, cancelLabel = 'Cancel', onClose, onAfterClose, onDelete, children } = props;
   const id = useId();
   const [values, setValues] = useState(EMPTY);
   const [errors, setErrors] = useState<RemovalErrors>({});
@@ -91,7 +95,7 @@ export function DeleteContentDialog(props: DeleteContentDialogProps) {
       footer={
         <>
           <DialogCloseButton autoFocus={authorName === null} disabled={busy}>
-            Cancel
+            {cancelLabel}
           </DialogCloseButton>
           <Button variant="danger" onClick={() => void submit()} loading={busy}>
             Delete

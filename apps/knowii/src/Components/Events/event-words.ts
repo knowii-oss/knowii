@@ -133,7 +133,6 @@ export const EVENT_WORDS = {
   // [W] #1516: a published event that members still expect is cancelled first (design 7.2 point 3)
   cancelFirstQuestion: 'Cancel this event first?',
   cancelFirstExplanation: 'Members answered Yes or Replay only. Cancel it first, so members are told.',
-  deleteConfirm: 'Delete',
   keep: 'Keep the event',
   eventDeleted: 'Event deleted',
   eventCancelled: 'Event cancelled',

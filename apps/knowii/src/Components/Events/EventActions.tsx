@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import type { Community, EventPermissions, EventState, Space, SpaceEvent } from '@knowii/common';
-import { EVENT_EDIT_URL, knowiiApiClient, SPACE_URL, useAppData } from '@knowii/common';
-import { FaEllipsis, FaPen, FaUsers } from 'react-icons/fa6';
+import type { Community, ContentRemovalInput, EventPermissions, EventState, Space, SpaceEvent } from '@knowii/common';
+import { EVENT_EDIT_URL, knowiiApiClient, SPACE_URL, useAppData, useTypedPage } from '@knowii/common';
+import { FaEllipsis, FaFlag, FaPen, FaUsers } from 'react-icons/fa6';
+import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
+import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
+import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
+import type { ReportTarget } from '@/Components/Reports/report-context';
+import { useReport } from '@/Components/Reports/report-context';
+import { reportThis } from '@/Components/Reports/report-words';
 import { Button, ConfirmDialog, DropdownMenu, DropdownMenuItem, dropdownMenuItemClasses, LinkButton } from '@/Components/ui';
 import { startsInTheFuture } from './event-state';
 import { EVENT_WORDS } from './event-words';
@@ -24,10 +30,10 @@ type Action = 'publish' | 'cancel' | 'publish-again' | 'draft' | 'duplicate' | '
 
 /**
  * What the reader may do with an event, on its page (#1514, design 6.3 point 3, ADR 0053 points 4 and 5): "Edit" and
- * "Publish" as buttons, and a menu "Event actions" with "Cancel event", "Publish again", "Back to draft", "Duplicate"
- * and "Delete". Each entry shows only when the state of the event and the rights of the reader allow it: a moderator
- * cancels and deletes the event of another host, and cannot edit it. A cancel and a delete ask first. Every change
- * goes through the API; a refusal of the server shows as an alert, with its words.
+ * "Publish" as buttons, and a menu "Event actions" with "Cancel event", "Publish again", "Back to draft", "Duplicate",
+ * "Delete" and "Report this event". Each entry shows only when the state of the event and the rights of the reader allow
+ * it: a moderator cancels and deletes the event of another host, and cannot edit it. A cancel and a delete ask first.
+ * Every change goes through the API; a refusal of the server shows as an alert, with its words.
  *
  * "Answers" (#1515, design 6.4 point 3) is next to "Edit" for the readers of the answers (`permissions.canViewAnswers`:
  * the host, the owner and the admins, never for a draft, never a moderator). It opens the list in a dialog.
@@ -35,9 +41,14 @@ type Action = 'publish' | 'cancel' | 'publish-again' | 'draft' | 'duplicate' | '
  * "Cancel it first" (#1516, design 7.2 point 3): when the server would refuse the delete (`mustCancelBeforeDelete`: a
  * published event that is not over, with a Yes or a Replay only answer), "Delete" asks "Cancel this event first?" and its
  * "Cancel event" runs the cancel of the menu. A refusal of the server after the page loaded shows in the alert, as today.
+ *
+ * "Report this event" (#1394, reports design 6.1): for a member who is not the host. It is often the only entry of the menu.
+ * "Delete" on the event of another host asks for the rule that it breaks and a note, which the host reads.
  */
 export function EventActions({ community, space, event, permissions, now, onChanged }: EventActionsProps) {
   const { showToast } = useAppData();
+  const { canReport, report } = useReport();
+  const currentUserCuid = useTypedPage().props.auth.user?.cuid ?? null;
   const [busy, setBusy] = useState<Action | null>(null);
   const busyRef = useRef(false);
   const [confirming, setConfirming] = useState<'cancel' | 'delete' | 'cancel-first' | null>(null);
@@ -70,7 +81,16 @@ export function EventActions({ community, space, event, permissions, now, onChan
   const canPublishAgain = event.state === 'cancelled' && permissions.canUpdate;
   // An event that started cannot go back to draft (ADR 0053 point 4): the server refuses it, so the menu does not offer it
   const canBackToDraft = event.state === 'published' && permissions.canUpdate && startsInTheFuture(event, now);
-  const hasMenu = canCancel || canPublishAgain || canBackToDraft || permissions.canDuplicate || permissions.canDelete;
+  const reportTarget: ReportTarget = {
+    kind: 'event',
+    cuid: event.cuid,
+    author: event.host ? { name: event.host.name, username: event.host.username } : null,
+  };
+  const canReportEvent = canReport(reportTarget);
+  const hasMenu = canCancel || canPublishAgain || canBackToDraft || permissions.canDuplicate || permissions.canDelete || canReportEvent;
+  // The host reads why the team deletes their event. Null for one's own event and for the event of a deleted account
+  const toldHost = event.host !== null && event.host.cuid !== currentUserCuid ? event.host.name : null;
+  const menuButton = () => containerRef.current?.querySelector<HTMLElement>('[data-slot="event-menu"] button') ?? null;
 
   if (!permissions.canUpdate && !permissions.canViewAnswers && !hasMenu) {
     return null;
@@ -118,23 +138,35 @@ export function EventActions({ community, space, event, permissions, now, onChan
     }
   };
 
-  const remove = async () => {
-    const deleted = await run('delete', async () => {
-      const result = await knowiiApiClient.communities.events.delete(...ids);
-      return result.ok ? { ok: true as const, data: true } : result;
-    });
-    setConfirming(null);
-    if (deleted !== false) {
-      showToast({ severity: 'success', summary: EVENT_WORDS.eventDeleted });
-      router.visit(route(SPACE_URL, slugs));
+  const remove = async (reason: ContentRemovalInput | null): Promise<RemovalErrors | void> => {
+    if (busyRef.current) {
+      return;
     }
+    busyRef.current = true;
+    setBusy('delete');
+    setError(null);
+    const result = await knowiiApiClient.communities.events.delete(...ids, reason ?? {});
+    busyRef.current = false;
+    setBusy(null);
+    // An error of the rule or of the note shows next to its field: the dialog stays open
+    const fieldErrors = result.ok ? null : removalErrorsOf(result.errors);
+    if (fieldErrors) {
+      return fieldErrors;
+    }
+    setConfirming(null);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    showToast({ severity: 'success', summary: EVENT_WORDS.eventDeleted });
+    router.visit(route(SPACE_URL, slugs));
   };
 
   // A question that closes without an answer: the focus goes back to the button of the menu (its entry is gone)
   const focusMenuButton = () => {
     const active = document.activeElement;
     if (active === null || active === document.body) {
-      containerRef.current?.querySelector<HTMLElement>('[data-slot="event-menu"] button')?.focus();
+      menuButton()?.focus();
     }
   };
 
@@ -217,6 +249,14 @@ export function EventActions({ community, space, event, permissions, now, onChan
                   </button>
                 </DropdownMenuItem>
               )}
+              {canReportEvent && (
+                <DropdownMenuItem>
+                  <button type="button" className={dropdownMenuItemClasses} onClick={() => report(reportTarget, menuButton())}>
+                    <FaFlag aria-hidden="true" className="text-muted" />
+                    {reportThis('event')}
+                  </button>
+                </DropdownMenuItem>
+              )}
             </DropdownMenu>
           </span>
         )}
@@ -262,15 +302,16 @@ export function EventActions({ community, space, event, permissions, now, onChan
         confirmLabel={EVENT_WORDS.cancelConfirm}
         onConfirm={() => setState('cancel', 'cancelled', EVENT_WORDS.eventCancelled)}
       />
-      <ConfirmDialog
+      <DeleteContentDialog
         open={confirming === 'delete'}
         onClose={() => setConfirming(null)}
         onAfterClose={focusMenuButton}
         title={EVENT_WORDS.deleteQuestion}
         description={EVENT_WORDS.deleteExplanation}
+        authorName={toldHost}
+        busy={busy === 'delete'}
         cancelLabel={EVENT_WORDS.keep}
-        confirmLabel={EVENT_WORDS.deleteConfirm}
-        onConfirm={remove}
+        onDelete={remove}
       />
     </div>
   );
