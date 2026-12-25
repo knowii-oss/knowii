@@ -5,7 +5,7 @@ import type { KeptTextFields, Post, PostForm } from '@knowii/common';
 import { knowiiApiClient, MAX_LENGTH_POST_BODY, MAX_LENGTH_POST_TITLE, POST_EDITOR_ROWS, postFormSchema, useAppData } from '@knowii/common';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
-import { Button, Checkbox, Dialog, DialogCloseButton, InputError, InputLabel, MarkdownEditor, TextInput } from '@/Components/ui';
+import { Button, Checkbox, Dialog, DialogCloseButton, InputError, InputLabel, MarkdownEditor, TextInput, sentence } from '@/Components/ui';
 import { KeptTextNotice } from '@/Components/KeptText/KeptTextNotice';
 import { useKeptText } from '@/Components/KeptText/use-kept-text';
 
@@ -143,7 +143,7 @@ export function PostComposer({
       open={open}
       onClose={closeByPerson}
       size="lg"
-      title={post ? 'Edit the post' : `New post in ${spaceName}`}
+      title={post ? 'Edit the post' : sentence`New post in ${spaceName}`}
       // Escape, a click outside and "Cancel" ask before they lose the text (#1563). A save closes without a question.
       hasUnsavedChanges={form.formState.isDirty && !form.formState.isSubmitting}
       footer={

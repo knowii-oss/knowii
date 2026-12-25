@@ -1,15 +1,17 @@
+import type { ReactNode } from 'react';
+
 export type ToastSeverity = 'success' | 'info' | 'warn' | 'error';
 
 export interface ToastMessage {
   severity: ToastSeverity;
   /**
-   * Short message, always shown
+   * Short message, always shown. A text that a member wrote (a name, a title) has its own direction: `sentence` of the toolkit
    */
-  summary: string;
+  summary: ReactNode;
   /**
    * Optional additional information
    */
-  detail?: string;
+  detail?: ReactNode;
   /**
    * Time in milliseconds before the toast is dismissed automatically. Defaults to DEFAULT_TOAST_LIFE.
    */

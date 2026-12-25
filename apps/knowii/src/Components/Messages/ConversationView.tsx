@@ -5,7 +5,7 @@ import { conversationPresenceChannel, conversationTitle, knowiiApiClient, MESSAG
 import { FaBan, FaEllipsis } from 'react-icons/fa6';
 import { ChatRoom } from '@/Components/Chat/ChatRoom';
 import { conversationChatBackend } from '@/Components/Chat/chat-backend';
-import { Button, ConfirmDialog, DropdownMenu, DropdownMenuItem, dropdownMenuItemClasses } from '@/Components/ui';
+import { Button, ConfirmDialog, DropdownMenu, DropdownMenuItem, dropdownMenuItemClasses, sentence } from '@/Components/ui';
 
 export interface ConversationViewProps {
   communityCuid: string;
@@ -41,7 +41,7 @@ export function ConversationView(props: ConversationViewProps) {
     : undefined;
 
   const readOnlyReason = props.blockedByMe
-    ? `You blocked ${other?.name ?? 'this member'}. Unblock them to write again.`
+    ? sentence`You blocked ${other?.name ?? 'this member'}. Unblock them to write again.`
     : !props.directMessagesEnabled
       ? 'Direct messages are turned off in this community. You can still read this conversation.'
       : 'You cannot send messages in this conversation.';
@@ -59,7 +59,10 @@ export function ConversationView(props: ConversationViewProps) {
       showToast({ severity: 'error', summary: result.message });
       return;
     }
-    showToast({ severity: 'success', summary: props.blockedByMe ? `${other.name} is unblocked` : `${other.name} is blocked` });
+    showToast({
+      severity: 'success',
+      summary: props.blockedByMe ? sentence`${other.name} is unblocked` : sentence`${other.name} is blocked`,
+    });
     router.reload({ only: ['permissions', 'blockedByMe'] });
   };
 
@@ -98,7 +101,7 @@ export function ConversationView(props: ConversationViewProps) {
             loading={busy}
           >
             <FaBan aria-hidden="true" className="shrink-0" />
-            {props.blockedByMe ? `Unblock ${other.name}` : `Block ${other.name}`}
+            {props.blockedByMe ? sentence`Unblock ${other.name}` : sentence`Block ${other.name}`}
           </Button>
         )}
         {!conversation.is_direct && (

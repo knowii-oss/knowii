@@ -1,4 +1,5 @@
 import type { InviteLinkStatus } from '@knowii/common';
+import { sentence } from '@/Components/ui';
 
 /**
  * The words of the screens of the invite links (#1391, ADR 0062), in one place. Each text marked [W] in the brief is a
@@ -41,7 +42,7 @@ export const INVITE_LINK_WORDS = {
 
   // The dialog of a new link and of a change
   newTitle: 'New invite link',
-  editTitle: (name: string) => `Edit the invite link "${name}"`,
+  editTitle: (name: string) => sentence`Edit the invite link "${name}"`,
   nameLabel: 'Name',
   nameHint: 'Only the managers see the name.',
   namePlaceholder: 'Course buyers',
@@ -71,7 +72,7 @@ export const INVITE_LINK_WORDS = {
   saved: (name: string) => `Invite link "${name}" saved`,
 
   // The question of a delete: the title, then the details by the number of joins (the count holds the people who left)
-  deleteTitle: (name: string) => `Delete the invite link "${name}"?`,
+  deleteTitle: (name: string) => sentence`Delete the invite link "${name}"?`,
   deleteDetails: (count: number) => {
     if (count === 0) {
       return 'It stops working at once. Nobody joined through it. This cannot be undone.';
@@ -84,7 +85,7 @@ export const INVITE_LINK_WORDS = {
   deleted: (name: string) => `Invite link "${name}" deleted`,
 
   // "Who joined"
-  whoJoinedTitle: (name: string) => `Who joined through "${name}"`,
+  whoJoinedTitle: (name: string) => sentence`Who joined through "${name}"`,
   whoJoinedEmpty: 'Nobody joined through this link, or they left.',
   loadMore: 'Load more',
   loaded: (count: number) => `${count} more loaded`,

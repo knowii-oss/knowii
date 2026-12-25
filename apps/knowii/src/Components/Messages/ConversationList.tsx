@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import type { Conversation } from '@knowii/common';
 import { CONVERSATION_URL, conversationTitle } from '@knowii/common';
-import { Avatar, cn, CountBadge, RelativeTime } from '@/Components/ui';
+import { Avatar, cn, CountBadge, RelativeTime, sentence } from '@/Components/ui';
 
 export interface ConversationListProps {
   communitySlug: string;
@@ -45,7 +45,9 @@ export function ConversationList({ communitySlug, conversations, activeCuid, cur
               <Avatar name={first?.name ?? title} imageUrl={first?.avatar_url ?? null} size="sm" />
               <span className="flex min-w-0 grow flex-col">
                 <span className="flex items-baseline gap-2">
-                  <span className={cn('min-w-0 grow truncate text-sm', unread > 0 ? 'font-extrabold' : 'font-bold')}>{title}</span>
+                  <span dir="auto" className={cn('min-w-0 grow truncate text-sm', unread > 0 ? 'font-extrabold' : 'font-bold')}>
+                    {title}
+                  </span>
                   {conversation.last_message_at && (
                     <span className="shrink-0 text-xs text-muted">
                       <RelativeTime date={conversation.last_message_at} />
@@ -57,10 +59,10 @@ export function ConversationList({ communitySlug, conversations, activeCuid, cur
                     {!last
                       ? ''
                       : last.notice === 'left'
-                        ? `${last.author_name ?? 'Deleted member'} left the conversation.`
+                        ? sentence`${last.author_name ?? 'Deleted member'} left the conversation.`
                         : last.deleted
                           ? 'This message was deleted.'
-                          : `${last.author_name ?? 'Deleted member'}: ${last.text}`}
+                          : sentence`${last.author_name ?? 'Deleted member'}: ${last.text}`}
                   </span>
                   <CountBadge count={unread} label="unread" />
                 </span>

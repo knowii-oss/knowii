@@ -6,6 +6,7 @@ import type { AccessGroup, InviteLink, InviteLinkUse, MemberTag } from '@knowii/
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { AccountTimeZoneProvider, Toaster } from '@/Components/ui';
 import { INVITE_LINK_WORDS } from '@/Components/InviteLinks/invite-link-words';
+import { sentenceText } from '@/test-utils/sentence-text';
 import { InviteLinksManager, joinedText } from './InviteLinksManager';
 
 const tag: MemberTag = {
@@ -407,8 +408,8 @@ describe('InviteLinksManager (#1391)', () => {
     const button = within(row).getByRole('button', { name: 'Delete the link Course buyers' });
     await userEvent.click(button);
     const dialog = await screen.findByRole('dialog', { name: 'Delete the invite link "Course buyers"?' });
-    expect(`${INVITE_LINK_WORDS.deleteTitle('Course buyers')} ${INVITE_LINK_WORDS.deleteDetails(3)}`).toBe(
-      'Delete the invite link "Course buyers"? It stops working at once. 3 people joined through it: those who are still members keep their groups and tags. The list of who joined goes. This cannot be undone.',
+    expect(INVITE_LINK_WORDS.deleteDetails(3)).toBe(
+      'It stops working at once. 3 people joined through it: those who are still members keep their groups and tags. The list of who joined goes. This cannot be undone.',
     );
     expect(dialog).toHaveTextContent(INVITE_LINK_WORDS.deleteDetails(3));
 
@@ -421,7 +422,7 @@ describe('InviteLinksManager (#1391)', () => {
     await userEvent.click(within(again).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith('c1', 'l1'));
     // While the question closes, its title keeps the name of the link
-    expect(screen.queryByText('Delete the invite link ""?')).toBeNull();
+    expect(screen.queryByText(sentenceText('Delete the invite link ""?'))).toBeNull();
     await waitFor(() => expect(screen.queryByText('Course buyers', { selector: 'span' })).toBeNull());
     // The row and its button went: the focus goes to "New invite link"
     await waitFor(() => expect(screen.getByRole('button', { name: 'New invite link' })).toHaveFocus());

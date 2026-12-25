@@ -7,7 +7,7 @@ import ActionSection from '@/Components/ActionSection';
 import { EMAIL_SETTINGS_WORDS } from '@/Components/Notifications/email-settings-words';
 import { EmailStatusBox } from '@/Components/Notifications/EmailStatusBox';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Divider } from '@/Components/ui';
+import { Divider, sentence } from '@/Components/ui';
 import { EmailSettingsForm } from '@/Pages/Profile/Partials/EmailSettingsForm';
 import { PopupsForm } from '@/Pages/Profile/Partials/PopupsForm';
 import { SpaceLevelsForm } from '@/Pages/Profile/Partials/SpaceLevelsForm';
@@ -98,7 +98,7 @@ export default function NotificationSettings({ communities }: Props) {
           <div key={community.cuid}>
             {index > 0 && <Divider className="my-10" />}
             <ActionSection
-              title={communities.length > 1 ? `Your spaces in ${community.name}` : 'Your spaces'}
+              title={communities.length > 1 ? sentence`Your spaces in ${community.name}` : 'Your spaces'}
               description="How close you want to be to each space. Your choice always wins over the default of the space."
             >
               <SpaceLevelsForm communityCuid={community.cuid} onStatus={announce} />

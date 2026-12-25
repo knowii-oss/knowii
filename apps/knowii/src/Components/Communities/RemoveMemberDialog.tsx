@@ -5,7 +5,7 @@ import { readsNote } from '@/Components/Moderation/moderation-words';
 import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { useFocusOnError } from '@/Components/Moderation/removal-errors';
 import { RemovalRuleFields } from '@/Components/Moderation/RemovalRuleFields';
-import { Button, Dialog, DialogCloseButton, InputError, Radio } from '@/Components/ui';
+import { Button, Dialog, DialogCloseButton, InputError, Radio, sentence } from '@/Components/ui';
 
 type MemberRemovalErrors = RemovalErrors & { reason?: string };
 
@@ -87,7 +87,7 @@ export function RemoveMemberDialog({ open, name, mayRemoveForContent, busy, onCl
       }}
       hasUnsavedChanges={values.note.trim() !== '' && !busy}
       size="md"
-      title={`Remove ${name}?`}
+      title={sentence`Remove ${name}?`}
       description="They lose access to the community. What they wrote stays. They also leave its group conversations. They cannot join again by themselves, even when the community is open: you can invite them again, or let them join again."
       footer={
         <>

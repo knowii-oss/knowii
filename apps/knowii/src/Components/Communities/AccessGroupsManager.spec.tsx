@@ -6,6 +6,7 @@ import axe from 'axe-core';
 import type { AccessGroup, AccessGroupMember, Author, Paginated, SpaceGroup } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
+import { sentenceText } from '@/test-utils/sentence-text';
 import { AccessGroupsManager } from './AccessGroupsManager';
 
 // The page: the sign-in provider of the instance, or none
@@ -100,12 +101,14 @@ describe('AccessGroupsManager (#1241)', () => {
     await waitFor(() => expect(add).toHaveBeenCalledWith('c1', 'g1', { email: 'grace@example.com' }));
     await waitFor(() => expect(within(dialog).getByLabelText('Username or email')).toHaveValue(''));
     // The text is the same whoever has the address
-    expect(await screen.findByText('If a member of the community has this address, they are now in Paid members.')).toBeInTheDocument();
+    expect(
+      await screen.findByText(sentenceText('If a member of the community has this address, they are now in Paid members.')),
+    ).toBeInTheDocument();
 
     await userEvent.type(within(dialog).getByLabelText('Username or email'), '@grace-hopper');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(add).toHaveBeenLastCalledWith('c1', 'g1', { username: 'grace-hopper' }));
-    expect(await screen.findByText('Ada Lovelace added to Paid members')).toBeInTheDocument();
+    expect(await screen.findByText(sentenceText('Ada Lovelace added to Paid members'))).toBeInTheDocument();
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove Ada Lovelace from the group' }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith('c1', 'g1', 'u1'));
@@ -444,7 +447,9 @@ describe('AccessGroupsManager member sources (#1386)', () => {
 
     await waitFor(() => expect(remove).toHaveBeenCalledWith('c1', 'g1', 'u3'));
     expect(
-      await screen.findByText(/Alan Turing is no longer added by hand. They stay in Paid members because of an entitlement rule/),
+      await screen.findByText(
+        sentenceText('Alan Turing is no longer added by hand. They stay in Paid members because of an entitlement rule'),
+      ),
     ).toBeInTheDocument();
     // The member is still listed, now by the rule only, and there is nothing left to remove by hand
     expect(within(dialog).queryByRole('button', { name: 'Remove Alan Turing from the group' })).not.toBeInTheDocument();

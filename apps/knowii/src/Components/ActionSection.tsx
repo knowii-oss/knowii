@@ -1,9 +1,9 @@
-import type { PropsWithChildren } from 'react';
+import type { PropsWithChildren, ReactNode } from 'react';
 import SectionTitle from '@/Components/SectionTitle';
 import { Card } from '@/Components/ui';
 
 interface Props {
-  title: string;
+  title: ReactNode;
   description: string;
 }
 

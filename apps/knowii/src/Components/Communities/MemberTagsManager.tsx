@@ -42,6 +42,7 @@ import {
   Select,
   TextInput,
   useFocusAfterRemoval,
+  sentence,
 } from '@/Components/ui';
 import { MemberTagList } from '@/Components/Members/MemberTagList';
 
@@ -270,7 +271,7 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
     // The form stays on the page: the focus goes back in the name field, for the next tag (#1618)
     createForm.setFocus('name');
     createForm.reset({ name: '', color: data.color, visibility: data.visibility });
-    showToast({ severity: 'success', summary: `Tag "${result.data.name}" created` });
+    showToast({ severity: 'success', summary: sentence`Tag "${result.data.name}" created` });
     void load();
     onChanged?.();
   });
@@ -298,7 +299,7 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
       applyErrors(editForm, result, showError);
       return;
     }
-    showToast({ severity: 'success', summary: `Tag "${result.data.name}" saved` });
+    showToast({ severity: 'success', summary: sentence`Tag "${result.data.name}" saved` });
     closeEdit();
     void load();
     onChanged?.();
@@ -324,7 +325,7 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
     if (!result.ok) {
       return result.message;
     }
-    showToast({ severity: 'success', summary: `Tag "${deleting.name}" deleted` });
+    showToast({ severity: 'success', summary: sentence`Tag "${deleting.name}" deleted` });
     focus.removed(
       neighbourOf(
         tags.map((tag) => tag.cuid),
@@ -412,7 +413,7 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
       <Dialog
         open={editing !== null}
         onClose={closeEdit}
-        title={askingVisibility ? 'Show this tag to the members?' : `Edit the tag "${editing?.name ?? ''}"`}
+        title={askingVisibility ? 'Show this tag to the members?' : sentence`Edit the tag "${editing?.name ?? ''}"`}
         hasUnsavedChanges={!askingVisibility && editForm.formState.isDirty && !busy}
         footer={
           askingVisibility ? (
@@ -447,7 +448,7 @@ export function MemberTagsManager({ communityCuid, permissions, refreshKey = 0, 
         open={deleting !== null}
         onClose={() => setDeleting(null)}
         onAfterClose={focus.onAfterClose}
-        title={`Delete the tag "${deleting?.name ?? ''}"?`}
+        title={sentence`Delete the tag "${deleting?.name ?? ''}"?`}
         description={deleteQuestion(deleting?.members_count ?? 0)}
         confirmLabel="Delete"
         onConfirm={confirmDelete}

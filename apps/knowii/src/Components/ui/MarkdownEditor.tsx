@@ -687,6 +687,8 @@ export function MarkdownEditor({
             <textarea
               ref={mergeRefs(textareaRef, ref)}
               id={id}
+              // The text takes its direction from its own letters while the person types
+              dir="auto"
               value={value}
               onChange={(event) => {
                 onChange(event.target.value);

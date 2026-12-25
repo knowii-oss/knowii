@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Author, ApiResult, ChatMessage, ContentRemovalInput, PresenceMember, ReactionSummary } from '@knowii/common';
 import { CONVERSATION_EVENTS, useAppData, usePresence, useSocket, useSocketHeardAgain } from '@knowii/common';
@@ -61,7 +62,7 @@ export interface ChatRoomProps {
   // A member of the community of a chat space can follow, mute or stop following a thread (#1497)
   follow?: { spaceCuid: string } | undefined;
   // Why the member cannot write, shown instead of the field (a block, direct messages turned off)
-  readOnlyReason?: string | undefined;
+  readOnlyReason?: ReactNode;
   /**
    * Presence (#1187): the presence channel of the room (null: none), the list for hidden members, and whether to show
    * who is here (chat spaces) or only who types (conversations)

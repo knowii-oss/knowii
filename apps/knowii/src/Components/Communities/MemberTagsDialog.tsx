@@ -3,7 +3,7 @@ import type { CommunityMember, MemberTag } from '@knowii/common';
 import { knowiiApiClient, sortMemberTags } from '@knowii/common';
 import { FaLock } from 'react-icons/fa6';
 import type { SaveState } from '@/Components/ui';
-import { Badge, Checkbox, Dialog, DialogCloseButton, InputError, SaveStatus, Skeleton } from '@/Components/ui';
+import { Badge, Checkbox, Dialog, DialogCloseButton, InputError, SaveStatus, Skeleton, sentence } from '@/Components/ui';
 
 export interface MemberTagsDialogProps {
   communityCuid: string;
@@ -99,7 +99,7 @@ export function MemberTagsDialog({ communityCuid, member, onClose, onChange }: M
     <Dialog
       open={member !== null}
       onClose={onClose}
-      title={`Tags of ${member?.name ?? ''}`}
+      title={sentence`Tags of ${member?.name ?? ''}`}
       description="Each change is saved at once. The member is not told."
       footer={<DialogCloseButton>Done</DialogCloseButton>}
     >

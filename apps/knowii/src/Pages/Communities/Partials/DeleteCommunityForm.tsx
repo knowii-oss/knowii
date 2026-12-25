@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import ActionSection from '@/Components/ActionSection';
-import { Button, ConfirmDialog, InputLabel, TextInput } from '@/Components/ui';
+import { Button, ConfirmDialog, InputLabel, TextInput, sentence } from '@/Components/ui';
 import { DASHBOARD_URL, knowiiApiClient, useAppData } from '@knowii/common';
 import { leaveWithoutQuestion } from '@/Components/LeaveGuard/LeaveGuard';
 
@@ -34,7 +34,7 @@ export default function DeleteCommunityForm({ communityName, communityCuid }: Pr
       return result.errors['name']?.[0] ?? result.message;
     }
     setDeleted(true);
-    showToast({ severity: 'success', summary: `${communityName} deleted` });
+    showToast({ severity: 'success', summary: sentence`${communityName} deleted` });
     leaveWithoutQuestion(route(DASHBOARD_URL), { preserveState: false, onFinish: () => setDeleted(false) });
     return undefined;
   };
@@ -56,7 +56,7 @@ export default function DeleteCommunityForm({ communityName, communityCuid }: Pr
         onClose={() => setConfirming(false)}
         onAfterClose={() => setTypedName('')}
         size="md"
-        title={`Delete ${communityName}?`}
+        title={sentence`Delete ${communityName}?`}
         // WARNING: aligned with Community::purge() and the cascades of the database
         description="All its spaces, posts, comments, chat messages, direct messages, events, pages, courses, resources and members' progress are deleted. Its members lose access."
         cannotBeUndone
@@ -66,7 +66,7 @@ export default function DeleteCommunityForm({ communityName, communityCuid }: Pr
         onConfirm={deleteCommunity}
         busy={deleted}
       >
-        <InputLabel htmlFor="confirm-community-name">Type the name of the community to confirm: {communityName}</InputLabel>
+        <InputLabel htmlFor="confirm-community-name">{sentence`Type the name of the community to confirm: ${communityName}`}</InputLabel>
         <TextInput
           id="confirm-community-name"
           wrapperClassName="mt-1"

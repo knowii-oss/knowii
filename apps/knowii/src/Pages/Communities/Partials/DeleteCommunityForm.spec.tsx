@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
+import { sentenceText } from '@/test-utils/sentence-text';
 import DeleteCommunityForm from './DeleteCommunityForm';
 
 const { visit } = vi.hoisted(() => ({ visit: vi.fn() }));
@@ -86,7 +87,7 @@ describe('DeleteCommunityForm', () => {
 
     await waitFor(() => expect(remove).toHaveBeenCalledWith({ community: { cuid: 'c1' }, name: 'knowledge builders' }));
     await waitFor(() => expect(visit).toHaveBeenCalled());
-    expect(await screen.findByText('Knowledge Builders deleted')).toBeInTheDocument();
+    expect(await screen.findByText(sentenceText('Knowledge Builders deleted'))).toBeInTheDocument();
     // The dashboard loads: the dialog stays busy
     expect(confirm).toHaveAttribute('aria-busy', 'true');
     // The visit ended without another page (no network): the question can be used again
@@ -115,7 +116,7 @@ describe('DeleteCommunityForm', () => {
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(words);
     expect(visit).not.toHaveBeenCalled();
-    expect(screen.queryByText('Knowledge Builders deleted')).not.toBeInTheDocument();
+    expect(screen.queryByText(sentenceText('Knowledge Builders deleted'))).not.toBeInTheDocument();
   });
 
   it('is empty again the next time it opens', async () => {

@@ -33,7 +33,7 @@ import { LessonQuiz } from '@/Components/SpacePages/LessonQuiz';
 import { PageEditor } from '@/Components/SpacePages/PageEditor';
 import { QuizEditor } from '@/Components/SpacePages/QuizEditor';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Button, cn, ConfirmDialog, MarkdownContent, RelativeTime, useMediaQuery } from '@/Components/ui';
+import { Button, cn, ConfirmDialog, MarkdownContent, RelativeTime, useMediaQuery, sentence } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with PageController.php
@@ -372,7 +372,7 @@ export default function SpacePage(props: Props) {
       <ConfirmDialog
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
-        title={`Delete "${page.title}"?`}
+        title={sentence`Delete "${page.title}"?`}
         description={
           isCourse ? 'The lesson, its materials, its quiz and the progress of the members in it are deleted.' : 'The page is deleted.'
         }

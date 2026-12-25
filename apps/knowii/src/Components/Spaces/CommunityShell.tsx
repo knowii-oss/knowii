@@ -277,7 +277,7 @@ export function CommunityShell({
           <FaBars aria-hidden="true" />
           Spaces
         </Button>
-        <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title={community.name}>
+        <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title={<span dir="auto">{community.name}</span>}>
           {memberLinks && <div className="mb-5">{memberLinks}</div>}
           <SpaceNavigation
             spaceGroups={spaceGroups}

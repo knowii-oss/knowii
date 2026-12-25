@@ -74,6 +74,8 @@ export function TextInput({
       <input
         ref={mergedRef}
         type={type}
+        // The text takes its direction from its own letters while the person types
+        dir="auto"
         aria-invalid={invalid || ariaInvalid || undefined}
         className={cn(
           formControlClasses,

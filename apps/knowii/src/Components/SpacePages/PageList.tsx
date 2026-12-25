@@ -13,6 +13,7 @@ import {
   focusTargetClasses,
   neighbourOf,
   useFocusAfterRemoval,
+  sentence,
 } from '@/Components/ui';
 import type { PageEditorMode } from './PageEditor';
 import { PageEditor } from './PageEditor';
@@ -269,7 +270,7 @@ export function PageList({ community, space, pages: initialPages, canManagePages
         open={toDelete !== null}
         onClose={() => setToDelete(null)}
         onAfterClose={focus.onAfterClose}
-        title={`Delete the section "${toDelete?.title ?? ''}"?`}
+        title={sentence`Delete the section "${toDelete?.title ?? ''}"?`}
         description={
           isCourse
             ? 'The heading and its materials are deleted. The lessons under it stay, in the same order.'
