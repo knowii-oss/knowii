@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Constants;
 use App\Enums\KnowiiMailDeliveryStatus;
+use App\Enums\KnowiiMailKind;
 use App\Enums\KnowiiNotificationKind;
 use App\Mail\NewReports;
 use App\Models\MailDelivery;
@@ -14,13 +15,15 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 /**
  * When the email about new reports goes, and which lines it holds (#1480, ADR 0081).
  *
  * It goes at once: at the first moment after the pause and the quiet hours that has a place in the weekly budget, 60 minutes
- * after the email before it, and 3 times in 7 days at most. A report that no email can hold in 24 hours has its line only. One
+ * after the email before it, and 3 times in 7 days at most. An email that is refused for its moment at the send is planned
+ * again. A report that no email can hold in 24 hours has its line only. One
  * email holds every line that waits, so an email that finds nothing any more does not go.
  *
  * A line waits when the person did not see it, and no email carried it since its first report that the person did not see. So a
@@ -39,16 +42,52 @@ final class NewReportMails
         }
         $choices = NotificationMailChoices::of($user);
         $now = CarbonImmutable::now();
-        if (! $choices->allowsCommunity($line->community_id) || self::unsent(Notification::query()->whereKey($line->id), $now)->doesntExist()) {
+        // As it is now: the caller can have changed the row without the model
+        $waiting = $choices->allowsCommunity($line->community_id) ? self::unsent(Notification::query()->whereKey($line->id), $now)->first() : null;
+        if ($waiting === null) {
             return;
         }
 
         $moment = self::momentFrom($now, $choices, NotificationMailHistory::of($user->id, $now));
-        if ($moment->greaterThanOrEqualTo($now->addHours(Constants::NOTIFICATION_MAIL_ITEM_MAX_AGE_HOURS))) {
+        if ($moment->greaterThanOrEqualTo($waiting->updated_at->toImmutable()->addHours(Constants::NOTIFICATION_MAIL_ITEM_MAX_AGE_HOURS))) {
             return;
         }
         $mail = Mail::to($user);
         $moment->greaterThan($now) ? $mail->later($moment, new NewReports($user)) : $mail->queue(new NewReports($user));
+    }
+
+    /**
+     * An email about new reports was refused for its moment (a pause, the quiet hours, a full week, the limits of these emails):
+     * the lines that wait get one new email, for the next moment that every rule allows. No loop: that moment is later, and a
+     * line of more than 24 hours gets none.
+     *
+     * An email that is still in the queue takes them, so no second one is planned. A row that is older than any email can wait is
+     * not such an email: its job is gone
+     */
+    public static function queueAgain(User $account): void
+    {
+        DB::transaction(static function () use ($account): void {
+            $user = User::query()->whereKey($account->id)->lock('for no key update')->first();
+            $now = CarbonImmutable::now();
+            if ($user === null || MailDelivery::query()
+                ->where('user_id', $user->id)
+                ->where('kind', KnowiiMailKind::NewReport)
+                ->where('status', KnowiiMailDeliveryStatus::Queued)
+                ->where('created_at', '>', $now->subHours(Constants::NOTIFICATION_MAIL_ITEM_MAX_AGE_HOURS + Constants::MAIL_NOTIFICATION_RETRY_HOURS))
+                ->exists()) {
+                return;
+            }
+
+            $choices = NotificationMailChoices::of($user);
+            $line = self::unsent(Notification::query()->where('user_id', $user->id)->where('kind', KnowiiNotificationKind::ReportNew->value), $now)
+                ->orderByDesc('updated_at')
+                ->orderByDesc('id')
+                ->get()
+                ->first(static fn (Notification $line): bool => $choices->allowsCommunity($line->community_id));
+            if ($line !== null) {
+                self::queue($user, $line);
+            }
+        });
     }
 
     /**
