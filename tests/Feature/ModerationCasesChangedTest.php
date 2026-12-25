@@ -8,6 +8,7 @@ use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Events\ModerationCases\ModerationCasesChanged;
+use App\Jobs\TellAboutModerationCases;
 use App\Models\AccessGroup;
 use App\Models\ModerationCase;
 use App\Models\Post;
@@ -19,6 +20,7 @@ use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 
 /*
  * The live update of the queue of the team (#1394, slice R2a of the reports design, section 8.3): a new case, a new person
@@ -145,6 +147,8 @@ test('the close of the cases whose item went sends one update per community; a d
 });
 
 test('the nightly close reads the team of a community once: its queries do not grow with the number of closed cases', function () {
+    // The messages about the decisions are written in a job of their own (#1480)
+    Queue::fake([TellAboutModerationCases::class]);
     $close = function (int $cases): int {
         for ($i = 0; $i < $cases; $i++) {
             $post = Post::factory()->inSpace($this->space)->create(['author_id' => User::factory()->create()->id]);
@@ -165,6 +169,8 @@ test('the nightly close reads the team of a community once: its queries do not g
 });
 
 test('the nightly close reads the people who may decide in a fixed number of queries, whatever the number of communities and the size of their teams', function () {
+    // The messages about the decisions are written in a job of their own (#1480)
+    Queue::fake([TellAboutModerationCases::class]);
     $close = function (int $communities, int $extraModerators): int {
         $expected = [];
         for ($i = 0; $i < $communities; $i++) {
