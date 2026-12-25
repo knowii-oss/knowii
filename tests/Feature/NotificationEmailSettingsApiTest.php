@@ -16,6 +16,9 @@ use App\Models\User;
 use App\Support\NotificationMailChoices;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\Sanctum;
 
@@ -291,6 +294,90 @@ test('only a member of the community stops its email and turns it on again (#139
     NotificationEmailCommunityStop::query()->create(['user_id' => $this->ada->id, 'community_id' => $community->id]);
     $this->deleteJson(nesaStop($community))->assertForbidden();
     expect(NotificationEmailCommunityStop::query()->count())->toBe(1);
+});
+
+test('the settings name only the communities that the account owns or is a member of (#1393)', function () {
+    $member = nesaCommunity($this->ada, 'Member');
+    $owned = Community::factory()->create(['name' => 'Owned', 'owner_id' => $this->ada->id]);
+    $other = Community::factory()->create(['name' => 'Other']);
+    foreach ([$member, $owned, $other] as $community) {
+        NotificationEmailCommunityStop::query()->create(['user_id' => $this->ada->id, 'community_id' => $community->id]);
+    }
+
+    $names = $this->actingAs($this->ada)->getJson(nesaSettings())->assertOk()->json('data.stopped_communities.*.name');
+
+    expect($names)->toBe(['Member', 'Owned']);
+});
+
+/**
+ * Runs `$during` on a second connection, one time, just before the first statement of the first connection that starts with
+ * `$start`. It gives the class or the code of what `$during` throws, or "done"
+ *
+ * @return ArrayObject<int, string>
+ */
+function nesaDuring(string $start, Closure $during): ArrayObject
+{
+    config(['database.connections.second' => config('database.connections.'.config()->string('database.default'))]);
+    DB::connection('second')->statement("SET lock_timeout = '200ms'");
+    $answers = new ArrayObject;
+    DB::connection()->beforeExecuting(static function (string $query) use ($answers, $start, $during): void {
+        if (count($answers) > 0 || ! str_starts_with($query, $start)) {
+            return;
+        }
+        $answers->append('started');
+        DB::usingConnection('second', static function () use ($answers, $during): void {
+            try {
+                $during();
+                $answers->append('done');
+            } catch (QueryException $exception) {
+                $answers->append((string) $exception->getCode());
+            }
+        });
+    });
+
+    return $answers;
+}
+
+// 55P03: the lock is taken, so the second connection waits
+test('the end of a membership waits for a stop of the same member, then deletes it (#1393)', function () {
+    withoutTestTransaction(function (): void {
+        try {
+            $ada = User::factory()->create();
+            $community = nesaCommunity($ada, 'Tests');
+            $leave = static fn () => Community::query()->findOrFail($community->id)->removeUser(User::query()->findOrFail($ada->id));
+            $answers = nesaDuring('insert into "notification_email_community_stops"', $leave);
+
+            app(StopsCommunityEmail::class)->stop($ada, $community);
+
+            expect($answers->getArrayCopy())->toBe(['started', '55P03'])
+                ->and(NotificationEmailCommunityStop::query()->count())->toBe(1);
+            $leave();
+            expect(NotificationEmailCommunityStop::query()->count())->toBe(0);
+        } finally {
+            DB::purge('second');
+        }
+    });
+});
+
+test('a stop waits for the end of the membership of the same member, then it is refused (#1393)', function () {
+    withoutTestTransaction(function (): void {
+        try {
+            $ada = User::factory()->create();
+            $community = nesaCommunity($ada, 'Tests');
+            // The models of a request that read the membership before its end
+            $ada->load('communities');
+            $stop = static fn () => app(StopsCommunityEmail::class)->stop($ada, $community);
+            $answers = nesaDuring('delete from "notification_email_community_stops"', $stop);
+
+            Community::query()->findOrFail($community->id)->removeUser(User::query()->findOrFail($ada->id));
+
+            expect($answers->getArrayCopy())->toBe(['started', '55P03'])
+                ->and($stop)->toThrow(AuthorizationException::class)
+                ->and(NotificationEmailCommunityStop::query()->count())->toBe(0);
+        } finally {
+            DB::purge('second');
+        }
+    });
 });
 
 test('the read needs notifications:read, each change needs notifications:write, and a visitor gets 401 (#1393)', function () {

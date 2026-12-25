@@ -312,6 +312,8 @@ test('the link of the email asks again after a stop, and the address of a result
     Carbon::setTestNow(CarbonImmutable::parse('2026-11-24T09:59:59Z'));
     expect(msPage($done)['state'])->toBe('done')
         ->and(msPage($undone)['state'])->toBe('undone');
+    // "Undo" is for 24 hours after the stop, and not after the last look at the page
+    expect(msPage($done)['undoUrl'])->toBe($link->undo(CarbonImmutable::parse('2026-11-23T10:00:00Z')));
     Carbon::setTestNow(CarbonImmutable::parse('2026-11-24T10:00:00Z'));
     expect(msPage($done))->toBe($confirm)
         ->and(msPage($undone))->toBe($confirm);
@@ -425,6 +427,16 @@ test('the stop changes the account of the link only (#1393)', function () {
 
     expect(msRow($this->ada, $group))->toBeNull()
         ->and(msRow($other, $group))->toBe(['off', null, true]);
+});
+
+test('one list of groups has one address, whatever the order in the link, and a link without an account is not valid (#1393)', function () {
+    $address = MailStopLink::for($this->ada, [KnowiiNotificationEmailGroup::RepliesAndMentions, KnowiiNotificationEmailGroup::DirectMessages])->address();
+    $other = URL::signedRoute('mail.stop.show', ['user' => $this->ada->cuid, 'group' => 'direct_messages,replies_and_mentions']);
+    expect($other)->not->toBe($address)
+        ->and(msPage(msPath($other))['groups'])->toBe(['replies_and_mentions', 'direct_messages'])
+        ->and(msPage(msPath($other))['stopUrl'])->toBe($address);
+
+    $this->get(msPath(URL::signedRoute('mail.stop.show', ['user' => '', 'group' => 'events'])))->assertForbidden();
 });
 
 test('a signed address with a group that does not exist is not valid (#1393)', function () {
