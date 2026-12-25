@@ -9,6 +9,7 @@
   "require": {
     "php": "^8.5",
     "ext-curl": "*",
+    "ext-intl": "*",
     "ext-openssl": "*",
     "ext-sodium": "*",
     "bepsvpt/secure-headers": "^9.1",

@@ -16,12 +16,13 @@ final class Excerpt
     }
 
     /**
-     * A plain text of $length characters at most, with "…" at the end when a part is left out
+     * A plain text of $length characters at most, with "…" at the end when a part is left out. The cut is between two
+     * visible signs: an emoji, a flag or a letter with its accents can have several characters, and stays whole or goes
      */
     public static function cut(string $text, int $length): string
     {
         return mb_strlen($text) > $length
-            ? rtrim(mb_substr($text, 0, $length - 1)).'…'
+            ? rtrim((string) grapheme_extract($text, $length - 1, GRAPHEME_EXTR_MAXCHARS)).'…'
             : $text;
     }
 }
