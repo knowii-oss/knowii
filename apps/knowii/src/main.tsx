@@ -13,6 +13,7 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { AppDataProvider, removeExpiredKeptTexts } from '@knowii/common';
 import { ErrorBoundary, Toaster } from '@/Components/ui';
 import { ApplicationToolkitProvider } from '@/Components/ApplicationToolkit';
+import { LostConnection } from '@/Components/LostConnection';
 import { PageOfAddress } from '@/Components/PageOfAddress';
 import { pageComponents } from './page-components';
 import { startPageViews } from './statistics';
@@ -59,6 +60,8 @@ createInertiaApp({
           <AppDataProvider>
             {/* The single application toaster lives here (not in a page layout), so toasts survive Inertia page visits */}
             <Toaster />
+            {/* A visit without an answer says so in a toast, never in an empty panel */}
+            <LostConnection />
             {/* Last resort: a page that fails outside its content area (the layout) shows this instead of a blank screen */}
             <ErrorBoundary className="mt-10">
               {/* A page for another space or another item starts again, also when the visit keeps the state of the page */}
