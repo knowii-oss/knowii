@@ -294,9 +294,8 @@ final class Notify implements Notifies
         $dedupeKey = $this->dedupeKey($kind, $item, $column);
         if ($kind !== KnowiiNotificationKind::Mention) {
             $open = $this->openRow($recipient, $dedupeKey);
-            if ($open !== null) {
-                $this->bundle($open, $actorId, $recipient, $community, $item);
-
+            // A line whose last item is deleted at this moment is gone: the new item then gets its own line
+            if ($open !== null && $this->bundle($open, $actorId, $recipient, $community, $item)) {
                 return;
             }
         }
@@ -358,15 +357,26 @@ final class Notify implements Notifies
      *
      * `unseen_since` keeps the older date while the line is not seen, and takes the date of the comment when it was seen. One
      * statement, on the row as it is at that moment: two jobs give the right date in any order.
+     *
+     * @return bool whether the line was still there
      */
-    private function bundle(Notification $open, int $actorId, User $recipient, Community $community, Post|Comment|ChatMessage $item): void
+    private function bundle(Notification $open, int $actorId, User $recipient, Community $community, Post|Comment|ChatMessage $item): bool
     {
-        DB::transaction(static function () use ($open, $actorId, $recipient, $item): void {
-            DB::update(self::BUNDLE, ['actor' => $actorId, 'now' => now(), 'older' => $item->created_at, 'date' => $item->created_at, 'id' => $open->id]);
+        $isJoined = DB::transaction(static function () use ($open, $actorId, $recipient, $item): bool {
+            // The accounts first, as each path that takes the row of the mail that waits (ADR 0084, point 36)
+            User::query()->whereKey([$actorId, $recipient->id])->orderBy('id')->lock('for key share')->pluck('id');
+            if (DB::update(self::BUNDLE, ['actor' => $actorId, 'now' => now(), 'older' => $item->created_at, 'date' => $item->created_at, 'id' => $open->id]) === 0) {
+                return false;
+            }
             NotificationMailWaits::add($recipient->id);
-        });
 
-        NotificationsChanged::dispatch($recipient->cuid, $community->cuid, $open->cuid);
+            return true;
+        });
+        if ($isJoined) {
+            NotificationsChanged::dispatch($recipient->cuid, $community->cuid, $open->cuid);
+        }
+
+        return $isJoined;
     }
 
     /**

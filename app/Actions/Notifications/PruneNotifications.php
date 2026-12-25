@@ -21,12 +21,15 @@ use App\Models\Space;
 use App\Models\User;
 use App\Support\NotificationAccess;
 use App\Support\NotificationEvents;
+use App\Support\NotificationLines;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Deletes the rows that must go (#1474, ADR 0042, design 6.8, 6.9). The database cascades cover a deleted post,
- * comment, space, community and account. This action covers the rest: access that changed, a member who left, a block,
- * and a chat message, post or comment that is only a marker (a soft delete).
+ * Deletes the rows that must go (#1474, ADR 0042, design 6.8, 6.9). The database cascades cover a deleted space,
+ * community, event and account. This action covers the rest: access that changed, a member who left, a block,
+ * a chat message, post or comment that is only a marker (a soft delete), and an item that a line with other items holds: the
+ * line stays with the others, so the item goes through this action before its row does.
  */
 final class PruneNotifications implements PrunesNotifications
 {
@@ -79,7 +82,7 @@ final class PruneNotifications implements PrunesNotifications
         // A marker loses its follows (ADR 0043)
         NotificationFollow::query()->where('chat_message_id', $chatMessageId)->delete();
 
-        return $this->delete(Notification::query()->where('chat_message_id', $chatMessageId));
+        return $this->withoutItems('chat_message_id', [$chatMessageId]);
     }
 
     final public function forPosts(array $postIds): int
@@ -90,12 +93,17 @@ final class PruneNotifications implements PrunesNotifications
         // A marker loses its follows (ADR 0043)
         NotificationFollow::query()->whereIn('post_id', $postIds)->delete();
 
-        return $this->delete(Notification::query()->whereIn('post_id', $postIds));
+        return $this->withoutItems('post_id', $postIds);
     }
 
     final public function forComments(array $commentIds): int
     {
-        return $commentIds === [] ? 0 : $this->delete(Notification::query()->whereIn('comment_id', $commentIds));
+        return $commentIds === [] ? 0 : $this->withoutItems('comment_id', $commentIds);
+    }
+
+    final public function forPages(array $pageIds): int
+    {
+        return $pageIds === [] ? 0 : $this->withoutItems('page_id', $pageIds);
     }
 
     final public function forChatMessages(array $chatMessageIds): int
@@ -106,7 +114,7 @@ final class PruneNotifications implements PrunesNotifications
         // A marker loses its follows (ADR 0043)
         NotificationFollow::query()->whereIn('chat_message_id', $chatMessageIds)->delete();
 
-        return $this->delete(Notification::query()->whereIn('chat_message_id', $chatMessageIds));
+        return $this->withoutItems('chat_message_id', $chatMessageIds);
     }
 
     final public function forDraftEvent(Event $event): int
@@ -159,6 +167,22 @@ final class PruneNotifications implements PrunesNotifications
             : $rows->where(function (Builder $query) use ($thread): void {
                 $query->where('chat_message_id', $thread->id)->orWhereIn('chat_message_id', ChatMessage::query()->where('parent_id', $thread->id)->select('id'));
             }));
+    }
+
+    /**
+     * The items go: a line that holds other items stays with them (NotificationLines), any other line about them goes
+     *
+     * @param  'post_id'|'comment_id'|'chat_message_id'|'page_id'  $column
+     * @param  list<int>  $ids
+     */
+    private function withoutItems(string $column, array $ids): int
+    {
+        return DB::transaction(function () use ($column, $ids): int {
+            // No name in the event: a line that lost an item is no news, so the open pages say nothing
+            NotificationEvents::changed(NotificationLines::keepWithout($column, $ids), isNews: false);
+
+            return $this->delete(Notification::query()->whereIn($column, $ids));
+        });
     }
 
     /**

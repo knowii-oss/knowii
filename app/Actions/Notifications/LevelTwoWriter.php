@@ -14,6 +14,7 @@ use App\Models\Post;
 use App\Models\Space;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 use Visus\Cuid2\Cuid2;
 
@@ -64,8 +65,7 @@ final class LevelTwoWriter
         }
 
         // The members who have an open row for the same thing: the row says "New" again, with the new author
-        $open = $this->openRows($dedupeKey, $recipients->modelKeys());
-        $this->bundle($open, $actorId, $community, $recipients);
+        $open = $this->joinOpenRows($dedupeKey, $actorId, $community, $recipients);
 
         $fresh = $recipients->reject(static fn (User $user): bool => $open->has($user->id));
         if ($fresh->isEmpty()) {
@@ -103,8 +103,25 @@ final class LevelTwoWriter
         // Another job opened a row for the same thing between our read and our insert: join it
         $lost = $fresh->reject(static fn (User $user): bool => $written->has($user->id));
         if ($lost->isNotEmpty()) {
-            $this->bundle($this->openRows($dedupeKey, $lost->modelKeys()), $actorId, $community, $lost);
+            $this->joinOpenRows($dedupeKey, $actorId, $community, $lost);
         }
+    }
+
+    /**
+     * The open rows stay locked until the new item is in them: a delete of their last item (NotificationLines) comes before,
+     * and the member gets a new row, or after, and finds the new item
+     *
+     * @param  Collection<int, User>  $recipients  by user id
+     * @return Collection<int, Notification> by user id
+     */
+    private function joinOpenRows(string $dedupeKey, int $actorId, Community $community, Collection $recipients): Collection
+    {
+        return DB::transaction(function () use ($dedupeKey, $actorId, $community, $recipients): Collection {
+            $open = $this->openRows($dedupeKey, $recipients->modelKeys());
+            $this->bundle($open, $actorId, $community, $recipients);
+
+            return $open;
+        });
     }
 
     /**
@@ -117,6 +134,8 @@ final class LevelTwoWriter
             ->whereIn('user_id', $userIds)
             ->where('dedupe_key', $dedupeKey)
             ->whereNull('read_at')
+            ->orderBy('id')
+            ->lockForUpdate()
             ->get(['id', 'cuid', 'user_id'])
             ->keyBy('user_id');
     }

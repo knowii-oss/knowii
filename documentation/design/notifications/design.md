@@ -534,7 +534,7 @@ From Sébastien
 
 1. A new announcement or post waits 5 minutes before the fan-out. "Send now" skips the wait. Edits inside the wait change the content and tell nobody.
 2. After the fan-out an edit tells nobody. A change of the time of an event is the only edit that notifies.
-3. A deleted post removes its rows (cascade).
+3. A deleted post removes its rows. A row that holds other posts stays with them.
 
 ### 6.12 Reading on one device
 

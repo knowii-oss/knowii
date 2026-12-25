@@ -2,11 +2,13 @@
 
 namespace App\Actions\Pages;
 
+use App\Contracts\Notifications\PrunesNotifications;
 use App\Contracts\Pages\DeletesPages;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Models\Page;
 use App\Models\User;
 use App\Support\ContentFiles;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
@@ -23,7 +25,11 @@ class DeletePage implements DeletesPages
         $event = SpaceContentChanged::forPage(SpaceContentChanged::PAGE_DELETED, $page);
         // Read before the delete: the material files of the lesson or the section go after it (#1336)
         $files = ContentFiles::ofPage($page);
-        $page->delete();
+        DB::transaction(static function () use ($page): void {
+            // Before the cascade: a line of the notifications that holds other lessons stays with them
+            app(PrunesNotifications::class)->forPages([$page->id]);
+            $page->delete();
+        });
         $files->deleteAfterCommit();
 
         Log::info('Page deleted', ['page' => $page->cuid]);

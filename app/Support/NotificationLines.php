@@ -1,0 +1,138 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\KnowiiNotificationKind;
+use App\Models\Notification;
+use Illuminate\Database\Eloquent\Collection;
+
+/**
+ * A line holds several items (a bundle, ADR 0042 points 15 and 38), and one of them goes: the line stays with the items that
+ * are left. The row names one item only, the first one that the member did not read, so it takes the next one when that item
+ * goes. A line without an item that is left is not touched here: PruneNotifications deletes it.
+ *
+ * The line keeps its id, so an email never holds again what an earlier email carried (ADR 0084).
+ */
+final class NotificationLines
+{
+    /**
+     * The kinds that bundle, by the column of their item: which other items the line of a subject holds. The same groups as
+     * the dedupe keys (Notify, LevelTwoWriter) and as NotificationBundles, which names and counts the items
+     *
+     * @var array<'post_id'|'comment_id'|'chat_message_id'|'page_id', array{table: literal-string, live: literal-string, kinds: array<string, literal-string>}>
+     */
+    private const array BUNDLES = [
+        'comment_id' => ['table' => 'comments', 'live' => self::LIVE.' and '.self::NOT_A_MENTION, 'kinds' => [
+            KnowiiNotificationKind::PostComment->value => 'other.post_id = subject.post_id and other.parent_id is null',
+            KnowiiNotificationKind::EventComment->value => 'other.event_id = subject.event_id and other.parent_id is null',
+            KnowiiNotificationKind::CommentReply->value => 'other.parent_id = subject.parent_id',
+            // Not the comments that tell the member at level 1: a reply to them, or a comment on their post
+            KnowiiNotificationKind::ThreadComment->value => 'other.post_id = subject.post_id and line.user_id is distinct from case'
+                .' when other.parent_id is null then (select author_id from posts where posts.id = other.post_id)'
+                .' else (select parent.author_id from comments as parent where parent.id = other.parent_id) end',
+        ]],
+        'chat_message_id' => ['table' => 'chat_messages', 'live' => self::LIVE.' and '.self::NOT_A_MENTION, 'kinds' => [
+            KnowiiNotificationKind::ThreadReply->value => 'other.parent_id = subject.parent_id',
+            KnowiiNotificationKind::SpaceChat->value => 'other.space_id = subject.space_id and other.parent_id is null',
+        ]],
+        'post_id' => ['table' => 'posts', 'live' => self::LIVE.' and '.self::NOT_A_MENTION, 'kinds' => [
+            KnowiiNotificationKind::SpacePost->value => 'other.space_id = subject.space_id',
+        ]],
+        'page_id' => ['table' => 'pages', 'live' => "other.kind = 'page'", 'kinds' => [
+            KnowiiNotificationKind::LessonNew->value => 'other.space_id = subject.space_id',
+        ]],
+    ];
+
+    private const string LIVE = 'other.deleted_at is null';
+
+    /**
+     * An item that mentions the member has a line of its own
+     */
+    private const string NOT_A_MENTION = <<<'SQL'
+        not exists (
+            select 1 from mentions join notifications as told on told.user_id = mentions.user_id and told.%COLUMN% = mentions.%COLUMN%
+            where mentions.%COLUMN% = other.id and mentions.user_id = line.user_id and told.kind = 'mention'
+        )
+        SQL;
+
+    /**
+     * The lines whose item goes, and the open lines whose last author wrote an item that goes. Locked until the commit: a new
+     * item joins the line before this, and is found, or after it (Notify, LevelTwoWriter)
+     */
+    private const string LINES = <<<'SQL'
+        select id from notifications where id in (
+            select id from notifications where kind = ? and %COLUMN% = any(cast(? as bigint[]))
+            union
+            select line.id from %TABLE% as other
+            join notifications as line on line.actor_id = other.author_id and line.kind = ? and line.read_at is null
+            join %TABLE% as subject on subject.id = line.%COLUMN%
+            where other.id = any(cast(? as bigint[])) and %SAME%
+        ) order by id for update
+        SQL;
+
+    /**
+     * What a line still holds. An item that is newer than the last change of the line waits for its own job, which tells the
+     * member; one that was told already (a mention that an edit removed) is left. An item that is older than the subject
+     * belongs to the line when it joined after it (`unseen_since`)
+     */
+    private const string LEFT = <<<'SQL'
+        from %TABLE% as other
+        where %SAME% and %LIVE% and other.id <> all(cast(? as bigint[]))
+            and (other.id >= subject.id or (line.unseen_since < subject.created_at and other.created_at >= line.unseen_since))
+            and (other.created_at <= line.updated_at or exists (select 1 from notifications as told where told.user_id = line.user_id and told.%COLUMN% = other.id))
+            and other.author_id is distinct from line.user_id
+            and not exists (select 1 from user_blocks where blocker_id = line.user_id and blocked_id = other.author_id)
+        SQL;
+
+    /**
+     * The first item that is left is the subject, and the last one gives the author and the date. A line whose new items all
+     * went is seen, as it was before they came
+     */
+    private const string KEEP = <<<'SQL'
+        update notifications
+        set %COLUMN% = oldest.id, actor_id = newest.author_id, updated_at = newest.created_at,
+            seen_at = coalesce(line.seen_at, case when newest.created_at < line.unseen_since then cast(? as timestamp) end)
+        from notifications as line
+        join %TABLE% as subject on subject.id = line.%COLUMN%
+        cross join lateral (select other.id %LEFT% order by other.id limit 1) as oldest
+        cross join lateral (select other.author_id, other.created_at %LEFT% order by other.id desc limit 1) as newest
+        where notifications.id = line.id and line.id = any(cast(? as bigint[]))
+        returning notifications.id, notifications.cuid, notifications.user_id, notifications.community_id
+        SQL;
+
+    /**
+     * Call it before the items go or become markers, in the transaction that does it. A fixed number of queries, whatever the
+     * number of lines
+     *
+     * @param  'post_id'|'comment_id'|'chat_message_id'|'page_id'  $column
+     * @param  list<int>  $ids  the items that go
+     * @return Collection<int, Notification> the lines that changed and stay
+     */
+    public static function keepWithout(string $column, array $ids): Collection
+    {
+        ['table' => $table, 'live' => $live, 'kinds' => $kinds] = self::BUNDLES[$column];
+        $gone = self::listOf($ids);
+
+        $kept = new Collection;
+        foreach ($kinds as $kind => $same) {
+            $words = ['%TABLE%' => $table, '%COLUMN%' => $column, '%SAME%' => $same];
+            $lines = Notification::query()->fromQuery(strtr(self::LINES, $words), [$kind, $gone, $kind, $gone])->modelKeys();
+            if ($lines === []) {
+                continue;
+            }
+
+            $sql = strtr(strtr(self::KEEP, ['%LEFT%' => strtr(self::LEFT, ['%LIVE%' => $live])]), $words);
+            $kept = $kept->concat(Notification::query()->fromQuery($sql, [now(), $gone, $gone, self::listOf($lines)]));
+        }
+
+        return $kept;
+    }
+
+    /**
+     * @param  array<int, int|string>  $ids
+     */
+    private static function listOf(array $ids): string
+    {
+        return '{'.implode(',', $ids).'}';
+    }
+}
