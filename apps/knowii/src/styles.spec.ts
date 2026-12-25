@@ -34,8 +34,14 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
   });
 
   it('puts the messages of the application above the message field, on a small screen only', () => {
-    expect(css).toContain(compact(`${SMALL_SCREEN} { :root:has([data-fills-screen]) { --toaster-bottom: min(5rem, 20dvh); } }`));
-    expect(css.split('--toaster-bottom:')).toHaveLength(2);
+    // Higher for an edit, in the room or in a thread (a drawer, outside the page): its buttons are under its field
+    expect(css).toContain(
+      compact(`${SMALL_SCREEN} {
+        :root:has([data-fills-screen]) { --toaster-bottom: min(5.5rem, 30dvh); }
+        :root:has([data-fills-screen]):has([data-edits-message]) { --toaster-bottom: min(9rem, 50dvh); }
+      }`),
+    );
+    expect(css.split('--toaster-bottom:')).toHaveLength(3);
   });
 
   it('gives each part of the page the height that is left, with a basis in a length and no minimum of 0', () => {

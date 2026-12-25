@@ -1,0 +1,364 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ChatMessage } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
+import { emitSocketEvent } from '@/test-utils/fake-echo';
+import type { ListLayout } from '@/test-utils/list-layout';
+import { stubListLayout } from '@/test-utils/list-layout';
+import { spaceChatBackend } from './chat-backend';
+import { ChatRoom } from './ChatRoom';
+import type { ChatRoomProps } from './ChatRoom';
+
+const chat = knowiiApiClient.communities.chat;
+const backend = spaceChatBackend('c1', 's1');
+
+const message = (cuid: string, body: string, author = 'me', extra: Partial<ChatMessage> = {}): ChatMessage =>
+  ({
+    cuid,
+    body,
+    body_html: `<p>${body}</p>`,
+    author: { cuid: author, name: author === 'me' ? 'Me' : 'Ada', username: author, avatar_url: null },
+    parent_cuid: null,
+    reply_count: 0,
+    last_reply_at: null,
+    edited_at: null,
+    deleted_at: null,
+    reactions: [],
+    created_at: new Date(Date.UTC(2026, 0, 1, 8, Number(cuid.replace(/\D/g, '')))),
+    ...extra,
+  }) as ChatMessage;
+
+const ok = <T,>(data: T) => ({ ok: true as const, message: '', data });
+const refused = { ok: false as const, status: 500, message: 'The server refused this', errors: {} };
+
+const room = (props: Partial<ChatRoomProps> = {}) => (
+  <AppDataProvider>
+    <button type="button">Elsewhere</button>
+    <ChatRoom
+      communityCuid="c1"
+      communitySlug="tests"
+      label="The room"
+      composerLabel="Message Ada"
+      backend={backend}
+      live={{ type: 'space', communityCuid: 'c1', spaceCuid: 's1' }}
+      initialMessages={[message('m1', 'Mine'), message('m2', 'Mine too')]}
+      hasMore={false}
+      firstUnreadCuid={null}
+      currentUserCuid="me"
+      canWrite
+      canReact
+      presence={{ channel: null, visible: false, fetchMembers: vi.fn(), showHereNow: false }}
+      {...props}
+    />
+    <Toaster />
+  </AppDataProvider>
+);
+// The member may no longer write: they blocked the other person
+const readOnly: Partial<ChatRoomProps> = { canWrite: false, canEditOwn: false, readOnlyReason: 'You cannot write here.' };
+
+const log = (name = 'Messages') => screen.getByRole('log', { name });
+const messageField = () => screen.getByRole('textbox', { name: 'Message Ada' });
+const editField = () => screen.getByRole('textbox', { name: 'Edit your message' });
+const item = (id: string) => within(document.getElementById(id) as HTMLElement);
+const startEdit = async (id: string) => {
+  await userEvent.click(item(id).getByRole('button', { name: 'Edit the message by Me' }));
+  return editField();
+};
+
+/**
+ * A request that ends when the test says so
+ */
+function pending<T>() {
+  let end: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((resolve) => (end = resolve));
+  return { promise, end: (value: T) => act(async () => end(value)) };
+}
+
+// Another person writes, changes or deletes a message
+const comes = async (next: ChatMessage) => {
+  vi.spyOn(chat, 'get').mockResolvedValue(ok(next));
+  await act(async () =>
+    emitSocketEvent('community.c1.space.s1', 'space.message.created', { space_cuid: 's1', message_cuid: next.cuid, parent_cuid: null }),
+  );
+};
+
+const openThread = async (replies: ChatMessage[]) => {
+  vi.spyOn(chat, 'thread').mockResolvedValue(ok({ message: message('m1', 'Question?', 'ada', { reply_count: 1 }), replies }));
+  await userEvent.click(screen.getByRole('button', { name: /1 reply/ }));
+  const panel = await screen.findByRole('dialog', { name: 'Thread' });
+  await within(panel).findAllByRole('article', { name: /Message by/ });
+  await waitFor(() => expect(within(panel).getByRole('log', { name: 'Replies' })).not.toHaveTextContent('Loading'));
+  return panel;
+};
+const withThread = { initialMessages: [message('m1', 'Question?', 'ada', { reply_count: 1 })] };
+const reply = (cuid: string, body: string, author = 'me') => message(cuid, body, author, { parent_cuid: 'm1' });
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+  vi.spyOn(chat, 'markAsRead').mockResolvedValue(ok(undefined));
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('the room on a small screen (#1582)', () => {
+  // jsdom has no layout: the classes are what a test can see
+  it('takes the height that the page leaves, with a minimum, larger in a low window and never more than the window', () => {
+    render(room());
+
+    const section = screen.getByRole('region', { name: 'The room' });
+    expect(section).toHaveClass('max-md:h-auto', 'max-md:grow', 'max-md:basis-0', 'max-md:min-h-68');
+    expect(section).toHaveClass('max-md:[@media(height<30rem)]:min-h-[min(20rem,100dvh)]');
+  });
+});
+
+describe('the right to write ends while the page is open (#1582)', () => {
+  it('ends the edit, says why, and gives the focus of the form to the messages', async () => {
+    const { rerender } = render(room());
+    await startEdit('message-m1');
+
+    rerender(room(readOnly));
+
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.getByText('You cannot write here.')).toBeInTheDocument();
+    expect(document.getElementById('message-m1')).not.toHaveTextContent('Editing');
+    expect(log()).toHaveFocus();
+  });
+
+  it('gives the focus of the message field to the messages', async () => {
+    const { rerender } = render(room());
+    await userEvent.click(messageField());
+
+    rerender(room(readOnly));
+
+    expect(log()).toHaveFocus();
+  });
+
+  it('does not move a focus that is somewhere else, or nowhere', async () => {
+    const { rerender } = render(room());
+    await startEdit('message-m1');
+    const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
+    act(() => elsewhere.focus());
+    rerender(room(readOnly));
+    expect(elsewhere).toHaveFocus();
+
+    rerender(room());
+    await startEdit('message-m1');
+    act(() => editField().blur());
+    rerender(room(readOnly));
+    expect(document.body).toHaveFocus();
+  });
+
+  it('keeps the text of the message field and of the edit for when the right comes back', async () => {
+    const { rerender } = render(room());
+    await userEvent.type(messageField(), 'A draft');
+    await userEvent.type(await startEdit('message-m1'), ', and more');
+
+    rerender(room(readOnly));
+    rerender(room());
+
+    expect(messageField()).toHaveValue('A draft');
+    expect(await startEdit('message-m1')).toHaveValue('Mine, and more');
+  });
+
+  it('has no message field in the page for a person who never had the right to write', () => {
+    const { rerender } = render(room(readOnly));
+    expect(document.getElementById('chat-composer')).toBeNull();
+
+    rerender(room());
+    expect(messageField()).toBeInTheDocument();
+  });
+
+  it('gives the focus to the messages when the message in edit is deleted and the room has no message field', async () => {
+    render(room({ canWrite: false }));
+    await startEdit('message-m1');
+
+    await comes(message('m1', '', 'me', { deleted_at: new Date() }));
+
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(log()).toHaveFocus();
+  });
+
+  it('in a thread, gives the focus to the replies, and keeps the text of the reply field', async () => {
+    const { rerender } = render(room(withThread));
+    const panel = await openThread([reply('r1', 'An answer')]);
+    const field = within(panel).getByRole('textbox', { name: 'Reply in the thread' });
+    await userEvent.type(field, 'A reply');
+
+    rerender(room({ ...withThread, ...readOnly }));
+    expect(within(panel).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(log('Replies')).toHaveFocus();
+
+    rerender(room(withThread));
+    expect(within(panel).getByRole('textbox', { name: 'Reply in the thread' })).toHaveValue('A reply');
+  });
+});
+
+describe('the text of an edit is never lost (#1582)', () => {
+  it('is there again when the member comes back from the edit of another message, and gone after "Cancel"', async () => {
+    render(room());
+    await userEvent.type(await startEdit('message-m1'), ', and more');
+    expect(await startEdit('message-m2')).toHaveValue('Mine too');
+
+    expect(await startEdit('message-m1')).toHaveValue('Mine, and more');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await startEdit('message-m1')).toHaveValue('Mine');
+  });
+
+  it('is there again when the save is refused after the member went on to another message', async () => {
+    const save = pending<typeof refused>();
+    vi.spyOn(chat, 'update').mockReturnValue(save.promise);
+    render(room());
+    await userEvent.type(await startEdit('message-m1'), ', and more{Enter}');
+    await startEdit('message-m2');
+
+    await save.end(refused);
+
+    expect(await screen.findByText('The server refused this')).toBeInTheDocument();
+    expect(editField()).toHaveValue('Mine too');
+    expect(await startEdit('message-m1')).toHaveValue('Mine, and more');
+  });
+
+  it('stays in the form with what the member types during the save; the next save sends it all', async () => {
+    const first = pending<ReturnType<typeof ok<ChatMessage>>>();
+    const update = vi.spyOn(chat, 'update').mockReturnValueOnce(first.promise);
+    render(room());
+    const field = await startEdit('message-m1');
+    await userEvent.type(field, ' one{Enter}');
+    await userEvent.type(field, ' two');
+
+    await first.end(ok(message('m1', 'Mine one')));
+    expect(document.getElementById('message-m1')).toHaveTextContent('Mine one');
+    expect(editField()).toHaveValue('Mine one two');
+    expect(editField()).toHaveFocus();
+
+    update.mockResolvedValue(ok(message('m1', 'Mine one two')));
+    await userEvent.keyboard('{Enter}');
+    expect(update).toHaveBeenLastCalledWith('c1', 's1', 'm1', { body: 'Mine one two' });
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Edit your message' })).not.toBeInTheDocument());
+    expect(await startEdit('message-m1')).toHaveValue('Mine one two');
+  });
+
+  it('in a thread, belongs to its reply: the edit of another reply starts with the text of that reply', async () => {
+    const update = vi.spyOn(chat, 'update').mockResolvedValue(ok(reply('r2', 'Second!')));
+    render(room(withThread));
+    const panel = await openThread([reply('r1', 'First'), reply('r2', 'Second')]);
+    await userEvent.type(await startEdit('thread-message-r1'), ' changed');
+
+    const field = await startEdit('thread-message-r2');
+    expect(field).toHaveValue('Second');
+    await userEvent.type(field, '!{Enter}');
+
+    expect(update).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'r2', { body: 'Second!' });
+    await waitFor(() => expect(within(panel).queryByRole('textbox', { name: 'Edit your message' })).not.toBeInTheDocument());
+    expect(await startEdit('thread-message-r1')).toHaveValue('First changed');
+  });
+
+  it('in a thread, stays with the panel when Escape ends the composition of a word', async () => {
+    render(room(withThread));
+    await openThread([reply('r1', 'First')]);
+    await startEdit('thread-message-r1');
+
+    fireEvent.keyDown(editField(), { key: 'Escape', isComposing: true });
+
+    expect(screen.getByRole('dialog', { name: 'Thread' })).toBeInTheDocument();
+    expect(editField()).toHaveValue('First');
+  });
+});
+
+describe('the place in the messages (#1582)', () => {
+  let layout: ListLayout;
+  const perMessage = (height: number) => (list: HTMLElement) => height * list.querySelectorAll('article').length;
+  const five = [1, 2, 3, 4, 5].map((n) => message(`m${n + 10}`, `Message ${n}`, 'ada'));
+  const older = [1, 2, 3, 4].map((n) => message(`m${n}`, `Older ${n}`, 'ada'));
+
+  beforeEach(() => {
+    layout = stubListLayout(perMessage(200), 400);
+  });
+  afterEach(() => {
+    layout.restore();
+    window.history.replaceState(null, '', '/');
+  });
+
+  const scrollTo = (list: HTMLElement, top: number) => {
+    list.scrollTop = top;
+    fireEvent.scroll(list);
+  };
+  const nextFrame = () => act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+
+  it('"Load older messages" keeps the messages that the member reads when the answer comes', async () => {
+    const page = pending<ReturnType<typeof ok<{ messages: ChatMessage[]; hasMore: boolean }>>>();
+    vi.spyOn(chat, 'list').mockReturnValue(page.promise);
+    render(room({ initialMessages: five, hasMore: true }));
+    scrollTo(log(), 0);
+    await userEvent.click(screen.getByRole('button', { name: 'Load older messages' }));
+    // The member scrolls while the messages load
+    scrollTo(log(), 50);
+
+    await page.end(ok({ messages: older, hasMore: false }));
+    await nextFrame();
+
+    // Four messages of 200 px came above
+    expect(log().scrollTop).toBe(850);
+  });
+
+  it('"Load older messages" keeps the place when almost the whole log was in view', async () => {
+    layout.scrollHeight = perMessage(90);
+    vi.spyOn(chat, 'list').mockResolvedValue(ok({ messages: older, hasMore: false }));
+    render(room({ initialMessages: five, hasMore: true }));
+    scrollTo(log(), 0);
+    await userEvent.click(screen.getByRole('button', { name: 'Load older messages' }));
+    await nextFrame();
+    expect(log().scrollTop).toBe(360);
+
+    // The log is higher now: it does not go to the bottom for it
+    layout.resize();
+
+    expect(log().scrollTop).toBe(360);
+  });
+
+  it("shows one's own message, wherever the member was reading", async () => {
+    vi.spyOn(chat, 'create').mockResolvedValue(ok(message('m20', 'Hello')));
+    render(room({ initialMessages: five }));
+    scrollTo(log(), 100);
+
+    await userEvent.type(messageField(), 'Hello{Enter}');
+
+    await screen.findByText('Hello');
+    expect(log().scrollTop).toBe(1200);
+  });
+
+  it('keeps the message of a link in view when another one comes before the first scroll event', async () => {
+    window.history.replaceState(null, '', '/#message-m11');
+    Element.prototype.scrollIntoView = vi.fn(() => {
+      log().scrollTop = 0;
+    });
+    render(room({ initialMessages: five }));
+    await waitFor(() => expect(document.getElementById('message-m11')).toHaveFocus());
+
+    await comes(message('m20', 'News', 'ada'));
+
+    expect(log()).toHaveTextContent('News');
+    expect(log().scrollTop).toBe(0);
+  });
+
+  it("in a thread, keeps the place of a reader of older replies, and shows one's own reply", async () => {
+    render(room(withThread));
+    await openThread([1, 2, 3, 4, 5].map((n) => reply(`r${n}`, `Reply ${n}`, 'ada')));
+    const replies = log('Replies');
+    expect(replies.scrollTop).toBe(1000);
+    scrollTo(replies, 100);
+
+    await comes(reply('r6', 'News', 'ada'));
+    expect(replies).toHaveTextContent('News');
+    expect(replies.scrollTop).toBe(100);
+
+    vi.spyOn(chat, 'create').mockResolvedValue(ok(reply('r7', 'Hello')));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reply in the thread' }), 'Hello{Enter}');
+    await waitFor(() => expect(replies).toHaveTextContent('Hello'));
+    expect(replies.scrollTop).toBe(1400);
+  });
+});

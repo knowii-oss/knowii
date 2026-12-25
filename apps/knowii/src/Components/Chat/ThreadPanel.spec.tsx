@@ -35,11 +35,15 @@ function renderPanel(props: Partial<ThreadPanelProps> = {}) {
       parent={parent()}
       replies={[]}
       canWrite={false}
+      hasField={false}
       onReply={() => Promise.resolve(true)}
       item={{} as ThreadPanelProps['item']}
       edited={null}
+      editedText=""
       onSaveEdit={() => Promise.resolve(true)}
       onCancelEdit={vi.fn()}
+      onEditTextChange={vi.fn()}
+      onFocusLost={vi.fn()}
       {...props}
     />,
   );

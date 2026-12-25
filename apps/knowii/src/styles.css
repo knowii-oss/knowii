@@ -265,11 +265,18 @@
 
 /*
  * The messages (Toaster) show at the bottom of the window, 1rem above its edge. On a page that fills a small screen, the
- * message field is there: they go above it, less high in a low window, so that they stay in the window.
+ * message field is there: they go above it, less high in a low window, so that they stay in the window. The form of an edit,
+ * in the room or in a thread, has its buttons in a row under the field: the messages go above both. A field of several lines
+ * goes behind them, its buttons never do.
  */
 :root:has([data-fills-screen]) {
   @variant max-md {
-    --toaster-bottom: min(5rem, 20dvh);
+    --toaster-bottom: min(5.5rem, 30dvh);
+  }
+}
+:root:has([data-fills-screen]):has([data-edits-message]) {
+  @variant max-md {
+    --toaster-bottom: min(9rem, 50dvh);
   }
 }
 

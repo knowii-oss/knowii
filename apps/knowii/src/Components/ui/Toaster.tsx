@@ -143,7 +143,7 @@ export function Toaster() {
 
   // At the bottom on every width (#1795): centered on a phone, at the right from sm up. A message never covers the top
   // bar, the user menu, the panel of the bell or the pop-up of the notifications. A page that has a field at its bottom edge
-  // sets --toaster-bottom (styles.css), so that a message never covers the field (#1582)
+  // sets --toaster-bottom (styles.css), so that a message never covers its buttons (#1582)
   return (
     <section
       ref={region}

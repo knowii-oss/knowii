@@ -17,6 +17,10 @@ export interface ThreadPanelProps {
   parent: ChatMessage | null;
   replies: ChatMessage[] | null;
   canWrite: boolean;
+  /**
+   * The reply field is in the page, out of view while the member may not write: it keeps its text
+   */
+  hasField: boolean;
   onReply: (body: string) => Promise<boolean>;
   /**
    * The shared props of the message items (edit, delete, reactions)
@@ -26,8 +30,14 @@ export interface ThreadPanelProps {
    * The message of the thread that the member edits (#1582): its form takes the place of the reply field
    */
   edited: ChatMessage | null;
+  editedText: string;
   onSaveEdit: (message: ChatMessage, body: string) => Promise<boolean>;
   onCancelEdit: (message: ChatMessage) => void;
+  onEditTextChange: (message: ChatMessage, text: string) => void;
+  /**
+   * The field of the thread went away with the focus. The same function at each render
+   */
+  onFocusLost: () => void;
   // Typing indicators of the thread (#1187)
   typists?: PresenceMember[];
   onTypingChange?: ((typing: boolean) => void) | undefined;
@@ -45,11 +55,15 @@ export function ThreadPanel({
   parent,
   replies,
   canWrite,
+  hasField,
   onReply,
   item,
   edited,
+  editedText,
   onSaveEdit,
   onCancelEdit,
+  onEditTextChange,
+  onFocusLost,
   typists = [],
   onTypingChange,
 }: ThreadPanelProps) {
@@ -76,6 +90,7 @@ export function ThreadPanel({
             {parent.reply_count === 1 ? '1 reply' : `${parent.reply_count} replies`}
           </p>
           <div
+            id="thread-replies"
             ref={attachList}
             role="log"
             aria-label="Replies"
@@ -104,15 +119,18 @@ export function ThreadPanel({
             <ChatEditComposer
               key={edited.cuid}
               message={edited}
+              text={editedText}
               communityCuid={communityCuid}
               onSave={onSaveEdit}
               onCancel={onCancelEdit}
+              onTextChange={onEditTextChange}
+              onFocusLost={onFocusLost}
             />
           )}
-          {canWrite && !parent.deleted_at && (
+          {hasField && !parent.deleted_at && (
             <ChatComposer
               // It keeps its text during an edit
-              hidden={edited !== null}
+              hidden={!canWrite || edited !== null}
               id="thread-composer"
               communityCuid={communityCuid}
               label="Reply in the thread"
@@ -123,6 +141,7 @@ export function ThreadPanel({
               }}
               autoFocus
               onTypingChange={onTypingChange}
+              onFocusLost={onFocusLost}
             />
           )}
         </div>
