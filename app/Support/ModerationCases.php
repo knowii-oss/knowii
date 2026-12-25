@@ -7,8 +7,11 @@ use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiReportItemKind;
+use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
+use App\Models\CommunityResource;
+use App\Models\Event;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\User;
@@ -123,6 +126,67 @@ final class ModerationCases
             ->where('item_cuid', $itemCuid)
             ->where('status', KnowiiModerationCaseStatus::Open->value)
             ->exists();
+    }
+
+    /**
+     * The items, among the given ones, that are under an open report, with one query: the same question as hasOpenCase() for a
+     * mail that holds several items (#1393). The keys are the ones of itemKey()
+     *
+     * @param  list<Post|Comment|ChatMessage|CommunityResource|Event>  $items
+     * @return array<string, true>
+     */
+    public static function openAmong(array $items): array
+    {
+        $ids = [];
+        foreach ($items as $item) {
+            $ids[self::itemColumn($item)][$item->id] = $item->id;
+        }
+        if ($ids === []) {
+            return [];
+        }
+
+        $cases = ModerationCase::query()
+            ->where('status', KnowiiModerationCaseStatus::Open->value)
+            ->where(static function (Builder $query) use ($ids): void {
+                foreach ($ids as $column => $ofColumn) {
+                    $query->orWhereIn($column, $ofColumn);
+                }
+            })
+            ->get(['id', 'post_id', 'comment_id', 'chat_message_id', 'community_resource_id', 'event_id']);
+
+        $open = [];
+        foreach ($cases as $case) {
+            foreach (array_keys($ids) as $column) {
+                $id = $case->getAttribute($column);
+                if (is_int($id)) {
+                    $open[$column.':'.$id] = true;
+                }
+            }
+        }
+
+        return $open;
+    }
+
+    /**
+     * The key of an item in the answer of openAmong()
+     */
+    public static function itemKey(Post|Comment|ChatMessage|CommunityResource|Event $item): string
+    {
+        return self::itemColumn($item).':'.$item->id;
+    }
+
+    /**
+     * @return 'post_id'|'comment_id'|'chat_message_id'|'community_resource_id'|'event_id'
+     */
+    private static function itemColumn(Post|Comment|ChatMessage|CommunityResource|Event $item): string
+    {
+        return match (true) {
+            $item instanceof Post => 'post_id',
+            $item instanceof Comment => 'comment_id',
+            $item instanceof ChatMessage => 'chat_message_id',
+            $item instanceof CommunityResource => 'community_resource_id',
+            $item instanceof Event => 'event_id',
+        };
     }
 
     /**

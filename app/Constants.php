@@ -505,6 +505,9 @@ class Constants
     // "Soon, then together" (#1393, ADR 0084, design 6.2): the first email of a day goes this many minutes after its oldest item
     public const int NOTIFICATION_MAIL_SOON_MINUTES = 10;
 
+    // An item that no email could hold in this many hours waits no more: the list of the notifications has it (#1393)
+    public const int NOTIFICATION_MAIL_ITEM_MAX_AGE_HOURS = 24;
+
     // The emails about replies, mentions and direct messages in one local day of an account, at most (#1393)
     public const int NOTIFICATION_MAILS_PER_LOCAL_DAY = 2;
 
