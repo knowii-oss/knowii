@@ -17,30 +17,19 @@ const KEEP_THE_PAGE = { preserveState: true, preserveScroll: true, preserveFlash
 const savePageInEntry = () =>
   router.replace({ url: `${window.location.pathname}${window.location.search}${window.location.hash}`, ...KEEP_THE_PAGE });
 
-export interface ThreadAddressOptions {
-  /**
-   * False for a room without threads: the address of its page has no thread
-   */
-  enabled: boolean;
-  /**
-   * The address of the page changed, not by the room: "Back", "Forward", a notification. `isLink`: it may name a message to
-   * go to
-   */
-  onChange: (isLink: boolean) => void;
-}
-
 /**
  * The address follows the open thread of a room (#1582): a reload, a shared address and "Back" show the same thread. The
- * returned function writes a thread (its cuid), or none (null), in the address.
+ * returned function writes a thread (its cuid), or none (null), in the address. `onChange` hears each change of the address
+ * that is not of the room ("Back", "Forward", a link, a notification). `isLink`: it may name a message to go to.
  *
  * A thread that opens adds one entry to the browser history, so "Back" closes it. The next threads and a close change that
  * entry: "Back" never walks through every thread that the member read.
  *
  * Between two entries of the page of the room, this hook answers "Back" in place of Inertia (history-moves.ts): the messages,
- * the place in the log and an open form stay. When the history of the tab was cleared, the server
- * is asked for the page, as Inertia does (history-spaces.ts).
+ * the place in the log and an open form stay. When the history of the tab was cleared, the server is asked for the page, as
+ * Inertia does (history-spaces.ts).
  */
-export function useThreadAddress({ enabled, onChange }: ThreadAddressOptions): (threadCuid: string | null) => void {
+export function useThreadAddress(onChange: (isLink: boolean) => void): (threadCuid: string | null) => void {
   const latestOnChange = useRef(onChange);
   // The path of the page of the room: the entries with another path are of other pages
   const path = useRef<string | null>(null);
@@ -48,20 +37,23 @@ export function useThreadAddress({ enabled, onChange }: ThreadAddressOptions): (
   const isAddedEntry = useRef(false);
   // The address that the room read last
   const readAddress = useRef<string | null>(null);
+  // The address of the last "Back" or "Forward": a browser says `hashchange` for it too
+  const movedTo = useRef<string | null>(null);
 
   useEffect(() => {
     latestOnChange.current = onChange;
   }, [onChange]);
 
   useEffect(() => {
-    if (!enabled) {
-      return undefined;
-    }
     path.current = window.location.pathname;
     readAddress.current = window.location.href;
     const isThisPage = () => window.location.pathname === path.current;
     const read = (isLink: boolean) => {
       readAddress.current = window.location.href;
+      if (isLink) {
+        // The entry of a link is not the one that a thread added: "Back" from the next thread comes to it
+        isAddedEntry.current = false;
+      }
       latestOnChange.current(isLink);
     };
 
@@ -72,7 +64,9 @@ export function useThreadAddress({ enabled, onChange }: ThreadAddressOptions): (
       // The page that the member asked for before "Back" does not come any more
       router.cancelAll({ async: false });
       isAddedEntry.current = threadInAddress() !== null;
-      if (event.state === null) {
+      // Without a state: a link to a message in the page, or an address that the member typed
+      movedTo.current = event.state ? window.location.href : null;
+      if (!event.state) {
         savePageInEntry();
       } else {
         router.decryptHistory().then(
@@ -83,7 +77,18 @@ export function useThreadAddress({ enabled, onChange }: ThreadAddressOptions): (
           },
           () => {
             if (isThisPage()) {
-              router.visit(window.location.href, { preserveState: true, preserveScroll: true, replace: true });
+              router.visit(window.location.href, {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+                // The answer has the address of its request: the member can have opened a thread since then
+                onSuccess: () => {
+                  if (isThisPage() && readAddress.current !== null && readAddress.current !== window.location.href) {
+                    window.history.replaceState(window.history.state, '', readAddress.current);
+                    savePageInEntry();
+                  }
+                },
+              });
             }
           },
         );
@@ -92,7 +97,10 @@ export function useThreadAddress({ enabled, onChange }: ThreadAddressOptions): (
       return true;
     });
     // A line of the notifications panel: it writes the address itself
-    const onHashChange = () => {
+    const onHashChange = (event: HashChangeEvent) => {
+      if (event.newURL !== '' && event.newURL === movedTo.current) {
+        return;
+      }
       savePageInEntry();
       read(true);
     };
@@ -104,11 +112,13 @@ export function useThreadAddress({ enabled, onChange }: ThreadAddressOptions): (
       }
     });
     return () => {
+      // An answer that comes later finds no page of the room
+      path.current = null;
       stopHistoryMoves();
       window.removeEventListener('hashchange', onHashChange);
       stopNavigate();
     };
-  }, [enabled]);
+  }, []);
 
   return useCallback((threadCuid: string | null) => {
     const url = new URL(window.location.href);

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ChatMessage } from '@knowii/common';
+import { AppDataProvider } from '@knowii/common';
 import { spyOnFollowApi } from '@/test-utils/notifications';
 import { ThreadPanel } from './ThreadPanel';
 import { typedText } from './typed-texts';
@@ -48,6 +49,7 @@ function renderPanel(props: Partial<ThreadPanelProps> = {}) {
       onFocusLost={vi.fn()}
       {...props}
     />,
+    { wrapper: AppDataProvider },
   );
 }
 

@@ -1,10 +1,11 @@
 import type { KeyboardEvent, ReactNode } from 'react';
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { FaXmark } from 'react-icons/fa6';
 import type { ChatMessage, PresenceMember } from '@knowii/common';
+import { useAppData } from '@knowii/common';
 import { TypingIndicator } from '@/Components/Presence/TypingIndicator';
 import { ThreadFollowControl } from '@/Components/Notifications/ThreadFollowControl';
-import { Button, Drawer, EmptyState, Spinner, useCoarsePointer } from '@/Components/ui';
+import { Button, Drawer, EmptyState, Spinner, Textarea, useCoarsePointer } from '@/Components/ui';
 import { ChatComposer } from './ChatComposer';
 import { ChatEditComposer } from './ChatEditComposer';
 import type { ChatMessageItemProps } from './ChatMessageItem';
@@ -16,6 +17,17 @@ import { useStickToBottom } from './use-stick-to-bottom';
 const TITLE_ID = 'thread-title';
 const CLOSE_ID = 'thread-close';
 const CLOSE_LABEL = 'Close the thread';
+
+/**
+ * Gives the focus to a part of the thread, and brings the whole column in view, with its buttons: a focus alone does not
+ * scroll to a field when a part of it shows. In a window that is lower than the column, the element. One scroll: the page
+ * scrolls smoothly, and a second one stops the first
+ */
+function focusInThread(element: HTMLElement | null): void {
+  element?.focus({ preventScroll: true });
+  const column = element?.closest('[data-thread-column]');
+  (column && column.clientHeight <= window.innerHeight ? column : element)?.scrollIntoView({ block: 'nearest' });
+}
 
 interface ThreadContentProps {
   /**
@@ -81,6 +93,45 @@ export function ThreadPanel({ thread, ...props }: ThreadPanelProps) {
     <Drawer open={thread !== null} onClose={props.onClose} side="right" title="Thread" closeLabel={CLOSE_LABEL} className="sm:max-w-md">
       {content}
     </Drawer>
+  );
+}
+
+/**
+ * What the member typed for a thread where nobody can reply any more: it stays, to read and to copy
+ */
+function UnsentReply({ text }: { text: TypedText }) {
+  const { showToast } = useAppData();
+  const value = useSyncExternalStore(text.subscribe, text.get);
+  if (value.trim() === '') {
+    return null;
+  }
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      showToast({ severity: 'success', summary: 'Reply copied' });
+    } catch {
+      showToast({ severity: 'error', summary: 'Could not copy the reply', detail: 'Select the text, then copy it.' });
+    }
+  };
+
+  return (
+    <div className="flex shrink-0 flex-col gap-2">
+      <label htmlFor="thread-unsent-reply" className="text-sm">
+        Your reply was not sent. You can copy it.
+      </label>
+      <Textarea
+        id="thread-unsent-reply"
+        readOnly
+        rows={2}
+        className="min-h-16"
+        value={value}
+        onFocus={(event) => event.currentTarget.select()}
+      />
+      <Button variant="secondary" size="sm" className="touch-target self-start" onClick={() => void copy()}>
+        Copy the reply
+      </Button>
+    </div>
   );
 }
 
@@ -154,10 +205,10 @@ function ThreadContent({
     }
     const field = document.getElementById('thread-composer');
     if (field instanceof HTMLTextAreaElement && !field.closest('[hidden]') && !coarsePointer) {
-      field.focus();
+      focusInThread(field);
       field.setSelectionRange(field.value.length, field.value.length);
     } else if (asColumn) {
-      document.getElementById(coarsePointer ? CLOSE_ID : TITLE_ID)?.focus();
+      focusInThread(document.getElementById(coarsePointer ? CLOSE_ID : TITLE_ID));
     }
   }, [focusRequest, takesFocus, asColumn, coarsePointer]);
 
@@ -235,6 +286,7 @@ function ThreadContent({
           The first message was deleted. Nobody can reply in this thread.
         </p>
       )}
+      {parent.deleted_at && <UnsentReply text={replyText} />}
       {edited && (
         <ChatEditComposer
           key={edited.message.cuid}
@@ -253,6 +305,8 @@ function ThreadContent({
           id="thread-composer"
           communityCuid={communityCuid}
           label="Reply in the thread"
+          // One row of the field, also at 320 px
+          placeholder="Reply"
           text={replyText}
           onSend={(body) => {
             // One's own reply shows, wherever the member was reading

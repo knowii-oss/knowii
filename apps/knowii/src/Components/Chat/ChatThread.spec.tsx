@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { ChatMessage, ChatThread } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
-import { emitPresenceHere, emitSocketEvent, emitWhisper, sentWhispers } from '@/test-utils/fake-echo';
+import { emitConnectionState, emitPresenceHere, emitSocketEvent, emitWhisper, sentWhispers } from '@/test-utils/fake-echo';
 import { fakeRouter, goInHistory, visitSamePage } from '@/test-utils/fake-router';
 import { stubListLayout } from '@/test-utils/list-layout';
 import { stubScreen } from '@/test-utils/pointer';
@@ -92,6 +92,13 @@ const open = async (cuid: string) => {
   await userEvent.click(opener(cuid));
   await screen.findByRole('log', { name: 'Replies' });
 };
+// The entry before the page of the room is of another page
+const comeFromTheDashboard = () => {
+  window.history.pushState({ page: {} }, '', '/dashboard');
+  window.history.pushState({ page: {} }, '', PAGE);
+};
+const goLive = (payload: Record<string, unknown>) =>
+  act(async () => emitSocketEvent('community.c1.space.s1', 'space.message.updated', { space_cuid: 's1', ...payload }));
 const afterDrawer = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 const close = () => userEvent.click(screen.getByRole('button', { name: 'Close the thread' }));
 
@@ -178,6 +185,8 @@ describe('the place of the thread (#1582)', () => {
     expect(list).toContainElement(document.getElementById('thread-message-m1'));
     expect(list).toContainElement(document.getElementById('thread-message-r11'));
     expect(list).not.toContainElement(replyField());
+    // One row at 320 px
+    expect(replyField()).toHaveAttribute('placeholder', 'Reply');
   });
 
   it('has no accessibility defect as a column', async () => {
@@ -256,7 +265,8 @@ describe('the address follows the open thread (#1582)', () => {
     window.removeEventListener('popstate', forOthers);
   });
 
-  it('adds an entry again for a thread that opens after "Back"', async () => {
+  it('adds an entry again for a thread that opens after "Back": the next "Back" does not leave the space', async () => {
+    comeFromTheDashboard();
     render(room());
     await open('m1');
     await goInHistory(-1);
@@ -266,6 +276,131 @@ describe('the address follows the open thread (#1582)', () => {
 
     expect(address()).toBe(PAGE);
     noColumn();
+  });
+
+  it('adds an entry again after a link to the page of the room: "Back" does not open the thread of before the link', async () => {
+    comeFromTheDashboard();
+    render(room());
+    await open('m1');
+    await visitSamePage(PAGE);
+
+    await open('m2');
+    await goInHistory(-1);
+
+    expect(address()).toBe(PAGE);
+    noColumn();
+  });
+
+  it('"Back" does not go to the message of the link that the page opened with', async () => {
+    window.history.replaceState({ page: {} }, '', `${PAGE}#message-m2`);
+    render(room());
+    await waitFor(() => expect(document.getElementById('message-m2')).toHaveFocus());
+    await open('m1');
+
+    await goInHistory(-1);
+    await afterDrawer();
+
+    expect(address()).toBe(`${PAGE}#message-m2`);
+    expect(opener('m1')).toHaveFocus();
+  });
+
+  it('gives a page to an entry that has none, without a question to the server', async () => {
+    window.history.replaceState(null, '', PAGE);
+    render(room());
+    window.history.pushState({ page: {} }, '', `${PAGE}?thread=m1`);
+    fakeRouter.replace.mockClear();
+
+    await goInHistory(-1);
+
+    expect(fakeRouter.replace).toHaveBeenCalledOnce();
+    expect(fakeRouter.decryptHistory).not.toHaveBeenCalled();
+    expect(fakeRouter.visit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['readable', () => Promise.resolve({})],
+    ['cleared', () => Promise.reject(new Error('Unable to decrypt history'))],
+  ])('writes nothing and asks nothing for another page that came while the history was read: %s', async (_case, end) => {
+    let finish: () => void = () => undefined;
+    fakeRouter.decryptHistory.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)).then(end));
+    render(room());
+    await open('m1');
+    await goInHistory(-1);
+    fakeRouter.replace.mockClear();
+    window.history.pushState({ page: {} }, '', '/dashboard');
+
+    await act(async () => finish());
+
+    expect(fakeRouter.replace).not.toHaveBeenCalled();
+    expect(fakeRouter.visit).not.toHaveBeenCalled();
+  });
+
+  it('keeps the thread that the member opened while the server was asked for the page', async () => {
+    fakeRouter.decryptHistory.mockRejectedValueOnce(new Error('Unable to decrypt history'));
+    render(room());
+    await open('m1');
+    await goInHistory(-1);
+    const visit = fakeRouter.visit.mock.calls[0] as unknown as [string, { onSuccess: () => void }];
+    await open('m2');
+
+    // The answer has the address of its request
+    window.history.replaceState({ page: {} }, '', PAGE);
+    act(() => visit[1].onSuccess());
+
+    expect(address()).toBe(`${PAGE}?thread=m2`);
+    expect(column()).toHaveTextContent('Answer to the second');
+  });
+
+  it('goes to the message of a link in the page', async () => {
+    render(room());
+    await act(async () => {
+      window.location.hash = 'message-m2';
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    await waitFor(() => expect(document.getElementById('message-m2')).toHaveFocus());
+  });
+
+  it('leaves the address alone when the server answers after the room is gone', async () => {
+    fakeRouter.decryptHistory.mockRejectedValueOnce(new Error('Unable to decrypt history'));
+    const { unmount } = render(room());
+    await open('m1');
+    await goInHistory(-1);
+    const visit = fakeRouter.visit.mock.calls[0] as unknown as [string, { onSuccess: () => void }];
+    await open('m2');
+    window.history.replaceState({ page: {} }, '', PAGE);
+    unmount();
+
+    act(() => visit[1].onSuccess());
+
+    expect(address()).toBe(PAGE);
+  });
+
+  it('hears no address any more once the page of the room is gone', async () => {
+    const { unmount } = render(room());
+    unmount();
+    fakeRouter.on.mock.results.forEach(({ value }) => expect(value).toHaveBeenCalledOnce());
+    fakeRouter.replace.mockClear();
+    vi.mocked(chat.thread).mockClear();
+
+    act(() => {
+      window.history.pushState(null, '', `${PAGE}?thread=m1`);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    await visitSamePage(`${PAGE}?thread=m2`);
+
+    expect(fakeRouter.replace).not.toHaveBeenCalled();
+    expect(chat.thread).not.toHaveBeenCalled();
+  });
+
+  it('does not load again a thread that shows', async () => {
+    render(room());
+    await open('m1');
+
+    await visitSamePage(`${PAGE}?thread=m1&from=mail`);
+
+    expect(chat.thread).toHaveBeenCalledOnce();
+    expect(column()).toHaveTextContent('Answer to the first');
   });
 
   it('"Back" to another page is for the router', async () => {
@@ -290,11 +425,10 @@ describe('the address follows the open thread (#1582)', () => {
 
     await goInHistory(-1);
 
-    expect(fakeRouter.visit).toHaveBeenCalledExactlyOnceWith(`${window.location.origin}${PAGE}`, {
-      preserveState: true,
-      preserveScroll: true,
-      replace: true,
-    });
+    expect(fakeRouter.visit).toHaveBeenCalledExactlyOnceWith(
+      `${window.location.origin}${PAGE}`,
+      expect.objectContaining({ preserveState: true, preserveScroll: true, replace: true }),
+    );
     expect(fakeRouter.replace).not.toHaveBeenCalled();
   });
 
@@ -335,7 +469,7 @@ describe('the address follows the open thread (#1582)', () => {
     expect(window.history.state).not.toBeNull();
   });
 
-  it('means nothing in a conversation, which has no threads', () => {
+  it('means nothing in a conversation, which has no threads', async () => {
     window.history.replaceState({ page: {} }, '', `${PAGE}?thread=m1`);
     const { thread: _none, ...withoutThreads } = backend;
     render(room({ backend: withoutThreads }));
@@ -343,6 +477,12 @@ describe('the address follows the open thread (#1582)', () => {
     noColumn();
     expect(chat.thread).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /1 reply/ })).toBeNull();
+    // A link to a message of it works
+    act(() => {
+      window.history.pushState(null, '', `${PAGE}#message-m2`);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    await waitFor(() => expect(document.getElementById('message-m2')).toHaveFocus());
     // It fills the width that its page gives it
     expect(screen.getByRole('region', { name: 'Chat of General' })).not.toHaveClass('max-w-3xl');
   });
@@ -371,6 +511,13 @@ describe('a thread that cannot show (#1582)', () => {
 
     await within(column()).findByText('This thread is not available');
     expect(column()).not.toHaveTextContent('First question');
+
+    // Also when its first message changes
+    vi.spyOn(chat, 'get').mockResolvedValue(ok({ ...first, body_html: '<p>Changed question</p>' }));
+    await goLive({ message_cuid: 'm1' });
+    expect(document.getElementById('message-m1')).toHaveTextContent('Changed question');
+    expect(column()).toHaveTextContent('This thread is not available');
+    expect(column()).not.toHaveTextContent('Changed question');
   });
 
   it.each([0, 500])('can load again after a failure (%i)', async (status) => {
@@ -388,6 +535,44 @@ describe('a thread that cannot show (#1582)', () => {
     expect(replyField()).toHaveValue('A reply');
   });
 
+  it('loads again when the member presses its button in the room', async () => {
+    vi.spyOn(chat, 'thread').mockResolvedValueOnce(refused(500));
+    render(room());
+    await userEvent.click(opener('m1'));
+    await within(column()).findByRole('alert');
+
+    await userEvent.click(opener('m1'));
+
+    expect(await within(column()).findByText('Answer to the first')).toBeInTheDocument();
+  });
+
+  it('shows the reply that was not sent, to read and to copy, when its first message is deleted', async () => {
+    render(room());
+    await open('m1');
+    expect(screen.queryByLabelText(/^Your reply was not sent/)).toBeNull();
+    await userEvent.type(replyField(), 'Long words');
+    vi.spyOn(chat, 'get').mockResolvedValue(
+      ok({ ...first, body: null, body_html: null, deleted_at: new Date() } as unknown as ChatMessage),
+    );
+
+    await goLive({ message_cuid: 'm1' });
+
+    expect(screen.queryByRole('textbox', { name: 'Reply in the thread' })).toBeNull();
+    const kept = within(column()).getByLabelText('Your reply was not sent. You can copy it.');
+    expect(kept).toHaveValue('Long words');
+    expect(kept).toHaveAttribute('readonly');
+    expect(within(column()).queryByRole('button', { name: 'Send' })).toBeNull();
+    const user = userEvent.setup();
+    const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValueOnce().mockRejectedValueOnce(new Error('refused'));
+    const button = within(column()).getByRole('button', { name: 'Copy the reply' });
+    await user.click(button);
+    expect(copy).toHaveBeenLastCalledWith('Long words');
+    // The browser can refuse: the text is there to select
+    await user.click(button);
+    expect(copy).toHaveBeenCalledTimes(2);
+    expect(kept).toHaveValue('Long words');
+  });
+
   it('of a deleted message keeps its replies, and says that nobody can reply', async () => {
     const deleted = { ...first, body: null, body_html: null, author: null, deleted_at: new Date() } as unknown as ChatMessage;
     vi.spyOn(chat, 'thread').mockResolvedValue(ok({ message: deleted, replies: threads['m1']?.replies ?? [] }));
@@ -398,6 +583,7 @@ describe('a thread that cannot show (#1582)', () => {
     expect(column()).toHaveTextContent('This message was deleted.');
     expect(column()).toHaveTextContent('The first message was deleted. Nobody can reply in this thread.');
     expect(within(column()).queryByRole('textbox')).toBeNull();
+    expect(within(column()).queryByText(/^Your reply was not sent/)).toBeNull();
   });
 });
 
@@ -558,6 +744,50 @@ describe('only the last opened thread shows (#1582)', () => {
     layout.restore();
   });
 
+  it('keeps the replies on the screen while it loads again, and when that fails', async () => {
+    render(room());
+    await open('m1');
+    const answers = slowThreads();
+
+    await visitSamePage(`${PAGE}?thread=m1#message-r11`);
+    expect(column()).toHaveTextContent('Answer to the first');
+
+    await answers[0]?.end(refused(500));
+    expect(within(column()).getByRole('alert')).toHaveTextContent('The thread did not load.');
+    expect(column()).toHaveTextContent('Answer to the first');
+  });
+
+  it('loads again after a lost connection, with the replies of that time', async () => {
+    render(room());
+    act(() => emitConnectionState('unavailable', 'connected'));
+    expect(chat.thread).not.toHaveBeenCalled();
+    await open('m1');
+    vi.mocked(chat.thread).mockResolvedValue(
+      ok({ message: { ...first, reply_count: 2 }, replies: [...(threads['m1']?.replies ?? []), reply('r12', 'Meanwhile', 'm1')] }),
+    );
+
+    await act(async () => emitConnectionState('unavailable', 'connected'));
+
+    expect(column()).toHaveTextContent('Meanwhile');
+    expect(within(column()).getByText('2 replies')).toBeInTheDocument();
+  });
+
+  it('keeps a reply that comes while it loads: the answer of the server can be older', async () => {
+    const answers = slowThreads();
+    render(room());
+    await userEvent.click(opener('m1'));
+    vi.spyOn(chat, 'get').mockImplementation((_community, _space, cuid) =>
+      Promise.resolve(ok(cuid === 'm1' ? { ...first, reply_count: 2 } : reply('r12', 'Just now', 'm1'))),
+    );
+    await goLive({ message_cuid: 'r12', parent_cuid: 'm1' });
+
+    await answers[0]?.end();
+
+    expect(within(column()).getByText('2 replies')).toBeInTheDocument();
+    expect(within(screen.getByRole('log', { name: 'Replies' })).getAllByRole('listitem')).toHaveLength(2);
+    expect(column()).toHaveTextContent('Just now');
+  });
+
   it('a live reply goes to its own thread', async () => {
     render(room());
     await open('m2');
@@ -628,6 +858,23 @@ describe('the focus of a thread (#1582)', () => {
 
     await waitFor(() => expect(drawer()).toContainElement(document.activeElement as HTMLElement));
     expect(replyField()).not.toHaveFocus();
+  });
+
+  it.each([
+    ['the whole column in view, with its buttons', 700, 'column'],
+    ['the field in view in a window that is lower than the column', 500, 'thread-composer'],
+  ])('brings %s, with one scroll', async (_case, windowHeight, expected) => {
+    vi.stubGlobal('innerHeight', windowHeight);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(560);
+    const seen: string[] = [];
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+      seen.push(this.hasAttribute('data-thread-column') ? 'column' : this.id);
+    });
+    render(room());
+    await open('m1');
+
+    expect(replyField()).toHaveFocus();
+    expect(seen).toEqual([expected]);
   });
 
   it('goes to the title without the right to write', async () => {
@@ -804,6 +1051,27 @@ describe('Escape and the column (#1582)', () => {
   });
 });
 
+describe('the edit of another reply (#1582)', () => {
+  it('takes the focus, with the text of that reply', async () => {
+    vi.spyOn(chat, 'thread').mockResolvedValue(
+      ok({ message: first, replies: [reply('r11', 'One', 'm1', 'me'), reply('r12', 'Two', 'm1', 'me')] }),
+    );
+    render(room());
+    await open('m1');
+    const edit = (cuid: string) =>
+      userEvent.click(
+        within(document.getElementById(`thread-message-${cuid}`) as HTMLElement).getByRole('button', { name: 'Edit the message by Me' }),
+      );
+    await edit('r11');
+
+    await edit('r12');
+
+    const field = screen.getByRole('textbox', { name: 'Edit your message' });
+    expect(field).toHaveValue('Two');
+    expect(field).toHaveFocus();
+  });
+});
+
 describe('the edit of the first message of a thread (#1582)', () => {
   it('opens one form, in the place where the member pressed "Edit"', async () => {
     render(room());
@@ -872,6 +1140,21 @@ describe('the room beside a thread (#1582)', () => {
       emitSocketEvent('community.c1.space.s1', 'space.message.created', { space_cuid: 's1', message_cuid: 'm9', parent_cuid: null }),
     );
     expect(log.scrollTop).toBe(1400);
+    layout.restore();
+  });
+
+  it('does not move under a drawer: its width does not change', async () => {
+    changeScreen({ width: 1279 });
+    const layout = stubListLayout(1000, 400);
+    render(room());
+    const log = screen.getByRole('log', { name: 'Messages' });
+    // Near the bottom
+    log.scrollTop = 550;
+    fireEvent.scroll(log);
+
+    await open('m1');
+
+    expect(log.scrollTop).toBe(550);
     layout.restore();
   });
 

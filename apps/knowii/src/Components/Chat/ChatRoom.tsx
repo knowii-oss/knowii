@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Author, ApiResult, ChatMessage, ContentRemovalInput, PresenceMember } from '@knowii/common';
-import { CONVERSATION_EVENTS, useAppData, usePresence, useSocket } from '@knowii/common';
+import { CONVERSATION_EVENTS, useAppData, usePresence, useSocket, useSocketReconnected } from '@knowii/common';
 import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
 import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
@@ -14,6 +14,7 @@ import { ChatEditComposer } from './ChatEditComposer';
 import { ChatMessageItem } from './ChatMessageItem';
 import { ThreadPanel } from './ThreadPanel';
 import type { ChatBackend } from './chat-backend';
+import { withMessage, withOlder } from './message-list';
 import { THREAD_COLUMN_QUERY } from './thread-column';
 import type { TypedText } from './typed-texts';
 import { textsOfRoom } from './typed-texts';
@@ -75,17 +76,6 @@ const QUIET_MS = 1000;
 
 type Place = 'room' | 'thread';
 
-const sortByTime = (messages: ChatMessage[]) =>
-  [...messages].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
-
-const upsert = (list: ChatMessage[], message: ChatMessage) => {
-  const exists = list.some((item) => item.cuid === message.cuid);
-  return sortByTime(exists ? list.map((item) => (item.cuid === message.cuid ? message : item)) : [...list, message]);
-};
-
-const withOlder = (older: ChatMessage[], shown: ChatMessage[]) =>
-  sortByTime([...older.filter((item) => !shown.some((message) => message.cuid === item.cuid)), ...shown]);
-
 const olderLoadedText = (count: number) => (count === 1 ? '1 older message loaded' : `${count} older messages loaded`);
 
 const messageInAddress = (): string | null =>
@@ -109,7 +99,12 @@ export function ChatRoom(props: ChatRoomProps) {
   // The message that the member edits, and where: the first message of a thread is in the room and in the thread
   const [editing, setEditing] = useState<{ cuid: string; place: Place } | null>(null);
   // What the member typed and did not send, in the room and in each thread: no field that goes away takes it along
-  const texts = textsOfRoom(currentUserCuid, props.live.type === 'space' ? props.live.spaceCuid : props.live.conversationCuid);
+  const texts = textsOfRoom(currentUserCuid, {
+    communityCuid: props.communityCuid,
+    communitySlug: props.communitySlug,
+    roomCuid: props.live.type === 'space' ? props.live.spaceCuid : props.live.conversationCuid,
+    isSpace: props.live.type === 'space',
+  });
   // The message field stays in the page, out of view, when the member may no longer write: it keeps its text (a block that
   // the member takes back)
   const [hasField, setHasField] = useState(props.canWrite);
@@ -122,7 +117,7 @@ export function ChatRoom(props: ChatRoomProps) {
   const [deleting, setDeleting] = useState(false);
   const latest = useRef({ messages, hasMore, editing, threadCuid: null as string | null, threadLoaded: false });
   const findMessage = useCallback((cuid: string) => latest.current.messages.find((message) => message.cuid === cuid) ?? null, []);
-  const { thread, show: showThread, change: changeThread } = useOpenThread(backend.thread, findMessage, threadInAddress);
+  const { thread, show: showThread, receive: receiveInThread } = useOpenThread(backend.thread, findMessage, threadInAddress);
   const threadCuid = thread?.cuid ?? null;
   const asColumn = useMediaQuery(THREAD_COLUMN_QUERY);
   // The form goes away when the message is deleted, when its thread closes, or when the member may no longer edit
@@ -209,10 +204,8 @@ export function ChatRoom(props: ChatRoomProps) {
 
   const applyMessage = useCallback(
     (message: ChatMessage) => {
+      receiveInThread(message);
       if (message.parent_cuid) {
-        changeThread((current) =>
-          current.replies && current.cuid === message.parent_cuid ? { ...current, replies: upsert(current.replies, message) } : current,
-        );
         return;
       }
       setMessages((current) => {
@@ -223,11 +216,10 @@ export function ChatRoom(props: ChatRoomProps) {
           oldest !== undefined &&
           new Date(message.created_at) < new Date(oldest.created_at) &&
           !current.some((item) => item.cuid === message.cuid);
-        return isBeforeLog ? current : upsert(current, message);
+        return isBeforeLog ? current : withMessage(current, message);
       });
-      changeThread((current) => (current.cuid === message.cuid && current.problem !== 'gone' ? { ...current, message } : current));
     },
-    [changeThread],
+    [receiveInThread],
   );
 
   const reload = useCallback(
@@ -259,6 +251,13 @@ export function ChatRoom(props: ChatRoomProps) {
       }
     },
   });
+
+  // The replies of the time without a connection: a column can stay open for long
+  useSocketReconnected(() => {
+    if (threadCuid !== null && latest.current.threadLoaded) {
+      void showThread(threadCuid);
+    }
+  }, currentUserCuid !== null);
 
   // The button that opened the thread
   const opener = useRef<HTMLElement | null>(null);
@@ -372,7 +371,7 @@ export function ChatRoom(props: ChatRoomProps) {
     },
     [fetchThread, leaveThread, listMessages, showThread],
   );
-  const writeThreadInAddress = useThreadAddress({ enabled: fetchThread !== undefined, onChange: (isLink) => void followAddress(isLink) });
+  const writeThreadInAddress = useThreadAddress((isLink) => void followAddress(isLink));
   // Once, for the address that the page opened with
   const followed = useRef(false);
   useEffect(() => {

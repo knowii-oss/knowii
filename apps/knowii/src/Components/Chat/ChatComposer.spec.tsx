@@ -67,6 +67,41 @@ describe('the text of the field (#1582)', () => {
     expect(onTypingChange).toHaveBeenLastCalledWith(true);
   });
 
+  it.each([
+    ['goes in the text', null, 'Look:\n![A beach](/storage/uploads/a.webp)\n'],
+    ['never goes over what the member typed since then', 'New words', 'New words'],
+  ])('an image that ends after the field is gone %s', async (_case, typedSince, left) => {
+    URL.createObjectURL = vi.fn(() => 'blob:a');
+    URL.revokeObjectURL = vi.fn();
+    let end: () => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities.uploads, 'image').mockReturnValue(
+      new Promise((resolve) => {
+        end = () => resolve({ ok: true, message: '', data: { url: '/storage/uploads/a.webp' } } as never);
+      }),
+    );
+    const text = typedText('Look:');
+    const { container, unmount } = render(
+      <AppDataProvider>
+        <ChatComposer id="composer" communityCuid="c1" label="Message General" onSend={vi.fn()} text={text} />
+      </AppDataProvider>,
+    );
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message General' });
+    await userEvent.click(field);
+    field.setSelectionRange(5, 5);
+    const file = new File(['a'], 'a.png', { type: 'image/png' });
+    await userEvent.upload(container.querySelector('input[type=file]') as HTMLInputElement, file);
+    await userEvent.type(screen.getByRole('textbox', { name: /describ|alt/i }), 'A beach');
+    await userEvent.click(screen.getByRole('button', { name: /^Insert/ }));
+    unmount();
+    if (typedSince) {
+      text.set(typedSince);
+    }
+
+    await act(async () => end());
+
+    expect(text.get()).toBe(left);
+  });
+
   it('is empty once the message is sent, and stays when the send is refused', async () => {
     const onTypingChange = vi.fn();
     const onSend = vi.fn(() => Promise.resolve(false));
@@ -109,7 +144,7 @@ describe('the buttons of an edit (#1582)', () => {
       { onCancel: vi.fn(), submitLabel: 'Save' },
       ['grid-rows-[auto_minmax(0,1fr)_auto]', 'compact-editor:grid-rows-[minmax(0,1fr)_auto_auto]'],
     ],
-    ['a new message', {}, ['grid-rows-[minmax(0,1fr)_auto]']],
+    ['a new message', {}, ['grid-rows-[minmax(0,1fr)]']],
   ])('stay in view under a long text of %s: only the field gets lower, and scrolls', (_case, props, rows) => {
     const { field } = renderComposer(props);
 

@@ -15,7 +15,7 @@ export const fakeRouter = {
   decryptHistory: vi.fn(() => Promise.resolve({})),
   on: vi.fn((_event: string, listener: () => void) => {
     listeners.add(listener);
-    return () => listeners.delete(listener);
+    return vi.fn(() => listeners.delete(listener));
   }),
 };
 

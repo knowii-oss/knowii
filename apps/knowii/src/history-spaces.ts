@@ -1,4 +1,5 @@
 import { router } from '@inertiajs/react';
+import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from './Components/Chat/typed-texts';
 
 /*
  * When the access to a space ends, the tab forgets the pages of that space. Inertia keeps each page in the history of the
@@ -15,6 +16,10 @@ import { router } from '@inertiajs/react';
  * To forget the key changes nothing on the screen: no visit starts, and an open form keeps its text. The key is one for the
  * whole history of the tab, so the pages of the other spaces are asked again too.
  *
+ * What the member typed in a chat space and did not send goes too (typed-texts.ts): at a navigation without the space, and
+ * at the page without access for the whole community. Not at the other refusals, which can be a wrong address, and not at
+ * case 3, which says nothing of an access.
+ *
  * The tab keeps only the cuids of the spaces that it could read, by community, in memory and in its `sessionStorage`, which
  * also lives through a full load of the page.
  *
@@ -30,6 +35,8 @@ import { router } from '@inertiajs/react';
 
 export const HISTORY_SPACES_KEY = 'knowii:history-spaces';
 
+const NO_ACCESS_PAGE = 'Communities/NoAccess';
+
 /**
  * The cuids of the spaces that the reader can open. The public chat spaces are apart: the public page of a community never
  * names them (App\Support\PublicCommunity::tree)
@@ -42,6 +49,7 @@ export interface ReadableSpaces {
 export interface ShownPage {
   component: string;
   props: unknown;
+  url?: string;
 }
 
 // The spaces that this document could read last, by community: undefined before the first look at the storage of the tab
@@ -79,7 +87,7 @@ export function readableSpacesOf(props: unknown): ({ community: string } & Reada
  * page without access of a community
  */
 export function isRefusedPage({ component, props }: ShownPage): boolean {
-  if (component === 'Communities/NoAccess') {
+  if (component === NO_ACCESS_PAGE) {
     return true;
   }
 
@@ -131,6 +139,11 @@ export function forgetHistory(): void {
 export function forgetHistoryOfClosedSpaces(page: ShownPage): boolean {
   const known = remembered();
   if (isRefusedPage(page)) {
+    // The reader is not a member. The page can name nothing of the community: its address does
+    const [, area, slug] = page.component === NO_ACCESS_PAGE ? new URL(page.url ?? '', window.location.origin).pathname.split('/') : [];
+    if (area === 'community' && slug) {
+      forgetTextsOfCommunity(decodeURIComponent(slug));
+    }
     // The spaces stay known: the next navigation of the community says which one closed
     const reads = Object.keys(known).length > 0;
     if (reads) {
@@ -152,6 +165,7 @@ export function forgetHistoryOfClosedSpaces(page: ShownPage): boolean {
   if (closed) {
     forgetHistory();
   }
+  forgetTextsOfClosedSpaces(shown.community, open);
   remember({ ...remembered(), [shown.community]: { spaces: shown.spaces, publicChats } });
 
   return closed;
