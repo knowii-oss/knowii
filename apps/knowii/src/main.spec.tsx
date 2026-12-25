@@ -54,6 +54,8 @@ const postOf = (cuid: string) => ({
 
 interface Answer {
   component: string;
+  // The address of the page, when the server sends the reader to another one than the address of the visit
+  url?: string;
   props: Record<string, unknown>;
 }
 
@@ -209,7 +211,7 @@ beforeAll(async () => {
       return Promise.resolve({
         status: 200,
         headers: { 'x-inertia': 'true' },
-        data: JSON.stringify(pageAt(url.pathname, { ...answer, props })),
+        data: JSON.stringify(pageAt(answer.url ?? url.pathname, { ...answer, props })),
       });
     },
   });
@@ -285,6 +287,44 @@ describe('the start of the application', () => {
 
     await visit(spaceUrl('plans'), spacePage('plans', ['plans'], 'grace'));
     expect(order).toContain('clear');
+  });
+});
+
+describe('the comment that an email names (#1393)', () => {
+  it('has the focus and stays in view after the sign-in: the page does not go back to its top', async () => {
+    const { component, props } = postPage('notes');
+    const comment = {
+      cuid: 'k1',
+      parent_cuid: null,
+      body: 'The reply',
+      body_html: '<p>The reply</p>',
+      author: { cuid: 'grace', name: 'Grace', username: 'grace', avatar_url: null },
+      reactions: [],
+      replies: [],
+      deleted_at: null,
+      edited_at: null,
+      created_at: '2026-12-01T10:00:00Z',
+      updated_at: '2026-12-01T10:00:00Z',
+    };
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    // The sign-in answers with the page of the button. The browser did not send the part after "#"
+    answers.set('/login', {
+      component,
+      url: `${postUrl('notes')}?comment=k1`,
+      props: { ...props, comments: [comment], commentsPagination: ONE_PAGE },
+    });
+    vi.mocked(window.scrollTo).mockClear();
+
+    await act(async () => {
+      await router.visit('/login', { method: 'post' });
+    });
+
+    const article = await screen.findByRole('article', { name: 'Comment by Grace' });
+    expect(article).toHaveFocus();
+    expect(scrollIntoView.mock.contexts).toContain(article);
+    expect(window.location.hash).toBe('#comment-k1');
+    expect(window.scrollTo).not.toHaveBeenCalled();
   });
 });
 

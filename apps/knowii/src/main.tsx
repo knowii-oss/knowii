@@ -19,6 +19,7 @@ import { startPageViews } from './statistics';
 import { startHistoryOfOneAccount } from './history-account';
 import { startHistoryMoves } from './history-moves';
 import { startHistoryOfReadableSpaces } from './history-spaces';
+import { startItemsInAddresses } from './item-in-address';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
@@ -31,6 +32,9 @@ startPageViews();
 
 // Before Inertia listens to the history: a page can then answer "Back" between its own addresses (#1582)
 startHistoryMoves();
+
+// The comment or the message that an address names is in view, also after the sign-in (#1393)
+startItemsInAddresses();
 
 // Per-request CSP nonce for the <style> elements that Inertia injects (progress bar, error dialog), see app.blade.php
 const styleNonce = document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')?.nonce;
