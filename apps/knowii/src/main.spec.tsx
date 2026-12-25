@@ -3,7 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, router } from '@inertiajs/react';
 import { knowiiApiClient } from '@knowii/common';
-import { emitSocketEvent } from '@/test-utils/fake-echo';
+import { emitSocketEvent, fakeEcho } from '@/test-utils/fake-echo';
 import { spyOnFollowApi } from '@/test-utils/notifications';
 import { HISTORY_SPACES_KEY } from './history-spaces';
 
@@ -260,6 +260,43 @@ describe('the component of a page follows its space or its item', () => {
     expect(screen.getByRole('link', { name: 'Post plans-post' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Post talk-post' })).toBeNull();
     expect(asked).toEqual([spaceUrl('plans')]);
+  });
+
+  it('keeps the shell, the live channels and the focus on the link at a click between two spaces', async () => {
+    const joined = [vi.spyOn(fakeEcho, 'private'), vi.spyOn(fakeEcho, 'join')];
+    const left = vi.spyOn(fakeEcho, 'leaveChannel');
+    const layout = screen.getByRole('main');
+    const navigation = screen.getAllByRole('navigation', { name: 'Spaces' })[0] as HTMLElement;
+    const link = within(navigation).getByRole('link', { name: 'Space plans' });
+    const content = await title('Space talk');
+
+    act(() => link.focus());
+    await userEvent.keyboard('{Enter}');
+    await title('Space plans');
+
+    expect(link).toHaveFocus();
+    expect(link).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('main')).toBe(layout);
+    expect(navigation).toBeInTheDocument();
+    // The content of the space starts again
+    expect(content).not.toBeInTheDocument();
+    // Only the channels of the two spaces change: the ones of the account and of the community stay
+    const channelsOf = (spies: Array<{ mock: { calls: Array<[string]> } }>) => spies.flatMap((spy) => spy.mock.calls.map(([name]) => name));
+    expect(channelsOf(joined)).toContain('community.harbour.space.plans');
+    expect(channelsOf([left])).toContain('private-community.harbour.space.talk');
+    expect(channelsOf([...joined, left]).filter((name) => !name.includes('.space.'))).toEqual([]);
+    [...joined, left].forEach((spy) => spy.mockRestore());
+  });
+
+  it('closes the report of an item of the space before, after a clear and "Back"', async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'More actions for Post talk-post' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /^Report/ }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    act(() => router.clearHistory());
+    await back(spaceUrl('plans'));
+
+    await title('Space plans');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('shows the posts of the space after a clear and "Back", with no text of the space before', async () => {

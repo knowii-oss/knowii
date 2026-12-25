@@ -472,7 +472,7 @@ test('a person of the team who deletes an event with an open case about another 
     'a moderator, and the event has no host now' => ['moderator', null],
 ]);
 
-test('the delete of an own event names no rule when the person may not decide on its open case', function (string $user, string $author) {
+test('the delete of an own event takes a rule only when it decides a case', function (string $user, string $author) {
     $this->c['another admin'] = User::factory()->withUserProfile()->create();
     $this->c['community']->users()->attach($this->c['another admin'], ['role' => KnowiiCommunityMemberRole::Admin]);
     [$event, $case] = trmReportedThenGivenTo($author, $user);
@@ -481,7 +481,7 @@ test('the delete of an own event names no rule when the person may not decide on
         trmModerators([KnowiiModeratorPermission::DeleteContent->value => false]);
     }
 
-    // The same answers as for an event that nobody reported
+    // A rule is refused, and the delete without a rule goes through
     foreach ([['ground' => 'policy_spam'], []] as $body) {
         $answers = array_map(fn (EventModel $item): array => [($answer = trmDelete(User::query()->findOrFail($this->c[$user]->id), $item, $body))->status(), (string) $answer->getContent()], [$event, $plain]);
         expect($answers[0])->toBe($answers[1]);

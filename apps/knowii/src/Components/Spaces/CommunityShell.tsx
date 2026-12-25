@@ -19,6 +19,7 @@ import {
 } from '@knowii/common';
 import { FaBars, FaEnvelope, FaFlag, FaUsers } from 'react-icons/fa6';
 import { Button, CountBadge, Drawer, isCurrentUrl, NavItem } from '@/Components/ui';
+import { useContentKey } from '@/Components/content-key';
 import { OnlineMembers } from '@/Components/Presence/OnlineMembers';
 import { MODERATION_WORDS } from '@/Components/Moderation/moderation-words';
 import { ReportDialogProvider } from '@/Components/Reports/ReportDialogProvider';
@@ -53,9 +54,11 @@ export interface CommunityShellProps {
  * online under it (#1187), and get two links above the spaces: their messages (#1186) and the member directory (#148).
  * The people who decide on reports get a third one, "Reports", with the count of the open reports that they may decide
  * on (#1394, reports design 6.4 point 1); the count follows the live updates of their queue. A visitor (nobody signed in, #1387) gets a static page: no channel, no presence, and none of the two links.
+ * The content, with its report dialog, starts again when the address shows another space (PageOfAddress): the shell stays.
  */
 export function CommunityShell({ community, spaceGroups, activeSpaceCuid, contentWidth = 'wide', children }: CommunityShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const contentKey = useContentKey();
   const user = useTypedPage().props.auth.user;
   const isMember = community.is_member === true && !!user;
   // The globe of the public spaces (#1579): for a member only. A space of a personal community is for its owner only, also
@@ -237,61 +240,61 @@ export function CommunityShell({ community, spaceGroups, activeSpaceCuid, conten
   );
 
   return (
-    <ReportDialogProvider community={community}>
-      <div className="flex flex-col gap-6 md:flex-row">
-        <aside aria-label={`${community.name} spaces`} className="hidden w-60 shrink-0 md:block">
-          <div className="sticky top-4 flex flex-col gap-6">
-            {memberLinks}
-            <SpaceNavigation
-              spaceGroups={spaceGroups}
-              activeSpaceCuid={activeSpaceCuid}
-              getSpaceHref={getSpaceHref}
-              markPublicSpaces={markPublicSpaces}
+    <div className="flex flex-col gap-6 md:flex-row">
+      <aside aria-label={`${community.name} spaces`} className="hidden w-60 shrink-0 md:block">
+        <div className="sticky top-4 flex flex-col gap-6">
+          {memberLinks}
+          <SpaceNavigation
+            spaceGroups={spaceGroups}
+            activeSpaceCuid={activeSpaceCuid}
+            getSpaceHref={getSpaceHref}
+            markPublicSpaces={markPublicSpaces}
+          />
+          {isMember && (
+            <OnlineMembers
+              communitySlug={community.slug}
+              members={online.members}
+              hidden={!showsOnlineStatus}
+              headingId="online-now-sidebar"
             />
-            {isMember && (
-              <OnlineMembers
-                communitySlug={community.slug}
-                members={online.members}
-                hidden={!showsOnlineStatus}
-                headingId="online-now-sidebar"
-              />
-            )}
-          </div>
-        </aside>
+          )}
+        </div>
+      </aside>
 
-        <div className="md:hidden">
-          <Button variant="secondary" size="sm" onClick={() => setDrawerOpen(true)}>
-            <FaBars aria-hidden="true" />
-            Spaces
-          </Button>
-          <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title={community.name}>
-            {memberLinks && <div className="mb-5">{memberLinks}</div>}
-            <SpaceNavigation
-              spaceGroups={spaceGroups}
-              activeSpaceCuid={activeSpaceCuid}
-              getSpaceHref={getSpaceHref}
-              markPublicSpaces={markPublicSpaces}
-              onNavigate={() => setDrawerOpen(false)}
-              // The drawer is a raised surface: the ring of the new content dot takes its color
-              surface="surface"
+      <div className="md:hidden">
+        <Button variant="secondary" size="sm" onClick={() => setDrawerOpen(true)}>
+          <FaBars aria-hidden="true" />
+          Spaces
+        </Button>
+        <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title={community.name}>
+          {memberLinks && <div className="mb-5">{memberLinks}</div>}
+          <SpaceNavigation
+            spaceGroups={spaceGroups}
+            activeSpaceCuid={activeSpaceCuid}
+            getSpaceHref={getSpaceHref}
+            markPublicSpaces={markPublicSpaces}
+            onNavigate={() => setDrawerOpen(false)}
+            // The drawer is a raised surface: the ring of the new content dot takes its color
+            surface="surface"
+          />
+          {isMember && (
+            <OnlineMembers
+              communitySlug={community.slug}
+              members={online.members}
+              hidden={!showsOnlineStatus}
+              headingId="online-now-drawer"
+              className="mt-6"
             />
-            {isMember && (
-              <OnlineMembers
-                communitySlug={community.slug}
-                members={online.members}
-                hidden={!showsOnlineStatus}
-                headingId="online-now-drawer"
-                className="mt-6"
-              />
-            )}
-          </Drawer>
-        </div>
-
-        {/* A container: the layouts inside adapt to the width left by the navigation, not to the window (#1264) */}
-        <div className="@container min-w-0 grow">
-          {contentWidth === 'readable' ? <div className="readable-width">{children}</div> : children}
-        </div>
+          )}
+        </Drawer>
       </div>
-    </ReportDialogProvider>
+
+      {/* A container: the layouts inside adapt to the width left by the navigation, not to the window (#1264) */}
+      <div className="@container min-w-0 grow">
+        <ReportDialogProvider key={contentKey} community={community}>
+          {contentWidth === 'readable' ? <div className="readable-width">{children}</div> : children}
+        </ReportDialogProvider>
+      </div>
+    </div>
   );
 }
