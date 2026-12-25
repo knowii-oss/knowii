@@ -13,20 +13,13 @@ import type {
   NavigationSpaceGroup,
   SpacePermissions,
 } from '@knowii/common';
-import {
-  COMMUNITY_SETTINGS_URL,
-  COMMUNITY_URL,
-  safeHttpUrl,
-  SPACE_POSTING_POLICY_LABELS,
-  SPACE_TYPE_LABELS,
-  useTypedPage,
-} from '@knowii/common';
+import { COMMUNITY_SETTINGS_URL, COMMUNITY_URL, safeHttpUrl, SPACE_TYPE_LABELS, useTypedPage } from '@knowii/common';
 import { FaArrowUpRightFromSquare, FaGear } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
-import { JoinCommunity } from '@/Components/Communities/JoinCommunity';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
+import { SpaceHeader } from '@/Components/Spaces/SpaceHeader';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { buttonClasses, EmptyState } from '@/Components/ui';
 import { PostList } from '@/Components/Posts/PostList';
@@ -35,7 +28,6 @@ import { EventList } from '@/Components/Events/EventList';
 import { PageList } from '@/Components/SpacePages/PageList';
 import { CourseMaterials } from '@/Components/SpacePages/CourseMaterials';
 import { ChatSpace } from '@/Components/Chat/ChatSpace';
-import { SpaceLevelControl } from '@/Components/Notifications/SpaceLevelControl';
 
 interface Props {
   // WARNING: aligned with SpaceController.php
@@ -96,6 +88,8 @@ export default function SpacePage(props: Props) {
   const page = useTypedPage();
   const { community, space } = props;
   const typeLabel = SPACE_TYPE_LABELS[space.type];
+  // On a small screen, a chat fills the screen (#1582)
+  const isChat = space.type === 'chat' && props.chat !== null;
 
   const breadcrumbItems: BreadcrumbItem[] = [
     {
@@ -111,6 +105,7 @@ export default function SpacePage(props: Props) {
       browserPageTitle={`${space.name} - ${community.name}`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
+      fillsScreen={isChat}
       pageActions={
         props.permissions.canManageSpaces ? (
           <Link
@@ -130,30 +125,9 @@ export default function SpacePage(props: Props) {
         activeSpaceCuid={space.cuid}
         // A grid of resources uses the width; a list of posts reads better in a column
         contentWidth={space.type === 'resources' ? 'wide' : 'readable'}
+        fillsScreen={isChat}
       >
-        <header className="mb-6 flex flex-col gap-2 border-b border-border pb-4">
-          <h1 className="flex items-center gap-3 text-2xl font-extrabold">
-            <span aria-hidden="true">{space.emoji || typeLabel.emoji}</span>
-            {space.name}
-          </h1>
-          {space.description && <p className="text-muted">{space.description}</p>}
-          {/* "Join <community>" for a signed-in outsider, "Sign up to join <community>" for a visitor, when the community is open (#1486);
-              the invitation text when it is by invitation (#1578) */}
-          <JoinCommunity community={community} />
-          {/* The level of the space for the member: Everything, Only what is for me, Muted (#1497). Members only, no link space */}
-          {community.is_member === true && space.type !== 'link' && (
-            <SpaceLevelControl communityCuid={community.cuid} spaceCuid={space.cuid} spaceType={space.type} />
-          )}
-          <p className="flex flex-wrap gap-2 text-xs text-muted">
-            <span className="rounded-full border border-border px-2 py-0.5">{typeLabel.name}</span>
-            <span className="rounded-full border border-border px-2 py-0.5">
-              {space.visibility === 'public' ? 'Public' : space.visibility === 'groups' ? 'Access groups only' : 'Members only'}
-            </span>
-            {space.posting_policy === 'moderators' && (
-              <span className="rounded-full border border-border px-2 py-0.5">{SPACE_POSTING_POLICY_LABELS.moderators}</span>
-            )}
-          </p>
-        </header>
+        <SpaceHeader community={community} space={space} folds={isChat} />
 
         {space.type === 'discussion' && props.posts ? (
           <PostList

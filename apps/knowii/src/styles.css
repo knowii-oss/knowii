@@ -253,6 +253,26 @@
   @apply page-container mt-6 md:mt-10 lg:mt-12;
 }
 
+/*
+ * A page that fills a small screen (under md), without a scroll of the page: a chat (#1582). The page wrapper has the height
+ * of the screen. Each element from there to the part that takes the height that is left has this class. The basis is a
+ * length (0px): `flex-1` has a percentage, which counts as the whole content in a parent without a fixed height. No
+ * min-height of 0 either: when the window is too low for the parts that keep their height, the page scrolls.
+ */
+@utility fill-screen-part {
+  @apply max-md:flex max-md:min-w-0 max-md:grow max-md:basis-0 max-md:flex-col;
+}
+
+/*
+ * The messages (Toaster) show at the bottom of the window, 1rem above its edge. On a page that fills a small screen, the
+ * message field is there: they go above it, less high in a low window, so that they stay in the window.
+ */
+:root:has([data-fills-screen]) {
+  @variant max-md {
+    --toaster-bottom: min(5rem, 20dvh);
+  }
+}
+
 /* Long text (posts, resources, profiles): about 75 characters per line */
 @utility readable-width {
   @apply w-full max-w-3xl;

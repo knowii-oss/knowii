@@ -1,13 +1,16 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Community, Space } from '@knowii/common';
+import type { Community, LegalPageSlug, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import type { ToolkitLinkProps } from '@/Components/ui';
 import { ToolkitProvider } from '@/Components/ui';
 import { eventFixture } from '@/test-utils/events';
 import { spyOnFollowApi } from '@/test-utils/notifications';
 import SpacePage from './Show';
+
+// The props that every page shares: the footer reads them
+const shared = vi.hoisted(() => ({ community: null as { is_member?: boolean } | null, legalPages: [] as LegalPageSlug[] }));
 
 vi.mock('@inertiajs/react', () => ({
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
@@ -18,15 +21,26 @@ vi.mock('@inertiajs/react', () => ({
   Head: () => null,
   router: { reload: vi.fn(), visit: vi.fn() },
   usePage: () => ({
-    props: { auth: { user: null }, jetstream: { flash: {} }, newsletter: { enabled: false, turnstileSiteKey: null } },
+    props: { auth: { user: null }, jetstream: { flash: {} }, newsletter: { enabled: false, turnstileSiteKey: null }, ...shared },
     url: '/',
   }),
 }));
 vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/${name}` }));
-vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
-vi.mock('@/Components/Spaces/CommunityShell', () => ({
-  CommunityShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+vi.mock('@/Layouts/AppLayout', () => ({
+  default: ({ children, fillsScreen }: { children: React.ReactNode; fillsScreen?: boolean }) => (
+    <div data-testid="layout" data-fills-screen={fillsScreen}>
+      {children}
+    </div>
+  ),
 }));
+vi.mock('@/Components/Spaces/CommunityShell', () => ({
+  CommunityShell: ({ children, fillsScreen }: { children: React.ReactNode; fillsScreen?: boolean }) => (
+    <div data-testid="shell" data-fills-screen={fillsScreen}>
+      {children}
+    </div>
+  ),
+}));
+vi.mock('@/Components/Chat/ChatSpace', () => ({ ChatSpace: () => <p>The chat</p> }));
 vi.mock('@/Components/Posts/PostList', () => ({ PostList: () => null }));
 
 beforeAll(() => {
@@ -227,5 +241,82 @@ describe('SpacePage, an events space (#1514, design 6.1)', () => {
     const status = within(screen.getByRole('region', { name: 'Events in Office hours' })).getByRole('status');
     expect(status).toHaveTextContent('Past events: 1');
     expect(status).toHaveAttribute('aria-live', 'polite');
+  });
+});
+
+// jsdom has no layout: `max-md:hidden` is what a test can see of "hidden on a small screen"
+describe('SpacePage, a chat on a small screen (#1582)', () => {
+  const chat = { messages: [], has_more: false, first_unread_cuid: null };
+  const chatSpace = { ...props.space, type: 'chat', name: 'General', description: 'Say hello here' } as Space;
+  const renderPage = (space: Space, community: Partial<Community> = { is_member: true }) =>
+    render(
+      <AppDataProvider>
+        <SpacePage
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          {...({ ...props, community: { ...props.community, ...community }, space, chat: space.type === 'chat' ? chat : null } as any)}
+        />
+      </AppDataProvider>,
+    );
+  const about = () => screen.getByRole('button', { name: 'About this space' });
+  const foldedPart = (element: HTMLElement) => element.closest('.max-md\\:hidden');
+
+  beforeEach(() => {
+    spyOnFollowApi();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    shared.community = null;
+    shared.legalPages = [];
+  });
+
+  it('fills the screen, with one row above the chat: the name of the space and a button for the rest', async () => {
+    renderPage(chatSpace);
+
+    expect(screen.getByTestId('layout')).toHaveAttribute('data-fills-screen', 'true');
+    expect(screen.getByTestId('shell')).toHaveAttribute('data-fills-screen', 'true');
+    expect(about()).toHaveClass('md:hidden');
+    expect(about()).toHaveAttribute('aria-expanded', 'false');
+    const level = await screen.findByRole('button', { name: /^Notifications:/ });
+    expect(foldedPart(screen.getByText('Say hello here'))).not.toBeNull();
+    expect(foldedPart(screen.getByText('Public'))).not.toBeNull();
+    expect(foldedPart(level)).not.toBeNull();
+    expect(foldedPart(screen.getByRole('heading', { level: 1, name: /General/ }))).toBeNull();
+
+    await userEvent.click(about());
+
+    expect(about()).toHaveAttribute('aria-expanded', 'true');
+    expect(foldedPart(screen.getByText('Say hello here'))).toBeNull();
+    expect(foldedPart(screen.getByText('Public'))).toBeNull();
+    expect(foldedPart(level)).toBeNull();
+    // The button names the parts that it shows
+    const parts = (about().getAttribute('aria-controls') ?? '').split(' ').map((id) => document.getElementById(id));
+    expect(parts[0]).toHaveTextContent('Say hello here');
+    expect(parts[1]).toContainElement(level);
+  });
+
+  it('has "Report content" for a reader who is not a member in the part that opens: the page has no footer there', async () => {
+    shared.community = { is_member: false };
+    shared.legalPages = ['privacy-policy', 'content-policy'];
+    renderPage(chatSpace, { is_member: false, visibility: 'public', join_policy: 'open' });
+    expect(screen.queryByRole('link', { name: 'Report content' })).toBeNull();
+    // The way in never folds
+    expect(foldedPart(screen.getByRole('link', { name: 'Sign up to join Tests' }))).toBeNull();
+
+    await userEvent.click(about());
+
+    const link = screen.getByRole('link', { name: 'Report content' });
+    expect(foldedPart(link)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Privacy policy' })).toBeInTheDocument();
+    // From md up, the footer of the page has it
+    expect(link.closest('.md\\:hidden')).not.toBeNull();
+  });
+
+  it('changes nothing for the other spaces', () => {
+    renderPage({ ...chatSpace, type: 'pages' } as Space);
+
+    expect(screen.getByTestId('layout')).toHaveAttribute('data-fills-screen', 'false');
+    expect(screen.getByTestId('shell')).toHaveAttribute('data-fills-screen', 'false');
+    expect(screen.queryByRole('button', { name: 'About this space' })).toBeNull();
+    expect(foldedPart(screen.getByText('Say hello here'))).toBeNull();
   });
 });

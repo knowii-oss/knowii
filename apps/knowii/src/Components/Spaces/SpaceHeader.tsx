@@ -1,0 +1,88 @@
+import { useId, useState } from 'react';
+import { FaChevronDown } from 'react-icons/fa6';
+import type { Community, Space } from '@knowii/common';
+import { SPACE_POSTING_POLICY_LABELS, SPACE_TYPE_LABELS } from '@knowii/common';
+import Footer from '@/Components/Footer';
+import { JoinCommunity } from '@/Components/Communities/JoinCommunity';
+import { SpaceLevelControl } from '@/Components/Notifications/SpaceLevelControl';
+import { Button, cn } from '@/Components/ui';
+
+export interface SpaceHeaderProps {
+  community: Community;
+  space: Space;
+  /**
+   * For a chat that fills a small screen (#1582): under md, the header is one row, and a button shows the rest. The page has
+   * no footer there, so the rest holds the legal links and "Report content" too
+   */
+  folds?: boolean;
+}
+
+/**
+ * The top of the page of a space: its name, what it is for, who can read it, and the level of its notifications
+ */
+export function SpaceHeader({ community, space, folds = false }: SpaceHeaderProps) {
+  const baseId = useId();
+  const [open, setOpen] = useState(false);
+  const typeLabel = SPACE_TYPE_LABELS[space.type];
+  const descriptionId = `${baseId}-description`;
+  const detailsId = `${baseId}-details`;
+  const foldedClass = folds && !open ? 'max-md:hidden' : undefined;
+
+  return (
+    <header className={cn('mb-6 flex flex-col gap-2 border-b border-border pb-4', folds && 'max-md:mb-2 max-md:pb-1')}>
+      <div className="flex items-center justify-between gap-2">
+        <h1
+          className={cn(
+            'flex min-w-0 items-center gap-3 text-2xl font-extrabold',
+            // Two lines of a long name are not higher than the button
+            folds && 'max-md:gap-2 max-md:text-base max-md:leading-5',
+          )}
+        >
+          <span aria-hidden="true">{space.emoji || typeLabel.emoji}</span>
+          <span className="min-w-0 wrap-anywhere">{space.name}</span>
+        </h1>
+        {folds && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-11 shrink-0 md:hidden"
+            aria-expanded={open}
+            aria-controls={space.description ? `${descriptionId} ${detailsId}` : detailsId}
+            onClick={() => setOpen(!open)}
+          >
+            About this space
+            <FaChevronDown aria-hidden="true" className={cn('size-3 motion-safe:transition-transform', open && 'rotate-180')} />
+          </Button>
+        )}
+      </div>
+      {space.description && (
+        <p id={descriptionId} className={cn('text-muted', foldedClass)}>
+          {space.description}
+        </p>
+      )}
+      {/* "Join <community>" for a signed-in outsider, "Sign up to join <community>" for a visitor, when the community is open (#1486);
+          the invitation text when it is by invitation (#1578). Never folded */}
+      <JoinCommunity community={community} />
+      <div id={detailsId} className={cn('flex flex-col gap-2', foldedClass)}>
+        {/* The level of the space for the member: Everything, Only what is for me, Muted (#1497). Members only, no link space */}
+        {community.is_member === true && space.type !== 'link' && (
+          <SpaceLevelControl communityCuid={community.cuid} spaceCuid={space.cuid} spaceType={space.type} />
+        )}
+        <p className="flex flex-wrap gap-2 text-xs text-muted">
+          <span className="rounded-full border border-border px-2 py-0.5">{typeLabel.name}</span>
+          <span className="rounded-full border border-border px-2 py-0.5">
+            {space.visibility === 'public' ? 'Public' : space.visibility === 'groups' ? 'Access groups only' : 'Members only'}
+          </span>
+          {space.posting_policy === 'moderators' && (
+            <span className="rounded-full border border-border px-2 py-0.5">{SPACE_POSTING_POLICY_LABELS.moderators}</span>
+          )}
+        </p>
+        {folds && open && (
+          <div className="md:hidden">
+            <Footer variant="compact" />
+          </div>
+        )}
+      </div>
+    </header>
+  );
+}

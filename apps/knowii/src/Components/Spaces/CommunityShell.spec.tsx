@@ -37,10 +37,15 @@ beforeAll(() => {
 
 const community = { cuid: 'c1', name: 'Tests', slug: 'tests' } as Community;
 
-function renderShell(contentWidth?: 'wide' | 'readable') {
+function renderShell(contentWidth?: 'wide' | 'readable', fillsScreen = false) {
   render(
     <AppDataProvider>
-      <CommunityShell community={community} spaceGroups={[]} {...(contentWidth === undefined ? {} : { contentWidth })}>
+      <CommunityShell
+        community={community}
+        spaceGroups={[]}
+        fillsScreen={fillsScreen}
+        {...(contentWidth === undefined ? {} : { contentWidth })}
+      >
         <p>Content</p>
       </CommunityShell>
     </AppDataProvider>,
@@ -61,6 +66,25 @@ describe('CommunityShell (#1264)', () => {
 
     expect(content.parentElement).toHaveClass('readable-width');
     expect(content.closest('.\\@container')).not.toBeNull();
+  });
+
+  it.each(['wide', 'readable'] as const)('hands the height of a small screen down to a %s chat (#1582)', (width) => {
+    const content = renderShell(width, true);
+
+    // Every element between the page and the chat takes part: one that does not would end the chain
+    let element = content.parentElement;
+    let parts = 0;
+    while (element && !element.contains(screen.getByRole('complementary', { name: 'Tests spaces' }))) {
+      expect(element).toHaveClass('fill-screen-part');
+      parts += 1;
+      element = element.parentElement;
+    }
+    expect(parts).toBe(width === 'readable' ? 2 : 1);
+    expect(element).toHaveClass('fill-screen-part');
+  });
+
+  it('keeps the usual height for the other pages', () => {
+    expect(renderShell('readable').closest('.fill-screen-part')).toBeNull();
   });
 
   it('names the navigation of the spaces', () => {
