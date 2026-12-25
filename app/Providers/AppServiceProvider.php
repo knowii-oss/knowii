@@ -95,9 +95,11 @@ use App\Actions\Notifications\ListNotifications;
 use App\Actions\Notifications\MarkNotificationsRead;
 use App\Actions\Notifications\MarkNotificationsSeen;
 use App\Actions\Notifications\Notify;
+use App\Actions\Notifications\PauseNotificationEmail;
 use App\Actions\Notifications\PruneNotifications;
 use App\Actions\Notifications\StopEmailGroup;
 use App\Actions\Notifications\TrackSpaceVisits;
+use App\Actions\Notifications\UpdateNotificationEmailSettings;
 use App\Actions\Pages\CreatePage;
 use App\Actions\Pages\DeletePage;
 use App\Actions\Pages\ReorderPages;
@@ -238,9 +240,11 @@ use App\Contracts\Notifications\ListsNotifications;
 use App\Contracts\Notifications\MarksNotificationsRead;
 use App\Contracts\Notifications\MarksNotificationsSeen;
 use App\Contracts\Notifications\Notifies;
+use App\Contracts\Notifications\PausesNotificationEmail;
 use App\Contracts\Notifications\PrunesNotifications;
 use App\Contracts\Notifications\StopsEmailGroups;
 use App\Contracts\Notifications\TracksSpaceVisits;
+use App\Contracts\Notifications\UpdatesNotificationEmailSettings;
 use App\Contracts\Pages\CreatesPages;
 use App\Contracts\Pages\DeletesPages;
 use App\Contracts\Pages\ReordersPages;
@@ -571,6 +575,8 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(RemovesProviderSuppressions::class, RemoveResendSuppression::class);
         app()->singleton(LiftsEmailSuppressions::class, LiftEmailSuppression::class);
         app()->singleton(StopsEmailGroups::class, StopEmailGroup::class);
+        app()->singleton(UpdatesNotificationEmailSettings::class, UpdateNotificationEmailSettings::class);
+        app()->singleton(PausesNotificationEmail::class, PauseNotificationEmail::class);
 
         // Public newsletter endpoint (#938): a few requests per minute and per IP address
         RateLimiter::for('newsletter', static function (Request $request) {

@@ -1,0 +1,26 @@
+meta {
+  name: Notifications - Pause email
+  type: http
+  seq: 266
+}
+
+put {
+  url: {{BASE_URL}}/api/v1/notifications/email-pause
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "duration": "two_weeks"
+  }
+}
+
+docs {
+  Pause all the notification email of the account (#1393) from now, for `two_weeks` or `one_month`. The pause ends by itself. A pause that runs gets the new end. Sign-in links and the emails about the account still go. Answers with the settings, with `paused_until`. Own account only. Needs notifications:write.
+}

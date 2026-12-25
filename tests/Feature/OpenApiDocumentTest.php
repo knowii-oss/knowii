@@ -164,6 +164,21 @@ test('the "Getting started" card is documented, with its three states (#1398)', 
         ->and($paths['/v1/user/getting-started'] ?? [])->toHaveKey('get');
 });
 
+test('the settings of the notification email and its pause are documented, each field of a change optional (#1393)', function () {
+    $paths = openApiDocument()['paths'];
+    $settings = $paths['/v1/notifications/email-settings'] ?? [];
+    $change = $settings['patch']['requestBody']['content']['application/json']['schema'] ?? [];
+    $pause = $paths['/v1/notifications/email-pause'] ?? [];
+
+    expect($settings)->toHaveKeys(['get', 'patch'])
+        ->and(array_keys($change['properties'] ?? []))->toEqualCanonicalizing(['rhythm', 'quiet_hours', 'groups'])
+        ->and($change['required'] ?? [])->toBe([])
+        ->and(array_keys($change['properties']['quiet_hours']['properties'] ?? []))->toEqualCanonicalizing(['from', 'until'])
+        ->and(array_keys($change['properties']['groups']['properties'] ?? []))->toEqualCanonicalizing(['replies_and_mentions', 'direct_messages'])
+        ->and($pause)->toHaveKeys(['put', 'delete'])
+        ->and($pause['put']['requestBody']['content']['application/json']['schema']['required'] ?? [])->toBe(['duration']);
+});
+
 test('the open join documents its optional page, and the join through an invite link takes none (#1398)', function () {
     $paths = openApiDocument()['paths'];
     $join = $paths['/v1/communities/{community}/membership']['post']['requestBody']['content']['application/json']['schema'] ?? [];

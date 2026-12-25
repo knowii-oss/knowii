@@ -425,6 +425,12 @@ export const NOTIFICATIONS_CAUGHT_UP_API_PATH = `${NOTIFICATIONS_API_PATH}/caugh
 // The email status of the current member and "Try this address again" (#1478). WARNING: aligned with ApiRoutes
 export const NOTIFICATIONS_EMAIL_STATUS_API_PATH = `${NOTIFICATIONS_API_PATH}/email-status`;
 export const NOTIFICATIONS_EMAIL_SUPPRESSION_API_PATH = `${NOTIFICATIONS_API_PATH}/email-suppression`;
+// The settings of the notification email and "Pause all email" (#1393). WARNING: aligned with ApiRoutes
+export const NOTIFICATIONS_EMAIL_SETTINGS_API_PATH = `${NOTIFICATIONS_API_PATH}/email-settings`;
+export const NOTIFICATIONS_EMAIL_PAUSE_API_PATH = `${NOTIFICATIONS_API_PATH}/email-pause`;
+// WARNING: aligned with App\Enums\KnowiiNotificationEmailRhythm and App\Enums\KnowiiNotificationEmailPause
+export const NOTIFICATION_EMAIL_RHYTHMS = ['soon', 'twice_a_day', 'never'] as const;
+export const NOTIFICATION_EMAIL_PAUSES = ['two_weeks', 'one_month'] as const;
 // The data of the "Catch up" card, and the visit of a space (#1476, ADR 0048)
 export const COMMUNITY_CATCH_UP_API_PATH = `${COMMUNITY_API_PATH}/catch-up`;
 export const COMMUNITY_SPACE_VISIT_API_PATH = `${COMMUNITY_SPACE_API_PATH}/visit`;

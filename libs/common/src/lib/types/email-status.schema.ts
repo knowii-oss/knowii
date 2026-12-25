@@ -18,7 +18,7 @@ export type EmailSuppressionReason = z.infer<typeof emailSuppressionReasonSchema
 
 /**
  * The email status of the current member (#1478): the suppression of the address and the state of each group. A group
- * without a choice is `default`; slice 4b writes only `off`, through the stop link of an email.
+ * without a choice is `default`; `off` comes from the settings or from the stop link of an email.
  * WARNING: aligned with App\Http\Resources\EmailStatusResource
  */
 export const emailStatusSchema = z.object({

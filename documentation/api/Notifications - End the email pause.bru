@@ -1,0 +1,19 @@
+meta {
+  name: Notifications - End the email pause
+  type: http
+  seq: 267
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/notifications/email-pause
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  End the pause of the notification email now (#1393). Without a pause, nothing changes. Answers with the settings. Own account only. Needs notifications:write.
+}
