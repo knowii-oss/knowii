@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -87,7 +87,8 @@ function toDecisionInput(values: FormValues, { kind, offersReplies, canRemoveMem
  * the replies (N)" for a post or a comment that has some, the rule (required), and the note to the author (required for
  * "Illegal content" and "A rule of this community"). "Also remove <name> from the community" for a person who may. A
  * removal of the member asks first. The form sends only the fields of what is chosen: a keep sends no rule, no note and
- * no replies, as the server asks. Errors show next to their fields; the focus stays on "Save decision".
+ * no replies, as the server asks. Errors show next to their fields, a refusal shows next to "Save decision", in view; the
+ * focus stays on "Save decision".
  */
 export function ModerationDecisionForm({
   moderationCase,
@@ -136,6 +137,12 @@ export function ModerationDecisionForm({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const failureRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (failure !== null) {
+      failureRef.current?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [failure]);
 
   const action = watch('action');
   const removeMember = watch('remove_member');
@@ -169,12 +176,12 @@ export function ModerationDecisionForm({
       setFailure(MODERATION_WORDS.lostRight);
       return;
     }
-    // 409: another person decided first; 422: the item went, or the member left. The page says it and loads the case
+    setFailure(result.message);
+    // 409: another person decided first; 422: the item went, or the member left. The page loads the case, and says the
+    // message when this form goes
     if (result.status === 409 || result.status === 422) {
       onStale(result.message);
-      return;
     }
-    setFailure(result.message);
   };
 
   const submit = handleSubmit((values) => {
@@ -278,7 +285,7 @@ export function ModerationDecisionForm({
           </Button>
         </div>
         {failure !== null && (
-          <p role="alert" className="text-sm text-danger-text">
+          <p ref={failureRef} role="alert" className="text-sm text-danger-text">
             {failure}
           </p>
         )}

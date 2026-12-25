@@ -59,6 +59,12 @@ describe('DeleteContentDialog (#1394, reports design decision 15)', () => {
     expect(onDelete).not.toHaveBeenCalled();
   });
 
+  it('puts the focus on the button that changes nothing for the content of another person too', async () => {
+    renderDialog();
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus());
+  });
+
   it('breaks a long name without spaces (#1824)', () => {
     const name = 'N'.repeat(100);
     renderDialog({ authorName: name });

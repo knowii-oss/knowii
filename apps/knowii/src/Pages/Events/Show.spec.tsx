@@ -910,16 +910,17 @@ describe('the page of an event (#1514, design 6.2)', () => {
     });
 
     it.each([
-      ['the host', ALL],
-      ['a moderator with the right to delete content', MODERATOR],
+      ['the host', ALL, MY_HOST],
+      // The delete of the event of another host names a rule, and takes one step (#1394)
+      ['a moderator, for an event without a host,', MODERATOR, null],
     ])(
       'offers %s to cancel first an event that members still expect, and its "Cancel event" cancels it (#1516)',
-      async (_name, permissions) => {
+      async (_name, permissions, host) => {
         const setState = vi
           .spyOn(knowiiApiClient.communities.events, 'setState')
           .mockResolvedValue({ ok: true, message: '', data: withBody({ state: 'cancelled' }) });
         const remove = vi.spyOn(knowiiApiClient.communities.events, 'delete');
-        const { container } = renderPage(withBody(), { permissions: { ...permissions, mustCancelBeforeDelete: true } });
+        const { container } = renderPage(withBody({ host }), { permissions: { ...permissions, mustCancelBeforeDelete: true } });
 
         await openMenu();
         await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
@@ -974,7 +975,8 @@ describe('the page of an event (#1514, design 6.2)', () => {
       expect(within(dialog).getByText(/^Ada Lovelace will read the rule and your note/)).toBeInTheDocument();
       // "Cancel" could mean the cancel of the event: the button says what it does
       expect(within(dialog).queryByRole('button', { name: 'Cancel' })).toBeNull();
-      expect(within(dialog).getByRole('button', { name: 'Keep the event' })).toBeInTheDocument();
+      // The dialog opens from a menu: it takes the focus
+      await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Keep the event' })).toHaveFocus());
       const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
       expect(results.violations).toEqual([]);
 

@@ -42,6 +42,7 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
   const contactEmail = useTypedPage().props.instance?.contactEmail ?? '';
   const [moderationCase, setModerationCase] = useState(initialCase);
   const stateRef = useRef<HTMLParagraphElement>(null);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
   const focusAfterRender = useFocusAfterRender();
   // The answer of the server when the case changed under the form: "Ana decided already: Kept."
   const [notice, setNotice] = useState<string | null>(null);
@@ -79,8 +80,14 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
         <div className="flex flex-col gap-8">
           <div className="flex flex-col gap-2">
             <h1 className="text-2xl font-extrabold wrap-anywhere">{title}</h1>
-            {notice !== null && (
-              <p role="alert" className="text-danger-text">
+            {/* The form says it next to "Save decision" while it is there */}
+            {notice !== null && (!isOpen || gone) && (
+              <p
+                ref={noticeRef}
+                tabIndex={-1}
+                role="alert"
+                className="text-danger-text focus-visible:outline-2 focus-visible:outline-primary"
+              >
                 {notice}
               </p>
             )}
@@ -129,8 +136,7 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
                 )}
               </p>
             )}
-            {/* The copy of an event leaves out its meeting link and its place, and an event that members plan to attend is
-                cancelled before a removal: both are on its page */}
+            {/* The copy of an event leaves out its meeting link and its place: they are on its page */}
             {kind === 'event' && isOpen && moderationCase.current?.url && !moderationCase.current.changed && (
               <p className="text-sm">
                 <Link href={moderationCase.current.url} className={linkClasses}>
@@ -216,7 +222,7 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
                   setNotice(message);
                   router.reload({
                     only: ['moderationCase', 'community'],
-                    onSuccess: () => focusAfterRender(() => stateRef.current),
+                    onSuccess: () => focusAfterRender(() => stateRef.current ?? noticeRef.current),
                   });
                 }}
               />

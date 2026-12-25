@@ -44,8 +44,9 @@ const EMPTY = { ground: null as ModerationGround | null, note: '' };
  * person (the author of an event is its host) it asks for the rule and the note (#1394, decision 15 of the reports
  * design), and says, before the send, that the author reads both.
  *
- * Accessibility: a short question puts the focus on "Cancel"; errors are `role="alert"` next to their field, and the first
- * field with an error gets the focus; a typed note asks "Discard your text?" before the dialog closes.
+ * Accessibility: the focus goes to "Cancel" when the dialog opens, also from an entry of a menu; errors are `role="alert"`
+ * next to their field, and the first field with an error gets the focus; a typed note asks "Discard your text?" before the
+ * dialog closes.
  */
 export function DeleteContentDialog(props: DeleteContentDialogProps) {
   const { open, title, description, authorName, busy, cancelLabel = 'Cancel', onClose, onAfterClose, onDelete, children } = props;
@@ -94,7 +95,7 @@ export function DeleteContentDialog(props: DeleteContentDialogProps) {
       description={description}
       footer={
         <>
-          <DialogCloseButton autoFocus={authorName === null} disabled={busy}>
+          <DialogCloseButton autoFocus disabled={busy}>
             {cancelLabel}
           </DialogCloseButton>
           <Button variant="danger" onClick={() => void submit()} loading={busy}>
