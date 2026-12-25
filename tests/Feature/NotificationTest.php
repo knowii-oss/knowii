@@ -934,7 +934,7 @@ test('reading a mention in a thread moves the cursor to the message of the threa
 
 // The post page
 
-test('the post page marks the notifications about the post and its comments as seen, not read', function () {
+test('the post page gives the lines about the post and its comments that are not seen, and marks none (#1393)', function () {
     $post = ntfPost($this->author, $this->space, 'Hello @'.$this->third->username);
     $mentionPost = ntfPost($this->replier, $this->space, 'Hello @'.$this->author->username, 'Mention in a post');
     ntfComment($this->replier, $post);
@@ -944,35 +944,57 @@ test('the post page marks the notifications about the post and its comments as s
 
     $this->actingAs($this->author)
         ->get(route('posts.show', ['communitySlug' => $this->community->slug, 'spaceSlug' => $this->space->slug, 'postSlug' => $mentionPost->slug]))
-        ->assertOk();
+        ->assertInertia(fn ($page) => $page->where('unseenNotifications', function ($lines) use ($comment, $mentionPost, $unrelated): bool {
+            $rows = ntfRows($this->author)->keyBy('cuid');
 
-    $seen = ntfRows($this->author)->filter(fn (Notification $row) => $row->seen_at !== null);
-    expect($seen)->toHaveCount(2)
-        ->and($seen->pluck('read_at')->filter()->count())->toBe(0)
-        ->and(Notification::query()->where('comment_id', $unrelated->id)->value('seen_at'))->toBeNull();
-    expect(Notification::query()->where('user_id', $this->author->id)->where('comment_id', $comment->id)->value('seen_at'))->not->toBeNull();
+            return collect($lines)->map(fn ($line) => $rows[$line['cuid']]->comment_id ?? 'post '.$rows[$line['cuid']]->post_id)->sort()->values()->all()
+                    === collect([$comment->id, 'post '.$mentionPost->id])->sort()->values()->all()
+                && ! collect($lines)->pluck('cuid')->contains($rows->firstWhere('comment_id', $unrelated->id)?->cuid)
+                && $lines[0]['updated_at'] === $rows[$lines[0]['cuid']]->updated_at?->toIso8601ZuluString();
+        }));
+
+    expect(ntfRows($this->author)->pluck('seen_at')->filter()->all())->toBe([]);
 });
 
-test('the pages of a resource and of an event mark the notifications about their comments as seen, not read (#1393)', function (string $kind) {
+test('no load of a page marks a line: the page gives its lines to the client, and a partial reload does not read them (#1393)', function (string $kind) {
     $resources = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Resources]);
     $events = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Events]);
-    $make = fn () => $kind === 'resource'
-        ? CommunityResource::factory()->create(['community_id' => $this->community->id, 'space_id' => $resources->id])
-        : EventModel::factory()->create(['community_id' => $this->community->id, 'space_id' => $events->id, 'host_id' => $this->third->id]);
+    $make = fn () => match ($kind) {
+        'post' => Post::factory()->inSpace($this->space)->create(['author_id' => $this->third->id]),
+        'resource' => CommunityResource::factory()->create(['community_id' => $this->community->id, 'space_id' => $resources->id]),
+        default => EventModel::factory()->create(['community_id' => $this->community->id, 'space_id' => $events->id, 'host_id' => $this->third->id]),
+    };
     [$item, $other] = [$make(), $make()];
     $comment = fn ($subject) => app(CreatesComments::class)->create($this->replier, $subject, ['body' => 'Hello @'.$this->author->username]);
     [$onPage, $elsewhere] = [$comment($item), $comment($other)];
     $slugs = ['communitySlug' => $this->community->slug, 'spaceSlug' => $item->space->slug];
 
-    $this->actingAs($this->author)
-        ->get($kind === 'resource' ? route('resources.show', [...$slugs, 'resourceSlug' => $item->slug]) : route('events.show', [...$slugs, 'eventSlug' => $item->slug]))
-        ->assertOk();
-
+    $url = match ($kind) {
+        'post' => route('posts.show', [...$slugs, 'postSlug' => $item->slug]),
+        'resource' => route('resources.show', [...$slugs, 'resourceSlug' => $item->slug]),
+        default => route('events.show', [...$slugs, 'eventSlug' => $item->slug]),
+    };
     $rows = ntfRows($this->author)->keyBy('comment_id');
-    expect($rows[$onPage->id]->seen_at)->not->toBeNull()
-        ->and($rows[$onPage->id]->read_at)->toBeNull()
-        ->and($rows[$elsewhere->id]->seen_at)->toBeNull();
-})->with(['resource', 'event']);
+    $reads = new ArrayObject;
+    DB::listen(static function ($query) use ($reads): void {
+        if (str_starts_with($query->sql, 'select "id", "cuid", "updated_at" from "notifications"')) {
+            $reads->append($query->sql);
+        }
+    });
+
+    $this->actingAs($this->author)->get($url)->assertInertia(fn ($page) => $page
+        ->where('unseenNotifications', [['cuid' => $rows[$onPage->id]->cuid, 'updated_at' => $rows[$onPage->id]->updated_at?->toIso8601ZuluString()]])
+        ->reloadOnly('spaceGroups', fn ($reload) => $reload->has('spaceGroups')->missing('unseenNotifications')));
+
+    expect($reads)->toHaveCount(1)
+        ->and(ntfRows($this->author)->pluck('seen_at')->filter()->all())->toBe([]);
+
+    // A line that was seen is not in the page again, and nobody else gets it
+    $rows[$onPage->id]->forceFill(['seen_at' => now()])->save();
+    $this->get($url)->assertInertia(fn ($page) => $page->where('unseenNotifications', []));
+    $rows[$onPage->id]->forceFill(['seen_at' => null])->save();
+    $this->actingAs($this->replier)->get($url)->assertInertia(fn ($page) => $page->where('unseenNotifications', []));
+})->with(['post', 'resource', 'event']);
 
 // The event
 

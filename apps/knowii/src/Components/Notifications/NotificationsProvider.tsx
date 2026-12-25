@@ -72,6 +72,11 @@ export const NOTIFICATION_ANNOUNCE_WINDOW_MS = 30_000;
 // The lines that an event may have added: the newest ones of the list
 const ANNOUNCE_LOOKUP = 5;
 
+// The lines of the pages that were marked, each one in the state that the page knew. "Back" shows an old page with its old lines:
+// a line that got a new reply since then stays new
+const seenPageLines = new Set<string>();
+const pageLineKey = (line: { cuid: string; updated_at: string }) => `${line.cuid} ${line.updated_at}`;
+
 /**
  * The same, for the parts that may render without a provider (a visitor has none): null then
  */
@@ -234,10 +239,38 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
       void knowiiApiClient.notifications.seen(cuids);
     }
   }, [isOnPage]);
+
+  // The lines about the page that is open (a post, a resource, an event, with their comments). The server never marks them: it
+  // cannot see the tab. So a page that loads, or loads again, in a hidden tab waits for the member
+  const unseenOnPage = page.props.unseenNotifications;
+  const unseenOnPageRef = useRef(unseenOnPage);
+  const seePage = useCallback(async () => {
+    const lines = (unseenOnPageRef.current ?? []).filter((line) => !seenPageLines.has(pageLineKey(line)));
+    if (lines.length === 0 || !isTabVisible()) {
+      return;
+    }
+    lines.forEach((line) => seenPageLines.add(pageLineKey(line)));
+    const result = await knowiiApiClient.notifications.seen(lines.map((line) => line.cuid));
+    if (!result.ok) {
+      // The next return to the tab tries again
+      lines.forEach((line) => seenPageLines.delete(pageLineKey(line)));
+      return;
+    }
+    void loadCount();
+  }, [loadCount]);
   useEffect(() => {
-    document.addEventListener('visibilitychange', seeArrivals);
-    return () => document.removeEventListener('visibilitychange', seeArrivals);
-  }, [seeArrivals]);
+    unseenOnPageRef.current = unseenOnPage;
+    void seePage();
+  }, [unseenOnPage, seePage]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      seeArrivals();
+      void seePage();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [seeArrivals, seePage]);
 
   // A new level 1 row that the member did not see: say who and what, once (the count is never announced)
   const announceArrivals = useCallback(

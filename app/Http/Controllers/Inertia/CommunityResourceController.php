@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Inertia;
 
-use App\Contracts\Notifications\MarksNotificationsSeen;
 use App\Contracts\Notifications\TracksSpaceVisits;
 use App\Enums\KnowiiResourceType;
 use App\Enums\KnowiiSpaceType;
@@ -12,6 +11,7 @@ use App\Support\CommentThread;
 use App\Support\Markdown;
 use App\Support\SpaceAccess;
 use App\Support\SpaceTree;
+use App\Support\UnseenOnPage;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Routing\Controller;
@@ -40,11 +40,6 @@ class CommunityResourceController extends Controller
         $isMember = $request->user()?->belongsToCommunity($community) ?? false;
         $resource = $space->resources()->where('slug', $resourceSlug)->with($isMember ? ['curator', 'resource', 'capture', 'space'] : ['curator', 'resource', 'space'])->firstOrFail();
 
-        // The member sees the comments of the resource: the notifications about them are seen, not read (#1393)
-        if ($request->user() !== null) {
-            app(MarksNotificationsSeen::class)->seenOn($request->user(), $resource);
-        }
-
         JsonResource::withoutWrapping();
         $comments = CommentThread::page($resource, CommentThread::firstPage(), $request->user());
 
@@ -61,6 +56,8 @@ class CommunityResourceController extends Controller
             'comments' => $comments['items']->toResourceCollection(),
             // The pagination of the comments (ADR 0073): the page loads the next ones
             'commentsPagination' => $comments['metadata']['pagination'],
+            // The lines about this page: the client marks them as seen when the tab is visible (#1393). A partial reload has none
+            'unseenNotifications' => static fn (): array => UnseenOnPage::of($request->user(), $resource),
             'permissions' => [
                 'canComment' => Gate::check('comment', $resource),
                 'canModerate' => Gate::check('moderate', $space),

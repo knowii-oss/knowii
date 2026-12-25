@@ -488,6 +488,70 @@ describe('a line about what the open page shows is seen (#1393, design 6.1)', ()
     expect(api.seen).toHaveBeenCalledExactlyOnceWith(['n1']);
   });
 
+  const showPage = (lines: { cuid: string; updated_at: string }[]) => {
+    shared.props = { ...shared.props, unseenNotifications: lines };
+  };
+  const at = '2026-11-23T10:00:00Z';
+
+  it('marks the lines about the page that loads, and loads the number again', async () => {
+    showPage([
+      { cuid: 'load1', updated_at: at },
+      { cuid: 'load2', updated_at: at },
+    ]);
+
+    await open();
+
+    expect(api.seen).toHaveBeenCalledExactlyOnceWith(['load1', 'load2']);
+    expect(api.count).toHaveBeenCalledTimes(2);
+  });
+
+  it('marks nothing for a page that loads, or loads again, in a hidden tab, until the member comes', async () => {
+    setVisibility('hidden');
+    showPage([{ cuid: 'hidden1', updated_at: at }]);
+    const { rerender } = render(<NotificationsProvider userCuid="u1">{null}</NotificationsProvider>);
+    await settle();
+    showPage([
+      { cuid: 'hidden1', updated_at: at },
+      { cuid: 'hidden2', updated_at: at },
+    ]);
+    rerender(<NotificationsProvider userCuid="u1">{null}</NotificationsProvider>);
+    await settle();
+    expect(api.seen).not.toHaveBeenCalled();
+
+    act(() => setVisibility('visible'));
+    await settle();
+
+    expect(api.seen).toHaveBeenCalledExactlyOnceWith(['hidden1', 'hidden2']);
+  });
+
+  it('marks a line of an old page once, and again when a newer page has it with a new reply', async () => {
+    showPage([{ cuid: 'old1', updated_at: at }]);
+    const first = render(<NotificationsProvider userCuid="u1">{null}</NotificationsProvider>);
+    await settle();
+    first.unmount();
+
+    // "Back": the same props again
+    const back = render(<NotificationsProvider userCuid="u1">{null}</NotificationsProvider>);
+    await settle();
+    expect(api.seen).toHaveBeenCalledTimes(1);
+    back.unmount();
+
+    showPage([{ cuid: 'old1', updated_at: '2026-11-23T10:05:00Z' }]);
+    await open();
+    expect(api.seen).toHaveBeenCalledTimes(2);
+  });
+
+  it('tries again at the next return to the tab when the server did not answer', async () => {
+    api.seen.mockResolvedValueOnce({ ok: false, status: 500, message: 'Failed', errors: {} });
+    showPage([{ cuid: 'again1', updated_at: at }]);
+    await open();
+
+    act(() => setVisibility('visible'));
+    await settle();
+
+    expect(api.seen).toHaveBeenCalledTimes(2);
+  });
+
   it('forgets the line when the member comes back to another page', async () => {
     await open();
     setVisibility('hidden');
