@@ -4,6 +4,8 @@ namespace App\Support;
 
 use App\Enums\KnowiiNotificationKind;
 use App\Models\Notification;
+use App\Models\User;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -71,6 +73,16 @@ final class NotificationLines
         SQL;
 
     /**
+     * The lines of a member that name a blocked member: as the last author, or as the author of the first item
+     */
+    private const string LINES_OF_BLOCKED = <<<'SQL'
+        select line.id from notifications as line
+        join %TABLE% as subject on subject.id = line.%COLUMN%
+        where line.user_id = ? and line.kind = ? and ? in (line.actor_id, subject.author_id)
+        order by line.id for update of line
+        SQL;
+
+    /**
      * What a line still holds. An item that is newer than the last change of the line waits for its own job, which tells the
      * member; one that was told already (a mention that an edit removed) is left. An item that is older than the subject
      * belongs to the line when it joined after it (`unseen_since`)
@@ -110,13 +122,43 @@ final class NotificationLines
      */
     public static function keepWithout(string $column, array $ids): Collection
     {
+        $gone = self::listOf($ids);
+
+        return self::keep($column, $ids, static fn (string $kind): array => [self::LINES, [$kind, $gone, $kind, $gone]]);
+    }
+
+    /**
+     * A member blocks another one: their lines stay with the items of the others. Call it when the block is written, in the
+     * transaction that then deletes the lines that still name the blocked member
+     *
+     * @return Collection<int, Notification> the lines that changed and stay
+     */
+    public static function keepWithoutBlocked(User $blocker, User $blocked): Collection
+    {
+        $kept = new Collection;
+        foreach (array_keys(self::BUNDLES) as $column) {
+            $kept = $kept->concat(self::keep($column, [], static fn (string $kind): array => [self::LINES_OF_BLOCKED, [$blocker->id, $kind, $blocked->id]]));
+        }
+
+        return $kept;
+    }
+
+    /**
+     * @param  'post_id'|'comment_id'|'chat_message_id'|'page_id'  $column
+     * @param  list<int>  $ids  the items that go
+     * @param  Closure(string): array{literal-string, list<int|string>}  $linesOf  the query that locks the lines of a kind
+     * @return Collection<int, Notification>
+     */
+    private static function keep(string $column, array $ids, Closure $linesOf): Collection
+    {
         ['table' => $table, 'live' => $live, 'kinds' => $kinds] = self::BUNDLES[$column];
         $gone = self::listOf($ids);
 
         $kept = new Collection;
         foreach ($kinds as $kind => $same) {
             $words = ['%TABLE%' => $table, '%COLUMN%' => $column, '%SAME%' => $same];
-            $lines = Notification::query()->fromQuery(strtr(self::LINES, $words), [$kind, $gone, $kind, $gone])->modelKeys();
+            [$query, $values] = $linesOf($kind);
+            $lines = Notification::query()->fromQuery(strtr($query, $words), $values)->modelKeys();
             if ($lines === []) {
                 continue;
             }

@@ -62,19 +62,24 @@ final class PruneNotifications implements PrunesNotifications
 
     final public function forBlock(User $blocker, User $blocked): int
     {
-        // "Caused": the last author of the row, or the author of its item (the first comment that the member did not read)
-        return $this->delete(Notification::query()->where('user_id', $blocker->id)->where(function (Builder $query) use ($blocked): void {
-            $query->where('actor_id', $blocked->id)
-                ->orWhereIn('post_id', Post::query()->where('author_id', $blocked->id)->select('id'))
-                ->orWhereIn('comment_id', Comment::query()->where('author_id', $blocked->id)->select('id'))
-                ->orWhereIn('chat_message_id', ChatMessage::query()->where('author_id', $blocked->id)->select('id'))
-                ->orWhereIn('page_id', Page::query()->where('author_id', $blocked->id)->select('id'))
-                // The "new event" rows of the events that the blocked member hosts (#1513) or created for another host (ADR
-                // 0053 point 5). The rows of the own answer of the blocker stay (#1482, events design 7.7): they never
-                // name the host
-                ->orWhere(static fn (Builder $inner) => $inner->where('kind', KnowiiNotificationKind::EventNew->value)
-                    ->whereIn('event_id', Event::query()->where(static fn (Builder $events) => $events->where('host_id', $blocked->id)->orWhere('created_by', $blocked->id))->select('id')));
-        }));
+        return DB::transaction(function () use ($blocker, $blocked): int {
+            // The lines that also hold items of other members stay with them
+            NotificationEvents::changed(NotificationLines::keepWithoutBlocked($blocker, $blocked), isNews: false);
+
+            // "Caused": the last author of the row, or the author of its item (the first comment that the member did not read)
+            return $this->delete(Notification::query()->where('user_id', $blocker->id)->where(function (Builder $query) use ($blocked): void {
+                $query->where('actor_id', $blocked->id)
+                    ->orWhereIn('post_id', Post::query()->where('author_id', $blocked->id)->select('id'))
+                    ->orWhereIn('comment_id', Comment::query()->where('author_id', $blocked->id)->select('id'))
+                    ->orWhereIn('chat_message_id', ChatMessage::query()->where('author_id', $blocked->id)->select('id'))
+                    ->orWhereIn('page_id', Page::query()->where('author_id', $blocked->id)->select('id'))
+                    // The "new event" rows of the events that the blocked member hosts (#1513) or created for another host (ADR
+                    // 0053 point 5). The rows of the own answer of the blocker stay (#1482, events design 7.7): they never
+                    // name the host
+                    ->orWhere(static fn (Builder $inner) => $inner->where('kind', KnowiiNotificationKind::EventNew->value)
+                        ->whereIn('event_id', Event::query()->where(static fn (Builder $events) => $events->where('host_id', $blocked->id)->orWhere('created_by', $blocked->id))->select('id')));
+            }));
+        });
     }
 
     final public function forChatMessage(int $chatMessageId): int

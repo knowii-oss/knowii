@@ -14,6 +14,7 @@ use App\Contracts\Pages\CreatesPages;
 use App\Contracts\Pages\DeletesPages;
 use App\Contracts\Posts\CreatesPosts;
 use App\Contracts\Posts\DeletesPosts;
+use App\Contracts\Users\BlocksMembers;
 use App\Contracts\Users\DeletesMemberContent;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiSpaceType;
@@ -489,3 +490,66 @@ test('a section is not a lesson: it is not left in the line of a course', functi
 
     expect(nlnShown($this->ada, KnowiiNotificationKind::LessonNew))->toBe([$two->id, [$this->ben->id], 1]);
 });
+
+test('a member blocks another one: the line stays with the items of the others, and goes when none is left', function (KnowiiNotificationKind $kind) {
+    $write = nlnWriter($kind);
+    [$one, $two, $three] = [$write($this->dan, 'one'), $write($this->cleo, 'two'), $write($this->dan, 'three')];
+    $line = nlnLines($this->ada, $kind)->sole();
+    Event::fake([NotificationsChanged::class]);
+
+    app(BlocksMembers::class)->block($this->ada, $this->dan);
+
+    $left = nlnLines($this->ada, $kind)->sole();
+    expect(nlnShown($this->ada, $kind))->toBe([$two->id, [$this->cleo->id], 1])
+        ->and($left->only(['id', 'actor_id']))->toBe(['id' => $line->id, 'actor_id' => $this->cleo->id])
+        ->and($left->updated_at->equalTo($two->created_at))->toBeTrue();
+    Event::assertDispatched(NotificationsChanged::class, fn (NotificationsChanged $event): bool => $event->userCuid === $this->ada->cuid && $event->notificationCuid === null);
+    if ($kind->emailGroup() !== null) {
+        expect(nlnMailed($this->ada))->toBe(['two']);
+    }
+
+    app(BlocksMembers::class)->block($this->ada, $this->cleo);
+    expect(nlnLines($this->ada, $kind))->toHaveCount(0);
+})->with('kinds that bundle');
+
+test('a block changes the lines of the member who blocks only', function () {
+    $post = nlnPost($this->ben, $this->space, 'The harbour');
+    $mine = nlnComment($this->ada, $post, 'A comment of Ada');
+    $one = nlnComment($this->dan, $post, 'one');
+    nlnComment($this->cleo, $post, 'two', $mine);
+    expect(nlnLines($this->ben, KnowiiNotificationKind::PostComment)->sole()->comment_id)->toBe($mine->id);
+    $before = Notification::query()->where('user_id', '!=', $this->ada->id)->orderBy('id')->get()->toArray();
+
+    app(BlocksMembers::class)->block($this->ada, $this->dan);
+
+    expect(Notification::query()->where('user_id', '!=', $this->ada->id)->orderBy('id')->get()->toArray())->toBe($before)
+        ->and(Notification::query()->where('user_id', $this->ada->id)->where('comment_id', $one->id)->count())->toBe(0);
+});
+
+test('a reply that joins a line locks the accounts, then the line, then the row of the mail that waits', function () {
+    $post = nlnPost($this->ada, $this->space, 'The harbour');
+    nlnComment($this->dan, $post, 'one');
+    $order = [];
+    DB::listen(static function (QueryExecuted $query) use (&$order): void {
+        $order[] = match (true) {
+            str_contains($query->sql, '"users"') && str_ends_with($query->sql, 'for key share') => 'accounts',
+            str_starts_with(ltrim($query->sql), 'update notifications') => 'line',
+            str_contains($query->sql, 'insert into notification_mail_waits') => 'mail',
+            default => null,
+        };
+    });
+
+    nlnComment($this->cleo, $post, 'two');
+
+    expect(array_slice(array_values(array_filter($order)), -3))->toBe(['accounts', 'line', 'mail']);
+});
+
+test('a block changes a line that names the blocked member first, or last', function (string $first, string $last) {
+    $post = nlnPost($this->ada, $this->space, 'The harbour');
+    $items = [$first => nlnComment($this->{$first}, $post, 'one'), $last => nlnComment($this->{$last}, $post, 'two')];
+
+    app(BlocksMembers::class)->block($this->ada, $this->dan);
+
+    expect(nlnShown($this->ada, KnowiiNotificationKind::PostComment))->toBe([$items['cleo']->id, [$this->cleo->id], 1])
+        ->and(nlnLines($this->ada, KnowiiNotificationKind::PostComment)->sole()->actor_id)->toBe($this->cleo->id);
+})->with(['first' => ['dan', 'cleo'], 'last' => ['cleo', 'dan']]);

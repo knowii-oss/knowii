@@ -27,7 +27,8 @@ interface PrunesNotifications
     public function forMember(User $member, Community $community): int;
 
     /**
-     * The blocker blocked the member: the rows that the blocked member caused for the blocker.
+     * The blocker blocked the member: the rows that the blocked member caused for the blocker. A row that also holds items of
+     * other members stays with them, so the block is written before this.
      */
     public function forBlock(User $blocker, User $blocked): int;
 
