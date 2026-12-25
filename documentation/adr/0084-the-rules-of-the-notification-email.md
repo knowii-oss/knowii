@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-25
 - Issue: #1393
-- Pull request: the first of the four pull requests of #1393 (this one: the rules and the choices, no email goes out yet)
+- Pull request: #1844 (the first of the four pull requests of #1393: the rules and the choices, no email goes out yet)
 - Amends: [0054](0054-email-delivery-the-mail-queue-the-budget-bounces-and-the-one-click-stop.md) (points 23 and 25: the state `unsure` and the claim under a lock; point 29: the limits of the stop links, a link of several groups, and the undo without the parameter `restore`; point 30: the settings write the choices too)
 - Design: [notifications](../design/notifications/design.md), sections 5.6, 6.2, 6.5, 6.7 and 6.13
 
