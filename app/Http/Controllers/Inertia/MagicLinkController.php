@@ -72,7 +72,7 @@ class MagicLinkController extends Controller
                 MagicLinks::VALIDITY_MINUTES,
             )),
             MagicLinks::PROOF_TOO_SOON => back()->with(ActionProof::FLASH_STATUS, 'A link went to your address less than a minute ago: use that one.'),
-            default => back()->with(ActionProof::FLASH_ERROR, 'Your address got all the links that we send in a day. Please try again in a few hours.'),
+            default => back()->with(ActionProof::FLASH_ERROR, 'Your account got all the confirmation links that we send in a day. Please try again in a few hours.'),
         };
     }
 

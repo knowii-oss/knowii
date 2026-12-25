@@ -7,6 +7,7 @@ use App\Mail\MagicLink;
 use App\Mail\SignUpAccountExists;
 use App\Models\User;
 use App\Notifications\ResetPasswordLink;
+use App\Support\AccountMailCaps;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
@@ -61,6 +62,16 @@ test('the sign-in link: the 11th mail of a day to one address is not sent, and t
     $this->travel(1)->days();
     $this->post('/login/link', ['email' => MAIL_CAPS_ADDRESS]);
     expect(Mail::queued(MagicLink::class))->toHaveCount(11);
+});
+
+test('an address counts once, whatever its case and the spaces around it', function () {
+    foreach (range(1, 5) as $i) {
+        expect(AccountMailCaps::take(AccountMailCaps::SIGN_IN_LINK, 'ada@example.com'))->toBeTrue()
+            ->and(AccountMailCaps::take(AccountMailCaps::SIGN_IN_LINK, 'Ada@Example.com '))->toBeTrue();
+    }
+
+    expect(AccountMailCaps::take(AccountMailCaps::SIGN_IN_LINK, 'ada@example.com'))->toBeFalse()
+        ->and(AccountMailCaps::take(AccountMailCaps::SIGN_IN_LINK, 'Ada@Example.com '))->toBeFalse();
 });
 
 test('the sign-up mail: the 11th mail of a day to one address is not sent, for both kinds, and the form answers as before', function (bool $account) {

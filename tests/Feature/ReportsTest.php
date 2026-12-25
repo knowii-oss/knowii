@@ -2,6 +2,7 @@
 
 use App\Actions\Reports\ReportContent;
 use App\Actions\Reports\WithdrawReport;
+use App\ApiRoutes;
 use App\Constants;
 use App\Contracts\Reports\ReportsContent;
 use App\Contracts\Reports\WithdrawsReports;
@@ -16,6 +17,7 @@ use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Exceptions\BusinessException;
+use App\Jobs\SendIllegalReportMail;
 use App\Mail\IllegalContentReported;
 use App\Models\AccessGroup;
 use App\Models\ChatMessage;
@@ -35,15 +37,17 @@ use App\Support\IllegalReportMailCaps;
 use App\Support\ItemReaders;
 use App\Support\MailSettings;
 use App\Support\ModerationCases;
+use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Sleep;
 use Illuminate\Validation\ValidationException;
 
 /*
@@ -57,7 +61,9 @@ const RPT_REPORTER_NAME = 'Rufus Reportername';
 
 beforeEach(function () {
     Mail::fake();
-    config(['legal.operator' => 'Example Ltd (Ireland)', 'legal.contact_email' => 'operator@example.com', 'legal.operator_account' => '']);
+    config(['legal.operator' => 'Example Ltd (Ireland)', 'legal.contact_email' => 'operator@example.com', 'legal.operator_account' => '',
+        // Never the numbers of the machine
+        'mail.illegal_reports.per_account_per_day' => 10, 'mail.illegal_reports.per_instance_per_day' => 100]);
     $this->c = communityWithMembers();
     $community = $this->c['community'];
     // The author and the reporter are plain members: no right comes from a role
@@ -753,9 +759,14 @@ test('the instance sends at most the number of its setting of mails "Against the
 test('a mail "Against the law" that is not sent takes no place, of the account or of the instance', function () {
     config(['mail.illegal_reports.per_account_per_day' => 1, 'mail.illegal_reports.per_instance_per_day' => 2]);
     $this->travelTo('2026-11-24 10:00:00');
-    // The second one is over the number of the account: the instance keeps its second place
+    // The second one is over the number of the account: the instance keeps its second place, and the log gets one line
     rptIllegal($this->reporter);
-    rptIllegal($this->reporter);
+    Log::spy();
+    $report = rptIllegal($this->reporter);
+    Log::shouldHaveReceived('warning')->once()->with(
+        'Mail of a report against the law not sent: daily cap of the account',
+        ['community' => $this->c['community']->cuid, 'case' => $report->moderationCase->cuid],
+    );
     rptIllegal($this->c['member']);
     Mail::assertQueuedCount(2);
 
@@ -763,7 +774,7 @@ test('a mail "Against the law" that is not sent takes no place, of the account o
     $this->travelTo('2026-11-24 20:00:00');
     rptIllegal($this->c['admin']);
     Mail::assertQueuedCount(2);
-    $this->travelTo('2026-11-25 10:00:01');
+    $this->travelTo('2026-11-25 10:00:00');
     rptIllegal($this->c['admin']);
     Mail::assertQueuedCount(3);
 });
@@ -776,24 +787,204 @@ test('the withdraw of a report "Against the law" gives no place of its mail back
     Mail::assertQueuedCount(1);
 });
 
-test('the counts of the mails "Against the law" are read and written by one request at a time; a report that waits too long is stored without the mail', function () {
-    Sleep::fake(syncWithCarbon: true);
+/**
+ * A report "Against the law" whose job did not run yet
+ */
+function rptIllegalWaiting(User $user): Report
+{
+    Queue::fake();
+
+    return rptIllegal($user);
+}
+
+/**
+ * Runs the job of the mail of a report as a worker does, for the given try
+ */
+function rptRunJob(Report $report, int $try = 1): SendIllegalReportMail
+{
+    $job = (new SendIllegalReportMail($report->cuid))->withFakeQueueInteractions();
+    $job->job->attempts = $try;
+    $job->handle();
+
+    return $job;
+}
+
+/**
+ * The lines in the log about the mail of this report hold the community and the case only
+ *
+ * @return array<string, string>
+ */
+function rptLogContext(Report $report): array
+{
+    return ['community' => $report->community->cuid, 'case' => $report->moderationCase->cuid];
+}
+
+test('the request stores a report "Against the law" and queues one job after the commit: the job holds the cuid of the report only', function () {
+    Queue::fake();
+    DB::beginTransaction();
+    $report = rptIllegal($this->reporter);
+    Queue::assertNotPushed(SendIllegalReportMail::class);
+    DB::commit();
+
+    Queue::assertPushed(SendIllegalReportMail::class, 1);
+    $job = Queue::pushed(SendIllegalReportMail::class)->first();
+    expect($job->reportCuid)->toBe($report->cuid)
+        ->and($job)->toBeInstanceOf(ShouldBeEncrypted::class)
+        ->and(serialize($job))->not->toContain('It names a home address.')
+        ->and(serialize($job))->not->toContain($this->reporter->cuid)
+        ->and(serialize($job))->not->toContain($this->reporter->name);
+    Mail::assertNothingQueued();
+
+    // The same report again queues nothing more
+    rptReport($this->reporter, KnowiiReportItemKind::Post, Post::query()->where('cuid', $report->moderationCase->item_cuid)->firstOrFail(), ['reason' => 'illegal', 'text' => 'It names a home address.', 'good_faith' => true]);
+    Queue::assertPushed(SendIllegalReportMail::class, 1);
+});
+
+test('a queue that fails changes nothing of the answer to the reporter, and leaves a line in the log', function () {
+    [, $post] = rptItem('post');
+    config(['queue.default' => 'a-queue-that-is-not-there']);
+    Log::spy();
+
+    $this->actingAs($this->reporter)->postJson(ApiRoutes::path(ApiRoutes::COMMUNITY_REPORTS, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid]), [
+        'item_kind' => 'post', 'item_cuid' => $post->cuid, 'reason' => 'illegal', 'text' => 'It names a home address.', 'good_faith' => true,
+    ])->assertCreated();
+
+    $report = Report::query()->sole();
+    Mail::assertNothingQueued();
+    Log::shouldHaveReceived('warning')->with('Mail of a report against the law not sent: its job was not queued', [...rptLogContext($report), 'error' => InvalidArgumentException::class])->once();
+    Log::shouldHaveReceived('warning')->with('Live update of the queue of the reports not sent', [...rptLogContext($report), 'error' => InvalidArgumentException::class])->once();
+});
+
+test('a cache that fails in the job: the job tries again, and its last try leaves a line in the log', function () {
+    $report = rptIllegalWaiting($this->reporter);
+    Log::spy();
+    $cache = Cache::getFacadeRoot();
+    $broken = Mockery::mock($cache)->makePartial();
+    $broken->shouldReceive('lock')->andThrow(new RuntimeException('It names a home address.'));
+    Cache::swap($broken);
+
+    rptRunJob($report)->assertReleased();
+    Log::shouldNotHaveReceived('warning');
+    rptRunJob($report, SendIllegalReportMail::TRIES)->assertNotReleased();
+    Log::shouldHaveReceived('warning')->once()->with('Mail of a report against the law not sent: the job ended with an error', ['report' => $report->cuid, 'error' => RuntimeException::class]);
+    Mail::assertNothingQueued();
+
+    // The cache works again
+    Cache::swap($cache);
+    rptRunJob($report, 2)->assertNotReleased();
+    Mail::assertQueued(IllegalContentReported::class, 1);
+});
+
+test('while another job holds the counts of the mails "Against the law", the job goes back to the queue; only its last try gives up, with a line in the log', function () {
+    $report = rptIllegalWaiting($this->reporter);
     Log::spy();
     $lock = Cache::lock(IllegalReportMailCaps::LOCK, 60);
     expect($lock->get())->toBeTrue();
 
-    $report = rptIllegal($this->reporter);
+    rptRunJob($report)->assertReleased();
+    rptRunJob($report, SendIllegalReportMail::TRIES - 1)->assertReleased();
+    Log::shouldNotHaveReceived('warning');
+    rptRunJob($report, SendIllegalReportMail::TRIES)->assertNotReleased();
+    Log::shouldHaveReceived('warning')->once()->with('Mail of a report against the law not sent: the counts are busy', rptLogContext($report));
     Mail::assertNothingQueued();
-    expect($report->wasRecentlyCreated)->toBeTrue();
-    Log::shouldHaveReceived('warning')->once()->with(
-        'Mail of a report against the law not sent: the counts are busy',
-        ['community' => $this->c['community']->cuid, 'case' => $report->moderationCase->cuid],
-    );
 
     $lock->release();
-    rptIllegal($this->reporter);
-    Mail::assertQueuedCount(1);
+    rptRunJob($report, 2)->assertNotReleased();
+    Mail::assertQueued(IllegalContentReported::class, 1);
+    // The job gave the lock back
+    expect(Cache::lock(IllegalReportMailCaps::LOCK, 1)->get())->toBeTrue();
 });
+
+test('the tries of the job last longer than a lock that nobody gives back', function () {
+    $waits = 0;
+    foreach (range(1, SendIllegalReportMail::TRIES - 1) as $try) {
+        Cache::lock(IllegalReportMailCaps::LOCK, 60)->get();
+        $waits += rptRunJob($this->waiting ??= rptIllegalWaiting($this->reporter), $try)->job->releaseDelay;
+    }
+
+    expect($waits)->toBeGreaterThan(IllegalReportMailCaps::LOCK_SECONDS)
+        ->and((new SendIllegalReportMail('a-cuid'))->tries)->toBe(SendIllegalReportMail::TRIES);
+});
+
+test('one report never sends two mails: a job that runs again finds the place of its report', function () {
+    $report = rptIllegalWaiting($this->reporter);
+    rptRunJob($report);
+    Mail::assertQueued(IllegalContentReported::class, 1);
+
+    Log::spy();
+    rptRunJob($report, 2)->assertNotReleased();
+    Mail::assertQueued(IllegalContentReported::class, 1);
+    Log::shouldHaveReceived('warning')->once()->with('Mail of a report against the law not sent again: an earlier try of the job took its place', rptLogContext($report));
+
+    // Its place counts once
+    config(['mail.illegal_reports.per_account_per_day' => 2]);
+    expect(IllegalReportMailCaps::take($this->reporter->id, 'another-report'))->toBeNull()
+        ->and(IllegalReportMailCaps::take($this->reporter->id, 'a-third-report'))->toBe(IllegalReportMailCaps::ACCOUNT_CAP);
+});
+
+test('an error after the place was taken ends the job with a line in the log: no try sends a second mail', function () {
+    $report = rptIllegalWaiting($this->reporter);
+    Log::spy();
+    Mail::shouldReceive('to')->once()->andThrow(new RuntimeException('operator@example.com'));
+
+    rptRunJob($report)->assertNotReleased();
+    rptRunJob($report, 2)->assertNotReleased();
+
+    Log::shouldHaveReceived('warning')->with('Mail of a report against the law not sent: the mail was not queued', [...rptLogContext($report), 'error' => RuntimeException::class])->once();
+});
+
+test('a job that the queue gives up leaves a line in the log, without the text of the error', function () {
+    Log::spy();
+    (new SendIllegalReportMail('the-cuid-of-a-report'))->failed(new RuntimeException('It names a home address.'));
+
+    Log::shouldHaveReceived('warning')->once()->with('Mail of a report against the law not sent: the job ended with an error', ['report' => 'the-cuid-of-a-report', 'error' => RuntimeException::class]);
+});
+
+test('a report that was withdrawn before its job, or whose reporter deleted the account, sends no mail and takes no place', function (Closure $gone, string $line) {
+    $report = rptIllegalWaiting($this->reporter);
+    $context = $line === 'the report is no longer there' ? ['report' => $report->cuid] : rptLogContext($report);
+    $gone($report);
+    Log::spy();
+
+    rptRunJob($report)->assertNotReleased();
+
+    Mail::assertNotQueued(IllegalContentReported::class);
+    Log::shouldHaveReceived('info')->with('Mail of a report against the law not sent: '.$line, $context);
+    expect(Cache::get('illegal-report-mails:instance'))->toBeNull();
+})->with([
+    'withdrawn' => [fn (Report $report) => app(WithdrawsReports::class)->withdraw(test()->reporter, test()->c['community'], $report), 'the report is no longer there'],
+    'the account is gone' => [fn (Report $report) => app(DeletesAccounts::class)->delete(test()->reporter), 'its reporter deleted the account'],
+]);
+
+test('the mail says that the item is no longer there when it went before the job; a direct message says who can open it', function () {
+    $report = rptIllegalWaiting($this->reporter);
+    Post::query()->where('cuid', $report->moderationCase->item_cuid)->firstOrFail()->delete();
+    rptRunJob($report);
+    $message = rptDirect([$this->author, $this->reporter]);
+    rptRunJob(rptReport($this->reporter, KnowiiReportItemKind::DirectMessage, $message, ['reason' => 'illegal', 'text' => 'It threatens.', 'good_faith' => true]));
+
+    [$post, $direct] = Mail::queued(IllegalContentReported::class)->map(fn (IllegalContentReported $mail): string => $mail->render())->all();
+    expect($post)->toContain('The post is no longer there. Its copy is in the case.')
+        ->and($post)->not->toContain('Only the participants')
+        ->and($direct)->toContain('Only the participants of the conversation can open a direct message.')
+        ->and($direct)->not->toContain('no longer there');
+});
+
+test('the window holds to the last moment of the 24 hours, also with the cache of the database', function (string $store) {
+    config(['cache.default' => $store]);
+    $first = CarbonImmutable::parse('2026-11-24 10:00:00.900');
+    $this->travelTo($first);
+    foreach (range(1, 10) as $i) {
+        expect(IllegalReportMailCaps::take($this->reporter->id, "report-$i"))->toBeNull();
+    }
+
+    foreach ([900, 1] as $milliseconds) {
+        $this->travelTo($first->addDay()->subMilliseconds($milliseconds));
+        expect(IllegalReportMailCaps::take($this->reporter->id, 'one-more'))->toBe(IllegalReportMailCaps::ACCOUNT_CAP);
+    }
+    $this->travelTo($first->addDay());
+    expect(IllegalReportMailCaps::take($this->reporter->id, 'one-more'))->toBeNull();
+})->with(['array', 'database']);
 
 test('the numbers of the mails "Against the law" are whole numbers of at least 1, else 10 for an account and 100 for the instance', function (int|string|null $value, int $account, int $instance) {
     config(['mail.illegal_reports.per_account_per_day' => $value, 'mail.illegal_reports.per_instance_per_day' => $value]);
