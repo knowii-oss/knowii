@@ -382,7 +382,9 @@ const MAIL_PLAIN_TEXT_QUOTED_ADDRESS = "https://knowii.test/a?q=\"x\"onmouseover
 
 test('a value in an attribute of a mail keeps its quotes inside the attribute', function (string $view, array $data, int $links) {
     // The data of the view: each address that it puts in an attribute is MAIL_PLAIN_TEXT_QUOTED_ADDRESS
-    $data = array_map(static fn (mixed $value): mixed => $value === 'QUOTED' ? MAIL_PLAIN_TEXT_QUOTED_ADDRESS : $value, $data);
+    array_walk_recursive($data, static function (mixed &$value): void {
+        $value = $value === 'QUOTED' ? MAIL_PLAIN_TEXT_QUOTED_ADDRESS : $value;
+    });
     $markdown = app(Markdown::class);
 
     $html = (string) $markdown->render($view, $data);
@@ -410,5 +412,5 @@ test('a value in an attribute of a mail keeps its quotes inside the attribute', 
     'the closed second step' => ['emails.second-factor-locked', ['setUp' => false, 'count' => 10, 'closedUntil' => '2026-11-24 12:00 (Europe/Brussels)', 'resetUrl' => 'QUOTED'], 1],
     'the closed set-up of the second factor' => ['emails.second-factor-locked', ['setUp' => true, 'count' => 10, 'closedUntil' => '2026-11-24 12:00 (Europe/Brussels)', 'resetUrl' => 'QUOTED'], 1],
     'the account that exists' => ['emails.sign-up-account-exists', ['signInUrl' => 'QUOTED', 'resetUrl' => 'QUOTED'], 2],
-    'the footer of a notification mail' => ['emails.partials.notification-footer', ['stopUrl' => 'QUOTED', 'settingsUrl' => 'QUOTED', 'operatorLine' => 'Example Ltd'], 2],
+    'the footer of a notification mail' => ['emails.partials.notification-footer', ['stopLinks' => [['label' => 'Stop one', 'url' => 'QUOTED'], ['label' => 'Stop two', 'url' => 'QUOTED']], 'settingsUrl' => 'QUOTED', 'operatorLine' => 'Example Ltd'], 3],
 ]);

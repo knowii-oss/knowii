@@ -20,6 +20,7 @@ use App\Support\NotificationMailGate;
 use App\Support\NotificationMailHistory;
 use App\Support\NotificationMailItem;
 use App\Support\NotificationMailItems;
+use App\Support\NotificationMailMessage;
 use App\Support\NotificationMailWaits;
 use App\Support\NotificationMailWords;
 use Carbon\CarbonImmutable;
@@ -161,48 +162,76 @@ class NeedsYou extends NotificationMail
         foreach ($shown as $item) {
             $threads[$item->thread][] = $item;
         }
-        $left = count($chosen->items) - count($shown);
         $communities = count($chosen->communities());
 
         return new Content(view: 'emails.needs-you', text: 'emails.needs-you-text', with: $this->footerData() + [
             'title' => NotificationMailWords::subject($chosen),
             'threads' => array_values(array_map(static fn (array $items): array => self::thread($items, $communities > 1), $threads)),
-            'answer' => NotificationMailWords::ANSWER,
-            'more' => $left === 0 ? null : NotificationMailWords::more($left),
-            'moreUrl' => route('notifications.index'),
+            'more' => self::more(array_slice($chosen->items, Constants::NOTIFICATION_MAIL_ITEMS_SHOWN)),
         ]);
     }
 
     /**
      * What the views show of one thread: one title, one place, its items, then why the member got them
      *
-     * @param  non-empty-list<NotificationMailItem>  $items
-     * @return array{title: ?string, place: string, items: list<array{headline: string, quote: ?string, quoteLabel: string, text: list<string>, button: string, url: string}>, reasons: list<string>}
+     * @param  non-empty-list<NotificationMailItem|NotificationMailMessage>  $items
+     * @return array{title: ?string, place: string, items: list<array{headline: string, quote: ?string, quoteLabel: string, text: list<string>, button: string, url: string}>, answer: ?string, reasons: list<string>}
      */
     private static function thread(array $items, bool $withCommunity): array
     {
         $rows = [];
         $quoted = null;
         foreach ($items as $item) {
-            $quote = NotificationMailWords::quote($item);
+            $isMessage = $item instanceof NotificationMailMessage;
+            $quote = $isMessage ? null : NotificationMailWords::quote($item);
             $rows[] = [
                 'headline' => NotificationMailWords::headline($item),
                 // Three replies to one post: the start of the post is there once
                 'quote' => $quote === $quoted ? null : $quote,
-                'quoteLabel' => NotificationMailWords::quoteLabel($item),
+                'quoteLabel' => $isMessage ? '' : NotificationMailWords::quoteLabel($item),
                 'text' => NotificationMailWords::text($item),
                 'button' => NotificationMailWords::button($item),
-                'url' => ItemAddress::forMail($item->item, $item->community, $item->space, $item->page),
+                'url' => $isMessage
+                    ? ItemAddress::ofDirectMessage($item->item, $item->community, $item->conversation)
+                    : ItemAddress::forMail($item->item, $item->community, $item->space, $item->page),
             ];
             $quoted = $quote;
         }
 
+        $title = $items[0] instanceof NotificationMailMessage ? null : $items[0]->title;
+
         return [
-            'title' => $items[0]->title === null ? null : MailText::subject($items[0]->title),
+            'title' => $title === null ? null : MailText::subject($title),
             'place' => NotificationMailWords::place($items[0], $withCommunity),
             'items' => $rows,
+            'answer' => NotificationMailWords::answer($items[0]),
             'reasons' => array_values(array_unique(array_map(NotificationMailWords::reason(...), $items))),
         ];
+    }
+
+    /**
+     * What the email does not show, with the page that shows it: the replies and the mentions are in the notifications, the
+     * messages in the "Messages" of their community
+     *
+     * @param  list<NotificationMailItem|NotificationMailMessage>  $left
+     * @return list<array{label: string, url: string}>
+     */
+    private static function more(array $left): array
+    {
+        $messages = [];
+        foreach ($left as $item) {
+            if ($item instanceof NotificationMailMessage) {
+                $messages[$item->community->id][] = $item;
+            }
+        }
+        $lines = count($left) - array_sum(array_map(count(...), $messages));
+        $more = $lines === 0 ? [] : [['label' => NotificationMailWords::more($lines), 'url' => route('notifications.index')]];
+        foreach ($messages as $ofCommunity) {
+            $community = $ofCommunity[0]->community;
+            $more[] = ['label' => NotificationMailWords::moreMessages(count($ofCommunity), $community), 'url' => route('messages.index', ['communitySlug' => $community->slug])];
+        }
+
+        return $more;
     }
 
     /**

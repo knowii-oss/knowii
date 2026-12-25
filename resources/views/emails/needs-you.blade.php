@@ -21,13 +21,15 @@
 @endforeach
 <p><a class="button" href="{!! e($item['url']) !!}">{{ $item['button'] }}</a></p>
 @endforeach
-<p>{{ $answer }}</p>
+@if ($thread['answer'] !== null)
+<p>{{ $thread['answer'] }}</p>
+@endif
 @foreach ($thread['reasons'] as $reason)
 <p class="reason">{{ $reason }}</p>
 @endforeach
 </div>
 @endforeach
-@if ($more !== null)
-<p><a href="{!! e($moreUrl) !!}">{{ $more }}</a></p>
-@endif
+@foreach ($more as $link)
+<p><a href="{!! e($link['url']) !!}">{{ $link['label'] }}</a></p>
+@endforeach
 @endsection

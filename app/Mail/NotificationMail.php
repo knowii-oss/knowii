@@ -19,6 +19,7 @@ use App\Support\MailSendAnswer;
 use App\Support\MailSettings;
 use App\Support\MailStopLink;
 use App\Support\NotificationMailGate;
+use App\Support\NotificationMailWords;
 use App\Support\ResendClient;
 use Carbon\CarbonImmutable;
 use DateInterval;
@@ -211,7 +212,7 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
 
     /**
      * The row of the delivery log, and the one-click stop of RFC 8058 (#1478, design 5.6 point 9): `List-Unsubscribe` with
-     * the stop link of its groups, the same address as the footer link, and `List-Unsubscribe-Post`. Account mail has
+     * the stop link of all its groups (footerData()), and `List-Unsubscribe-Post`. Account mail has
      * neither header. With the transport `resend`, also the idempotency key, which the client takes out of the mail
      */
     public function headers(): Headers
@@ -225,10 +226,11 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
     }
 
     /**
-     * The values of the footer partial `emails.partials.notification-footer`: the stop link, the settings and the line of
-     * the operator ("<operator>, <postal address>", or the operator alone without an address)
+     * The values of the footer partial `emails.partials.notification-footer`: the stop links, the settings and the line of
+     * the operator ("<operator>, <postal address>", or the operator alone without an address). A mail with one group has the
+     * link of its header; a mail with several groups has one link for each, and its header stops them all
      *
-     * @return array{stopUrl: string, settingsUrl: string, operatorLine: string}
+     * @return array{stopLinks: list<array{label: string, url: string}>, settingsUrl: string, operatorLine: string}
      */
     public function footerData(): array
     {
@@ -236,10 +238,26 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
         $address = InstanceValues::postalAddress();
 
         return [
-            'stopUrl' => $this->stopLink(),
+            'stopLinks' => $this->footerStopLinks(),
             'settingsUrl' => route('profile.notifications'),
             'operatorLine' => $address === '' ? $operator : $operator.', '.$address,
         ];
+    }
+
+    /**
+     * @return list<array{label: string, url: string}>
+     */
+    private function footerStopLinks(): array
+    {
+        $groups = KnowiiNotificationEmailGroup::inOrder($this->emailGroups());
+        if (count($groups) === 1) {
+            return [['label' => NotificationMailWords::STOP, 'url' => $this->stopLink()]];
+        }
+
+        return array_map(fn (KnowiiNotificationEmailGroup $group): array => [
+            'label' => NotificationMailWords::stopGroup($group),
+            'url' => MailStopLink::for($this->account(), [$group], $this->community())->address(),
+        ], $groups);
     }
 
     /**

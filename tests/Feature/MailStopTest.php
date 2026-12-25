@@ -9,6 +9,7 @@ use App\Enums\KnowiiNotificationEmailGroup;
 use App\Http\Controllers\Inertia\MagicLinkController;
 use App\Mail\MailBudgetAlert;
 use App\Mail\NotificationMail;
+use App\Models\Community;
 use App\Models\NotificationEmailChoice;
 use App\Models\User;
 use App\Notifications\ResetPasswordLink;
@@ -596,6 +597,19 @@ test('the footer: the links as a list, then the operator and the postal address;
     config(['legal.postal_address' => '']);
     Mail::to($this->ada)->send(new TestNotificationMail('Hello', $this->ada));
     expect((string) msSent()[1]->getHtmlBody())->toContain('<p>Example Operator SRL</p>');
+});
+
+test('a mail with two groups has one stop link for each in its footer, and its header stops both (#1393)', function () {
+    $community = Community::factory()->create();
+    Mail::to($this->ada)->send(new TestNotificationMail('Hello', $this->ada, KnowiiNotificationEmailGroup::DirectMessages, KnowiiNotificationEmailGroup::RepliesAndMentions, $community));
+
+    $message = msSent()[0];
+    $link = fn (KnowiiNotificationEmailGroup ...$groups): string => MailStopLink::for($this->ada, array_values($groups), $community)->address();
+    [$replies, $messages] = [KnowiiNotificationEmailGroup::RepliesAndMentions, KnowiiNotificationEmailGroup::DirectMessages];
+    expect($message->getHeaders()->get('List-Unsubscribe')?->getBodyAsString())->toBe('<'.$link($replies, $messages).'>')
+        ->and((string) $message->getTextBody())->toContain('Stop emails about replies and mentions: '.$link($replies)."\n".'Stop emails about direct messages: '.$link($messages)."\nSettings: ")
+        ->and((string) $message->getHtmlBody())->toContain('<a href="'.e($link($messages)).'">Stop emails about direct messages</a>')
+        ->and((string) $message->getTextBody())->not->toContain('Stop emails like this');
 });
 
 test('no other mail has the one-click headers: every mail class that is not a notification mail, and the two notifications (#1478)', function () {
