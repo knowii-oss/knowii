@@ -21,7 +21,8 @@ export interface DialogProps {
   open: boolean;
   /**
    * Called on Escape, on a click outside the panel, on the close button and on a DialogCloseButton. With
-   * hasUnsavedChanges, it is called only after "Discard".
+   * hasUnsavedChanges, it is called only after "Discard". A caller that does not close (its action runs) does nothing in
+   * it: the dialog stays open, and the focus stays where it was.
    */
   onClose: () => void;
   title: ReactNode;
@@ -97,6 +98,8 @@ export function Dialog({
   // element is kept here, and it gets the focus again after "Keep writing".
   const lastFocus = useRef<HTMLElement | null>(null);
   const focusAfterQuestion = useRef(false);
+  // How many times the person asked to close, without a question
+  const [closeRequests, setCloseRequests] = useState(0);
 
   // After "Keep writing": the question is closing and the page is no longer inert, so the form can take the focus
   useEffect(() => {
@@ -110,12 +113,23 @@ export function Dialog({
     }
   }, [asking]);
 
+  // The caller did not close the dialog, for example because its action runs. Escape took the focus away, and a click
+  // outside the panel can take it too: the element that had it gets it again
+  useEffect(() => {
+    if (closeRequests > 0 && open && lastFocus.current?.isConnected) {
+      lastFocus.current.focus();
+    }
+    // Only after a request to close: `open` is the answer of the caller to it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closeRequests]);
+
   const requestClose = () => {
     if (hasUnsavedChanges) {
       setAsking(true);
       return;
     }
     onClose();
+    setCloseRequests((count) => count + 1);
   };
 
   const keepWriting = () => {
