@@ -13,6 +13,7 @@ use App\Models\Post;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\Markdown;
 use App\Support\PublicCommunity;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -295,6 +296,21 @@ test('page: the newest posts show the title, an excerpt, the author as name, use
             'created_at' => $this->publicPost->created_at?->toJSON(),
         ]);
 })->with('non-members');
+
+test('page and API: the excerpt of a newest post is the one of the list of its space (#1593)', function () {
+    publicPageCommunity('discussion');
+    $body = "I <3 notes\n\n| Plant | Water |\n|---|---|\n| Basil | Daily |\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n\n![IMG_1](/storage/a.webp)";
+    $this->publicPost->update(['body' => $body, 'body_html' => Markdown::render($body)]);
+    $community = [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid];
+
+    $onPage = publicPageAs('visitor', publicPageUrl())->viewData('page')['props']['newestPosts'][0]['excerpt'];
+    $inApi = $this->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_NEWEST_POSTS, $community))->assertOk()->json('data.0.excerpt');
+    $inSpace = $this->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_POSTS, [...$community, ApiRoutes::PARAM_SPACE => $this->publicSpace->cuid]))->assertOk()->json('data.0.excerpt');
+
+    expect($onPage)->toBe('I <3 notes Plant Water Basil Daily')
+        ->and($inApi)->toBe($onPage)
+        ->and($inSpace)->toBe($onPage);
+});
 
 test('page: the next events are the upcoming events of the public events spaces, without their meeting address and their place (#1514)', function (string $reader) {
     publicPageCommunity('discussion');
