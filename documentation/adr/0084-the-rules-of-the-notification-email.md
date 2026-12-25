@@ -1,0 +1,80 @@
+# 0084. The rules of the notification email: choices, a weekly budget, one email for one thing
+
+- Status: Accepted
+- Date: 2026-12-25
+- Issue: #1393
+- Pull request: the first of the four pull requests of #1393 (this one: the rules and the choices, no email goes out yet)
+- Amends: [0054](0054-email-delivery-the-mail-queue-the-budget-bounces-and-the-one-click-stop.md) (points 23 and 25: the state `unsure` and the claim under a lock; point 29: the limits of the stop links, a link of several groups, and the undo without the parameter `restore`; point 30: the settings write the choices too)
+- Design: [notifications](../design/notifications/design.md), sections 5.6, 6.2, 6.5, 6.7 and 6.13
+
+## Context
+
+A member can miss a reply, a mention or a direct message when they are away. #1393 sends an email about it, on the ground of ADR 0054 (the queue, the limiter, the hold, the delivery log, the one-click stop). Before the first email, the platform needs rules: when an email may go, how many a member gets, what a member can choose, and what happens when the answer of the mail provider does not arrive.
+
+This record holds these rules and the settings. The next pull requests add the screen and the community stop, then the email about replies and mentions, then the email about direct messages.
+
+## Decision
+
+### What a member chooses
+
+1. `notification_email_settings` holds one row per account, and no row means the defaults: the rhythm (`soon`), the quiet hours (22:00 to 08:00) and the end of a pause (none). `notification_email_choices` (ADR 0054) holds the groups that are not at their default. The choices count for every community.
+2. The rhythm (`KnowiiNotificationEmailRhythm`) is for replies, mentions and direct messages. `soon`: the first email of the day goes 10 minutes after the item (`Constants::NOTIFICATION_MAIL_SOON_MINUTES`), the later items go together at 17:00 or 08:00. `twice_a_day`: at 08:00 and 17:00. `never`: no email of these groups. Other groups have a moment of their own.
+3. At most two emails of the rhythm go in one local day (`Constants::NOTIFICATION_MAILS_PER_LOCAL_DAY`).
+4. The quiet hours are wall times in the time zone of the account (ADR 0048; without one, the time zone of the instance). They hold for every notification email. The same value twice means no quiet hours.
+5. A pause lasts two weeks or one month (`KnowiiNotificationEmailPause`) and ends by itself, with no message, at the same local time. It holds for every notification email. Account mail (the sign-in link, the address check, an invitation) follows none of these choices.
+6. "10 minutes", "24 hours" and "7 days" are real time. "08:00", "17:00", "a day" and the quiet hours are wall time. A wall time that does not exist on a day moves forward, and one that exists twice is the first one.
+7. `App\Support\NotificationMailChoices` reads the choices as one value. `App\Support\NotificationMailRhythm` and `App\Support\NotificationMailBudget` are pure: no database, and the caller gives the clock.
+
+### The weekly budget
+
+8. An account gets at most 7 notification emails in any 7 x 24 hours (`Constants::NOTIFICATION_MAILS_PER_WEEK`), for all groups and all communities. One place is kept for the weekly summary, so the other emails have 6.
+9. The budget reads the delivery log: `mail_deliveries.claimed_at` is the moment when the send took the row, and the states `sending`, `sent` and `unsure` count. The log therefore stays 8 days or more: `Retention::mailDeliveriesDays()` takes a smaller value of `RETENTION_MAIL_DELIVERIES_DAYS` as 8 (`Constants::MAIL_DELIVERIES_MIN_RETENTION_DAYS`).
+
+### The check at the send
+
+10. `App\Support\NotificationMailGate` is the one place that says whether an email may go now. The order: the address is verified, the address is not suppressed, no pause, each group of the email is on, not in the quiet hours, a place in the day, a place in the week. It answers with a code for the log, with no personal data.
+11. `NotificationMail::send()` asks the gate and takes its row in one short transaction that locks the row of the account (`for no key update`). So a choice that changes while the email waits in the queue counts, and two emails of one account that go at the same moment never share one place. The middleware `SkipSuppressedNotificationMail` asks the gate too, before the email takes a place of the rate limiter.
+12. The email goes to the address that the account has at that moment, whatever address the caller gave. An account that does not exist any more ends the job.
+13. One email can hold several groups (`NotificationMail::emailGroups()`): it goes when each one is on, its kind in the delivery log is the one of its first group in the order of `KnowiiNotificationEmailGroup`, and its stop link names them all.
+
+### One email when the answer does not arrive
+
+14. With the transport `resend`, the email carries the header `Resend-Idempotency-Key` with the cuid of its delivery row. `App\Support\ResendClient` takes the header out of the message and gives it to the provider as the idempotency key of the call. The provider keeps a key for 24 hours; the retries of a notification email end after 2 hours. Account mail has no key. The calls of this transport have a limit of 5 seconds for the connection and 20 seconds in total.
+15. `App\Support\MailSendAnswer` reads a failed send. An allow list holds the clear refusals: an answer of the provider with a known code, no connection, a refusal of the mail server, or an email that could not be built. The row is `failed`, nothing went, and a retry does the whole check again. Every other error is `unsure` (`KnowiiMailDeliveryStatus::Unsure`): the email can have gone, so it counts in the budget, and only a retry with the same key follows.
+16. A retry of an `unsure` row has three ends. The provider knows the key and the content: it gives the first id and sends nothing. It knows the key with other content (`invalid_idempotent_request`): the first email arrived there, and the row is `sent`. It answers with a refusal: the row stays `unsure`, because this answer says nothing about the first call. After a clear refusal, the same code means `failed`.
+17. A transport without keys (`smtp`, `log`) has no retry after a lost answer: the row stays `unsure` and the job ends with a warning in the log. At most one email goes, as in ADR 0054, point 25.
+
+### The stop link
+
+18. The three routes of the stop link have two limits before the check of the signature: 600 calls a minute per IP address (`Constants::MAIL_STOP_PER_ADDRESS_PER_MINUTE`, the number of the webhook of the provider), because a mailbox provider sends the one-click stops of many members from few addresses, and 10 calls a minute per link (`Constants::MAIL_STOP_PER_LINK_PER_MINUTE`).
+19. A stop writes `stopped_by_link_at` and `state_before` on the row of the group. A group that is off already does not change, so a second click keeps the first state.
+20. The undo reads the row and not the link. It acts for 24 hours after the stop (`Constants::MAIL_STOP_UNDO_HOURS`), gives the state before back, and does nothing for a group that the settings turned off. The page shows "Undo" only when it can act. The parameter `restore` is gone.
+21. A link signs nobody in and does one thing: it stops the groups of its email, and undoes that stop. A pause and the stop of one community need the session of the account: the stop page offers them only to a reader who is signed in to the account of the link, and it uses the API for them.
+
+### The settings in the API
+
+22. `GET` and `PATCH /api/v1/notifications/email-settings` (`rhythm`, `quiet_hours`, `groups`, each one optional), and `PUT` and `DELETE /api/v1/notifications/email-pause` (`duration`). The read needs `notifications:read`, a change needs `notifications:write`. Every route acts on the account of the request, and no input names another account: a manager never turns on the email of a member.
+23. The settings show the groups of `NotificationMailChoices::SETTINGS_GROUPS` (replies and mentions, direct messages). The slice that builds the email of another group adds the group there.
+24. A group that is turned off in the settings loses `stopped_by_link_at` and `state_before`. A group that is turned on loses its row.
+
+### The data of the member
+
+25. The member export holds the settings, the stop with its source and the moment of the claim. The deletion of the account removes them. `retention:prune` clears the end of a pause that is over.
+
+## Consequences
+
+1. A notification email extends `NotificationMail` and gets the choices, the budget, the lock and the key without code of its own. It names its groups in `emailGroups()`.
+2. No kind of notification has an email yet: `KnowiiNotificationKind::emailGroup()` gives null for each one, and no class of `app/Mail` extends `NotificationMail`. Tests hold both until the pull request that sends the first email.
+3. The code that plans the emails uses the same two pure classes to choose a moment, and the check at the send stays the truth.
+4. An email that the gate refuses for the quiet hours, the day or the week ends as `skipped`. The code that plans the emails gives its items a new moment.
+5. An instance that sends with `smtp` can have a row `unsure` that never changes. The notification stays in the application.
+6. A new transport with idempotency keys needs its own header in `NotificationMail::headers()`; without it, it has the rule of point 17.
+
+## Alternatives considered
+
+1. A budget per community: a member of five communities would get five times the emails. The budget is a promise to the person.
+2. The choices per community: more screens and more rules for the first emails. The community stop of the next pull request covers the main need.
+3. A counter for the budget: it can differ from the log, and it needs a reset. The log exists and holds the moments.
+4. A retry after a lost answer without a key: the member could get the email twice. ADR 0054 chose one email at most, and the key keeps that rule with a retry.
+5. The state before in the signed link: a link lives as long as the email, and the choices of the member change. The row holds what is true now.
+6. Signed links for the pause and the community stop: an email can be forwarded, so a link of an email does the least that the stop needs.
