@@ -1,8 +1,10 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
+import { router } from '@inertiajs/react';
 import type { Author, Community, Conversation } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
-import MessagesPage from './Index';
+import { emitConnectionState } from '@/test-utils/fake-echo';
+import MessagesPage, { LIST_RELOAD_GAP_MS } from './Index';
 
 vi.mock('@inertiajs/react', () => ({
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
@@ -119,5 +121,68 @@ describe('the Messages page on a small screen (#1582)', () => {
     expect(screen.getByTestId('shell')).toHaveAttribute('data-fills-screen', 'false');
     expect(list()).not.toHaveClass('hidden');
     expect(list()).not.toHaveClass('max-md:overflow-y-auto');
+  });
+});
+
+describe('the Messages page after a lost connection (#1849)', () => {
+  const reload = vi.mocked(router.reload);
+  const drop = () => {
+    emitConnectionState('connected', 'unavailable');
+    emitConnectionState('unavailable', 'connected');
+  };
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    reload.mockReset();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('loads the conversations, the counts and the open conversation again, after the room marked its messages as read', async () => {
+    renderPage(null);
+    await wait(5000);
+    expect(reload).not.toHaveBeenCalled();
+
+    act(drop);
+    await wait(1400);
+    expect(reload).not.toHaveBeenCalled();
+    await wait(100);
+
+    expect(reload).toHaveBeenCalledOnce();
+    expect(reload.mock.calls[0]?.[0]?.only).toEqual(['conversations', 'community', 'conversation']);
+  });
+
+  it('leaves a refusal of the server to the page around it', async () => {
+    renderPage(null);
+    act(drop);
+    await wait(1500);
+
+    expect(reload.mock.calls[0]?.[0]?.onHttpException?.({ status: 403 } as never)).toBe(false);
+  });
+
+  it('loads them once more after the last of several drops, not once for each', async () => {
+    reload.mockImplementation((options) => options?.onFinish?.({} as never));
+    renderPage(null);
+    act(() => {
+      drop();
+      drop();
+      drop();
+    });
+    await wait(1500);
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    await wait(LIST_RELOAD_GAP_MS * 3);
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('loads nothing once the page is gone', async () => {
+    const { unmount } = renderPage(null);
+    act(drop);
+    unmount();
+    await wait(1500);
+
+    expect(reload).not.toHaveBeenCalled();
   });
 });

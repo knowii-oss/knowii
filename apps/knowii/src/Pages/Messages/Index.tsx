@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import type { Author, ChatMessage, Community, Conversation, NavigationSpaceGroup } from '@knowii/common';
-import { COMMUNITY_URL, CONVERSATION_URL, MESSAGES_URL, useSocket, useTypedPage } from '@knowii/common';
+import { COMMUNITY_URL, CONVERSATION_URL, MESSAGES_URL, useSocket, useSocketReconnected, useTypedPage } from '@knowii/common';
 import { FaArrowLeft, FaEnvelope, FaPenToSquare } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
@@ -10,8 +10,18 @@ import { ConversationList } from '@/Components/Messages/ConversationList';
 import { ConversationView } from '@/Components/Messages/ConversationView';
 import { NewConversationDialog } from '@/Components/Messages/NewConversationDialog';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
+import { useSpacedRun } from '@/Components/Spaces/use-spaced-run';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { Button, cn, EmptyState } from '@/Components/ui';
+
+// What a message in any conversation changes on this page
+const LIST_PROPS = ['conversations', 'community', 'conversation'];
+// An open conversation marks its messages as read first
+const RELOAD_DELAY_MS = 1500;
+/**
+ * The minimum time between two reloads that a return of the connection starts
+ */
+export const LIST_RELOAD_GAP_MS = 10_000;
 
 interface Props {
   // WARNING: aligned with ConversationController.php
@@ -54,19 +64,34 @@ export default function MessagesPage(props: Props) {
   // A message in any conversation of the member: the list and the unread counts follow. The open conversation marks its
   // messages as read first, so its reload waits a little. The open conversation loads again too: its members change
   // when one of them leaves the group (ADR 0028)
-  const reloadList = useCallback(() => router.reload({ only: ['conversations', 'community', 'conversation'] }), []);
+  const reloadList = useCallback(() => router.reload({ only: LIST_PROPS }), []);
   const userChannel = useMemo(() => ({ type: 'user' as const, userCuid: currentUserCuid }), [currentUserCuid]);
   useSocket({
     channel: userChannel,
     event: ['conversation.message.created', 'conversation.message.deleted'],
     callback: (_event, payload) => {
       if (payload.conversation_cuid === conversation?.cuid) {
-        setTimeout(reloadList, 1500);
+        setTimeout(reloadList, RELOAD_DELAY_MS);
       } else {
         reloadList();
       }
     },
   });
+
+  // The messages of the time without a connection (#1849), in any conversation: the same reload, with the same wait. When the
+  // server refuses the page, CommunityShell answers for it
+  const reloadTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(reloadTimer.current), []);
+  const reloadAfterDrop = useSpacedRun(
+    useCallback((done: () => void) => {
+      reloadTimer.current = setTimeout(
+        () => router.reload({ only: LIST_PROPS, onHttpException: () => false, onFinish: done }),
+        RELOAD_DELAY_MS,
+      );
+    }, []),
+    LIST_RELOAD_GAP_MS,
+  );
+  useSocketReconnected(reloadAfterDrop);
 
   // One conversation shows (on a small screen, without the list): the page fills the screen (#1582)
   const chatIsOpen = conversation !== null && props.messages !== null;
