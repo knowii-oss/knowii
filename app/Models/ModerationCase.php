@@ -307,8 +307,19 @@ class ModerationCase extends Model
      */
     final public function scopeDecisionsAbout(Builder $query, User $user): Builder
     {
-        return $query->where('moderation_cases.author_id', $user->id)
-            ->where('moderation_cases.status', KnowiiModerationCaseStatus::Decided->value)
+        return $query->where('moderation_cases.author_id', $user->id)->actingDecisions();
+    }
+
+    /**
+     * The decided cases that removed the content, or its author from the community, or both: scopeDecisionsAbout() for any
+     * person. The lines and the emails about a decision (#1480) read it too.
+     *
+     * @param  Builder<ModerationCase>  $query
+     * @return Builder<ModerationCase>
+     */
+    final public function scopeActingDecisions(Builder $query): Builder
+    {
+        return $query->where('moderation_cases.status', KnowiiModerationCaseStatus::Decided->value)
             ->where(static fn (Builder $acting) => $acting->where('moderation_cases.content_action', '!=', KnowiiModerationContentAction::Kept->value)
                 ->orWhere('moderation_cases.member_removed', true));
     }

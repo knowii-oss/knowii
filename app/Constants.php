@@ -155,6 +155,14 @@ class Constants
     // An open case that waited this many days closes as "Not decided" (slice R2b)
     public const int MODERATION_CASE_MAX_OPEN_DAYS = 365;
 
+    // One account gets at most this many emails of each kind about a decision on a report in any 24 hours (#1480, ADR 0081):
+    // the decisions about its content, and the results of its reports. Over it, the message is in the application only
+    public const int MODERATION_MAILS_PER_ACCOUNT_PER_DAY = 10;
+
+    // An email about a decision on a report is tried for this many hours after it was queued: it tells a person their
+    // rights, so it goes late rather than never
+    public const int MODERATION_MAIL_RETRY_HOURS = 24;
+
     // The characters of the copy that a line of the queue of the team shows, as plain text (slice R2a)
     public const int MODERATION_CASE_EXCERPT_LENGTH = 200;
 

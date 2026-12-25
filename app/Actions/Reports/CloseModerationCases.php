@@ -3,6 +3,7 @@
 namespace App\Actions\Reports;
 
 use App\Constants;
+use App\Contracts\Notifications\Notifies;
 use App\Contracts\Reports\ClosesModerationCases;
 use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiReportItemKind;
@@ -123,9 +124,10 @@ class CloseModerationCases implements ClosesModerationCases
                     'content_copied_at' => null,
                     'updated_at' => now(),
                 ]);
-            foreach ($cases as $case) {
-                $closedIds[] = $case->id;
-            }
+            $ids = array_values($cases->map(static fn (ModerationCase $case): int => $case->id)->all());
+            array_push($closedIds, ...$ids);
+            // Each reporter reads the result (#1480). A case that a decision closed at the same moment has its own message
+            app(Notifies::class)->notifyModeration($ids);
         }, 'moderation_cases.id', 'id');
 
         // One live update per community, to the people who may decide on at least one of its closed cases, read for all

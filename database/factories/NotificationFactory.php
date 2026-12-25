@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Enums\KnowiiNotificationKind;
 use App\Models\Comment;
+use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -43,6 +44,22 @@ class NotificationFactory extends Factory
             'community_id' => $comment->community_id,
             'space_id' => $comment->post?->space_id,
             'actor_id' => $actor?->id ?? $comment->author_id,
+        ]);
+    }
+
+    /**
+     * A line about a decision on a report: for the author of the case, or for a reporter
+     */
+    final public function forCase(ModerationCase $case, User $recipient, KnowiiNotificationKind $kind = KnowiiNotificationKind::ReportResult): static
+    {
+        return $this->state(fn () => [
+            'user_id' => $recipient->id,
+            'kind' => $kind,
+            'comment_id' => null,
+            'moderation_case_id' => $case->id,
+            'community_id' => $case->community_id,
+            'space_id' => null,
+            'actor_id' => null,
         ]);
     }
 

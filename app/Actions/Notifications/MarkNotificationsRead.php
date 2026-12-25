@@ -120,14 +120,14 @@ final class MarkNotificationsRead implements MarksNotificationsRead
     }
 
     /**
-     * A row of another member does not exist for this member (404), and a row that the member cannot view any more is
-     * deleted (design 6.8.3)
+     * A row of another member does not exist for this member (404), nor a row that their token does not read, and a row that
+     * the member cannot view any more is deleted (design 6.8.3)
      */
     private function ownedBy(User $user, Notification $notification): void
     {
         $missing = fn (): ModelNotFoundException => (new ModelNotFoundException)->setModel(Notification::class, [$notification->cuid]);
 
-        if ($notification->user_id !== $user->id) {
+        if ($notification->user_id !== $user->id || Notification::query()->whereKey($notification->id)->readableWith($user)->doesntExist()) {
             throw $missing();
         }
         if (NotificationAccess::prune(Notification::query()->whereKey($notification->id)) > 0) {

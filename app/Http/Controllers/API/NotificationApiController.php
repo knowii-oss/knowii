@@ -37,9 +37,13 @@ class NotificationApiController extends Controller
      * follows, a new post in a space at Everything, a new lesson of a course that they started, a new event, the replay
      * of an event that they answered Yes): the last 14 days only, never counted by the bell. The members who answered an
      * event get `event_changed`, `event_reminder_24h`, `event_reminder_1h` and `event_replay` in "Needs you", and
-     * `event_replay_yes` in "Following" (#1482). Each notification holds `reason`, a code that the client turns into the
+     * `event_replay_yes` in "Following" (#1482). A person whose content or membership the team of a community removed gets
+     * `moderation_decision`, and a person who sent a report gets `report_result` when its case is closed (#1480): level 0, in
+     * "Needs you", also for a person who left the community. `message` is their whole text (null for the other kinds), and
+     * `target` holds `decision_cuid` or `report_cuid`, the item of "Your reports". With a token, these two kinds need the
+     * ability `reports:read` too: without it, no list and no count holds them. Each notification holds `reason`, a code that the client turns into the
      * sentence "Why did I get this?" (`wrote_post`, `wrote_comment`, `mentioned`, `follows_thread`, `space_everything`,
-     * `started_course`, `hosts_event`, `answered_event`, `said_yes`, `asked_replay`), the `follow_reason` of a thread that
+     * `started_course`, `hosts_event`, `answered_event`, `said_yes`, `asked_replay`, `decision_about_you`, `sent_report`), the `follow_reason` of a thread that
      * the member follows (`wrote`, `replied`, `manual`), `items_count`, the live posts, comments, replies or lessons that a
      * bundled notification holds, `event_starts_at` and `event_ends_at` (the times of the event of a line about an event),
      * `event_change` (`moved`, `details`, `cancelled`, `restored` for `event_changed`, else null) and `can_join` (true for
@@ -101,7 +105,7 @@ class NotificationApiController extends Controller
 
     /**
      * The number that the bell shows: the "Needs you" notifications that the member did not see, 14 days old at most,
-     * after the access check. The client shows 1 to 9, then "9+", and nothing at zero. `messages` is the number of
+     * after the access check (with a token, the ones about a decision on a report count with `reports:read` only). The client shows 1 to 9, then "9+", and nothing at zero. `messages` is the number of
      * conversations with new messages for the member (the same cursor as the unread counts of the direct messages), for the
      * title of the browser tab (#1476).
      *

@@ -4,7 +4,8 @@ namespace App\Enums;
 
 /**
  * The kinds of notifications (#1474, ADR 0042). Each kind has one level, and the level gives the channel: a later kind
- * adds a case here, never a rule of its own. The level 1 kinds ("Needs you") show in the bell and in the list.
+ * adds a case here, never a rule of its own. The kinds of level 0 ("Account") and 1 ("Needs you") show in the bell and in
+ * the list.
  */
 enum KnowiiNotificationKind: string
 {
@@ -39,6 +40,10 @@ enum KnowiiNotificationKind: string
     case EventReplay = 'event_replay';
     // The replay of an event that the member answered Yes is ready (kind 29, level 2)
     case EventReplayYes = 'event_replay_yes';
+    // The team of a community removed content of the person, or the person from the community (#1480, ADR 0081, kind 21)
+    case ModerationDecision = 'moderation_decision';
+    // The case of a report that the person sent is closed: the result (#1480, ADR 0081, kind 21)
+    case ReportResult = 'report_result';
 
     /**
      * 0 Account, 1 Needs you, 2 Following, 3 Around you (design 2.1).
@@ -46,6 +51,7 @@ enum KnowiiNotificationKind: string
     final public function level(): int
     {
         return match ($this) {
+            self::ModerationDecision, self::ReportResult => 0,
             self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay => 1,
             self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat, self::LessonNew, self::EventNew, self::EventReplayYes => 2,
         };
@@ -55,7 +61,8 @@ enum KnowiiNotificationKind: string
      * The group of notification emails (KnowiiNotificationEmailGroup, #1478, ADR 0054) of a kind, or null for a kind that is
      * never mailed. A kind is mailed only when it is mapped here: its lines then make the account wait for the email of the
      * group (#1393, ADR 0084). WARNING: aligned with NotificationMailItems::KINDS, which reads what these lines hold. The kinds
-     * of events come with the email part of #1482 (T-24 h, T-1 h, the settle time of a change, the calendar file).
+     * of events come with the email part of #1482 (T-24 h, T-1 h, the settle time of a change, the calendar file). The kinds of
+     * level 0 have no group: their email is account mail, which no choice turns off (App\Mail\ModerationMail).
      */
     final public function emailGroup(): ?KnowiiNotificationEmailGroup
     {
@@ -76,6 +83,17 @@ enum KnowiiNotificationKind: string
     }
 
     /**
+     * The kinds about a decision on a report (#1480, ADR 0081): their item is a moderation case. They follow the role of the
+     * person in the case, never the membership, so a person who left the community or was removed keeps them.
+     *
+     * @return list<self>
+     */
+    final public static function ofModeration(): array
+    {
+        return [self::ModerationDecision, self::ReportResult];
+    }
+
+    /**
      * The code of the reason, which the client turns into a sentence (design 8.1)
      */
     final public function reason(): KnowiiNotificationReason
@@ -91,6 +109,8 @@ enum KnowiiNotificationKind: string
             self::EventChanged => KnowiiNotificationReason::AnsweredEvent,
             self::EventReminder24h, self::EventReminder1h, self::EventReplayYes => KnowiiNotificationReason::SaidYes,
             self::EventReplay => KnowiiNotificationReason::AskedReplay,
+            self::ModerationDecision => KnowiiNotificationReason::DecisionAboutYou,
+            self::ReportResult => KnowiiNotificationReason::SentReport,
         };
     }
 

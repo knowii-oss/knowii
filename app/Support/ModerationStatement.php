@@ -6,11 +6,12 @@ use App\Enums\KnowiiModerationGround;
 use App\Enums\KnowiiModerationSource;
 use App\Models\ModerationCase;
 use App\Models\User;
+use Carbon\Carbon;
 use DateTimeZone;
 
 /**
  * The words of the statement of reasons that the author of an item reads (#1394, section 11.3 of the reports design): the
- * one source of these words, for the page "Your reports", the API and later the account mail (#1480). They are built when
+ * one source of these words, for the page "Your reports", the API and the email of the decision (#1480). They are built when
  * they are read, from a decision that acts on the person (ModerationCase::scopeDecisionsAbout()).
  *
  * The statement never says that something was removed when it was kept: a decision removes the content, or the member, or
@@ -23,6 +24,11 @@ final class ModerationStatement
      * The first words of an item without a title, in the first sentence
      */
     private const int FIRST_WORDS_LENGTH = 60;
+
+    /**
+     * Who decides, for the author and for a reporter (App\Support\ReportResultText)
+     */
+    public const string DECIDED_BY_A_PERSON = 'A person of the team decided. No automated tool was used.';
 
     /**
      * @param  bool  $withText  Whether the reader gets the text of the item (DirectMessageWindow::textReaches()): without
@@ -38,7 +44,7 @@ final class ModerationStatement
             'decision' => self::decision($case, $reader, $withText, $contentRemoved, $memberRemoved),
             'rule' => $case->ground !== null ? 'It breaks: '.($case->ground === KnowiiModerationGround::CommunityRules ? lcfirst($case->ground->label()) : $case->ground->label()).'.' : null,
             'origin' => ($case->source === KnowiiModerationSource::Team ? 'The team found it.' : 'This started with a report of a member.')
-                .' A person of the team decided. No automated tool was used.',
+                .' '.self::DECIDED_BY_A_PERSON,
             'effect' => implode(' ', array_filter([
                 $contentRemoved ? 'Your '.$case->item_kind->label().' is removed everywhere on the platform, for good.' : null,
                 $memberRemoved ? 'The removal stops you from joining the community again by yourself, until the team lets you back.' : null,
@@ -55,9 +61,29 @@ final class ModerationStatement
             $contentRemoved ? 'removed your '.$case->item_kind->label().($quote !== null ? ' "'.$quote.'"' : '') : null,
             $memberRemoved ? 'removed you from '.$community : null,
         ]));
-        $date = $case->decided_at?->copy()->setTimezone(new DateTimeZone($reader?->timeZone() ?? 'UTC'))->format('F j, Y');
+        $date = $case->decided_at === null ? '' : self::dateFor($case->decided_at, $reader);
 
         return "On {$date}, the team of {$community} {$what}.";
+    }
+
+    /**
+     * A date in the time zone of the reader: "December 25, 2026"
+     */
+    public static function dateFor(Carbon $date, ?User $reader): string
+    {
+        return $date->copy()->setTimezone(new DateTimeZone($reader?->timeZone() ?? 'UTC'))->format('F j, Y');
+    }
+
+    /**
+     * How to contest, the one source of these words for the author and for a reporter: the statement, the result of a report,
+     * the API and both emails
+     *
+     * @param  ?string  $undo  What the team can do for the reader when it was wrong
+     */
+    public static function howToContest(?string $undo = null): string
+    {
+        return 'If you think this is wrong, write to '.InstanceValues::contactEmail().' within six months.'
+            .($undo !== null ? ' If the team was wrong, '.$undo.'.' : '').' You can also go to a court.';
     }
 
     /**
@@ -81,10 +107,9 @@ final class ModerationStatement
     {
         $undo = implode(', and ', array_filter([
             $memberRemoved ? 'it can let you back in' : null,
-            $hasCopy ? 'you can post your text again from the copy below' : null,
+            $hasCopy ? 'you can post your text again from its copy in "Your reports"' : null,
         ]));
 
-        return 'If you think this is wrong, write to '.InstanceValues::contactEmail().' within six months.'
-            .($undo !== '' ? ' If the team was wrong, '.$undo.'.' : '').' You can also go to a court.';
+        return self::howToContest($undo !== '' ? $undo : null);
     }
 }

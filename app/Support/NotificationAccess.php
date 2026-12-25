@@ -20,7 +20,9 @@ use Illuminate\Support\Facades\Gate;
  * can view it. The rule is checked when a row is written, when the list and the count are read, and when the access
  * groups, the members or the visibility of a space change. A row that fails the check is deleted.
  *
- * "Can view" is the community membership plus SpacePolicy::view, the one place that knows the rule (ADR 0025, 0041).
+ * "Can view" is the community membership plus SpacePolicy::view, the one place that knows the rule (ADR 0025, 0041). The
+ * lines about a decision on a report (level 0, #1480) follow the role of the person in the case (ModerationNotices), never
+ * the membership.
  */
 final class NotificationAccess
 {
@@ -139,7 +141,7 @@ final class NotificationAccess
     public static function prune(Builder $rows): int
     {
         /** @var Collection<int, Notification> $candidates */
-        $candidates = (clone $rows)->get(['notifications.id', 'notifications.cuid', 'notifications.user_id', 'notifications.community_id', 'notifications.space_id']);
+        $candidates = (clone $rows)->get(['notifications.id', 'notifications.cuid', 'notifications.user_id', 'notifications.community_id', 'notifications.space_id', 'notifications.kind', 'notifications.moderation_case_id']);
         if ($candidates->isEmpty()) {
             return 0;
         }
@@ -155,7 +157,12 @@ final class NotificationAccess
             ->keyBy('id');
         $users = User::query()->with(['communities', 'accessGroups'])->whereIn('id', $candidates->pluck('user_id')->unique()->values()->all())->get()->keyBy('id');
 
-        $doomed = $candidates->filter(function (Notification $row) use ($spaces, $communities, $users): bool {
+        $ofCases = ModerationNotices::withStandingRole($candidates);
+
+        $doomed = $candidates->filter(function (Notification $row) use ($spaces, $communities, $users, $ofCases): bool {
+            if ($row->moderation_case_id !== null) {
+                return ! isset($ofCases[$row->id]);
+            }
             $user = $users->get($row->user_id);
             $community = $communities->get($row->community_id);
             if ($user === null || $community === null) {

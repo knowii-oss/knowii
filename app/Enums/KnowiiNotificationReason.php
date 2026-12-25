@@ -28,4 +28,8 @@ enum KnowiiNotificationReason: string
     case SaidYes = 'said_yes';
     // You answered Replay only to the event (#1482)
     case AskedReplay = 'asked_replay';
+    // The team of the community decided about your content or your membership (#1480)
+    case DecisionAboutYou = 'decision_about_you';
+    // You sent a report (#1480)
+    case SentReport = 'sent_report';
 }

@@ -2,6 +2,7 @@
 
 namespace App\Actions\Reports;
 
+use App\Contracts\Notifications\Notifies;
 use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiModerationContentAction;
 use App\Models\ChatMessage;
@@ -48,7 +49,8 @@ final class ModerationDecisions
 
     /**
      * Writes the decision on the case. The caller holds the lock of the row and checked the right of the person
-     * (ModerationCasePolicy::decide). A "keep" has no reason.
+     * (ModerationCasePolicy::decide). A "keep" has no reason. Every decision goes through here, so the author and the
+     * reporters are told from here, after the commit (#1480).
      */
     public static function save(ModerationCase $locked, User $user, KnowiiModerationContentAction $action, bool $memberRemoved, ?RemovalReason $reason): void
     {
@@ -62,5 +64,6 @@ final class ModerationDecisions
             'decided_at' => now(),
             'closed_at' => now(),
         ])->save();
+        app(Notifies::class)->notifyModeration([$locked->id]);
     }
 }
