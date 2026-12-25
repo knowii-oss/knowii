@@ -5,6 +5,7 @@ use App\Contracts\Retention\PrunesExpiredData;
 use App\Enums\KnowiiEmailSuppressionReason;
 use App\Enums\KnowiiMailDeliveryStatus;
 use App\Enums\KnowiiMailKind;
+use App\Enums\KnowiiNotificationEmailRhythm;
 use App\Events\ModerationCases\ModerationCasesChanged;
 use App\Models\Community;
 use App\Models\CommunityInvitation;
@@ -18,6 +19,7 @@ use App\Models\InviteLinkUse;
 use App\Models\MailDelivery;
 use App\Models\MailWebhookEvent;
 use App\Models\ModerationCase;
+use App\Models\NotificationEmailSetting;
 use App\Models\Post;
 use App\Models\Report;
 use App\Models\Space;
@@ -167,7 +169,7 @@ test('the dry run of the retention prune deletes nothing (#1306)', function () {
     $old = invitationCreatedDaysAgo($community, 60);
 
     $this->artisan('retention:prune', ['--dry-run' => true])
-        ->expectsTable(['Data', 'To delete'], [['invitations', 1], ['invitation_imports', 0], ['invitation_mails', 0], ['api_tokens', 0], ['failed_jobs', 0], ['password_reset_tokens', 0], ['sessions', 0], ['cache', 0], ['notifications', 0], ['event_answers', 0], ['exports', 0], ['pending_emails', 0]])
+        ->expectsTable(['Data', 'To delete'], [['invitations', 1], ['invitation_imports', 0], ['invitation_mails', 0], ['api_tokens', 0], ['failed_jobs', 0], ['password_reset_tokens', 0], ['sessions', 0], ['cache', 0], ['notifications', 0], ['event_answers', 0], ['exports', 0], ['pending_emails', 0], ['email_pauses', 0]])
         ->assertSuccessful();
 
     expect(CommunityInvitation::query()->whereKey($old->id)->exists())->toBeTrue();
@@ -624,4 +626,36 @@ test('the prune of the mail data runs on empty tables (#1478)', function () {
     Storage::fake('local');
 
     expect(app(PrunesExpiredData::class)->prune())->toMatchArray(['mail_deliveries' => 0, 'mail_webhook_events' => 0, 'email_suppressions' => 0]);
+});
+
+test('the delivery log stays 8 days at least, because the weekly budget of the notification email reads it (#1393)', function () {
+    Storage::fake('local');
+    $this->travelTo(CarbonImmutable::parse('2026-12-25T10:00:00Z'));
+    config(['retention.mail_deliveries_days' => 1]);
+    $user = User::factory()->create();
+    foreach ([9, 7] as $days) {
+        MailDelivery::query()->create(['kind' => KnowiiMailKind::RepliesAndMentions, 'user_id' => $user->id, 'status' => KnowiiMailDeliveryStatus::Sent])->forceFill(['created_at' => now()->subDays($days)])->save();
+    }
+
+    expect(Retention::periods()['mail_deliveries'])->toBe('8 days')
+        ->and(app(PrunesExpiredData::class)->prune()['mail_deliveries'])->toBe(1)
+        ->and(MailDelivery::query()->sole()->created_at->toDateString())->toBe('2026-12-18');
+
+    config(['retention.mail_deliveries_days' => 12]);
+    expect(Retention::mailDeliveriesDays())->toBe(12);
+});
+
+test('the date of a pause goes when the pause is over; the other email settings and a running pause stay (#1393)', function () {
+    Storage::fake('local');
+    $this->travelTo(CarbonImmutable::parse('2026-12-25T10:00:00Z'));
+    $over = NotificationEmailSetting::factory()->rhythm(KnowiiNotificationEmailRhythm::TwiceADay)->pausedUntil(now()->subMinute())->create();
+    $running = NotificationEmailSetting::factory()->pausedUntil(now()->addMinute())->create();
+    NotificationEmailSetting::factory()->create();
+
+    expect(app(PrunesExpiredData::class)->prune(dryRun: true)['email_pauses'])->toBe(1)
+        ->and($over->refresh()->paused_until)->not->toBeNull()
+        ->and(app(PrunesExpiredData::class)->prune()['email_pauses'])->toBe(1)
+        ->and($over->refresh()->paused_until)->toBeNull()
+        ->and($over->rhythm)->toBe(KnowiiNotificationEmailRhythm::TwiceADay)
+        ->and($running->refresh()->paused_until)->not->toBeNull();
 });

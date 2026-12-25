@@ -27,6 +27,7 @@ use App\Models\Mention;
 use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\NotificationEmailChoice;
+use App\Models\NotificationEmailSetting;
 use App\Models\NotificationFollow;
 use App\Models\NotificationSpaceLevel;
 use App\Models\Page;
@@ -229,6 +230,7 @@ final class ExportUser implements ExportsUsers
             'profile' => $profileRow,
             // The suppression of the notification email after a report of the mail provider (#1478, ADR 0054)
             'email_delivery' => $this->emailDelivery($user),
+            'email_settings' => $this->emailSettings($user),
         ];
     }
 
@@ -715,6 +717,7 @@ final class ExportUser implements ExportsUsers
                 'kind' => $delivery->kind->value,
                 'status' => $delivery->status->value,
                 'provider_email_id' => $delivery->provider_email_id,
+                'claimed_at' => $this->date($delivery->claimed_at),
                 'sent_at' => $this->date($delivery->sent_at),
                 'created_at' => $this->date($delivery->created_at),
             ];
@@ -1146,15 +1149,38 @@ final class ExportUser implements ExportsUsers
     }
 
     /**
-     * The notification email groups that the member stopped (#1478)
+     * The notification email groups that the member stopped (#1478), with the date of a stop with the link of an email and the
+     * state that its undo gives back (#1393)
      *
-     * @return list<array{group: string, state: string}>
+     * @return list<array{group: string, state: string, stopped_by_link_at: string|null, state_before: string|null}>
      */
     private function emailChoices(User $user): array
     {
         return array_values(NotificationEmailChoice::query()->where('user_id', $user->id)->orderBy('id')->get()
-            ->map(static fn (NotificationEmailChoice $choice): array => ['group' => $choice->group->value, 'state' => $choice->state])
+            ->map(fn (NotificationEmailChoice $choice): array => [
+                'group' => $choice->group->value,
+                'state' => $choice->state,
+                'stopped_by_link_at' => $this->date($choice->stopped_by_link_at),
+                'state_before' => $choice->state_before,
+            ])
             ->all());
+    }
+
+    /**
+     * When the member gets notification email (#1393, ADR 0084), empty when the member changed nothing
+     *
+     * @return array{rhythm?: string, quiet_from?: string, quiet_until?: string, paused_until?: string|null}
+     */
+    private function emailSettings(User $user): array
+    {
+        $settings = NotificationEmailSetting::query()->where('user_id', $user->id)->first();
+
+        return $settings === null ? [] : [
+            'rhythm' => $settings->rhythm->value,
+            'quiet_from' => $settings->quiet_from,
+            'quiet_until' => $settings->quiet_until,
+            'paused_until' => $this->date($settings->paused_until),
+        ];
     }
 
     private function date(?CarbonInterface $date): ?string
@@ -1249,7 +1275,7 @@ final class ExportUser implements ExportsUsers
             '',
         ];
         $descriptions = [
-            'account.json' => 'your account and your profile, with the choice of who sees each profile field, and the accounts of other providers that you connected to sign in (the provider, your identifier there and the dates), with the entitlement keys that the provider reported for you and the date of the last check, your time zone, the date of your last visit (a date, no hour), your choice to be in the member lists and your choice of pop-ups, whether the notification emails to your address are stopped after a report of our mail provider (the reason, the date, the address and the count of temporary failures), and the groups of notification emails that you stopped',
+            'account.json' => 'your account and your profile, with the choice of who sees each profile field, and the accounts of other providers that you connected to sign in (the provider, your identifier there and the dates), with the entitlement keys that the provider reported for you and the date of the last check, your time zone, the date of your last visit (a date, no hour), your choice to be in the member lists and your choice of pop-ups, whether the notification emails to your address are stopped after a report of our mail provider (the reason, the date, the address and the count of temporary failures), the groups of notification emails that you stopped (and when, for a stop with the link of an email), and when you get notification emails (the rhythm, the quiet hours and the end of a pause)',
             'memberships.json' => 'your communities, your role and the state of your "Getting started" card in each (`getting_started`: open, hidden by you, or done; empty without a card), the communities you own, your access groups (and whether you were added by hand or by an entitlement rule), the tags that the managers of a community put on you (the name, who sees it: the members or the managers only, and the date), the invitations sent to your email address (with the access groups and the member tags that each gives when you join, whether it hides you from the member lists when you join, and whether our mail provider reported that the invitation email could not be delivered), the rows of the imports of invitations from a file with your address (the community, the date, whether the invitation hides you from the member lists, whether the invitation went out and why a row was refused), the communities where a manager removed you and where you cannot join again by yourself, and the invite links through which you joined a community (the community, the cuid and the name of the link, and the date)',
             'activity.json' => 'the lessons you marked as done, your quiz results, your answers to events (the event by its identifier and its title, and your answer: yes, replay only or no), what you read in chat spaces and conversations, the members you blocked, where you were mentioned, your notifications (kind, community, the items by identifier and the dates, never a text), the threads that you follow or muted and the level that you chose for each space, the date when you last visited each space, your API tokens, your sessions, the invitation emails that you sent in the last days (the community and the time), and the record of each email that we sent you (its kind, its state, its dates and the number that our mail provider gave it, without its subject or its text)',
             'posts.json' => 'your posts (Markdown)',

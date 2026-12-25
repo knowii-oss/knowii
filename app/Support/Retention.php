@@ -139,11 +139,12 @@ final class Retention
     }
 
     /**
-     * A row of the delivery log (#1478)
+     * A row of the delivery log (#1478). Never less than Constants::MAIL_DELIVERIES_MIN_RETENTION_DAYS: the weekly budget of the
+     * notification email reads the log (#1393, ADR 0084)
      */
     public static function mailDeliveriesDays(): int
     {
-        return self::int('retention.mail_deliveries_days', 30);
+        return max(Constants::MAIL_DELIVERIES_MIN_RETENTION_DAYS, self::int('retention.mail_deliveries_days', 30));
     }
 
     /**

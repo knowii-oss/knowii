@@ -80,7 +80,9 @@ return [
     // of a report of the mail provider are deleted this many days after they were written. A count of soft bounces that
     // stopped nothing is deleted this many days after the last bounce. The stop of the notification email after a report
     // has no period: it lives while the address stays (a change of the address or a delivery lifts it), and goes with the
-    // account. The groups that a member stopped live with the account
+    // account. The groups that a member stopped, the rhythm and the quiet hours of the notification email (#1393, ADR 0084)
+    // live with the account; the date of a pause goes when the pause is over (the `email_pauses` step of retention:prune).
+    // The delivery log stays 8 days at least, whatever the value: the weekly budget of the notification email reads it
     'mail_deliveries_days' => (int) env('RETENTION_MAIL_DELIVERIES_DAYS', 30),
     'mail_webhook_events_days' => (int) env('RETENTION_MAIL_WEBHOOK_EVENTS_DAYS', 30),
     'email_soft_bounces_days' => (int) env('RETENTION_EMAIL_SOFT_BOUNCES_DAYS', 90),
