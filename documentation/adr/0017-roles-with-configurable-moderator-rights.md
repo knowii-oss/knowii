@@ -17,7 +17,7 @@ The options were a custom-role system (any number of roles, each with any set of
    1. `manage_spaces`: create, edit, move and delete space groups and spaces, of every type (no special case for resources spaces).
    2. `manage_members`: add members, change roles and remove members, within the role hierarchy (#1242).
    3. `pin_posts`: pin and unpin posts.
-   4. `delete_content`: delete the posts, comments, chat messages and resources of members with a lower rank (`SpacePolicy::moderate`, and the rank since #1394, [ADR 0081](0081-a-report-opens-a-moderation-case-per-item.md)).
+   4. `delete_content`: delete the posts, comments, chat messages, resources and events of members with a lower rank (`SpacePolicy::moderate`, and the rank since #1394, [ADR 0081](0081-a-report-opens-a-moderation-case-per-item.md)).
 3. Defaults (new and existing communities): `pin_posts` and `delete_content` on, `manage_spaces` and `manage_members` off. This keeps the behavior before this ADR.
 4. The owner and the admins always have every moderator right. Only the owner updates and deletes the community. Members never have a moderator right.
 5. Moderators act on the whole community. Moderators of a single space come with access groups (#1241).
