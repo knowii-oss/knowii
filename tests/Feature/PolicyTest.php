@@ -207,6 +207,8 @@ test('event abilities per role', function (string $ability, string $item, array 
     'view a draft: the host, the owner and the admins' => ['view', 'draftEvent', ['owner', 'admin', 'member']],
     'edit, publish, back to draft, duplicate: the host, the owner and the admins' => ['update', 'event', ['owner', 'admin', 'member']],
     'edit the event of the admin: not a moderator' => ['update', 'publicEvent', ['owner', 'admin']],
+    'give the event of a member to another host: the owner and the admins, never the host' => ['giveToAnotherHost', 'event', ['owner', 'admin']],
+    'give the event of the admin to another host: this admin and the owner' => ['giveToAnotherHost', 'publicEvent', ['owner', 'admin']],
     'cancel: the host, the owner, the admins and the moderators' => ['cancel', 'event', POLICY_MEMBERS],
     'cancel the event of the admin: the moderators too' => ['cancel', 'publicEvent', POLICY_MODERATORS],
     'cancel a draft: never a moderator who may not see it' => ['cancel', 'draftEvent', ['owner', 'admin', 'member']],

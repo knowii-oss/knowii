@@ -17,6 +17,7 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\Events\GateEvaluated;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -126,6 +127,68 @@ test('the owner and the admins name another host at the create and at the update
 
     // A duplicate is created by the person who duplicates it
     expect(app(DuplicatesEvents::class)->duplicate($this->c['owner'], $event)->created_by)->toBe($this->c['owner']->id);
+});
+
+test('only a person who ranks above the host, and the host, give an event to another host: an admin', function (string $host, bool $may) {
+    $this->c['otherAdmin'] = User::factory()->withUserProfile()->create();
+    $this->c['community']->users()->attach($this->c['otherAdmin'], ['role' => 'admin']);
+    $event = EventModel::factory()->inSpace($this->open)->hostedBy($this->c[$host] ?? null)->create();
+    $give = fn (array $changes) => app(UpdatesEvents::class)->update($this->c['admin'], $event->fresh(), $changes);
+
+    if ($may) {
+        $give(['host_cuid' => $this->c['member']->cuid === ($this->c[$host] ?? null)?->cuid ? $this->c['moderator']->cuid : $this->c['member']->cuid]);
+        expect($event->refresh()->host_id)->not->toBe(($this->c[$host] ?? null)?->id);
+
+        return;
+    }
+
+    // Also a person who cannot host: the answer about the right comes first
+    foreach ([$this->c['admin'], $this->c['member'], $this->c['owner'], $this->c['outsider']] as $other) {
+        if ($other->is($this->c[$host])) {
+            continue;
+        }
+        expect(ehcErrors(fn () => $give(['host_cuid' => $other->cuid, 'title' => 'Another title'])))
+            ->toBe(['host_cuid' => ['Only the host or a person with a higher role than the host gives this event to another host']]);
+    }
+    $this->actingAs($this->c['admin'])->patchJson(ehcPath($this->open, $event), ['host_cuid' => $this->c['admin']->cuid])
+        ->assertStatus(400)
+        ->assertJsonPath('errors.host_cuid.0', 'Only the host or a person with a higher role than the host gives this event to another host');
+    // The host of today is no change: an admin still changes the other fields
+    $give(['host_cuid' => $this->c[$host]->cuid, 'title' => 'A better title']);
+    expect($event->refresh()->host_id)->toBe($this->c[$host]->id)->and($event->title)->toBe('A better title');
+})->with([
+    'the event of the owner' => ['owner', false],
+    'the event of another admin' => ['otherAdmin', false],
+    'an own event' => ['admin', true],
+    'the event of a moderator' => ['moderator', true],
+    'the event of a member' => ['member', true],
+    'the event of a person who left' => ['outsider', true],
+    'an event without a host' => ['nobody', true],
+]);
+
+test('the owner gives the event of every host to another host', function (string $host) {
+    $event = EventModel::factory()->inSpace($this->open)->hostedBy($this->c[$host] ?? null)->create();
+
+    app(UpdatesEvents::class)->update($this->c['owner'], $event, ['host_cuid' => $this->c['moderator']->cuid]);
+
+    expect($event->refresh()->host_id)->toBe($this->c['moderator']->id);
+})->with(['owner', 'admin', 'member', 'outsider', 'nobody']);
+
+test('the host is read again on the locked event: a host who changes at the same moment stops the change', function () {
+    $event = EventModel::factory()->inSpace($this->open)->hostedBy($this->c['member'])->create(['title' => 'Office hour']);
+    $done = false;
+    Event::listen(GateEvaluated::class, function (GateEvaluated $gate) use (&$done, $event): void {
+        if (! $done && $gate->ability === 'update') {
+            $done = true;
+            EventModel::query()->findOrFail($event->id)->update(['host_id' => $this->c['owner']->id]);
+        }
+    });
+
+    expect(ehcErrors(fn () => app(UpdatesEvents::class)->update($this->c['admin'], $event, ['host_cuid' => $this->c['admin']->cuid, 'title' => 'Another title'])))
+        ->toHaveKey('host_cuid')
+        ->and($done)->toBeTrue()
+        ->and($event->refresh()->host_id)->toBe($this->c['owner']->id)
+        ->and($event->title)->toBe('Office hour');
 });
 
 test('the log line of a create names the creator by cuid', function () {

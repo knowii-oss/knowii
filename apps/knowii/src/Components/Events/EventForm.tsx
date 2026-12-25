@@ -191,8 +191,8 @@ function storedChoice(date: string, time: string, zone: string, offsetMinutes: n
 /**
  * The form of the host of an event (#1514, ADR 0053, design 4.2, 6.3 and 11.1): the title, the description, the cover,
  * "When" (native date and time fields, and the zone in a list that filters), the meeting address, the place, who sees
- * them, the limit of places, "A replay will exist" (#1515) and, for the owner and the admins, the host (ADR 0053 point 5:
- * any other person hosts the event that they create). It is a page, not a dialog. Every save goes through the API.
+ * them, the limit of places, "A replay will exist" (#1515) and, for a person who may name another one, the host (ADR 0053
+ * point 5: any other person hosts the event that they create). It is a page, not a dialog. Every save goes through the API.
  *
  * The times. The host types a date and a time in a zone; the form sends the instant with the offset of the zone at
  * that time, and the zone. A status under the fields repeats what was typed, in words, with the zone and its offset,
@@ -321,8 +321,8 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
   const slugs = { communitySlug: community.slug, spaceSlug: space.slug };
   const cancelHref = current ? route(EVENT_URL, { ...slugs, eventSlug: current.slug }) : route(SPACE_URL, slugs);
   const chosenHost = host[0] ?? null;
-  // Only the owner and the admins name another host (ADR 0053 point 5): the field is theirs
-  const choosesHost = permissions.canManageAllEvents;
+  // The server says who names another host (ADR 0053 point 5): the field is theirs
+  const choosesHost = permissions.canChooseHost;
 
   /**
    * What "When" means: the two local times, the instants when they are known, and what is wrong
@@ -600,7 +600,7 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
           changes.notes = values.notes;
         }
       }
-      // The owner and the admins change every event, whoever its host is: the new host goes with the other changes
+      // The new host goes with the other changes
       if (choosesHost && chosenHost !== null && chosenHost.cuid !== current.host?.cuid) {
         changes.host_cuid = chosenHost.cuid;
       }

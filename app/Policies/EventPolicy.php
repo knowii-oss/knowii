@@ -44,6 +44,17 @@ class EventPolicy
     }
 
     /**
+     * Give the event to another host (ADR 0053 point 5): the owner and the admins, and only for an own event, an event
+     * without a host, or an event whose host has a lower rank (#1394). The host is the author of the event for a report and
+     * for its delete, so a change of the host follows the rank rule of a delete.
+     */
+    final public function giveToAnotherHost(User $user, Event $event): bool
+    {
+        return CommunityRoles::isOwnerOrAdmin($user, $event->community)
+            && ($event->host_id === $user->id || CommunityRoles::ranksAbove($user, $event->host_id, $event->community));
+    }
+
+    /**
      * The people who change the event, and the moderators of the space (a moderator with the "delete content" right who
      * can read the space): they cancel the events of others that they can see, and do not edit them. A draft is not
      * theirs to see.

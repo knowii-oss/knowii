@@ -15,6 +15,7 @@ use App\Exceptions\BusinessException;
 use App\Models\Event;
 use App\Models\User;
 use App\Rules\MaxMarkdownImages;
+use App\Support\CommunityRoles;
 use App\Support\EventReminders;
 use App\Support\Markdown;
 use App\Support\PlainText;
@@ -27,9 +28,10 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Change an event (#1513, ADR 0053): the owner, the admins and the host. Only the owner and the admins name another
- * member as the host (ADR 0053 point 5): a host who is neither keeps the event. Every field of a create but the state, each
- * optional; the times are checked with the stored values of the fields that are absent. The slug stays. `sequence` goes
- * up when the start, the end, the meeting address or the place changes. The limit of places and "a replay will exist"
+ * member as the host (ADR 0053 point 5): a host who is neither keeps the event, and an admin gives the event of another
+ * host away only with a rank above that host (EventPolicy::giveToAnotherHost, #1394). Every field of a create but the
+ * state, each optional; the times are checked with the stored values of the fields that are absent. The slug stays.
+ * `sequence` goes up when the start, the end, the meeting address or the place changes. The limit of places and "a replay will exist"
  * change here too (#1515): no answer is removed by a change.
  *
  * After the event (#1516): the replay link and the notes. A value that is not empty is accepted only when the event,
@@ -43,6 +45,8 @@ use Illuminate\Validation\ValidationException;
 class UpdateEvent implements UpdatesEvents
 {
     private const array SEQUENCE_FIELDS = ['starts_at', 'ends_at', 'meeting_url', 'place'];
+
+    public const string HOST_RANK_MESSAGE = 'Only the host or a person with a higher role than the host gives this event to another host';
 
     public const string REPLAY_TOO_EARLY_MESSAGE = 'Add the replay once the event is published and over.';
 
@@ -73,7 +77,6 @@ class UpdateEvent implements UpdatesEvents
         }
 
         $community = $event->community;
-        $formerHostId = $event->host_id;
         $newEndsAt = null;
         $changes = [];
         if (isset($validated['title'])) {
@@ -110,11 +113,12 @@ class UpdateEvent implements UpdatesEvents
         if (array_key_exists('cover_upload_cuid', $validated)) {
             $changes['cover_upload_id'] = CreateEvent::coverId($community, $validated['cover_upload_cuid']);
         }
-        // Another member as the host: the owner and the admins only (ADR 0053 point 5). The host names themselves freely
+        // Another host (ADR 0053 point 5). The host of today is no change
         if (isset($validated['host_cuid'])) {
-            $changes['host_id'] = ($validated['host_cuid'] === $user->cuid
-                ? CreateEvent::host($event->space, $validated['host_cuid'])
-                : CreateEvent::otherHost($user, $event->space, $validated['host_cuid']))->id;
+            if ($validated['host_cuid'] !== $event->host?->cuid) {
+                self::assertMayGive($user, $event);
+            }
+            $changes['host_id'] = CreateEvent::host($event->space, $validated['host_cuid'])->id;
         }
         // The replay link and the notes (#1516): an empty value clears; any other value needs a published event that ended.
         // The check reads the locked row (below)
@@ -133,18 +137,24 @@ class UpdateEvent implements UpdatesEvents
         $replay = array_key_exists('replay_url', $changes) ? [$changes['replay_url']] : null;
         $notes = array_key_exists('notes', $changes) ? [$changes['notes']] : null;
 
-        [$change, $startMoved, $replayAdded] = DB::transaction(function () use ($event, $changes, $newEndsAt, $replay, $notes): array {
+        [$change, $startMoved, $replayAdded, $formerHostId] = DB::transaction(function () use ($user, $event, $changes, $newEndsAt, $replay, $notes): array {
             // A change of the limit waits for the answers that are being written, and they wait for it (#1515): the lock
             // of the row of the event, as in AnswerEvent. The times, the replay link and the notes (#1516) are decided
             // from the locked row: a change of state that runs at the same moment comes before or after, never between.
             // A change of the time, the meeting address or the place takes the lock too (#1482): the reminder guards and
             // the lines of the members are decided from the row as it is now, and the model takes its values, so that a
-            // guard that the reminders command claimed after the load is opened again by a move
-            if (array_intersect(['capacity', 'replay_url', 'notes', ...self::SEQUENCE_FIELDS], array_keys($changes)) !== []) {
+            // guard that the reminders command claimed after the load is opened again by a move.
+            // A change of the host takes the lock too (#1394): the right to give the event away is the right on its host
+            // of now
+            if (array_intersect(['capacity', 'replay_url', 'notes', 'host_id', ...self::SEQUENCE_FIELDS], array_keys($changes)) !== []) {
                 $locked = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
+                if (array_key_exists('host_id', $changes) && $changes['host_id'] !== $locked->host_id) {
+                    self::assertMayGive($user, $locked);
+                }
                 self::assertAfterTheEvent($locked, $newEndsAt, $replay, $notes);
                 $event->setRawAttributes($locked->getAttributes(), true);
             }
+            $formerHostId = $event->host_id;
             $event->fill($changes);
             if ($event->isDirty(self::SEQUENCE_FIELDS)) {
                 $event->sequence++;
@@ -172,7 +182,7 @@ class UpdateEvent implements UpdatesEvents
                 $event->syncUploads();
             }
 
-            return [$change, $startMoved, $replayAdded];
+            return [$change, $startMoved, $replayAdded, $formerHostId];
         });
 
         Log::info('Event updated', ['event' => $event->cuid, 'fields' => array_keys($validated)]);
@@ -185,6 +195,18 @@ class UpdateEvent implements UpdatesEvents
         self::tellAnswers($user, $event, $change, $startMoved, $replayAdded);
 
         return $event;
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private static function assertMayGive(User $user, Event $event): void
+    {
+        if (! Gate::forUser($user)->allows('giveToAnotherHost', $event)) {
+            throw ValidationException::withMessages(['host_cuid' => CommunityRoles::isOwnerOrAdmin($user, $event->community)
+                ? self::HOST_RANK_MESSAGE
+                : CreateEvent::HOST_MANAGERS_ONLY_MESSAGE]);
+        }
     }
 
     /**

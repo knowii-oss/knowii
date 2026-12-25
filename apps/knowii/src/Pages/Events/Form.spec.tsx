@@ -41,7 +41,7 @@ const props = {
   spaceGroups: [],
   timeZones: ['UTC', 'Europe/Brussels'],
   // The owner or an admin: the field "Host" is theirs (ADR 0053 point 5)
-  permissions: { canNotifyNow: false, canManageAllEvents: true },
+  permissions: { canNotifyNow: false, canManageAllEvents: true, canChooseHost: true },
 };
 
 describe('the page of the form of an event (#1514, design 6.3)', () => {
@@ -80,7 +80,7 @@ describe('the page of the form of an event (#1514, design 6.3)', () => {
   it('has no field "Host" for a member: they host the event that they create', () => {
     render(
       <AppDataProvider>
-        <EventFormPage {...props} permissions={{ canNotifyNow: false, canManageAllEvents: false }} event={null} />
+        <EventFormPage {...props} permissions={{ canNotifyNow: false, canManageAllEvents: false, canChooseHost: false }} event={null} />
       </AppDataProvider>,
     );
 

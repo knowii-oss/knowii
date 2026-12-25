@@ -119,6 +119,11 @@ class EventController extends Controller
                 'canNotifyNow' => Gate::check('moderate', $space),
                 // The owner and the admins see and change the events of every host
                 'canManageAllEvents' => $user !== null && CommunityRoles::isOwnerOrAdmin($user, $community),
+                // The field "Host" (ADR 0053 point 5): the owner and the admins, and for an event that exists, the rank
+                // above its host too
+                'canChooseHost' => $event === null
+                    ? $user !== null && CommunityRoles::isOwnerOrAdmin($user, $community)
+                    : Gate::check('giveToAnotherHost', $event),
             ],
         ]);
     }
