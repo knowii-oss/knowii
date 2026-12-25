@@ -129,6 +129,15 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
                 )}
               </p>
             )}
+            {/* The copy of an event leaves out its meeting link and its place, and an event that members plan to attend is
+                cancelled before a removal: both are on its page */}
+            {kind === 'event' && isOpen && moderationCase.current?.url && !moderationCase.current.changed && (
+              <p className="text-sm">
+                <Link href={moderationCase.current.url} className={linkClasses}>
+                  {MODERATION_WORDS.openEvent}
+                </Link>
+              </p>
+            )}
             {gone && <p className="font-semibold">{goneText(kind)}</p>}
           </section>
 

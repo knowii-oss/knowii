@@ -27,6 +27,9 @@ const shared = vi.hoisted(() => ({
   user: null as { cuid: string; time_zone: string | null } | null,
   reload: vi.fn(),
   visit: vi.fn(),
+  // The report dialog of the community page (#1394): who can report is a rule of its provider, tested in ReportDialog.spec.tsx
+  canReport: vi.fn(() => false),
+  report: vi.fn(),
 }));
 
 vi.mock('@inertiajs/react', () => ({
@@ -62,12 +65,21 @@ vi.mock('@/Layouts/AppLayout', async () => {
     ),
   };
 });
-vi.mock('@/Components/Spaces/CommunityShell', () => ({
-  CommunityShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
+vi.mock('@/Components/Spaces/CommunityShell', async () => {
+  const { ReportContext } = await import('@/Components/Reports/report-context');
+  return {
+    CommunityShell: ({ children }: { children: React.ReactNode }) => (
+      <ReportContext.Provider value={{ canReport: shared.canReport, report: shared.report }}>
+        <div>{children}</div>
+      </ReportContext.Provider>
+    ),
+  };
+});
 
 beforeAll(() => {
   Object.defineProperty(globalThis, 'route', { value: eventsRoute, writable: true });
+  // jsdom has no scrollIntoView: the first field with an error scrolls into view
+  Element.prototype.scrollIntoView = vi.fn();
 });
 
 const NONE: EventPermissions = {
@@ -139,6 +151,8 @@ function renderPage(event: SpaceEvent, { reader = 'member', zone = 'America/New_
 
 const withBody = (changes: Record<string, unknown> = {}) =>
   eventFixture('e1', 'Weekly review', { body: 'Bring **questions**', body_html: '<p>Bring <strong>questions</strong></p>', ...changes });
+// The reader hosts the event
+const MY_HOST = { cuid: 'me', name: 'Mo Host', username: 'mo', avatar_url: null };
 const openMenu = async () => userEvent.click(screen.getByRole('button', { name: 'Event actions' }));
 const menuEntries = () => screen.queryAllByRole('menuitem').map((entry) => entry.textContent);
 
@@ -148,6 +162,8 @@ describe('the page of an event (#1514, design 6.2)', () => {
     vi.setSystemTime(EVENT_TEST_NOW);
     shared.reload.mockClear();
     shared.visit.mockClear();
+    shared.canReport.mockReset().mockReturnValue(false);
+    shared.report.mockReset();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -872,9 +888,9 @@ describe('the page of an event (#1514, design 6.2)', () => {
       expect(shared.reload).not.toHaveBeenCalled();
     });
 
-    it('asks before a delete, then goes back to the space', async () => {
+    it('asks before a delete, then goes back to the space: the host gives no rule for their own event', async () => {
       const remove = vi.spyOn(knowiiApiClient.communities.events, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
-      renderPage(withBody(), { permissions: ALL });
+      renderPage(withBody({ host: MY_HOST }), { permissions: ALL });
 
       await openMenu();
       await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
@@ -883,11 +899,12 @@ describe('the page of an event (#1514, design 6.2)', () => {
       expect(
         within(dialog).getByText('Its comments and the answers of members are deleted too. This cannot be undone.'),
       ).toBeInTheDocument();
+      expect(within(dialog).queryByText(/Which rule does it break/)).toBeNull();
       expect(remove).not.toHaveBeenCalled();
 
       await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
-      expect(remove).toHaveBeenCalledWith('c1', 's1', 'e1');
+      expect(remove).toHaveBeenCalledWith('c1', 's1', 'e1', {});
       await waitFor(() => expect(shared.visit).toHaveBeenCalledWith('/community/tests/space/office-hours'));
       expect(await screen.findByText('Event deleted')).toBeInTheDocument();
     });
@@ -931,7 +948,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
         message: 'Cancel it first, so members are told.',
         errors: {},
       });
-      renderPage(withBody(), { permissions: ALL });
+      renderPage(withBody({ host: MY_HOST }), { permissions: ALL });
 
       await openMenu();
       await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
@@ -942,6 +959,89 @@ describe('the page of an event (#1514, design 6.2)', () => {
         expect(document.querySelector('[data-slot="event-actions-error"]')).toHaveTextContent('Cancel it first, so members are told.'),
       );
       expect(shared.visit).not.toHaveBeenCalled();
+    });
+
+    it('asks for the rule and a note to delete the event of another host, who reads both (#1394)', async () => {
+      const remove = vi
+        .spyOn(knowiiApiClient.communities.events, 'delete')
+        .mockResolvedValueOnce({ ok: false, status: 400, message: 'Invalid', errors: { note: ['The note is too long.'] } })
+        .mockResolvedValue({ ok: true, message: '', data: undefined });
+      renderPage(withBody(), { permissions: MODERATOR });
+
+      await openMenu();
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Delete this event?' });
+      expect(within(dialog).getByText(/^Ada Lovelace will read the rule and your note/)).toBeInTheDocument();
+      // "Cancel" could mean the cancel of the event: the button says what it does
+      expect(within(dialog).queryByRole('button', { name: 'Cancel' })).toBeNull();
+      expect(within(dialog).getByRole('button', { name: 'Keep the event' })).toBeInTheDocument();
+      const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
+      expect(results.violations).toEqual([]);
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+      expect(await within(dialog).findByText('Choose the rule that it breaks.')).toBeInTheDocument();
+      expect(remove).not.toHaveBeenCalled();
+
+      await userEvent.click(within(dialog).getByRole('button', { name: /Which rule does it break\?/ }));
+      await userEvent.click(await screen.findByRole('option', { name: 'Spam' }));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+      // A refusal of a field shows in the dialog, which stays open
+      expect(await within(dialog).findByText('The note is too long.')).toBeInTheDocument();
+      expect(document.querySelector('[data-slot="event-actions-error"]')).toBeEmptyDOMElement();
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+      expect(remove).toHaveBeenLastCalledWith('c1', 's1', 'e1', { ground: 'policy_spam', note: null });
+      await waitFor(() => expect(shared.visit).toHaveBeenCalledWith('/community/tests/space/office-hours'));
+    });
+
+    it('asks for no rule to delete the event of a deleted account: nobody reads it (#1394)', async () => {
+      renderPage(withBody({ host: null }), { permissions: MODERATOR });
+
+      await openMenu();
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Delete this event?' });
+      expect(within(dialog).queryByText(/Which rule does it break/)).toBeNull();
+    });
+
+    describe('"Report this event" (#1394, reports design 6.1)', () => {
+      it('is the only entry of the menu for a member without a right, and names the event and its host', async () => {
+        shared.canReport.mockReturnValue(true);
+        renderPage(withBody());
+
+        await openMenu();
+        expect(menuEntries()).toEqual(['Report this event']);
+        const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
+        expect(results.violations).toEqual([]);
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Report this event' }));
+
+        const target = { kind: 'event', cuid: 'e1', author: { name: 'Ada Lovelace', username: 'ada' } };
+        expect(shared.canReport).toHaveBeenCalledWith(target);
+        // The focus comes back to the button of the menu once the dialog is closed
+        expect(shared.report).toHaveBeenCalledExactlyOnceWith(target, screen.getByRole('button', { name: 'Event actions' }));
+        expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull();
+      });
+
+      it('comes last for the team, after the actions on the event', async () => {
+        shared.canReport.mockReturnValue(true);
+        renderPage(withBody(), { permissions: MODERATOR });
+
+        await openMenu();
+        expect(menuEntries()).toEqual(['Cancel event', 'Delete', 'Report this event']);
+      });
+
+      it('has no author for the event of a deleted account', async () => {
+        shared.canReport.mockReturnValue(true);
+        renderPage(withBody({ host: null }));
+
+        expect(shared.canReport).toHaveBeenCalledWith({ kind: 'event', cuid: 'e1', author: null });
+      });
+
+      it('is not there for a reader who cannot report the event: its host, or a person who is not a member', async () => {
+        renderPage(withBody({ host: MY_HOST }), { permissions: ALL });
+
+        await openMenu();
+        expect(menuEntries()).toEqual(['Cancel event', 'Back to draft', 'Duplicate', 'Delete']);
+      });
     });
 
     it('publishes a cancelled event again and puts a published event back to draft, without a question', async () => {

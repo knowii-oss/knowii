@@ -11,7 +11,7 @@ export interface ReportTarget {
    */
   cuid: string;
   /**
-   * Who wrote it (the curator of a resource, the member of a profile). Null for a deleted account
+   * Who wrote it (the curator of a resource, the host of an event, the member of a profile). Null for a deleted account
    */
   author: { name: string; username: string } | null;
   /**
