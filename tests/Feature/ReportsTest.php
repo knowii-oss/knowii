@@ -16,6 +16,7 @@ use App\Enums\KnowiiReportReason;
 use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
+use App\Events\ModerationCases\ModerationCasesChanged;
 use App\Exceptions\BusinessException;
 use App\Jobs\SendIllegalReportMail;
 use App\Mail\IllegalContentReported;
@@ -44,6 +45,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -940,7 +942,7 @@ test('a job that the queue gives up leaves a line in the log, without the text o
     Log::shouldHaveReceived('warning')->once()->with('Mail of a report against the law not sent: the job ended with an error', ['report' => 'the-cuid-of-a-report', 'error' => RuntimeException::class]);
 });
 
-test('a report that was withdrawn before its job, or whose reporter deleted the account, sends no mail and takes no place', function (Closure $gone, string $line) {
+test('a report that was withdrawn before its job, or whose reporter deleted the account, sends no mail and takes no place', function (Closure $gone, string $level, string $line) {
     $report = rptIllegalWaiting($this->reporter);
     $context = $line === 'the report is no longer there' ? ['report' => $report->cuid] : rptLogContext($report);
     $gone($report);
@@ -949,12 +951,50 @@ test('a report that was withdrawn before its job, or whose reporter deleted the 
     rptRunJob($report)->assertNotReleased();
 
     Mail::assertNotQueued(IllegalContentReported::class);
-    Log::shouldHaveReceived('info')->with('Mail of a report against the law not sent: '.$line, $context);
+    Log::shouldHaveReceived($level)->once()->with('Mail of a report against the law not sent: '.$line, $context);
     expect(Cache::get('illegal-report-mails:instance'))->toBeNull();
 })->with([
-    'withdrawn' => [fn (Report $report) => app(WithdrawsReports::class)->withdraw(test()->reporter, test()->c['community'], $report), 'the report is no longer there'],
-    'the account is gone' => [fn (Report $report) => app(DeletesAccounts::class)->delete(test()->reporter), 'its reporter deleted the account'],
+    'withdrawn' => [fn (Report $report) => app(WithdrawsReports::class)->withdraw(test()->reporter, test()->c['community'], $report), 'info', 'the report is no longer there'],
+    'withdrawn, and its case is held' => [function (Report $report) {
+        $report->moderationCase->forceFill(['held_at' => now()])->save();
+        app(WithdrawsReports::class)->withdraw(test()->reporter, test()->c['community'], $report);
+        // The report stays with the case
+        expect(Report::query()->withoutGlobalScope(Report::NOT_WITHDRAWN)->whereKey($report->id)->exists())->toBeTrue();
+    }, 'info', 'the report is no longer there'],
+    'the account is gone' => [fn (Report $report) => app(DeletesAccounts::class)->delete(test()->reporter), 'warning', 'its reporter deleted the account'],
 ]);
+
+test('a try that stopped before it had its place does not count against its own report, also when the instance is full', function () {
+    config(['mail.illegal_reports.per_instance_per_day' => 1]);
+    $cache = Cache::getFacadeRoot();
+    $broken = Mockery::mock($cache)->makePartial();
+    $broken->shouldReceive('put')->with('illegal-report-mails:account:'.$this->reporter->id, Mockery::any(), Mockery::any())->andThrow(new RuntimeException('The cache is gone'));
+    Cache::swap($broken);
+    expect(fn () => IllegalReportMailCaps::take($this->reporter->id, 'the-report'))->toThrow(RuntimeException::class);
+
+    // The instance counts that report
+    Cache::swap($cache);
+    expect(IllegalReportMailCaps::take($this->author->id, 'another-report'))->toBe(IllegalReportMailCaps::INSTANCE_CAP)
+        ->and(IllegalReportMailCaps::take($this->reporter->id, 'the-report'))->toBeNull();
+});
+
+test('each new report sends one live update to the people who may decide on its case; a report that is there already sends none', function () {
+    [, $post] = rptItem('post');
+    Event::fake([ModerationCasesChanged::class]);
+    $report = ['reason' => 'spam'];
+
+    rptReport($this->reporter, KnowiiReportItemKind::Post, $post, $report);
+    Event::assertDispatchedTimes(ModerationCasesChanged::class, 1);
+    Event::assertDispatched(ModerationCasesChanged::class, fn (ModerationCasesChanged $event): bool => $event->communityCuid === $this->c['community']->cuid
+        && collect($event->userCuids)->sort()->values()->all() === collect([$this->c['owner']->cuid, $this->c['admin']->cuid, $this->c['moderator']->cuid])->sort()->values()->all());
+
+    rptReport($this->reporter, KnowiiReportItemKind::Post, $post, $report);
+    Event::assertDispatchedTimes(ModerationCasesChanged::class, 1);
+
+    // Another person on the same case
+    rptReport($this->c['member'], KnowiiReportItemKind::Post, $post, $report);
+    Event::assertDispatchedTimes(ModerationCasesChanged::class, 2);
+});
 
 test('the mail says that the item is no longer there when it went before the job; a direct message says who can open it', function () {
     $report = rptIllegalWaiting($this->reporter);
