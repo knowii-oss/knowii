@@ -59,7 +59,7 @@ final class NewReportMails
     /**
      * An email about new reports was refused for its moment (a pause, the quiet hours, a full week, the limits of these emails):
      * the lines that wait get one new email, for the next moment that every rule allows. No loop: that moment is later, and a
-     * line of more than 24 hours gets none.
+     * line of more than 24 hours gets none. (NewReports::skip() does not call this on a queue that does not wait.)
      *
      * An email that is still in the queue takes them, so no second one is planned. A row that is older than any email can wait is
      * not such an email: its job is gone
