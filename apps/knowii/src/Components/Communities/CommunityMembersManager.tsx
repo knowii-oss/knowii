@@ -44,6 +44,7 @@ import {
   Select,
   TextInput,
   useFocusAfterRender,
+  sentence,
 } from '@/Components/ui';
 import { MemberTagList } from '@/Components/Members/MemberTagList';
 import { HiddenFromListBadge } from '@/Components/Members/HiddenFromListBadge';
@@ -306,7 +307,7 @@ export function CommunityMembersManager({
       return;
     }
     setMembers((current) => current.map((item) => (item.cuid === member.cuid ? result.data : item)));
-    showToast({ severity: 'success', summary: `${member.name} is now ${COMMUNITY_ROLE_LABELS[role].toLowerCase()}` });
+    showToast({ severity: 'success', summary: sentence`${member.name} is now ${COMMUNITY_ROLE_LABELS[role].toLowerCase()}` });
   };
 
   const confirmRemoval = async (reason: MemberRemovalInput | null): Promise<RemovalErrors | void> => {
@@ -324,7 +325,7 @@ export function CommunityMembersManager({
       showToast({ severity: 'error', summary: result.message });
       return;
     }
-    showToast({ severity: 'success', summary: `${pendingRemoval.name} was removed` });
+    showToast({ severity: 'success', summary: sentence`${pendingRemoval.name} was removed` });
     const index = members.findIndex((item) => item.cuid === pendingRemoval.cuid);
     focusAfterRemoval.current = (members[index + 1] ?? members[index - 1])?.cuid ?? 'title';
     setMembers((current) => current.filter((item) => item.cuid !== pendingRemoval.cuid));
@@ -355,7 +356,7 @@ export function CommunityMembersManager({
       return;
     }
     setJoinBlocks((current) => current.filter((item) => item.cuid !== block.cuid));
-    showToast({ severity: 'success', summary: `${block.name} may join again` });
+    showToast({ severity: 'success', summary: sentence`${block.name} may join again` });
   };
 
   const cancelInvitation = async (invitation: CommunityInvitation) => {

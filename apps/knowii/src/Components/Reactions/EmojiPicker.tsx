@@ -269,6 +269,7 @@ export function EmojiPicker({ onPick, onClose, opener, reacted, loadData = defau
       <input
         ref={searchRef}
         type="search"
+        dir="auto"
         role="combobox"
         aria-label="Search an emoji"
         aria-expanded="true"

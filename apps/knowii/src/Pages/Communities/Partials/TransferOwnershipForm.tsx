@@ -5,7 +5,7 @@ import type { CommunityMember } from '@knowii/common';
 import { knowiiApiClient, useAppData } from '@knowii/common';
 import ActionSection from '@/Components/ActionSection';
 import type { SelectOption } from '@/Components/ui';
-import { Button, Dialog, InputError, PasswordInput, Select, Spinner, TextInput } from '@/Components/ui';
+import { Button, Dialog, InputError, PasswordInput, Select, Spinner, TextInput, sentence } from '@/Components/ui';
 
 interface Props {
   communityCuid: string;
@@ -135,7 +135,7 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
       return;
     }
     const newOwner = admins?.find((member) => member.cuid === memberCuid);
-    showToast({ severity: 'success', summary: `${newOwner?.name ?? 'The new owner'} now owns ${communityName}` });
+    showToast({ severity: 'success', summary: sentence`${newOwner?.name ?? 'The new owner'} now owns ${communityName}` });
     setOpen(false);
     onTransferred();
   };
@@ -160,7 +160,7 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
         open={open}
         onClose={close}
         onAfterClose={reset}
-        title={`Transfer the ownership of ${communityName}?`}
+        title={sentence`Transfer the ownership of ${communityName}?`}
         footer={
           <>
             <Button variant="secondary" onClick={close} disabled={busy}>

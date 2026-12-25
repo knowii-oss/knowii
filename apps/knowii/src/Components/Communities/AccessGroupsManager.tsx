@@ -30,6 +30,7 @@ import {
   Textarea,
   TextInput,
   useFocusAfterRemoval,
+  sentence,
 } from '@/Components/ui';
 import { ONBOARDING_WORDS } from './onboarding-texts';
 
@@ -160,7 +161,7 @@ function GroupRulesDialog(props: { communityCuid: string; group: AccessGroup | n
       setError(Object.values(result.errors)[0]?.[0] ?? result.message);
       return;
     }
-    showToast({ severity: 'success', summary: `Rules of ${group.name} saved` });
+    showToast({ severity: 'success', summary: sentence`Rules of ${group.name} saved` });
     onSaved();
     close();
   };
@@ -170,7 +171,7 @@ function GroupRulesDialog(props: { communityCuid: string; group: AccessGroup | n
       open={group !== null}
       onClose={close}
       size="md"
-      title={`Entitlement rules of ${group?.name ?? ''}`}
+      title={sentence`Entitlement rules of ${group?.name ?? ''}`}
       description={`A member who holds one of these codes at ${provider} is in this group. Members you added by hand stay in it either way.`}
       footer={
         <>
@@ -335,11 +336,11 @@ function GroupMembersDialog(props: { communityCuid: string; group: AccessGroup |
     // By email the server answers without the member, whether a member of the community has the address or not
     showToast(
       result.data
-        ? { severity: 'success', summary: `${result.data.name} added to ${group.name}` }
+        ? { severity: 'success', summary: sentence`${result.data.name} added to ${group.name}` }
         : {
             severity: 'info',
             summary: 'Address sent',
-            detail: `If a member of the community has this address, they are now in ${group.name}.`,
+            detail: sentence`If a member of the community has this address, they are now in ${group.name}.`,
           },
     );
     void load(0);
@@ -359,12 +360,12 @@ function GroupMembersDialog(props: { communityCuid: string; group: AccessGroup |
       setMembers((current) => current.map((item) => (item.cuid === member.cuid ? { ...item, sources: ['by_rule'] } : item)));
       showToast({
         severity: 'info',
-        summary: `${member.name} is no longer added by hand. They stay in ${group.name} because of an entitlement rule`,
+        summary: sentence`${member.name} is no longer added by hand. They stay in ${group.name} because of an entitlement rule`,
       });
       return;
     }
     setMembers((current) => current.filter((item) => item.cuid !== member.cuid));
-    showToast({ severity: 'success', summary: `${member.name} removed from ${group.name}` });
+    showToast({ severity: 'success', summary: sentence`${member.name} removed from ${group.name}` });
   };
 
   return (
@@ -372,7 +373,7 @@ function GroupMembersDialog(props: { communityCuid: string; group: AccessGroup |
       open={group !== null}
       onClose={onClose}
       size="lg"
-      title={`Members of ${group?.name ?? ''}`}
+      title={sentence`Members of ${group?.name ?? ''}`}
       description="Only members of the community can join a group. They see the spaces that the group opens."
       footer={<Button onClick={onClose}>Close</Button>}
     >
@@ -484,7 +485,7 @@ function GroupSpaceGroupsDialog(props: { communityCuid: string; group: AccessGro
       showToast({ severity: 'error', summary: result.errors['space_groups']?.[0] ?? result.message });
       return;
     }
-    showToast({ severity: 'success', summary: `Space groups of ${group.name} saved` });
+    showToast({ severity: 'success', summary: sentence`Space groups of ${group.name} saved` });
     onSaved();
     close();
   };
@@ -494,7 +495,7 @@ function GroupSpaceGroupsDialog(props: { communityCuid: string; group: AccessGro
       open={group !== null}
       onClose={close}
       size="md"
-      title={`Space groups of ${group?.name ?? ''}`}
+      title={sentence`Space groups of ${group?.name ?? ''}`}
       description="The members of this group read every space of the space groups that you choose, when the space has the visibility Access groups only. A space added to one of them later opens at once."
       footer={
         <>
@@ -611,7 +612,7 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
       return;
     }
     setDraft({ name: '', description: '' });
-    showToast({ severity: 'success', summary: `Access group ${result.data.name} created` });
+    showToast({ severity: 'success', summary: sentence`Access group ${result.data.name} created` });
     changed();
   };
 
@@ -642,7 +643,7 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
     if (!result.ok) {
       return result.message;
     }
-    showToast({ severity: 'success', summary: `Access group ${deleting.name} deleted` });
+    showToast({ severity: 'success', summary: sentence`Access group ${deleting.name} deleted` });
     focus.removed(
       neighbourOf(
         (groups ?? []).map((group) => group.cuid),
@@ -770,7 +771,7 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
       <Dialog
         open={editing !== null}
         onClose={() => setEditing(null)}
-        title={`Edit ${editing?.name ?? ''}`}
+        title={sentence`Edit ${editing?.name ?? ''}`}
         footer={
           <>
             <Button variant="secondary" onClick={() => setEditing(null)}>
@@ -799,7 +800,7 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
         open={deleting !== null}
         onClose={() => setDeleting(null)}
         onAfterClose={focus.onAfterClose}
-        title={`Delete ${deleting?.name ?? ''}?`}
+        title={sentence`Delete ${deleting?.name ?? ''}?`}
         description="Its members lose the spaces that only this group opens. A space without any group left stays visible to the owner and the admins only."
         cannotBeUndone
         confirmLabel="Delete"

@@ -455,6 +455,8 @@ describe('Select', () => {
     expect(button).toHaveTextContent('Select a level');
 
     await userEvent.click(button);
+    // A label can be the name of a group or of a person: it has its own direction
+    expect(screen.getByText('Beginner')).toHaveAttribute('dir', 'auto');
     await userEvent.click(await screen.findByRole('option', { name: 'Expert' }));
 
     await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());

@@ -25,6 +25,8 @@ export function Textarea({ icon, invalid, className, wrapperClassName, ref, 'ari
       )}
       <textarea
         ref={ref}
+        // The text takes its direction from its own letters while the person types
+        dir="auto"
         aria-invalid={invalid || ariaInvalid || undefined}
         className={cn(formControlClasses, 'min-h-24 resize-y px-3 py-2.5 text-base', icon ? 'pl-10' : undefined, className)}
         {...props}

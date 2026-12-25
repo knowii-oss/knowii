@@ -1,3 +1,4 @@
+import type { ComponentProps, ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -13,7 +14,9 @@ vi.mock('@inertiajs/react', () => ({
 
 // The chat room has its own tests: here only the header of the conversation counts
 vi.mock('@/Components/Chat/ChatRoom', () => ({
-  ChatRoom: () => <div data-testid="chat-room" />,
+  ChatRoom: ({ canWrite, readOnlyReason }: { canWrite: boolean; readOnlyReason: ReactNode }) => (
+    <div data-testid="chat-room">{!canWrite && <p>{readOnlyReason}</p>}</div>
+  ),
 }));
 
 beforeAll(() => {
@@ -42,7 +45,7 @@ const conversation = (participants: Author[]): Conversation => ({
   created_at: new Date(),
 });
 
-function renderView(participants: Author[]) {
+function renderView(participants: Author[], props: Partial<ComponentProps<typeof ConversationView>> = {}) {
   return render(
     <AppDataProvider>
       <ConversationView
@@ -55,6 +58,7 @@ function renderView(participants: Author[]) {
         blockedByMe={false}
         directMessagesEnabled
         showsOnlineStatus
+        {...props}
       />
       <Toaster />
     </AppDataProvider>,
@@ -83,6 +87,14 @@ it('shortens a long name of the title in its own direction of writing', () => {
   const title = screen.getByRole('heading', { name: 'Ada Lovelace' });
   expect(title).toHaveClass('truncate');
   expect(title).toHaveAttribute('dir', 'auto');
+});
+
+it('says who the member blocked, with the name in its own direction of writing', () => {
+  renderView([me, ada], { canSend: false, blockedByMe: true });
+
+  const reason = screen.getByTestId('chat-room');
+  expect(reason).toHaveTextContent('You blocked Ada Lovelace. Unblock them to write again.');
+  expect(within(reason).getByText('Ada Lovelace')).toHaveAttribute('dir', 'auto');
 });
 
 describe('ConversationView, "Leave conversation" (ADR 0028)', () => {

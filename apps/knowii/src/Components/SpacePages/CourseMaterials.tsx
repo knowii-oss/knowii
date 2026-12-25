@@ -30,6 +30,7 @@ import {
   SegmentedControl,
   TextInput,
   useFocusAfterRemoval,
+  sentence,
 } from '@/Components/ui';
 
 /**
@@ -382,7 +383,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
         open={adding !== null}
         onClose={() => !busy && setAdding(null)}
         size="sm"
-        title={adding?.target.label === undefined ? 'Add a material' : `Add a material to ${adding.target.label}`}
+        title={adding?.target.label === undefined ? 'Add a material' : sentence`Add a material to ${adding.target.label}`}
         footer={
           <>
             <Button variant="secondary" onClick={() => setAdding(null)} disabled={busy}>
@@ -539,7 +540,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
         open={deleting !== null}
         onClose={() => setDeleting(null)}
         onAfterClose={focus.onAfterClose}
-        title={`Delete "${deleting?.title ?? ''}"?`}
+        title={sentence`Delete "${deleting?.title ?? ''}"?`}
         description={
           deleting?.kind === 'file' ? 'The file is deleted for good. Members cannot download it any more.' : 'The link is removed.'
         }

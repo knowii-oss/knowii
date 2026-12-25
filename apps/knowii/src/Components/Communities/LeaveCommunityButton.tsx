@@ -3,7 +3,7 @@ import { router } from '@inertiajs/react';
 import { FaRightFromBracket } from 'react-icons/fa6';
 import type { CommunityJoinPolicy } from '@knowii/common';
 import { DASHBOARD_URL, knowiiApiClient, useAppData } from '@knowii/common';
-import { Button, ConfirmDialog } from '@/Components/ui';
+import { Button, ConfirmDialog, sentence } from '@/Components/ui';
 import { comeBackSentence, LEAVE_GROUP_CONVERSATIONS } from './membership-texts';
 
 interface Props {
@@ -32,7 +32,7 @@ export default function LeaveCommunityButton({ communityCuid, communityName, joi
       return result.message;
     }
     setLeft(true);
-    showToast({ severity: 'success', summary: `You left ${communityName}` });
+    showToast({ severity: 'success', summary: sentence`You left ${communityName}` });
     router.visit(route(DASHBOARD_URL), { preserveState: false, onFinish: () => setLeft(false) });
     return undefined;
   };
@@ -47,7 +47,7 @@ export default function LeaveCommunityButton({ communityCuid, communityName, joi
       <ConfirmDialog
         open={confirming}
         onClose={() => setConfirming(false)}
-        title={`Leave ${communityName}?`}
+        title={sentence`Leave ${communityName}?`}
         description={[
           'You lose access to the community, to its access groups and to your course progress.',
           LEAVE_GROUP_CONVERSATIONS,

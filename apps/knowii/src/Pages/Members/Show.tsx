@@ -18,7 +18,7 @@ import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Avatar, Button, buttonClasses, Card, RelativeTime } from '@/Components/ui';
+import { Avatar, Button, buttonClasses, Card, RelativeTime, sentence } from '@/Components/ui';
 import { ReportProfileButton } from '@/Components/Reports/ReportProfileButton';
 import { MemberTagList } from '@/Components/Members/MemberTagList';
 
@@ -50,7 +50,10 @@ export default function MemberPage({ community, spaceGroups, member, memberTags 
       showToast({ severity: 'error', summary: result.message });
       return;
     }
-    showToast({ severity: 'success', summary: messaging.blockedByMe ? `${member.name} is unblocked` : `${member.name} is blocked` });
+    showToast({
+      severity: 'success',
+      summary: messaging.blockedByMe ? sentence`${member.name} is unblocked` : sentence`${member.name} is blocked`,
+    });
     router.reload({ only: ['messaging'] });
   };
 

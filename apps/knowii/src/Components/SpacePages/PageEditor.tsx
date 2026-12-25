@@ -13,7 +13,7 @@ import {
   useAppData,
 } from '@knowii/common';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
-import { Button, Dialog, DialogCloseButton, InputError, InputLabel, MarkdownEditor, TextInput } from '@/Components/ui';
+import { Button, Dialog, DialogCloseButton, InputError, InputLabel, MarkdownEditor, TextInput, sentence } from '@/Components/ui';
 import { KeptTextNotice } from '@/Components/KeptText/KeptTextNotice';
 import { useKeptText } from '@/Components/KeptText/use-kept-text';
 
@@ -161,7 +161,7 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
       open={open}
       onClose={closeByPerson}
       size={mode === 'section' ? 'md' : 'lg'}
-      title={page ? `Edit the ${noun}` : `New ${noun} in ${spaceName}`}
+      title={page ? `Edit the ${noun}` : sentence`New ${noun} in ${spaceName}`}
       description={mode === 'section' ? 'A section is a heading for the lessons or pages that follow it.' : undefined}
       // Escape, a click outside and "Cancel" ask before they lose the text (#1563). A save closes without a question.
       hasUnsavedChanges={form.formState.isDirty && !form.formState.isSubmitting}

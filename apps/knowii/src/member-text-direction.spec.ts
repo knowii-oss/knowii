@@ -7,11 +7,15 @@ import { describe, expect, it } from 'vitest';
 // finds the elements that show such a text. The element that holds the text has the attribute, or the element around it when
 // the text is all that it holds (a heading with a link).
 //
+// A text in the middle of the words of the application, in the title of a dialog, a toast or a button, goes in a sentence of
+// the toolkit (`sentence`), which gives the attribute to the text only. A field where a person types has the attribute too.
+//
 // It knows a text by its name in the source: `newestPost.title`, `space.name`. It reads both sides of a condition, a template
 // string, and a method of the text (`post.title.trim()`). It does not see:
 // - a text that has another name (`const title = post.title`): add it to HELD_TEXTS;
 // - a text that a function gives (`firstWords(post)`): HELD_TEXTS too;
-// - a text in a prop (`<CardHeader title={post.title} />`): give an element with the attribute, or put it in the component.
+// - a text in a prop (`<CardHeader title={post.title} />`), but for the titles of TITLED: give an element with the attribute,
+//   or put it in the component.
 
 // The title, the words and the description of an item, and the texts that a person writes about themselves
 const ITEM =
@@ -25,13 +29,20 @@ function isMemberText(text: string): boolean {
   return (ITEM.test(owner) && ITEM_TEXT.test(property)) || (NAMED.test(owner) && property === 'name');
 }
 
-// The chat and the direct messages: not checked here
-const NOT_CHECKED = [/^Components\/Chat\//, /^Components\/Messages\//, /^Pages\/Messages\//, /^Pages\/Spaces\/Show\.tsx$/];
+// The title of these components, and the words of a toast, are texts of the application: any name or title in them is the one
+// of an item
+const TITLED = ['Dialog', 'ConfirmDialog', 'DeleteContentDialog', 'Drawer', 'ActionSection', 'FormSection'];
+const TOAST_WORDS = ['summary', 'detail'];
+const NAME_OR_TITLE = /^(?![A-Z_]+\.).*(\bname|Name|\.title|\.label)$/;
 
 // The texts of members that the rule cannot know by their name
 const HELD_TEXTS: Record<string, string[]> = {
+  'Components/Chat/ChatMessageItem.tsx': ['authorName'],
   'Components/Comments/CommentSection.tsx': ['authorName'],
+  'Components/Communities/InviteLinksManager.tsx': ['link.name'],
   'Components/Events/EventMeeting.tsx': ['place'],
+  'Components/Messages/ConversationList.tsx': ['title'],
+  'Components/Messages/ConversationView.tsx': ['title'],
   'Components/Notifications/CatchUpCard.tsx': ['catchUpLineHeadline(line, zone)'],
   'Components/Resources/CapturedArticle.tsx': ['excerpt'],
   'Components/Resources/ResourceCard.tsx': ['name', 'description'],
@@ -39,7 +50,9 @@ const HELD_TEXTS: Record<string, string[]> = {
   'Components/SpacePages/LessonQuiz.tsx': ['choice.label'],
   'Components/Spaces/LockScreen.tsx': ['name', 'text'],
   'Components/ui/Breadcrumb.tsx': ['item.label'],
+  'Components/ui/Combobox.tsx': ['option.label', 'option.description'],
   'Components/ui/MarkdownEditor.tsx': ['suggestion.name'],
+  'Components/ui/Select.tsx': ['selected.label', 'option.label'],
   'Pages/Posts/Show.tsx': ['postTitle'],
   'Pages/Profile/Partials/SpaceLevelsForm.tsx': ['space.space_name'],
 };
@@ -47,7 +60,9 @@ const HELD_TEXTS: Record<string, string[]> = {
 // The texts of the application that have such a name
 const NOT_OF_A_MEMBER: Record<string, string[]> = {
   'Components/Footer.tsx': ['group.title'],
+  'Components/Moderation/ModerationDecisionForm.tsx': ['question.title'],
   'Components/Notifications/NotificationsProvider.tsx': ['message.text'],
+  'Pages/Profile/Partials/ConnectedAccountsForm.tsx': ['account.label'],
 };
 
 // The components that give `dir` to their element. Another component can drop it, so it does not count there
@@ -83,17 +98,44 @@ function textsOf(node: ts.Expression): string[] {
 
 const isHolder = (node: ts.Node): node is Holder => ts.isJsxElement(node) || ts.isJsxFragment(node);
 
+/**
+ * The value of an attribute that is a string literal, "" for another value, null without the attribute
+ */
+function attributeOf(element: ts.JsxOpeningLikeElement, name: string): string | null {
+  const attribute = element.attributes.properties.find((property) => ts.isJsxAttribute(property) && property.name.getText() === name);
+  if (attribute === undefined || !ts.isJsxAttribute(attribute)) {
+    return null;
+  }
+  return attribute.initializer && ts.isStringLiteral(attribute.initializer) ? attribute.initializer.text : '';
+}
+
 const hasDirection = (element: Holder) =>
   ts.isJsxElement(element) &&
   (/^[a-z]/.test(element.openingElement.tagName.getText()) || GIVES_DIRECTION.includes(element.openingElement.tagName.getText())) &&
-  element.openingElement.attributes.properties.some(
-    (attribute) =>
-      ts.isJsxAttribute(attribute) &&
-      attribute.name.getText() === 'dir' &&
-      attribute.initializer !== undefined &&
-      ts.isStringLiteral(attribute.initializer) &&
-      attribute.initializer.text === 'auto',
+  attributeOf(element.openingElement, 'dir') === 'auto';
+
+/**
+ * A field where a person types a text. Not one out of the reach of a person, and not a Headless UI field that renders another
+ * component (`as`): that component has the attribute
+ */
+function isTypingField(element: ts.JsxOpeningLikeElement): boolean {
+  const type = attributeOf(element, 'type');
+  return (
+    ['input', 'textarea', 'ComboboxInput'].includes(element.tagName.getText()) &&
+    (type === null || ['', 'text', 'search'].includes(type)) &&
+    ['hidden', 'tabIndex', 'as'].every((name) => attributeOf(element, name) === null)
   );
+}
+
+/**
+ * The words of a title or of a toast that this node gives, null for another node
+ */
+function wordsOfTheApplication(node: ts.Node): ts.Expression | null {
+  if (ts.isJsxAttribute(node) && node.name.getText() === 'title' && TITLED.includes(node.parent.parent.tagName.getText())) {
+    return node.initializer && ts.isJsxExpression(node.initializer) ? (node.initializer.expression ?? null) : null;
+  }
+  return ts.isPropertyAssignment(node) && TOAST_WORDS.includes(node.name.getText()) ? node.initializer : null;
+}
 
 const contentOf = (element: Holder) => element.children.filter((child) => !(ts.isJsxText(child) && child.containsOnlyTriviaWhiteSpaces));
 
@@ -104,7 +146,17 @@ function withoutDirection(source: string, name = 'Component.tsx', held: readonly
   const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const found: string[] = [];
   const seen = new Set<string>();
+  const report = (node: ts.Node, text: string) => found.push(`${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}: ${text}`);
   const visit = (node: ts.Node) => {
+    if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && isTypingField(node) && attributeOf(node, 'dir') !== 'auto') {
+      report(node, `<${node.tagName.getText()}>`);
+    }
+    const words = wordsOfTheApplication(node);
+    if (words !== null) {
+      textsOf(words)
+        .filter((text) => NAME_OR_TITLE.test(text) && !NOT_OF_A_MEMBER[name]?.includes(text))
+        .forEach((text) => report(node, text));
+    }
     if (ts.isJsxExpression(node) && node.expression && isHolder(node.parent)) {
       const holder = node.parent;
       const around = holder.parent;
@@ -113,7 +165,7 @@ function withoutDirection(source: string, name = 'Component.tsx', held: readonly
       for (const text of textsOf(node.expression)) {
         seen.add(text);
         if (!isMarked && (held.includes(text) || (isMemberText(text) && !NOT_OF_A_MEMBER[name]?.includes(text)))) {
-          found.push(`${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}: ${text}`);
+          report(node, text);
         }
       }
     }
@@ -126,7 +178,7 @@ function withoutDirection(source: string, name = 'Component.tsx', held: readonly
 
 const files = readdirSync(import.meta.dirname, { recursive: true, encoding: 'utf8' })
   .map((path) => path.replaceAll('\\', '/'))
-  .filter((path) => path.endsWith('.tsx') && !/\.(spec|stories)\.tsx$/.test(path) && !NOT_CHECKED.some((place) => place.test(path)));
+  .filter((path) => path.endsWith('.tsx') && !/\.(spec|stories)\.tsx$/.test(path));
 
 describe('The direction of the texts of members', () => {
   it('is the one of the text, on every screen', () => {
@@ -159,6 +211,20 @@ describe('The direction of the texts of members', () => {
     ['a component that can drop the attribute', '<Badge dir="auto">{tag.name}</Badge>', ['1: tag.name']],
     ['a component that gives it to its element', '<Link dir="auto">{post.title}</Link>', []],
     ['a text of the application', '<p>{section.title}</p>', []],
+    ['the title of a dialog', '<ConfirmDialog title={`Delete ${deleting?.name ?? ""}?`} />', ['1: deleting?.name']],
+    ['the title of a section', '<ActionSection title={isOne ? "It" : `In ${communityName}`} />', ['1: communityName']],
+    ['a title with the text in a sentence', '<ConfirmDialog title={sentence`Delete ${space.name}?`} />', []],
+    ['a title of the application', '<Dialog title={TAG_WORDS.title} />', []],
+    ['the title of another component', '<iframe title={video.title} />', []],
+    ['a toast', '{ summary: "Saved", detail: `Rules of ${group.name}` }', ['1: group.name']],
+    ['a toast with a sentence', '{ summary: sentence`${member.name} was removed` }', []],
+    [
+      'a typing field',
+      '<><input type="search" /><textarea /><input type={type} dir="ltr" /></>',
+      ['1: <input>', '1: <textarea>', '1: <input>'],
+    ],
+    ['a typing field with a direction', '<><input dir="auto" /><textarea dir="auto" {...props} /></>', []],
+    ['a field without typing', '<><input type="file" /><input type="text" hidden /><ComboboxInput as={Field} /></>', []],
     ['a text that a variable holds', '<p>{title}</p>', ['1: title'], ['title']],
     ['a text that is no longer there', '<p>{title}</p>', ['not found: name'], ['name']],
   ])('is checked for %s', (_name, source, found, held: string[] = []) => {

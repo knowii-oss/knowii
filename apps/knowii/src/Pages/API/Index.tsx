@@ -35,6 +35,7 @@ import {
   SegmentedControl,
   TextInput,
   useFocusAfterRemoval,
+  sentence,
 } from '@/Components/ui';
 
 interface Props {
@@ -317,7 +318,7 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
       <Dialog
         open={managing !== null}
         onClose={() => setManaging(null)}
-        title={`Permissions of ${managing?.name ?? ''}`}
+        title={sentence`Permissions of ${managing?.name ?? ''}`}
         footer={
           <>
             <Button variant="secondary" onClick={() => setManaging(null)}>
@@ -344,7 +345,7 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
         open={deleting !== null}
         onClose={() => setDeleting(null)}
         onAfterClose={focus.onAfterClose}
-        title={`Delete ${deleting?.name ?? ''}?`}
+        title={sentence`Delete ${deleting?.name ?? ''}?`}
         description="The token stops working at once. Scripts that use it fail."
         cannotBeUndone
         confirmLabel="Delete"

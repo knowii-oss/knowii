@@ -129,7 +129,7 @@ function ComboboxField({
   describedBy,
   ...props
 }: ComponentProps<'input'> & { labelledBy?: string | undefined; describedBy?: string | undefined }) {
-  return <input {...props} aria-labelledby={labelledBy} aria-describedby={describedBy} />;
+  return <input dir="auto" {...props} aria-labelledby={labelledBy} aria-describedby={describedBy} />;
 }
 
 function ComboboxToggle({ labelledBy, ...props }: ComponentProps<'button'> & { labelledBy?: string | undefined }) {
@@ -305,12 +305,16 @@ export function Combobox<V extends string>({
                   )}
                 >
                   <span className="min-w-0 grow wrap-anywhere">
-                    <span className="block">{option.label}</span>
+                    <span dir="auto" className="block">
+                      {option.label}
+                    </span>
                     {option.description !== undefined && (
                       // The space keeps the two lines apart in the name of the option
                       <>
                         {' '}
-                        <span className="block text-xs font-normal text-muted">{option.description}</span>
+                        <span dir="auto" className="block text-xs font-normal text-muted">
+                          {option.description}
+                        </span>
                       </>
                     )}
                   </span>

@@ -103,7 +103,10 @@ export function Select<V extends string>({
       >
         <span className={cn('flex min-w-0 items-center gap-2 truncate', !selected && 'text-muted')}>
           {selected?.icon && <span aria-hidden="true">{selected.icon}</span>}
-          {selected ? selected.label : placeholder}
+          {/* The label can be a text of a member: the name of a space group, of a person */}
+          <span dir="auto" className="min-w-0 truncate">
+            {selected ? selected.label : placeholder}
+          </span>
         </span>
         <FaChevronDown aria-hidden="true" className="size-3 shrink-0 text-muted" />
       </ListboxButton>
@@ -136,7 +139,9 @@ export function Select<V extends string>({
               )}
             >
               {option.icon && <span aria-hidden="true">{option.icon}</span>}
-              <span className="grow">{option.label}</span>
+              <span dir="auto" className="grow">
+                {option.label}
+              </span>
               <FaCheck aria-hidden="true" className="invisible size-3 text-secondary-text group-data-selected:visible" />
             </ListboxOption>
           ))}

@@ -33,6 +33,7 @@ import {
   Textarea,
   TextInput,
   useToolkit,
+  sentence,
 } from '@/Components/ui';
 
 export interface SpaceDialogProps {
@@ -247,7 +248,7 @@ export function SpaceDialog({
       open={open}
       onClose={close}
       size="lg"
-      title={space ? `Edit ${space.name}` : 'New space'}
+      title={space ? sentence`Edit ${space.name}` : 'New space'}
       description={
         space ? 'The type of a space cannot change.' : 'A space holds one kind of content. Choose its type with care: it cannot change.'
       }

@@ -96,7 +96,9 @@ export function MemberPicker({
       <div className="mt-1 flex flex-wrap items-center gap-1 rounded-lg border border-border bg-well p-1 focus-within:outline-2 focus-within:outline-primary">
         {value.map((member) => (
           <span key={member.cuid} className="flex max-w-full items-center gap-1 rounded-full bg-overlay/10 py-0.5 pr-1 pl-2 text-sm">
-            <span className="min-w-0 wrap-anywhere">{member.name}</span>
+            <span dir="auto" className="min-w-0 wrap-anywhere">
+              {member.name}
+            </span>
             <button
               type="button"
               aria-label={`Remove ${member.name}`}
@@ -115,6 +117,7 @@ export function MemberPicker({
         <ComboboxInput
           ref={inputRef}
           id={id}
+          dir="auto"
           autoFocus={autoFocus}
           {...(autoFocus ? { 'data-autofocus': true } : {})}
           className="min-w-32 grow bg-transparent px-2 py-1.5 text-base outline-none"
@@ -148,7 +151,9 @@ export function MemberPicker({
             className={({ focus }) => cn('flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm', focus && 'bg-overlay/15')}
           >
             <Avatar name={member.name} imageUrl={member.avatar_url} size="sm" />
-            <span className="min-w-0 font-bold wrap-anywhere">{member.name}</span>
+            <span dir="auto" className="min-w-0 font-bold wrap-anywhere">
+              {member.name}
+            </span>
             <span className="text-muted">@{member.username}</span>
           </ComboboxOption>
         ))}
