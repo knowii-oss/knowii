@@ -290,6 +290,21 @@ test('both emails have the light and the dark look of the notification email, wi
     }
 });
 
+test('a note of several lines is one line in both parts, and the button of both emails has the address of the text part (#1480)', function () {
+    rmmDecide(rmmCase(), ['content_action' => 'removed', 'ground' => 'policy_spam', 'note' => "Qxfirst line\n\nQxsecond line"]);
+    rmmWork();
+
+    foreach (rmmSent() as $email) {
+        $button = HTMLDocument::createFromString((string) $email->getHtmlBody(), LIBXML_NOERROR)->querySelector('a.button');
+        expect($button?->getAttribute('href'))->toStartWith(route('user-reports.index'))
+            ->and(rmmText($email))->toContain($button?->textContent.': '.$button?->getAttribute('href'));
+    }
+    $author = rmmSent()['aurelia@example.com'];
+    $paragraphs = array_map(static fn ($paragraph): string => $paragraph->textContent, iterator_to_array(HTMLDocument::createFromString((string) $author->getHtmlBody(), LIBXML_NOERROR)->querySelectorAll('p')));
+    expect($paragraphs)->toContain('Note of the team: Qxfirst line Qxsecond line')
+        ->and(rmmText($author))->toContain('Note of the team: Qxfirst line Qxsecond line');
+});
+
 // Who gets it
 
 test('a removed member and a member who left the private community get their email; nobody else does (#1480)', function () {
