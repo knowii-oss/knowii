@@ -70,7 +70,7 @@ final readonly class MailStopLink
             $groups[] = $group;
         }
 
-        return ! is_string($user) || $user === '' || $groups === [] ? null : new self($user, $groups, is_string($community) ? $community : null);
+        return ! is_string($user) || $groups === [] ? null : new self($user, $groups, is_string($community) ? $community : null);
     }
 
     /**

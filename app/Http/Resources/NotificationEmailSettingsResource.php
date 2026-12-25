@@ -3,8 +3,10 @@
 namespace App\Http\Resources;
 
 use App\Models\Community;
+use App\Models\CommunityMember;
 use App\Models\User;
 use App\Support\NotificationMailChoices;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 /**
@@ -35,10 +37,27 @@ class NotificationEmailSettingsResource extends AbstractKnowiiJsonResource
             'quiet_hours' => ['from' => $choices->quietFrom, 'until' => $choices->quietUntil],
             'groups' => $groups,
             'paused_until' => $choices->isPausedAt(now()->toImmutable()) ? $choices->pausedUntil : null,
-            'stopped_communities' => array_values(Community::query()->whereKey($choices->stoppedCommunityIds)->orderBy('name')->orderBy('id')->get(['cuid', 'name', 'slug'])
-                ->map(static fn (Community $community): array => ['cuid' => $community->cuid, 'name' => $community->name, 'slug' => $community->slug])
-                ->all()),
+            'stopped_communities' => self::communitiesOf($user, $choices->stoppedCommunityIds),
             'time_zone' => $choices->zone,
         ];
+    }
+
+    /**
+     * The communities of these ids that the account owns or is a member of, by name: the settings name no other community
+     *
+     * @param  list<int>  $ids
+     * @return list<array{cuid: string, name: string, slug: string}>
+     */
+    private static function communitiesOf(User $user, array $ids): array
+    {
+        return array_values(Community::query()
+            ->whereKey($ids)
+            ->where(static fn (Builder $query) => $query->where('owner_id', $user->id)
+                ->orWhereIn('id', CommunityMember::query()->where('user_id', $user->id)->select('community_id')))
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get(['cuid', 'name', 'slug'])
+            ->map(static fn (Community $community): array => ['cuid' => $community->cuid, 'name' => $community->name, 'slug' => $community->slug])
+            ->all());
     }
 }
