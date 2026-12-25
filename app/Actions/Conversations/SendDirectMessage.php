@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Validator;
 
 /**
  * Write a message in a conversation (#1186, ADR 0028): Markdown with mentions of the participants and images, like a
- * chat message. The author has read their own message.
+ * chat message. It marks nothing as read: only the read route moves the marker of a member.
  */
 class SendDirectMessage implements SendsDirectMessages
 {

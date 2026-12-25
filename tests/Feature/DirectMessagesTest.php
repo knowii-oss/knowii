@@ -358,6 +358,33 @@ test('the messages page lists the conversations and opens one for its participan
     $this->actingAs($this->c['outsider'])->get(route('messages.index', ['communitySlug' => $this->community->slug]))->assertForbidden();
 });
 
+test('the "new messages" line of a conversation starts at a message of another person, not at an own one (#1393)', function () {
+    $cuid = writeTo($this->c['member'], [$this->c['admin']], 'First');
+    $first = ChatMessage::query()->latest('id')->firstOrFail();
+    $write = fn (User $from, string $body): string => $this->actingAs($from)->postJson(conversationPath($cuid, ApiRoutes::COMMUNITY_CONVERSATION_MESSAGES), ['body' => $body])->assertCreated()->json('data.cuid');
+    $firstUnread = fn (?string $expected) => $this->actingAs($this->c['admin'])
+        ->get(route('messages.show', ['communitySlug' => $this->community->slug, 'conversationCuid' => $cuid]))
+        ->assertInertia(fn ($page) => $page->where('messages.first_unread_cuid', $expected));
+
+    $firstUnread($first->cuid);
+    $this->postJson(conversationPath($cuid, ApiRoutes::COMMUNITY_CONVERSATION_READ), ['message_cuid' => $first->cuid])->assertOk();
+    $write($this->c['admin'], 'An answer');
+    $firstUnread(null);
+    $firstUnread($write($this->c['member'], 'Second'));
+});
+
+test('the read marker of a conversation never goes back (#1393)', function () {
+    $cuid = writeTo($this->c['member'], [$this->c['admin']], 'First');
+    $first = ChatMessage::query()->latest('id')->firstOrFail();
+    $second = ChatMessage::factory()->create([...$first->only(['community_id', 'conversation_id', 'author_id']), 'space_id' => null]);
+
+    foreach ([$second, $first] as $message) {
+        $this->actingAs($this->c['admin'])->postJson(conversationPath($cuid, ApiRoutes::COMMUNITY_CONVERSATION_READ), ['message_cuid' => $message->cuid])->assertOk();
+    }
+
+    expect(unreadTotal($this->c['admin']))->toBe(0);
+});
+
 test('the list of conversations shows the words of the last message, without the signs of Markdown (#1393)', function (string $body, string $text) {
     writeTo($this->c['owner'], [$this->c['admin']], $body);
 

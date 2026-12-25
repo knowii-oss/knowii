@@ -12,8 +12,10 @@
 {!! $item['quoteLabel'] !!} "{!! $item['quote'] !!}"
 
 @endif
+@if ($item['text'] !== [])
 "{!! implode("\n\n", $item['text']) !!}"
 
+@endif
 {!! $item['button'] !!}: {!! $item['url'] !!}
 
 @endforeach

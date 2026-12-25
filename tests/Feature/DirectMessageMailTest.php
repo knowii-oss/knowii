@@ -2,6 +2,7 @@
 
 use App\Actions\Notifications\Notify;
 use App\Contracts\Conversations\LeavesConversations;
+use App\Contracts\Conversations\MarksConversationsAsRead;
 use App\Contracts\Conversations\SendsDirectMessages;
 use App\Contracts\Conversations\StartsConversations;
 use App\Contracts\Notifications\PlansNotificationMail;
@@ -11,6 +12,7 @@ use App\Enums\KnowiiNotificationEmailGroup;
 use App\Mail\NeedsYou;
 use App\Models\ChatMessage;
 use App\Models\Comment;
+use App\Models\Community;
 use App\Models\Conversation;
 use App\Models\MailDelivery;
 use App\Models\MailDeliveryItem;
@@ -22,6 +24,7 @@ use App\Models\NotificationMailWait;
 use App\Models\User;
 use App\Support\Conversations;
 use App\Support\MailStopLink;
+use App\Support\Markdown;
 use App\Support\NotificationMailGate;
 use App\Support\ResendClient;
 use Carbon\Carbon;
@@ -270,19 +273,24 @@ test('the messages of one conversation are one block, the oldest one first; anot
         ->and(MailDeliveryItem::query()->count())->toBe(2);
 });
 
-test('an email shows 20 items; the messages that it leaves out are in "Messages", the replies in the notifications (#1393)', function () {
+test('an email shows 20 items; the messages that it leaves out are in "Messages" of their community, the replies in the notifications (#1393)', function () {
     $reply = waitingReply($this->ada, $this->marc, comment: ['created_at' => now()->subMinutes(2)]);
     $reply->community->update(['name' => 'Chess']);
     foreach (range(1, 21) as $number) {
         waitingMessage($this->ada, $this->marc, ['body' => 'Message number '.$number.'.', 'created_at' => now()->subMinutes(5)->addSeconds($number)], $this->talk);
     }
 
+    // The newest item of all is in a conversation of another community
+    $other = waitingMessage($this->ada, $this->marc, ['created_at' => now()->subMinute()]);
+    $other->conversation->community->update(['name' => 'Garden Club']);
+
     dmmQueueAndRun($this->ada);
 
     expect(substr_count(dmmText(), 'Open the message from Marc: '))->toBe(20)
+        ->and(dmmText())->toContain('and 1 more message in Garden Club: '.route('messages.index', ['communitySlug' => $other->conversation->community->slug])."\n")
         ->and(dmmText())->toContain('and 1 more: '.route('notifications.index'))
         ->and(dmmText())->toContain('and 2 more messages in Knowledge Club: '.route('messages.index', ['communitySlug' => $this->talk->community->slug]))
-        ->and(MailDeliveryItem::query()->whereNotNull('conversation_id')->sole()->through_item_id)->toBe(ChatMessage::query()->max('id'))
+        ->and(MailDeliveryItem::query()->where('conversation_id', $this->talk->id)->sole()->through_item_id)->toBe($this->talk->messages()->max('id'))
         ->and(MailDeliveryItem::query()->whereNotNull('notification_id')->sole()->through_item_id)->toBe($reply->id);
 });
 
@@ -356,6 +364,8 @@ test('a message that is deleted, or read, before its moment queues no email (#13
 // The ladder: what changes after the queue
 
 test('a message that the member read, or may not have, after the email was queued does not go (#1393)', function (Closure $change) {
+    // A membership of another community opens nothing here
+    Community::factory()->create()->users()->attach($this->ada, ['role' => 'member']);
     Mail::to($this->ada)->queue(new NeedsYou($this->ada));
     $change->call($this);
     Log::spy();
@@ -379,7 +389,8 @@ test('a message that the member read, or may not have, after the email was queue
     'the message is a day old' => [fn () => $this->message->forceFill(['created_at' => now()->subHours(24)])->save()],
 ]);
 
-test('a member who left the group conversation, or its community, gets nothing of it (#1393)', function (Closure $leave) {
+test('a member who left the group conversation, or its community, gets nothing of it, also as a member of another community (#1393)', function (Closure $leave) {
+    Community::factory()->create()->users()->attach($this->ada, ['role' => 'member']);
     ($this->group)();
     $group = Conversation::query()->whereNull('direct_key')->sole();
     dmmRead($this->talk, $this->ada, $this->message);
@@ -531,6 +542,91 @@ test('the email of another participant says nothing about this one (#1393)', fun
 
     expect(array_map(static fn (Email $mail): string => $mail->getTo()[0]->getAddress(), dmmSent()))->toBe([$this->marc->email, $this->ada->email])
         ->and(MailDeliveryItem::query()->pluck('through_item_id')->all())->toBe([$message->id, $message->id]);
+});
+
+test('a message that an email carried waits no more, whatever the answer of the mail server was; one of an email that did not go waits (#1393)', function (string $status, int $mails) {
+    $delivery = MailDelivery::query()->forceCreate(['kind' => 'direct_messages', 'user_id' => $this->ada->id, 'status' => $status, 'created_at' => now()->subDays(2)]);
+    MailDeliveryItem::query()->create(['mail_delivery_id' => $delivery->id, 'conversation_id' => $this->talk->id, 'through_item_id' => $this->message->id]);
+
+    dmmQueueAndRun($this->ada);
+
+    expect(dmmSent())->toHaveCount($mails);
+})->with([
+    ['sent', 0],
+    ['sending', 0],
+    ['unsure', 0],
+    ['failed', 1],
+    ['skipped', 1],
+]);
+
+test('a message that the member read stays out of the email when another device marks an older one at the same moment (#1393)', function () {
+    $second = waitingMessage($this->ada, $this->marc, ['body' => 'Second'], $this->talk);
+    $mark = fn (ChatMessage $message) => app(MarksConversationsAsRead::class)->markAsRead($this->ada, $this->talk, ['message_cuid' => $message->cuid]);
+    $isFirst = true;
+    DB::connection()->beforeExecuting(function (string $query) use (&$isFirst, $mark, $second): void {
+        if ($isFirst && str_starts_with($query, 'update "conversation_participants"')) {
+            $isFirst = false;
+            $mark($second);
+        }
+    });
+
+    $mark($this->message);
+    $mark($this->message);
+    dmmQueueAndRun($this->ada);
+
+    expect($isFirst)->toBeFalse()
+        ->and($this->talk->participants()->whereKey($this->ada->id)->value('last_read_message_id'))->toBe($second->id)
+        ->and(dmmSent())->toHaveCount(0);
+});
+
+test('an email takes the account, then the conversations in order, then the row that waits (#1393)', function () {
+    $group = ($this->group)();
+    // The oldest message is in the newest conversation
+    $group->forceFill(['created_at' => now()->subHour()])->save();
+    // A row that changed comes last in the table: the database gives the conversations in another order than their ids
+    $this->talk->update(['last_message_at' => now()]);
+    Mail::to($this->ada)->queue(new NeedsYou($this->ada));
+    $order = [];
+    DB::listen(static function (QueryExecuted $query) use (&$order): void {
+        $step = match (1) {
+            preg_match('/^select .* from "users" .* for no key update$/', $query->sql) => 'account',
+            preg_match('/^insert into "mail_delivery_items"/', $query->sql) => 'conversations',
+            preg_match('/notification_mail_waits.* for /', $query->sql), preg_match('/^(insert into|update|delete from) "?notification_mail_waits/', $query->sql) => 'waits',
+            default => null,
+        };
+        $order = $step === null ? $order : [...$order, $step];
+    });
+
+    dmmRun();
+
+    expect($order)->toBe(['account', 'conversations', 'waits'])
+        ->and(dmmText())->toMatch('/Hello group.*Are you free on Monday/s')
+        ->and(MailDeliveryItem::query()->orderBy('id')->pluck('conversation_id')->all())->toBe([$this->talk->id, $group->conversation_id]);
+});
+
+test('a message that comes while the email takes its items keeps its own moment (#1393)', function () {
+    Mail::to($this->ada)->queue(new NeedsYou($this->ada));
+    $isFirst = true;
+    DB::connection()->beforeExecuting(function (string $query) use (&$isFirst): void {
+        if ($isFirst && str_starts_with($query, 'insert into "mail_delivery_items"')) {
+            $isFirst = false;
+            app(SendsDirectMessages::class)->send($this->marc, $this->talk, ['body' => 'Later']);
+        }
+    });
+
+    dmmRun();
+
+    expect(dmmText())->not->toContain('Later')
+        ->and(dmmWaits()[$this->ada->id])->toBe('2026-11-24T10:00:00Z');
+});
+
+test('a message without words has no empty quotes, and one with only a video says so (#1393)', function () {
+    $this->message->update(['body' => '---', 'body_html' => '<hr />']);
+    waitingMessage($this->ada, $this->marc, ['body' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'body_html' => Markdown::render('https://www.youtube.com/watch?v=dQw4w9WgXcQ')], $this->talk);
+
+    dmmQueueAndRun($this->ada);
+
+    expect(dmmText())->not->toContain('""')->toContain('"Video"')->toContain('Open the message from Marc: ');
 });
 
 test('after a clear refusal of the provider, the next try chooses again and can hold a newer message (#1393)', function () {

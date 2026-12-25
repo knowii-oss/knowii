@@ -143,13 +143,6 @@ final class MarkNotificationsRead implements MarksNotificationsRead
         }
 
         // The cursor counts first-level messages: a reply in a thread moves it to the message of its thread
-        $target = $message->parent_id ?? $message->id;
-        $read = ChatRead::query()->firstOrNew(['user_id' => $user->id, 'space_id' => $message->space_id]);
-        if ($read->exists && $read->last_read_message_id >= $target) {
-            return;
-        }
-
-        $read->last_read_message_id = $target;
-        $read->save();
+        ChatRead::moveTo($user->id, $message->space_id, $message->parent_id ?? $message->id);
     }
 }
