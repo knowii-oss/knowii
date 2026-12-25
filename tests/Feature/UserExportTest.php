@@ -2,11 +2,13 @@
 
 use App\Actions\Users\ExportUser;
 use App\Actions\Users\UpdateAvatar;
+use App\Contracts\Notifications\Notifies;
 use App\Contracts\Users\ExportsUsers;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiInvitationImportOutcome;
 use App\Enums\KnowiiMailDeliveryStatus;
 use App\Enums\KnowiiMailKind;
+use App\Enums\KnowiiModerationContentAction;
 use App\Models\AccessGroup;
 use App\Models\ChatMessage;
 use App\Models\Comment;
@@ -21,11 +23,13 @@ use App\Models\InviteLinkUse;
 use App\Models\MailDelivery;
 use App\Models\MailDeliveryItem;
 use App\Models\MemberTag;
+use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\NotificationFollow;
 use App\Models\NotificationSpaceLevel;
 use App\Models\Post;
 use App\Models\Reaction;
+use App\Models\Report;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\Upload;
@@ -334,6 +338,28 @@ test('the export lists the notifications of the member without any text or name 
         ->and($activity['notifications'][0])->not->toHaveKey('actor')
         ->and(json_encode($activity['notifications']))->not->toContain('Secret words')->not->toContain($replier->username)->not->toContain($replier->name)
         ->and($files['README.txt'])->toContain('your notifications');
+});
+
+test('the export names the report and the decision of the lines about a decision, and the email of each (#1480)', function () {
+    $f = userExportFixture();
+    $post = Post::query()->where('author_id', $f['member']->id)->firstOrFail();
+    $decision = ModerationCase::factory()->onPost($post)->decided(KnowiiModerationContentAction::Removed, $f['other'])->create();
+    Report::factory()->on($decision)->by($f['other'])->create();
+    $case = ModerationCase::factory()->kept($f['other'])->create(['content_title' => 'Secret words of the author']);
+    $report = Report::factory()->on($case)->by($f['member'])->create();
+    app(Notifies::class)->notifyModeration([$decision->id, $case->id]);
+
+    $files = runUserExport($f['member']);
+    $activity = json_decode($files['activity.json'], true);
+    $lines = collect($activity['notifications'])->keyBy('kind');
+
+    expect($lines['moderation_decision'])->toMatchArray(['moderation_decision' => $decision->cuid, 'report' => null, 'post' => null])
+        ->and($lines['report_result'])->toMatchArray(['report' => $report->cuid, 'moderation_decision' => null, 'post' => null])
+        ->and(collect($activity['mail_deliveries'])->where('kind', 'account')->pluck('notifications')->flatten()->sort()->values()->all())
+        ->toBe($lines->pluck('cuid')->sort()->values()->all())
+        // Never the case of a report that the member sent, a text, or the person who reported or decided
+        ->and(json_encode([$activity['notifications'], $activity['mail_deliveries']]))->not->toContain($case->cuid)->not->toContain('Secret words')->not->toContain($f['other']->cuid)
+        ->and($files['README.txt'])->toContain('with the report that you sent or the decision about you');
 });
 
 test('the export names the notifications that an email held (#1393)', function () {

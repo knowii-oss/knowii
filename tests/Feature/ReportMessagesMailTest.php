@@ -2,6 +2,7 @@
 
 use App\Constants;
 use App\Contracts\CommunityMembers\LeavesCommunities;
+use App\Contracts\Mail\ChecksMailBudgets;
 use App\Contracts\Notifications\Notifies;
 use App\Contracts\Reports\DecidesModerationCases;
 use App\Enums\KnowiiCommunityMemberRole;
@@ -36,6 +37,7 @@ use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\RawMessage;
+use Tests\Fixtures\Mail\RefusingTransport;
 
 /*
  * The emails about a decision on a report (#1480, ADR 0081, ADR 0054): their words, who gets them, when they do not go, and
@@ -348,6 +350,18 @@ test('while the mail budget holds mail, no email goes: the row is held, the line
         ->and(DB::table('failed_jobs')->count())->toBe(0)
         ->and(Notification::query()->count())->toBe(2);
     Log::shouldHaveReceived('info')->with('An email about a decision on a report is not sent', ['reason' => 'mail_budget_held', 'case' => $case->cuid, 'kind' => 'moderation_decision'])->once();
+});
+
+test('a refusal of the provider for its quota holds these emails, without a retry (#1480)', function () {
+    Mail::extend('refusing', static fn () => new RefusingTransport('monthly_quota_exceeded'));
+    config()->set(['mail.mailers.refusing' => ['transport' => 'refusing'], 'mail.default' => 'refusing']);
+    rmmDecide(rmmCase());
+    rmmWork();
+
+    expect(rmmRows())->toBe(['held', 'held'])
+        ->and(app(ChecksMailBudgets::class)->isHeld())->toBeTrue()
+        ->and(DB::table('jobs')->where('queue', 'mail')->count())->toBe(0)
+        ->and(DB::table('failed_jobs')->count())->toBe(0);
 });
 
 test('they wait in the queue of the notification mail, behind its rate limit, and never in the queue of the sign-in links (#1480)', function () {

@@ -4,6 +4,7 @@
 - Date: 2026-12-20
 - Issue: #1394 (slice R1 of the [reports design](../design/reports/design.md); R1b, R2a, R2b, R2c, R3, R4 and R5 follow, then the reports of events)
 - Pull request: #1797 (the number is written at the merge)
+- Amended by: #1480 (the section "The messages" below: who is told about a decision, in the application and by email)
 - Amends: [0014](0014-explicit-foreign-keys-instead-of-polymorphic-relations.md) (one check and one delete rule, for `moderation_cases` only), and [0028](0028-direct-messages.md) point 3 (written with slice R2c)
 
 ## Context
@@ -54,6 +55,19 @@ Three facts of the code shape the data:
 20. The operator is the controller of the reports and the decisions: it processes them for its own duties under the Digital Services Act (the data processing agreement says so). The team of a community decides on them in the community.
 21. Token abilities `reports:read` and `reports:write`, never in the default set of a new token.
 
+### The messages (#1480)
+
+22. When a case closes, the people of the case are told: the author, when the decision removed the content, the membership or both (`moderation_decision`), and each reporter whose report stands (`report_result`). Both kinds have level 0 ([ADR 0042](0042-notifications.md)): they are in "Needs you" and in the count of the bell, and no setting turns them off. Two kinds and not one, because the two people read other words and have another right to the line.
+23. `ModerationDecisions::save()` and `CloseModerationCases::close()` start the job `TellAboutModerationCases` after the commit. `App\Support\ModerationNotices` finds the people and writes, for each one, the line, the row of the delivery log and the queued mail in one transaction. A unique index on `(moderation_case_id, user_id, kind)` makes a second run harmless. The statement is in the account at the commit of the decision (article 17(2): at the latest on the date of the restriction); the line and the email follow.
+24. The right to a line is the role in the case, read again at each read: the author of an acting decision, or a reporter whose report stands. The membership does not count, so a person who left the community or was removed from it reads the line and the statement. A mute, a block and the level of a space do not count either. A withdrawn report and a deleted account have no role. A token reads these lines only with `reports:read`.
+25. The person who decided gets no line and no email about their own report, because they chose the result. They read it in "Your reports", as before.
+26. The words have one source on the server: `ModerationMessages` (the line, which is also the subject of the email to the author), `ModerationStatement` (the statement, and `howToContest()` for every place that says how to contest) and `ReportResultText` (`result_text` of a report: who decided or why nobody did, then how to contest, for every result). No client keeps a copy. The subject and the reason of the line name the removal of the member as such, because "your content was removed" is wrong when only the member went.
+27. The email to the author holds the statement and the note, and not the copy of the content: removed content does not travel by email, and the copy is in the account. The quote of the first sentence (the title, the first words, or "Picture: <alternative text>") is the text of the author, so it goes to the author only. The email to a reporter holds the kind of item, the community, the result and how to contest. It never holds the title, the text, the author, the rule or the note. No message names a reporter or the person who decided.
+28. These emails are account mail: no stop link, no choice of the member, no quiet hours, no place in the weekly budget. An address that is not verified or that is suppressed gets none, also for the statement, because a send there reaches nobody and harms the delivery of the other mail. The role, the address and its state are read again at the send.
+29. They go on the queue of the notification mail, with its rate limit and with a hold (`HoldModerationMail`, [ADR 0054](0054-email-delivery-the-mail-queue-the-budget-bounces-and-the-one-click-stop.md)), because a clean-up can close many cases at once and the last part of the monthly quota is for the sign-in links. One account gets at most `Constants::MODERATION_MAILS_PER_ACCOUNT_PER_DAY` (10) emails of each kind in 24 hours, counted under a lock of the account. A mail that is held or over the limit is not sent later: the line in the application is the message, and the log names the case and the kind, never the account.
+30. The statement was checked against article 17(3), points (a) to (f), in the official text of Regulation (EU) 2022/2065: the measure, its scope and its duration (`effect`); the facts, and whether a notice or the team started it (`decision`, `note`, `origin`); automated means (`origin`); the legal ground or the ground in the terms (`rule` with the note, which is required for "Illegal content" and "A rule of this community"); the ways to contest (`contest`).
+31. The line of a new report for the people who decide (kind 20 of the notification design) is not part of this section. It comes with its own rule of access and its prune triggers (section 7.2 of the design, points 10 and 11).
+
 ## Consequences
 
 1. `ModerationCases::hasOpenCase()` tells the mail layer (#1480, #1393) that an item is under an open report.
@@ -74,3 +88,5 @@ Three facts of the code shape the data:
 4. A polymorphic target (`item_type`, `item_id`): no foreign key, so the database cannot null the link when the item goes (ADR 0014).
 5. "Changed" by `updated_at` for every kind: a capture, a featured mark or a change of the visibility of a profile field moves it without a change of what the reporter saw.
 6. The daily limit as a `throttle:` middleware: it would count the refused requests and the second reports too.
+7. The emails of #1480 on the queue `default`, as the sign-in links: no hold and no rate limit there, so a clean-up of many cases would stand in front of the sign-in links and use the quota that is kept for them.
+8. The emails of #1480 as notification mail (`NotificationMail`): the settings, the quiet hours, a pause and the weekly budget would stop a message that the law asks for.
