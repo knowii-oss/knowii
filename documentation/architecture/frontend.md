@@ -87,6 +87,15 @@ The policy has no `'unsafe-inline'` for scripts or styles ([ADR 0007](../adr/000
 
 `useSocket` (`libs/common/src/lib/hooks/use-socket.ts`) wraps Laravel Echo. A page names a channel and the events it wants, and gets typed payloads. The event names match `broadcastAs()` on the back-end. Each hook removes only its own listeners when it unmounts, and the channel is left when its last user unmounts, so several components can listen on the same channel. A visitor opens no connection: the hook takes `enabled`, which a page or component sets to false for a visitor, and `window.Echo` (`bootstrap.ts`) is created on its first use, because creating it opens the connection. Pages merge incoming events into their state (by `cuid`, so a duplicate is ignored) without losing what the member is typing.
 
+## The list of posts
+
+`PostList` (`Components/Posts`) shows the posts of a discussion space, and `PostCard` one post of it (#1593): the title, the author and the date, the excerpt of the server as plain text (three lines at most), a small picture, the reactions, and one line with the counts ("3 comments · 4 pictures · 1 video"). The card never shows `body_html`: `<MarkdownContent>` is for the page of the post.
+
+1. The title is the only heading (`h2`) and the only link of the card, so the headings of the page are the titles of the posts, and "1 new post" puts the focus on the first title.
+2. The small picture is decorative (`alt=""`, no link): the line of the counts says how many pictures there are. It has a fixed size and loads late, so the list does not move.
+3. A pinned post has the same card with the marker "Pinned".
+4. On a live update, the list gets the post again and puts it in the place of the old one: the answer for one post holds the preview and the number of comments.
+
 ## Notifications: the bell and the panel
 
 The bell and its panel (#1484, [ADR 0042](../adr/0042-notifications.md), design 5.1, 5.2, 6.12 and 9) are in `Components/Notifications`. They show "Needs you" and, since #1497, "Following" (the level 2 lines). `<AppLayout>` renders them for a signed-in member, on every page. A visitor gets no bell, no count request, no socket and no live region.
