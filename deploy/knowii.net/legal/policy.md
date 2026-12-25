@@ -58,7 +58,7 @@ We use these sub-processors:
 
 Our mail provider keeps its own list of addresses that did not accept an email or that marked one as spam, and sends nothing to them. When you ask for a sign-in link, a password reset, the check of an address or the link of a sign-up, when someone uses your address to sign up or for another account, or when you choose to try your address again, we ask our mail provider to take your address off that list, a few times a day at most.
 
-When you reply to a member or mention a member, that member can get an email with your text, your name, the name of the space and the title of the page. It also shows the start of the text that you answer. Our mail provider and the provider of the mailbox of that member receive this email. An email that left cannot be called back: when you change or delete your text later, the email stays as it was.
+When you reply to a member, comment on their post or their event, or mention them, that member can get an email with your text, your name, the names of the community and of the space, and the title of the page. It also shows the start of the text that you answer. Our mail provider and the provider of the mailbox of that member receive this email. An email that left cannot be called back: when you change or delete your text later, the email stays as it was.
 
 Some of them are in the United States. These transfers use the EU-US Data Privacy Framework or the standard contractual clauses of the European Commission. Write to contact@developassion.be for a copy of these safeguards.
 
