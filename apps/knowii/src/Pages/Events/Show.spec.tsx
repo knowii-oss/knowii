@@ -917,7 +917,8 @@ describe('the page of an event (#1514, design 6.2)', () => {
 
       expect(remove).toHaveBeenCalledWith('c1', 's1', 'e1', {});
       await waitFor(() => expect(shared.visit).toHaveBeenCalledWith('/community/tests/space/office-hours'));
-      expect(await screen.findByText('Event deleted')).toBeInTheDocument();
+      // The text of a toast moves into its live region after a moment: the element that was found can be gone
+      await screen.findByText('Event deleted');
     });
 
     it.each([
