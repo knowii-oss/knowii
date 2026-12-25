@@ -119,7 +119,9 @@ describe('the notification settings page (#1497)', () => {
   it('names each community when the member has more than one', async () => {
     renderPage([community, { cuid: 'c2', name: 'Second', slug: 'second' } as Community]);
 
-    expect(await screen.findByRole('heading', { name: 'Your spaces in Tests' })).toBeInTheDocument();
+    const heading = await screen.findByRole('heading', { name: 'Your spaces in Tests' });
+    // A long name breaks
+    expect(heading.parentElement).toHaveClass('wrap-anywhere');
     expect(screen.getByRole('heading', { name: 'Your spaces in Second' })).toBeInTheDocument();
     expect(api.forCommunity).toHaveBeenCalledWith('c2');
   });
