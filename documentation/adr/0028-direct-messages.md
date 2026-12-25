@@ -25,7 +25,7 @@ Members of a community write to each other in private: one to one, or in small g
 
 1. Code that reads `chat_messages` for a space filters on `space_id` (the space relations already do); code that reads a message must handle both places (`ChatMessage::isDirectMessage`).
 2. Deleting an account removes its participations; its messages stay with "Deleted member" (ADR 0024).
-3. Email notifications for unread direct messages come with the notifications (M4).
+3. A message that a member did not read goes in the notification email (#1393, 2026-12-25): [ADR 0084](0084-the-rules-of-the-notification-email.md) has the rules, with the blocks and the reports.
 
 ## Alternatives considered
 

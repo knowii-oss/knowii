@@ -556,15 +556,16 @@ test('the privacy policy and its template tell about the choices of the notifica
     expect(Str::containsAll((string) file_get_contents(resource_path('legal-templates/policy.md')), $sentences))->toBeTrue();
 });
 
-test('the legal texts and their templates tell about the emails about replies and mentions (#1393, ADR 0084)', function () {
+test('the legal texts and their templates tell about the emails about replies, mentions and direct messages (#1393, ADR 0084)', function () {
     $sentences = [
-        'For an email about replies and mentions, we also keep which of your notifications it held. While a notification waits for an email, we keep the moment when we look at it again.',
-        'To send you an email about a reply or a mention that you did not see: our legitimate interest, and yours, that you learn when a person writes to you (art. 6(1)(f)). You choose when these emails come. You can pause them, and stop them with the link in each email or in the settings.',
-        'When you reply to a member, comment on their post or their event, or mention them, that member can get an email with your text, your name, the names of the community and of the space, and the title of the page. It also shows the start of the text that you answer. Our mail provider and the provider of the mailbox of that member receive this email. An email that left cannot be called back: when you change or delete your text later, the email stays as it was.',
-        'The moment of the next notification email: until no notification waits for an email.',
+        'For an email about replies, mentions and direct messages, we also keep which of your notifications and conversations it held. While a notification or a direct message waits for an email, we keep the moment when we look at it again.',
+        'To send you an email about a reply, a mention or a direct message that you did not see: our legitimate interest, and yours, that you learn when a person writes to you (art. 6(1)(f)). You choose when these emails come. You can pause them, and stop them with the link in each email or in the settings.',
+        'When you reply to a member, comment on their post or their event, or mention them, that member can get an email with your text, your name, the names of the community and of the space, and the title of the page. It also shows the start of the text that you answer. When you send a direct message, each other participant who did not read it can get an email with your text, your name and the name of the community. Our mail provider and the provider of the mailbox of that member receive these emails. An email that left cannot be called back: when you change or delete your text later, the email stays as it was.',
+        'the record of each email, with the notifications and the conversations that it held,',
+        'The moment of the next notification email: until no notification and no direct message waits for an email.',
     ];
-    $agreement = 'the emails of the service, which can hold the text of a reply or of a mention.';
-    $purpose = 'the emails about replies and mentions with the text of the reply or of the mention';
+    $agreement = 'the emails of the service, which can hold the text of a reply, of a mention or of a direct message.';
+    $purpose = 'the emails about replies, mentions and direct messages with the text of the reply, of the mention or of the message';
 
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
         ->where('html', fn (string $html) => Str::containsAll($html, [...$sentences, $purpose])));
