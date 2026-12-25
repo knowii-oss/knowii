@@ -69,7 +69,7 @@ class UpdateEvent implements UpdatesEvents
             ...CreateEvent::rules(false),
             'host_cuid' => ['sometimes', 'string'],
             // After the event (#1516): not in the rules of a create, so a create and a duplicate ignore them
-            'replay_url' => ['sometimes', 'nullable', 'string', 'url:http,https', 'max:'.Constants::MAX_LENGTH_EVENT_REPLAY_URL],
+            'replay_url' => ['sometimes', 'nullable', 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_EVENT_REPLAY_URL],
             'notes' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_EVENT_NOTES, new MaxMarkdownImages],
         ])->validate();
         if ($validated === []) {

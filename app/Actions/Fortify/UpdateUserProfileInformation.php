@@ -92,7 +92,8 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
             'bio' => ['nullable', 'string', 'max:'.Constants::MAX_LENGTH_USER_BIO],
             'location' => ['nullable', 'string', 'max:'.Constants::MAX_LENGTH_USER_LOCATION],
             'phone' => ['nullable', 'string', 'max:'.Constants::MAX_LENGTH_USER_PHONE, 'regex:'.Constants::USER_PHONE_REGEX],
-            ...array_fill_keys(Constants::SOCIAL_MEDIA_LINK_PROPERTIES, ['nullable', 'string', 'max:255']),
+            // The page of the member shows only http and https addresses
+            ...array_fill_keys(Constants::SOCIAL_MEDIA_LINK_PROPERTIES, ['nullable', 'string', Constants::RULE_WEB_ADDRESS, 'max:255']),
             // The zone of the account (#1476): only when the member sends the field. An unknown name is an error
             'time_zone' => ['sometimes', 'nullable', 'string', new KnownTimeZone],
             // What the other members see (#1076, ADR 0020): known fields only, unknown keys are dropped

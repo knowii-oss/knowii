@@ -83,6 +83,12 @@ class Constants
     // Pages of one pages space or course (ADR 0073)
     public const int MAX_PAGES_PER_SPACE = 500;
 
+    /**
+     * The validation rule of every web address that a person writes: an absolute http or https address. The pages show an
+     * address as a link only when it is one (`safeHttpUrl()`), and `validation.url` gives the words of the error
+     */
+    public const string RULE_WEB_ADDRESS = 'url:http,https';
+
     // WARNING: aligned with MAX_LENGTH_SPACE_URL (constants.ts)
     public const int MAX_LENGTH_SPACE_URL = 2048;
 

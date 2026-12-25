@@ -31,7 +31,7 @@ class UpdateCourseMaterial implements UpdatesCourseMaterials
         /** @var array{title?: string, url?: string} $validated */
         $validated = Validator::make($input, [
             'title' => ['sometimes', 'required', 'string', 'min:'.Constants::MIN_LENGTH_COURSE_MATERIAL_TITLE, 'max:'.Constants::MAX_LENGTH_COURSE_MATERIAL_TITLE],
-            'url' => ['sometimes', 'required', 'string', 'url:http,https', 'max:'.Constants::MAX_LENGTH_SPACE_URL],
+            'url' => ['sometimes', 'required', 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_SPACE_URL],
         ])->validate();
 
         if (array_key_exists('url', $validated) && $material->isFile()) {

@@ -79,6 +79,40 @@ test('the new social link types can be updated via profile information', functio
     expect($user->fresh()->profile->only(array_keys($links)))->toEqual($links);
 });
 
+test('a social link is an http or https address, as every other link of the platform', function (string $address) {
+    $this->actingAs($user = User::factory()->withUserProfile()->create());
+    $user->profile->forceFill(['social_link_website' => 'https://example.com/before'])->save();
+    $profile = ['email' => $user->email, 'name' => 'Test Name', 'social_link_website' => $address];
+
+    // The form reads the error at the field, and a client of the API gets the same words
+    $this->put('/user/profile-information', $profile)
+        ->assertSessionHasErrorsIn('updateProfileInformation', ['social_link_website' => 'Use an address that starts with http:// or https://']);
+    $this->putJson('/user/profile-information', $profile)
+        ->assertJsonPath('errors.social_link_website', ['Use an address that starts with http:// or https://']);
+
+    // Nothing of a refused form is saved
+    expect($user->fresh())
+        ->name->not->toEqual('Test Name')
+        ->profile->social_link_website->toEqual('https://example.com/before');
+})->with([
+    'another scheme' => 'javascript:alert(1)',
+    'a file transfer address' => 'ftp://example.com/me',
+    'a mail address' => 'mailto:me@example.com',
+    'no scheme' => 'example.com/me',
+]);
+
+test('every social link takes the rule of a web address, and an empty one is removed', function (string $property) {
+    $this->actingAs($user = User::factory()->withUserProfile()->create());
+    $save = fn (string $address) => $this->put('/user/profile-information', ['email' => $user->email, 'name' => 'Test Name', $property => $address]);
+
+    $save('mailto:me@example.com')->assertSessionHasErrorsIn('updateProfileInformation', [$property]);
+    $save('http://example.com/me')->assertSessionHasNoErrors();
+    expect($user->fresh()->profile->getAttribute($property))->toBe('http://example.com/me');
+
+    $save('')->assertSessionHasNoErrors();
+    expect($user->fresh()->profile->getAttribute($property))->toBeNull();
+})->with(Constants::SOCIAL_MEDIA_LINK_PROPERTIES);
+
 test('every social link property exists on the user profile and in its API resource', function () {
     $user = User::factory()->withUserProfile()->create();
     $serialized = $user->profile->toResource()->toArray(request());
