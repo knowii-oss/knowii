@@ -3,15 +3,15 @@
 - Status: Accepted
 - Date: 2026-12-25
 - Issue: #1393
-- Pull request: #1844 (the first of the four pull requests of #1393: the rules and the choices, no email goes out yet)
-- Amends: [0054](0054-email-delivery-the-mail-queue-the-budget-bounces-and-the-one-click-stop.md) (points 23 and 25: the state `unsure` and the claim under a lock; point 29: the limits of the stop links, a link of several groups, and the undo without the parameter `restore`; point 30: the settings write the choices too)
+- Pull requests: #1844 (the first of the four pull requests of #1393: the rules and the choices), and the second one (the settings on the screen, the stop of one community, the page after a stop). No email goes out yet
+- Amends: [0054](0054-email-delivery-the-mail-queue-the-budget-bounces-and-the-one-click-stop.md) (points 23 and 25: the state `unsure` and the claim under a lock; point 29: the limits of the stop links, a link of several groups, the undo without the parameter `restore`, and the POST of the page that answers with JSON and not with a 303; point 30: the settings write the choices too, and a member can stop one community)
 - Design: [notifications](../design/notifications/design.md), sections 5.6, 6.2, 6.5, 6.7 and 6.13
 
 ## Context
 
 A member can miss a reply, a mention or a direct message when they are away. #1393 sends an email about it, on the ground of ADR 0054 (the queue, the limiter, the hold, the delivery log, the one-click stop). Before the first email, the platform needs rules: when an email may go, how many a member gets, what a member can choose, and what happens when the answer of the mail provider does not arrive.
 
-This record holds these rules and the settings. The next pull requests add the screen and the community stop, then the email about replies and mentions, then the email about direct messages.
+This record holds these rules, the settings and the page after a stop. The next pull requests add the email about replies and mentions, then the email about direct messages.
 
 ## Decision
 
@@ -32,7 +32,7 @@ This record holds these rules and the settings. The next pull requests add the s
 
 ### The check at the send
 
-10. `App\Support\NotificationMailGate` is the one place that says whether an email may go now. The order: the address is verified, the address is not suppressed, no pause, each group of the email is on, not in the quiet hours, a place in the day, a place in the week. It answers with a code for the log, with no personal data.
+10. `App\Support\NotificationMailGate` is the one place that says whether an email may go now. The order: the address is verified, the address is not suppressed, no pause, each group of the email is on, the community of the email is not stopped (point 26), not in the quiet hours, a place in the day, a place in the week. It answers with a code for the log, with no personal data.
 11. `NotificationMail::send()` asks the gate and takes its row in one short transaction that locks the row of the account (`for no key update`). So a choice that changes while the email waits in the queue counts, and two emails of one account that go at the same moment never share one place. The middleware `SkipSuppressedNotificationMail` asks the gate too, before the email takes a place of the rate limiter.
 12. The email goes to the address that the account has at that moment, whatever address the caller gave. An account that does not exist any more ends the job.
 13. One email can hold several groups (`NotificationMail::emailGroups()`): it goes when each one is on, its kind in the delivery log is the one of its first group in the order of `KnowiiNotificationEmailGroup`, and its stop link names them all. This rule is for an email whose content is fixed when it goes to the queue. The email about replies, mentions and direct messages chooses its content at the send: it leaves out the items of a group that is off, and it goes when one group is on. Its kind and its stop link then name only what it holds. The pull request that adds this email changes the check for it.
@@ -48,7 +48,7 @@ This record holds these rules and the settings. The next pull requests add the s
 
 18. The three routes of the stop link have two limits before the check of the signature: 600 calls a minute per IP address (`Constants::MAIL_STOP_PER_ADDRESS_PER_MINUTE`, the number of the webhook of the provider), because a mailbox provider sends the one-click stops of many members from few addresses, and 10 calls a minute per link (`Constants::MAIL_STOP_PER_LINK_PER_MINUTE`).
 19. A stop writes `stopped_by_link_at` and `state_before` on the row of the group. A group that is off already does not change, so a second click keeps the first state.
-20. The undo reads the row and not the link. It acts for 24 hours after the stop (`Constants::MAIL_STOP_UNDO_HOURS`), gives the state before back, and does nothing for a group that the settings turned off. The page shows "Undo" only when it can act. The parameter `restore` is gone.
+20. The undo reads the row and not the link. It acts for 24 hours after the stop (`Constants::MAIL_STOP_UNDO_HOURS`), gives the state before back, and does nothing for a group that the settings turned off. The page shows "Undo" for the same 24 hours (point 29). The parameter `restore` is gone.
 21. A link signs nobody in and does one thing: it stops the groups of its email, and undoes that stop. A pause and the stop of one community need the session of the account: the stop page offers them only to a reader who is signed in to the account of the link, and it uses the API for them.
 
 ### The settings in the API
@@ -59,11 +59,28 @@ This record holds these rules and the settings. The next pull requests add the s
 
 ### The data of the member
 
-25. The member export holds the settings, the stop with its source and the moment of the claim. The deletion of the account removes them. `retention:prune` clears the end of a pause that is over.
+25. The member export holds the settings, the stop with its source, the stopped communities and the moment of the claim. The deletion of the account removes them. `retention:prune` clears the end of a pause that is over.
+
+### The stop of one community
+
+26. A member can stop all notification email of one community. `notification_email_community_stops` holds one row per account and community, and no row means that the emails of the community go. The groups count for every community; this stop is the one choice about a single community. `PUT` and `DELETE /api/v1/communities/{community}/email-stop` write it (`StopsCommunityEmail`), for the account of the request, and only for a member of the community. The stop ends when the member turns the emails on again, when they leave the community, or when the community is deleted: a member who comes back starts with the defaults.
+27. Each notification email says which community it is about (`NotificationMail::community()`, which every class must write; null for an email about several communities). The check refuses an email about a stopped community (`COMMUNITY_STOPPED`). An email about several communities chooses its content at the send, and leaves out the items of a stopped community (`NotificationMailChoices::allowsCommunity()`).
+
+### The page of a stop link
+
+28. The page has the same answer for every account. Its state comes from the signed address only, never from the choices of the account or from its existence. The link of an email shows the button that stops. The POST of the page answers with the address of the next state (`next`, JSON), a signed address with the result and its moment.
+29. The address of a result shows "stopped" or "undone" for 24 hours after its moment. Later it shows the button that stops again. A late undo answers 410. "Undone" says that the choices are as they were before the stop, and sends the reader to the settings: the page does not say whether a group is on.
+30. One thing depends on the session. After a stop, the page learns whether the reader is signed in to the account of the link, with a verified address (`ownAccount`), and only then the community of the email. This reader gets the pause and the stop of the community, through the API of points 22 and 26. The page does not name the community. Every other reader gets the page of a visitor: "Undo" and "Email settings", which asks for a sign-in.
+
+### The settings on the screen
+
+31. "Email" on the notification settings page (`EmailSettingsForm`) holds the rhythm, the two groups, the quiet hours, the pause, the stopped communities and a text about the account mail. The settings of the API give what it needs beside the choices: the stopped communities by name, and the time zone that applies. A change is saved at once. A refused change shows the old value and an alert next to the control.
+32. The screen turns the email of a community on again and does not stop it: the stop is on the page of a stop link and in the API.
+33. With a suppressed address, the choices stay readable and cannot change, and a text says why no email goes. With an address that is not verified, only that text shows, because the API asks for a verified address.
 
 ## Consequences
 
-1. A notification email extends `NotificationMail` and gets the choices, the budget, the lock and the key without code of its own. It names its groups in `emailGroups()`.
+1. A notification email extends `NotificationMail` and gets the choices, the budget, the lock and the key without code of its own. It names its groups in `emailGroups()` and its community in `community()`.
 2. No kind of notification has an email yet: `KnowiiNotificationKind::emailGroup()` gives null for each one, and no class of `app/Mail` extends `NotificationMail`. Tests hold both until the pull request that sends the first email.
 3. The code that plans the emails uses the same two pure classes to choose a moment, and the check at the send stays the truth.
 4. An email that the gate refuses for the quiet hours, the day or the week ends as `skipped`. The code that plans the emails gives its items a new moment.
@@ -73,7 +90,7 @@ This record holds these rules and the settings. The next pull requests add the s
 ## Alternatives considered
 
 1. A budget per community: a member of five communities would get five times the emails. The budget is a promise to the person.
-2. The choices per community: more screens and more rules for the first emails. The community stop of the next pull request covers the main need.
+2. The choices per community: more screens and more rules for the first emails. The stop of one community (point 26) covers the main need.
 3. A counter for the budget: it can differ from the log, and it needs a reset. The log exists and holds the moments.
 4. A retry after a lost answer without a key: the member could get the email twice. ADR 0054 chose one email at most, and the key keeps that rule with a retry.
 5. The state before in the signed link: a link lives as long as the email, and the choices of the member change. The row holds what is true now.
