@@ -8,6 +8,7 @@ use Resend\Exceptions\ErrorException;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
+use Symfony\Component\Mailer\Transport\Smtp\SmtpTransport;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Throwable;
 
@@ -92,7 +93,9 @@ final class MailSendAnswer
             $exception instanceof ConnectException => in_array($exception->getHandlerContext()['errno'] ?? null, self::NO_CONNECTION, true),
             // A mail server that answers with an error code took nothing
             $exception instanceof UnexpectedResponseException && $exception->getCode() >= 400 => true,
-            $exception instanceof TransportException => str_starts_with($exception->getMessage(), self::NO_CONNECTION_TO_THE_SERVER) || self::endedBeforeTheContent($exception->getDebug()),
+            $exception instanceof TransportException => str_starts_with($exception->getMessage(), self::NO_CONNECTION_TO_THE_SERVER)
+                || self::endedBeforeTheContent($exception->getDebug())
+                || self::endedAtTheStart($exception),
             default => false,
         };
 
@@ -102,12 +105,31 @@ final class MailSendAnswer
     /**
      * The conversation with a mail server that Symfony keeps in the error: each line starts with its time between brackets.
      * Without the command DATA, no content was handed over (a refused sign-in, a connection that the server closed). An
-     * empty text says nothing. The error of a list of mailers (`failover`, `roundrobin`) starts with the name of a mailer,
+     * empty text says nothing here (endedAtTheStart()). The error of a list of mailers (`failover`, `roundrobin`) starts with the name of a mailer,
      * and says nothing either: one of them can have lost its answer
      */
     private static function endedBeforeTheContent(string $conversation): bool
     {
         return str_starts_with($conversation, '[') && ! str_contains($conversation, '> DATA');
+    }
+
+    /**
+     * The send failed while it opened the connection: the server closed it, or did not answer, before its greeting, so the
+     * conversation is empty. The trace says it: the send of the mail called the start. A start that follows a mail (the
+     * restart after a number of mails) comes from another place, and says nothing: the server took that mail
+     */
+    private static function endedAtTheStart(TransportException $exception): bool
+    {
+        $caller = null;
+        foreach (array_reverse($exception->getTrace()) as $frame) {
+            $isSmtp = is_a($frame['class'] ?? '', SmtpTransport::class, true);
+            if ($isSmtp && $frame['function'] === 'start' && $caller === 'doSend') {
+                return true;
+            }
+            $caller = $isSmtp ? $frame['function'] : null;
+        }
+
+        return false;
     }
 
     private static function reachedTheTransport(Throwable $exception): bool
