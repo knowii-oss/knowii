@@ -71,7 +71,7 @@ const post: Post = {
   title: 'My plan',
   slug: 'my-plan',
   body_html: '<p>The plan</p>',
-  excerpt: 'The plan',
+  excerpt: 'The beginning',
   images_count: 0,
   videos_count: 0,
   thumbnail_url: null,
@@ -132,6 +132,15 @@ async function chooseSpam(dialog: HTMLElement) {
   await userEvent.click(within(dialog).getByRole('button', { name: /Which rule does it break\?/ }));
   await userEvent.click(await screen.findByRole('option', { name: 'Spam' }));
 }
+
+describe('PostPage, the text of the post (#1593)', () => {
+  it('shows the full text, not the excerpt of a list', () => {
+    renderPage([]);
+
+    expect(screen.getByText('The plan')).toBeInTheDocument();
+    expect(screen.queryByText('The beginning')).not.toBeInTheDocument();
+  });
+});
 
 describe('PostPage, the menu "Report this post" (#1394)', () => {
   const report = vi.fn();
