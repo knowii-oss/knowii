@@ -30,6 +30,7 @@ use App\Support\ModerationStatement;
 use App\Support\NotificationMailHistory;
 use App\Support\ResendClient;
 use Carbon\CarbonImmutable;
+use Dom\HTMLDocument;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -245,6 +246,48 @@ test('a value of a person is text in both parts of both emails (#1480)', functio
             ->and($email->getSubject())->toContain('<b>Notes</b> [x](https://evil.example)');
     }
     expect((string) rmmSent()['aurelia@example.com']->getTextBody())->toContain('Note of the team: **bold** <script>alert(1)</script>');
+});
+
+/**
+ * The contrast of two colors, as WCAG counts it
+ */
+function rmmContrast(string $one, string $other): float
+{
+    $light = array_map(static function (string $color): float {
+        [$red, $green, $blue] = array_map(static function (string $part): float {
+            $value = hexdec($part) / 255;
+
+            return $value <= 0.04045 ? $value / 12.92 : (($value + 0.055) / 1.055) ** 2.4;
+        }, str_split(ltrim($color, '#'), 2));
+
+        return 0.2126 * $red + 0.7152 * $green + 0.0722 * $blue;
+    }, [$one, $other]);
+
+    return (max($light) + 0.05) / (min($light) + 0.05);
+}
+
+test('both emails have the light and the dark look of the notification email, with a contrast of 4.5 for each text, and no stop link (#1480)', function () {
+    rmmDecide(rmmCase());
+    rmmWork();
+
+    expect(rmmSent())->toHaveCount(2);
+    foreach (rmmSent() as $email) {
+        $html = (string) $email->getHtmlBody();
+        [$light, $dark] = explode('@media (prefers-color-scheme: dark)', $html);
+        foreach ([$light, $dark] as $styles) {
+            $color = static fn (string $rule, string $name): string => preg_match('/^'.$rule.' \{[^}]*(?<![-\w])'.$name.': (#[0-9a-f]{6})/m', $styles, $match) === 1 ? $match[1] : throw new LogicException("No {$name} in {$rule}");
+            $page = $color('body', 'background-color');
+            expect(rmmContrast($color('body', 'color'), $page))->toBeGreaterThanOrEqual(4.5)
+                ->and(rmmContrast($color('a', 'color'), $page))->toBeGreaterThanOrEqual(4.5)
+                ->and(rmmContrast($color('\\.place, \\.reason, \\.footer(?:, \\.quote)?', 'color'), $page))->toBeGreaterThanOrEqual(4.5)
+                ->and(rmmContrast($color('\\.button', 'color'), $color('\\.button', 'background-color')))->toBeGreaterThanOrEqual(4.5);
+        }
+        $footer = HTMLDocument::createFromString($html, LIBXML_NOERROR)->querySelector('.footer');
+        expect($footer?->textContent)->toContain('You got this email because')->toContain('You cannot turn off this email: it tells you your rights.')
+            ->and($footer?->querySelectorAll('a')->length)->toBe(0)
+            // The colors come from the styles of the page only: a color on an element would stay in the dark look
+            ->and($html)->not->toMatch('/<(?!html)[a-z]+[^>]* style=/');
+    }
 });
 
 // Who gets it

@@ -12,6 +12,7 @@ use App\Models\MailDelivery;
 use App\Models\ModerationCase;
 use App\Models\User;
 use App\Support\MailSettings;
+use App\Support\MailText;
 use App\Support\ModerationNotices;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -81,6 +82,27 @@ abstract class ModerationMail extends Mailable implements ShouldBeEncrypted, Sho
     public function refusal(User $reader): ?string
     {
         return ModerationNotices::hasRole($this->case, $reader->id, $this->kind()) ? ModerationNotices::mailRefusal($reader) : self::NO_ROLE;
+    }
+
+    /**
+     * The page of the notification email, with the words of this mail. Each sentence is one line of plain text: a value of a
+     * person in it makes no paragraph of its own (ADR 0069)
+     *
+     * @param  list<string>  $sentences
+     * @return $this
+     */
+    protected function page(string $subject, array $sentences, string $button, string $url, string $reason): static
+    {
+        $title = MailText::subject($subject);
+
+        return $this->view('emails.moderation')->text('emails.moderation-text')->subject($title)->with([
+            'title' => $title,
+            'sentences' => array_map(MailText::subject(...), $sentences),
+            'button' => $button,
+            'url' => $url,
+            'reason' => MailText::subject($reason),
+            'copyright' => '© '.date('Y').' '.config()->string('app.name').'. '.__('All rights reserved.'),
+        ]);
     }
 
     protected function claimAccount(): User
