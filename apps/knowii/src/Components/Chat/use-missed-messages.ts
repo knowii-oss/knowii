@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ChatMessage } from '@knowii/common';
+import type { ApiResult, ChatMessage } from '@knowii/common';
 import { useSpacedRun } from '@/Components/Spaces/use-spaced-run';
 import type { ChatBackend } from './chat-backend';
 import type { NewestMessages, ReadTarget } from './message-list';
@@ -13,9 +13,9 @@ export const CATCH_UP_GAP_MS = 3000;
  */
 export const CATCH_UP_MAX_PAGES = 10;
 /**
- * A page that takes longer has failed: a request that never ends would keep the next read waiting
+ * A request that takes longer has failed: one that never ends would keep the next read, or the read marker, waiting
  */
-export const CATCH_UP_PAGE_TIMEOUT_MS = 20_000;
+export const CHAT_REQUEST_TIMEOUT_MS = 20_000;
 
 // The answers that say that the access of the member ended: the page around the room answers them (CommunityShell)
 const NO_ACCESS_STATUSES = [403, 404, 422];
@@ -25,15 +25,15 @@ type Outcome = { newest: NewestMessages } | 'failed' | 'no access' | 'gone';
 const TIMED_OUT = { ok: false as const, status: 0, message: '', errors: {} };
 
 /**
- * One page, or a failure when it takes too long
+ * The answer of a request, or a failure when it takes too long
  */
-async function pageInTime(page: ReturnType<ChatBackend['list']>): ReturnType<ChatBackend['list']> {
+export async function answerInTime<T>(request: Promise<ApiResult<T>>): Promise<ApiResult<T>> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tooLate = new Promise<typeof TIMED_OUT>((resolve) => {
-    timer = setTimeout(() => resolve(TIMED_OUT), CATCH_UP_PAGE_TIMEOUT_MS);
+    timer = setTimeout(() => resolve(TIMED_OUT), CHAT_REQUEST_TIMEOUT_MS);
   });
   try {
-    return await Promise.race([page, tooLate]);
+    return await Promise.race([request, tooLate]);
   } finally {
     clearTimeout(timer);
   }
@@ -47,7 +47,7 @@ async function readNewest(list: ChatBackend['list'], target: ReadTarget, isGone:
   let messages: ChatMessage[] = [];
   let hasMore = true;
   for (let page = 0; page < CATCH_UP_MAX_PAGES && hasMore; page++) {
-    const result = await pageInTime(list(messages[0]?.cuid));
+    const result = await answerInTime(list(messages[0]?.cuid));
     if (isGone()) {
       return 'gone';
     }

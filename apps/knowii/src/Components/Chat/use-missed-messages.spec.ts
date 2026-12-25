@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { ChatMessage } from '@knowii/common';
 import type { ChatBackend } from './chat-backend';
 import type { NewestMessages, ReadTarget } from './message-list';
-import { CATCH_UP_GAP_MS, CATCH_UP_MAX_PAGES, CATCH_UP_PAGE_TIMEOUT_MS, useMissedMessages } from './use-missed-messages';
+import { CATCH_UP_GAP_MS, CATCH_UP_MAX_PAGES, CHAT_REQUEST_TIMEOUT_MS, useMissedMessages } from './use-missed-messages';
 
 type Page = Awaited<ReturnType<ChatBackend['list']>>;
 
@@ -139,7 +139,7 @@ describe('the read of the missed messages (#1849)', () => {
     await read(hook);
     await read(hook);
 
-    await wait(CATCH_UP_PAGE_TIMEOUT_MS);
+    await wait(CHAT_REQUEST_TIMEOUT_MS);
 
     expect(list).toHaveBeenCalledTimes(2);
     expect(onRead).toHaveBeenCalledOnce();
