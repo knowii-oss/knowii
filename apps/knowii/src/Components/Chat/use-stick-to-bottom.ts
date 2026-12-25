@@ -79,7 +79,7 @@ export interface StickToBottom {
    */
   keepPlace: () => void;
   /**
-   * Whether the reader was at the bottom at a moment since the last call
+   * Whether the reader was at the bottom at a moment since the last call. A call starts the next period
    */
   takeReachedBottom: () => boolean;
 }

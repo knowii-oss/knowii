@@ -331,7 +331,9 @@ export function ChatRoom(props: ChatRoomProps) {
         setEditedOutsideFeed((current) => left ?? current);
         void reload(inEdit);
       }
-      const reachedBottom = takeReachedBottom();
+      // A read without news leaves the visit of the bottom for the next one: the line did not change
+      const hasNews = newMessagesLine(null, result, currentUserCuid, true) !== null;
+      const reachedBottom = hasNews && takeReachedBottom();
       keepPlace();
       setQuiet(true);
       setCameText(caughtUpText(result, currentUserCuid));
@@ -441,11 +443,13 @@ export function ChatRoom(props: ChatRoomProps) {
         return false;
       }
       setOlderNotShown(false);
+      // The place of now, also when a scroll during the load ended near the bottom of a short log
+      stick(false);
       keepPlace();
       changeFeed((current) => ({ messages: withOlder(page.messages, current.messages), hasMore: page.hasMore }));
       return true;
     },
-    [changeFeed, keepPlace],
+    [changeFeed, keepPlace, stick],
   );
   const followAddress = useCallback(
     async (isLink: boolean) => {
@@ -542,8 +546,6 @@ export function ChatRoom(props: ChatRoomProps) {
       showToast({ severity: 'error', summary: result.message });
       return;
     }
-    // The place of now, also when a scroll during the load ended near the bottom of a short log
-    stick(false);
     if (!addOlder(oldest.cuid, result.data)) {
       return;
     }
