@@ -35,6 +35,8 @@ test('no policy but the one of the programs names a program', function () {
 test('only these classes read the steps of a program', function () {
     // A new class here reads the steps for a person through ProgramPaths, or it writes them
     expect(programFilesThatName('ProgramStep'))->toBe([
+        'app/Actions/Programs/ProgramPublication.php',
+        'app/Actions/Programs/SaveProgramPath.php',
         'app/Http/Resources/ProgramStepResource.php',
         'app/Models/ProgramStage.php',
         'app/Models/ProgramStep.php',
