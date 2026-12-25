@@ -96,9 +96,9 @@ export default function MessagesPage(props: Props) {
             aria-labelledby="conversations-title"
             className={cn(
               'flex min-w-0 flex-col gap-3',
-              // Next to an open conversation on a page that fills the screen, a long list scrolls by itself. The padding keeps
-              // the focus rings of its edges visible
-              chatIsOpen && 'hidden max-md:-m-1 max-md:overflow-y-auto max-md:p-1 @3xl:flex',
+              // Next to an open conversation on a page that fills the screen, a long list scrolls by itself: it has the height of
+              // its row, and does not make the row higher (h-0 min-h-full)
+              chatIsOpen && 'hidden max-md:h-0 max-md:min-h-full max-md:overflow-y-auto @3xl:flex',
             )}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -125,7 +125,7 @@ export default function MessagesPage(props: Props) {
 
           <div className={cn('min-w-0', chatIsOpen ? 'fill-screen-part' : 'hidden @3xl:block')}>
             {conversation && props.messages ? (
-              <div className="fill-screen-part flex flex-col gap-2">
+              <div className="fill-screen-part flex flex-col gap-2 max-md:gap-1">
                 <Link
                   href={route(MESSAGES_URL, { communitySlug: community.slug })}
                   className="touch-target flex items-center gap-2 text-sm text-muted hover:text-primary @3xl:hidden"

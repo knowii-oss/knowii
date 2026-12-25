@@ -37,7 +37,9 @@ function renderPanel(props: Partial<ThreadPanelProps> = {}) {
       canWrite={false}
       onReply={() => Promise.resolve(true)}
       item={{} as ThreadPanelProps['item']}
-      editingCuid={null}
+      edited={null}
+      onSaveEdit={() => Promise.resolve(true)}
+      onCancelEdit={vi.fn()}
       {...props}
     />,
   );

@@ -47,6 +47,26 @@ describe('the button "Send" (#1582)', () => {
   });
 });
 
+describe('the field out of view (#1582)', () => {
+  it('keeps its text while another form is in its place', async () => {
+    const props = { id: 'composer', communityCuid: 'c1', label: 'Message General', onSend: vi.fn(() => Promise.resolve(true)) };
+    const tree = (hidden: boolean) => (
+      <AppDataProvider>
+        <ChatComposer {...props} hidden={hidden} />
+      </AppDataProvider>
+    );
+    const { rerender } = render(tree(false));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Message General' }), 'A draft');
+
+    rerender(tree(true));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument();
+
+    rerender(tree(false));
+    expect(screen.getByRole('textbox', { name: 'Message General' })).toHaveValue('A draft');
+  });
+});
+
 describe('what Enter does (#1582)', () => {
   it('with a mouse: Enter sends, Shift+Enter adds a line', async () => {
     stubPointer('fine');
