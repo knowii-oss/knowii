@@ -5,6 +5,7 @@
 - Issue: #1393
 - Pull requests: #1844 (the first of the four pull requests of #1393: the rules and the choices), #1846 (the settings on the screen, the stop of one community, the page after a stop), #1851 (the email about replies and mentions), and the fourth one (the direct messages in that email)
 - Amends: [0054](0054-email-delivery-the-mail-queue-the-budget-bounces-and-the-one-click-stop.md) (points 23 and 25: the state `unsure` and the claim under a lock; point 29: the limits of the stop links, a link of several groups, the undo without the parameter `restore`, and the POST of the page that answers with JSON and not with a 303; point 30: the settings write the choices too, and a member can stop one community)
+- Amended by: [0081](0081-a-report-opens-a-moderation-case-per-item.md) (points 39 to 42, #1480: the email about new reports has no group and no stop link, a kind of its own, and two limits more; it counts in the budget of point 8)
 - Extends: [0028](0028-direct-messages.md), consequence 4 (the email about direct messages that a member did not read)
 - Design: [notifications](../design/notifications/design.md), sections 5.6, 6.2, 6.5, 6.7 and 6.13
 
