@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { ApiResult } from '@knowii/common';
 
 /**
@@ -6,33 +6,28 @@ import type { ApiResult } from '@knowii/common';
  */
 export type SendOutcome = 'saved' | 'refused' | 'lost';
 
-export interface LatestSaveResult<T> {
-  // `waits`: another save runs, and it takes this choice after it. The call that runs gives the result of the last choice
-  outcome: 'saved' | 'refused' | 'waits';
-  // The value of the control after the call
-  value: T;
-  // The last value that this call sent
-  sent: T;
-}
+/**
+ * The end of a call. `waits`: another save runs, and it takes this choice after it. The call that runs gives the result of
+ * the last choice
+ */
+export type SaveOutcome = 'saved' | 'refused' | 'waits';
 
 export interface LatestSave<T> {
   // What the control shows: the last choice, or the stored value after a refusal
   value: T;
   busy: boolean;
-  save: (next: T) => Promise<LatestSaveResult<T>>;
+  save: (next: T) => Promise<SaveOutcome>;
+  // The server has another value, from another place. While a save runs, nothing changes: that save wins
+  follow: (value: T) => void;
 }
 
 /**
- * A setting that saves at once and that can change again before the first save ends (#1393): the arrow keys of a radio group,
- * or the second one of two fields. `useInstantSave` leaves out such a change; here the last choice always wins, with one
- * request at a time. After a refusal, the value is the last one that the server took. After a lost answer, every next choice is
- * sent, also the value that shows: nobody knows which one the server has.
+ * A setting that saves at once and that can change again before the first save ends (#1393): the arrow keys of a radio group.
+ * `useInstantSave` leaves out such a change; here the last choice always wins, with one request at a time. After a refusal, the
+ * value is the last one that the server took. After a lost answer, every next choice is sent, also the value that shows: nobody
+ * knows which one the server has.
  */
-export function useLatestSave<T>(
-  storedAtStart: T,
-  send: (value: T) => Promise<SendOutcome>,
-  same: (a: T, b: T) => boolean = Object.is,
-): LatestSave<T> {
+export function useLatestSave<T extends string>(storedAtStart: T, send: (value: T) => Promise<SendOutcome>): LatestSave<T> {
   const [value, setValue] = useState(storedAtStart);
   const [busy, setBusy] = useState(false);
   const stored = useRef(storedAtStart);
@@ -41,18 +36,17 @@ export function useLatestSave<T>(
   // The server has `stored`: false after a lost answer
   const certain = useRef(true);
 
-  const save = async (next: T): Promise<LatestSaveResult<T>> => {
+  const save = async (next: T): Promise<SaveOutcome> => {
     wanted.current = next;
     setValue(next);
     if (running.current) {
-      return { outcome: 'waits', value: next, sent: next };
+      return 'waits';
     }
     running.current = true;
     setBusy(true);
-    let outcome: LatestSaveResult<T>['outcome'] = 'saved';
-    let sent = next;
-    while (!certain.current || !same(wanted.current, stored.current)) {
-      sent = wanted.current;
+    let outcome: SaveOutcome = 'saved';
+    while (!certain.current || wanted.current !== stored.current) {
+      const sent = wanted.current;
       const answer = await send(sent);
       if (answer === 'saved') {
         stored.current = sent;
@@ -63,7 +57,7 @@ export function useLatestSave<T>(
         certain.current = false;
       }
       // A choice that came during this call is still to send
-      if (same(wanted.current, sent)) {
+      if (wanted.current === sent) {
         wanted.current = stored.current;
         setValue(stored.current);
         outcome = 'refused';
@@ -72,10 +66,19 @@ export function useLatestSave<T>(
     }
     running.current = false;
     setBusy(false);
-    return { outcome, value: stored.current, sent };
+    return outcome;
   };
 
-  return { value, busy, save };
+  const follow = useCallback((next: T) => {
+    if (!running.current) {
+      stored.current = next;
+      wanted.current = next;
+      certain.current = true;
+      setValue(next);
+    }
+  }, []);
+
+  return { value, busy, save, follow };
 }
 
 /**
