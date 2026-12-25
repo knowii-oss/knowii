@@ -14,6 +14,7 @@ A design says what a feature does for the people who use it, and why, before it 
 | [Reports and the moderation queue](reports/design.md) | Approved (2026-12-19); the whole design built, with the messages of #1480                                                                                                                   | #1394, with #1480            | ADR 0081                     |
 | [Locked spaces](locked-spaces/design.md)              | Approved (2026-12-19); all four slices built                                                                                                                                                | #1421                        | ADR 0082                     |
 | [Onboarding of new members](onboarding/design.md)     | Approved (2026-12-20); all six slices built                                                                                                                                                 | #1398, with #1575 and #1399  | ADR 0083                     |
+| [Programs and cohorts](programs/design.md)            | Proposed (2026-12-25), not approved: programs ready to build, cohorts and rooms as a model                                                                                                  | #1835                        | ADR 0085 (proposed)          |
 
 ## Rules
 
