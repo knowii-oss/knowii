@@ -114,6 +114,9 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
 
   const transfer: FormEventHandler = async (event) => {
     event.preventDefault();
+    if (busy) {
+      return;
+    }
     if (memberCuid === null) {
       setErrors({ member: ['Choose the new owner.'] });
       return;

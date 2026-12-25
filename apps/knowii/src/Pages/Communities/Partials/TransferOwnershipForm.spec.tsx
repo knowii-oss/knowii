@@ -176,7 +176,7 @@ describe('TransferOwnershipForm', () => {
   it.each([
     { field: 'Your password, to confirm', typed: 'secret' },
     { field: CODE_LABEL, typed: '123456' },
-  ])('keeps the focus in "$field" when Enter sends the form, and changes nothing while it is sent', async ({ field, typed }) => {
+  ])('sends the form once, keeps the focus in "$field", and changes and closes nothing while it is sent', async ({ field, typed }) => {
     const refused = { ok: false as const, status: 500, message: 'We could not do it', errors: {} };
     let answer: (value: typeof refused) => void = () => undefined;
     const transfer = vi
@@ -195,11 +195,18 @@ describe('TransferOwnershipForm', () => {
     expect(input).toHaveFocus();
     // A browser takes the focus from a disabled field, jsdom does not
     expect(input).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: /Transfer$/ })).toHaveAttribute('aria-busy', 'true');
+    // Enter again, and a click outside
+    fireEvent.submit(input.closest('form') as HTMLFormElement);
+    await userEvent.click(document.querySelector('[class*="bg-black/70"]') as HTMLElement);
+    expect(input).toBeInTheDocument();
+    expect(input).toHaveFocus();
     await userEvent.keyboard('more');
     expect(input).toHaveValue(typed);
 
     answer(refused);
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Transfer' })).not.toHaveAttribute('aria-busy', 'true'));
+    expect(transfer).toHaveBeenCalledOnce();
     expect(input).toHaveFocus();
   });
 

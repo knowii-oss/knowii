@@ -121,7 +121,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
 
   const add: FormEventHandler = async (event) => {
     event.preventDefault();
-    if (adding === null) {
+    if (adding === null || busy) {
       return;
     }
     const pageCuid = adding.target.pageCuid;
@@ -173,7 +173,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
 
   const rename: FormEventHandler = async (event) => {
     event.preventDefault();
-    if (renaming === null) {
+    if (renaming === null || busy) {
       return;
     }
     const isLink = renaming.kind === 'link';
