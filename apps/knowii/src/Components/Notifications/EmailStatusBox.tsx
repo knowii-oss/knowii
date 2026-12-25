@@ -6,6 +6,11 @@ import { EMAIL_STATUS_WORDS } from '@/Components/Notifications/email-status-word
 
 const HTTP_TOO_MANY_REQUESTS = 429;
 
+export interface EmailStatusBoxProps {
+  // The status, after each answer of the API: a page can show what it changes. A function that stays the same
+  onStatus?: ((status: EmailStatus) => void) | undefined;
+}
+
 /**
  * The box of a suppressed address on the notification settings page (#1478, ADR 0054, design 5.9 point 9): after a report
  * of the mail provider, the notification emails to the address of the member stopped. It reads the email status through
@@ -13,7 +18,7 @@ const HTTP_TOO_MANY_REQUESTS = 429;
  * the API (once an hour); "Change my address" opens the profile. The result goes through a status region; an error is an
  * alert, and the focus stays on the button (a busy button keeps it).
  */
-export function EmailStatusBox() {
+export function EmailStatusBox({ onStatus }: EmailStatusBoxProps) {
   const [status, setStatus] = useState<EmailStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState('');
@@ -26,10 +31,11 @@ export function EmailStatusBox() {
     void knowiiApiClient.notifications.emailStatus(controller.signal).then((answer) => {
       if (answer.ok) {
         setStatus(answer.data);
+        onStatus?.(answer.data);
       }
     });
     return () => controller.abort();
-  }, []);
+  }, [onStatus]);
 
   if (status === null || !status.suppressed) {
     return null;
@@ -48,6 +54,7 @@ export function EmailStatusBox() {
     setBusy(false);
     if (answer.ok) {
       setResult(EMAIL_STATUS_WORDS.triedAgain);
+      onStatus?.(answer.data);
     } else {
       setError(answer.status === HTTP_TOO_MANY_REQUESTS ? EMAIL_STATUS_WORDS.tooSoon : answer.message);
     }

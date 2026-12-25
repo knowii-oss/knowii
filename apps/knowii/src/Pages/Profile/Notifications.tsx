@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Community } from '@knowii/common';
+import type { Community, EmailStatus } from '@knowii/common';
 import { useTypedPage } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import ActionSection from '@/Components/ActionSection';
+import { EMAIL_SETTINGS_WORDS } from '@/Components/Notifications/email-settings-words';
 import { EmailStatusBox } from '@/Components/Notifications/EmailStatusBox';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { Divider } from '@/Components/ui';
+import { EmailSettingsForm } from '@/Pages/Profile/Partials/EmailSettingsForm';
 import { PopupsForm } from '@/Pages/Profile/Partials/PopupsForm';
 import { SpaceLevelsForm } from '@/Pages/Profile/Partials/SpaceLevelsForm';
 import { TimeZoneForm } from '@/Pages/Profile/Partials/TimeZoneForm';
@@ -22,11 +24,12 @@ const STATUS_MS = 4000;
 
 /**
  * The notification settings of the member (#1497, design 5.9, 9.6): "Your time zone" and "Pop-ups" (#1476), then "Your spaces",
- * the level of each space of each of their communities. One status region says "Saved" after a change.
+ * the level of each space of each of their communities. "Email" (#1393) is between the first two. One status region says "Saved" after a change.
  */
 export default function NotificationSettings({ communities }: Props) {
   const user = useTypedPage().props.auth?.user ?? null;
   const [status, setStatus] = useState('');
+  const [emailStatus, setEmailStatus] = useState<EmailStatus | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -65,13 +68,22 @@ export default function NotificationSettings({ communities }: Props) {
       </div>
 
       {/* The notification emails of the address stopped after a report of the mail provider (#1478) */}
-      <EmailStatusBox />
+      <EmailStatusBox onStatus={setEmailStatus} />
 
       <ActionSection
         title="Your time zone"
         description="The zone in which Knowii shows the date and the hour of what happens. Only you can see it and change it."
       >
         <TimeZoneForm timeZone={user?.time_zone ?? null} onStatus={announce} />
+      </ActionSection>
+      <Divider className="my-10" />
+      <ActionSection title={EMAIL_SETTINGS_WORDS.title} description={EMAIL_SETTINGS_WORDS.description}>
+        <EmailSettingsForm
+          timeZone={user?.time_zone ?? null}
+          verified={user?.email_verified_at !== null}
+          suppressed={emailStatus?.suppressed ?? false}
+          onStatus={announce}
+        />
       </ActionSection>
       <Divider className="my-10" />
       <ActionSection title="Pop-ups" description="When something new needs you, a short message can appear at the top of the page.">

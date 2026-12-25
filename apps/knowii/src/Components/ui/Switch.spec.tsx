@@ -81,6 +81,24 @@ describe('Switch (#1569)', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('cannot change with a reason: it stays in the tab order, keeps its value and reads the reason (#1393)', async () => {
+    const onChange = vi.fn();
+    render(<ControlledSwitch checked unavailableReason="Verify your address first." onChange={onChange} />);
+    const toggle = screen.getByRole('switch', { name: 'Show pop-ups' });
+
+    await userEvent.tab();
+    await userEvent.keyboard(' ');
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByText('Show pop-ups'));
+
+    expect(toggle).toHaveFocus();
+    expect(toggle).toBeChecked();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(toggle).toHaveAttribute('aria-disabled', 'true');
+    expect(toggle).toHaveAttribute('aria-busy', 'false');
+    expect(toggle).toHaveAccessibleDescription('A short message when something new needs you. Verify your address first.');
+  });
+
   it('shows the status below the description', () => {
     render(<ControlledSwitch status={<p role="status">Saved</p>} />);
 

@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import type { Community, CommunitySpaceLevel } from '@knowii/common';
+import type { Community, CommunitySpaceLevel, NotificationEmailSettings } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { spyOnFollowApi } from '@/test-utils/notifications';
 import NotificationSettings from './Notifications';
@@ -12,6 +12,7 @@ const shared = vi.hoisted(() => ({
     cuid: string;
     time_zone: string | null | undefined;
     notification_popups?: boolean;
+    email_verified_at?: string | null;
   },
   reload: vi.fn(),
 }));
@@ -56,6 +57,17 @@ const levels = [
   row('s4', 'Notes course', 'course', ['g2', 'Learn'], 'none'),
 ];
 
+const emailSettings: NotificationEmailSettings = {
+  rhythm: 'soon',
+  quiet_hours: { from: '22:00', until: '08:00' },
+  groups: { replies_and_mentions: true, direct_messages: true },
+  paused_until: null,
+  stopped_communities: [],
+  time_zone: 'UTC',
+};
+const readsEmailSettings = () =>
+  vi.spyOn(knowiiApiClient.notifications, 'emailSettings').mockResolvedValue({ ok: true, message: '', data: emailSettings });
+
 const renderPage = (communities: Community[] = [community]) => render(<NotificationSettings communities={communities} />);
 
 async function choose(user: ReturnType<typeof userEvent.setup>, label: string, option: string, group = 'Talk') {
@@ -72,6 +84,7 @@ describe('the notification settings page (#1497)', () => {
     shared.reload.mockClear();
     api = spyOnFollowApi();
     api.forCommunity.mockResolvedValue({ ok: true, message: '', data: levels });
+    readsEmailSettings();
     // The address is not suppressed: the box of #1478 shows nothing
     vi.spyOn(knowiiApiClient.notifications, 'emailStatus').mockResolvedValue({
       ok: true,
@@ -256,12 +269,72 @@ describe('the notification settings page (#1497)', () => {
   });
 });
 
+describe('the email settings on the page (#1393)', () => {
+  const status = {
+    suppressed: true,
+    reason: 'hard_bounce' as const,
+    since: '2026-12-01T10:00:00Z',
+    address_hint: 'ada@example.com',
+    email_choices: [],
+  };
+  const api = knowiiApiClient.notifications;
+  const never = () => screen.findByRole('radio', { name: 'Never' });
+
+  beforeEach(() => {
+    shared.user = { cuid: 'u1', time_zone: 'Europe/Paris', email_verified_at: '2026-01-01T00:00:00Z' };
+    spyOnFollowApi().forCommunity.mockResolvedValue({ ok: true, message: '', data: levels });
+    readsEmailSettings();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('"Email" comes after "Your time zone", in the zone of the account, and a change says "Saved" in the status of the page', async () => {
+    vi.spyOn(api, 'emailStatus').mockResolvedValue({ ok: true, message: '', data: { ...status, suppressed: false } });
+    vi.spyOn(api, 'updateEmailSettings').mockResolvedValue({ ok: true, message: '', data: { ...emailSettings, rhythm: 'never' } });
+    renderPage();
+
+    await userEvent.click(await never());
+
+    expect(screen.getAllByRole('status')[0]).toHaveTextContent('Saved');
+    expect(screen.getByText('No email from 22:00 to 08:00, Paris time.')).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      'Your time zone',
+      'Email',
+      'Pop-ups',
+      'Your spaces',
+    ]);
+  });
+
+  it('a suppressed address: the choices are not available until "Try this address again" works', async () => {
+    const read = vi.spyOn(api, 'emailStatus').mockResolvedValue({ ok: true, message: '', data: status });
+    vi.spyOn(api, 'tryAddressAgain').mockResolvedValue({ ok: true, message: '', data: { ...status, suppressed: false } });
+    renderPage();
+    await waitFor(async () => expect(await never()).toHaveAttribute('aria-disabled', 'true'));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try this address again' }));
+
+    await waitFor(async () => expect(await never()).not.toHaveAttribute('aria-disabled'));
+    expect(read).toHaveBeenCalledOnce();
+  });
+
+  it('an address that is not verified: the page says why no email goes', () => {
+    shared.user = { cuid: 'u1', time_zone: 'Europe/Paris', email_verified_at: null };
+    vi.spyOn(api, 'emailStatus').mockResolvedValue({ ok: false, status: 403, message: 'Failed', errors: {} });
+    renderPage();
+
+    expect(screen.getByText(/^Your email address is not verified/)).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Never' })).not.toBeInTheDocument();
+  });
+});
+
 // The list of zones renders up to 50 entries of more than 400: seconds on a busy machine
 describe('the time zone and the pop-ups of the settings page (#1476)', { timeout: 20_000 }, () => {
   beforeEach(() => {
     shared.user = { cuid: 'u1', time_zone: 'Europe/Brussels', notification_popups: true };
     shared.reload.mockClear();
     spyOnFollowApi().forCommunity.mockResolvedValue({ ok: true, message: '', data: levels });
+    readsEmailSettings();
   });
   afterEach(() => {
     vi.restoreAllMocks();
