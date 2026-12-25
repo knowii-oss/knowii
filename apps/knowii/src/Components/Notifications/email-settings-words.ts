@@ -15,7 +15,7 @@ export const EMAIL_SETTINGS_WORDS = {
 
   // Why nothing goes
   suppressed:
-    'No notification email goes to your address now, because we cannot reach it or because an email was marked as spam. The box at the top of this page says what you can do. Until then, you cannot change these choices.',
+    'No notification email goes to your address now. The box at the top of this page says why, and what you can do. Until then, you cannot change these choices.',
   notVerified: 'Your email address is not verified, so no notification email goes to it. Verify your address first, then come back here.',
 
   rhythmLegend: 'Email me when I am away',

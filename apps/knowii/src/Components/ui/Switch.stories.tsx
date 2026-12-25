@@ -144,6 +144,24 @@ export const Disabled: Story = {
 };
 
 /**
+ * The setting cannot change now: the switch keeps its value and its place in the tab order, and says why
+ */
+export const Unavailable: Story = {
+  args: { checked: true, unavailableReason: 'Verify your email address first.' },
+  play: async ({ args, canvasElement }) => {
+    const toggle = within(canvasElement).getByRole('switch', { name: 'Show pop-ups' });
+    await userEvent.tab();
+    await expect(toggle).toHaveFocus();
+    await userEvent.keyboard(' ');
+    await userEvent.click(toggle);
+    await expect(toggle).toBeChecked();
+    await expect(toggle).toHaveAttribute('aria-disabled', 'true');
+    await expect(toggle).toHaveAccessibleDescription(/Verify your email address first\.$/);
+    await expect(args.onChange).not.toHaveBeenCalled();
+  },
+};
+
+/**
  * A setting that saves at once, with its status: "Saving", then "Saved"
  */
 export const WithSaveStatus: Story = {

@@ -32,6 +32,12 @@ export interface SwitchProps {
    * Out of the tab order. Only for a switch that does not have the focus: use `busy` while a value is saved.
    */
   disabled?: boolean | undefined;
+  /**
+   * Why the setting cannot change now (#1393). The switch keeps its value and its place in the tab order, gets aria-disabled
+   * and ignores a click and Space. A screen reader reads the reason with the switch: show the same text next to the setting,
+   * one time for a group of settings.
+   */
+  unavailableReason?: string | undefined;
   className?: string | undefined;
   ref?: Ref<HTMLButtonElement>;
 }
@@ -45,13 +51,25 @@ export interface SwitchProps {
  * Built on the Headless UI Switch: a button with role="switch" and aria-checked, named by the label and described by
  * the description. The label toggles it too. On a phone (below `md`) the target is 44 px high and wide.
  */
-export function Switch({ checked, onChange, label, description, status, busy = false, disabled = false, className, ref }: SwitchProps) {
+export function Switch({
+  checked,
+  onChange,
+  label,
+  description,
+  status,
+  busy = false,
+  disabled = false,
+  unavailableReason,
+  className,
+  ref,
+}: SwitchProps) {
+  const unavailable = unavailableReason !== undefined;
   const switchRef = useRef<HTMLButtonElement | null>(null);
   const mergedRef = useMemo(() => mergeRefs(switchRef, ref), [ref]);
 
   const change = (next: boolean) => {
     // A guard, not `disabled`: a busy switch keeps the focus
-    if (busy || disabled) {
+    if (busy || disabled || unavailable) {
       return;
     }
     onChange(next);
@@ -75,6 +93,7 @@ export function Switch({ checked, onChange, label, description, status, busy = f
         {description !== undefined && description !== null && (
           <Description className="block text-sm break-words text-muted">{description}</Description>
         )}
+        {unavailable && <Description className="sr-only">{unavailableReason}</Description>}
         {status}
       </div>
       <HeadlessSwitch
@@ -82,11 +101,12 @@ export function Switch({ checked, onChange, label, description, status, busy = f
         checked={checked}
         onChange={change}
         aria-busy={busy}
-        aria-disabled={busy}
+        aria-disabled={busy || unavailable}
         className={cn(
           // 44 px on a phone (WCAG 2.5.5), centered on the first line of the label; the size of the track from md
           'group -my-2.5 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center focus:outline-none md:my-0 md:h-6',
           'aria-busy:cursor-wait data-disabled:cursor-not-allowed',
+          unavailable && 'cursor-not-allowed',
         )}
       >
         <span
@@ -96,6 +116,7 @@ export function Switch({ checked, onChange, label, description, status, busy = f
             'group-data-hover:border-overlay/60 group-data-checked:border-secondary group-data-checked:bg-secondary',
             'group-data-focus:outline-2 group-data-focus:outline-offset-2 group-data-focus:outline-primary',
             'group-data-disabled:opacity-60 motion-reduce:transition-none',
+            unavailable && 'opacity-60',
             // Forced colors take a fill away, but keep a system color: the knob shows its side, and "on" has a full track
             'forced-colors:group-data-checked:border-[color:Highlight] forced-colors:group-data-checked:bg-[Highlight]',
           )}

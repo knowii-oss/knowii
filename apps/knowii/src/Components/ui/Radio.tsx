@@ -20,7 +20,7 @@ export function Radio({ className, ref, ...props }: RadioProps) {
           'peer size-6 cursor-pointer appearance-none rounded-full border border-border-strong bg-well transition-colors',
           'checked:border-secondary hover:border-overlay/60',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-          'disabled:cursor-not-allowed disabled:opacity-60',
+          'disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
         )}
         {...props}
       />
