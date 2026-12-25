@@ -60,6 +60,9 @@ describe('the lines of the comments that the page shows are seen (#1853)', () =>
   let api: ReturnType<typeof spyOnNotificationApi>;
   let list: MockInstance<typeof knowiiApiClient.communities.comments.list>;
 
+  // The member goes to another page: the provider stays
+  let leave: () => void = () => undefined;
+
   const open = async (name: string, nextOffset: number | null = 1) => {
     shared.props = { communityCount: 1, auth: { user: { cuid: 'u1' } }, unseenNotifications: [line(`first-${name}`)] };
     list.mockImplementation((_subject, offset = 0) =>
@@ -72,22 +75,26 @@ describe('the lines of the comments that the page shows are seen (#1853)', () =>
             : { items: [comment('c2')], pagination: pagination(null), unseenNotifications: [line(`second-${name}`)] },
       }),
     );
-    render(
+    const application = (content: React.ReactNode) => (
       <AppDataProvider>
-        <NotificationsProvider userCuid="u1">
-          <CommentSection
-            community={{ cuid: 'community', name: 'Tests', slug: 'tests', is_member: true } as Community}
-            subject={{ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }}
-            initialComments={[comment('c1')]}
-            initialPagination={pagination(nextOffset)}
-            currentUserCuid="u1"
-            canComment={true}
-            canModerate={false}
-          />
-        </NotificationsProvider>
-      </AppDataProvider>,
+        <NotificationsProvider userCuid="u1">{content}</NotificationsProvider>
+      </AppDataProvider>
+    );
+    const { rerender } = render(
+      application(
+        <CommentSection
+          community={{ cuid: 'community', name: 'Tests', slug: 'tests', is_member: true } as Community}
+          subject={{ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }}
+          initialComments={[comment('c1')]}
+          initialPagination={pagination(nextOffset)}
+          currentUserCuid="u1"
+          canComment={true}
+          canModerate={false}
+        />,
+      ),
       { wrapper: WithModerationRules },
     );
+    leave = () => rerender(application(null));
     await waitFor(() => expect(api.count).toHaveBeenCalled());
   };
   const arrive = async () => {
@@ -165,5 +172,80 @@ describe('the lines of the comments that the page shows are seen (#1853)', () =>
 
     await waitFor(() => expect(api.seen).toHaveBeenLastCalledWith(['n1'], { n1: arrival.updated_at.toISOString() }));
     expect(list).not.toHaveBeenCalled();
+  });
+
+  it('marks a line that comes at once after "Load more comments" showed the last page', async () => {
+    await open('last');
+    await userEvent.click(screen.getByRole('button', { name: 'Load more comments' }));
+    await waitFor(() => expect(api.seen).toHaveBeenLastCalledWith(['second-last'], { 'second-last': at }));
+    list.mockClear();
+
+    const arrival = await arrive();
+
+    await waitFor(() => expect(api.seen).toHaveBeenLastCalledWith(['n1'], { n1: arrival.updated_at.toISOString() }));
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it('loads no comments for a line that comes after the member left them', async () => {
+    await open('left');
+    await waitFor(() => expect(api.seen).toHaveBeenCalledTimes(1));
+    leave();
+
+    const arrival = await arrive();
+
+    await waitFor(() => expect(api.seen).toHaveBeenLastCalledWith(['n1'], { n1: arrival.updated_at.toISOString() }));
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, () => void | Promise<void>]>([
+    ['"Load more comments"', () => userEvent.click(screen.getByRole('button', { name: 'Load more comments' }))],
+    [
+      'a link to a comment of a later page',
+      () => {
+        window.location.hash = '#comment-c2';
+      },
+    ],
+    [
+      'a live update',
+      () => {
+        emitSocketEvent('community.community.space.space', 'space.comment.created', { space_cuid: 'space', post_cuid: 'post' });
+      },
+    ],
+  ])('keeps the lines new when the answer comes after the member left the page: %s', async (name, start) => {
+    await open(`late-${name}`);
+    await waitFor(() => expect(api.seen).toHaveBeenCalledTimes(1));
+    let answer: () => void = () => undefined;
+    const data = { items: [comment('c2')], pagination: pagination(null), unseenNotifications: [line(`late-line-${name}`)] };
+    list.mockReturnValue(
+      new Promise((resolve) => {
+        answer = () => resolve({ ok: true, message: '', data });
+      }),
+    );
+    await act(async () => start());
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+
+    leave();
+    await act(async () => answer());
+
+    expect(api.seen).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks more lines than one request can hold in parts of 100', async () => {
+    await open('many');
+    await waitFor(() => expect(api.seen).toHaveBeenCalledTimes(1));
+    const lines = Array.from({ length: 150 }, (_, number) => line(`many-${number}`));
+    list.mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { items: [comment('c2')], pagination: pagination(null), unseenNotifications: lines },
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Load more comments' }));
+
+    await waitFor(() => expect(api.seen).toHaveBeenCalledTimes(3));
+    expect(api.seen.mock.calls.slice(1).map(([cuids]) => cuids)).toEqual([
+      lines.slice(0, 100).map(({ cuid }) => cuid),
+      lines.slice(100).map(({ cuid }) => cuid),
+    ]);
   });
 });
