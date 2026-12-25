@@ -136,6 +136,9 @@ export function MemberPicker({
       </p>
       <ComboboxOptions
         anchor="bottom start"
+        // The list stays open after a choice, for the next member. A modal list would keep the first click on another
+        // field of the form
+        modal={false}
         className="z-50 w-(--input-width) rounded-lg border border-border bg-surface-elevated p-1 shadow-lg empty:invisible"
       >
         {options.map((member) => (

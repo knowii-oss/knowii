@@ -185,6 +185,24 @@ describe('NewConversationDialog (#1186)', () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it('leaves the message field free after the choice of a member', async () => {
+    vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue([ada]);
+    render(
+      <AppDataProvider>
+        <NewConversationDialog open communityCuid="c1" currentUserCuid="me" initialMembers={[]} onClose={vi.fn()} onStarted={vi.fn()} />
+      </AppDataProvider>,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'New message' });
+    await userEvent.type(within(dialog).getByRole('combobox', { name: 'To' }), 'a');
+    await userEvent.click(await screen.findByRole('option', { name: /Ada Lovelace/ }));
+    await screen.findByRole('button', { name: 'Remove Ada Lovelace' });
+
+    // By its role: the field is not hidden behind the list, which stays open for the next member
+    const field = within(dialog).getByRole('textbox', { name: 'Message' });
+    await userEvent.click(field);
+    expect(field).toHaveFocus();
+  });
+
   it('sends to the member chosen on their page', async () => {
     const start = vi
       .spyOn(knowiiApiClient.communities.conversations, 'start')
