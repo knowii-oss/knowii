@@ -26,7 +26,8 @@ class PostFactory extends Factory
             'title' => rtrim($this->faker->sentence(5), '.'),
             // The slug is generated automatically
             'body' => $body,
-            'body_html' => Markdown::render($body),
+            // The HTML of the text, also when a test gives its own text
+            'body_html' => fn (array $attributes) => Markdown::render(is_string($attributes['body']) ? $attributes['body'] : $body),
             'is_pinned' => false,
             'space_id' => Space::factory(),
             'community_id' => fn (array $attributes) => Space::query()->whereKey($attributes['space_id'])->value('community_id'),

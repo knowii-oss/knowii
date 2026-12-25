@@ -4,7 +4,7 @@ namespace App\Http\Resources;
 
 use App\Constants;
 use App\Models\Post;
-use App\Support\Excerpt;
+use App\Support\ContentPreview;
 use Illuminate\Http\Request;
 
 /**
@@ -30,7 +30,8 @@ class NewestPostResource extends AbstractKnowiiJsonResource
             'cuid' => $post->cuid,
             'title' => $post->title,
             'slug' => $post->slug,
-            'excerpt' => Excerpt::of($post->body, Constants::POST_EXCERPT_LENGTH),
+            // The same words as in the list of its space (PostResource)
+            'excerpt' => ContentPreview::ofHtml($post->body_html, Constants::POST_EXCERPT_LENGTH)->excerpt,
             // null when the author deleted their account
             'author' => $post->author?->toResource(AuthorResource::class),
             'space' => ['cuid' => $space->cuid, 'slug' => $space->slug, 'name' => $space->name, 'emoji' => $space->emoji ?? ''],
