@@ -1,6 +1,6 @@
 # Programs and cohorts design for the Knowii Platform (2026-12-25)
 
-Status: Accepted (2026-12-25); not built. Tracking issue: #1835. Decision record: [ADR 0085](../../adr/0085-a-program-points-at-its-steps-and-opens-nothing.md). Cohorts get their own decision record before their build (section 11).
+Status: Accepted (2026-12-25). Built: slice 1, a program by the API (#1861). Tracking issue: #1835. Decision record: [ADR 0085](../../adr/0085-a-program-points-at-its-steps-and-opens-nothing.md). Cohorts get their own decision record before their build (section 11).
 
 A program is a guided path through what a community already has: an outcome, some stages, and in each stage a few steps that point at a course, a lesson, a page, an event, a resource, a space or a link. The first version serves one person: the member who does not know where to start. They open one page, they see the path, and there is always one next step.
 
@@ -488,8 +488,8 @@ Paths are under `/api/v1/communities/{community}`, with cuids.
 
 1. **Abilities.** `programs:read` is in the default set of a token, `programs:write` is not. The own progress needs the read ability only (ADR 0034, point 5). Marking lessons also needs `pages:read`.
 2. **Status codes.** 404 for a program that the caller cannot see, 403 for a member without `manage`, 400 for the shape of a body, 422 for a rule, 409 for a version. A target that the caller cannot read and one that does not exist get the same 422.
-3. **A target** is `{ "type": "page", "cuid": "..." }` or `{ "type": "link", "url": "..." }`. An entry with its `cuid` and without `target` keeps its target, so a manager can save a path with a step that they cannot open. A `cuid` that is not in the program gives a 422.
-4. **`ProgramStepResource`**: `cuid`, `type`, `title`, `minutes`, `required`, `only_if`, `can_open`, and for a person who started `done`, `is_new`. With `can_open`: `target` (cuid and slugs), the dates and the state of an event, the two numbers of a course. Without: `locked_space` or nothing. For a manager: `gone`.
+3. **A target** is `{ "type": "page", "cuid": "..." }` or `{ "type": "link", "url": "..." }`. An entry with its `cuid` and without `target` keeps its target, so a manager can save a path with a step that they cannot open. A `cuid` that is not in the program gives a 422. In an entry with its `cuid`, each missing field keeps the stored value, and null clears it. An entry with a new target takes only the words of the request.
+4. **`ProgramStepResource`**: `cuid`, `type`, `title`, `minutes`, `required`, `only_if`, `can_open`, and for a person who started `done`, `is_new`. With `can_open`: `target` (cuid and slugs), the dates and the state of an event, the two numbers of a course. Without: `locked_space` or nothing. For a manager: `gone`, and `own_title`, the title of the program alone (null: the title of the target shows), so that a client can send a path back as it got it.
 5. **`ProgramResource`**: the fields that the page shows, `can_start`, `counts`, and `progress` of the caller or null. For a manager: `state`, `door`, `access_groups`, `version`.
 6. Each route has its OpenAPI text, its Bruno request, its mirror in `libs/common/src/lib/constants.ts` and its row in `ApiTokenAbilitiesTest`, in its slice. The parameters `program`, `step` and `stage` go in the list of `SecretAddressesTest`.
 
