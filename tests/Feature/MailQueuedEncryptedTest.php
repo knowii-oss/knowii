@@ -262,7 +262,7 @@ test('the row of a queued mail holds no address, and a mail that the provider re
     $failed = DB::table('failed_jobs')->get();
     expect($failed)->toHaveCount(1);
     $left = (string) json_encode($failed[0], JSON_UNESCAPED_SLASHES).stripslashes((string) $failed[0]->payload).implode("\n", $logged->getArrayCopy());
-    expect((string) $failed[0]->exception)->toContain('The mail could not be sent (Symfony\Component\Mailer\Exception\TransportException)')
+    expect((string) $failed[0]->exception)->toContain('The mail could not be sent (Symfony\Component\Mailer\Exception\UnexpectedResponseException)')
         ->and(implode("\n", $logged->getArrayCopy()))->toContain('The mail could not be sent')
         ->and(stripos($left, MAIL_QUEUED_ADDRESS))->toBeFalse()
         ->and(stripos($left, 'reader.secret'))->toBeFalse()

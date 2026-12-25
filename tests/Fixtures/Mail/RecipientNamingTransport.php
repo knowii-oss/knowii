@@ -2,7 +2,7 @@
 
 namespace Tests\Fixtures\Mail;
 
-use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Mime\Address;
@@ -17,7 +17,7 @@ class RecipientNamingTransport extends AbstractTransport
     {
         $recipients = implode('>, <', array_map(static fn (Address $address): string => $address->getAddress(), $message->getEnvelope()->getRecipients()));
 
-        throw new TransportException("550 5.1.1 <{$recipients}>: Recipient address rejected");
+        throw new UnexpectedResponseException("550 5.1.1 <{$recipients}>: Recipient address rejected", 550);
     }
 
     public function __toString(): string

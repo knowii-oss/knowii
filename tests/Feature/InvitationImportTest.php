@@ -1055,7 +1055,7 @@ test('a mail that the provider refuses with the address in its error text leaves
     $failed = DB::table('failed_jobs')->sole();
     $left = (string) json_encode($failed, JSON_UNESCAPED_SLASHES).stripslashes((string) $failed->payload).implode("\n", $logged->getArrayCopy());
     expect(importRows($import))->toBe([2 => ['failed', null, null]])
-        ->and((string) $failed->exception)->toContain('The mail could not be sent (Symfony\Component\Mailer\Exception\TransportException)')
+        ->and((string) $failed->exception)->toContain('The mail could not be sent (Symfony\Component\Mailer\Exception\UnexpectedResponseException)')
         ->and(implode("\n", $logged->getArrayCopy()))->toContain('The mail could not be sent')
         ->and(stripos($left, 'qx-1@example.com'))->toBeFalse()
         ->and(stripos($left, 'Recipient address rejected'))->toBeFalse();

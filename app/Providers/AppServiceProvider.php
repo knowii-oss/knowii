@@ -301,6 +301,7 @@ use App\Support\MailSettings;
 use App\Support\MemberTagsOfMembers;
 use App\Support\ProviderRemovals;
 use App\Support\RequestCredential;
+use App\Support\ResendClient;
 use App\Support\ReverbLiveConnections;
 use App\Support\ReverbPresenceChannels;
 use App\Support\SpaceAccess;
@@ -318,7 +319,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Mail\MailManager;
 use Illuminate\Mail\Markdown as MailMarkdown;
+use Illuminate\Mail\Transport\ResendTransport;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Session\SessionManager;
@@ -327,6 +330,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use LogicException;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -367,6 +371,13 @@ class AppServiceProvider extends ServiceProvider
         // Every "{{ }}" of a Markdown mail prints its value as text, not as a link or as HTML (ADR 0069). A sentence with a
         // value of a person goes through App\Support\MailText::plain(), which also makes it one line with no Markdown at all
         MailMarkdown::withSecuredEncoding();
+
+        // The transport of the mail provider, with the idempotency key of a notification mail and with timeouts (ADR 0084)
+        $this->callAfterResolving('mail.manager', static function (MailManager $manager): void {
+            $manager->extend('resend', static fn (): ResendTransport => new ResendTransport(ResendClient::withKey(
+                MailSettings::resendKey() ?? throw new LogicException('The mailer resend needs RESEND_KEY'),
+            )));
+        });
 
         // A new password (the sign-up link page, the change, the reset) has at least 12 characters, and is not a known leaked
         // password when the instance setting is on (ADR 0078). A password of before that is shorter still signs in
