@@ -785,6 +785,18 @@ describe('only the last opened thread shows (#1582)', () => {
     expect(vi.mocked(chat.markAsRead).mock.calls.at(-1)).toEqual(['c1', 's1', 'r12']);
   });
 
+  it('is asked once when the connection comes back while it loads: the answer that is on its way has the replies', async () => {
+    const answers = slowThreads();
+    render(room());
+    await userEvent.click(opener('m1'));
+
+    await act(async () => emitConnectionState('unavailable', 'connected'));
+    expect(chat.thread).toHaveBeenCalledOnce();
+
+    await answers[0]?.end();
+    expect(column()).toHaveTextContent('Answer to the first');
+  });
+
   it('keeps a reply that comes while it loads: the answer of the server can be older', async () => {
     const answers = slowThreads();
     render(room());

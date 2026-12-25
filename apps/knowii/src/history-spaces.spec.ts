@@ -329,15 +329,17 @@ describe('the typed texts of a chat go with the access (#1582)', () => {
     expect(texts()).toEqual({ ...ALL, books: '' });
   });
 
-  it('none at a wrong address, and none for a public chat space that the public page does not name', async () => {
+  it('none at a wrong address', async () => {
     await visit('/community/harbour/space/nothing', { status: 404 }, { component: 'Error', status: 404 });
-    await visit('/community/harbour', propsOf({ community: 'harbour', spaces: ['plans', 'talk'] }), { component: 'Communities/Public' });
 
     expect(texts()).toEqual(ALL);
   });
 
-  it('those of every room of a community that refuses the reader, whose page names nothing', async () => {
-    await visit('/community/harbour', { kind: 'community', community: null }, { component: 'Communities/NoAccess', status: 403 });
+  it.each([
+    ['refuses the reader, whose page names nothing', { kind: 'community', community: null }, 'Communities/NoAccess', 403],
+    ['shows its public page, which only a person who is not a member gets', navigation('plans', 'talk'), 'Communities/Public', 200],
+  ])('those of every room of a community that %s', async (_name, props, component, status) => {
+    await visit('/community/harbour', props, { component, status });
 
     expect(texts()).toEqual({ plans: '', talk: '', lounge: '', grace: '', books: 'e' });
   });
