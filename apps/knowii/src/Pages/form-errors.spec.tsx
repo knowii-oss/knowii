@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type * as Common from '@knowii/common';
 import type { CurrentUser } from '@knowii/common';
@@ -67,6 +67,7 @@ vi.mock('@knowii/common', async (importOriginal) => ({
         location: null,
         phone: null,
         social_link_x: null,
+        social_link_website: null,
         field_visibility: null,
       },
     },
@@ -135,6 +136,16 @@ const FORMS: [name: string, form: ReactElement, fields: string[], button?: strin
   ],
 ];
 
+it('the fields of the profile name what they hold, for a browser that fills them in', async () => {
+  await show(<UpdateProfileInformationForm user={user} />);
+
+  // A member signs in with the email address. The username is the public name: no password manager writes the address in it
+  const tokenOf = (id: string) => document.getElementById(id)?.getAttribute('autocomplete');
+  expect(['name', 'email', 'username', 'phone', 'social_link_website'].map(tokenOf)).toEqual(['name', 'email', 'nickname', 'tel', 'url']);
+  // The address of the website goes in its own field only
+  expect(tokenOf('social_link_x')).toBeNull();
+});
+
 async function show(form: ReactElement, button?: string) {
   render(<AppDataProvider>{form}</AppDataProvider>);
   if (button !== undefined) {
@@ -153,6 +164,25 @@ describe.each(FORMS)('the fields of "%s"', (_name, form, fields, button) => {
       const described = document.querySelectorAll(`[aria-describedby~="${error.id}"]`);
       expect(described, `${error.textContent} describes one field`).toHaveLength(1);
       expect(described[0]).toHaveAttribute('aria-invalid', 'true');
+    }
+  });
+
+  it('keep their hint in the description, before the error', async () => {
+    refused.fields = false;
+    await show(form, button);
+    const hints = new Map(
+      [...document.querySelectorAll('input[aria-describedby], textarea[aria-describedby]')].map((field) => [
+        field.id || field.getAttribute('name'),
+        field.getAttribute('aria-describedby') ?? '',
+      ]),
+    );
+    cleanup();
+
+    refused.fields = true;
+    await show(form, button);
+    for (const field of document.querySelectorAll('[aria-invalid="true"]')) {
+      const hint = hints.get(field.id || field.getAttribute('name')) ?? '';
+      expect(field.getAttribute('aria-describedby')?.startsWith(hint), `${field.id} keeps "${hint}"`).toBe(true);
     }
   });
 
