@@ -8,12 +8,25 @@ import TwoFactorAuthenticationForm from './TwoFactorAuthenticationForm';
 
 const routerPost = vi.fn();
 const routerDelete = vi.fn();
+const formPost = vi.fn();
 let user: Record<string, unknown> = {};
 
-vi.mock('@inertiajs/react', () => ({
-  router: { post: (...args: unknown[]) => routerPost(...args), delete: (...args: unknown[]) => routerDelete(...args) },
-  useForm: () => ({ data: { code: '' }, setData: vi.fn(), post: vi.fn(), processing: false, errors: {} }),
-}));
+vi.mock('@inertiajs/react', async () => {
+  const { useState } = await import('react');
+  return {
+    router: { post: (...args: unknown[]) => routerPost(...args), delete: (...args: unknown[]) => routerDelete(...args) },
+    useForm: (initial: Record<string, string>) => {
+      const [data, setData] = useState(initial);
+      return {
+        data,
+        setData: (field: string, value: string) => setData((current) => ({ ...current, [field]: value })),
+        post: (...args: unknown[]) => formPost(...args),
+        processing: false,
+        errors: {},
+      };
+    },
+  };
+});
 vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/${name}` }));
 vi.mock('axios', () => ({
   default: { get: vi.fn().mockResolvedValue({ data: { confirmed: true } }), post: vi.fn().mockResolvedValue({ data: {} }) },
@@ -34,6 +47,7 @@ function renderForm() {
 beforeEach(() => {
   routerPost.mockReset();
   routerDelete.mockReset();
+  formPost.mockReset();
 });
 
 describe('TwoFactorAuthenticationForm', () => {
@@ -71,6 +85,29 @@ describe('TwoFactorAuthenticationForm', () => {
       'p-2',
       'forced-color-adjust-none',
     );
+  });
+
+  it('gives the focus to the field after a wrong code, and the next code takes its place', async () => {
+    user = { two_factor_enabled: true, two_factor_confirmed_at: null };
+    vi.mocked(axios.get).mockImplementation((url: string) =>
+      Promise.resolve({ data: url === '/two-factor.qr-code' ? { svg: '<svg></svg>' } : { confirmed: true, secretKey: 'KEY' } }),
+    );
+    // The answer of the server to a wrong code
+    formPost.mockImplementation((_url: string, options: { onError?: (errors: Record<string, string>) => void }) =>
+      options.onError?.({ code: 'This code is not correct. Enter the code that your app shows now.' }),
+    );
+    renderForm();
+    await userEvent.click(screen.getByRole('button', { name: 'Show the QR code' }));
+    const field = await screen.findByRole('textbox', { name: 'Code' });
+
+    await userEvent.type(field, '111111');
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() => expect(formPost).toHaveBeenCalledWith('/two-factor.confirm', expect.anything()));
+    expect(field).toHaveFocus();
+    await userEvent.keyboard('222222');
+    expect(field).toHaveValue('222222');
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeInTheDocument();
   });
 
   it('shows the recovery codes and turns two-factor authentication off when it is on (#690)', async () => {
