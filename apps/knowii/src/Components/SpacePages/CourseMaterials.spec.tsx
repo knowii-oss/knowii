@@ -128,7 +128,7 @@ describe('CourseMaterials', () => {
     expect(await within(screen.getByRole('list', { name: 'Basics' })).findByText('Reading list')).toBeInTheDocument();
   });
 
-  it('keeps the focus in the field when Enter sends the form, and changes nothing while it is sent', async () => {
+  it('sends a form once, keeps the focus in its field, and changes and closes nothing while it is sent', async () => {
     const refused = { ok: false as const, status: 400, message: 'Invalid', errors: { url: ['We do not accept this address'] } };
     let answer: (value: typeof refused) => void = () => undefined;
     const pending = () => new Promise<typeof refused>((resolve) => (answer = resolve));
@@ -149,6 +149,14 @@ describe('CourseMaterials', () => {
     expect(address).toHaveFocus();
     // A browser takes the focus from a disabled field, jsdom does not
     expect(address).toBeEnabled();
+    expect(within(dialog).getByLabelText('Title')).toBeEnabled();
+    expect(within(dialog).getByRole('radiogroup')).toHaveAttribute('aria-busy', 'true');
+    expect(within(dialog).getByRole('button', { name: /Add$/ })).toHaveAttribute('aria-busy', 'true');
+    // Enter again, and a click outside
+    fireEvent.submit(address.closest('form') as HTMLFormElement);
+    await userEvent.click(document.querySelector('[class*="bg-black/70"]') as HTMLElement);
+    expect(dialog).toBeInTheDocument();
+    expect(address).toHaveFocus();
     await userEvent.keyboard('more');
     await userEvent.click(within(dialog).getByRole('radio', { name: 'File' }));
     expect(within(dialog).getByRole('radio', { name: 'Link' })).toBeChecked();
@@ -156,6 +164,7 @@ describe('CourseMaterials', () => {
 
     answer(refused);
     expect(await within(dialog).findByText('We do not accept this address')).toBeInTheDocument();
+    expect(addLink).toHaveBeenCalledOnce();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
@@ -166,10 +175,16 @@ describe('CourseMaterials', () => {
     await waitFor(() => expect(update).toHaveBeenCalledOnce());
     expect(title).toHaveFocus();
     expect(title).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Save$/ })).toHaveAttribute('aria-busy', 'true');
+    fireEvent.submit(title.closest('form') as HTMLFormElement);
+    await userEvent.click(document.querySelector('[class*="bg-black/70"]') as HTMLElement);
+    expect(title).toBeInTheDocument();
+    expect(title).toHaveFocus();
     await userEvent.keyboard('more');
     expect(title).toHaveValue('Template vault 2');
     answer(refused);
     expect(await screen.findByText('We do not accept this address')).toBeInTheDocument();
+    expect(update).toHaveBeenCalledOnce();
     expect(title).toHaveFocus();
   });
 
