@@ -159,6 +159,9 @@ test('the statement of an item without a title quotes its first words as the per
     // 60 characters at most
     ModerationCase::query()->update(['content_copy' => str_repeat('a', 61)]);
     expect(mdaStatement()['decision'])->toContain('removed your post "'.str_repeat('a', 59).'…".');
+
+    ModerationCase::query()->update(['content_copy' => '![a red boat](/storage/a.webp)']);
+    expect(mdaStatement()['decision'])->toContain('removed your post "Picture: a red boat".');
 });
 
 test('the statement of a removed member whose content was kept never says that the content was removed', function () {
