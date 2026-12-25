@@ -76,7 +76,9 @@ function InviteLinkRow({ communityCuid, link, onChanged, onEdit, onUses, onDelet
     <li className="flex flex-col gap-3 py-4 @3xl:flex-row @3xl:items-start @3xl:justify-between">
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-bold wrap-anywhere">{link.name}</span>
+          <span dir="auto" className="font-bold wrap-anywhere">
+            {link.name}
+          </span>
           <Badge variant={STATUS_VARIANTS[link.status]}>{INVITE_LINK_WORDS.status[link.status]}</Badge>
         </div>
         <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted">

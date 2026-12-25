@@ -59,7 +59,9 @@ export function OnlineListPanel({ open, onClose, title, communitySlug, members }
                     <Dot tone="online" className="absolute right-0 bottom-0" />
                   </span>
                   <span className="flex min-w-0 flex-col">
-                    <span className="truncate font-bold">{member.name}</span>
+                    <span dir="auto" className="truncate font-bold">
+                      {member.name}
+                    </span>
                     <span className="truncate text-xs text-muted">@{member.username}</span>
                   </span>
                 </Link>

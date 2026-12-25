@@ -157,7 +157,9 @@ export function InvitationGrantsPicker({
                           aria-describedby={note === null ? undefined : noteId}
                           onChange={(event) => toggleGroup(group.cuid, event.target.checked)}
                         />
-                        <span className="min-w-0 break-words">{group.name}</span>
+                        <span dir="auto" className="min-w-0 break-words">
+                          {group.name}
+                        </span>
                       </label>
                       {note !== null && (
                         <p id={noteId} className="ml-10 text-sm text-muted">
@@ -191,7 +193,7 @@ export function InvitationGrantsPicker({
                           onChange={(event) => toggleTag(tag.cuid, event.target.checked)}
                         />
                         <Badge color={tag.color} icon={forManagers ? <FaLock /> : undefined}>
-                          {tag.name}
+                          <span dir="auto">{tag.name}</span>
                           {forManagers && <span className="sr-only"> ({INVITATION_WORDS.managersOnly})</span>}
                         </Badge>
                       </label>

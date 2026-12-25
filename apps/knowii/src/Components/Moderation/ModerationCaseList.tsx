@@ -42,8 +42,8 @@ export function ModerationCaseList({ cases, communitySlug, label, busy = false }
             </h2>
             {(moderationCase.content_title || moderationCase.excerpt) && (
               <p className="whitespace-pre-line text-sm wrap-anywhere">
-                {moderationCase.content_title && <span className="font-semibold">{`${moderationCase.content_title}. `}</span>}
-                {moderationCase.excerpt}
+                {moderationCase.content_title && <span dir="auto" className="font-semibold">{`${moderationCase.content_title}. `}</span>}
+                <span dir="auto">{moderationCase.excerpt}</span>
               </p>
             )}
             <p className="flex flex-wrap gap-x-2 text-sm text-muted">

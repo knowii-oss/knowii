@@ -395,7 +395,9 @@ export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, 
                                 })
                               }
                             />
-                            <span className="min-w-0 wrap-anywhere">{group.name}</span>
+                            <span dir="auto" className="min-w-0 wrap-anywhere">
+                              {group.name}
+                            </span>
                           </label>
                           {fed && (
                             <p id={`${boxId}-note`} className="ml-10 text-sm text-muted">

@@ -46,10 +46,14 @@ export default function CommunityBox(props: Props) {
     <>
       <h3 className="flex items-center gap-2 text-lg leading-tight font-extrabold">
         <CommunityIcon visibility={props.community.visibility} />
-        <span className="truncate">{props.community.name}</span>
+        <span dir="auto" className="truncate">
+          {props.community.name}
+        </span>
       </h3>
       <span aria-hidden="true" className="mt-2 block h-1 w-12 rounded-full bg-secondary" />
-      <p className="mt-4 line-clamp-4 min-h-6 text-sm text-ellipsis text-muted md:line-clamp-5">{props.community.description}</p>
+      <p dir="auto" className="mt-4 line-clamp-4 min-h-6 text-sm text-ellipsis text-muted md:line-clamp-5">
+        {props.community.description}
+      </p>
       <span className="absolute right-5 bottom-4 rounded-lg bg-overlay/10 px-2 py-0.5 text-xs font-medium">{visibilityLabel}</span>
     </>
   );

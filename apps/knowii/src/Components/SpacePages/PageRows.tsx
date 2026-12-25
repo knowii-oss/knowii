@@ -50,6 +50,7 @@ export function PageRows({ pages, href, progress = null, currentCuid, rowProps, 
               className={cn('flex items-center gap-3 bg-overlay/5 py-2', isOutline ? 'px-3' : 'px-4', focusClasses)}
             >
               <SectionTitle
+                dir="auto"
                 className={cn('min-w-0 grow font-extrabold tracking-wide wrap-anywhere uppercase', isOutline ? 'text-xs' : 'text-sm')}
               >
                 {page.title}
@@ -88,7 +89,7 @@ export function PageRows({ pages, href, progress = null, currentCuid, rowProps, 
                 (!isOutline || isCurrent) && 'font-bold',
               )}
             >
-              {page.title}
+              <span dir="auto">{page.title}</span>
               {progress && <span className="sr-only">{done.has(page.cuid) ? ' (done)' : ' (not done)'}</span>}
             </Link>
             {page.video && (

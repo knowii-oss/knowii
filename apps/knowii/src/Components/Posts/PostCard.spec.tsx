@@ -123,7 +123,7 @@ describe('PostCard (#1593)', () => {
     const { card } = show({ excerpt: '', ...values });
 
     expect(within(card).getByRole('heading', { name: 'The garden in April' })).toBeInTheDocument();
-    expect(within(card).getByText(/^Ada ·/)).toBeInTheDocument();
+    expect(within(card).getByText('Ada')).toBeInTheDocument();
     expect(within(card).getByText(line)).toBeInTheDocument();
     expect(Array.from(card.querySelectorAll('img')).map((picture) => picture.getAttribute('src'))).toEqual(pictures);
     // No empty paragraph
@@ -176,7 +176,7 @@ describe('PostCard (#1593)', () => {
 
     expect(within(card).getByRole('heading')).toHaveClass('min-w-0', 'wrap-anywhere');
     expect(within(card).getByText(word, { selector: 'p' })).toHaveClass('min-w-0', 'wrap-anywhere');
-    expect(within(card).getByText(/^b+ ·/)).toHaveClass('wrap-anywhere');
+    expect(within(card).getByText(/^b+$/).parentElement).toHaveClass('wrap-anywhere');
   });
 
   it('has no automated violation (axe)', async () => {

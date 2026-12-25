@@ -114,7 +114,9 @@ export function MemberTagsDialog({ communityCuid, member, onClose, onChange }: M
         )
       ) : (
         <fieldset>
-          <legend className="sr-only">Tags of {member?.name ?? ''}</legend>
+          <legend className="sr-only">
+            Tags of <span dir="auto">{member?.name ?? ''}</span>
+          </legend>
           <ul className="flex flex-col gap-2">
             {allTags.map((tag) => {
               const id = `member-tag-${tag.cuid}`;
@@ -129,7 +131,7 @@ export function MemberTagsDialog({ communityCuid, member, onClose, onChange }: M
                       onChange={(event) => void toggle(tag, event.target.checked)}
                     />
                     <Badge color={tag.color} icon={forManagers ? <FaLock /> : undefined}>
-                      {tag.name}
+                      <span dir="auto">{tag.name}</span>
                     </Badge>
                     <span className="text-sm text-muted">
                       {/* The name of the box reads "Onboarded, Managers only" */}

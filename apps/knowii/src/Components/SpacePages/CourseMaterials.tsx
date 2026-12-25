@@ -250,7 +250,9 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
         <span className="flex min-w-0 grow flex-col">
           {material.kind === 'file' && isVisitor ? (
             <>
-              <span className="font-bold break-words">{material.title}</span>
+              <span dir="auto" className="font-bold break-words">
+                {material.title}
+              </span>
               <SignInPrompt>Sign in to download</SignInPrompt>
             </>
           ) : material.kind === 'file' ? (
@@ -259,16 +261,18 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
               download={material.file_name ?? true}
               className="touch-target font-bold break-words hover:underline"
             >
-              {material.title}
+              <span dir="auto">{material.title}</span>
               <span className="sr-only"> (download)</span>
             </a>
           ) : link ? (
             <a href={link} target="_blank" rel="noopener noreferrer" className="touch-target font-bold break-words hover:underline">
-              {material.title}
+              <span dir="auto">{material.title}</span>
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
           ) : (
-            <span className="font-bold break-words">{material.title}</span>
+            <span dir="auto" className="font-bold break-words">
+              {material.title}
+            </span>
           )}
           <span className="text-xs break-all text-muted">
             {material.kind === 'file'

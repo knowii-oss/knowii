@@ -73,7 +73,7 @@ function LockedEntry({
       // The word is in the name of the link: the icon carries no meaning of its own, also in forced colors
       end={<FaLock aria-hidden="true" className="size-3 shrink-0 text-muted" />}
     >
-      {space.name}
+      <span dir="auto">{space.name}</span>
       <span className="sr-only">, locked</span>
     </NavItem>
   );
@@ -103,7 +103,7 @@ export function SpaceNavigation({
         const headingId = `space-group-${group.cuid}`;
         return (
           <div key={group.cuid}>
-            <h2 id={headingId} className="mb-1 px-2 text-xs font-bold tracking-wide text-muted uppercase">
+            <h2 dir="auto" id={headingId} className="mb-1 px-2 text-xs font-bold tracking-wide text-muted uppercase">
               {group.name}
             </h2>
             <ul aria-labelledby={headingId} className="flex flex-col gap-0.5">
@@ -132,7 +132,7 @@ export function SpaceNavigation({
                           </>
                         }
                       >
-                        {space.name} <span className="sr-only">(opens a page outside Knowii in a new tab)</span>
+                        <span dir="auto">{space.name}</span> <span className="sr-only">(opens a page outside Knowii in a new tab)</span>
                       </NavItem>
                     </li>
                   );
@@ -158,7 +158,7 @@ export function SpaceNavigation({
                         </>
                       }
                     >
-                      {space.name}
+                      <span dir="auto">{space.name}</span>
                     </NavItem>
                   </li>
                 );

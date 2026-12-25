@@ -35,10 +35,14 @@ export default function PublicCommunityPage({ community, spaceGroups, newestPost
       <CommunityShell community={community} spaceGroups={spaceGroups} contentWidth="readable">
         <div className="flex flex-col gap-6">
           <section aria-labelledby="community-name" className="flex flex-col gap-3">
-            <h1 id="community-name" className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+            <h1 id="community-name" dir="auto" className="text-2xl font-extrabold tracking-tight sm:text-3xl">
               {community.name}
             </h1>
-            {community.description && <p className="text-base text-muted">{community.description}</p>}
+            {community.description && (
+              <p dir="auto" className="text-base text-muted">
+                {community.description}
+              </p>
+            )}
             {/* The way in (#1486, #1578): "Join <community>" for a signed-in outsider of an open community, "Sign up to join <community>"
                 and "Sign in" for a visitor; in a community by invitation, only the invitation text: the top bar has "Sign in" (#1594) */}
             <div id="community-join-slot" data-slot="join">
@@ -57,7 +61,7 @@ export default function PublicCommunityPage({ community, spaceGroups, newestPost
                   {newestPosts.map((post) => (
                     <li key={post.cuid}>
                       <article aria-labelledby={`newest-post-${post.cuid}`} className="flex flex-col gap-1">
-                        <h2 id={`newest-post-${post.cuid}`} className="text-lg font-extrabold">
+                        <h2 dir="auto" id={`newest-post-${post.cuid}`} className="text-lg font-extrabold">
                           <Link
                             href={route(POST_URL, { communitySlug: community.slug, spaceSlug: post.space.slug, postSlug: post.slug })}
                             className="rounded hover:underline focus-visible:outline-2 focus-visible:outline-primary"
@@ -65,13 +69,17 @@ export default function PublicCommunityPage({ community, spaceGroups, newestPost
                             {post.title}
                           </Link>
                         </h2>
-                        {post.excerpt && <p className="line-clamp-3 text-sm">{post.excerpt}</p>}
+                        {post.excerpt && (
+                          <p dir="auto" className="line-clamp-3 text-sm wrap-anywhere">
+                            {post.excerpt}
+                          </p>
+                        )}
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                           {post.author ? (
                             <span className="flex items-center gap-2">
                               <Avatar name={post.author.name} imageUrl={post.author.avatar_url} size="sm" />
                               <span className="min-w-0 wrap-anywhere">
-                                {post.author.name} <span className="sr-only">, username</span>
+                                <span dir="auto">{post.author.name}</span> <span className="sr-only">, username</span>
                                 <span aria-hidden="true">@</span>
                                 {post.author.username}
                               </span>
@@ -82,7 +90,7 @@ export default function PublicCommunityPage({ community, spaceGroups, newestPost
                           <span aria-hidden="true">·</span>
                           <span>
                             {post.space.emoji && <span aria-hidden="true">{post.space.emoji} </span>}
-                            {post.space.name}
+                            <span dir="auto">{post.space.name}</span>
                           </span>
                           <span aria-hidden="true">·</span>
                           <RelativeTime date={post.created_at} />

@@ -455,7 +455,9 @@ export function SpaceDialog({
                               );
                             }}
                           />
-                          <span className="font-bold">{group.name}</span>
+                          <span dir="auto" className="font-bold">
+                            {group.name}
+                          </span>
                         </label>
                       ))}
                     </div>
@@ -474,7 +476,9 @@ export function SpaceDialog({
                     <ul aria-labelledby="space-opening-title" className="mt-1 flex flex-col gap-1 text-sm">
                       {openingGroups.map((group) => (
                         <li key={group.cuid}>
-                          <span className="font-bold">{group.name}</span>{' '}
+                          <span dir="auto" className="font-bold">
+                            {group.name}
+                          </span>{' '}
                           <span className="text-muted">
                             from {group.sources.map((source) => ACCESS_SOURCE_LABELS[source]).join(' and ')}
                           </span>

@@ -49,7 +49,7 @@ export function EventMeeting({ event, isMember }: EventMeetingProps) {
             <p className="flex items-start gap-2 wrap-anywhere">
               <FaLocationDot aria-hidden="true" className="mt-1 shrink-0 text-muted" />
               <span>
-                <span className="sr-only">{EVENT_WORDS.place}:</span> {place}
+                <span className="sr-only">{EVENT_WORDS.place}:</span> <span dir="auto">{place}</span>
               </span>
             </p>
           )}

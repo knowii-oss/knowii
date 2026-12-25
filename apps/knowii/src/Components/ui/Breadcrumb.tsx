@@ -63,7 +63,9 @@ export function Breadcrumb({ items, className, linkComponent }: BreadcrumbProps)
                 </span>
               )}
               {/* The open page can use the full line on a phone; the other items stay short */}
-              <span className={cn('truncate sm:max-w-xs md:max-w-md', !isLast && 'max-w-48')}>{item.label}</span>
+              <span dir="auto" className={cn('truncate sm:max-w-xs md:max-w-md', !isLast && 'max-w-48')}>
+                {item.label}
+              </span>
             </>
           );
 

@@ -414,7 +414,9 @@ function GroupMembersDialog(props: { communityCuid: string; group: AccessGroup |
             <li key={member.cuid} className="flex items-center gap-3 py-2">
               <Avatar name={member.name} imageUrl={member.avatar_url} size="sm" />
               <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate font-bold">{member.name}</span>
+                <span dir="auto" className="truncate font-bold">
+                  {member.name}
+                </span>
                 <span className="truncate text-sm text-muted">@{member.username}</span>
                 <span className="text-xs text-muted">{membershipSource(member)}</span>
               </div>
@@ -530,7 +532,9 @@ function GroupSpaceGroupsDialog(props: { communityCuid: string; group: AccessGro
                       setEdited(event.target.checked ? [...selected, spaceGroup.cuid] : selected.filter((cuid) => cuid !== spaceGroup.cuid))
                     }
                   />
-                  <span className="font-bold">{spaceGroup.name}</span>
+                  <span dir="auto" className="font-bold">
+                    {spaceGroup.name}
+                  </span>
                 </label>
               ))}
             </div>
@@ -695,9 +699,15 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
               >
                 {/* On a small screen, the texts take the whole row and the buttons go under them */}
                 <div className="flex min-w-0 flex-1 basis-full flex-col sm:basis-0">
-                  <span className="truncate font-bold">{group.name}</span>
+                  <span dir="auto" className="truncate font-bold">
+                    {group.name}
+                  </span>
                   {group.for_new_members && <span className="text-xs font-bold">{ONBOARDING_WORDS.marker}</span>}
-                  {group.description && <span className="text-sm text-muted">{group.description}</span>}
+                  {group.description && (
+                    <span dir="auto" className="text-sm text-muted">
+                      {group.description}
+                    </span>
+                  )}
                   <span className="text-xs text-muted">
                     {group.members_count ?? 0} {group.members_count === 1 ? 'member' : 'members'} · {group.spaces_count ?? 0}{' '}
                     {group.spaces_count === 1 ? 'space' : 'spaces'}

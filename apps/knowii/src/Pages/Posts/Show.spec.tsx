@@ -281,7 +281,7 @@ describe('PostPage, the delete that keeps the comments of other people (#1565)',
   it('breaks a long name of an author', () => {
     renderPage([]);
 
-    expect(screen.getByText(/^Ada( Lovelace)? ·/)).toHaveClass('wrap-anywhere');
+    expect(screen.getByText(/^Ada( Lovelace)?$/, { selector: 'p > span' }).parentElement).toHaveClass('wrap-anywhere');
   });
 
   it('keeps the author on the page of the marker, with the discussion, and puts the focus on its title', async () => {

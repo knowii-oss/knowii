@@ -85,7 +85,9 @@ export function InviteLinkUsesDialog({ communityCuid, link, open, onClose }: Inv
             {uses.map((use) => (
               <li key={`${use.member.cuid}-${use.joined_at}`} className="flex items-center gap-3 py-2">
                 <Avatar name={use.member.name} imageUrl={use.member.avatar_url ?? null} size="sm" />
-                <span className="min-w-0 flex-1 font-bold wrap-anywhere">{use.member.name}</span>
+                <span dir="auto" className="min-w-0 flex-1 font-bold wrap-anywhere">
+                  {use.member.name}
+                </span>
                 <RelativeTime date={use.joined_at} className="shrink-0 text-sm text-muted" />
               </li>
             ))}

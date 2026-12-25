@@ -183,13 +183,15 @@ export function SpaceLevelsForm({ communityCuid, onStatus }: SpaceLevelsFormProp
         const groupKey = `group:${group.cuid}`;
         return (
           <fieldset key={group.cuid} className="flex min-w-0 flex-col gap-4 rounded-lg border border-border p-4">
-            <legend className="px-1 text-base font-extrabold">{group.name}</legend>
+            <legend dir="auto" className="px-1 text-base font-extrabold">
+              {group.name}
+            </legend>
             {group.spaces.map((space) => {
               const id = `notifications-space-${space.space_cuid}`;
               return (
                 <div key={space.space_cuid} className="flex flex-col gap-1">
                   <label htmlFor={id} className="text-sm font-bold">
-                    Notifications for {space.space_name}
+                    Notifications for <span dir="auto">{space.space_name}</span>
                   </label>
                   <Select<SpaceNotificationLevel>
                     id={id}

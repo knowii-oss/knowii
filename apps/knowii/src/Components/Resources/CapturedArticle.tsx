@@ -30,7 +30,9 @@ export function CapturedArticle({ article, excerpt }: Props) {
         <h2 id="resource-excerpt-title" className="mb-2 text-sm font-bold text-muted">
           Excerpt
         </h2>
-        <p className="border-l-4 border-border pl-4 text-muted italic">{excerpt}</p>
+        <p dir="auto" className="border-l-4 border-border pl-4 text-muted italic">
+          {excerpt}
+        </p>
       </section>
     ) : null;
   }

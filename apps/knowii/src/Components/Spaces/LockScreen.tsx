@@ -41,13 +41,15 @@ export function LockScreen({ lockScreen, communitySlug, headingLevel = 1, idPref
   return (
     <article aria-labelledby={titleId} className="flex flex-col gap-5">
       <header className="flex flex-col gap-2 border-b border-border pb-4">
-        <Title id={titleId} className="text-2xl font-extrabold break-words">
+        <Title dir="auto" id={titleId} className="text-2xl font-extrabold break-words">
           {lockScreen.title}
         </Title>
         {lockScreen.title !== space.name && (
           <p className="flex items-center gap-2 text-muted">
             {emoji !== '' && <span aria-hidden="true">{emoji}</span>}
-            <span className="min-w-0 break-words">{space.name}</span>
+            <span dir="auto" className="min-w-0 break-words">
+              {space.name}
+            </span>
           </p>
         )}
         <p className="flex items-center gap-2 text-sm font-semibold">
@@ -110,13 +112,21 @@ function WayInItem({ name, text, url }: { name: string; text: string; url: strin
           rel="noopener noreferrer"
           className="inline-flex min-h-11 items-center gap-2 self-start font-bold break-words text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:min-h-0"
         >
-          <span className="min-w-0 break-words">{name}</span>
+          <span dir="auto" className="min-w-0 break-words">
+            {name}
+          </span>
           <FaArrowUpRightFromSquare aria-hidden="true" className="shrink-0 text-sm" /> <span className="sr-only">(opens in a new tab)</span>
         </a>
       ) : (
-        <span className="font-bold break-words">{name}</span>
+        <span dir="auto" className="font-bold break-words">
+          {name}
+        </span>
       )}
-      {text !== '' && <p className="text-muted break-words">{text}</p>}
+      {text !== '' && (
+        <p dir="auto" className="text-muted break-words">
+          {text}
+        </p>
+      )}
     </li>
   );
 }

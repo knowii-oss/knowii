@@ -844,7 +844,9 @@ export function MarkdownEditor({
                 )}
               >
                 <span className="font-bold">@{suggestion.username}</span>{' '}
-                <span className="truncate text-xs text-muted">{suggestion.name}</span>
+                <span dir="auto" className="truncate text-xs text-muted">
+                  {suggestion.name}
+                </span>
               </li>
             ))}
           </ul>

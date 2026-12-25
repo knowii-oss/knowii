@@ -34,7 +34,9 @@ export function PresenceAvatars({ communitySlug, members, max = 12, className, l
           >
             <Avatar name={member.name} imageUrl={member.avatar_url} size="sm" />
             <Dot tone="online" className="absolute right-0 bottom-0" />
-            <span className="sr-only">{member.name}</span>
+            <span dir="auto" className="sr-only">
+              {member.name}
+            </span>
           </Link>
         </li>
       ))}

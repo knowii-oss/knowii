@@ -119,9 +119,18 @@ export default function CommunityAboutPage(props: Props) {
       <CommunityShell community={community} spaceGroups={props.spaceGroups}>
         <div className="flex flex-col gap-6">
           <Card as="section" aria-labelledby="about-title">
-            <CardHeader title={<span id="about-title">About {community.name}</span>} icon={<FaCircleInfo aria-hidden="true" />} />
+            <CardHeader
+              title={
+                <span id="about-title">
+                  About <span dir="auto">{community.name}</span>
+                </span>
+              }
+              icon={<FaCircleInfo aria-hidden="true" />}
+            />
             <CardBody className="flex flex-col gap-4">
-              <p className="whitespace-pre-line">{community.description || 'No description yet.'}</p>
+              <p dir="auto" className="whitespace-pre-line">
+                {community.description || 'No description yet.'}
+              </p>
               <dl className="grid gap-4 @md:grid-cols-2 @3xl:grid-cols-4">
                 <div>
                   <dt className="text-sm text-muted">Visibility</dt>
@@ -160,6 +169,7 @@ export default function CommunityAboutPage(props: Props) {
                       <Avatar name={member.name} imageUrl={member.avatar_url} size="sm" />
                       <div className="flex min-w-0 flex-1 flex-col">
                         <Link
+                          dir="auto"
                           href={route(MEMBER_URL, { communitySlug: community.slug, username: member.username })}
                           className="font-bold wrap-anywhere hover:underline"
                         >

@@ -56,7 +56,11 @@ describe('MemberTagsManager (#1389)', () => {
     expect(rows[0]).toHaveTextContent('Members, 2 members');
     expect(rows[1]).toHaveTextContent('Onboarded (managers only)');
     expect(rows[1]).toHaveTextContent('Managers only, 3 members');
-    expect(within(rows[0] as HTMLElement).getByText('Founder').parentElement).toHaveClass('border-tag-purple');
+    expect(
+      within(rows[0] as HTMLElement)
+        .getByText('Founder')
+        .closest('.border-tag-purple'),
+    ).toBeInTheDocument();
   });
 
   it('is read only without the right to define the tags: no form, no edit, no delete', async () => {

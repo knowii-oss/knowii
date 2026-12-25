@@ -191,7 +191,7 @@ export default function EventPage({
       <CommunityShell community={community} spaceGroups={spaceGroups} activeSpaceCuid={space.cuid} contentWidth="readable">
         <article aria-labelledby="event-title" className="flex flex-col gap-6">
           <header className="flex flex-col gap-3">
-            <h1 id="event-title" className="text-2xl font-extrabold wrap-anywhere sm:text-3xl">
+            <h1 dir="auto" id="event-title" className="text-2xl font-extrabold wrap-anywhere sm:text-3xl">
               {event.title}
             </h1>
             <EventStateLine event={event} now={now} />

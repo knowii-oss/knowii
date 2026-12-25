@@ -75,7 +75,11 @@ export default function InviteLinkPage({ community, state }: InviteLinkPageProps
           {title}
         </h1>
         {/* Plain text: the description of a community is never Markdown */}
-        {community.description && <p className="text-base whitespace-pre-line text-muted">{community.description}</p>}
+        {community.description && (
+          <p dir="auto" className="text-base whitespace-pre-line text-muted">
+            {community.description}
+          </p>
+        )}
 
         {isVisitor && (
           <>

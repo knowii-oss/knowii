@@ -271,7 +271,9 @@ export function SpaceTreeEditor({
                         {space.emoji || SPACE_TYPE_LABELS[space.type].emoji}
                       </span>
                       <span className="min-w-0 grow">
-                        <span className="font-bold wrap-anywhere">{space.name}</span>
+                        <span dir="auto" className="font-bold wrap-anywhere">
+                          {space.name}
+                        </span>
                         <span className="ml-2 text-xs text-muted">
                           {SPACE_TYPE_LABELS[space.type].name} · {SPACE_VISIBILITY_LABELS[space.visibility]}
                           {space.posting_policy === 'moderators' ? ' · Team posts' : ''}

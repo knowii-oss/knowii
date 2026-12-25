@@ -145,8 +145,16 @@ export function NotificationLine(props: NotificationLineProps) {
             {sentence}
           </p>
         )}
-        {showsTitle && <p className="truncate text-sm text-primary">{notification.title}</p>}
-        {showsItem && notification.excerpt && <p className="line-clamp-2 text-sm break-words text-muted">{notification.excerpt}</p>}
+        {showsTitle && (
+          <p dir="auto" className="truncate text-sm text-primary">
+            {notification.title}
+          </p>
+        )}
+        {showsItem && notification.excerpt && (
+          <p dir="auto" className="line-clamp-2 text-sm break-words text-muted">
+            {notification.excerpt}
+          </p>
+        )}
         <p className="flex flex-wrap gap-x-2 text-xs text-muted">
           {where && <span>{where}</span>}
           <span>
@@ -222,7 +230,7 @@ export function NotificationLine(props: NotificationLineProps) {
           {notification.space && (
             <DropdownMenuItem>
               <button type="button" className={dropdownMenuItemClasses} onClick={() => props.onMuteSpace(notification)}>
-                Mute {notification.space.name}
+                Mute <span dir="auto">{notification.space.name}</span>
               </button>
             </DropdownMenuItem>
           )}

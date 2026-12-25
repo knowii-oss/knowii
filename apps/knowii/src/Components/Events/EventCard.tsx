@@ -59,7 +59,7 @@ export function EventCard({ event, href, now, context, actions, cover = true, re
           <EventAnswerBadges event={event} now={now} />
         </div>
         {context !== undefined && <p className="text-sm text-muted wrap-anywhere">{context}</p>}
-        <h2 id={headingId} className="text-lg font-extrabold wrap-anywhere">
+        <h2 dir="auto" id={headingId} className="text-lg font-extrabold wrap-anywhere">
           <Link
             href={href}
             data-event-link={event.cuid}

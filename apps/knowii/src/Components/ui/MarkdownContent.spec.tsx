@@ -8,6 +8,16 @@ import { ToolkitProvider } from './ToolkitContext';
 const videoBlock = (provider: string, id: string, url: string, embedUrl: string) =>
   `<div class="video-embed not-prose" data-video-provider="${provider}" data-video-id="${id}" data-video-url="${url}" data-video-embed-url="${embedUrl}"><p><a href="${url}">${url}</a></p></div>`;
 
+describe('MarkdownContent, the direction of the text', () => {
+  it('is the one of the text that the member wrote, and the code always reads from the left', () => {
+    render(<MarkdownContent html="<p>مرحبا</p><pre><code>npm run dev</code></pre>" />);
+
+    const content = screen.getByText('مرحبا').parentElement;
+    expect(content).toHaveAttribute('dir', 'auto');
+    expect(content).toHaveClass('prose-pre:[direction:ltr]', 'prose-pre:text-left');
+  });
+});
+
 describe('MarkdownContent videos (#1206)', () => {
   it('turns a video block into the click-to-load player: nothing loads before Play', async () => {
     const url = 'https://youtu.be/dQw4w9WgXcQ';
