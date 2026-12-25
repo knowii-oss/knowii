@@ -104,6 +104,11 @@ describe('the Messages page on a small screen (#1582)', () => {
     expect(screen.getByText('The conversation')).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveAttribute('data-fills-screen', 'true');
     expect(screen.getByTestId('shell')).toHaveAttribute('data-fills-screen', 'true');
+    // Each element from the page to the conversation hands the height down
+    const inner = screen.getByText('The conversation').parentElement;
+    expect(inner).toHaveClass('fill-screen-part');
+    expect(inner?.parentElement).toHaveClass('fill-screen-part');
+    expect(inner?.parentElement?.parentElement).toHaveClass('max-md:grow', 'max-md:basis-0', 'max-md:grid-rows-[1fr]');
     expect(list()).toHaveClass('hidden', '@3xl:flex', 'max-md:h-0', 'max-md:min-h-full', 'max-md:overflow-y-auto');
   });
 
