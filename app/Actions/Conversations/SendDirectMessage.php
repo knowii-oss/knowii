@@ -49,8 +49,8 @@ class SendDirectMessage implements SendsDirectMessages
 
     /**
      * Inside a transaction that holds the account rows of the participants: the message, its mentions and images, the time of
-     * the conversation, the read marker of the author. The others wait for the email about what they did not read (#1393,
-     * ADR 0084)
+     * the conversation. The read marker of the author stays: an own message is never unread, and the author can have missed a
+     * message that came before it. The others wait for the email about what they did not read (#1393, ADR 0084)
      *
      * @param  list<int>  $otherIds  the other participants
      */
@@ -70,7 +70,6 @@ class SendDirectMessage implements SendsDirectMessages
         $message->syncUploadUsages($body);
 
         $conversation->update(['last_message_at' => $message->created_at]);
-        $conversation->participants()->updateExistingPivot($user->id, ['last_read_message_id' => $message->id]);
         if (! Notify::isSilenced()) {
             NotificationMailWaits::add(...$otherIds);
         }
