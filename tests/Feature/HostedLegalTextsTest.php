@@ -638,9 +638,16 @@ test('the legal texts and their templates tell about the emails about a decision
         'the author can get an email with the decision: the title or the first words of the removed content, the name of the community, the rule, the note of the team and how to contest.',
         'each member who sent one can get an email with the kind of content, the name of the community, the result and how to contest. This email does not name the author.',
     ]],
+    'the privacy policy, about a new report' => ['policy.md', [
+        'When you can decide on the reports of a community, the notifications about new reports there (about which report, and when you saw it).',
+        'For an email about new reports, we keep which of your notifications it held.',
+        'the legitimate interest of the community and its members that a report gets a decision soon (art. 6(1)(f)). You can pause these emails, and stop the emails of a community, in the settings.',
+        'an email with the reason of the report, the kind of content, and the names of the space and of the community. This email does not name the person who reported or the author.',
+    ]],
     'the data processing agreement' => ['dpa.md', ['the text of a reply, of a mention or of a direct message, or a decision on a report.']],
 ]);
 
 test('the lists of sub-processors name the emails about a decision on a report (#1480)', function (string $path) {
-    expect((string) file_get_contents(base_path($path)))->toContain('the emails about a decision on a report with the title or the first words of the content, the rule and the note of the team');
+    expect((string) file_get_contents(base_path($path)))->toContain('the emails about a decision on a report with the title or the first words of the content, the rule and the note of the team')
+        ->toContain('the emails about new reports with the reason and the names of the space and of the community');
 })->with(['resources/legal-templates/subprocessors.example.json', 'deploy/knowii.net/legal/subprocessors.json']);

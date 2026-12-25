@@ -9,6 +9,7 @@ use App\Enums\KnowiiInvitationImportOutcome;
 use App\Enums\KnowiiMailDeliveryStatus;
 use App\Enums\KnowiiMailKind;
 use App\Enums\KnowiiModerationContentAction;
+use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiSpaceType;
 use App\Models\AccessGroup;
 use App\Models\ChatMessage;
@@ -388,6 +389,23 @@ test('the export names the report and the decision of the lines about a decision
         // Never the case of a report that the member sent, a text, or the person who reported or decided
         ->and(json_encode([$activity['notifications'], $activity['mail_deliveries']]))->not->toContain($case->cuid)->not->toContain('Secret words')->not->toContain($f['other']->cuid)
         ->and($files['README.txt'])->toContain('with the report that you sent or the decision about you');
+});
+
+test('the export names a line about a new report without its case (#1480)', function () {
+    $f = userExportFixture();
+    $case = ModerationCase::factory()->onProfile($f['other'], $f['community'])->create();
+    $report = Report::factory()->on($case)->create();
+    $line = Notification::factory()->forCase($case, $f['member'], KnowiiNotificationKind::ReportNew)->create();
+
+    $files = runUserExport($f['member']);
+    $rows = collect(json_decode($files['activity.json'], true)['notifications'])->where('kind', 'report_new')->values();
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0])->toMatchArray(['cuid' => $line->cuid, 'community' => $f['community']->cuid, 'report' => null, 'moderation_decision' => null, 'post' => null]);
+    foreach ([$case->cuid, $report->cuid, $f['other']->cuid, $report->reporter?->cuid] as $hidden) {
+        expect(json_encode($rows))->not->toContain((string) $hidden);
+    }
+    expect($files['README.txt'])->toContain('only the community for a new report that you could decide on');
 });
 
 test('the export names the notifications that an email held (#1393)', function () {
