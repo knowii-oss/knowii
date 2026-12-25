@@ -51,6 +51,15 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
     );
   });
 
+  it('gives the message field the height of a copy of its text, where the browser has no field-sizing', () => {
+    expect(css).toContain(
+      compact(
+        "@supports not (field-sizing: content) { @container (width < 36rem) { .growing-field { position: relative; } .growing-field::after { content: attr(data-text) ' ';",
+      ),
+    );
+    expect(css).toContain(compact('.growing-field > textarea { position: absolute; inset: 0; height: 100%; }'));
+  });
+
   it('gives each part of the page the height that is left, with a basis in a length and no minimum of 0', () => {
     expect(css).toContain(
       compact(

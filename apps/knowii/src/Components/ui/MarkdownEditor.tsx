@@ -676,75 +676,84 @@ export function MarkdownEditor({
               <FaFont aria-hidden="true" />
             </button>
           )}
-          <textarea
-            ref={mergeRefs(textareaRef, ref)}
-            id={id}
-            value={value}
-            onChange={(event) => {
-              onChange(event.target.value);
-              updateMention(event.target.value, event.target.selectionStart);
-            }}
-            onSelect={(event) => updateMention(event.currentTarget.value, event.currentTarget.selectionStart)}
-            onBlur={() => {
-              // Let a click on a suggestion land before closing the list
-              if (mentionCloseTimer.current !== null) {
-                window.clearTimeout(mentionCloseTimer.current);
-              }
-              mentionCloseTimer.current = window.setTimeout(() => {
-                mentionCloseTimer.current = null;
-                setMention(null);
-              }, 150);
-              onBlur?.();
-            }}
-            onKeyDown={onTextareaKeyDown}
-            {...(autoFocus ? { 'data-autofocus': true } : {})}
-            onPaste={(event) => {
-              const files = Array.from(event.clipboardData.files).filter((item) => item.type.startsWith('image/'));
-              // Text from a word processor or a spreadsheet comes with a picture of itself: the text is what the
-              // member pastes
-              if (images && files.length > 0 && event.clipboardData.getData('text/plain') === '') {
-                event.preventDefault();
-                addImages(files);
-              }
-            }}
-            onDragOver={(event) => {
-              if (images && event.dataTransfer.types.includes('Files')) {
-                event.preventDefault();
-              }
-            }}
-            onDrop={(event) => {
-              // Every dropped file stops here: the browser would open a file that is not an image in place of the
-              // page, and the text would be lost. addImages says which files it refuses
-              const files = Array.from(event.dataTransfer.files);
-              if (images && files.length > 0) {
-                event.preventDefault();
-                addImages(files);
-              }
-            }}
-            // The textarea keeps its role (a combobox role is not allowed on a textarea, #1651): it says that it suggests
-            // a list, which list while it is open, and the member that Enter inserts
-            {...(mentions
-              ? {
-                  'aria-autocomplete': 'list' as const,
-                  ...(suggestionsOpen ? { 'aria-controls': listboxId, 'aria-activedescendant': `${listboxId}-${activeSuggestion}` } : {}),
+          <div
+            // The copy of the text gives the height where the browser has no `field-sizing` (`growing-field`, styles.css). The
+            // letters are the ones of the field
+            {...(compact && {
+              className: 'growing-field w-full min-w-0 font-mono text-sm pointer-coarse:text-base',
+              'data-text': value === '' ? placeholder : value,
+            })}
+          >
+            <textarea
+              ref={mergeRefs(textareaRef, ref)}
+              id={id}
+              value={value}
+              onChange={(event) => {
+                onChange(event.target.value);
+                updateMention(event.target.value, event.target.selectionStart);
+              }}
+              onSelect={(event) => updateMention(event.currentTarget.value, event.currentTarget.selectionStart)}
+              onBlur={() => {
+                // Let a click on a suggestion land before closing the list
+                if (mentionCloseTimer.current !== null) {
+                  window.clearTimeout(mentionCloseTimer.current);
                 }
-              : {})}
-            rows={rows}
-            maxLength={maxLength}
-            placeholder={placeholder}
-            disabled={disabled}
-            aria-invalid={invalid || undefined}
-            aria-describedby={ariaDescribedBy}
-            {...(enterKeyHint ? { enterKeyHint } : {})}
-            className={cn(
-              formControlClasses,
-              'block w-full resize-y rounded-t-none border-0 bg-transparent px-3 py-2 font-mono text-sm',
-              // 16 px for a finger: Safari on a phone zooms the page to a field with a smaller text
-              compact &&
-                'compact-editor:field-sizing-content compact-editor:max-h-[min(10rem,40dvh)] compact-editor:min-h-11 compact-editor:min-w-0 compact-editor:resize-none compact-editor:py-2.5 pointer-coarse:text-base',
-              foldedClass && 'compact-editor:rounded-lg',
-            )}
-          />
+                mentionCloseTimer.current = window.setTimeout(() => {
+                  mentionCloseTimer.current = null;
+                  setMention(null);
+                }, 150);
+                onBlur?.();
+              }}
+              onKeyDown={onTextareaKeyDown}
+              {...(autoFocus ? { 'data-autofocus': true } : {})}
+              onPaste={(event) => {
+                const files = Array.from(event.clipboardData.files).filter((item) => item.type.startsWith('image/'));
+                // Text from a word processor or a spreadsheet comes with a picture of itself: the text is what the
+                // member pastes
+                if (images && files.length > 0 && event.clipboardData.getData('text/plain') === '') {
+                  event.preventDefault();
+                  addImages(files);
+                }
+              }}
+              onDragOver={(event) => {
+                if (images && event.dataTransfer.types.includes('Files')) {
+                  event.preventDefault();
+                }
+              }}
+              onDrop={(event) => {
+                // Every dropped file stops here: the browser would open a file that is not an image in place of the
+                // page, and the text would be lost. addImages says which files it refuses
+                const files = Array.from(event.dataTransfer.files);
+                if (images && files.length > 0) {
+                  event.preventDefault();
+                  addImages(files);
+                }
+              }}
+              // The textarea keeps its role (a combobox role is not allowed on a textarea, #1651): it says that it suggests
+              // a list, which list while it is open, and the member that Enter inserts
+              {...(mentions
+                ? {
+                    'aria-autocomplete': 'list' as const,
+                    ...(suggestionsOpen ? { 'aria-controls': listboxId, 'aria-activedescendant': `${listboxId}-${activeSuggestion}` } : {}),
+                  }
+                : {})}
+              rows={rows}
+              maxLength={maxLength}
+              placeholder={placeholder}
+              disabled={disabled}
+              aria-invalid={invalid || undefined}
+              aria-describedby={ariaDescribedBy}
+              {...(enterKeyHint ? { enterKeyHint } : {})}
+              className={cn(
+                formControlClasses,
+                'block w-full resize-y rounded-t-none border-0 bg-transparent px-3 py-2 font-mono text-sm',
+                // 16 px for a finger: Safari on a phone zooms the page to a field with a smaller text
+                compact &&
+                  'compact-editor:field-sizing-content compact-editor:max-h-[min(10rem,40dvh)] compact-editor:min-h-11 compact-editor:min-w-0 compact-editor:resize-none compact-editor:py-2.5 pointer-coarse:text-base',
+                foldedClass && 'compact-editor:rounded-lg',
+              )}
+            />
+          </div>
         </div>
         {imageError && (
           <p role="alert" className="px-3 pb-2 text-sm text-danger-text">
