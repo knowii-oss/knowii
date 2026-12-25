@@ -34,24 +34,21 @@ beforeAll(() => {
 
 const urls = {
   stopUrl: 'https://knowii.test/mail/stop?group=events&user=u1&signature=s1',
-  doneUrl: 'https://knowii.test/mail/stop?group=events&result=stopped&user=u1&signature=s2',
-  undoUrl: 'https://knowii.test/mail/stop/undo?group=events&user=u1&signature=s3',
-  undoneUrl: 'https://knowii.test/mail/stop?group=events&result=undone&user=u1&signature=s4',
+  doneUrl: 'https://knowii.test/mail/stop?at=1&group=events&result=stopped&user=u1&signature=s2',
+  undoUrl: 'https://knowii.test/mail/stop/undo?at=1&group=events&user=u1&signature=s3',
+  undoneUrl: 'https://knowii.test/mail/stop?at=2&group=events&result=undone&user=u1&signature=s4',
 };
 
-const renderPage = (
-  state: 'confirm' | 'done' | 'undone' | 'invalid',
-  groups: NotificationEmailGroup[] = ['events'],
-  canUndo = state === 'done',
-) =>
+// The answer of the server to an action: the address of the next state
+const answer = (next: unknown, status = 200) => new Response(JSON.stringify({ next }), { status });
+
+const renderPage = (state: 'confirm' | 'done' | 'undone' | 'invalid', groups: NotificationEmailGroup[] = ['events']) =>
   render(
     <MailStop
       state={state}
       groups={groups}
       stopUrl={state === 'confirm' ? urls.stopUrl : null}
-      doneUrl={state === 'confirm' ? urls.doneUrl : null}
-      undoUrl={canUndo ? urls.undoUrl : null}
-      undoneUrl={canUndo ? urls.undoneUrl : null}
+      undoUrl={state === 'done' ? urls.undoUrl : null}
     />,
   );
 
@@ -68,7 +65,8 @@ describe('the stop page of a notification email (#1478)', () => {
     expect(MAIL_STOP_WORDS.confirmTitle(['weekly_summary'])).toBe('Stop the weekly summary?');
     expect(MAIL_STOP_WORDS.confirmButton(['weekly_summary'])).toBe('Stop the weekly summary');
     expect(MAIL_STOP_WORDS.doneTitle(['weekly_summary'])).toBe('You will not get the weekly summary any more.');
-    expect(MAIL_STOP_WORDS.undoneTitle(['events'])).toBe('Emails about events are on again.');
+    expect(MAIL_STOP_WORDS.undoneTitle(['events'])).toBe('The stop of emails about events is undone.');
+    expect(MAIL_STOP_WORDS.undoneTitle(['weekly_summary'])).toBe('The stop of the weekly summary is undone.');
     expect(emailGroupNames(['events'])).toBe('events');
   });
 
@@ -84,8 +82,8 @@ describe('the stop page of a notification email (#1478)', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('the button sends the POST of the page to the signed address, then opens the done state', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ type: 'opaqueredirect', status: 0 } as Response);
+  it('the button sends the POST of the page to the signed address, then opens the address of the answer', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(answer(urls.doneUrl));
     const user = userEvent.setup();
     renderPage('confirm');
 
@@ -99,8 +97,13 @@ describe('the stop page of a notification email (#1478)', () => {
     expect(shared.visit).toHaveBeenCalledWith(urls.doneUrl);
   });
 
-  it('a failed POST: an alert, and the focus stays on the button', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue({ type: 'basic', status: 429 } as Response);
+  it.each([
+    ['a refusal', () => Promise.resolve(answer(urls.doneUrl, 429))],
+    ['an answer without an address', () => Promise.resolve(answer(undefined))],
+    ['an answer that is not readable', () => Promise.resolve(new Response('', { status: 200 }))],
+    ['no connection', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('a failed POST, %s: an alert, and the focus stays on the button', async (_name, response) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(response);
     const user = userEvent.setup();
     renderPage('confirm');
 
@@ -113,7 +116,7 @@ describe('the stop page of a notification email (#1478)', () => {
   });
 
   it('done: what stopped and what still arrives, in text, with "Undo" and "Email settings"', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ type: 'opaqueredirect', status: 0 } as Response);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(answer(urls.undoneUrl));
     const user = userEvent.setup();
     renderPage('done');
 
@@ -138,22 +141,42 @@ describe('the stop page of a notification email (#1478)', () => {
       'You will not get emails about replies, mentions and direct messages any more.',
     );
     expect(MAIL_STOP_WORDS.undoneTitle(['replies_and_mentions', 'direct_messages'])).toBe(
-      'Emails about replies, mentions and direct messages are on again.',
+      'The stop of emails about replies, mentions and direct messages is undone.',
     );
   });
 
-  it('done without an undo: what stopped and "Email settings", and no button (#1393)', () => {
-    renderPage('done', ['events'], false);
+  it('an undo after 24 hours: the alert names the settings, and the focus stays on the button (#1393)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 410 }));
+    const user = userEvent.setup();
+    renderPage('done');
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('You will not get emails about events any more.');
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: MAIL_STOP_WORDS.emailSettings })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: MAIL_STOP_WORDS.undo }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '"Undo" worked for 24 hours. Open your email settings to turn these emails on again.',
+    );
+    expect(screen.getByRole('button', { name: MAIL_STOP_WORDS.undo })).toHaveFocus();
+    expect(shared.visit).not.toHaveBeenCalled();
   });
 
-  it('undone: the group is on again', () => {
+  it('the heading of the state after an action has the focus; a link that is opened takes no focus (#1393)', () => {
+    for (const state of ['done', 'undone'] as const) {
+      const { unmount } = renderPage(state);
+      expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+      unmount();
+    }
+    for (const state of ['confirm', 'invalid'] as const) {
+      const { unmount } = renderPage(state);
+      expect(document.body).toHaveFocus();
+      unmount();
+    }
+  });
+
+  it('undone: the stop is undone, and the settings show the choices', () => {
     renderPage('undone');
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Emails about events are on again.');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('The stop of emails about events is undone.');
+    expect(screen.getByRole('link', { name: MAIL_STOP_WORDS.emailSettings })).toBeInTheDocument();
     expect(screen.getByText(MAIL_STOP_WORDS.undoneText)).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
@@ -167,7 +190,7 @@ describe('the stop page of a notification email (#1478)', () => {
   });
 
   it('works with the keyboard: Tab reaches the button, Enter presses it', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ type: 'opaqueredirect', status: 0 } as Response);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(answer(urls.doneUrl));
     const user = userEvent.setup();
     renderPage('confirm');
 

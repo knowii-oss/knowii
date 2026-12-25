@@ -506,9 +506,11 @@ test('a mail about a community that the member stopped does not go; one about an
         ->and(MailDelivery::query()->pluck('status')->all())->toBe([KnowiiMailDeliveryStatus::Skipped, KnowiiMailDeliveryStatus::Skipped]);
     Log::shouldHaveReceived('info')->withArgs(static fn (string $message, array $context = []): bool => ($context['reason'] ?? null) === NotificationMailGate::COMMUNITY_STOPPED)->twice();
 
+    // The stop link names the community of the mail, and none for a mail about several ones
     Mail::to($ada)->sendNow($mail($other['community']));
     Mail::to($ada)->sendNow($mail(null));
-    expect(mdSent())->toHaveCount(2);
+    $link = static fn (?Community $about): string => '<'.MailStopLink::for($ada, [KnowiiNotificationEmailGroup::RepliesAndMentions], $about)->address().'>';
+    expect(array_map(static fn ($message) => mdHeader($message, 'List-Unsubscribe'), mdSent()))->toBe([$link($other['community']), $link(null)]);
 });
 
 test('what does not stop a mail: the emails that do not count, and the edges of the rules (#1393)', function (Closure $change, KnowiiNotificationEmailGroup $group = KnowiiNotificationEmailGroup::RepliesAndMentions) {
@@ -557,9 +559,9 @@ test('a mail of two groups: one kind and one stop link whatever their order, and
     Mail::to($ada)->sendNow(new TestNotificationMail('Both', $ada, $messages, $replies));
 
     expect(MailDelivery::query()->sole()->kind)->toBe(KnowiiMailKind::RepliesAndMentions)
-        ->and(mdHeader(mdSent()[0], 'List-Unsubscribe'))->toBe('<'.MailStopLink::for($ada, $replies, $messages).'>')
-        ->and(MailStopLink::for($ada, $messages, $replies))->toBe(MailStopLink::for($ada, $replies, $messages))
-        ->and(MailStopLink::for($ada, $messages, $replies))->not->toBe(MailStopLink::for($ada, $replies));
+        ->and(mdHeader(mdSent()[0], 'List-Unsubscribe'))->toBe('<'.MailStopLink::for($ada, [$replies, $messages])->address().'>')
+        ->and(MailStopLink::for($ada, [$messages, $replies])->address())->toBe(MailStopLink::for($ada, [$replies, $messages])->address())
+        ->and(MailStopLink::for($ada, [$messages, $replies])->address())->not->toBe(MailStopLink::for($ada, [$replies])->address());
 
     NotificationEmailChoice::query()->create(['user_id' => $ada->id, 'group' => $messages, 'state' => NotificationEmailChoice::STATE_OFF]);
     Mail::to($ada)->sendNow(new TestNotificationMail('Both again', $ada, $replies, $messages));

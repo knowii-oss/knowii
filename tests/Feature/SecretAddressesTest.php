@@ -257,7 +257,7 @@ function saCase(string $address, string $state): array
 
             return ['url' => $url, 'secrets' => [$token], 'as' => str_contains($address, 'API') ? $ada : $as];
         case 'mail/stop':
-            $url = MailStopLink::for($ada, KnowiiNotificationEmailGroup::RepliesAndMentions);
+            $url = MailStopLink::for($ada, [KnowiiNotificationEmailGroup::RepliesAndMentions])->address();
 
             return ['url' => $url, 'secrets' => saSignedSecrets($url), 'as' => $as];
         case 'auth/oidc/callback':
