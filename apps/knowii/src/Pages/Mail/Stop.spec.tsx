@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { NotificationEmailGroup } from '@knowii/common';
-import { EMAIL_GROUP_NAMES, MAIL_STOP_WORDS } from '@/Components/Mail/mail-stop-words';
+import { emailGroupNames, MAIL_STOP_WORDS } from '@/Components/Mail/mail-stop-words';
 import MailStop from './Stop';
 
 const shared = vi.hoisted(() => ({ visit: vi.fn(), title: '' }));
@@ -35,19 +35,23 @@ beforeAll(() => {
 const urls = {
   stopUrl: 'https://knowii.test/mail/stop?group=events&user=u1&signature=s1',
   doneUrl: 'https://knowii.test/mail/stop?group=events&result=stopped&user=u1&signature=s2',
-  undoUrl: 'https://knowii.test/mail/stop/undo?group=events&restore=default&user=u1&signature=s3',
+  undoUrl: 'https://knowii.test/mail/stop/undo?group=events&user=u1&signature=s3',
   undoneUrl: 'https://knowii.test/mail/stop?group=events&result=undone&user=u1&signature=s4',
 };
 
-const renderPage = (state: 'confirm' | 'done' | 'undone' | 'invalid', group: NotificationEmailGroup | null = 'events') =>
+const renderPage = (
+  state: 'confirm' | 'done' | 'undone' | 'invalid',
+  groups: NotificationEmailGroup[] = ['events'],
+  canUndo = state === 'done',
+) =>
   render(
     <MailStop
       state={state}
-      group={group}
+      groups={groups}
       stopUrl={state === 'confirm' ? urls.stopUrl : null}
       doneUrl={state === 'confirm' ? urls.doneUrl : null}
-      undoUrl={state === 'done' ? urls.undoUrl : null}
-      undoneUrl={state === 'done' ? urls.undoneUrl : null}
+      undoUrl={canUndo ? urls.undoUrl : null}
+      undoneUrl={canUndo ? urls.undoneUrl : null}
     />,
   );
 
@@ -58,14 +62,14 @@ describe('the stop page of a notification email (#1478)', () => {
   });
 
   it('the words of each group, and "the weekly summary" in its own sentences', () => {
-    expect(MAIL_STOP_WORDS.confirmTitle('replies_and_mentions')).toBe('Stop emails about replies and mentions?');
-    expect(MAIL_STOP_WORDS.confirmButton('direct_messages')).toBe('Stop emails about direct messages');
-    expect(MAIL_STOP_WORDS.doneTitle('important_news')).toBe('You will not get emails about important news any more.');
-    expect(MAIL_STOP_WORDS.confirmTitle('weekly_summary')).toBe('Stop the weekly summary?');
-    expect(MAIL_STOP_WORDS.confirmButton('weekly_summary')).toBe('Stop the weekly summary');
-    expect(MAIL_STOP_WORDS.doneTitle('weekly_summary')).toBe('You will not get the weekly summary any more.');
-    expect(MAIL_STOP_WORDS.undoneTitle('events')).toBe('Emails about events are on again.');
-    expect(EMAIL_GROUP_NAMES.events).toBe('events');
+    expect(MAIL_STOP_WORDS.confirmTitle(['replies_and_mentions'])).toBe('Stop emails about replies and mentions?');
+    expect(MAIL_STOP_WORDS.confirmButton(['direct_messages'])).toBe('Stop emails about direct messages');
+    expect(MAIL_STOP_WORDS.doneTitle(['important_news'])).toBe('You will not get emails about important news any more.');
+    expect(MAIL_STOP_WORDS.confirmTitle(['weekly_summary'])).toBe('Stop the weekly summary?');
+    expect(MAIL_STOP_WORDS.confirmButton(['weekly_summary'])).toBe('Stop the weekly summary');
+    expect(MAIL_STOP_WORDS.doneTitle(['weekly_summary'])).toBe('You will not get the weekly summary any more.');
+    expect(MAIL_STOP_WORDS.undoneTitle(['events'])).toBe('Emails about events are on again.');
+    expect(emailGroupNames(['events'])).toBe('events');
   });
 
   it('confirm: one heading, the title of the browser, the text and one button; nothing is sent before the press', () => {
@@ -123,6 +127,29 @@ describe('the stop page of a notification email (#1478)', () => {
     expect(shared.visit).toHaveBeenCalledWith(urls.undoneUrl);
   });
 
+  it('an email of two groups: the page names both, in every state (#1393)', () => {
+    const { unmount } = renderPage('confirm', ['replies_and_mentions', 'direct_messages']);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Stop emails about replies, mentions and direct messages?');
+    expect(screen.getByRole('button', { name: 'Stop emails about replies, mentions and direct messages' })).toBeInTheDocument();
+    unmount();
+
+    renderPage('done', ['replies_and_mentions', 'direct_messages']);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'You will not get emails about replies, mentions and direct messages any more.',
+    );
+    expect(MAIL_STOP_WORDS.undoneTitle(['replies_and_mentions', 'direct_messages'])).toBe(
+      'Emails about replies, mentions and direct messages are on again.',
+    );
+  });
+
+  it('done without an undo: what stopped and "Email settings", and no button (#1393)', () => {
+    renderPage('done', ['events'], false);
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('You will not get emails about events any more.');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: MAIL_STOP_WORDS.emailSettings })).toBeInTheDocument();
+  });
+
   it('undone: the group is on again', () => {
     renderPage('undone');
 
@@ -132,7 +159,7 @@ describe('the stop page of a notification email (#1478)', () => {
   });
 
   it('not valid: the heading and the way to the settings, and no button', () => {
-    renderPage('invalid', null);
+    renderPage('invalid', []);
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(MAIL_STOP_WORDS.invalidTitle);
     expect(screen.getByText(MAIL_STOP_WORDS.invalidText)).toBeInTheDocument();
@@ -151,7 +178,7 @@ describe('the stop page of a notification email (#1478)', () => {
   });
 
   it.each(['confirm', 'done', 'undone', 'invalid'] as const)('has no automated violation (axe): %s', async (state) => {
-    const { container } = renderPage(state, state === 'invalid' ? null : 'events');
+    const { container } = renderPage(state, state === 'invalid' ? [] : ['events']);
 
     const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
     expect(results.violations.map((violation) => violation.id)).toEqual([]);

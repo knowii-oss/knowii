@@ -490,9 +490,16 @@ class Constants
     // Soft bounces in a row (no delivery in between) that stop the notification email of an address, like a hard bounce (#1478)
     public const int EMAIL_SOFT_BOUNCES_TO_SUPPRESS = 3;
 
-    // Calls of the stop link of a notification email per minute and per IP address, for its three routes together (#1478). The
-    // limit runs before the check of the signature
-    public const int MAIL_STOP_PER_ADDRESS_PER_MINUTE = 60;
+    // Calls of the stop links of the notification emails per minute and per IP address, for the three routes together (#1478).
+    // The limit runs before the check of the signature. The one-click stops of all the members of a mailbox provider come
+    // from few addresses, so it is the number of the webhook of the mail provider (#1393, ADR 0084)
+    public const int MAIL_STOP_PER_ADDRESS_PER_MINUTE = 600;
+
+    // Calls of one stop link per minute, from any address (#1393): a person needs a few
+    public const int MAIL_STOP_PER_LINK_PER_MINUTE = 10;
+
+    // The undo of the stop page works for this many hours after the stop (#1393, ADR 0084); after that, the settings
+    public const int MAIL_STOP_UNDO_HOURS = 24;
 
     // "Soon, then together" (#1393, ADR 0084, design 6.2): the first email of a day goes this many minutes after its oldest item
     public const int NOTIFICATION_MAIL_SOON_MINUTES = 10;
