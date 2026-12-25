@@ -193,7 +193,7 @@ export function ModerationDecisionForm({
     void send(input);
   });
 
-  const question = removeMemberQuestion(name, communityName);
+  const { title, text, confirm } = removeMemberQuestion(name, communityName);
   const errors = formState.errors;
   const fieldIds = {
     action: `${id}-action-error`,
@@ -294,10 +294,10 @@ export function ModerationDecisionForm({
       <ConfirmDialog
         open={confirming !== null}
         onClose={() => setConfirming(null)}
-        title={question.title}
-        description={question.text}
+        title={title}
+        description={text}
         cancelLabel={MODERATION_WORDS.cancel}
-        confirmLabel={question.confirm}
+        confirmLabel={confirm}
         onConfirm={() => {
           const input = confirming;
           setConfirming(null);

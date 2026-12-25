@@ -11,7 +11,7 @@ import { MessageWindow } from '@/Components/Moderation/MessageWindow';
 import { ModerationDecisionForm } from '@/Components/Moderation/ModerationDecisionForm';
 import { caseDate, caseTitle, copiedOn, goneText, MODERATION_WORDS, stateLine } from '@/Components/Moderation/moderation-words';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
+import { sentence, useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with ModerationCasePageController::show
@@ -196,7 +196,7 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
               <ul className="flex flex-col gap-3">
                 {earlier.map((decision) => (
                   <li key={decision.cuid} className="flex flex-col gap-1">
-                    <p>{`${decision.result}. Decided by ${decision.decided_by?.name ?? MODERATION_WORDS.deletedMember} on ${date(decision.decided_at)}.`}</p>
+                    <p className="wrap-anywhere">{sentence`${decision.result}. Decided by ${decision.decided_by?.name ?? MODERATION_WORDS.deletedMember} on ${date(decision.decided_at)}.`}</p>
                     <DecisionReasons decision={decision} />
                   </li>
                 ))}

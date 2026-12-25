@@ -48,7 +48,7 @@ export interface ConfirmDialogProps {
   /**
    * The name of the action: "Delete the community". Never "OK" or "Yes".
    */
-  confirmLabel?: string;
+  confirmLabel?: ReactNode;
   confirmVariant?: 'danger' | 'primary';
   /**
    * The confirm button is off: the required field is not right yet

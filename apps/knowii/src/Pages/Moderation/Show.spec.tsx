@@ -165,7 +165,7 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Decision on a post by Bruno Author' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'The content' })).toHaveTextContent('As it was on Dec 18, 2026');
     expect(screen.getByRole('region', { name: 'Reports' })).toHaveTextContent('The team found it.');
-    expect(screen.getByText('Decided by Ana Admin on Dec 18, 2026: Removed.')).toBeInTheDocument();
+    expect(screen.getByText(sentenceText('Decided by Ana Admin on Dec 18, 2026: Removed.'))).toBeInTheDocument();
     await expectNoAxeViolations();
   });
 
@@ -317,6 +317,7 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
 
     const earlier = screen.getByRole('region', { name: 'Earlier decisions on this item' });
     expect(earlier).toHaveTextContent('Kept. Decided by Ana Admin on Dec 10, 2026.');
+    expect(within(earlier).getByText('Ana Admin')).toHaveAttribute('dir', 'auto');
     expect(within(earlier).getByText(`Rule: ${MODERATION_GROUND_LABELS.policy_harassment}`)).toBeInTheDocument();
     expect(within(earlier).getByText('It insults a member')).toHaveAttribute('dir', 'auto');
     // The open case has no decision of its own
@@ -337,9 +338,13 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
       closed_at: new Date('2026-12-20T09:00:00Z'),
     });
 
-    const state = screen.getByText('Decided by Ana Admin on Dec 20, 2026: Removed.');
+    const state = screen.getByText(sentenceText('Decided by Ana Admin on Dec 20, 2026: Removed.'));
+    expect(state.closest('p')).toHaveClass('wrap-anywhere');
+    expect(screen.getByText('Ana Admin')).toHaveAttribute('dir', 'auto');
     const rule = screen.getByText(`Rule: ${MODERATION_GROUND_LABELS.policy_spam}`);
     const note = screen.getByText(sentenceText('Note to the author: The same link\nin every space'));
+    // The whole note, with its lines
+    expect(note).toHaveClass('whitespace-pre-wrap');
     // The decision reads in one go: who, the rule, the note
     expect(state.compareDocumentPosition(rule)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(rule.compareDocumentPosition(note)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -366,7 +371,7 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
 
-    const state = await screen.findByText('Decided by Ana Admin on Dec 20, 2026: Kept.');
+    const state = (await screen.findByText(sentenceText('Decided by Ana Admin on Dec 20, 2026: Kept.'))).closest('p');
     await waitFor(() => expect(state).toHaveFocus());
     expect(screen.getByRole('link', { name: 'Next open report' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save decision' })).not.toBeInTheDocument();

@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react';
 import type { CommunityJoinPolicy } from '@knowii/common';
+import { sentence } from '@/Components/ui';
 
 /**
  * The texts of joining and leaving a community (#1578): what a join does, and whether a person who leaves can come back.
@@ -27,7 +29,7 @@ export const JOIN_NOTE = 'Members see your name and profile. You can leave at an
 /**
  * The confirmation after a join
  */
-export const joinedMessage = (communityName: string): string => `You joined ${communityName}`;
+export const joinedMessage = (communityName: string): ReactNode => sentence`You joined ${communityName}`;
 
 /**
  * The sentence after a join that hid the person (#1396), the same as the banner of the link of an invitation mail.

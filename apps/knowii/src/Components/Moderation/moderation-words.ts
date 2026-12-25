@@ -1,5 +1,7 @@
+import type { ReactNode } from 'react';
 import type { ModerationCase, ReportItemKind } from '@knowii/common';
 import { REPORT_ITEM_KIND_LABELS } from '@knowii/common';
+import { sentence } from '@/Components/ui';
 
 /**
  * The words of the queue of the team and of the page of a case (#1394, reports design 6.4). The words of a result
@@ -110,11 +112,11 @@ export function noteLabel(name: string, required: boolean): string {
   return `Note to ${name} (they see it)${required ? ' (required)' : ''}`;
 }
 
-export function removeMemberQuestion(name: string, community: string): { title: string; text: string; confirm: string } {
+export function removeMemberQuestion(name: string, community: string): { title: ReactNode; text: string; confirm: ReactNode } {
   return {
-    title: `Remove ${name} from ${community}?`,
+    title: sentence`Remove ${name} from ${community}?`,
     text: 'They lose access to it and cannot join again by themselves. What they wrote stays.',
-    confirm: `Remove ${name}`,
+    confirm: sentence`Remove ${name}`,
   };
 }
 
@@ -133,9 +135,9 @@ export function threatLine(contact: string): string {
 /**
  * The state line of a closed case: "Decided by Ana on Dec 20, 2026: Kept." or "Closed on Dec 20, 2026: No longer there."
  */
-export function stateLine(moderationCase: Pick<ModerationCase, 'status' | 'decided_by' | 'result'>, date: string): string {
+export function stateLine(moderationCase: Pick<ModerationCase, 'status' | 'decided_by' | 'result'>, date: string): ReactNode {
   if (moderationCase.status === 'decided') {
-    return `Decided by ${moderationCase.decided_by?.name ?? MODERATION_WORDS.deletedMember} on ${date}: ${moderationCase.result}.`;
+    return sentence`Decided by ${moderationCase.decided_by?.name ?? MODERATION_WORDS.deletedMember} on ${date}: ${moderationCase.result}.`;
   }
   return `Closed on ${date}: ${moderationCase.result}.`;
 }

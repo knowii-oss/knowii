@@ -173,6 +173,7 @@ describe('the queue of the team (#1394, design 6.4 points 2 to 4)', () => {
 
     const items = within(screen.getByRole('list', { name: 'Closed reports' })).getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('Kept, and the author was removed from the community. Decided by Ana Admin');
+    expect(within(items[0] as HTMLElement).getByText('Ana Admin')).toHaveAttribute('dir', 'auto');
     expect(items[0]).toHaveTextContent(`Rule: ${MODERATION_GROUND_LABELS.community_rules}`);
     // Two lines of the note at most: the page of the case has the whole note
     expect(

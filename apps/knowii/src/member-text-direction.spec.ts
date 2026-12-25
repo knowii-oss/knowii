@@ -35,6 +35,9 @@ const TITLED = ['Dialog', 'ConfirmDialog', 'DeleteContentDialog', 'Drawer', 'Act
 const TOAST_WORDS = ['summary', 'detail'];
 const NAME_OR_TITLE = /^(?![A-Z_]+\.).*(\bname|Name|\.title|\.label)$/;
 
+// The parameters and the properties that hold a name in a file of words
+const NAME_OF = /(^|\.)(name|community|\w+Name)$/;
+
 // The texts of members that the rule cannot know by their name
 const HELD_TEXTS: Record<string, string[]> = {
   'Components/Chat/ChatMessageItem.tsx': ['authorName'],
@@ -60,7 +63,6 @@ const HELD_TEXTS: Record<string, string[]> = {
 // The texts of the application that have such a name
 const NOT_OF_A_MEMBER: Record<string, string[]> = {
   'Components/Footer.tsx': ['group.title'],
-  'Components/Moderation/ModerationDecisionForm.tsx': ['question.title'],
   'Components/Notifications/NotificationsProvider.tsx': ['message.text'],
   'Pages/Profile/Partials/ConnectedAccountsForm.tsx': ['account.label'],
 };
@@ -134,6 +136,10 @@ function wordsOfTheApplication(node: ts.Node): ts.Expression | null {
   if (ts.isJsxAttribute(node) && node.name.getText() === 'title' && TITLED.includes(node.parent.parent.tagName.getText())) {
     return node.initializer && ts.isJsxExpression(node.initializer) ? (node.initializer.expression ?? null) : null;
   }
+  // `const title = ...` and `{ title: ... }`: the title of a dialog that a function builds
+  if ((ts.isPropertyAssignment(node) || ts.isVariableDeclaration(node)) && node.name.getText() === 'title') {
+    return node.initializer && ts.isTemplateExpression(node.initializer) ? node.initializer : null;
+  }
   return ts.isPropertyAssignment(node) && TOAST_WORDS.includes(node.name.getText()) ? node.initializer : null;
 }
 
@@ -176,11 +182,70 @@ function withoutDirection(source: string, name = 'Component.tsx', held: readonly
   return [...found, ...held.filter((text) => !seen.has(text)).map((text) => `not found: ${text}`)];
 }
 
-const files = readdirSync(import.meta.dirname, { recursive: true, encoding: 'utf8' })
-  .map((path) => path.replaceAll('\\', '/'))
-  .filter((path) => path.endsWith('.tsx') && !/\.(spec|stories)\.tsx$/.test(path));
+const paths = readdirSync(import.meta.dirname, { recursive: true, encoding: 'utf8' }).map((path) => path.replaceAll('\\', '/'));
+const files = paths.filter((path) => path.endsWith('.tsx') && !/\.(spec|stories)\.tsx$/.test(path));
+
+// The files of words (`invite-link-words.ts`) build their sentences in functions: the ones with the name of a member, a
+// community or an item use `sentence`. These give a plain string:
+// - for an attribute (`aria-label`) or the title of the browser, which hold no element;
+// - for a text that is no title and no toast, where the name keeps the direction of the sentence for now.
+const PLAIN_SENTENCES: Record<string, string[]> = {
+  'Components/Communities/membership-texts.ts': ['joinLabel', 'signUpToJoinLabel'],
+  'Components/Communities/no-access-texts.ts': ['noAccessReason'],
+  'Components/Communities/onboarding-texts.ts': ['titleIn', 'openCommunity', 'after', 'finished'],
+  'Components/Events/event-words.ts': ['scopeOpened', 'hostedBy', 'myEventsContext'],
+  'Components/InviteLinks/invite-link-words.ts': ['copyLinkOf', 'onHidden', 'editOf', 'whoJoinedOf', 'deleteOf', 'pageTitle'],
+  'Components/Moderation/moderation-words.ts': [
+    'kindAndPlace',
+    'removeLabel',
+    'removeMemberLabel',
+    'noteLabel',
+    'formerMemberText',
+    'readsNote',
+  ],
+  'Components/Notifications/email-settings-words.ts': ['turnedOn'],
+  'Components/Reports/report-words.ts': ['whoSees', 'kindInCommunity'],
+};
+
+/**
+ * The functions and the entries of a file of words that put a name in a plain template string
+ */
+function plainSentences(source: string): string[] {
+  const file = ts.createSourceFile('words.ts', source, ts.ScriptTarget.Latest, true);
+  const found: string[] = [];
+  const visit = (node: ts.Node, owner: string) => {
+    const isNamed = ts.isPropertyAssignment(node) || ts.isFunctionDeclaration(node) || (ts.isVariableDeclaration(node) && node.initializer);
+    const name = isNamed && node.name ? node.name.getText() : owner;
+    if (ts.isTemplateExpression(node) && !ts.isTaggedTemplateExpression(node.parent) && textsOf(node).some((text) => NAME_OF.test(text))) {
+      found.push(name);
+    }
+    ts.forEachChild(node, (child) => visit(child, name));
+  };
+  visit(file, '');
+  return [...new Set(found)];
+}
+
+const wordFiles = paths.filter((path) => /-(words|texts)\.ts$/.test(path));
 
 describe('The direction of the texts of members', () => {
+  it('is the one of the text, in the files of words too', () => {
+    const found = wordFiles
+      .map((path) => [path, plainSentences(readFileSync(`${import.meta.dirname}/${path}`, 'utf8'))] as const)
+      .filter(([, sentences]) => sentences.length > 0);
+
+    expect(Object.fromEntries(found)).toEqual(PLAIN_SENTENCES);
+  });
+
+  it.each([
+    ['a name', 'const saved = (name: string) => `"${name}" saved`;', ['saved']],
+    ['the name of an item', 'function line(event: E) { return { text: `By ${event.host?.name ?? "someone"}` }; }', ['text']],
+    ['a community', 'const W = { joined: (community: string) => `You joined ${community}` };', ['joined']],
+    ['a sentence of the toolkit', 'const saved = (name: string) => sentence`"${name}" saved`;', []],
+    ['a number', 'const left = (count: number) => `${count} left`;', []],
+  ])('is checked in a file of words for %s', (_name, source, found) => {
+    expect(plainSentences(source)).toEqual(found);
+  });
+
   it('is the one of the text, on every screen', () => {
     const found = files.flatMap((path) =>
       withoutDirection(readFileSync(`${import.meta.dirname}/${path}`, 'utf8'), path, HELD_TEXTS[path]).map((place) => `${path}:${place}`),
@@ -213,6 +278,8 @@ describe('The direction of the texts of members', () => {
     ['a text of the application', '<p>{section.title}</p>', []],
     ['the title of a dialog', '<ConfirmDialog title={`Delete ${deleting?.name ?? ""}?`} />', ['1: deleting?.name']],
     ['the title of a section', '<ActionSection title={isOne ? "It" : `In ${communityName}`} />', ['1: communityName']],
+    ['a title that a function builds', '() => { const title = `Delete ${group.name}?`; return { title }; }', ['1: group.name']],
+    ['a title that a function gives', '() => ({ title: `Delete ${name}?` })', ['1: name']],
     ['a title with the text in a sentence', '<ConfirmDialog title={sentence`Delete ${space.name}?`} />', []],
     ['a title of the application', '<Dialog title={TAG_WORDS.title} />', []],
     ['the title of another component', '<iframe title={video.title} />', []],
