@@ -45,7 +45,7 @@ export const courseMaterialLinkFormSchema = z.object({
     .string()
     .trim()
     .max(MAX_LENGTH_SPACE_URL, { error: 'The address is too long' })
-    .refine((value) => /^https?:\/\/\S+$/i.test(value), { error: 'Enter an address that starts with http:// or https://' }),
+    .refine((value) => /^https?:\/\/\S+$/i.test(value), { error: 'Use an address that starts with http:// or https://' }),
 });
 
 export const courseMaterialTitleFormSchema = z.object({ title: titleSchema });

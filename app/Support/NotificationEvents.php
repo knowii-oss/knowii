@@ -30,7 +30,7 @@ final class NotificationEvents
 
         $all = $groups->flatten(1);
         /** @var Collection<int, string> $userCuids */
-        $userCuids = User::query()->whereIn('id', $all->pluck('user_id')->unique()->values()->all())->pluck('cuid', 'id');
+        $userCuids = User::query()->whereIntegerInRaw('id', $all->pluck('user_id')->unique()->values()->all())->pluck('cuid', 'id');
         /** @var Collection<int, string> $communityCuids */
         $communityCuids = Community::query()->whereIn('id', $all->pluck('community_id')->unique()->values()->all())->pluck('cuid', 'id');
 

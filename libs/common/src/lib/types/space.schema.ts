@@ -109,7 +109,7 @@ export function createSpaceFormWithGroupsSchema(spaceGroupHasAccessGroups: (spac
       path: ['access_groups'],
     })
     .refine((form) => form.type !== 'link' || safeHttpUrl(form.url) !== null, {
-      error: 'Enter a full address that starts with https:// or http://',
+      error: 'Use an address that starts with http:// or https://',
       path: ['url'],
     });
 }

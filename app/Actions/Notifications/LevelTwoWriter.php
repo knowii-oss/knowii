@@ -66,6 +66,9 @@ final class LevelTwoWriter
 
         // The members who have an open row for the same thing: the row says "New" again, with the new author
         $open = $this->joinOpenRows($dedupeKey, $actorId, $community, $recipients);
+        if ($open === null) {
+            return;
+        }
 
         $fresh = $recipients->reject(static fn (User $user): bool => $open->has($user->id));
         if ($fresh->isEmpty()) {
@@ -111,12 +114,17 @@ final class LevelTwoWriter
      * The open rows stay locked until the new item is in them: a delete of their last item (NotificationLines) comes before,
      * and the member gets a new row, or after, and finds the new item
      *
+     * The account of the author comes before the rows (ADR 0084, point 36). An author whose account went tells nobody
+     *
      * @param  Collection<int, User>  $recipients  by user id
-     * @return Collection<int, Notification> by user id
+     * @return Collection<int, Notification>|null by user id, or null when the account of the author is gone
      */
-    private function joinOpenRows(string $dedupeKey, int $actorId, Community $community, Collection $recipients): Collection
+    private function joinOpenRows(string $dedupeKey, int $actorId, Community $community, Collection $recipients): ?Collection
     {
-        return DB::transaction(function () use ($dedupeKey, $actorId, $community, $recipients): Collection {
+        return DB::transaction(function () use ($dedupeKey, $actorId, $community, $recipients): ?Collection {
+            if (User::query()->whereKey($actorId)->lock('for key share')->value('id') === null) {
+                return null;
+            }
             $open = $this->openRows($dedupeKey, $recipients->modelKeys());
             $this->bundle($open, $actorId, $community, $recipients);
 

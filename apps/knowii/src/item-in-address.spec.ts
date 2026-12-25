@@ -86,6 +86,14 @@ describe('the item that the address of a page names', () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
+  it('is in view when the visit starts on the page of the item: a chat, and a message of it', async () => {
+    window.history.replaceState(window.history.state, '', ROOM);
+
+    await signIn(`${ROOM}?message=m1`);
+
+    expect(shownAt).toBe(`${ROOM}?message=m1#message-m1`);
+  });
+
   it('keeps the address of a page that loads again', async () => {
     // The reader opened the address without "#", or a chat took the "#" away once its message was read
     window.history.replaceState(window.history.state, '', `${ROOM}?message=m1`);

@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Notifications\LevelTwoWriter;
 use App\Contracts\Chat\CreatesChatMessages;
 use App\Contracts\Chat\DeletesChatMessages;
 use App\Contracts\Comments\CreatesComments;
@@ -25,6 +26,7 @@ use App\Models\Event as EventModel;
 use App\Models\LessonProgress;
 use App\Models\MailDelivery;
 use App\Models\MailDeliveryItem;
+use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\Page;
 use App\Models\Post;
@@ -46,12 +48,17 @@ use Illuminate\Support\Facades\Event;
 
 beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-23T10:00:00Z'));
-    $this->c = communityWithMembers();
-    [$this->ada, $this->ben, $this->cleo, $this->dan] = [$this->c['member'], $this->c['owner'], $this->c['admin'], $this->c['moderator']];
-    $space = fn (KnowiiSpaceType $type): Space => Space::factory()->create(['community_id' => $this->c['community']->id, 'type' => $type]);
-    $this->space = $space(KnowiiSpaceType::Discussion);
-    $this->space_of = $space;
+    nlnStart();
 });
+
+function nlnStart(): void
+{
+    $t = test();
+    $t->c = communityWithMembers();
+    [$t->ada, $t->ben, $t->cleo, $t->dan] = [$t->c['member'], $t->c['owner'], $t->c['admin'], $t->c['moderator']];
+    $t->space_of = static fn (KnowiiSpaceType $type): Space => Space::factory()->create(['community_id' => $t->c['community']->id, 'type' => $type]);
+    $t->space = ($t->space_of)(KnowiiSpaceType::Discussion);
+}
 
 /**
  * Each item comes one minute after the one before it
@@ -218,7 +225,7 @@ test('a line stays with the items that are left, and goes with the last one', fu
 })->with('kinds that bundle');
 
 test('the kinds that bundle are all in the test above: every other kind holds one item', function () {
-    $single = [KnowiiNotificationKind::Mention, KnowiiNotificationKind::EventNew, ...KnowiiNotificationKind::ofEventAnswers()];
+    $single = [KnowiiNotificationKind::Mention, KnowiiNotificationKind::EventNew, ...KnowiiNotificationKind::ofEventAnswers(), ...KnowiiNotificationKind::ofModeration()];
 
     expect(count(KnowiiNotificationKind::cases()))->toBe(count($single) + 8);
 });
@@ -541,7 +548,8 @@ test('a reply that joins a line locks the accounts, then the line, then the row 
 
     nlnComment($this->cleo, $post, 'two');
 
-    expect(array_slice(array_values(array_filter($order)), -3))->toBe(['accounts', 'line', 'mail']);
+    // Then the writer of the level 2 kinds takes the account of the author, before the rows
+    expect(array_values(array_filter($order)))->toBe(['accounts', 'line', 'mail', 'accounts']);
 });
 
 test('a block changes a line that names the blocked member first, or last', function (string $first, string $last) {
@@ -553,3 +561,206 @@ test('a block changes a line that names the blocked member first, or last', func
     expect(nlnShown($this->ada, KnowiiNotificationKind::PostComment))->toBe([$items['cleo']->id, [$this->cleo->id], 1])
         ->and(nlnLines($this->ada, KnowiiNotificationKind::PostComment)->sole()->actor_id)->toBe($this->cleo->id);
 })->with(['first' => ['dan', 'cleo'], 'last' => ['cleo', 'dan']]);
+
+test('an account goes with its chat messages: the line stays with the messages of the others', function (KnowiiNotificationKind $kind) {
+    $write = nlnWriter($kind);
+    $write($this->dan, 'one');
+    $two = $write($this->cleo, 'two');
+
+    app(DeletesMemberContent::class)->delete($this->dan);
+
+    expect(nlnShown($this->ada, $kind))->toBe([$two->id, [$this->cleo->id], 1]);
+})->with([KnowiiNotificationKind::ThreadReply, KnowiiNotificationKind::SpaceChat, KnowiiNotificationKind::SpacePost]);
+
+test('a reply is not left in a line about first comments or first messages', function (KnowiiNotificationKind $kind) {
+    $write = nlnWriter($kind);
+    [$one, $two] = [$write($this->dan, 'one'), $write($this->cleo, 'two')];
+    if ($two instanceof ChatMessage) {
+        nlnMessage($this->ben, $two->space, 'an answer to Cleo', $two);
+    } else {
+        nlnComment($this->ben, $two->post ?? $two->event, 'an answer to Cleo', $two);
+    }
+    $three = $write($this->dan, 'three');
+
+    nlnDelete($two);
+    nlnDelete($one);
+
+    // The message or the comment of Cleo is a marker with one answer: only "three" is left
+    expect(nlnShown($this->ada, $kind))->toBe([$three->id, [$this->dan->id], 1]);
+})->with([KnowiiNotificationKind::PostComment, KnowiiNotificationKind::EventComment, KnowiiNotificationKind::SpaceChat]);
+
+test('an item that mentions the member stays in its own line only, and a mention of another member changes nothing', function (KnowiiNotificationKind $kind) {
+    $write = nlnWriter($kind);
+    $isPost = $kind === KnowiiNotificationKind::SpacePost;
+    // The text of a post holds its mentions, not the title
+    $mention = fn (User $author, User $named): Comment|ChatMessage|Post => $isPost
+        ? app(CreatesPosts::class)->create($author, $this->space, ['title' => 'A mention', 'body' => 'Hello @'.$named->username])
+        : $write($author, 'Hello @'.$named->username);
+    $one = $write($this->dan, 'one');
+    $this->travel(1)->minutes();
+    $mine = $mention($this->cleo, $this->ada);
+    $this->travel(1)->minutes();
+    $other = $mention($this->cleo, $this->ben);
+    // One more, so that the line is younger than all of them
+    $last = $write($this->dan, 'last');
+    expect(nlnLines($this->ada, KnowiiNotificationKind::Mention)->sole()->getAttribute($isPost ? 'post_id' : ($mine instanceof Comment ? 'comment_id' : 'chat_message_id')))->toBe($mine->id);
+
+    nlnDelete($one);
+    expect(nlnLines($this->ada, $kind)->sole()->only(['post_id', 'comment_id', 'chat_message_id']))->toContain($other->id);
+
+    nlnDelete($other);
+    expect(nlnLines($this->ada, $kind)->sole()->only(['post_id', 'comment_id', 'chat_message_id']))->toContain($last->id);
+    expect(nlnLines($this->ada, KnowiiNotificationKind::Mention))->toHaveCount(1);
+})->with([KnowiiNotificationKind::CommentReply, KnowiiNotificationKind::ThreadReply, KnowiiNotificationKind::SpaceChat, KnowiiNotificationKind::SpacePost]);
+
+test('a line about a decision on a report stays as it is when items go, and when a member blocks', function () {
+    $write = nlnWriter(KnowiiNotificationKind::PostComment);
+    $one = $write($this->dan, 'one');
+    $write($this->cleo, 'two');
+    $post = nlnPost($this->dan, $this->space, 'A post of Dan');
+    $case = ModerationCase::factory()->create(['post_id' => $post->id, 'author_id' => $this->dan->id]);
+    foreach (KnowiiNotificationKind::ofModeration() as $kind) {
+        Notification::factory()->forCase($case, $this->ada, $kind)->create(['dedupe_key' => $kind->value.':'.$case->id]);
+    }
+    $lines = fn (): array => Notification::query()->whereNotNull('moderation_case_id')->orderBy('id')->get()->toArray();
+    $before = $lines();
+    expect($before)->toHaveCount(2);
+
+    nlnDelete($one);
+    nlnDelete($post);
+    app(BlocksMembers::class)->block($this->ada, $this->dan);
+    app(BlocksMembers::class)->block($this->ada, $this->cleo);
+    app(DeletesMemberContent::class)->delete($this->dan);
+
+    expect($lines())->toBe($before)
+        ->and(Notification::query()->where('user_id', $this->ada->id)->count())->toBe(2);
+});
+
+/**
+ * What the database locks for the deletes of a callback, in order: "items" or "lines"
+ *
+ * @return list<string>
+ */
+function nlnLocks(Closure $delete): array
+{
+    $locks = [];
+    $isOn = true;
+    DB::listen(static function (QueryExecuted $query) use (&$locks, &$isOn): void {
+        if ($isOn && str_contains($query->sql, 'for update')) {
+            $locks[] = str_contains($query->sql, 'notifications') ? 'lines' : 'items';
+        }
+    });
+    $delete();
+    $isOn = false;
+
+    return $locks;
+}
+
+test('a delete holds its item before the lines', function (KnowiiNotificationKind $kind) {
+    $write = nlnWriter($kind);
+    [$one] = [$write($this->ben, 'one'), $write($this->cleo, 'two')];
+
+    $locks = nlnLocks(fn () => nlnDelete($one));
+
+    expect($locks[0])->toBe('items')->and($locks)->toContain('lines');
+})->with('kinds that bundle');
+
+test('the comments of a post, the replies of a comment and the content of an account are held before the lines about them', function () {
+    $post = nlnPost($this->dan, $this->space, 'The harbour');
+    $comment = nlnComment($this->dan, $post, 'one');
+    nlnComment($this->dan, $post, 'an answer', $comment);
+
+    expect(array_slice(nlnLocks(fn () => app(PrunesNotifications::class)->forCommentsOfPosts([$post->id])), 0, 2))->toBe(['items', 'lines'])
+        // The comment, then its replies
+        ->and(array_slice(nlnLocks(fn () => nlnDelete($comment)), 0, 3))->toBe(['items', 'items', 'lines'])
+        ->and(nlnLocks(fn () => app(DeletesMemberContent::class)->delete($this->dan))[0])->toBe('items');
+});
+
+/**
+ * A second connection, as another request: it holds rows with a lock until the callback ends
+ */
+function nlnWhileHeld(string $table, int $id, Closure $callback): void
+{
+    config(['database.connections.other' => config('database.connections.'.DB::getDefaultConnection())]);
+    // A wait is an error, not a test without an end
+    DB::statement("set lock_timeout = '3s'");
+    $other = DB::connection('other');
+    $other->beginTransaction();
+    try {
+        $other->table($table)->where('id', $id)->lockForUpdate()->value('id');
+        $callback();
+    } finally {
+        $other->rollBack();
+        DB::purge('other');
+        DB::statement('set lock_timeout = 0');
+    }
+}
+
+test('a line never takes an item that another request deletes at this moment, and does not wait for it', function (KnowiiNotificationKind $kind) {
+    withoutTestTransaction(function () use ($kind): void {
+        nlnStart();
+        $write = nlnWriter($kind);
+        [$one, $two, $three] = [$write($this->ben, 'one'), $write($this->cleo, 'two'), $write($this->ben, 'three')];
+
+        nlnWhileHeld($two->getTable(), $two->id, fn () => nlnDelete($one));
+
+        expect(nlnShown($this->ada, $kind)[0])->toBe($three->id);
+        nlnDelete($two);
+        expect(nlnShown($this->ada, $kind))->toBe([$three->id, [$this->ben->id], 1]);
+    });
+})->with('kinds that bundle');
+
+test('the last author of a line is never the one of an item that another request deletes at this moment', function () {
+    withoutTestTransaction(function (): void {
+        nlnStart();
+        $write = nlnWriter(KnowiiNotificationKind::PostComment);
+        [$one, $two, $three] = [$write($this->dan, 'one'), $write($this->cleo, 'two'), $write($this->ben, 'three')];
+
+        nlnWhileHeld('comments', $three->id, fn () => nlnDelete($one));
+
+        $line = nlnLines($this->ada, KnowiiNotificationKind::PostComment)->sole();
+        expect([$line->comment_id, $line->actor_id])->toBe([$two->id, $this->cleo->id])
+            ->and($line->updated_at->equalTo($two->created_at))->toBeTrue();
+    });
+});
+
+test('a line does not wait for an account that goes: it has no author until the next item', function () {
+    withoutTestTransaction(function (): void {
+        nlnStart();
+        $write = nlnWriter(KnowiiNotificationKind::PostComment);
+        [$one, $two] = [$write($this->dan, 'one'), $write($this->cleo, 'two')];
+
+        nlnWhileHeld('users', $this->cleo->id, fn () => nlnDelete($one));
+
+        $line = nlnLines($this->ada, KnowiiNotificationKind::PostComment)->sole();
+        expect([$line->comment_id, $line->actor_id])->toBe([$two->id, null]);
+    });
+});
+
+test('a delete runs again after a deadlock on the lines, and the item goes', function (KnowiiNotificationKind $kind) {
+    withoutTestTransaction(function () use ($kind): void {
+        nlnStart();
+        $write = nlnWriter($kind);
+        $one = $write($this->ben, 'one');
+        $ended = deadlockOnce('delete from "notifications"');
+
+        nlnDelete($one);
+
+        $left = $one->newQuery()->find($one->id);
+        expect($ended)->toHaveCount(1)
+            ->and($left === null || $left->deleted_at !== null)->toBeTrue()
+            ->and(nlnLines($this->ada, $kind))->toHaveCount(0);
+    });
+})->with([KnowiiNotificationKind::PostComment, KnowiiNotificationKind::SpaceChat, KnowiiNotificationKind::SpacePost, KnowiiNotificationKind::LessonNew]);
+
+test('a new item of an account that is gone tells nobody', function () {
+    $write = nlnWriter(KnowiiNotificationKind::ThreadComment);
+    $write($this->cleo, 'one');
+    $before = nlnLines($this->ada, KnowiiNotificationKind::ThreadComment)->toArray();
+    $two = Comment::factory()->onPost(Post::query()->sole())->create(['author_id' => $this->cleo->id]);
+
+    app(LevelTwoWriter::class)->write(KnowiiNotificationKind::ThreadComment, $two, $this->c['community'], $this->space, User::query()->max('id') + 1, new Collection([$this->ada, $this->ben]));
+
+    expect(nlnLines($this->ada, KnowiiNotificationKind::ThreadComment)->toArray())->toBe($before)
+        ->and(Notification::query()->where('comment_id', $two->id)->count())->toBe(0);
+});

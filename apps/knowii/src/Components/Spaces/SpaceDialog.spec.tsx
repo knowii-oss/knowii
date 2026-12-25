@@ -248,7 +248,7 @@ describe('SpaceDialog link spaces (#1294)', () => {
     expect(within(dialog).queryByRole('button', { name: /Who can post/ })).not.toBeInTheDocument();
     const url = within(dialog).getByLabelText('Address of the page');
     await userEvent.type(url, SCRIPT_URL);
-    expect(await within(dialog).findByText('Enter a full address that starts with https:// or http://')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Use an address that starts with http:// or https://')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Create' })).toBeDisabled();
 
     await userEvent.clear(url);

@@ -33,6 +33,11 @@ use Illuminate\Support\Facades\DB;
  */
 final class PruneNotifications implements PrunesNotifications
 {
+    /**
+     * A block and a delete can meet on the lines of a member
+     */
+    private const int ATTEMPTS = 3;
+
     final public function forAccess(Community $community, ?Space $space = null): int
     {
         $rows = Notification::query()->where('community_id', $community->id);
@@ -79,7 +84,7 @@ final class PruneNotifications implements PrunesNotifications
                     ->orWhere(static fn (Builder $inner) => $inner->where('kind', KnowiiNotificationKind::EventNew->value)
                         ->whereIn('event_id', Event::query()->where(static fn (Builder $events) => $events->where('host_id', $blocked->id)->orWhere('created_by', $blocked->id))->select('id')));
             }));
-        });
+        }, self::ATTEMPTS);
     }
 
     final public function forChatMessage(int $chatMessageId): int
@@ -104,6 +109,22 @@ final class PruneNotifications implements PrunesNotifications
     final public function forComments(array $commentIds): int
     {
         return $commentIds === [] ? 0 : $this->withoutItems('comment_id', $commentIds);
+    }
+
+    final public function forCommentsOfPosts(array $postIds): int
+    {
+        if ($postIds === []) {
+            return 0;
+        }
+
+        return DB::transaction(function () use ($postIds): int {
+            // The comments first, then the lines (NotificationLines). In the database: a post can have thousands of comments
+            $comments = Comment::query()->whereIntegerInRaw('post_id', $postIds)->select('id');
+            DB::query()->fromSub((clone $comments)->orderBy('id')->lockForUpdate(), 'held')->count();
+
+            // Every item of a line about a comment is in the same post: no line has an item that is left
+            return $this->delete(Notification::query()->whereIn('comment_id', $comments));
+        });
     }
 
     final public function forPages(array $pageIds): int
@@ -186,7 +207,7 @@ final class PruneNotifications implements PrunesNotifications
             // No name in the event: a line that lost an item is no news, so the open pages say nothing
             NotificationEvents::changed(NotificationLines::keepWithout($column, $ids), isNews: false);
 
-            return $this->delete(Notification::query()->whereIn($column, $ids));
+            return $this->delete(Notification::query()->whereIntegerInRaw($column, $ids));
         });
     }
 
@@ -195,12 +216,13 @@ final class PruneNotifications implements PrunesNotifications
      */
     private function delete(Builder $rows): int
     {
-        $found = (clone $rows)->get(['notifications.id', 'notifications.cuid', 'notifications.user_id', 'notifications.community_id']);
+        // In the order of the ids, as every action that locks lines
+        $found = (clone $rows)->orderBy('notifications.id')->lockForUpdate()->get(['notifications.id', 'notifications.cuid', 'notifications.user_id', 'notifications.community_id']);
         if ($found->isEmpty()) {
             return 0;
         }
 
-        Notification::query()->whereIn('id', $found->modelKeys())->delete();
+        Notification::query()->whereIntegerInRaw('id', $found->modelKeys())->delete();
         NotificationEvents::changed($found);
 
         return $found->count();

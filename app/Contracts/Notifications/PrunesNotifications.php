@@ -58,6 +58,13 @@ interface PrunesNotifications
     public function forChatMessages(array $chatMessageIds): int;
 
     /**
+     * The comments of posts that go with them. Every item of their rows is in the post, so the rows go
+     *
+     * @param  list<int>  $postIds
+     */
+    public function forCommentsOfPosts(array $postIds): int;
+
+    /**
      * @param  list<int>  $pageIds
      */
     public function forPages(array $pageIds): int;

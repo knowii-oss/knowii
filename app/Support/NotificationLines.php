@@ -34,7 +34,7 @@ final class NotificationLines
                 .' else (select parent.author_id from comments as parent where parent.id = other.parent_id) end',
         ]],
         'chat_message_id' => ['table' => 'chat_messages', 'live' => self::LIVE.' and '.self::NOT_A_MENTION, 'kinds' => [
-            KnowiiNotificationKind::ThreadReply->value => 'other.parent_id = subject.parent_id',
+            KnowiiNotificationKind::ThreadReply->value => 'other.space_id = subject.space_id and other.parent_id = subject.parent_id',
             KnowiiNotificationKind::SpaceChat->value => 'other.space_id = subject.space_id and other.parent_id is null',
         ]],
         'post_id' => ['table' => 'posts', 'live' => self::LIVE.' and '.self::NOT_A_MENTION, 'kinds' => [
@@ -65,10 +65,10 @@ final class NotificationLines
         select id from notifications where id in (
             select id from notifications where kind = ? and %COLUMN% = any(cast(? as bigint[]))
             union
-            select line.id from %TABLE% as other
-            join notifications as line on line.actor_id = other.author_id and line.kind = ? and line.read_at is null
-            join %TABLE% as subject on subject.id = line.%COLUMN%
-            where other.id = any(cast(? as bigint[])) and %SAME%
+            select line.id from notifications as line join %TABLE% as subject on subject.id = line.%COLUMN%
+            where line.kind = ? and line.read_at is null
+                and line.actor_id = any(array(select distinct author_id from %TABLE% where id = any(cast(? as bigint[]))))
+                and exists (select 1 from %TABLE% as other where other.id = any(cast(? as bigint[])) and other.author_id = line.actor_id and %SAME%)
         ) order by id for update
         SQL;
 
@@ -97,24 +97,28 @@ final class NotificationLines
         SQL;
 
     /**
-     * The first item that is left is the subject, and the last one gives the author and the date. A line whose new items all
-     * went is seen, as it was before they came
+     * The first item that is left is the subject, and the last one gives the author and the date. A line that an email can
+     * hold is seen again when its new items all went.
+     *
+     * The items that the line takes are held until the commit. An item that another transaction deletes at this moment is
+     * locked `for update`: it is not left. An account that goes leaves the line without an author. So a transaction that holds
+     * lines never waits for an item or for an account
      */
     private const string KEEP = <<<'SQL'
         update notifications
-        set %COLUMN% = oldest.id, actor_id = newest.author_id, updated_at = newest.created_at,
+        set %COLUMN% = oldest.id, actor_id = (select users.id from users where users.id = newest.author_id for key share skip locked), updated_at = newest.created_at,
             seen_at = coalesce(line.seen_at, case when newest.created_at < line.unseen_since then cast(? as timestamp) end)
         from notifications as line
         join %TABLE% as subject on subject.id = line.%COLUMN%
-        cross join lateral (select other.id %LEFT% order by other.id limit 1) as oldest
-        cross join lateral (select other.author_id, other.created_at %LEFT% order by other.id desc limit 1) as newest
+        cross join lateral (select other.id %LEFT% order by other.id limit 1 for key share of other skip locked) as oldest
+        cross join lateral (select other.author_id, other.created_at %LEFT% order by other.id desc limit 1 for key share of other skip locked) as newest
         where notifications.id = line.id and line.id = any(cast(? as bigint[]))
         returning notifications.id, notifications.cuid, notifications.user_id, notifications.community_id
         SQL;
 
     /**
-     * Call it before the items go or become markers, in the transaction that does it. A fixed number of queries, whatever the
-     * number of lines
+     * Call it before the items go or become markers, in the transaction that does it, when that transaction holds the items
+     * with `for update`: the items first, then the lines. A fixed number of queries, whatever the number of lines
      *
      * @param  'post_id'|'comment_id'|'chat_message_id'|'page_id'  $column
      * @param  list<int>  $ids  the items that go
@@ -124,7 +128,7 @@ final class NotificationLines
     {
         $gone = self::listOf($ids);
 
-        return self::keep($column, $ids, static fn (string $kind): array => [self::LINES, [$kind, $gone, $kind, $gone]]);
+        return self::keep($column, $ids, static fn (string $kind): array => [self::LINES, [$kind, $gone, $kind, $gone, $gone]]);
     }
 
     /**

@@ -10,7 +10,6 @@ use App\Contracts\Posts\DeletesPosts;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiReportItemKind;
 use App\Events\Spaces\SpaceContentChanged;
-use App\Models\Comment;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\User;
@@ -92,7 +91,7 @@ class DeletePost implements DeletesPosts
             // Before the cascade: a line of the notifications that holds other posts stays with them
             $prunes = app(PrunesNotifications::class);
             $prunes->forPosts([$post->id]);
-            $prunes->forComments(array_values(Comment::query()->where('post_id', $post->id)->get(['id'])->map(static fn (Comment $comment): int => $comment->id)->all()));
+            $prunes->forCommentsOfPosts([$post->id]);
             $post->delete();
 
             return false;

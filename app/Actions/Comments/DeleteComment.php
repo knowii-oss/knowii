@@ -110,10 +110,12 @@ class DeleteComment implements DeletesComments
     }
 
     /**
+     * Held until the commit, before the lines of the notifications (NotificationLines)
+     *
      * @return list<int>
      */
     private static function replyIds(Comment $comment): array
     {
-        return array_values(Comment::query()->where('parent_id', $comment->id)->get(['id'])->map(static fn (Comment $reply): int => $reply->id)->all());
+        return array_values(Comment::query()->where('parent_id', $comment->id)->orderBy('id')->lockForUpdate()->get(['id'])->map(static fn (Comment $reply): int => $reply->id)->all());
     }
 }
