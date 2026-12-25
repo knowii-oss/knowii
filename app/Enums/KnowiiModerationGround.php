@@ -49,8 +49,8 @@ enum KnowiiModerationGround: string
     /**
      * What the rule forbids, in one sentence: the one source of these words, for the author (the statement of reasons, in the
      * application, the API and the email) and for the team (the fields of a removal). WARNING: the words are the ones of the
-     * list in section 2 of the content policy (`resources/legal-templates/content-policy.md` and the hosted text): a change of
-     * the policy changes them too. ModerationGroundTest compares them.
+     * list in section 2 of the content policy (the template and the hosted text): a change of the policy changes them too.
+     * ModerationGroundTest compares them.
      */
     public function explanation(): string
     {

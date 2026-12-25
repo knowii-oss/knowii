@@ -44,6 +44,11 @@ class CommunityResource extends AbstractKnowiiJsonResource
             ];
         }
 
+        // The person reads the queue of the reports ("delete content") and, with a token, has `moderation:read`: asked once
+        $readsCases = $this->serializeLargeFields
+            && InvitationGrants::tokenAllows($user, 'moderation:read')
+            && Gate::forUser($user)->allows('viewAny', [ModerationCase::class, $community]);
+
         return [
             'cuid' => $this->cuid,
             'name' => $this->name,
@@ -74,17 +79,13 @@ class CommunityResource extends AbstractKnowiiJsonResource
             // The open reports that the member may decide on (#1394, design 6.4 point 1), with the large fields: for a person
             // who reads the queue ("delete content") and, with a token, only with `moderation:read`. Absent for everyone else
             'open_moderation_cases' => $this->when(
-                $this->serializeLargeFields
-                    && InvitationGrants::tokenAllows($user, 'moderation:read')
-                    && Gate::forUser($user)->allows('viewAny', [ModerationCase::class, $community]),
+                $readsCases,
                 fn () => ModerationCases::openCount($user, $community),
             ),
             // What each rule of a removal forbids, by the value of the rule (#1480): the author reads the same sentence in the
             // statement. For the same people as the count above
             'moderation_rules' => $this->when(
-                $this->serializeLargeFields
-                    && InvitationGrants::tokenAllows($user, 'moderation:read')
-                    && Gate::forUser($user)->allows('viewAny', [ModerationCase::class, $community]),
+                $readsCases,
                 static fn (): array => KnowiiModerationGround::explanations(),
             ),
             'created_at' => $this->created_at,

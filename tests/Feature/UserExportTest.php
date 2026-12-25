@@ -376,7 +376,8 @@ test('the export names the notifications that an email held (#1393)', function (
     $row = collect(json_decode($files['activity.json'], true)['mail_deliveries'])->firstWhere('cuid', $delivery->cuid);
 
     expect($row['notifications'] ?? null)->toBe([$line->cuid])
-        ->and($row['conversations'] ?? null)->toBe([$message->conversation->cuid]);
+        ->and($row['conversations'] ?? null)->toBe([$message->conversation->cuid])
+        ->and($files['README.txt'])->toContain('the identifiers of the notifications and the conversations that it held');
 });
 
 test('the export lists the follows and the levels of the member without any text or name of another member (#1475)', function () {

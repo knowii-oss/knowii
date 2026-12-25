@@ -564,7 +564,7 @@ test('the legal texts and their templates tell about the emails about replies, m
         'the record of each email, with the notifications and the conversations that it held,',
         'The moment of the next notification email: until no notification and no direct message waits for an email.',
     ];
-    $agreement = 'the emails of the service, which can hold the text of a reply, of a mention or of a direct message.';
+    $agreement = 'the emails of the service, which can hold the text of a reply, of a mention or of a direct message';
     $purpose = 'the emails about replies, mentions and direct messages with the text of the reply, of the mention or of the message';
 
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
@@ -618,3 +618,29 @@ test('each section of a legal page has an id from its words, so that "Report con
         ->and(substr_count($html, 'id="fees-costs"'))->toBe(1)
         ->and(substr_count($html, '<h2'))->toBe(3);
 });
+
+test('the legal texts and their templates tell about the emails about a decision on a report (#1480, ADR 0081)', function (string $file, array $sentences) {
+    $files = [resource_path('legal-templates/'.$file), base_path('deploy/knowii.net/legal/'.$file)];
+    foreach ($files as $path) {
+        $text = (string) file_get_contents($path);
+        foreach ($sentences as $sentence) {
+            expect($text)->toContain($sentence);
+        }
+    }
+})->with([
+    'the content policy' => ['content-policy.md', [
+        'you get a statement in your account, and normally also by email: what was removed, which rule applies',
+        'Normally we also tell you the decision by email.',
+    ]],
+    'the privacy policy' => ['policy.md', [
+        'For an email about a decision on a report, we keep which notification it goes with.',
+        'The emails about a decision on a report stop with them.',
+        'the author can get an email with the decision: the title or the first words of the removed content, the name of the community, the rule, the note of the team and how to contest.',
+        'each member who sent one can get an email with the kind of content, the name of the community, the result and how to contest. This email does not name the author.',
+    ]],
+    'the data processing agreement' => ['dpa.md', ['the text of a reply, of a mention or of a direct message, or a decision on a report.']],
+]);
+
+test('the lists of sub-processors name the emails about a decision on a report (#1480)', function (string $path) {
+    expect((string) file_get_contents(base_path($path)))->toContain('the emails about a decision on a report with the title or the first words of the content, the rule and the note of the team');
+})->with(['resources/legal-templates/subprocessors.example.json', 'deploy/knowii.net/legal/subprocessors.json']);

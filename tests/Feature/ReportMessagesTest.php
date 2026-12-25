@@ -239,6 +239,13 @@ test('a second run writes nothing twice, and the database holds the rule (#1480)
     expect(fn () => DB::transaction(fn () => Notification::factory()->forCase($case, $this->reporter)->create()))->toThrow(QueryException::class, 'notifications_moderation_case_unique');
 });
 
+test('these lines wait for no notification email: they have an email of their own (#1480, #1393)', function () {
+    rmtDecide(rmtCase(), RMT_REMOVE);
+
+    expect(Notification::query()->whereIn('kind', ['moderation_decision', 'report_result'])->pluck('unseen_since')->all())->toBe([null, null])
+        ->and(DB::table('notification_mail_waits')->count())->toBe(0);
+});
+
 test('two reporters of one item: each line opens the own report (#1480)', function () {
     $case = rmtCase();
     $second = Report::factory()->on($case)->by($this->c['admin'])->create();

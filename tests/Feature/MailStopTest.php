@@ -618,7 +618,12 @@ test('no other mail has the one-click headers: every mail class that is not a no
         if ($class === NotificationMail::class || is_subclass_of($class, NotificationMail::class)) {
             continue;
         }
-        $mail = (new ReflectionClass($class))->newInstanceWithoutConstructor();
+        $reflection = new ReflectionClass($class);
+        if ($reflection->isAbstract()) {
+            // A base has no mail of its own: the classes that extend it are in this folder too
+            continue;
+        }
+        $mail = $reflection->newInstanceWithoutConstructor();
         $headers = method_exists($mail, 'headers') ? $mail->headers()->text : [];
         expect(array_keys($headers))->not->toContain('List-Unsubscribe')->not->toContain('List-Unsubscribe-Post');
     }

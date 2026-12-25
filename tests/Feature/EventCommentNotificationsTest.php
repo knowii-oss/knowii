@@ -91,7 +91,7 @@ test('a first-level comment on an event tells its host, with the title, the targ
         ->and($line['title'])->toBe('Weekly review')
         ->and($line['excerpt'])->toBe('Thank you for the session See you next week')
         ->and($line['space'])->toBe(['cuid' => $this->space->cuid, 'slug' => $this->space->slug, 'name' => 'Office hours'])
-        ->and($line['target'])->toBe(['post_slug' => null, 'post_cuid' => null, 'comment_cuid' => $comment->cuid, 'chat_message_cuid' => null, 'thread_cuid' => null, 'resource_cuid' => null, 'resource_slug' => null, 'page_slug' => null, 'event_cuid' => $this->event->cuid, 'event_slug' => $this->event->slug])
+        ->and($line['target'])->toBe(['post_slug' => null, 'post_cuid' => null, 'comment_cuid' => $comment->cuid, 'chat_message_cuid' => null, 'thread_cuid' => null, 'resource_cuid' => null, 'resource_slug' => null, 'page_slug' => null, 'event_cuid' => $this->event->cuid, 'event_slug' => $this->event->slug, 'report_cuid' => null, 'decision_cuid' => null])
         ->and($line['event_starts_at'])->toBeNull();
 });
 
