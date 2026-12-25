@@ -58,7 +58,7 @@ final class DeleteMemberContent implements DeletesMemberContent
                 $prunes = app(PrunesNotifications::class);
                 $prunes->forPosts($removed);
                 // The cascades remove the comments of the member, with their reactions, mentions and usages
-                $prunes->forComments(self::ids(Comment::query()->whereIn('post_id', $removed)));
+                $prunes->forCommentsOfPosts($removed);
                 Post::query()->whereIn('id', $removed)->delete();
             }
 
@@ -191,14 +191,15 @@ final class DeleteMemberContent implements DeletesMemberContent
     }
 
     /**
-     * The next chunk of ids of a query whose rows leave it when they are handled.
+     * The next chunk of ids of a query whose rows leave it when they are handled. The rows are held until the commit, before
+     * the lines of the notifications (NotificationLines).
      *
      * @param  Builder<Post>|Builder<Comment>|Builder<ChatMessage>  $query
      * @return list<int>
      */
     private static function nextIds(Builder $query): array
     {
-        return self::ids($query->orderBy('id')->limit(self::CHUNK));
+        return self::ids($query->orderBy('id')->limit(self::CHUNK)->lockForUpdate());
     }
 
     /**

@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\Log;
  */
 class DeletePage implements DeletesPages
 {
+    private const int ATTEMPTS = 3;
+
     final public function delete(User $user, Page $page): void
     {
         Gate::forUser($user)->authorize('managePages', $page->space);
@@ -26,10 +28,12 @@ class DeletePage implements DeletesPages
         // Read before the delete: the material files of the lesson or the section go after it (#1336)
         $files = ContentFiles::ofPage($page);
         DB::transaction(static function () use ($page): void {
+            // Another delete at the same moment ends first: this one then finds nothing (404)
+            Page::query()->whereKey($page->id)->lockForUpdate()->firstOrFail();
             // Before the cascade: a line of the notifications that holds other lessons stays with them
             app(PrunesNotifications::class)->forPages([$page->id]);
             $page->delete();
-        });
+        }, self::ATTEMPTS);
         $files->deleteAfterCommit();
 
         Log::info('Page deleted', ['page' => $page->cuid]);

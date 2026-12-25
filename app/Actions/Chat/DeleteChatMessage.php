@@ -58,15 +58,15 @@ class DeleteChatMessage implements DeletesChatMessages
 
     private static function leaveMarker(ChatMessage $message): void
     {
-        DB::transaction(static function () use ($message) {
-            $message->update(['body' => '', 'body_html' => '', 'deleted_at' => now()]);
-            $message->mentions()->delete();
-            $message->reactions()->delete();
-            $message->uploadUsages()->delete();
-            // The message stays as a marker: its notifications go (#1474), the cascade does not cover a soft delete
-            app(PrunesNotifications::class)->forChatMessage($message->id);
+        DB::transaction(static function () use ($message): void {
+            // The row of this attempt, held before the lines of the notifications (NotificationLines)
+            $locked = ChatMessage::query()->whereKey($message->id)->lockForUpdate()->firstOrFail();
+            $locked->update(['body' => '', 'body_html' => '', 'deleted_at' => now()]);
+            $locked->mentions()->delete();
+            $locked->reactions()->delete();
+            $locked->uploadUsages()->delete();
 
-            $parent = $message->parent;
+            $parent = $locked->parent;
             if ($parent !== null) {
                 $last = $parent->replies()->whereNull('deleted_at')->max('created_at');
                 $parent->update([
@@ -74,7 +74,11 @@ class DeleteChatMessage implements DeletesChatMessages
                     'last_reply_at' => $last,
                 ]);
             }
-        });
+
+            // The message stays as a marker: its notifications go (#1474), the cascade does not cover a soft delete
+            app(PrunesNotifications::class)->forChatMessage($message->id);
+        }, TeamRemovals::ATTEMPTS);
+        $message->refresh();
 
         Log::info('Chat message deleted', ['message' => $message->cuid]);
         ChatMessageEvents::dispatch(ChatMessageEvents::DELETED, $message);

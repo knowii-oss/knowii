@@ -42,6 +42,12 @@ it('breaks a long name of an author', () => {
   expect(screen.getByText('Ada Lovelace')).toHaveClass('min-w-0', 'wrap-anywhere');
 });
 
+it('keeps the space of a comment above a message that a link opens (#1393)', () => {
+  renderItem();
+
+  expect(screen.getByRole('article', { name: 'Message by Ada Lovelace' })).toHaveClass('scroll-mt-24');
+});
+
 describe('the actions of a member on their own message', () => {
   it('offers the edit and the delete in a chat space', () => {
     renderItem();

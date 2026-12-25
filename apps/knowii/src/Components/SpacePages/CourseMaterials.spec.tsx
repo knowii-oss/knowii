@@ -115,7 +115,7 @@ describe('CourseMaterials', () => {
     await userEvent.type(within(dialog).getByLabelText('Address'), 'example.com/list');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
 
-    expect(await within(dialog).findByText('Enter an address that starts with http:// or https://')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Use an address that starts with http:// or https://')).toBeInTheDocument();
     expect(addLink).not.toHaveBeenCalled();
 
     await userEvent.clear(within(dialog).getByLabelText('Address'));
