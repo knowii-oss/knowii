@@ -4,7 +4,7 @@ import { chatMessageFormSchema, knowiiApiClient, MAX_LENGTH_CHAT_MESSAGE, useApp
 import { FaPaperPlane } from 'react-icons/fa6';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
-import { Button, MarkdownEditor } from '@/Components/ui';
+import { Button, cn, MarkdownEditor, useCoarsePointer } from '@/Components/ui';
 
 export interface ChatComposerProps {
   id: string;
@@ -39,8 +39,12 @@ export interface ChatComposerProps {
 }
 
 /**
- * The message field of a chat (#1185): Markdown with mentions and images. Enter sends, Shift+Enter adds a line, Up
- * arrow in an empty field edits the last own message, Escape cancels an edit.
+ * The message field of a chat (#1185): Markdown with mentions and images. Up arrow in an empty field edits the last own
+ * message, Escape cancels an edit.
+ *
+ * What Enter does follows the main pointer of the device (#1582). With a mouse or a touchpad, Enter sends and Shift+Enter
+ * adds a line. With a finger, Enter adds a line and the button sends: the keyboard of a phone has no Shift+Enter.
+ * Ctrl+Enter and Cmd+Enter send on every device. The hint says which one it is, and so does the Enter key of a phone.
  */
 export function ChatComposer({
   id,
@@ -59,6 +63,7 @@ export function ChatComposer({
   const [value, setValue] = useState(initialValue);
   const [sending, setSending] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const coarsePointer = useCoarsePointer();
   const mentions = useMentionSource(communityCuid);
   const images = useImageUploader(communityCuid);
   const renderPreview = useMemo(
@@ -97,9 +102,11 @@ export function ChatComposer({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      void send();
+    if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.nativeEvent.isComposing) {
+      if (!coarsePointer || event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        void send();
+      }
       return;
     }
     if (event.key === 'ArrowUp' && value === '' && onEditLast) {
@@ -112,6 +119,8 @@ export function ChatComposer({
       onCancel();
     }
   };
+
+  const verb = onCancel ? 'saves' : 'sends';
 
   return (
     // The room has a limited height: a tall composer (several images that wait, #1207) takes 70% of it at most and scrolls,
@@ -134,6 +143,7 @@ export function ChatComposer({
             onKeyDown={onKeyDown}
             autoFocus={autoFocus}
             compact
+            enterKeyHint={coarsePointer ? 'enter' : 'send'}
             renderPreview={renderPreview}
             mentions={mentions}
             images={images}
@@ -143,14 +153,27 @@ export function ChatComposer({
             aria-describedby={`${id}-hint`}
           />
         </div>
-        <p id={`${id}-hint`} className="text-xs text-muted compact-editor:col-span-2 compact-editor:row-start-2">
-          Enter sends, Shift+Enter adds a line
-          {/* One line at most where there is little room; a screen reader reads it all */}
-          <span className="compact-editor:sr-only">
-            {onEditLast ? ', Up arrow edits your last message' : ''}
-            {onCancel ? ', Escape cancels' : ''}
-          </span>
-          .
+        <p
+          id={`${id}-hint`}
+          className={cn(
+            'text-xs text-muted compact-editor:col-span-2 compact-editor:row-start-2',
+            // With little room and a finger, the Enter key of the phone says it: the messages get the line
+            coarsePointer && 'compact-editor:sr-only',
+          )}
+        >
+          {coarsePointer ? (
+            `Enter adds a line, the button ${verb}. On a keyboard, Ctrl+Enter or Cmd+Enter ${verb}.`
+          ) : (
+            <>
+              Enter {verb}, Shift+Enter adds a line
+              {/* One line at most where there is little room; a screen reader reads it all */}
+              <span className="compact-editor:sr-only">
+                {onEditLast ? ', Up arrow edits your last message' : ''}
+                {onCancel ? ', Escape cancels' : ''}
+              </span>
+              .
+            </>
+          )}
         </p>
         <span className="flex gap-2 compact-editor:col-start-2 compact-editor:row-start-1 compact-editor:self-end">
           {onCancel && (
