@@ -30,6 +30,7 @@ Names are in English. One concept has one name everywhere: in the database, the 
 | upload                   | attachment, file                                  | A file a member sent (images first)                                                                                                                                                                                                              |
 | report                   | flag, complaint                                   | The notice of one person about one item (a post, a comment, a chat message, a direct message, a resource, an event or a member profile): a row of `reports` (`App\Models\Report`, ADR 0081). The screens also say "report" for a moderation case |
 | moderation case          | ticket, review, report (in the code)              | One reported item, the reports of people on it and the decision of the team (`App\Models\ModerationCase`, ADR 0081). The screens say "report": the queue "Reports", a case page "Report on a post"                                               |
+| decision about you       | sanction, strike, verdict                         | The message to the author of an item when the team removed the item or the person (the kind `moderation_decision`, ADR 0081). The message to a person who reported is the result of a report (`report_result`)                                   |
 
 ## PHP
 

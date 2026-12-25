@@ -1,6 +1,6 @@
 # Reports and the moderation queue for the Knowii Platform (2026-12-19)
 
-Status: APPROVED on 2026-12-19 (the five questions of section 14 answered as recommended). The whole design is built: slices R1 to R5, and the reports of events (section 13, point 9). #1480 (section 13, point 10) is not a slice of this design. Release test of the screens: [release-test.md](release-test.md). Tracking issue: #1394. Decision records: [ADR 0081](../../adr/0081-a-report-opens-a-moderation-case-per-item.md), written with slice R1; it amends [ADR 0028](../../adr/0028-direct-messages.md) (point 3: nobody moderates direct messages; the amendment is written in ADR 0028 with slice R2c) and [ADR 0014](../../adr/0014-explicit-foreign-keys-instead-of-polymorphic-relations.md) for one check and one delete rule (section 4.3).
+Status: APPROVED on 2026-12-19 (the five questions of section 14 answered as recommended). The whole design is built: slices R1 to R5, and the reports of events (section 13, point 9). #1480 (section 13, point 10) is not a slice of this design; its first part, the messages about a decision on a report (7.2, points 1 to 9), is built. Release test of the screens: [release-test.md](release-test.md). Tracking issue: #1394. Decision records: [ADR 0081](../../adr/0081-a-report-opens-a-moderation-case-per-item.md), written with slice R1; it amends [ADR 0028](../../adr/0028-direct-messages.md) (point 3: nobody moderates direct messages; the amendment is written in ADR 0028 with slice R2c) and [ADR 0014](../../adr/0014-explicit-foreign-keys-instead-of-polymorphic-relations.md) for one check and one delete rule (section 4.3).
 Reviewed once against the regulation text and the code on 2026-12-19.
 
 This design covers #1394: a member reports a post, a comment, a chat message, a direct message, a resource, an event or a member profile; the team of the community decides in a queue; the reporter and the author learn the result. It touches #1480 (the account messages and the Care list send the result: section 7), #1393 (email), #1395 (deactivation, after the launch), #1446 (word filters and thresholds), #1447 (restrictions of one member), #1696 (clear a profile field) and #1431 (the import). The model of form is the [events design](../events/design.md). The [notification design](../notifications/design.md) ("the notification design" below, with its section numbers) is not changed: this design fills its rows 20 and 21 and the "Reports" part of its Care list (7.3).
@@ -292,17 +292,30 @@ Shown to a member of the community who is not the author, on an item that is not
 1. Deciders: the count in the community menu (6.4, point 1), live.
 2. Reporter: the status after the send (article 16(4)), and the state in "Your reports".
 3. Author: the statement in "Decisions about your content". The marker of a removed post or comment shows to its author only: "Removed by the team of <community>. See why", linked to the statement; the author is read from the case (4.4, point 5). The server sends the decision (`removal_case_cuid`) with the marker to that person only, with a token only when it has `reports:read`; no other reader gets the key.
-4. No line in the bell before #1480: the notification design gives these kinds to slice 6.
+4. The bell: #1480 (7.2).
 
 ### 7.2 What #1480 adds
 
-1. Kind 20 `report_new` (level 1, "Needs you") to each decider of a case, at once, when a case opens and when a new person reports on it. One open row per decider and case (bundling of ADR 0042, point 15); the line says the reason and the place ("Report: Harassment or hate in <space>", "Report: Spam in a direct message"), never an excerpt and never a name of a reporter. "Why did I get this?": "You moderate <community>."
-2. Kind 21 `report_result` (level 0, "Account") to each reporter when the case is decided, gone or not decided, and to the author on a removal of content or membership. The line for a reporter: "Your report was handled: Removed", with the reason "You sent a report."; for an author: "Your <kind> in <community> was removed. See why", with the reason "Your content was removed." (row 21 of the notification design gives one reason for both; the author needs their own).
-3. The item column `notifications.moderation_case_id` (cascade) and the check of ADR 0042 point 7 with one more column.
-4. The read-time access check of ADR 0042 point 19 does not hold for a level 0 row of a former member: a removed member must still read their statement. #1480 gives level 0 rows the rule "the recipient is the reporter or the author of the case", not the membership.
-5. The rows are pruned with the case (cascade). When a decider loses the right, their kind 20 rows must go too: the prune job of ADR 0042 point 23 runs on a change of who can view a space, not on `PATCH moderator-permissions`, and it does not check the rank. #1480 adds both triggers (a change of the moderator rights, a change of a role) and the rank check for kind 20.
-6. The Care list (notification design 7.3) shows "Reports" with the same count and links to the queue; the care mail counts open cases.
-7. Email with #1393: kind 20 at once for deciders; kind 21 always (level 0, legal duty, no stop link). The check at the last moment of a mail (notification design 6.2, point 5: "under an open report"; 6.8, point 8: "reported content is not sent") reads `ModerationCases::hasOpenCase()` that slice R1 provides.
+#1480 comes in parts. The first part, the messages about a decision (points 1 to 9), is built. The other parts (points 10 to 13) are next. Where the build differs from the first version of this section, the point gives the reason.
+
+**The messages about a decision (built, [ADR 0081](../../adr/0081-a-report-opens-a-moderation-case-per-item.md), section "The messages")**
+
+1. Two kinds of level 0 ("Account"): `report_result` to each reporter when the case is decided, gone or not decided, and `moderation_decision` to the author when the decision removes the content, the membership or both. This section had one kind for both people. Reason: the two people read other words, open other rows and have another right to the line, so one kind would need a second field to tell them apart.
+2. The line of a reporter: "Your report on a <kind> in <community> was handled: removed", with the reason "You sent a report." The line of an author: "Your <kind> in <community> was removed", with ", and you were removed from the community" when both went, or "You were removed from <community>". "Why did I get this?" of the author: "The team of <community> decided about your content or your membership." This section had "Your content was removed." Reason: that sentence is wrong for a removal of the member only. The subject of the email to the author is the line itself. Reason: the person knows what happened before they open the email.
+3. The item column `notifications.moderation_case_id` (cascade) and the check of ADR 0042 point 7 with one more column. One line per person, case and kind.
+4. The access to these lines is the role in the case (the author of an acting decision, or a reporter whose report stands), not the membership: a person who left or was removed reads the line, the statement and the email. A mute, a block and a level of a space change nothing. A token also needs `reports:read`.
+5. The person who decided gets no line and no email about their own report. Reason: they know the result, because they chose it. The result and the statement stay readable in "Your reports".
+6. The email goes at once, seen or not, with no stop link and no choice of the member. An address that is not verified, or that the mail provider reported (a bounce or a complaint), gets no email, also for the statement of the author. Reason: a send to such an address does not reach the person and harms the delivery of every other email; the message waits in the account.
+7. The email to the author holds the whole statement of 11.3 and the note of the team, and not the copy of the content. Reason: a removed content does not travel by email, and its copy is in "Your reports" for the author only. The email to a reporter holds the kind of item, the community, the result and the way to contest: never the title or the text, the author, the rule or the note. Neither email names who reported or who decided.
+8. One account gets at most 10 emails of each of the two kinds in 24 hours (`Constants::MODERATION_MAILS_PER_ACCOUNT_PER_DAY`), counted under a lock of the account. Over the limit, the line in the application is the message, and the log names the case, never the account. Reason: a clean-up can close many cases at once, and one person must not get an email for each. For the same reason these emails use the queue, the rate limit and the hold of the notification mail (ADR 0054): the last part of the monthly quota stays for the sign-in links.
+9. The server gives every word: the line (`message`), the statement, the result and the way to contest (`result_text` of a report, one source with the statement: `ModerationStatement::howToContest()`). Every result says how to contest, not only "Not decided". Reason: article 16(5) asks for the way to contest with each decision.
+
+**Next**
+
+10. Kind 20 `report_new` (level 1, "Needs you") to each decider of a case, at once, when a case opens and when a new person reports on it. One open row per decider and case (bundling of ADR 0042, point 15); the line says the reason and the place ("Report: Harassment or hate in <space>", "Report: Spam in a direct message"), never an excerpt and never a name of a reporter. "Why did I get this?": "You moderate <community>."
+11. The rows are pruned with the case (cascade). When a decider loses the right, their kind 20 rows must go too: the prune job of ADR 0042 point 23 runs on a change of who can view a space, not on `PATCH moderator-permissions`, and it does not check the rank. #1480 adds both triggers (a change of the moderator rights, a change of a role) and the rank check for kind 20.
+12. The Care list (notification design 7.3) shows "Reports" with the same count and links to the queue; the care mail counts open cases.
+13. The email of kind 20, at once for deciders. The check at the last moment of a mail (notification design 6.2, point 5: "under an open report"; 6.8, point 8: "reported content is not sent") reads `ModerationCases::hasOpenCase()` that slice R1 provides.
 
 ## 8. The API
 
@@ -442,12 +455,12 @@ For `resources/legal-templates/terms.md`, section 8, point 2: "You can contest a
 
 Built at read time from the case by the server (`App\Support\ModerationStatement`, the field `statement` of a decision), in "Decisions about your content" and, with #1480, in the account message and its email. **The rule: the statement never says that something was removed when it was kept.** A decision removes the content, or the member, or both, and each sentence follows what this decision removed:
 
-1. "On <date>, the team of <community> removed your <kind> <"title" or the first words>." Or: "removed you from <community>." Both: "removed your <kind> <...> and removed you from <community>."
+1. "On <date>, the team of <community> removed your <kind> <"title" or the first words>." Or: "removed you from <community>." Both: "removed your <kind> <...> and removed you from <community>." The quote is the title, else the first words of the content, else "Picture: <alternative text>" for a content that is a picture alone. The first words are the text of the author, so only the author reads them. A removal of the member only quotes nothing.
 2. "It breaks: <the rule of the content policy, by name> / a rule of this community." Then the note of the team, which names the law or the rule and says why when the rule is "Illegal content" or "A rule of this community" (decision 19).
 3. "This started with a report of a member." Or: "The team found it." (slice R5). "A person of the team decided. No automated tool was used." The source is given for every kind, a direct message too (article 17(3)(b)); the reporter is never named.
 4. For a removed content: "Your <kind> is removed everywhere on the platform, for good." For a removal from the community: "The removal stops you from joining the community again by yourself, until the team lets you back." Both sentences when both were removed.
-5. "If you think this is wrong, write to <contact> within six months. If the team was wrong, it can let you back in, and you can post your text again from the copy below. You can also go to a court." "It can let you back in" goes with the removal of the member only, and "you can post your text again" with a removed content whose copy the reader gets.
-6. Below, the copy of the content as plain text, under "What was removed" when the decision removed the content, else under "What the decision was about".
+5. "If you think this is wrong, write to <contact> within six months. If the team was wrong, it can let you back in, and you can post your text again from its copy in "Your reports". You can also go to a court." "It can let you back in" goes with the removal of the member only, and "you can post your text again" with a removed content whose copy the reader gets. The words name the page and not "the copy below", because the email has no copy (7.2, point 7).
+6. Below, the copy of the content as plain text, under "What was removed" when the decision removed the content, else under "What the decision was about". On the page only: the email has the points 1 to 5 and the note.
 
 ### 11.4 Proposed words of the privacy policy
 
@@ -508,7 +521,7 @@ Server first, then screens. Each slice is one pull request, with the definition 
    - A draft is read by its host, the owner and the admins only. An admin can report the draft of another host. When a reported event goes back to draft, a moderator still decides on the copy, and gets neither the text of today nor the address of the event. The members who could read the item (10.3, point 2) are then the owner and the admins.
    - A moderator cancels the event of any host that they can see, and deletes only the event of a host with a lower rank.
    - The copy has the date in the time zone of the event, so a new date after a "Keep it" is a change of the item; a new meeting link or place is not.
-10. Then #1480 (not a slice of this design): kinds 20 and 21, `notifications.moderation_case_id`, the level 0 rule and the prune triggers of 7.2, the Care list part, and with #1393 the emails.
+10. Then #1480 (not a slice of this design): first the messages about a decision with their emails (7.2, points 1 to 9: built), then kind 20 with its prune triggers and its email, then the Care list part.
 
 Order: R1, R1b, R2a, R2b, R2c, then R3 and R4, then R5. R3 needs R1 and R2. R5, #1480 and the email of #1393 land before the move: a statement must reach a removed member without a visit to the page (article 16(5) "without undue delay", article 17 "provide").
 
@@ -547,4 +560,4 @@ Later:
 1. Whether a menu on the post page and on a comment already exists in a branch of the UI review, so that "More actions" joins it rather than adding a second one (6.1).
 2. The next ADR number at the time of R1.
 3. Whether `PlainText::clean` keeps line breaks for the text of a report (rules.md rule 13).
-4. Whether the read-time check of notifications already skips level 0 rows (7.2, point 4), when #1480 starts.
+4. Whether the read-time check of notifications already skips level 0 rows (7.2, point 4). Checked with #1480: it did not; these rows now follow the role in the case.

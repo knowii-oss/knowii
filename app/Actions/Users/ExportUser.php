@@ -5,6 +5,7 @@ namespace App\Actions\Users;
 use App\Constants;
 use App\Contracts\Users\ExportsUsers;
 use App\Enums\KnowiiModerationCaseStatus;
+use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiReportItemKind;
 use App\Models\AccessGroup;
 use App\Models\ChatMessage;
@@ -556,13 +557,15 @@ final class ExportUser implements ExportsUsers
 
     /**
      * The notifications of the member (#1474, ADR 0042): the kind, the community, the items by cuid and the dates. Never
-     * a text of content and never the name of the member who caused them.
+     * a text of content and never the name of the member who caused them. A line about a decision on a report (#1480) names
+     * the report of the member, or the decision about them, as `reports.json` does.
      *
      * @return Generator<int, Row>
      */
     private function notifications(User $user): Generator
     {
-        foreach (Notification::query()->where('user_id', $user->id)->with(['post:id,cuid', 'comment:id,cuid', 'chatMessage:id,cuid', 'event:id,cuid'])->lazyById(self::CHUNK) as $notification) {
+        $reports = Report::query()->where('reporter_id', $user->id)->pluck('cuid', 'moderation_case_id');
+        foreach (Notification::query()->where('user_id', $user->id)->with(['post:id,cuid', 'comment:id,cuid', 'chatMessage:id,cuid', 'event:id,cuid', 'moderationCase:id,cuid'])->lazyById(self::CHUNK) as $notification) {
             yield [
                 'cuid' => $notification->cuid,
                 'kind' => $notification->kind->value,
@@ -571,6 +574,8 @@ final class ExportUser implements ExportsUsers
                 'comment' => $notification->comment?->cuid,
                 'chat_message' => $notification->chatMessage?->cuid,
                 'event' => $notification->event?->cuid,
+                'report' => $notification->kind === KnowiiNotificationKind::ReportResult ? $reports->get($notification->moderation_case_id) : null,
+                'moderation_decision' => $notification->kind === KnowiiNotificationKind::ModerationDecision ? $notification->moderationCase?->cuid : null,
                 'seen_at' => $this->date($notification->seen_at),
                 'read_at' => $this->date($notification->read_at),
                 'created_at' => $this->date($notification->created_at),
@@ -715,13 +720,13 @@ final class ExportUser implements ExportsUsers
      */
     private function mailDeliveries(User $user): Generator
     {
-        foreach (MailDelivery::query()->where('user_id', $user->id)->with(['items.notification', 'items.conversation'])->lazyById(self::CHUNK) as $delivery) {
+        foreach (MailDelivery::query()->where('user_id', $user->id)->with(['items.notification', 'items.conversation', 'notification:id,cuid'])->lazyById(self::CHUNK) as $delivery) {
             yield [
                 'cuid' => $delivery->cuid,
                 'kind' => $delivery->kind->value,
                 'status' => $delivery->status->value,
                 'provider_email_id' => $delivery->provider_email_id,
-                'notifications' => $delivery->items->map(static fn (MailDeliveryItem $item): ?string => $item->notification?->cuid)->filter()->values()->all(),
+                'notifications' => $delivery->items->toBase()->map(static fn (MailDeliveryItem $item): ?string => $item->notification?->cuid)->push($delivery->notification?->cuid)->filter()->unique()->values()->all(),
                 'conversations' => $delivery->items->map(static fn (MailDeliveryItem $item): ?string => $item->conversation?->cuid)->filter()->values()->all(),
                 'claimed_at' => $this->date($delivery->claimed_at),
                 'sent_at' => $this->date($delivery->sent_at),
@@ -1298,7 +1303,7 @@ final class ExportUser implements ExportsUsers
         $descriptions = [
             'account.json' => 'your account and your profile, with the choice of who sees each profile field, and the accounts of other providers that you connected to sign in (the provider, your identifier there and the dates), with the entitlement keys that the provider reported for you and the date of the last check, your time zone, the date of your last visit (a date, no hour), your choice to be in the member lists and your choice of pop-ups, whether the notification emails to your address are stopped after a report of our mail provider (the reason, the date, the address and the count of temporary failures), the groups of notification emails that you stopped (and when, for a stop with the link of an email), the communities whose notification emails you stopped (and when), and when you get notification emails (the rhythm, the quiet hours and the end of a pause)',
             'memberships.json' => 'your communities, your role and the state of your "Getting started" card in each (`getting_started`: open, hidden by you, or done; empty without a card), the communities you own, your access groups (and whether you were added by hand or by an entitlement rule), the tags that the managers of a community put on you (the name, who sees it: the members or the managers only, and the date), the invitations sent to your email address (with the access groups and the member tags that each gives when you join, whether it hides you from the member lists when you join, and whether our mail provider reported that the invitation email could not be delivered), the rows of the imports of invitations from a file with your address (the community, the date, whether the invitation hides you from the member lists, whether the invitation went out and why a row was refused), the communities where a manager removed you and where you cannot join again by yourself, and the invite links through which you joined a community (the community, the cuid and the name of the link, and the date)',
-            'activity.json' => 'the lessons you marked as done, your quiz results, your answers to events (the event by its identifier and its title, and your answer: yes, replay only or no), what you read in chat spaces and conversations, the members you blocked, where you were mentioned, your notifications (kind, community, the items by identifier and the dates, never a text), the threads that you follow or muted and the level that you chose for each space, the date when you last visited each space, your API tokens, your sessions, the invitation emails that you sent in the last days (the community and the time), and the record of each email that we sent you (its kind, its state, its dates, the number that our mail provider gave it and the identifiers of the notifications that it held, without its subject or its text)',
+            'activity.json' => 'the lessons you marked as done, your quiz results, your answers to events (the event by its identifier and its title, and your answer: yes, replay only or no), what you read in chat spaces and conversations, the members you blocked, where you were mentioned, your notifications (kind, community, the items by identifier, with the report that you sent or the decision about you, and the dates, never a text), the threads that you follow or muted and the level that you chose for each space, the date when you last visited each space, your API tokens, your sessions, the invitation emails that you sent in the last days (the community and the time), and the record of each email that we sent you (its kind, its state, its dates, the number that our mail provider gave it and the identifiers of the notifications that it held, without its subject or its text)',
             'posts.json' => 'your posts (Markdown)',
             'comments.json' => 'your comments (Markdown) on posts, resources and events, with the cuid and the title of what they answer',
             'pages.json' => 'the pages and lessons you wrote (Markdown)',
