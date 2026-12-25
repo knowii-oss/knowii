@@ -35,7 +35,7 @@ trait ApiResponses
     /**
      * Success
      *
-     * @param  array<string, bool|int|string|array<string, int|null>|null>|null  $metadata
+     * @param  array<string, bool|int|string|array<string, int|null>|list<array<string, string>>|null>|null  $metadata
      * @param  array<mixed>|JsonResource|null  $data  the JSON payload of the endpoint
      */
     final public static function success(string $message = 'Success', ?array $metadata = null, array|JsonResource|null $data = null, int $statusCode = Response::HTTP_OK): JsonResponse

@@ -117,6 +117,50 @@ final class NotificationLines
         SQL;
 
     /**
+     * The last comment of each line that is not seen, in the order of the page of comments (CommentThread): the member saw
+     * the line when the page shows this comment, because the page shows the ones before it too. What the member saw earlier
+     * (`unseen_since`) does not count. The lines of one item (%ITEM% is its column in `comments`), by one query
+     */
+    private const string LINES_THAT_END_ON = <<<'SQL'
+        select line.id from notifications as line
+        join comments as subject on subject.id = line.comment_id
+        where line.user_id = ? and line.seen_at is null and subject.%ITEM% = ? and (
+            select other.id from comments as other
+            left join comments as threads on threads.id = other.parent_id
+            where other.%ITEM% = subject.%ITEM% and (other.id = subject.id or (
+                (%SAME%) and %LIVE% and other.created_at >= coalesce(line.unseen_since, subject.created_at)
+                and other.author_id is distinct from line.user_id
+                and not exists (select 1 from user_blocks where blocker_id = line.user_id and blocked_id = other.author_id)
+            ))
+            order by row(%POSITION%) desc limit 1
+        ) = any(cast(? as bigint[]))
+        SQL;
+
+    /**
+     * The lines of the member about the comments of an item that are not seen, and whose last comment is one of these
+     *
+     * @param  'post_id'|'community_resource_id'|'event_id'  $item
+     * @param  list<int>  $commentIds
+     * @return list<int>
+     */
+    public static function endingOn(User $user, string $item, int $itemId, array $commentIds): array
+    {
+        ['live' => $live, 'kinds' => $kinds] = self::BUNDLES['comment_id'];
+        $same = [];
+        foreach ($kinds as $kind => $condition) {
+            $same[] = "line.kind = '".$kind."' and ".$condition;
+        }
+        $sql = strtr(self::LINES_THAT_END_ON, [
+            '%SAME%' => '('.implode(') or (', $same).')',
+            '%LIVE%' => strtr($live, ['%COLUMN%' => 'comment_id']),
+            '%ITEM%' => $item,
+            '%POSITION%' => strtr(CommentThread::POSITION, ['comments.' => 'other.']),
+        ]);
+
+        return array_values(array_map(static fn (Notification $line): int => $line->id, Notification::query()->fromQuery($sql, [$user->id, $itemId, self::listOf($commentIds)])->all()));
+    }
+
+    /**
      * Call it before the items go or become markers, in the transaction that does it, when that transaction holds the items
      * with `for update`: the items first, then the lines. A fixed number of queries, whatever the number of lines
      *

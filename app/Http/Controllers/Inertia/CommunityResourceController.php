@@ -57,7 +57,7 @@ class CommunityResourceController extends Controller
             // The pagination of the comments (ADR 0073): the page loads the next ones
             'commentsPagination' => $comments['metadata']['pagination'],
             // The lines about this page: the client marks them as seen when the tab is visible (#1393). A partial reload has none
-            'unseenNotifications' => static fn (): array => UnseenOnPage::of($request->user(), $resource),
+            'unseenNotifications' => static fn (): array => UnseenOnPage::of($request->user(), $resource, $comments['shown']),
             'permissions' => [
                 'canComment' => Gate::check('comment', $resource),
                 'canModerate' => Gate::check('moderate', $space),

@@ -1,4 +1,5 @@
 import type { LegalPageSlug } from '../../constants';
+import type { UnseenLine } from '../comment.schema';
 import type { DateTime } from '../date-time.intf';
 import type { Nullable } from '../nullable.intf';
 import type { SocialMediaLinkProperty } from '../social-media-link.schema';
@@ -43,10 +44,11 @@ export type InertiaSharedProps<T = NonNullable<unknown>> = T & {
    */
   catchUp?: { since: string } | null;
   /**
-   * The lines about the page of a post, a resource or an event that the member did not see yet (#1393). WARNING: aligned with
-   * App\Support\UnseenOnPage (back-end). NotificationsProvider marks them as seen when the tab is visible
+   * The lines about the page of a post, a resource or an event, and about the first page of its comments, that the member did
+   * not see yet (#1393, #1853). WARNING: aligned with App\Support\UnseenOnPage (back-end). NotificationsProvider marks them as
+   * seen when the tab is visible
    */
-  unseenNotifications?: { cuid: string; updated_at: string }[];
+  unseenNotifications?: UnseenLine[];
   // FIXME improve types
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   errorBags: any;

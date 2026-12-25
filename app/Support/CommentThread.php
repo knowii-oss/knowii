@@ -22,6 +22,12 @@ use Illuminate\Http\Request;
 final class CommentThread
 {
     /**
+     * The order of the page: the threads oldest first, and in each thread its top-level comment, then its replies oldest
+     * first. `threads` is the top-level comment of a reply. NotificationLines finds the last comment of a line with it
+     */
+    public const string POSITION = 'COALESCE(threads.created_at, comments.created_at), COALESCE(threads.id, comments.id), comments.parent_id IS NOT NULL, comments.created_at, comments.id';
+
+    /**
      * The page of the request (`limit` and `offset`): at most Constants::COMMENTS_PER_PAGE comments
      */
     public static function pagination(Request $request): Pagination
@@ -38,21 +44,21 @@ final class CommentThread
     }
 
     /**
+     * `shown` is what UnseenOnPage reads: the comments of this page, or null when it holds all of them
+     *
      * @param  ?User  $reader  The author of a marker reads that the team removed it (ModerationCases::attachRemovals())
-     * @return array{items: Collection<int, Comment>, metadata: array{totalCount: int, pagination: array<string, int|null>}}
+     * @return array{items: Collection<int, Comment>, metadata: array{totalCount: int, pagination: array<string, int|null>}, shown: list<int>|null}
      */
     public static function page(Post|CommunityResource|Event $subject, Pagination $pagination, ?User $reader): array
     {
         $total = $subject->comments()->count();
 
-        // The order of the page: the threads oldest first, and in each thread its top-level comment, then its replies
-        // oldest first
         /** @var Collection<int, Comment> $rows */
         $rows = $subject->comments()
             ->reorder()
             ->leftJoin('comments as threads', 'threads.id', '=', 'comments.parent_id')
             ->select('comments.*')
-            ->orderByRaw('COALESCE(threads.created_at, comments.created_at), COALESCE(threads.id, comments.id), comments.parent_id IS NOT NULL, comments.created_at, comments.id')
+            ->orderByRaw(self::POSITION)
             ->skip($pagination->offset)
             ->take($pagination->limit)
             ->with(['author', 'reactions'])
@@ -97,6 +103,10 @@ final class CommentThread
             $items->push($thread);
         }
 
-        return ['items' => $items, 'metadata' => ['totalCount' => $total, 'pagination' => $pagination->metadata($total)]];
+        return [
+            'items' => $items,
+            'metadata' => ['totalCount' => $total, 'pagination' => $pagination->metadata($total)],
+            'shown' => $rows->count() === $total ? null : array_values($rows->map(static fn (Comment $row): int => $row->id)->all()),
+        ];
     }
 }
