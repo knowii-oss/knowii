@@ -92,6 +92,28 @@ describe('ConfirmDialog (#1577)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('keeps the focus on the button when Escape comes while the action runs, also after a refusal', async () => {
+    let finish: (error: string) => void = () => undefined;
+    const onConfirm = vi.fn(() => new Promise<string>((resolve) => (finish = resolve)));
+    const dialog = await open({ onConfirm });
+    const confirm = within(dialog).getByRole('button', { name: 'Delete the garden' });
+    await userEvent.click(confirm);
+
+    await userEvent.keyboard('{Escape}');
+    expect(dialog).toBeInTheDocument();
+    expect(confirm).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(confirm).toHaveFocus();
+
+    await act(async () => finish('Not allowed'));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not allowed');
+    expect(confirm).toHaveFocus();
+    // The action is over: Escape closes, and the focus goes back to the control that opened the question
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus());
+  });
+
   it('runs the action once when Enter comes twice in the field, and "Cancel" is off meanwhile', async () => {
     let finish: () => void = () => undefined;
     const onConfirm = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));

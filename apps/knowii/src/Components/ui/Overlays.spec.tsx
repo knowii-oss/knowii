@@ -86,6 +86,25 @@ describe('Dialog', () => {
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
+  it('keeps the focus when its owner refuses to close: Escape, and a click outside the panel', async () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog open onClose={onClose} title="Send the message" footer={<Button loading>Send</Button>}>
+        <input aria-label="Name" />
+      </Dialog>,
+    );
+    const button = await screen.findByRole('button', { name: /Send/ });
+    act(() => button.focus());
+
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(button).toHaveFocus();
+
+    await userEvent.click(document.querySelector('[class*="bg-black/70"]') as HTMLElement);
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(button).toHaveFocus();
+  });
+
   it('calls onAfterClose once it is closed', async () => {
     const onAfterClose = vi.fn();
     const { rerender } = render(
