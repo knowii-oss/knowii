@@ -14,8 +14,8 @@ namespace App\Support;
  * pictures with their alternative text, the videos with their address, and the code blocks. A text with nothing else
  * than code blocks gives their code. A mention is its text, for every reader (ADR 0044).
  *
- * The work has a limit: the reading of the words stops when the excerpt is known, and after MAX_STEPS tags and pieces of
- * text. The counts search the whole HTML for a fixed text, without reading it.
+ * The work has a limit: the reading of the words stops when the excerpt is known, after MAX_BYTES of text, and after
+ * MAX_STEPS tags and pieces of text. The counts search the whole HTML for a fixed text, without reading it.
  */
 final readonly class ContentPreview
 {
@@ -35,6 +35,12 @@ final readonly class ContentPreview
      * The words of a long text are read by pieces of this size at most
      */
     private const int PIECE_BYTES = 2048;
+
+    /**
+     * The reading starts no new piece of text after this many bytes of text. The spaces and the characters that show
+     * nothing count too. An excerpt of 200 characters needs far less, also when each character is an escaped sign
+     */
+    private const int MAX_BYTES = 8000;
 
     /**
      * The reading goes over this many tags and pieces of text at most, and an element that the excerpt leaves out is one of
@@ -58,7 +64,7 @@ final readonly class ContentPreview
         $videos = substr_count($html, '<div class="video-embed ');
 
         $excerpt = self::words($html, $length, false);
-        if ($excerpt === '' && $images === 0 && $videos === 0) {
+        if ($excerpt === '' && $images === 0 && $videos === 0 && str_contains($html, self::CODE_BLOCK)) {
             $excerpt = self::words($html, $length, true);
         }
 
@@ -78,10 +84,12 @@ final readonly class ContentPreview
         $text = '';
         // At least this many characters of the excerpt are in the text
         $known = 0;
+        // The bytes of text that were read, without the tags
+        $read = 0;
         $offset = 0;
         $end = strlen($html);
 
-        for ($step = 0; $step < self::MAX_STEPS && $offset < $end && $known <= $length; $step++) {
+        for ($step = 0; $step < self::MAX_STEPS && $read < self::MAX_BYTES && $offset < $end && $known <= $length; $step++) {
             if ($html[$offset] === '<') {
                 $offset = self::afterTag($html, $offset, $withCode);
 
@@ -90,6 +98,7 @@ final readonly class ContentPreview
 
             $piece = self::piece($html, $offset);
             $offset += strlen($piece);
+            $read += strlen($piece);
 
             if (trim($piece) === '') {
                 // The line break between two blocks

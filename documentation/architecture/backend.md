@@ -472,7 +472,7 @@ Every answer with a post holds a preview: `excerpt` (`Constants::POST_EXCERPT_LE
 1. The excerpt keeps the words of the headings, paragraphs, quotes, lists and tables, in order, on one line. It leaves out the pictures with their alternative text, a video alone on its line, and the code blocks. A post with only code blocks gives their code; a post with only pictures or videos has an empty excerpt. A mention is its text for every reader.
 2. The counts are the pictures and the videos that the text shows. The renderer escapes every "<" that a member types, so a count of the tags is exact.
 3. The thumbnail is the smallest stored version of the first picture. A picture of another site gives none: the Content Security Policy refuses its host unless the operator adds it.
-4. The work has a limit: the reading stops when the excerpt is known, and after 1,000 tags and pieces of text. A text with more than that before its first words has a shorter excerpt, or none.
+4. The work has a limit: the reading stops when the excerpt is known, after about 8,000 bytes of text (spaces and characters that show nothing count too), and after 1,000 tags and pieces of text. A text with more than that before its first words has a shorter excerpt, or none.
 
 The other excerpts (notifications, "Where I am", moderation cases, calendar files) use `App\Support\Excerpt::of()`, which reads the Markdown source.
 
