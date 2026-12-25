@@ -11,6 +11,7 @@ import { ChatComposer } from './ChatComposer';
 import { ChatMessageItem } from './ChatMessageItem';
 import { ThreadPanel } from './ThreadPanel';
 import type { ChatBackend } from './chat-backend';
+import { useStickToBottom } from './use-stick-to-bottom';
 
 // The live channel of the room: the channel of the chat space, or of the conversation (#1186)
 export type ChatRoomLive = { type: 'space'; communityCuid: string; spaceCuid: string } | { type: 'conversation'; conversationCuid: string };
@@ -77,6 +78,7 @@ export function ChatRoom(props: ChatRoomProps) {
   const { showToast } = useAppData();
   const [messages, setMessages] = useState<ChatMessage[]>(props.initialMessages);
   const [hasMore, setHasMore] = useState(props.hasMore);
+  const olderRef = useRef<HTMLDivElement>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [editingCuid, setEditingCuid] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<ChatMessage | null>(null);
@@ -85,8 +87,9 @@ export function ChatRoom(props: ChatRoomProps) {
   const [deleting, setDeleting] = useState(false);
   const [threadOf, setThreadOf] = useState<ChatMessage | null>(null);
   const [replies, setReplies] = useState<ChatMessage[] | null>(null);
-  const logRef = useRef<HTMLOListElement>(null);
-  const stickToBottom = useRef(true);
+  // The newest message at the bottom: the log goes there on load and when a message comes, and stays there when its height
+  // changes, unless the member reads older ones (#1582)
+  const { listRef: logRef, attachList: attachLog, onScroll: onLogScroll, stickToBottom } = useStickToBottom(messages);
   // A link from a notification (#1484): `?thread={cuid}#message-{cuid}`. The message gets the focus once it is in the page.
   const [jump, setJump] = useState<{ cuid: string; inThread: boolean } | null>(null);
   const handledJump = useRef<typeof jump>(null);
@@ -105,14 +108,6 @@ export function ChatRoom(props: ChatRoomProps) {
     (scope: string, typing: boolean) => (typing ? notifyTyping(scope) : stopTyping(scope)),
     [notifyTyping, stopTyping],
   );
-
-  // The newest message at the bottom: scroll there on load and when a message arrives, unless the member reads older ones
-  useEffect(() => {
-    const log = logRef.current;
-    if (log && stickToBottom.current) {
-      log.scrollTop = log.scrollHeight;
-    }
-  }, [messages]);
 
   // Remember what the member read (unread markers)
   const lastCuid = messages.at(-1)?.cuid;
@@ -215,7 +210,7 @@ export function ChatRoom(props: ChatRoomProps) {
     void followLink();
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, [listMessages, openThreadOf]);
+  }, [listMessages, openThreadOf, stickToBottom]);
 
   useEffect(() => {
     if (!jump || handledJump.current === jump) {
@@ -226,13 +221,15 @@ export function ChatRoom(props: ChatRoomProps) {
       const element = document.getElementById(`${jump.inThread ? 'thread-message' : 'message'}-${jump.cuid}`);
       if (element) {
         handledJump.current = jump;
-        stickToBottom.current = false;
+        if (!jump.inThread) {
+          stickToBottom.current = false;
+        }
         element.scrollIntoView({ block: 'center' });
         element.focus({ preventScroll: true });
       }
     }, delay);
     return () => clearTimeout(timer);
-  }, [jump, messages, replies]);
+  }, [jump, messages, replies, stickToBottom]);
 
   const loadOlder = async () => {
     const oldest = messages[0];
@@ -253,10 +250,14 @@ export function ChatRoom(props: ChatRoomProps) {
       sortByTime([...result.data.messages.filter((item) => !current.some((shown) => shown.cuid === item.cuid)), ...current]),
     );
     setHasMore(result.data.hasMore);
-    // Keep the messages that the member was reading in place
+    // Keep the messages that the member was reading in place. The button goes with the last page: the log takes its focus
+    const buttonGoes = !result.data.hasMore && olderRef.current?.contains(document.activeElement);
     requestAnimationFrame(() => {
       if (log) {
         log.scrollTop = log.scrollHeight - before;
+        if (buttonGoes) {
+          log.focus({ preventScroll: true });
+        }
       }
     });
   };
@@ -368,12 +369,6 @@ export function ChatRoom(props: ChatRoomProps) {
       {props.presence.showHereNow && props.presence.channel !== null && presence.members.length > 0 && (
         <HereNowButton communitySlug={props.communitySlug} members={presence.members} />
       )}
-      {hasMore && (
-        <LoadMoreButton size="sm" onClick={() => void loadOlder()} loading={loadingOlder}>
-          Load older messages
-        </LoadMoreButton>
-      )}
-
       {messages.length === 0 ? (
         <EmptyState
           icon="💬"
@@ -383,40 +378,47 @@ export function ChatRoom(props: ChatRoomProps) {
           className="min-h-0 overflow-hidden"
         />
       ) : (
-        <ol
-          ref={logRef}
+        <div
+          ref={attachLog}
           role="log"
           aria-label="Messages"
           aria-live="polite"
           tabIndex={0}
-          onScroll={(event) => {
-            const log = event.currentTarget;
-            stickToBottom.current = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-          }}
-          className="flex grow flex-col overflow-y-auto rounded-lg border border-border bg-well p-2"
+          onScroll={onLogScroll}
+          className="min-h-0 grow basis-0 overflow-y-auto rounded-lg border border-border bg-well p-2"
         >
-          {messages.map((message) => (
-            <li key={message.cuid}>
-              {message.cuid === props.firstUnreadCuid && (
-                <p
-                  role="separator"
-                  aria-label="New messages"
-                  className="my-2 flex items-center gap-2 text-xs font-bold text-secondary-text"
-                >
-                  <span aria-hidden="true" className="h-px grow bg-secondary" />
-                  New messages
-                  <span aria-hidden="true" className="h-px grow bg-secondary" />
-                </p>
-              )}
-              <ChatMessageItem
-                {...item}
-                message={message}
-                editing={editingCuid === message.cuid}
-                onOpenThread={backend.thread ? (m) => void openThread(m) : undefined}
-              />
-            </li>
-          ))}
-        </ol>
+          {hasMore && (
+            // Not a message: a screen reader does not say its changes ("Loading") as news of the log
+            <div ref={olderRef} aria-live="off">
+              <LoadMoreButton size="sm" onClick={() => void loadOlder()} loading={loadingOlder} className="py-1">
+                Load older messages
+              </LoadMoreButton>
+            </div>
+          )}
+          <ol>
+            {messages.map((message) => (
+              <li key={message.cuid}>
+                {message.cuid === props.firstUnreadCuid && (
+                  <p
+                    role="separator"
+                    aria-label="New messages"
+                    className="my-2 flex items-center gap-2 text-xs font-bold text-secondary-text"
+                  >
+                    <span aria-hidden="true" className="h-px grow bg-secondary" />
+                    New messages
+                    <span aria-hidden="true" className="h-px grow bg-secondary" />
+                  </p>
+                )}
+                <ChatMessageItem
+                  {...item}
+                  message={message}
+                  editing={editingCuid === message.cuid}
+                  onOpenThread={backend.thread ? (m) => void openThread(m) : undefined}
+                />
+              </li>
+            ))}
+          </ol>
+        </div>
       )}
 
       <TypingIndicator typists={presence.typists('')} />

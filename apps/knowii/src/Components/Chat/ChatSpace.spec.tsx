@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import type { ChatMessage, Community, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { emitPresenceHere, emitSocketEvent, emitWhisper, joinedPresenceChannels, sentWhispers } from '@/test-utils/fake-echo';
@@ -31,6 +32,7 @@ function renderChat(
   messages: ChatMessage[],
   firstUnreadCuid: string | null = null,
   presence: { enabled: boolean; visible: boolean } | null = null,
+  hasMore = false,
 ) {
   render(
     <AppDataProvider>
@@ -38,7 +40,7 @@ function renderChat(
         community={community}
         space={space}
         initialMessages={messages}
-        hasMore={false}
+        hasMore={hasMore}
         firstUnreadCuid={firstUnreadCuid}
         currentUserCuid="me"
         canWrite
@@ -70,6 +72,51 @@ describe('ChatSpace', () => {
     const line = within(log).getByRole('separator', { name: 'New messages' });
     expect(line.closest('li')).toHaveTextContent('Second');
     expect(knowiiApiClient.communities.chat.markAsRead).toHaveBeenCalledWith('c1', 's1', 'm3');
+  });
+
+  it('is a log around a list: a screen reader counts the messages (#1597)', async () => {
+    renderChat([message('m1', 'First'), message('m2', 'Second')]);
+
+    const log = screen.getByRole('log', { name: 'Messages' });
+    expect(within(log).getByRole('list').children).toHaveLength(2);
+    const { violations } = await axe.run(log, { runOnly: ['list', 'listitem', 'aria-allowed-role'] });
+    expect(violations).toEqual([]);
+  });
+
+  describe('"Load older messages"', () => {
+    const older = (hasMore: boolean) =>
+      vi.spyOn(knowiiApiClient.communities.chat, 'list').mockResolvedValue({
+        ok: true,
+        message: '',
+        data: { messages: [message('m1', 'The old one')], hasMore },
+      });
+    const renderNewest = () => {
+      renderChat([message('m5', 'Newest')], null, null, true);
+      return screen.getByRole('log', { name: 'Messages' });
+    };
+
+    it('is the first row of the log, and is not read as news', async () => {
+      older(true);
+      const log = renderNewest();
+      const button = within(log).getByRole('button', { name: 'Load older messages' });
+      expect(button.closest('[aria-live]')).toHaveAttribute('aria-live', 'off');
+
+      await userEvent.click(button);
+
+      expect(await within(log).findByText('The old one')).toBeInTheDocument();
+      // There is more: the button stays, with the focus
+      expect(button).toHaveFocus();
+    });
+
+    it('gives the focus to the log when the last page takes the button away', async () => {
+      older(false);
+      const log = renderNewest();
+
+      await userEvent.click(within(log).getByRole('button', { name: 'Load older messages' }));
+
+      await waitFor(() => expect(log).toHaveFocus());
+      expect(screen.queryByRole('button', { name: 'Load older messages' })).not.toBeInTheDocument();
+    });
   });
 
   it('sends with Enter, adds a line with Shift+Enter', async () => {
