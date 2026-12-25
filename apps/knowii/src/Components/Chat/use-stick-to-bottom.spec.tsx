@@ -1,44 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import type { ListLayout } from '@/test-utils/list-layout';
+import { stubListLayout } from '@/test-utils/list-layout';
 import { useStickToBottom } from './use-stick-to-bottom';
 
-// jsdom has no layout: the list gets its sizes here, and the test says when it changes size
-const layout = { scrollHeight: 1000, clientHeight: 400 };
-const originalObserver = globalThis.ResizeObserver;
-const observers = new Set<{ targets: Element[]; run: () => void }>();
-
-function resizeTo(clientHeight: number): void {
-  layout.clientHeight = clientHeight;
-  act(() => observers.forEach((observer) => observer.run()));
-}
+let layout: ListLayout;
+const resizeTo = (clientHeight: number) => layout.resize(clientHeight);
 
 beforeEach(() => {
-  layout.scrollHeight = 1000;
-  layout.clientHeight = 400;
-  observers.clear();
-  globalThis.ResizeObserver = class {
-    private readonly entry: { targets: Element[]; run: () => void };
-    constructor(callback: ResizeObserverCallback) {
-      this.entry = { targets: [], run: () => callback([], this) };
-    }
-    observe(target: Element) {
-      this.entry.targets.push(target);
-      observers.add(this.entry);
-    }
-    unobserve() {
-      // Not needed here
-    }
-    disconnect() {
-      observers.delete(this.entry);
-    }
-  };
-  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => layout.scrollHeight);
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => layout.clientHeight);
+  layout = stubListLayout(1000, 400);
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
-  globalThis.ResizeObserver = originalObserver;
+  layout.restore();
 });
 
 function List({ count, kept = null, shown = true }: { count: number; kept?: string | null; shown?: boolean }) {
@@ -79,13 +54,40 @@ describe('useStickToBottom (#1582)', () => {
 
   it('stays at the bottom when a message gets higher: an image loads', () => {
     render(<List count={1} />);
-    const [observer] = [...observers];
-    expect(observer?.targets).toEqual([list(), ...list().children]);
+    expect(layout.observed()).toEqual([[list(), ...list().children]]);
 
     layout.scrollHeight = 1300;
     resizeTo(400);
 
     expect(list().scrollTop).toBe(1300);
+  });
+
+  it('stays at the bottom when messages get higher one after the other: the scroll event of a move comes late', () => {
+    render(<List count={1} />);
+    scrollTo(600);
+
+    // The list moves to the bottom, and the next images load before the event of that move
+    layout.scrollHeight = 1200;
+    resizeTo(400);
+    layout.scrollHeight = 1800;
+    fireEvent.scroll(list());
+    resizeTo(400);
+
+    expect(list().scrollTop).toBe(1800);
+  });
+
+  it('leaves the bottom when the reader scrolls up, and comes back to it with the reader', () => {
+    const { rerender } = render(<List count={1} />);
+    scrollTo(600);
+    scrollTo(300);
+    // Down again, not to the bottom
+    scrollTo(400);
+    rerender(<List count={2} />);
+    expect(list().scrollTop).toBe(400);
+
+    scrollTo(550);
+    rerender(<List count={3} />);
+    expect(list().scrollTop).toBe(1000);
   });
 
   it('keeps the place of a reader of older messages, when a message comes and when the list changes size', () => {
@@ -104,15 +106,15 @@ describe('useStickToBottom (#1582)', () => {
     const { rerender, unmount } = render(<List count={1} />);
     scrollTo(100);
     rerender(<List count={1} shown={false} />);
-    expect(observers.size).toBe(0);
+    expect(layout.observed()).toHaveLength(0);
 
     rerender(<List count={1} />);
-    expect(observers.size).toBe(1);
+    expect(layout.observed()).toHaveLength(1);
     resizeTo(300);
     expect(list().scrollTop).toBe(1000);
 
     unmount();
-    expect(observers.size).toBe(0);
+    expect(layout.observed()).toHaveLength(0);
   });
 
   describe('with an element to keep in view', () => {
@@ -168,8 +170,36 @@ describe('useStickToBottom (#1582)', () => {
       expect(list().scrollTop).toBe(630);
     });
 
+    it('leaves the list where the element is once it is not kept any more', () => {
+      const { rerender } = render(<List count={1} />);
+      scrollTo(600);
+      placeKept(-200, 50);
+      rerender(<List count={1} kept="kept" />);
+      expect(list().scrollTop).toBe(300);
+      fireEvent.scroll(list());
+
+      rerender(<List count={1} />);
+
+      expect(list().scrollTop).toBe(300);
+    });
+
+    it('goes back to the bottom after it when it did not take the list away: messages came meanwhile', () => {
+      const { rerender } = render(<List count={1} />);
+      scrollTo(600);
+      placeKept(200, 50);
+      rerender(<List count={1} kept="kept" />);
+      layout.scrollHeight = 1400;
+      rerender(<List count={2} kept="kept" />);
+      expect(list().scrollTop).toBe(600);
+
+      rerender(<List count={2} />);
+
+      expect(list().scrollTop).toBe(1400);
+    });
+
     it('lets the reader scroll away from it: a message that comes does not bring them back', () => {
       const { rerender } = render(<List count={1} kept="kept" />);
+      scrollTo(600);
       placeKept(520, 50);
       scrollTo(200);
 

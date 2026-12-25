@@ -1,0 +1,62 @@
+import { act } from '@testing-library/react';
+import { vi } from 'vitest';
+
+export interface ListLayout {
+  /**
+   * The height of what the lists hold: a number, or a function of the element
+   */
+  scrollHeight: number | ((element: HTMLElement) => number);
+  clientHeight: number;
+  /**
+   * What the running observers watch, one list of elements per observer
+   */
+  observed: () => Element[][];
+  /**
+   * Says to the observers that a size changed: `clientHeight` first, when it is given
+   */
+  resize: (clientHeight?: number) => void;
+  restore: () => void;
+}
+
+/**
+ * jsdom has no layout: gives sizes to the lists that scroll, and a ResizeObserver that runs when the test says so. The test
+ * calls `restore()` and `vi.restoreAllMocks()` at its end. A position is not limited to the end of the list, as it is in a
+ * browser.
+ */
+export function stubListLayout(scrollHeight: ListLayout['scrollHeight'], clientHeight: number): ListLayout {
+  const originalObserver = globalThis.ResizeObserver;
+  const observers = new Set<{ targets: Element[]; run: () => void }>();
+  globalThis.ResizeObserver = class {
+    private readonly entry: { targets: Element[]; run: () => void };
+    constructor(callback: ResizeObserverCallback) {
+      this.entry = { targets: [], run: () => callback([], this) };
+    }
+    observe(target: Element) {
+      this.entry.targets.push(target);
+      observers.add(this.entry);
+    }
+    unobserve() {
+      // Not needed here
+    }
+    disconnect() {
+      observers.delete(this.entry);
+    }
+  };
+  const layout: ListLayout = {
+    scrollHeight,
+    clientHeight,
+    observed: () => [...observers].map((observer) => observer.targets),
+    resize: (height = layout.clientHeight) => {
+      layout.clientHeight = height;
+      act(() => observers.forEach((observer) => observer.run()));
+    },
+    restore: () => {
+      globalThis.ResizeObserver = originalObserver;
+    },
+  };
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return typeof layout.scrollHeight === 'number' ? layout.scrollHeight : layout.scrollHeight(this);
+  });
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => layout.clientHeight);
+  return layout;
+}
