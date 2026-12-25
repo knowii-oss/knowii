@@ -304,6 +304,8 @@ describe('the typed texts of a chat go with the access (#1582)', () => {
   });
   const ALL = { plans: 'a', talk: 'b', lounge: 'c', grace: 'd', books: 'e' };
   const navigation = (...spaces: string[]) => propsOf({ community: 'harbour', spaces: [...spaces, { publicChat: 'lounge' }] });
+  // What a person who is not a member gets (CommunityResource)
+  const left = { ...navigation('plans', 'talk'), community: { cuid: 'harbour', slug: 'harbour', is_member: false } };
 
   beforeEach(async () => {
     await visit('/community/harbour/space/talk', navigation('plans', 'talk'));
@@ -329,6 +331,12 @@ describe('the typed texts of a chat go with the access (#1582)', () => {
     expect(texts()).toEqual({ ...ALL, books: '' });
   });
 
+  it('none while the person is a member, on any page of the community', async () => {
+    await visit('/community/harbour/space/plans', { ...left, community: { ...left.community, is_member: true } });
+
+    expect(texts()).toEqual(ALL);
+  });
+
   it('none at a wrong address', async () => {
     await visit('/community/harbour/space/nothing', { status: 404 }, { component: 'Error', status: 404 });
 
@@ -337,9 +345,10 @@ describe('the typed texts of a chat go with the access (#1582)', () => {
 
   it.each([
     ['refuses the reader, whose page names nothing', { kind: 'community', community: null }, 'Communities/NoAccess', 403],
-    ['shows its public page, which only a person who is not a member gets', navigation('plans', 'talk'), 'Communities/Public', 200],
+    ['shows its public page to a person who is not a member', left, 'Communities/Public', 200],
+    ['shows a public space to a person who is not a member', left, 'Spaces/Show', 200],
   ])('those of every room of a community that %s', async (_name, props, component, status) => {
-    await visit('/community/harbour', props, { component, status });
+    await visit(component === 'Spaces/Show' ? '/community/harbour/space/plans' : '/community/harbour', props, { component, status });
 
     expect(texts()).toEqual({ plans: '', talk: '', lounge: '', grace: '', books: 'e' });
   });

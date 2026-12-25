@@ -17,8 +17,8 @@ import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from './Components/
  * whole history of the tab, so the pages of the other spaces are asked again too.
  *
  * What the member typed in a chat space and did not send goes too (typed-texts.ts): at a navigation without the space, and
- * for the whole community, its conversations too, at the page without access and at the public page, which a member never
- * gets. Not at the other refusals, which can be a wrong address, and not at case 3, which says nothing of an access.
+ * for the whole community, its conversations too, at each page that says that the reader is not a member of it. Not at the
+ * other refusals, which can be a wrong address, and not at case 3, which says nothing of an access.
  *
  * The tab keeps only the cuids of the spaces that it could read, by community, in memory and in its `sessionStorage`, which
  * also lives through a full load of the page.
@@ -36,8 +36,6 @@ import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from './Components/
 export const HISTORY_SPACES_KEY = 'knowii:history-spaces';
 
 const NO_ACCESS_PAGE = 'Communities/NoAccess';
-
-const PUBLIC_PAGE = 'Communities/Public';
 
 /**
  * The cuids of the spaces that the reader can open. The public chat spaces are apart: the public page of a community never
@@ -96,6 +94,21 @@ export function isRefusedPage({ component, props }: ShownPage): boolean {
   return component === 'Error' && isRecord(props) && (props['status'] === 403 || props['status'] === 404);
 }
 
+/**
+ * The address (slug) of the community of a page whose reader is not a member of it: the page without access, the public page
+ * and every page of a public space. Null for the other pages
+ */
+function communityWithoutReader({ component, props, url }: ShownPage): string | null {
+  if (component === NO_ACCESS_PAGE) {
+    // The page can name nothing of the community: its address does
+    const [, area, slug] = new URL(url ?? '', window.location.origin).pathname.split('/');
+    return area === 'community' && slug ? decodeURIComponent(slug) : null;
+  }
+  // WARNING: aligned with CommunityResource, which says it on each page of a community
+  const community = isRecord(props) ? props['community'] : null;
+  return isRecord(community) && community['is_member'] === false && typeof community['slug'] === 'string' ? community['slug'] : null;
+}
+
 const isReadableSpaces = (value: unknown): value is ReadableSpaces =>
   isRecord(value) && Array.isArray(value['spaces']) && Array.isArray(value['publicChats']);
 
@@ -140,12 +153,9 @@ export function forgetHistory(): void {
  */
 export function forgetHistoryOfClosedSpaces(page: ShownPage): boolean {
   const known = remembered();
-  if (page.component === NO_ACCESS_PAGE || page.component === PUBLIC_PAGE) {
-    // The reader is not a member. The page can name nothing of the community: its address does
-    const [, area, slug] = new URL(page.url ?? '', window.location.origin).pathname.split('/');
-    if (area === 'community' && slug) {
-      forgetTextsOfCommunity(decodeURIComponent(slug));
-    }
+  const left = communityWithoutReader(page);
+  if (left !== null) {
+    forgetTextsOfCommunity(left);
   }
   if (isRefusedPage(page)) {
     // The spaces stay known: the next navigation of the community says which one closed
@@ -163,7 +173,7 @@ export function forgetHistoryOfClosedSpaces(page: ShownPage): boolean {
   }
   const before = known[shown.community] ?? { spaces: [], publicChats: [] };
   // The public page of a community says nothing about its public chat spaces: they stay as the tab knew them
-  const publicChats = page.component === PUBLIC_PAGE ? before.publicChats : shown.publicChats;
+  const publicChats = page.component === 'Communities/Public' ? before.publicChats : shown.publicChats;
   const open = new Set([...shown.spaces, ...publicChats]);
   const closed = [...before.spaces, ...before.publicChats].some((space) => !open.has(space));
   if (closed) {
