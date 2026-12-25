@@ -51,6 +51,30 @@ describe('ReactionBar', () => {
     expect(within(group).getByRole('button', { name: 'See who reacted to this post' })).toHaveTextContent('3 reactions');
   });
 
+  it('tells its page the summary of the server after a change, and nothing when the server refuses (#1849)', async () => {
+    const after = [{ emoji: '👍', count: 1, reacted: false }];
+    const toggle = vi.spyOn(knowiiApiClient.communities.reactions, 'toggle').mockResolvedValue({ ok: true, message: '', data: after });
+    const onChanged = vi.fn();
+    render(
+      <AppDataProvider>
+        <ReactionBar
+          target={target}
+          initialReactions={[{ emoji: '👍', count: 2, reacted: true }]}
+          canReact
+          onChanged={onChanged}
+          itemLabel="this post"
+        />
+      </AppDataProvider>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: /^👍/ }));
+    expect(onChanged).toHaveBeenCalledExactlyOnceWith(after);
+
+    toggle.mockResolvedValue({ ok: false, status: 500, message: 'No', errors: {} });
+    await userEvent.click(screen.getByRole('button', { name: /^👍/ }));
+    expect(onChanged).toHaveBeenCalledOnce();
+  });
+
   it('removes the reaction of the member at once, then keeps the server summary', async () => {
     const toggle = vi
       .spyOn(knowiiApiClient.communities.reactions, 'toggle')

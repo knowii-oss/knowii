@@ -1,4 +1,4 @@
-import type { Author, ChatMessage, ReactionTarget } from '@knowii/common';
+import type { Author, ChatMessage, ReactionSummary, ReactionTarget } from '@knowii/common';
 import { FaComments, FaPen, FaTrash } from 'react-icons/fa6';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
 import { ReportMenu } from '@/Components/Reports/ReportMenu';
@@ -26,6 +26,10 @@ export interface ChatMessageItemProps {
   editing: boolean;
   onEdit: (message: ChatMessage) => void;
   onDelete: (message: ChatMessage) => void;
+  /**
+   * The member reacted, or took a reaction back
+   */
+  onReacted?: ((message: ChatMessage, reactions: ReactionSummary) => void) | undefined;
   /**
    * Open the thread of the message. Absent for the replies (one level). `opener` is the button: the focus comes back to it
    */
@@ -91,6 +95,7 @@ export function ChatMessageItem(props: ChatMessageItemProps) {
             target={props.reactionTargetFor(message.cuid)}
             initialReactions={message.reactions}
             canReact={props.canReact}
+            onChanged={(reactions) => props.onReacted?.(message, reactions)}
             itemLabel={`the message by ${authorName}`}
           />
           {props.onOpenThread && (

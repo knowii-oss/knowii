@@ -15,6 +15,11 @@ export interface ReactionBarProps {
   initialReactions: { emoji: string; count: number; reacted: boolean }[] | undefined;
   canReact: boolean;
   /**
+   * The member changed their reactions: the summary of the server after it. For a page that keeps the item, because the
+   * live update of an own change does not come back to its page
+   */
+  onChanged?: ((reactions: ReactionSummary) => void) | undefined;
+  /**
    * Short name of the item for screen readers ("this post", "the comment by Ada")
    */
   itemLabel: string;
@@ -37,7 +42,7 @@ function toSummary(input: ReactionBarProps['initialReactions']): ReactionSummary
  * The reactions of a post, a comment or a message: one toggle button per emoji in use (aria-pressed), an emoji picker
  * to add any other emoji (#1204), and the list of who reacted. Updates at once, and goes back if the server refuses.
  */
-export function ReactionBar({ target, initialReactions, canReact, itemLabel, loadEmojiData }: ReactionBarProps) {
+export function ReactionBar({ target, initialReactions, canReact, onChanged, itemLabel, loadEmojiData }: ReactionBarProps) {
   const { showToast } = useAppData();
   const isVisitor = useIsVisitor();
   const [reactions, setReactions] = useState<ReactionSummary>(() => toSummary(initialReactions));
@@ -78,6 +83,7 @@ export function ReactionBar({ target, initialReactions, canReact, itemLabel, loa
     const result = await knowiiApiClient.communities.reactions.toggle(target, emoji);
     if (result.ok) {
       setReactions(result.data);
+      onChanged?.(result.data);
     } else {
       setReactions(previous);
       showToast({ severity: 'error', summary: result.message });

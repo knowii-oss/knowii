@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Author, ApiResult, ChatMessage, ContentRemovalInput, PresenceMember } from '@knowii/common';
-import { CONVERSATION_EVENTS, useAppData, usePresence, useSocket, useSocketReconnected } from '@knowii/common';
+import type { Author, ApiResult, ChatMessage, ContentRemovalInput, PresenceMember, ReactionSummary } from '@knowii/common';
+import { CONVERSATION_EVENTS, useAppData, usePresence, useSocket, useSocketHeardAgain } from '@knowii/common';
 import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
 import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
 import { HereNowButton } from '@/Components/Presence/HereNowButton';
 import { TypingIndicator } from '@/Components/Presence/TypingIndicator';
-import { cn, EmptyState, LoadMoreButton, useCoarsePointer, useFocusAfterRender, useMediaQuery } from '@/Components/ui';
+import { Button, cn, EmptyState, LoadMoreButton, useCoarsePointer, useFocusAfterRender, useMediaQuery } from '@/Components/ui';
 import { focusInView } from '@/Components/ui/use-focus-after-render';
 import { RETURN_DELAY_MS } from '@/Components/ui/use-return-focus';
 import { ChatComposer } from './ChatComposer';
@@ -14,10 +14,12 @@ import { ChatEditComposer } from './ChatEditComposer';
 import { ChatMessageItem } from './ChatMessageItem';
 import { ThreadPanel } from './ThreadPanel';
 import type { ChatBackend } from './chat-backend';
-import { withMessage, withOlder } from './message-list';
+import type { Feed, NewestMessages, NewMessagesLine } from './message-list';
+import { catchUp, caughtUpText, newMessagesLine, newMessagesText, OLDER_NOT_SHOWN_TEXT, withLiveMessage, withOlder } from './message-list';
 import { THREAD_COLUMN_QUERY } from './thread-column';
 import type { TypedText } from './typed-texts';
 import { textsOfRoom } from './typed-texts';
+import { useMissedMessages } from './use-missed-messages';
 import { useOpenThread } from './use-open-thread';
 import { isOutOfView, useStickToBottom } from './use-stick-to-bottom';
 import { threadInAddress, useThreadAddress } from './use-thread-address';
@@ -84,17 +86,25 @@ const messageInAddress = (): string | null =>
 /**
  * A chat room: messages in order, newest at the bottom, older ones on demand, threads when the backend has them (a column
  * beside the room on a large screen, else a drawer; the address of the page names the open one), live through the channel of the room (identifiers only, the message loads through the API), and unread
- * markers. Members see who is here and who is typing (#1187). Chat spaces (#1185) and conversations (#1186) use it.
+ * markers. After a lost connection, it reads the messages that it missed (#1849). Members see who is here and who is
+ * typing (#1187). Chat spaces (#1185) and conversations (#1186) use it.
  */
 export function ChatRoom(props: ChatRoomProps) {
   const { backend, currentUserCuid } = props;
   const { showToast } = useAppData();
-  const [messages, setMessages] = useState<ChatMessage[]>(props.initialMessages);
-  const [hasMore, setHasMore] = useState(props.hasMore);
+  const [feed, setFeed] = useState<Feed>({ messages: props.initialMessages, hasMore: props.hasMore });
+  const { messages, hasMore } = feed;
+  // The feed of this moment, also before it renders: an answer that joins its messages to the feed leaves no gap
+  const feedNow = useRef(feed);
+  const changeFeed = useCallback((change: (current: Feed) => Feed) => {
+    feedNow.current = change(feedNow.current);
+    setFeed(feedNow.current);
+  }, []);
   const olderRef = useRef<HTMLDivElement>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
-  // "20 older messages loaded", for a screen reader. The log is not live while they come: it would read all of them
-  const [olderLoaded, setOlderLoaded] = useState('');
+  // "20 older messages loaded", or how many came while the connection was lost, for a screen reader. The log is not live
+  // while they come: it would read all of them
+  const [cameText, setCameText] = useState('');
   const [quiet, setQuiet] = useState(false);
   // The message that the member edits, and where: the first message of a thread is in the room and in the thread
   const [editing, setEditing] = useState<{ cuid: string; place: Place } | null>(null);
@@ -115,13 +125,18 @@ export function ChatRoom(props: ChatRoomProps) {
   // The author who reads why the team deletes their message (#1394). The name stays in the dialog while it closes
   const [toldAuthor, setToldAuthor] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const latest = useRef({ messages, hasMore, editing, threadCuid: null as string | null, threadLoaded: false });
-  const findMessage = useCallback((cuid: string) => latest.current.messages.find((message) => message.cuid === cuid) ?? null, []);
+  const latest = useRef({ editing, threadCuid: null as string | null, threadLoaded: false });
+  const findMessage = useCallback((cuid: string) => feedNow.current.messages.find((message) => message.cuid === cuid) ?? null, []);
   const { thread, show: showThread, receive: receiveInThread } = useOpenThread(backend.thread, findMessage, threadInAddress);
   const threadCuid = thread?.cuid ?? null;
   const asColumn = useMediaQuery(THREAD_COLUMN_QUERY);
+  // A message in edit that left the log, after a very long time without a connection: its form stays
+  const [editedOutsideFeed, setEditedOutsideFeed] = useState<ChatMessage | null>(null);
   // The form goes away when the message is deleted, when its thread closes, or when the member may no longer edit
-  const editable = editing?.place === 'thread' ? [...(thread?.message ? [thread.message] : []), ...(thread?.replies ?? [])] : messages;
+  const editable =
+    editing?.place === 'thread'
+      ? [...(thread?.message ? [thread.message] : []), ...(thread?.replies ?? [])]
+      : [...messages, ...(editedOutsideFeed ? [editedOutsideFeed] : [])];
   const editedMessage = editing && editable.find((message) => message.cuid === editing.cuid && !message.deleted_at);
   const editedText = editing && texts.edit(editing.cuid);
   const edited = editedMessage && editedText && props.canEditOwn !== false ? { message: editedMessage, text: editedText } : null;
@@ -138,6 +153,8 @@ export function ChatRoom(props: ChatRoomProps) {
     onScroll: onLogScroll,
     stick,
     reveal,
+    keepPlace,
+    isAtBottom,
   } = useStickToBottom(messages, editedInRoom ? `message-${editedInRoom.message.cuid}` : null);
   // A link from a notification (#1484): `?thread={cuid}#message-{cuid}`. The message gets the focus once it is in the page.
   const [jump, setJump] = useState<{ cuid: string; inThread: boolean } | null>(null);
@@ -179,7 +196,7 @@ export function ChatRoom(props: ChatRoomProps) {
     fetchMembers: props.presence.fetchMembers,
     currentUserCuid,
     // A thread is the cuid of its first message: only the threads of the messages of this page, and the open one
-    acceptsScope: (scope) => scope === latest.current.threadCuid || latest.current.messages.some((message) => message.cuid === scope),
+    acceptsScope: (scope) => scope === latest.current.threadCuid || feedNow.current.messages.some((message) => message.cuid === scope),
   });
   const { notifyTyping, stopTyping } = presence;
   const onTypingChange = useCallback(
@@ -196,11 +213,14 @@ export function ChatRoom(props: ChatRoomProps) {
   }, [lastCuid, currentUserCuid, backend]);
 
   useEffect(() => {
-    latest.current = { messages, hasMore, editing, threadCuid, threadLoaded: thread !== null && thread.replies !== null };
+    latest.current = { editing, threadCuid, threadLoaded: thread !== null && thread.replies !== null };
   });
 
   // The member left the thread (another one, or none): they do not type there any more
   useEffect(() => (threadCuid === null ? undefined : () => onTypingChange(threadCuid, false)), [threadCuid, onTypingChange]);
+
+  // What came since the last read of the missed messages started: the answer of the server can be older
+  const received = useRef({ messages: new Map<string, ChatMessage>(), reactions: new Map<string, ReactionSummary>() });
 
   const applyMessage = useCallback(
     (message: ChatMessage) => {
@@ -208,18 +228,28 @@ export function ChatRoom(props: ChatRoomProps) {
       if (message.parent_cuid) {
         return;
       }
-      setMessages((current) => {
-        // The first message of a thread that a link opened can be older than the log: it comes with "Load older messages"
-        const oldest = current[0];
-        const isBeforeLog =
-          latest.current.hasMore &&
-          oldest !== undefined &&
-          new Date(message.created_at) < new Date(oldest.created_at) &&
-          !current.some((item) => item.cuid === message.cuid);
-        return isBeforeLog ? current : withMessage(current, message);
-      });
+      received.current.messages.set(message.cuid, message);
+      received.current.reactions.delete(message.cuid);
+      setEditedOutsideFeed((current) => (current?.cuid === message.cuid ? message : current));
+      changeFeed((current) => withLiveMessage(current, message));
     },
-    [receiveInThread],
+    [changeFeed, receiveInThread, setEditedOutsideFeed],
+  );
+
+  // The live update of an own reaction does not come back to this page
+  const applyReactions = useCallback(
+    (message: ChatMessage, reactions: ReactionSummary) => {
+      receiveInThread({ ...message, reactions });
+      if (message.parent_cuid) {
+        return;
+      }
+      received.current.reactions.set(message.cuid, reactions);
+      changeFeed((current) => ({
+        ...current,
+        messages: current.messages.map((item) => (item.cuid === message.cuid ? { ...item, reactions } : item)),
+      }));
+    },
+    [changeFeed, receiveInThread],
   );
 
   const reload = useCallback(
@@ -252,12 +282,70 @@ export function ChatRoom(props: ChatRoomProps) {
     },
   });
 
-  // The replies of the time without a connection: a column can stay open for long
-  useSocketReconnected(() => {
-    if (threadCuid !== null && latest.current.threadLoaded) {
-      void showThread(threadCuid);
+  // The messages of the time without a connection (#1849)
+  const [caughtUpLine, setCaughtUpLine] = useState<NewMessagesLine | null>(null);
+  const [olderNotShown, setOlderNotShown] = useState(false);
+  const failureRef = useRef<HTMLDivElement>(null);
+  const startCatchUp = useCallback(() => {
+    received.current.messages.clear();
+    received.current.reactions.clear();
+    // Empty first: the same words twice are not said twice
+    setCameText('');
+    return feedNow.current.messages[0]?.cuid ?? null;
+  }, []);
+  const applyNewest = useCallback(
+    (newest: NewestMessages) => {
+      const { messages: live, reactions } = received.current;
+      const shown = feedNow.current;
+      const result = catchUp(
+        shown,
+        {
+          ...newest,
+          messages: newest.messages.map((message) => {
+            const own = reactions.get(message.cuid);
+            return own && !message.deleted_at ? { ...message, reactions: own } : message;
+          }),
+        },
+        [...live.values()],
+      );
+      const inEdit = latest.current.editing?.place === 'room' ? latest.current.editing.cuid : null;
+      if (inEdit !== null && !result.feed.messages.some((message) => message.cuid === inEdit)) {
+        const left = shown.messages.find((message) => message.cuid === inEdit);
+        setEditedOutsideFeed((current) => left ?? current);
+        void reload(inEdit);
+      }
+      const wasAtBottom = isAtBottom();
+      keepPlace();
+      setQuiet(true);
+      setCameText(caughtUpText(result, currentUserCuid));
+      setCaughtUpLine((line) => newMessagesLine(line, result, currentUserCuid, wasAtBottom));
+      if (result.isCut) {
+        setOlderNotShown(true);
+      }
+      changeFeed(() => result.feed);
+    },
+    [changeFeed, currentUserCuid, isAtBottom, keepPlace, reload, setEditedOutsideFeed],
+  );
+  const missed = useMissedMessages(backend.list, startCatchUp, applyNewest);
+  useSocketHeardAgain(
+    live as { type: 'space'; communityCuid: string; spaceCuid: string },
+    () => {
+      missed.read();
+      // A column can stay open for long
+      if (threadCuid !== null && latest.current.threadLoaded) {
+        void showThread(threadCuid);
+      }
+    },
+    currentUserCuid !== null,
+  );
+  // "Try again" goes away with the failure: the messages take its focus
+  const hadFailure = useRef(false);
+  useLayoutEffect(() => {
+    if (hadFailure.current && !missed.failed && document.activeElement === document.body) {
+      logRef.current?.focus({ preventScroll: true });
     }
-  }, currentUserCuid !== null);
+    hadFailure.current = missed.failed && failureRef.current?.contains(document.activeElement) === true;
+  });
 
   // The button that opened the thread
   const opener = useRef<HTMLElement | null>(null);
@@ -327,6 +415,19 @@ export function ChatRoom(props: ChatRoomProps) {
   // The address names a thread, a message, or both (`?thread={cuid}#message-{cuid}`): open the thread, and go to the message.
   // Older messages load until it is there
   const { thread: fetchThread, list: listMessages } = backend;
+  // The page before the oldest message, when that message is still the oldest one: the log can change while the page loads.
+  // Says whether the page joined the log
+  const addOlder = useCallback(
+    (oldestCuid: string, page: Feed): boolean => {
+      if (feedNow.current.messages[0]?.cuid !== oldestCuid) {
+        return false;
+      }
+      setOlderNotShown(false);
+      changeFeed((current) => ({ messages: withOlder(page.messages, current.messages), hasMore: page.hasMore }));
+      return true;
+    },
+    [changeFeed],
+  );
   const followAddress = useCallback(
     async (isLink: boolean) => {
       const cuid = isLink ? messageInAddress() : null;
@@ -346,10 +447,9 @@ export function ChatRoom(props: ChatRoomProps) {
       if (cuid === null) {
         return;
       }
-      let known = latest.current.messages;
-      let more = latest.current.hasMore;
-      const before = known.length;
-      for (let page = 0; page < JUMP_MAX_PAGES && more; page++) {
+      let loaded = 0;
+      for (let page = 0; page < JUMP_MAX_PAGES && feedNow.current.hasMore; page++) {
+        const known = feedNow.current.messages;
         const oldest = known[0];
         if (!oldest || known.some((message) => message.cuid === cuid)) {
           break;
@@ -358,18 +458,17 @@ export function ChatRoom(props: ChatRoomProps) {
         if (!result.ok) {
           break;
         }
-        known = withOlder(result.data.messages, known);
-        more = result.data.hasMore;
-        setQuiet(true);
-        setMessages(known);
-        setHasMore(more);
+        if (addOlder(oldest.cuid, result.data)) {
+          setQuiet(true);
+          loaded += result.data.messages.length;
+        }
       }
-      if (known.length > before) {
-        setOlderLoaded(olderLoadedText(known.length - before));
+      if (loaded > 0) {
+        setCameText(olderLoadedText(loaded));
       }
       setJump({ cuid, inThread: false });
     },
-    [fetchThread, leaveThread, listMessages, showThread],
+    [addOlder, fetchThread, leaveThread, listMessages, showThread],
   );
   const writeThreadInAddress = useThreadAddress((isLink) => void followAddress(isLink));
   // Once, for the address that the page opened with
@@ -416,7 +515,7 @@ export function ChatRoom(props: ChatRoomProps) {
     }
     setLoadingOlder(true);
     // Empty first: the same words twice are not said twice
-    setOlderLoaded('');
+    setCameText('');
     stick(false);
     const result = await backend.list(oldest.cuid);
     setLoadingOlder(false);
@@ -427,10 +526,11 @@ export function ChatRoom(props: ChatRoomProps) {
     // The place of now: the member can scroll while the messages load
     const log = logRef.current;
     const before = log ? log.scrollHeight - log.scrollTop : 0;
+    if (!addOlder(oldest.cuid, result.data)) {
+      return;
+    }
     setQuiet(true);
-    setOlderLoaded(olderLoadedText(result.data.messages.length));
-    setMessages((current) => withOlder(result.data.messages, current));
-    setHasMore(result.data.hasMore);
+    setCameText(olderLoadedText(result.data.messages.length));
     // Keep the messages that the member was reading in place. The button goes with the last page: the log takes its focus
     const buttonGoes = !result.data.hasMore && olderRef.current?.contains(document.activeElement);
     requestAnimationFrame(() => {
@@ -557,12 +657,16 @@ export function ChatRoom(props: ChatRoomProps) {
     currentUserCuid,
     canReact: props.canReact,
     canEditOwn: props.canEditOwn,
+    onReacted: applyReactions,
     participants: props.participants,
     onDelete: (message: ChatMessage) => {
       setToldAuthor(message.author !== null && message.author.cuid !== currentUserCuid ? message.author.name : null);
       setToDelete(message);
     },
   };
+
+  const newLineCuid = caughtUpLine?.cuid ?? props.firstUnreadCuid;
+  const newLineText = caughtUpLine ? newMessagesText(caughtUpLine) : 'New messages';
 
   return (
     <div className="fill-screen-part lg:flex lg:gap-6">
@@ -595,7 +699,7 @@ export function ChatRoom(props: ChatRoomProps) {
             ref={attachLog}
             role="log"
             aria-label="Messages"
-            // Older messages are not news: olderLoaded says how many came
+            // Older or missed messages are not read one by one: cameText says how many came
             aria-live={quiet ? 'off' : 'polite'}
             tabIndex={0}
             onScroll={onLogScroll}
@@ -604,6 +708,7 @@ export function ChatRoom(props: ChatRoomProps) {
             {hasMore && (
               // Not a message: a screen reader does not say its changes ("Loading") as news of the log
               <div ref={olderRef} aria-live="off">
+                {olderNotShown && <p className="pt-1 text-center text-sm text-muted">{OLDER_NOT_SHOWN_TEXT}</p>}
                 <LoadMoreButton size="sm" onClick={() => void loadOlder()} loading={loadingOlder} className="py-1">
                   Load older messages
                 </LoadMoreButton>
@@ -612,14 +717,14 @@ export function ChatRoom(props: ChatRoomProps) {
             <ol>
               {messages.map((message) => (
                 <li key={message.cuid}>
-                  {message.cuid === props.firstUnreadCuid && (
+                  {message.cuid === newLineCuid && (
                     <p
                       role="separator"
-                      aria-label="New messages"
+                      aria-label={newLineText}
                       className="my-2 flex items-center gap-2 text-xs font-bold text-secondary-text"
                     >
                       <span aria-hidden="true" className="h-px grow bg-secondary" />
-                      New messages
+                      {newLineText}
                       <span aria-hidden="true" className="h-px grow bg-secondary" />
                     </p>
                   )}
@@ -637,9 +742,17 @@ export function ChatRoom(props: ChatRoomProps) {
         )}
 
         <p role="status" className="sr-only">
-          {olderLoaded}
+          {cameText}
         </p>
         <TypingIndicator typists={presence.typists('')} />
+        {missed.failed && (
+          <div ref={failureRef} className="flex flex-wrap items-center gap-2 text-sm text-danger-text">
+            <p role="alert">{missed.retrying ? 'Loading the newest messages.' : 'The newest messages did not load.'}</p>
+            <Button variant="secondary" size="sm" loading={missed.retrying} onClick={missed.retry}>
+              Try again
+            </Button>
+          </div>
+        )}
         {!props.canWrite && props.readOnlyReason && (
           <p className="rounded-lg border border-border bg-well p-3 text-sm text-muted">{props.readOnlyReason}</p>
         )}
