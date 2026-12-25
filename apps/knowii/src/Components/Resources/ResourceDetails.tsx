@@ -70,7 +70,9 @@ export function ResourceDetails({ communitySlug, resource, shareUrl, onCaptureAg
 
       <header className="flex flex-col gap-2">
         <div className="flex items-start justify-between gap-2">
-          <h1 className="min-w-0 text-2xl font-extrabold wrap-anywhere">{name}</h1>
+          <h1 dir="auto" className="min-w-0 text-2xl font-extrabold wrap-anywhere">
+            {name}
+          </h1>
           <ReportMenu target={{ kind: 'resource', cuid: resource.cuid, author: curator ?? null }} />
         </div>
         {host && (
@@ -124,15 +126,27 @@ export function ResourceDetails({ communitySlug, resource, shareUrl, onCaptureAg
         </p>
       )}
 
-      {resource.description && <p className="text-base">{resource.description}</p>}
+      {resource.description && (
+        <p dir="auto" className="text-base">
+          {resource.description}
+        </p>
+      )}
 
       {resource.capture_status !== 'skipped' && (page.description || page.name !== name) && (
         <section aria-labelledby="resource-from-the-page" className="rounded-lg border border-border bg-well p-4">
           <h2 id="resource-from-the-page" className="mb-2 text-sm font-bold text-muted">
             From the page
           </h2>
-          {page.name !== name && <p className="font-bold">{page.name}</p>}
-          {page.description && <p className="text-sm text-muted">{page.description}</p>}
+          {page.name !== name && (
+            <p dir="auto" className="font-bold">
+              {page.name}
+            </p>
+          )}
+          {page.description && (
+            <p dir="auto" className="text-sm text-muted">
+              {page.description}
+            </p>
+          )}
         </section>
       )}
 
@@ -152,6 +166,7 @@ export function ResourceDetails({ communitySlug, resource, shareUrl, onCaptureAg
           <>
             {curator.username && !isVisitor ? (
               <Link
+                dir="auto"
                 href={route(MEMBER_URL, { communitySlug, username: curator.username })}
                 preserveState={true}
                 className="font-bold text-primary underline"
@@ -159,7 +174,9 @@ export function ResourceDetails({ communitySlug, resource, shareUrl, onCaptureAg
                 {curator.name}
               </Link>
             ) : (
-              <span className="font-bold text-primary">{curator.name}</span>
+              <span dir="auto" className="font-bold text-primary">
+                {curator.name}
+              </span>
             )}{' '}
           </>
         ) : (

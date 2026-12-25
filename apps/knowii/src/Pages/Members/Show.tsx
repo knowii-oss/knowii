@@ -82,12 +82,16 @@ export default function MemberPage({ community, spaceGroups, member, memberTags 
           <header className="flex items-center gap-4">
             <Avatar name={member.name} imageUrl={member.avatar_url} size="lg" />
             <div className="min-w-0">
-              <h1 id="member-name" className="text-2xl font-extrabold wrap-anywhere">
+              <h1 dir="auto" id="member-name" className="text-2xl font-extrabold wrap-anywhere">
                 {member.name}
               </h1>
               <MemberTagList tags={memberTags} className="my-1" />
               {/* The headline (#1688) is plain text: never HTML, Markdown or a link. A long word breaks, and nothing is cut */}
-              {member.headline && <p className="wrap-anywhere">{member.headline}</p>}
+              {member.headline && (
+                <p dir="auto" className="wrap-anywhere">
+                  {member.headline}
+                </p>
+              )}
               <p className="text-muted">@{member.username}</p>
             </div>
           </header>
@@ -102,7 +106,7 @@ export default function MemberPage({ community, spaceGroups, member, memberTags 
             {member.location && (
               <span className="flex items-center gap-1">
                 <FaLocationDot aria-hidden="true" />
-                {member.location}
+                <span dir="auto">{member.location}</span>
               </span>
             )}
             <span>
@@ -132,7 +136,11 @@ export default function MemberPage({ community, spaceGroups, member, memberTags 
             </div>
           )}
 
-          {member.bio && <p className="whitespace-pre-line">{member.bio}</p>}
+          {member.bio && (
+            <p dir="auto" className="whitespace-pre-line">
+              {member.bio}
+            </p>
+          )}
 
           {links.length > 0 && (
             <section aria-labelledby="member-links">

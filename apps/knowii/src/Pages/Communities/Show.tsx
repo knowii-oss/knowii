@@ -78,7 +78,9 @@ export default function CommunityPage(props: Props) {
       }
     >
       <CommunityShell community={props.community} spaceGroups={props.spaceGroups}>
-        <h1 className="sr-only">{props.community.name}</h1>
+        <h1 dir="auto" className="sr-only">
+          {props.community.name}
+        </h1>
         <div className="flex flex-col gap-6 lg:flex-row">
           {/* First Column */}
           <div className="flex flex-col gap-6 lg:w-4/5">

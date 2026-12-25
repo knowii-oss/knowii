@@ -116,9 +116,15 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
               <p className="text-sm text-muted">{copiedOn(moderationCase.source, date(moderationCase.content_copied_at))}</p>
             )}
             {kind === 'direct_message' && <p className="text-sm font-semibold">{MODERATION_WORDS.reportedMessage}</p>}
-            {moderationCase.content_title && <p className="font-semibold wrap-anywhere">{moderationCase.content_title}</p>}
+            {moderationCase.content_title && (
+              <p dir="auto" className="font-semibold wrap-anywhere">
+                {moderationCase.content_title}
+              </p>
+            )}
             {moderationCase.content_copy && (
-              <p className="rounded-lg border border-border bg-well p-3 whitespace-pre-wrap wrap-anywhere">{moderationCase.content_copy}</p>
+              <p dir="auto" className="rounded-lg border border-border bg-well p-3 whitespace-pre-wrap wrap-anywhere">
+                {moderationCase.content_copy}
+              </p>
             )}
             {/* The window of a direct message (5.3): only while the case is open */}
             {isOpen && <MessageWindow lines={moderationCase.context ?? []} date={date} />}
@@ -162,6 +168,7 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
                     <p className="flex flex-wrap gap-x-2">
                       {report.reporter ? (
                         <Link
+                          dir="auto"
                           href={route(MEMBER_URL, { communitySlug: community.slug, username: report.reporter.username })}
                           className={`${linkClasses} min-w-0 wrap-anywhere`}
                         >
@@ -174,7 +181,11 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
                       <span className="text-muted">{date(report.created_at)}</span>
                     </p>
                     {report.is_mine && <p className="text-sm font-semibold">{MODERATION_WORDS.youReported}</p>}
-                    {report.text && <p className="whitespace-pre-wrap wrap-anywhere">{report.text}</p>}
+                    {report.text && (
+                      <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">
+                        {report.text}
+                      </p>
+                    )}
                   </li>
                 ))}
               </ul>

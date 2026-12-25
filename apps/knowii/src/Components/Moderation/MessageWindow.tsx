@@ -32,13 +32,17 @@ export function MessageWindow({ lines, date }: MessageWindowProps) {
             ) : (
               <>
                 <p className="flex flex-wrap gap-x-2">
-                  <span className="min-w-0 font-semibold wrap-anywhere">{line.author?.name ?? MODERATION_WORDS.deletedMember}</span>
+                  <span dir="auto" className="min-w-0 font-semibold wrap-anywhere">
+                    {line.author?.name ?? MODERATION_WORDS.deletedMember}
+                  </span>
                   <span className="text-muted">{date(line.created_at)}</span>
                 </p>
                 {line.is_deleted ? (
                   <p className="text-muted italic">{MODERATION_WORDS.windowDeleted}</p>
                 ) : (
-                  <p className="whitespace-pre-wrap wrap-anywhere">{line.body}</p>
+                  <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">
+                    {line.body}
+                  </p>
                 )}
               </>
             )}

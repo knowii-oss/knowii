@@ -480,6 +480,7 @@ export function CommunityMembersManager({
                     <Avatar name={member.name} imageUrl={member.avatar_url} size="sm" />
                     <div className="flex min-w-0 flex-1 basis-48 flex-col">
                       <Link
+                        dir="auto"
                         href={route(MEMBER_URL, { communitySlug, username: member.username })}
                         className="truncate font-bold text-primary hover:underline"
                       >
@@ -632,7 +633,9 @@ export function CommunityMembersManager({
                 <li key={block.cuid} className="flex flex-wrap items-center gap-3 py-3">
                   <Avatar name={block.name} imageUrl={block.avatar_url} size="sm" />
                   <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate font-bold">{block.name}</span>
+                    <span dir="auto" className="truncate font-bold">
+                      {block.name}
+                    </span>
                     <span className="text-sm text-muted">
                       @{block.username}, removed <RelativeTime date={block.removed_at} />
                     </span>

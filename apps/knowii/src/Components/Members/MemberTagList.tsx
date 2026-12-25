@@ -27,7 +27,7 @@ export function MemberTagList({ tags, className }: MemberTagListProps) {
         return (
           <li key={tag.cuid} className="max-w-full" title={forManagers ? 'Only the managers see this tag' : undefined}>
             <Badge color={tag.color} icon={forManagers ? <FaLock /> : undefined}>
-              {tag.name}
+              <span dir="auto">{tag.name}</span>
               {forManagers && <span className="sr-only"> (managers only)</span>}
             </Badge>
           </li>

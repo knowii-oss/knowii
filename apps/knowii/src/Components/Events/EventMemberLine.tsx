@@ -24,6 +24,7 @@ export function EventMemberLine({ member, communitySlug, link }: EventMemberLine
       <span className="flex min-w-0 flex-col">
         {link ? (
           <Link
+            dir="auto"
             href={route(MEMBER_URL, { communitySlug, username: member.username })}
             data-member-link={member.cuid}
             className="touch-target rounded font-bold wrap-anywhere underline hover:no-underline focus-visible:outline-2 focus-visible:outline-primary"
@@ -31,7 +32,9 @@ export function EventMemberLine({ member, communitySlug, link }: EventMemberLine
             {member.name}
           </Link>
         ) : (
-          <span className="font-bold wrap-anywhere">{member.name}</span>
+          <span dir="auto" className="font-bold wrap-anywhere">
+            {member.name}
+          </span>
         )}
         <span className="text-sm text-muted">
           <span className="sr-only">username</span> <span aria-hidden="true">@</span>

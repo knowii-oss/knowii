@@ -225,6 +225,7 @@ export default function PostPage(props: Props) {
             <div className="flex items-start justify-between gap-2">
               <h1
                 id="post-title"
+                dir="auto"
                 tabIndex={-1}
                 className={cn(
                   'min-w-0 rounded-sm text-2xl wrap-anywhere font-extrabold outline-none focus:outline-2 focus:outline-offset-2 focus:outline-solid focus:outline-primary',
@@ -240,7 +241,7 @@ export default function PostPage(props: Props) {
             )}
             {!isMarker && (
               <p className="text-sm wrap-anywhere text-muted">
-                {post.author ? post.author.name : 'Deleted member'} · <RelativeTime date={post.created_at} />
+                <span dir="auto">{post.author ? post.author.name : 'Deleted member'}</span> · <RelativeTime date={post.created_at} />
                 {post.edited_at && (
                   <>
                     {' '}

@@ -44,6 +44,7 @@ export function NextEvents({ community, events, showSpace = false }: NextEventsP
             <li key={event.cuid} className="flex flex-col gap-1">
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <Link
+                  dir="auto"
                   href={route(EVENT_URL, { communitySlug: community.slug, spaceSlug: event.space?.slug ?? '', eventSlug: event.slug })}
                   className="touch-target rounded font-bold wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-primary"
                 >
@@ -59,7 +60,11 @@ export function NextEvents({ community, events, showSpace = false }: NextEventsP
               <p className="text-sm">
                 <EventTime start={event.starts_at} end={event.ends_at} form="short" />
               </p>
-              {showSpace && event.space && <p className="text-xs text-muted">{event.space.name}</p>}
+              {showSpace && event.space && (
+                <p dir="auto" className="text-xs text-muted">
+                  {event.space.name}
+                </p>
+              )}
             </li>
           ))}
         </ul>

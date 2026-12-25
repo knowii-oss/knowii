@@ -145,7 +145,7 @@ export function CatchUpCard({ community, headingLevel = 2, showCommunity = false
                 Catch up
               </Heading>
               {showCommunity && (
-                <p id={communityId} className="text-xs text-muted">
+                <p dir="auto" id={communityId} className="text-xs text-muted">
                   {community.name}
                 </p>
               )}
@@ -167,8 +167,10 @@ export function CatchUpCard({ community, headingLevel = 2, showCommunity = false
               const detail = catchUpLineDetail(line);
               const body = (
                 <>
-                  <span className="block truncate text-sm font-bold text-primary">{catchUpLineHeadline(line, zone)}</span>
-                  <span className="block truncate text-sm text-muted">
+                  <span dir="auto" className="block truncate text-sm font-bold text-primary">
+                    {catchUpLineHeadline(line, zone)}
+                  </span>
+                  <span dir={detail === null ? undefined : 'auto'} className="block truncate text-sm text-muted">
                     {detail ?? (
                       <>
                         {line.space ? `${line.space.name}, ` : ''}

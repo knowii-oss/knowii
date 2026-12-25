@@ -105,8 +105,8 @@ describe('PostList', () => {
   it('breaks a long name of an author', () => {
     renderList();
 
-    for (const line of screen.getAllByText(/^Ada ·/)) {
-      expect(line).toHaveClass('wrap-anywhere');
+    for (const name of screen.getAllByText('Ada')) {
+      expect(name.parentElement).toHaveClass('wrap-anywhere');
     }
   });
 

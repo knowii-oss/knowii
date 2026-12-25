@@ -182,7 +182,9 @@ export function LessonQuiz({ communityCuid, spaceCuid, pageCuid, quiz: lessonQui
                               onChange={(event) => choose(question, choice.cuid, event.target.checked)}
                             />
                           )}
-                          <span className="min-w-0 break-words">{choice.label}</span>
+                          <span dir="auto" className="min-w-0 break-words">
+                            {choice.label}
+                          </span>
                         </label>
                       ))}
                     </fieldset>
@@ -278,7 +280,9 @@ function ReviewedQuestion({ question, number, review }: { question: QuizQuestion
               correct.has(choice.cuid) ? 'border-success' : 'border-border',
             )}
           >
-            <span className="min-w-0 grow break-words">{choice.label}</span>
+            <span dir="auto" className="min-w-0 grow break-words">
+              {choice.label}
+            </span>
             {selected.has(choice.cuid) && <span className="rounded-full bg-overlay/10 px-2 py-0.5 text-xs font-bold">Your answer</span>}
             {correct.has(choice.cuid) && (
               <span className="flex items-center gap-1 text-xs font-bold text-success">

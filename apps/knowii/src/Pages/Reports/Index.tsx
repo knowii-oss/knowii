@@ -331,9 +331,15 @@ function DecisionList({ decisions, nextOffset }: { decisions: ModerationDecision
                   <h3 className="text-sm font-semibold">
                     {decision.content_action === 'kept' ? REPORT_WORDS.aboutHeading : REPORT_WORDS.removedHeading}
                   </h3>
-                  {decision.content_title && <p className="font-semibold wrap-anywhere">{decision.content_title}</p>}
+                  {decision.content_title && (
+                    <p dir="auto" className="font-semibold wrap-anywhere">
+                      {decision.content_title}
+                    </p>
+                  )}
                   {decision.content_copy && (
-                    <p className="rounded-lg border border-border bg-well p-3 whitespace-pre-wrap wrap-anywhere">{decision.content_copy}</p>
+                    <p dir="auto" className="rounded-lg border border-border bg-well p-3 whitespace-pre-wrap wrap-anywhere">
+                      {decision.content_copy}
+                    </p>
                   )}
                 </div>
               )}

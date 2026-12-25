@@ -475,11 +475,17 @@ function MemberEntry({ member, href }: MemberEntryProps) {
           data-member-link={member.cuid}
           className="touch-target max-w-full min-w-0 self-start rounded font-bold hover:underline focus-visible:outline-2 focus-visible:outline-primary"
         >
-          <span className="truncate">{member.name}</span>
+          <span dir="auto" className="truncate">
+            {member.name}
+          </span>
         </Link>
         <span className="truncate text-sm text-muted">@{member.username}</span>
         {/* Plain text: never HTML, Markdown or a link. A long word breaks, and nothing is cut */}
-        {member.headline && <p className="mt-1 text-sm wrap-anywhere">{member.headline}</p>}
+        {member.headline && (
+          <p dir="auto" className="mt-1 text-sm wrap-anywhere">
+            {member.headline}
+          </p>
+        )}
         <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted empty:hidden">
           {member.role !== 'member' && <Badge variant="neutral">{COMMUNITY_ROLE_LABELS[member.role]}</Badge>}
           {!member.in_member_list && <HiddenFromListBadge />}

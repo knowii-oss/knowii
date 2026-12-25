@@ -31,7 +31,7 @@ describe('MemberTagList (#1389)', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual(['Founder', 'Speaker']);
-    expect(within(list).getByText('Founder').parentElement).toHaveClass('border-tag-purple');
+    expect(within(list).getByText('Founder').closest('.border-tag-purple')).toBeInTheDocument();
   });
 
   it('marks a tag of the managers with a lock and the hidden words "managers only"', () => {

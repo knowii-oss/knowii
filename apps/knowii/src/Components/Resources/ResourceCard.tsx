@@ -36,9 +36,15 @@ export function ResourceCard({ resource, href }: ResourceCardProps) {
           <span aria-hidden="true" className="shrink-0">
             <ResourceTypeIcon type={resource.type} className="text-sm text-muted" />
           </span>
-          <span className="min-w-0 wrap-anywhere">{name}</span>
+          <span dir="auto" className="min-w-0 wrap-anywhere">
+            {name}
+          </span>
         </h3>
-        {description && <p className="my-1 line-clamp-2 text-sm text-muted">{description}</p>}
+        {description && (
+          <p dir="auto" className="my-1 line-clamp-2 text-sm text-muted">
+            {description}
+          </p>
+        )}
         {meta && <p className="text-xs text-muted">{meta}</p>}
         <CaptureStatus status={resource.capture_status} />
       </Link>

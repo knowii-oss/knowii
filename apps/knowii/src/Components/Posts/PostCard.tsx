@@ -48,7 +48,7 @@ export function PostCard({ post, href, communityCuid, canReact }: PostCardProps)
           </p>
         )}
         <div className="flex items-start justify-between gap-2">
-          <h2 id={headingId} className="min-w-0 text-lg font-extrabold wrap-anywhere">
+          <h2 dir="auto" id={headingId} className="min-w-0 text-lg font-extrabold wrap-anywhere">
             <Link
               href={href}
               preserveState={true}
@@ -62,13 +62,17 @@ export function PostCard({ post, href, communityCuid, canReact }: PostCardProps)
           )}
         </div>
         <p className="text-xs wrap-anywhere text-muted">
-          {post.author ? post.author.name : 'Deleted member'} · <RelativeTime date={post.created_at} />
+          <span dir="auto">{post.author ? post.author.name : 'Deleted member'}</span> · <RelativeTime date={post.created_at} />
           {post.edited_at && ' · edited'}
         </p>
       </header>
       {(post.excerpt || post.thumbnail_url) && (
         <div data-slot="post-preview" className="flex items-start gap-3">
-          {post.excerpt && <p className="line-clamp-3 min-w-0 grow text-sm wrap-anywhere">{post.excerpt}</p>}
+          {post.excerpt && (
+            <p dir="auto" className="line-clamp-3 min-w-0 grow text-sm wrap-anywhere">
+              {post.excerpt}
+            </p>
+          )}
           {post.thumbnail_url && (
             <img
               src={post.thumbnail_url}

@@ -201,7 +201,9 @@ export default function SpacePage(props: Props) {
                 {props.section ? ` · ${props.section}` : ''}
                 {progress && ` · ${progress.course.completed} of ${progress.course.total} done`}
               </p>
-              <h1 className="text-2xl font-extrabold">{page.title}</h1>
+              <h1 dir="auto" className="text-2xl font-extrabold">
+                {page.title}
+              </h1>
               <p className="text-xs wrap-anywhere text-muted">
                 Updated <RelativeTime date={page.updated_at} />
                 {page.author ? ` by ${page.author.name}` : ''}
@@ -305,7 +307,9 @@ export default function SpacePage(props: Props) {
                     <FaArrowLeft aria-hidden="true" />
                     Previous
                   </span>
-                  <span className="font-bold">{previous.title}</span>
+                  <span dir="auto" className="font-bold">
+                    {previous.title}
+                  </span>
                 </Link>
               ) : (
                 <span />
@@ -321,7 +325,9 @@ export default function SpacePage(props: Props) {
                     Next
                     <FaArrowRight aria-hidden="true" />
                   </span>
-                  <span className="font-bold">{next.title}</span>
+                  <span dir="auto" className="font-bold">
+                    {next.title}
+                  </span>
                 </Link>
               )}
             </nav>

@@ -132,10 +132,12 @@ export function MarkdownContent({ html, className, id, videoRenderer }: Markdown
       <div
         ref={container}
         id={id}
+        // The direction of the text of the member. The code reads from the left in every language
+        dir="auto"
         className={cn(
           'prose max-w-none text-primary dark:prose-invert',
           'prose-a:text-secondary-text prose-a:underline-offset-2 prose-code:before:content-none prose-code:after:content-none',
-          'prose-img:rounded-lg [&_.video-embed]:my-4 [&_.video-embed]:max-w-2xl',
+          'prose-pre:text-left prose-pre:[direction:ltr] prose-img:rounded-lg [&_.video-embed]:my-4 [&_.video-embed]:max-w-2xl',
           className,
         )}
         // Safe: the server renders the Markdown with raw HTML escaped and unsafe links removed (ADR 0013)
