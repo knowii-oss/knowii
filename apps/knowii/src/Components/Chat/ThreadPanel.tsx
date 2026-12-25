@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import type { ChatMessage, PresenceMember } from '@knowii/common';
 import { TypingIndicator } from '@/Components/Presence/TypingIndicator';
 import { ThreadFollowControl } from '@/Components/Notifications/ThreadFollowControl';
@@ -6,6 +5,7 @@ import { Drawer, Spinner } from '@/Components/ui';
 import { ChatComposer } from './ChatComposer';
 import type { ChatMessageItemProps } from './ChatMessageItem';
 import { ChatMessageItem } from './ChatMessageItem';
+import { useStickToBottom } from './use-stick-to-bottom';
 
 export interface ThreadPanelProps {
   open: boolean;
@@ -45,14 +45,8 @@ export function ThreadPanel({
   typists = [],
   onTypingChange,
 }: ThreadPanelProps) {
-  const repliesRef = useRef<HTMLOListElement>(null);
-  // The newest reply at the bottom, in view
-  useEffect(() => {
-    const list = repliesRef.current;
-    if (list) {
-      list.scrollTop = list.scrollHeight;
-    }
-  }, [replies?.length]);
+  // The newest reply at the bottom, in view, unless the member reads older ones
+  const { attachList, onScroll, stickToBottom } = useStickToBottom(replies);
 
   return (
     <Drawer open={open} onClose={onClose} side="right" title="Thread" closeLabel="Close the thread" className="sm:max-w-md">
@@ -73,26 +67,41 @@ export function ThreadPanel({
           <p className="border-b border-border pb-2 text-xs text-muted">
             {parent.reply_count === 1 ? '1 reply' : `${parent.reply_count} replies`}
           </p>
-          <ol ref={repliesRef} role="log" aria-label="Replies" aria-live="polite" className="flex grow flex-col gap-1 overflow-y-auto">
-            {replies === null ? (
-              <li>
-                <Spinner label="Loading the replies" />
-              </li>
-            ) : (
-              replies.map((reply) => (
-                <li key={reply.cuid}>
-                  <ChatMessageItem {...item} idPrefix="thread-message" message={reply} editing={editingCuid === reply.cuid} />
+          <div
+            ref={attachList}
+            role="log"
+            aria-label="Replies"
+            aria-live="polite"
+            // The keyboard scrolls it, also when no reply has a button
+            tabIndex={0}
+            onScroll={onScroll}
+            className="min-h-0 grow overflow-y-auto"
+          >
+            <ol className="flex flex-col gap-1">
+              {replies === null ? (
+                <li>
+                  <Spinner label="Loading the replies" />
                 </li>
-              ))
-            )}
-          </ol>
+              ) : (
+                replies.map((reply) => (
+                  <li key={reply.cuid}>
+                    <ChatMessageItem {...item} idPrefix="thread-message" message={reply} editing={editingCuid === reply.cuid} />
+                  </li>
+                ))
+              )}
+            </ol>
+          </div>
           <TypingIndicator typists={typists} />
           {canWrite && !parent.deleted_at && (
             <ChatComposer
               id="thread-composer"
               communityCuid={communityCuid}
               label="Reply in the thread"
-              onSend={onReply}
+              onSend={(body) => {
+                // One's own reply shows, wherever the member was reading
+                stickToBottom.current = true;
+                return onReply(body);
+              }}
               autoFocus
               onTypingChange={onTypingChange}
             />
