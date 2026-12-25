@@ -329,10 +329,11 @@ describe('ChatSpace presence and typing (#1187)', () => {
     expect(screen.queryByText(/is typing/)).toBeNull();
 
     act(() => emitWhisper(presenceChannel, 'typing', { scope: '', typing: true }, 'ada'));
-    expect(screen.getByText('Ada is typing…')).toBeInTheDocument();
+    // The name and the words are two parts of one line
+    expect(screen.getByText('is typing…').parentElement).toHaveTextContent('Ada is typing…');
 
     act(() => emitWhisper(presenceChannel, 'typing', { scope: '', typing: false }, 'ada'));
-    expect(screen.queryByText('Ada is typing…')).toBeNull();
+    expect(screen.queryByText(/is typing/)).toBeNull();
   });
 
   it('tells the others while the member types, and stops when the message is sent', async () => {

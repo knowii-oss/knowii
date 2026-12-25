@@ -13,17 +13,30 @@ export const presenceMemberSchema = z.object({
 export type PresenceMember = z.infer<typeof presenceMemberSchema>;
 
 /**
- * "Alice is typing", "Alice and Bob are typing", "Several people are typing" (#1187). Null when nobody types.
+ * A part of the line that says who is typing: the name of a member, or the words around the names
  */
-export function typingText(names: readonly string[]): string | null {
-  if (names.length === 0) {
-    return null;
+export interface TypingPart {
+  text: string;
+  isName: boolean;
+}
+
+const typingName = (text: string): TypingPart => ({ text, isName: true });
+const typingWords = (text: string): TypingPart => ({ text, isName: false });
+
+/**
+ * "Alice is typing", "Alice and Bob are typing", "Several people are typing" (#1187), in parts: the page shortens a long
+ * name, never the words. Empty when nobody types.
+ */
+export function typingParts(names: readonly string[]): TypingPart[] {
+  const [first, second] = names;
+  if (first === undefined) {
+    return [];
   }
-  if (names.length === 1) {
-    return `${names[0]} is typing…`;
+  if (second === undefined) {
+    return [typingName(first), typingWords(' is typing…')];
   }
   if (names.length === 2) {
-    return `${names[0]} and ${names[1]} are typing…`;
+    return [typingName(first), typingWords(' and '), typingName(second), typingWords(' are typing…')];
   }
-  return 'Several people are typing…';
+  return [typingWords('Several people are typing…')];
 }
