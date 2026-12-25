@@ -53,6 +53,10 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
 
   const enable = () => {
     setEnabling(true);
+    // A new set-up starts with an empty field, also after "Cancel" or "Turn off". Not reset(): after a success, the form of
+    // Inertia keeps the sent code as its first value
+    confirmationForm.setData('code', '');
+    confirmationForm.clearErrors();
     router.post(
       route(TWO_FACTOR_ENABLE_URL),
       {},

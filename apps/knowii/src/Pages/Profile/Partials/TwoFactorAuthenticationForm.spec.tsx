@@ -20,6 +20,7 @@ vi.mock('@inertiajs/react', async () => {
       return {
         data,
         setData: (field: string, value: string) => setData((current) => ({ ...current, [field]: value })),
+        clearErrors: vi.fn(),
         post: (...args: unknown[]) => formPost(...args),
         processing: false,
         errors: {},
