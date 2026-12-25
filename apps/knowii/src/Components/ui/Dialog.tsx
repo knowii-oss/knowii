@@ -114,10 +114,10 @@ export function Dialog({
   }, [asking]);
 
   // The caller did not close the dialog, for example because its action runs. Escape took the focus away, and a click
-  // outside the panel can take it too: the element that had it gets it again
+  // outside the panel can take it too: the element that had it gets it again, and a long dialog does not move
   useEffect(() => {
     if (closeRequests > 0 && open && lastFocus.current?.isConnected) {
-      lastFocus.current.focus();
+      lastFocus.current.focus({ preventScroll: true });
     }
     // Only after a request to close: `open` is the answer of the caller to it
     // eslint-disable-next-line react-hooks/exhaustive-deps

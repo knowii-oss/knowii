@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CourseMaterial } from '@knowii/common';
 import { AppDataProvider, formatFileSize, isCourseMaterialFileName, knowiiApiClient } from '@knowii/common';
@@ -126,6 +126,51 @@ describe('CourseMaterials', () => {
       expect(addLink).toHaveBeenCalledWith('c1', 'sp1', 'sec', { title: 'Reading list', url: 'https://example.com/list' }),
     );
     expect(await within(screen.getByRole('list', { name: 'Basics' })).findByText('Reading list')).toBeInTheDocument();
+  });
+
+  it('keeps the focus in the field when Enter sends the form, and changes nothing while it is sent', async () => {
+    const refused = { ok: false as const, status: 400, message: 'Invalid', errors: { url: ['We do not accept this address'] } };
+    let answer: (value: typeof refused) => void = () => undefined;
+    const pending = () => new Promise<typeof refused>((resolve) => (answer = resolve));
+    const addLink = vi.spyOn(knowiiApiClient.communities.materials, 'addLink').mockImplementation(pending);
+    const update = vi.spyOn(knowiiApiClient.communities.materials, 'update').mockImplementation(pending);
+    renderMaterials(true);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a material to Basics' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a material to Basics' });
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'Link' }));
+    await userEvent.type(within(dialog).getByLabelText('Title'), 'Reading list');
+    const address = within(dialog).getByLabelText('Address');
+    await userEvent.type(address, 'https://example.com/list');
+    // Enter in the field: jsdom does not know the submit button of the footer, which is outside the form
+    fireEvent.submit(address.closest('form') as HTMLFormElement);
+
+    await waitFor(() => expect(addLink).toHaveBeenCalledOnce());
+    expect(address).toHaveFocus();
+    // A browser takes the focus from a disabled field, jsdom does not
+    expect(address).toBeEnabled();
+    await userEvent.keyboard('more');
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'File' }));
+    expect(within(dialog).getByRole('radio', { name: 'Link' })).toBeChecked();
+    expect(address).toHaveValue('https://example.com/list');
+
+    answer(refused);
+    expect(await within(dialog).findByText('We do not accept this address')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit "Template vault"' }));
+    const title = within(await screen.findByRole('dialog', { name: 'Edit the material' })).getByLabelText('Title');
+    await userEvent.type(title, ' 2');
+    fireEvent.submit(title.closest('form') as HTMLFormElement);
+    await waitFor(() => expect(update).toHaveBeenCalledOnce());
+    expect(title).toHaveFocus();
+    expect(title).toBeEnabled();
+    await userEvent.keyboard('more');
+    expect(title).toHaveValue('Template vault 2');
+    answer(refused);
+    expect(await screen.findByText('We do not accept this address')).toBeInTheDocument();
+    expect(title).toHaveFocus();
   });
 
   it('adds a file to a lesson: the name of the file is the first title, and a wrong type is refused (#1336)', async () => {

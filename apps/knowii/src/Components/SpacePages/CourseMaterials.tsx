@@ -85,7 +85,8 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
   const [deleting, setDeleting] = useState<CourseMaterial | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // The fields of the add and rename dialogs
+  // The fields of the add and rename dialogs. While they are sent, the texts are read-only and not disabled: a disabled
+  // field loses the focus, and Enter in a field sends the form
   const [titleValue, setTitleValue] = useState('');
   const [urlValue, setUrlValue] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -395,10 +396,13 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
             options={KIND_OPTIONS}
             value={adding?.kind ?? 'file'}
             onChange={(kind) => {
+              if (busy) {
+                return;
+              }
               setErrors({});
               setAdding((current) => (current === null ? null : { ...current, kind }));
             }}
-            disabled={busy}
+            busy={busy}
           />
           <div>
             <label htmlFor={`${formId}-title`} className="text-sm">
@@ -413,7 +417,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
               required
               autoFocus
               invalid={!!errors['title']}
-              disabled={busy}
+              readOnly={busy}
             />
             <InputError className="mt-2" message={errors['title']} />
           </div>
@@ -432,7 +436,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
                 onChange={(event) => setUrlValue(event.target.value)}
                 required
                 invalid={!!errors['url']}
-                disabled={busy}
+                readOnly={busy}
               />
               <InputError className="mt-2" message={errors['url']} />
             </div>
@@ -500,7 +504,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
               required
               autoFocus
               invalid={!!errors['title']}
-              disabled={busy}
+              readOnly={busy}
             />
             <InputError className="mt-2" message={errors['title']} />
           </div>
@@ -518,7 +522,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
                 onChange={(event) => setUrlValue(event.target.value)}
                 required
                 invalid={!!errors['url']}
-                disabled={busy}
+                readOnly={busy}
               />
               <InputError className="mt-2" message={errors['url']} />
             </div>
