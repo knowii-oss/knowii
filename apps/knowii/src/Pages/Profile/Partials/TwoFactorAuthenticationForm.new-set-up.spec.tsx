@@ -83,4 +83,33 @@ describe('TwoFactorAuthenticationForm, a second set-up', () => {
     expect(await screen.findByRole('textbox', { name: 'Code' })).toHaveValue('');
     expect(screen.queryByText(CODE_ERROR)).not.toBeInTheDocument();
   });
+
+  // The server ends a set-up that waits for its code when the profile page loads again, also after the save of another form
+  it('shows nothing of the set-up that the server ended, and a new one starts clean', async () => {
+    const form = (
+      <AppDataProvider>
+        <TwoFactorAuthenticationForm requiresConfirmation={true} />
+      </AppDataProvider>
+    );
+    const { rerender } = render(form);
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Code' }), '111111');
+    expect(screen.getByText('KEY')).toBeInTheDocument();
+
+    server.user = { two_factor_enabled: false, two_factor_confirmed_at: null };
+    rerender(
+      <AppDataProvider>
+        <TwoFactorAuthenticationForm requiresConfirmation={true} />
+      </AppDataProvider>,
+    );
+
+    expect(screen.getByText('Two-factor authentication is off.')).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'QR code to scan with your authenticator app' })).not.toBeInTheDocument();
+    expect(screen.queryByText('KEY')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Code' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Recovery codes' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+    expect(await screen.findByRole('textbox', { name: 'Code' })).toHaveValue('');
+  });
 });
