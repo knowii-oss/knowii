@@ -32,7 +32,7 @@ import {
 import { THREAD_COLUMN_QUERY } from './thread-column';
 import type { TypedText } from './typed-texts';
 import { textsOfRoom } from './typed-texts';
-import { useMissedMessages } from './use-missed-messages';
+import { answerInTime, useMissedMessages } from './use-missed-messages';
 import { useOpenThread } from './use-open-thread';
 import { isOutOfView, useStickToBottom } from './use-stick-to-bottom';
 import { threadInAddress, useThreadAddress } from './use-thread-address';
@@ -90,8 +90,12 @@ const QUIET_MS = 1000;
 
 type Place = 'room' | 'thread';
 
+// The answers that say that this reader has no such message: nothing is missing
+const GONE_STATUSES = [403, 404, 422];
+
+// A deleted message names nobody and is never unread. The message of a closed account names nobody too, and can be unread
 const newestOfOthers = (list: ChatMessage[], currentUserCuid: string | null) =>
-  list.findLast((message) => message.author?.cuid !== currentUserCuid);
+  list.findLast((message) => !message.deleted_at && message.author?.cuid !== currentUserCuid);
 
 const olderLoadedText = (count: number) => (count === 1 ? '1 older message loaded' : `${count} older messages loaded`);
 
@@ -221,33 +225,52 @@ export function ChatRoom(props: ChatRoomProps) {
     [notifyTyping, stopTyping],
   );
 
-  // The newest message with no missed message under it (ReadTarget). A live message, or a live change
-  // of the newest one, moves it while the room misses nothing: the last loss has its read. An own message does not: it can be
-  // sent during a loss that the page did not notice yet
+  // The newest message with no missed message under it (ReadTarget): the room shows everything up to it, without a gap. A live
+  // message, or a live change of the newest one, moves it while the room misses nothing: the last loss has its read, and
+  // every live message before it is there. An own message does not: it can be sent during a loss that the page did not notice
+  // yet
   const joint = useRef(props.initialMessages.at(-1)?.cuid ?? null);
+  // A loss is a lost connection, or a live message that did not load
   const drops = useRef({ heard: 0, read: 0 });
-  // A loss waits for its read, or the read failed
-  const [missesMessages, setMissesMessages] = useState(false);
+  // The live messages that load, in the order in which they came
+  const coming = useRef<{ cuid: string; isSure: boolean; isThere: boolean }[]>([]);
+  const [repliesComing, setRepliesComing] = useState(0);
+  // The joint while a message can miss after it. False: the room shows everything
+  const [wholeUpTo, setWholeUpTo] = useState<string | null | false>(false);
+  const noteWhole = useCallback(
+    () => setWholeUpTo(drops.current.heard !== drops.current.read || coming.current.length > 0 ? joint.current : false),
+    [],
+  );
 
   // Remember what the member read (unread markers, the mentions): the newest message, and the newest reply of the open thread.
   // Only what is on screen: a hidden tab waits until the member comes back (design 6.1). The marker says that everything
-  // before it is read too: after a lost connection, it stays before the missed messages until the room shows them. An own
-  // message moves nothing: it is never unread, and it can be sent during a loss that the page did not notice yet
+  // before it is read too: it goes only as far as the room shows everything. An own message moves nothing: it is never
+  // unread, and it can be sent during a loss that the page did not notice yet
   const tabVisible = useTabVisible();
-  const lastCuid = newestOfOthers(messages, currentUserCuid)?.cuid;
-  const lastReplyCuid = thread?.isWhole ? newestOfOthers(thread.replies ?? [], currentUserCuid)?.cuid : undefined;
+  const wholeMessages = wholeUpTo === false ? messages : messages.slice(0, messages.findIndex((message) => message.cuid === wholeUpTo) + 1);
+  const lastCuid = newestOfOthers(wholeMessages, currentUserCuid)?.cuid;
+  const lastReplyCuid = thread?.isWhole && repliesComing === 0 ? newestOfOthers(thread.replies ?? [], currentUserCuid)?.cuid : undefined;
+  // Each message once. A mark that failed goes again at the next occasion, never by itself: a new message, the member who
+  // comes back to the tab, or the return of the connection
   const markedAsRead = useRef(new Set<string>());
+  const [returns, setReturns] = useState(0);
+  const newestCuid = messages.at(-1)?.cuid;
+  const newestReplyCuid = thread?.replies?.at(-1)?.cuid;
   useEffect(() => {
     if (!tabVisible || !currentUserCuid) {
       return;
     }
-    for (const cuid of [missesMessages ? joint.current : lastCuid, lastReplyCuid]) {
+    for (const cuid of [lastCuid, lastReplyCuid]) {
       if (cuid && !markedAsRead.current.has(cuid)) {
         markedAsRead.current.add(cuid);
-        void backend.markAsRead(cuid);
+        void backend.markAsRead(cuid).then((result) => {
+          if (!result.ok) {
+            markedAsRead.current.delete(cuid);
+          }
+        });
       }
     }
-  }, [tabVisible, missesMessages, lastCuid, lastReplyCuid, currentUserCuid, backend]);
+  }, [tabVisible, returns, newestCuid, newestReplyCuid, lastCuid, lastReplyCuid, currentUserCuid, backend]);
 
   useEffect(() => {
     latest.current = { editing, threadCuid, threadLoaded: thread !== null && thread.replies !== null };
@@ -287,41 +310,14 @@ export function ChatRoom(props: ChatRoomProps) {
 
   const reload = useCallback(
     async (cuid: string) => {
-      const result = await backend.get(cuid);
+      const result = await answerInTime(backend.get(cuid));
       if (result.ok) {
         applyMessage(result.data);
       }
-      return result.ok;
+      return result;
     },
     [applyMessage, backend],
   );
-
-  const comesLive = async (cuid: string) => {
-    const isSure = drops.current.heard === drops.current.read;
-    if ((await reload(cuid)) && isSure && feedNow.current.messages.at(-1)?.cuid === cuid) {
-      joint.current = cuid;
-    }
-  };
-
-  // useSocket keys the subscription on the channel name: a new object at each render is fine
-  const live = props.live;
-  useSocket({
-    channel: live as { type: 'space'; communityCuid: string; spaceCuid: string },
-    event: (live.type === 'space'
-      ? [...SPACE_MESSAGE_EVENTS]
-      : [...CONVERSATION_EVENTS]) as unknown as (typeof SPACE_MESSAGE_EVENTS)[number][],
-    callback: (_event, payload) => {
-      const data = payload as { message_cuid?: string | null; parent_cuid?: string | null };
-      if (!data.message_cuid) {
-        return;
-      }
-      void comesLive(data.message_cuid);
-      // A reply changes the count of its thread
-      if (data.parent_cuid) {
-        void reload(data.parent_cuid);
-      }
-    },
-  });
 
   // The messages of the time without a connection (#1849)
   const [caughtUpLine, setCaughtUpLine] = useState<NewMessagesLine | null>(null);
@@ -342,7 +338,6 @@ export function ChatRoom(props: ChatRoomProps) {
       const result = catchUp(shown, newest, received);
       joint.current = newest.messages.at(-1)?.cuid ?? null;
       drops.current.read = readOf.current;
-      setMissesMessages(drops.current.heard !== drops.current.read);
       const inEdit = latest.current.editing?.place === 'room' ? latest.current.editing.cuid : null;
       if (inEdit !== null && !result.feed.messages.some((message) => message.cuid === inEdit)) {
         const left = shown.messages.find((message) => message.cuid === inEdit);
@@ -360,16 +355,79 @@ export function ChatRoom(props: ChatRoomProps) {
         setOlderNotShown(true);
       }
       changeFeed(() => result.feed);
+      noteWhole();
     },
-    [changeFeed, currentUserCuid, keepPlace, received, reload, setEditedOutsideFeed, takeReachedBottom],
+    [changeFeed, currentUserCuid, keepPlace, noteWhole, received, reload, setEditedOutsideFeed, takeReachedBottom],
   );
   const missed = useMissedMessages(backend.list, startCatchUp, applyNewest);
+  const missesSome = () => {
+    drops.current.heard += 1;
+    noteWhole();
+    missed.read();
+  };
+
+  // A new message, or a change of one
+  const comesLive = async (cuid: string, isNew: boolean) => {
+    const entry = { cuid, isSure: drops.current.heard === drops.current.read, isThere: false };
+    coming.current.push(entry);
+    noteWhole();
+    const result = await reload(cuid);
+    entry.isThere = true;
+    entry.isSure &&= result.ok;
+    const isShown = feedNow.current.messages.some((message) => message.cuid === cuid);
+    if (isNew && !isShown && !result.ok && !GONE_STATUSES.includes(result.status)) {
+      // What came after it stands over a message that is not there
+      coming.current.slice(coming.current.indexOf(entry)).forEach((later) => (later.isSure = false));
+      missesSome();
+    }
+    while (coming.current[0]?.isThere) {
+      const first = coming.current.shift();
+      const cuids = feedNow.current.messages.map((message) => message.cuid);
+      if (first?.isSure && cuids.indexOf(first.cuid) > cuids.indexOf(joint.current ?? '')) {
+        joint.current = first.cuid;
+      }
+    }
+    noteWhole();
+  };
+
+  // A reply that is new, or that changed: the open thread shows it
+  const replyComesLive = async (cuid: string, parentCuid: string, isNew: boolean) => {
+    setRepliesComing((count) => count + 1);
+    const result = await reload(cuid);
+    if (isNew && !result.ok && !GONE_STATUSES.includes(result.status) && latest.current.threadCuid === parentCuid) {
+      void showThread(parentCuid);
+    }
+    setRepliesComing((count) => count - 1);
+  };
+
+  // useSocket keys the subscription on the channel name: a new object at each render is fine
+  const live = props.live;
+  useSocket({
+    channel: live as { type: 'space'; communityCuid: string; spaceCuid: string },
+    event: (live.type === 'space'
+      ? [...SPACE_MESSAGE_EVENTS]
+      : [...CONVERSATION_EVENTS]) as unknown as (typeof SPACE_MESSAGE_EVENTS)[number][],
+    callback: (event, payload) => {
+      const data = payload as { message_cuid?: string | null; parent_cuid?: string | null };
+      if (!data.message_cuid) {
+        return;
+      }
+      const isNew = event.endsWith('.message.created');
+      if (data.parent_cuid) {
+        void replyComesLive(data.message_cuid, data.parent_cuid, isNew);
+        // A reply changes the count of its thread
+        void reload(data.parent_cuid);
+      } else {
+        void comesLive(data.message_cuid, isNew);
+      }
+    },
+  });
+
   useSocketHeardAgain(
     live as { type: 'space'; communityCuid: string; spaceCuid: string },
     () => {
-      drops.current.heard += 1;
-      setMissesMessages(true);
-      missed.read();
+      setReturns((count) => count + 1);
+      missesSome();
       // A column can stay open for long. The answer of a thread that still loads can be older than this moment
       if (thread !== null && (thread.replies !== null || thread.problem === null)) {
         void showThread(thread.cuid);

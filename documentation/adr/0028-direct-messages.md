@@ -25,7 +25,7 @@ Members of a community write to each other in private: one to one, or in small g
 
 1. Code that reads `chat_messages` for a space filters on `space_id` (the space relations already do); code that reads a message must handle both places (`ChatMessage::isDirectMessage`).
 2. Deleting an account removes its participations; its messages stay with "Deleted member" (ADR 0024).
-3. Only the read route moves the read marker of a member (2026-12-25). The room calls it when the messages show in a visible tab, and stays before a message that it missed. An own message moves nothing.
+3. Only the read route moves the read marker of a member (2026-12-25). The room calls it when the messages show in a visible tab, and stays before a message that it missed, that did not load or that still loads. A call that failed goes again when the next message comes, when the member comes back to the tab, or when the connection returns. An own message moves nothing: a client that only sends messages marks nothing as read. The marker never goes back, also when two devices mark at the same moment.
 4. A message that a member did not read goes in the notification email (#1393, 2026-12-25): [ADR 0084](0084-the-rules-of-the-notification-email.md) has the rules, with the blocks and the reports.
 
 ## Alternatives considered

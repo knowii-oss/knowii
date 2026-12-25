@@ -17,6 +17,7 @@ import { stubScreen } from '@/test-utils/pointer';
 import { conversationChatBackend, spaceChatBackend } from './chat-backend';
 import { ChatRoom } from './ChatRoom';
 import type { ChatRoomProps } from './ChatRoom';
+import { CHAT_REQUEST_TIMEOUT_MS } from './use-missed-messages';
 
 /*
  * What a room does after a lost connection (#1849): it reads what it missed, without a gap, and the reader keeps their place
@@ -490,6 +491,36 @@ describe('the open thread after a lost connection (#1849)', () => {
 
     expect(screen.getByRole('log', { name: 'Replies' })).toHaveTextContent('Text 11.');
     expect(chat.markAsRead).not.toHaveBeenCalled();
+  });
+
+  it('marks no reply over a live one that did not load, or that still loads (#1393)', async () => {
+    vi.mocked(chat.thread).mockResolvedValueOnce(ok({ message: first, replies: [reply] }));
+    render(room());
+    await openThread();
+    vi.mocked(chat.markAsRead).mockClear();
+    const replies = [10, 11, 12].map((number) => message(number, { parent_cuid: 'm1' }));
+    let fails: () => void = () => undefined;
+    vi.mocked(chat.get).mockImplementation((_community, _space, cuid) =>
+      cuid === 'm10'
+        ? new Promise((resolve) => (fails = () => resolve(refused(500))))
+        : Promise.resolve(ok(replies.find((item) => item.cuid === cuid) ?? first)),
+    );
+    const replyComes = (cuid: string) =>
+      act(async () => emitSocketEvent(CHANNEL, 'space.message.created', { space_cuid: 's1', message_cuid: cuid, parent_cuid: 'm1' }));
+    await replyComes('m10');
+    await replyComes('m11');
+    expect(screen.getByRole('log', { name: 'Replies' })).toHaveTextContent('Text 11.');
+    expect(chat.markAsRead).not.toHaveBeenCalled();
+
+    const end = slowThread({ message: first, replies: [reply, ...replies.slice(0, 2)] });
+    await act(async () => fails());
+    await replyComes('m12');
+    expect(chat.markAsRead).not.toHaveBeenCalled();
+    await end();
+
+    expect(screen.getByRole('log', { name: 'Replies' })).toHaveTextContent('Text 10.');
+    expect(vi.mocked(chat.markAsRead).mock.calls.map(([, , cuid]) => cuid)).toEqual(['m12']);
+    expect(chat.list).not.toHaveBeenCalled();
   });
 
   it('marks no own reply: it can stand over a missed one (#1393)', async () => {
@@ -1292,6 +1323,134 @@ describe.each([
     expect(marked()).toEqual(['m3']);
 
     await comesHere(message(5));
+
+    expect(marked()).toEqual(['m3', 'm5']);
+  });
+
+  const get = () => (isSpace ? vi.mocked(chat.get) : vi.mocked(conversations.message));
+  const mark = () => vi.mocked(isSpace ? chat.markAsRead : conversations.markAsRead);
+  // The next answer comes when the test says so
+  const slowly = <T,>(mock: { mockReturnValueOnce: (value: Promise<T>) => unknown }, answer: () => T) => {
+    let end: () => void = () => undefined;
+    mock.mockReturnValueOnce(new Promise<T>((resolve) => (end = () => resolve(answer()))));
+    return () => act(async () => end());
+  };
+
+  const comesBack = async () => {
+    await setVisibility('hidden');
+    await setVisibility('visible');
+  };
+
+  it('stays before a live message that did not load, until the room shows it', async () => {
+    open();
+    const endRead = slowly(list(), () => pageBefore());
+    get().mockResolvedValueOnce(refused(500));
+    await comesHere(message(4));
+    await comesHere(message(5));
+    expect(shown()).toEqual([...texts(1, 3), 'Text 5.']);
+    expect(marked()).toEqual(['m3']);
+
+    await endRead();
+
+    expect(shown()).toEqual(texts(1, 5));
+    expect(marked()).toEqual(['m3', 'm5']);
+    expect(list()).toHaveBeenCalledOnce();
+  });
+
+  it('stays before a live message that did not load, also when the next one was there first and the read failed', async () => {
+    open();
+    const fails = slowly(get(), () => refused(500));
+    await comesHere(message(4));
+    await comesHere(message(5));
+    list().mockResolvedValueOnce(refused(500));
+
+    await fails();
+
+    expect(shown()).toEqual([...texts(1, 3), 'Text 5.']);
+    expect(marked()).toEqual(['m3']);
+  });
+
+  it('stays before a live message whose request never ends', async () => {
+    vi.useFakeTimers();
+    try {
+      open();
+      get().mockReturnValueOnce(new Promise(() => undefined));
+      await comesHere(message(4));
+      await comesHere(message(5));
+      expect(marked()).toEqual(['m3']);
+
+      await act(() => vi.advanceTimersByTimeAsync(CHAT_REQUEST_TIMEOUT_MS));
+
+      expect(shown()).toEqual(texts(1, 5));
+      expect(marked()).toEqual(['m3', 'm5']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stays before a live message that loads, and passes it with the ones after it', async () => {
+    open();
+    const end = slowly(get(), () => ok(message(4)));
+    await comesHere(message(4));
+    await comesHere(message(5));
+    expect(marked()).toEqual(['m3']);
+
+    await end();
+
+    expect(shown()).toEqual(texts(1, 5));
+    expect(marked()).toEqual(['m3', 'm5']);
+
+    // Both are sure: a loss that comes now keeps the marker after them
+    await setVisibility('hidden');
+    server = range(1, 7);
+    list().mockResolvedValueOnce(refused(500));
+    await reconnect(channel);
+    await comesHere(message(8));
+    mark().mockClear();
+    await setVisibility('visible');
+    expect(marked()).toEqual([]);
+  });
+
+  it('passes a live message that this reader does not have', async () => {
+    open();
+    get().mockResolvedValueOnce(refused(404));
+    await comesHere(message(4));
+    await comesHere(message(5));
+
+    expect(marked()).toEqual(['m3', 'm5']);
+    expect(list()).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the member who comes back to the tab', () => comesBack(), 'm3'],
+    ['the return of the connection', () => reconnect(channel), 'm3'],
+    ['an answer of the member', () => comesHere(message(4, {}, 'me')), 'm3'],
+    ['the next message', () => comesHere(message(4)), 'm4'],
+  ])('is sent again after a failure with %s, and not by itself', async (_occasion, happens, expected) => {
+    vi.useFakeTimers();
+    try {
+      mark().mockResolvedValueOnce(refused(500));
+      open();
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(marked()).toEqual(['m3']);
+
+      await happens();
+      expect(marked()).toEqual(['m3', expected]);
+
+      // It arrived: no occasion sends it again
+      await comesBack();
+      expect(marked()).toEqual(['m3', expected]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('moves with the message of a closed account, not with a deleted message, which names nobody either', async () => {
+    open();
+    await comesHere(message(4, deleted));
+    expect(marked()).toEqual(['m3']);
+
+    await comesHere(message(5, { author: null }));
 
     expect(marked()).toEqual(['m3', 'm5']);
   });
