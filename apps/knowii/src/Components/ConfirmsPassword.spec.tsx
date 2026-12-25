@@ -160,11 +160,11 @@ describe('ConfirmsPassword', () => {
     const proof: ActionProofState = { kind: 'sign_in_link', label: null, proved_until: null, error: null, status: null };
     render(
       <ConfirmsPassword proof={proof} onConfirm={onConfirm}>
-        {(start) => <button onClick={start}>Log out other browser sessions</button>}
+        {(start) => <button onClick={start}>Sign out of other browsers</button>}
       </ConfirmsPassword>,
     );
 
-    await userEvent.click(screen.getByRole('button', { name: 'Log out other browser sessions' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out of other browsers' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Send me a link' }));
 
     expect(routerPost).toHaveBeenCalledWith('/login.link.confirm', { return: 'profile' }, expect.anything());

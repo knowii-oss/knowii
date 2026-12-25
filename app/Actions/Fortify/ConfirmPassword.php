@@ -12,7 +12,7 @@ use Laravel\Fortify\Actions\ConfirmPassword as FortifyConfirmPassword;
 
 /**
  * The check of the current password of a signed-in account, for every caller of the action of Fortify: the confirmation of
- * the password (`POST /user/confirm-password`), "Log out other browser sessions" and the deletion of the account, on the
+ * the password (`POST /user/confirm-password`), "Sign out of other browsers" and the deletion of the account, on the
  * page and on the API. The password is checked with the tries of what signed the request in (App\Support\PasswordTries):
  * a wrong one counts, and a session ends at the fifth wrong one of its count in 15 minutes. A value that is no text (a
  * list, or no value at all) is never the password: it is not checked, and it is no try.

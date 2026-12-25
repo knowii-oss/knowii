@@ -12,7 +12,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * A session holds the version of the sessions of its account from its sign-in (ADR 0059, App\Listeners\StoreSessionVersion).
  * A change that must sign the other devices out adds 1 to the version of the account (ADR 0066, App\Contracts\Auth\
- * EndsOtherSessions): a takeover, a change or a reset of the password, "Log out other browser sessions", and the second
+ * EndsOtherSessions): a takeover, a change or a reset of the password, "Sign out of other browsers", and the second
  * factor when it is confirmed, turned off, or when its recovery codes are made again. A session of before then holds
  * another number: this middleware ends it at its next request (App\Support\EndedSession), and answers as for an expired
  * session (a redirect to the sign-in page, 401 for a JSON request). So these changes end every other session of the

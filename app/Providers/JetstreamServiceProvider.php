@@ -35,7 +35,7 @@ class JetstreamServiceProvider extends ServiceProvider
         // The API tokens page creates tokens with an expiry (#1267), and answers 404 for an id that is no token of the
         // account: the routes of Jetstream resolve our controller
         $this->app->bind(JetstreamApiTokenController::class, ApiTokenController::class);
-        // "Log out other browser sessions" ends every other session of the account, whatever the session driver (ADR 0066),
+        // "Sign out of other browsers" ends every other session of the account, whatever the session driver (ADR 0066),
         // and the browser forgets the pages that its history keeps
         $this->app->bind(JetstreamOtherBrowserSessionsController::class, OtherBrowserSessionsController::class);
         // The profile page keeps the set-up of the second factor open after a wrong code, with no code in the session
@@ -62,7 +62,7 @@ class JetstreamServiceProvider extends ServiceProvider
         // The profile form asks for the current password with a change of the email address when the account has one (#1706)
         Jetstream::inertia()->whenRendering('Profile/Show', $this->withPasswordFlag(...));
         // The proof that the sensitive actions of the profile ask for (ADR 0078): a change of the address, the connected
-        // accounts, "Log out other browser sessions"
+        // accounts, "Sign out of other browsers"
         Jetstream::inertia()->whenRendering('Profile/Show', $this->withActionProof(...));
     }
 

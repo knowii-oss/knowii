@@ -484,7 +484,7 @@ class User extends Authenticatable implements MustVerifyEmail
      * adds 1 to the version on the locked row, so a model that a request read before it (a request of the session of
      * before, which passed the session check a moment before the takeover) writes nothing after it: no error, and the row
      * keeps the values of the takeover. This holds for every writer: the actions of the application, and the framework (the
-     * password that the sign-in or "Log out other browser sessions" hashes again, the remember token, the second factor).
+     * password that the sign-in or "Sign out of other browsers" hashes again, the remember token, the second factor).
      * A model that does not hold the column (a query that selected some columns only) is not checked.
      *
      * @param  Builder<static>  $query

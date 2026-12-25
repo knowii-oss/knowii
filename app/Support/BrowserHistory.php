@@ -19,7 +19,7 @@ use Inertia\Inertia;
  * So a page asks for it only when the request came over https, or to a loopback name (`localhost`, `127.0.0.1`, `[::1]`).
  * On plain http for another host the pages are not encrypted: the links work, and the history of a tab keeps its pages.
  *
- * The callers of the clear: the sign-out, the deletion of the account, "Log out other browser sessions", the end of a
+ * The callers of the clear: the sign-out, the deletion of the account, "Sign out of other browsers", the end of a
  * session (App\Support\EndedSession) and a takeover of the account (ADR 0059). The mark lives in the session, so a call
  * comes after the session was invalidated, never before.
  */

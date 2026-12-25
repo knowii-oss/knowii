@@ -167,7 +167,7 @@ function expectNothingChanged(array $member): void
 dataset('places that ask for the current password', [
     'the confirmation of the password' => ['confirm'],
     'the change of the password' => ['change'],
-    '"Log out other browser sessions"' => ['other sessions'],
+    '"Sign out of other browsers"' => ['other sessions'],
     'the deletion of the account, on the page' => ['deletion'],
     'the deletion of the account, on the API' => ['api deletion'],
     'the profile form, for a new email address' => ['profile'],

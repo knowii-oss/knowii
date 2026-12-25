@@ -937,7 +937,7 @@ function firstProofStaleModelAfterATakeover(): array
     return ['user' => $user, 'stale' => $stale];
 }
 
-test('a model read before the takeover writes nothing after it: "Log out other browser sessions" does not store the password again', function () {
+test('a model read before the takeover writes nothing after it: "Sign out of other browsers" does not store the password again', function () {
     ['user' => $user, 'stale' => $stale] = firstProofStaleModelAfterATakeover();
     $this->actingAs($stale);
 
@@ -982,7 +982,7 @@ test('a model read before the takeover writes nothing after it: a change of the 
     Notification::assertNothingSent();
 });
 
-test('a model read after the takeover writes as before: the profile, the password, "Log out other browser sessions" and the remember token', function () {
+test('a model read after the takeover writes as before: the profile, the password, "Sign out of other browsers" and the remember token', function () {
     ['user' => $user] = firstProofStaleModelAfterATakeover();
     $fresh = User::query()->findOrFail($user->id);
 
