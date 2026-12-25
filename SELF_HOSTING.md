@@ -16,13 +16,13 @@ Knowii is free and open source (AGPL). You can install it on your own server. Th
 
 You do not need Redis: sessions, the cache, and the job queue use the database.
 
-The required PHP extensions are: `ctype`, `curl`, `dom`, `fileinfo`, `iconv`, `intl`, `mbstring`, `openssl`, `pcntl` (used by the queue worker for job timeouts), `pdo_pgsql`, `tokenizer`, `xml`, and `zip`. To list what Composer requires, run `composer check-platform-reqs --no-dev`.
+The required PHP extensions are: `ctype`, `curl`, `dom`, `exif` (the orientation of an uploaded photo), `fileinfo`, `gd` with WebP (the uploaded images), `iconv`, `intl`, `mbstring`, `openssl`, `pcntl` (used by the queue worker for job timeouts), `pdo_pgsql`, `tokenizer`, `xml`, and `zip`. To list what Composer requires, run `composer check-platform-reqs --no-dev`.
 
 On Ubuntu, the PHP 8.5 packages are in the `ondrej/php` PPA:
 
 ```bash
 sudo add-apt-repository ppa:ondrej/php
-sudo apt install php8.5-cli php8.5-fpm php8.5-curl php8.5-intl php8.5-mbstring php8.5-pgsql php8.5-xml php8.5-zip
+sudo apt install php8.5-cli php8.5-fpm php8.5-curl php8.5-gd php8.5-intl php8.5-mbstring php8.5-pgsql php8.5-xml php8.5-zip
 ```
 
 ## 1. Get the code
