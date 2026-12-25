@@ -2289,10 +2289,14 @@ export const knowiiApiClient = {
         'Failed to save the visit.',
       ),
     /**
-     * The lines were on screen
+     * The lines were on screen. `asOf`: by cuid, the `updated_at` of the line that was on screen. A line that changed after it
+     * (a new reply joined it) stays new
      */
-    seen: (notificationCuids: string[]): Promise<ApiResult<undefined>> =>
-      apiRequest('post', NOTIFICATIONS_SEEN_API_PATH, null, 'Failed to save what you saw.', { notification_cuids: notificationCuids }),
+    seen: (notificationCuids: string[], asOf?: Record<string, string>): Promise<ApiResult<undefined>> =>
+      apiRequest('post', NOTIFICATIONS_SEEN_API_PATH, null, 'Failed to save what you saw.', {
+        notification_cuids: notificationCuids,
+        as_of: asOf,
+      }),
     /**
      * The line was opened or marked "Done"
      */

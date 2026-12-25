@@ -7,6 +7,7 @@ use App\Contracts\Notifications\MarksNotificationsSeen;
 use App\Models\Notification;
 use App\Models\User;
 use App\Support\NotificationEvents;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Validator;
 
@@ -18,13 +19,23 @@ final class MarkNotificationsSeen implements MarksNotificationsSeen
 {
     final public function seen(User $user, array $input): void
     {
-        /** @var array{notification_cuids: list<string>} $validated */
+        /** @var array{notification_cuids: list<string>, as_of?: array<string, string>} $validated */
         $validated = Validator::make($input, [
             'notification_cuids' => ['required', 'array', 'min:1', 'max:'.Constants::NOTIFICATIONS_SEEN_MAX],
             'notification_cuids.*' => ['required', 'string', 'max:64'],
+            'as_of' => ['sometimes', 'array', 'max:'.Constants::NOTIFICATIONS_SEEN_MAX],
+            'as_of.*' => ['required', 'date'],
         ])->validate();
 
-        $this->markSeen(Notification::query()->where('user_id', $user->id)->whereIn('cuid', $validated['notification_cuids']));
+        $cuids = $validated['notification_cuids'];
+        $asOf = array_intersect_key($validated['as_of'] ?? [], array_flip($cuids));
+        $this->markSeen(Notification::query()->where('user_id', $user->id)->where(static function (Builder $lines) use ($cuids, $asOf): void {
+            $lines->whereIn('cuid', array_values(array_diff($cuids, array_keys($asOf))));
+            // The page did not show what joined the line after the state that it had: the line stays new
+            foreach ($asOf as $cuid => $date) {
+                $lines->orWhere(static fn (Builder $line) => $line->where('cuid', $cuid)->where('updated_at', '<=', CarbonImmutable::parse($date)->utc()));
+            }
+        }));
     }
 
     /**
@@ -38,8 +49,9 @@ final class MarkNotificationsSeen implements MarksNotificationsSeen
             return;
         }
 
-        // toBase: the update must not touch updated_at, which orders the list
-        Notification::query()->whereIn('id', $changed->modelKeys())->toBase()->update(['seen_at' => now()]);
+        // toBase: the update must not touch updated_at, which orders the list. The conditions again: a reply can join a line
+        // between the two statements
+        $rows->whereIn('id', $changed->modelKeys())->toBase()->update(['seen_at' => now()]);
         NotificationEvents::changed($changed);
     }
 }

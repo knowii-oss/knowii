@@ -6,6 +6,7 @@ use App\Actions\Notifications\MarkNotificationsSeen;
 use App\Actions\Notifications\Notify;
 use App\Actions\Notifications\PruneNotifications;
 use App\ApiRoutes;
+use App\Constants;
 use App\Contracts\Chat\CreatesChatMessages;
 use App\Contracts\Chat\DeletesChatMessages;
 use App\Contracts\Comments\CreatesComments;
@@ -42,6 +43,7 @@ use App\Models\Post;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\UnseenOnPage;
 use Illuminate\Broadcasting\BroadcastEvent;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
@@ -995,6 +997,52 @@ test('no load of a page marks a line: the page gives its lines to the client, an
     $rows[$onPage->id]->forceFill(['seen_at' => null])->save();
     $this->actingAs($this->replier)->get($url)->assertInertia(fn ($page) => $page->where('unseenNotifications', []));
 })->with(['post', 'resource', 'event']);
+
+test('the page of a resource or of an event does not give the line about a post that has the same id (#1393)', function (string $kind) {
+    $space = Space::factory()->inGroup($this->group)->create(['type' => $kind === 'event' ? KnowiiSpaceType::Events : KnowiiSpaceType::Resources]);
+    $place = ['community_id' => $this->community->id, 'space_id' => $space->id];
+    $item = $kind === 'event' ? EventModel::factory()->create([...$place, 'host_id' => $this->third->id]) : CommunityResource::factory()->create($place);
+    $post = Post::factory()->inSpace($this->space)->create(['id' => $item->id, 'author_id' => $this->replier->id]);
+    $line = Notification::factory()->create(['user_id' => $this->author->id, 'kind' => KnowiiNotificationKind::Mention, 'community_id' => $post->community_id, 'space_id' => $post->space_id, 'actor_id' => $this->replier->id, 'post_id' => $post->id, 'comment_id' => null, 'chat_message_id' => null]);
+
+    expect(array_column(UnseenOnPage::of($this->author, $post), 'cuid'))->toBe([$line->cuid])
+        ->and(UnseenOnPage::of($this->author, $item))->toBe([]);
+})->with(['event', 'resource']);
+
+test('a page gives its newest lines, as many as one request can mark (#1393)', function () {
+    $post = Post::factory()->inSpace($this->space)->create(['author_id' => $this->replier->id]);
+    $lines = collect(range(1, Constants::NOTIFICATIONS_SEEN_MAX + 1))->map(fn (int $minutes) => Notification::factory()
+        ->forComment(Comment::factory()->onPost($post)->create(['author_id' => $this->replier->id]), $this->author)
+        ->create(['kind' => KnowiiNotificationKind::Mention, 'updated_at' => now()->subMinutes($minutes)]));
+
+    $given = UnseenOnPage::of($this->author, $post);
+
+    expect(array_column($given, 'cuid'))->toBe($lines->take(Constants::NOTIFICATIONS_SEEN_MAX)->pluck('cuid')->all());
+    $this->actingAs($this->author)
+        ->postJson(ntfPath(ApiRoutes::NOTIFICATIONS_SEEN), ['notification_cuids' => array_column($given, 'cuid'), 'as_of' => array_column($given, 'updated_at', 'cuid')])
+        ->assertOk();
+    expect(Notification::query()->where('user_id', $this->author->id)->whereNull('seen_at')->pluck('cuid')->all())->toBe([$lines->last()?->cuid]);
+});
+
+test('a reply that joins a line after the page loaded keeps the line new; the other lines of the page are seen (#1393)', function () {
+    [$post, $other] = [ntfPost($this->author, $this->space), ntfPost($this->author, $this->space, 'Second', 'Second post of the tests')];
+    ntfComment($this->replier, $post);
+    ntfComment($this->replier, $other);
+    $asOf = ntfRows($this->author)->mapWithKeys(fn (Notification $line) => [$line->cuid => $line->updated_at->toIso8601ZuluString()])->all();
+    $joined = Notification::query()->whereIn('comment_id', $post->comments()->select('id'))->sole();
+    $this->travel(5)->seconds();
+    ntfComment($this->third, $post);
+    $mark = fn (array $input) => $this->actingAs($this->author)->postJson(ntfPath(ApiRoutes::NOTIFICATIONS_SEEN), ['notification_cuids' => array_keys($asOf), ...$input]);
+    $unseen = fn (): array => Notification::query()->where('user_id', $this->author->id)->whereNull('seen_at')->pluck('id')->all();
+
+    $mark(['as_of' => $asOf])->assertOk();
+    expect($unseen())->toBe([$joined->id]);
+
+    // The page that shows the reply has the new state. The offset of the date counts
+    $mark(['as_of' => [$joined->cuid => $joined->fresh()->updated_at->copy()->setTimezone('America/New_York')->toIso8601String()]])->assertOk();
+    expect($unseen())->toBe([]);
+    $mark(['as_of' => [$joined->cuid => 'no date']])->assertStatus(400);
+});
 
 // The event
 

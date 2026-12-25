@@ -781,6 +781,8 @@ describe('only the last opened thread shows (#1582)', () => {
 
     expect(column()).toHaveTextContent('Meanwhile');
     expect(within(column()).getByText('2 replies')).toBeInTheDocument();
+    // The tab is visible: the member read the missed reply (#1393)
+    expect(vi.mocked(chat.markAsRead).mock.calls.at(-1)).toEqual(['c1', 's1', 'r12']);
   });
 
   it('keeps a reply that comes while it loads: the answer of the server can be older', async () => {

@@ -75,7 +75,19 @@ const ANNOUNCE_LOOKUP = 5;
 // The lines of the pages that were marked, each one in the state that the page knew. "Back" shows an old page with its old lines:
 // a line that got a new reply since then stays new
 const seenPageLines = new Set<string>();
-const pageLineKey = (line: { cuid: string; updated_at: string }) => `${line.cuid} ${line.updated_at}`;
+const pageLineKey = (line: LineState) => `${line.cuid} ${line.updated_at}`;
+
+interface LineState {
+  cuid: string;
+  updated_at: string;
+}
+
+// The state that the page has goes with each line: a reply that the page does not show can have joined the line since then
+const markSeen = (lines: LineState[]) =>
+  knowiiApiClient.notifications.seen(
+    [...new Set(lines.map((line) => line.cuid))],
+    Object.fromEntries(lines.map((line) => [line.cuid, line.updated_at])),
+  );
 
 /**
  * The same, for the parts that may render without a provider (a visitor has none): null then
@@ -233,10 +245,10 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
     if (!isTabVisible()) {
       return;
     }
-    const cuids = arrivedOnPage.current.filter(isOnPage).map((item) => item.cuid);
+    const lines = arrivedOnPage.current.filter(isOnPage).map((item) => ({ cuid: item.cuid, updated_at: item.updated_at.toISOString() }));
     arrivedOnPage.current = [];
-    if (cuids.length > 0) {
-      void knowiiApiClient.notifications.seen(cuids);
+    if (lines.length > 0) {
+      void markSeen(lines);
     }
   }, [isOnPage]);
 
@@ -250,7 +262,7 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
       return;
     }
     lines.forEach((line) => seenPageLines.add(pageLineKey(line)));
-    const result = await knowiiApiClient.notifications.seen(lines.map((line) => line.cuid));
+    const result = await markSeen(lines);
     if (!result.ok) {
       // The next return to the tab tries again
       lines.forEach((line) => seenPageLines.delete(pageLineKey(line)));

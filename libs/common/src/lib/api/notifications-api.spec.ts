@@ -91,6 +91,10 @@ describe('the notifications of the API client (#1484)', () => {
     expect(url).toBe('/api/v1/notifications/seen');
     expect(init.method).toBe('POST');
     expect(init.body).toBe(JSON.stringify({ notification_cuids: ['a', 'b'] }));
+
+    await knowiiApiClient.notifications.seen(['a'], { a: '2026-11-23T10:00:00Z' });
+    const [, withDates] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(withDates.body).toBe(JSON.stringify({ notification_cuids: ['a'], as_of: { a: '2026-11-23T10:00:00Z' } }));
   });
 
   it('marks a row read with PUT and open again with POST', async () => {

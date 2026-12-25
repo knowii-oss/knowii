@@ -17,10 +17,11 @@ headers {
 
 body:json {
   {
-    "notification_cuids": ["n4notificationexample0001", "n4notificationexample0002"]
+    "notification_cuids": ["n4notificationexample0001", "n4notificationexample0002"],
+    "as_of": { "n4notificationexample0001": "2026-12-25T10:00:00Z" }
   }
 }
 
 docs {
-  The lines were on screen (#1474): sets seen_at on 1 to 100 notifications of the current member. A cuid that is not a notification of the member is ignored. An empty list gives 400. Needs notifications:write.
+  The lines were on screen (#1474): sets seen_at on 1 to 100 notifications of the current member. A cuid that is not a notification of the member is ignored. as_of (optional) gives, by cuid, the updated_at of the notification that was on screen: a notification that changed after it stays unseen (#1393). An empty list gives 400. Needs notifications:write.
 }
