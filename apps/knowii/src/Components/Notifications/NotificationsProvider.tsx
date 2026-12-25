@@ -86,12 +86,25 @@ const ANNOUNCE_LOOKUP = 5;
 const seenPageLines = new Set<string>();
 const pageLineKey = (line: UnseenLine) => `${line.cuid} ${line.updated_at}`;
 
+// The most lines that the server takes in one request (Constants::NOTIFICATIONS_SEEN_MAX)
+const SEEN_MAX = 100;
+
 // The state that the page has goes with each line: a reply that the page does not show can have joined the line since then
-const markSeen = (lines: UnseenLine[]) =>
-  knowiiApiClient.notifications.seen(
-    [...new Set(lines.map((line) => line.cuid))],
-    Object.fromEntries(lines.map((line) => [line.cuid, line.updated_at])),
+const markSeen = async (lines: UnseenLine[]): Promise<{ ok: boolean }> => {
+  const states = [...new Map(lines.map((line) => [line.cuid, line.updated_at]))];
+  const parts = Array.from({ length: Math.ceil(states.length / SEEN_MAX) }, (_, part) =>
+    states.slice(part * SEEN_MAX, (part + 1) * SEEN_MAX),
   );
+  const results = await Promise.all(
+    parts.map((part) =>
+      knowiiApiClient.notifications.seen(
+        part.map(([cuid]) => cuid),
+        Object.fromEntries(part),
+      ),
+    ),
+  );
+  return { ok: results.every((result) => result.ok) };
+};
 
 /**
  * The same, for the parts that may render without a provider (a visitor has none): null then

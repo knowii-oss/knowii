@@ -1133,6 +1133,47 @@ test('a line about replies in several threads comes when all of them were shown 
     expect([$given(0), $given(2)])->toBe([[], [$line->cuid]]);
 });
 
+test('what the member saw before, what came before the line and what they wrote do not move the line to a later page (#1853)', function () {
+    $post = Post::factory()->inSpace($this->space)->create(['author_id' => $this->replier->id]);
+    $comment = fn (int $minutesAgo, User $by, ?Comment $to = null): Comment => ($to === null ? Comment::factory()->onPost($post) : Comment::factory()->replyTo($to))
+        ->create(['author_id' => $by->id, 'created_at' => now()->subMinutes($minutesAgo)]);
+    [$one, $two] = [$comment(20, $this->replier), $comment(19, $this->replier)];
+    $given = fn (int $offset): array => array_column(UnseenOnPage::of($this->author, $post, CommentThread::page($post, new Pagination(2, $offset), $this->author)['shown']), 'cuid');
+
+    // The first page shows the first thread and its new reply. The older comment is in the thread of the second page
+    $older = $comment(10, $this->third, $two);
+    $new = $comment(5, $this->third, $one);
+    $line = Notification::factory()->forComment($new, $this->author)->create(['kind' => KnowiiNotificationKind::ThreadComment, 'unseen_since' => null]);
+    expect([$given(0), $given(2)])->toBe([[$line->cuid], []]);
+
+    // The line still names the older comment, which the member saw before the new one joined
+    $line->forceFill(['comment_id' => $older->id, 'unseen_since' => $new->created_at])->save();
+    expect([$given(0), $given(2)])->toBe([[$line->cuid], []]);
+
+    // Their own reply is on the second page
+    $comment(1, $this->author, $two);
+    expect([$given(0), $given(2), $given(4)])->toBe([[$line->cuid], [], []]);
+
+    // Nothing newer is left: the line belongs to the page of the comment that it names
+    $new->forceFill(['deleted_at' => now()])->save();
+    expect([$given(0), $given(2)])->toBe([[], [$line->cuid]]);
+});
+
+test('the API gives no line about the post itself with a page of its comments (#1853)', function () {
+    $post = ntfPost($this->replier, $this->space, 'Hello @'.$this->author->username);
+    ntfComment($this->replier, $post);
+    ntfComment($this->replier, $post);
+    $mention = ntfRows($this->author)->sole();
+    expect($mention->post_id)->toBe($post->id);
+    $path = ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_POST_COMMENTS, ['community' => $this->community->cuid, 'space' => $this->space->cuid, 'post' => $post->cuid]);
+
+    foreach (['', '?limit=1', '?limit=1&offset=1'] as $page) {
+        expect($this->actingAs($this->author)->getJson($path.$page)->assertOk()->json('metadata.unseenNotifications'))->toBe([]);
+    }
+    $this->get(route('posts.show', ['communitySlug' => $this->community->slug, 'spaceSlug' => $this->space->slug, 'postSlug' => $post->slug]))
+        ->assertInertia(fn ($page) => $page->where('unseenNotifications.0.cuid', $mention->cuid));
+});
+
 test('a token reads the lines of a page of comments only with the ability of the notifications (#1853)', function (array $abilities, int $lines) {
     $post = ntfPost($this->author, $this->space);
     ntfComment($this->replier, $post);

@@ -203,6 +203,15 @@ export function CommentSection(props: CommentSectionProps) {
   // The element that gets the focus once the delete dialog is closed (#1565)
   const focusAfterClose = useRef<(() => HTMLElement | null) | null>(null);
 
+  // An answer that comes after the member left the page shows no comment: its lines stay new
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const focusAfterRender = useFocusAfterRender();
   // The top-level comment form: a person who joins from "Join to comment" lands in its field (#1578)
   const composer = useRef<HTMLDivElement>(null);
@@ -274,7 +283,7 @@ export function CommentSection(props: CommentSectionProps) {
   const loadUntil = async (cuid: string): Promise<void> => {
     while (threadOf(latest.current.comments, cuid) === null && latest.current.nextOffset !== null) {
       const result = await knowiiApiClient.communities.comments.list(subject, latest.current.nextOffset);
-      if (!result.ok) {
+      if (!result.ok || !mounted.current) {
         return;
       }
       update(withPage(latest.current.comments, result.data.items), result.data.pagination);
@@ -374,7 +383,7 @@ export function CommentSection(props: CommentSectionProps) {
     const lines: UnseenLine[] = [];
     while (offset !== null && (last === null || until === null || offset < until)) {
       const result = await knowiiApiClient.communities.comments.list(subject, offset);
-      if (!result.ok) {
+      if (!result.ok || !mounted.current) {
         return;
       }
       loaded = withPage(loaded, result.data.items);
@@ -408,6 +417,9 @@ export function CommentSection(props: CommentSectionProps) {
     }
     setLoadingMore(true);
     const result = await knowiiApiClient.communities.comments.list(subject, offset);
+    if (!mounted.current) {
+      return;
+    }
     setLoadingMore(false);
     if (!result.ok) {
       showToast({ severity: 'error', summary: result.message });

@@ -119,7 +119,7 @@ final class NotificationLines
     /**
      * The last comment of each line that is not seen, in the order of the page of comments (CommentThread): the member saw
      * the line when the page shows this comment, because the page shows the ones before it too. What the member saw earlier
-     * (`unseen_since`) does not count. The lines of one item (%ITEM% is its column in `comments`), by one query
+     * (`unseen_since`), or what came before the line, counts only when nothing newer is left. The lines of one item (%ITEM% is its column in `comments`), by one query
      */
     private const string LINES_THAT_END_ON = <<<'SQL'
         select line.id from notifications as line
@@ -128,11 +128,11 @@ final class NotificationLines
             select other.id from comments as other
             left join comments as threads on threads.id = other.parent_id
             where other.%ITEM% = subject.%ITEM% and (other.id = subject.id or (
-                (%SAME%) and %LIVE% and other.created_at >= coalesce(line.unseen_since, subject.created_at)
+                (%SAME%) and %LIVE%
                 and other.author_id is distinct from line.user_id
                 and not exists (select 1 from user_blocks where blocker_id = line.user_id and blocked_id = other.author_id)
             ))
-            order by row(%POSITION%) desc limit 1
+            order by other.created_at < coalesce(line.unseen_since, subject.created_at), row(%POSITION%) desc limit 1
         ) = any(cast(? as bigint[]))
         SQL;
 
