@@ -32,8 +32,8 @@ use LogicException;
 use Visus\Cuid2\Cuid2;
 
 /**
- * The email about what needs the member and what the member did not see (#1393, ADR 0084, design 5.6 and 6.2): the replies and
- * the mentions of all the communities together.
+ * The email about what needs the member and what the member did not see (#1393, ADR 0084, design 5.6 and 6.2): the replies, the
+ * mentions and the direct messages of all the communities together.
  *
  * It is queued with the account only: no item, no text. The claim chooses the items under the lock of the account, on fresh
  * data, and writes which ones the email carries. The email is then built from these items with no second read. So its groups,
@@ -46,7 +46,7 @@ class NeedsYou extends NotificationMail
      *
      * @var non-empty-list<KnowiiNotificationEmailGroup>
      */
-    public const array GROUPS = [KnowiiNotificationEmailGroup::RepliesAndMentions];
+    public const array GROUPS = [KnowiiNotificationEmailGroup::RepliesAndMentions, KnowiiNotificationEmailGroup::DirectMessages];
 
     /**
      * What the claim chose. Never in the queued job
@@ -243,9 +243,16 @@ class NeedsYou extends NotificationMail
             MailDeliveryItem::query()->where('mail_delivery_id', $delivery->id)->delete();
         }
         $now = now();
+        $row = static fn (?int $notificationId, ?int $conversationId, int $through): array => [
+            'cuid' => (new Cuid2(24))->toString(), 'mail_delivery_id' => $delivery->id, 'notification_id' => $notificationId,
+            'conversation_id' => $conversationId, 'through_item_id' => $through, 'created_at' => $now, 'updated_at' => $now,
+        ];
         $rows = [];
         foreach ($content->carried as $notificationId => $through) {
-            $rows[] = ['cuid' => (new Cuid2(24))->toString(), 'mail_delivery_id' => $delivery->id, 'notification_id' => $notificationId, 'through_item_id' => $through, 'created_at' => $now, 'updated_at' => $now];
+            $rows[] = $row($notificationId, null, $through);
+        }
+        foreach ($content->carriedMessages as $conversationId => $through) {
+            $rows[] = $row(null, $conversationId, $through);
         }
         MailDeliveryItem::query()->insert($rows);
     }

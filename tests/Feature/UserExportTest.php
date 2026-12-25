@@ -343,11 +343,14 @@ test('the export names the notifications that an email held (#1393)', function (
     $line = Notification::factory()->forComment($comment, $f['member'], $f['other'])->create(['kind' => 'post_comment']);
     $delivery = MailDelivery::query()->create(['kind' => KnowiiMailKind::RepliesAndMentions, 'user_id' => $f['member']->id, 'status' => KnowiiMailDeliveryStatus::Sent]);
     MailDeliveryItem::query()->create(['mail_delivery_id' => $delivery->id, 'notification_id' => $line->id, 'through_item_id' => $comment->id]);
+    $message = waitingMessage($f['member'], $f['other']);
+    MailDeliveryItem::query()->create(['mail_delivery_id' => $delivery->id, 'conversation_id' => $message->conversation_id, 'through_item_id' => $message->id]);
 
     $files = runUserExport($f['member']);
     $row = collect(json_decode($files['activity.json'], true)['mail_deliveries'])->firstWhere('cuid', $delivery->cuid);
 
-    expect($row['notifications'] ?? null)->toBe([$line->cuid]);
+    expect($row['notifications'] ?? null)->toBe([$line->cuid])
+        ->and($row['conversations'] ?? null)->toBe([$message->conversation->cuid]);
 });
 
 test('the export lists the follows and the levels of the member without any text or name of another member (#1475)', function () {

@@ -298,7 +298,7 @@ final class Notify implements Notifies
                     'dedupe_key' => $dedupeKey,
                     'unseen_since' => $item->created_at,
                 ]);
-                self::waitForMail($row);
+                NotificationMailWaits::add($recipient->id);
 
                 return $row;
             });
@@ -346,23 +346,12 @@ final class Notify implements Notifies
      */
     private function bundle(Notification $open, int $actorId, User $recipient, Community $community, Post|Comment|ChatMessage $item): void
     {
-        DB::transaction(static function () use ($open, $actorId, $item): void {
+        DB::transaction(static function () use ($open, $actorId, $recipient, $item): void {
             DB::update(self::BUNDLE, ['actor' => $actorId, 'now' => now(), 'older' => $item->created_at, 'date' => $item->created_at, 'id' => $open->id]);
-            self::waitForMail($open);
+            NotificationMailWaits::add($recipient->id);
         });
 
         NotificationsChanged::dispatch($recipient->cuid, $community->cuid, $open->cuid);
-    }
-
-    /**
-     * The account waits for an email about the line, when the kind has a group of emails (#1393, ADR 0084). In the
-     * transaction of the line: both are written, or none
-     */
-    private static function waitForMail(Notification $row): void
-    {
-        if ($row->kind->emailGroup() !== null) {
-            NotificationMailWaits::add($row->user_id);
-        }
     }
 
     /**
