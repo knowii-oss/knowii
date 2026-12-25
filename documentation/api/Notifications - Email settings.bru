@@ -15,5 +15,5 @@ headers {
 }
 
 docs {
-  The settings of the notification email of the current member (#1393), for every community. `rhythm`: `soon` (the first email of the day after 10 minutes, the later items together at 17:00 or 08:00), `twice_a_day` (08:00 and 17:00) or `never`, for the emails about replies, mentions and direct messages. `quiet_hours`: no notification email goes between `from` and `until`, in the time zone of the account; the same value twice means no quiet hours. `groups`: true when the group sends email. `paused_until`: the end of the pause, null without a pause. Own settings only. Needs notifications:read.
+  The settings of the notification email of the current member (#1393), for every community. `rhythm`: `soon` (the first email of the day after 10 minutes, the later items together at 17:00 or 08:00), `twice_a_day` (08:00 and 17:00) or `never`, for the emails about replies, mentions and direct messages. `quiet_hours`: no notification email goes between `from` and `until`, in the time zone of the account; the same value twice means no quiet hours. `groups`: true when the member did not turn the group off, also with the rhythm `never`. `paused_until`: the end of the pause, null without a pause. Own settings only. Needs notifications:read.
 }

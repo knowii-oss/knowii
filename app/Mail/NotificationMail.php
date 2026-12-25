@@ -254,9 +254,10 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
     {
         $answer = MailSendAnswer::of($exception);
         if ($this->wasUnsure && $answer === KnowiiMailSendAnswer::AlreadyKnown) {
-            // The content changed since the first try, and the provider has the first one
-            $this->markDelivery(KnowiiMailDeliveryStatus::Sent);
-            Log::info('A notification mail was sent before: the provider knows its key', ['delivery' => $this->deliveryCuid]);
+            // The content changed since the first try. The provider got the first one, and nobody knows if it sent it: another
+            // try gives the same answer
+            $this->markDelivery(KnowiiMailDeliveryStatus::Unsure);
+            Log::info('A notification mail is not tried again: the provider knows its key with another content', ['delivery' => $this->deliveryCuid]);
 
             return;
         }
@@ -276,12 +277,24 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
     }
 
     /**
-     * The mail does not go, for this reason (a code of NotificationMailGate): its row is `skipped`
+     * The mail does not go, for this reason (a code of NotificationMailGate): its row is `skipped`. After a lost answer the
+     * row stays `unsure`, and no other try follows
      */
     public function skip(string $refusal): void
     {
+        $words = $this->canBeInTheMailbox() ? 'A notification mail is not tried again: an earlier try can have sent it' : 'A notification mail is not sent';
         $this->markDelivery(KnowiiMailDeliveryStatus::Skipped);
-        Log::info('A notification mail is not sent', ['reason' => $refusal, 'delivery' => $this->deliveryCuid, 'user' => $this->account()->cuid, 'kind' => KnowiiMailKind::ofGroups($this->emailGroups())->value]);
+        Log::info($words, ['reason' => $refusal, 'delivery' => $this->deliveryCuid, 'user' => $this->account()->cuid, 'kind' => KnowiiMailKind::ofGroups($this->emailGroups())->value]);
+    }
+
+    /**
+     * An earlier try of this mail sent it, or can have sent it: its row stays as it is, and no log line says that it was not
+     * sent
+     */
+    public function canBeInTheMailbox(): bool
+    {
+        return $this->deliveryCuid !== null
+            && MailDelivery::query()->where('cuid', $this->deliveryCuid)->whereIn('status', NotificationMailGate::COUNTED)->exists();
     }
 
     /**

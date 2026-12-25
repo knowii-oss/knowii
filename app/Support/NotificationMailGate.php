@@ -38,7 +38,7 @@ final class NotificationMailGate
      *
      * @var list<KnowiiMailDeliveryStatus>
      */
-    private const array COUNTED = [KnowiiMailDeliveryStatus::Sending, KnowiiMailDeliveryStatus::Sent, KnowiiMailDeliveryStatus::Unsure];
+    public const array COUNTED = [KnowiiMailDeliveryStatus::Sending, KnowiiMailDeliveryStatus::Sent, KnowiiMailDeliveryStatus::Unsure];
 
     /**
      * @param  list<KnowiiNotificationEmailGroup>  $groups  the groups of the email: each one must be on

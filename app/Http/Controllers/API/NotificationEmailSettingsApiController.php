@@ -27,8 +27,9 @@ class NotificationEmailSettingsApiController extends Controller
      * The settings of the notification email. `rhythm`: `soon` (the first email of the day after 10 minutes, the later items
      * together at 17:00 or 08:00), `twice_a_day` (08:00 and 17:00) or `never`, for the emails about replies, mentions and
      * direct messages. `quiet_hours`: no notification email goes between `from` and `until`, two wall times in the time zone
-     * of the account; the same value twice means no quiet hours. `groups`: true when the group sends email. `paused_until`:
-     * the end of the pause, null without a pause.
+     * of the account; the same value twice means no quiet hours. `groups`: true when the
+     * member did not turn the group off, also with the rhythm `never`. `paused_until`: the end of the pause, null without a
+     * pause.
      *
      * @throws AuthenticationException
      */
@@ -46,7 +47,7 @@ class NotificationEmailSettingsApiController extends Controller
      */
     #[BodyParameter('rhythm', description: 'When the emails about replies, mentions and direct messages go: `soon`, `twice_a_day` or `never`', required: false, type: 'string', example: 'twice_a_day')]
     #[BodyParameter('quiet_hours', description: 'No notification email between these two times (`HH:MM`, in the time zone of the account). The same value twice: no quiet hours', required: false, type: 'array{from: string, until: string}', example: ['from' => '22:00', 'until' => '08:00'])]
-    #[BodyParameter('groups', description: 'true: the group sends email. false: it does not. A group that is not given does not change', required: false, type: 'array{replies_and_mentions?: bool, direct_messages?: bool}', example: ['direct_messages' => false])]
+    #[BodyParameter('groups', description: 'false: the member turns the group off. true: the group is on, and its emails follow the rhythm. A group that is not given does not change', required: false, type: 'array{replies_and_mentions?: bool, direct_messages?: bool}', example: ['direct_messages' => false])]
     final public function update(Request $request): JsonResponse
     {
         $user = self::user($request);

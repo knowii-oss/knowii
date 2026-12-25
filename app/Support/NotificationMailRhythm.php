@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Constants;
 use App\Enums\KnowiiNotificationEmailRhythm;
 use Carbon\CarbonImmutable;
+use DateTimeZone;
 
 /**
  * When the email about replies, mentions and direct messages goes (#1393, ADR 0084, design 6.2 and 6.7). Pure: no database,
@@ -39,7 +40,9 @@ final class NotificationMailRhythm
             return null;
         }
 
-        $moment = self::momentOf($waitingSince, $choices, $sent);
+        // The limit of the day counts for the moment of the rhythm first: a wake-up after midnight then gives the same moment as
+        // the one before it
+        $moment = self::allowedFrom(self::momentOf($waitingSince, $choices, $sent), $choices, $sent);
 
         return self::allowedFrom($moment->greaterThan($now) ? $moment : $now, $choices, $sent);
     }
@@ -76,6 +79,12 @@ final class NotificationMailRhythm
 
         $day = self::localDay($moment, $choices);
         $end = self::wallTime($time < $until ? $day : self::dayAfter($day), $until, $choices);
+        if ($end->setTimezone($choices->zone)->format('H:i') !== $until) {
+            // The day does not have this time: the quiet hours end when the clock changes, or go on when the next ones start then
+            $changes = new DateTimeZone($choices->zone)->getTransitions($end->subDay()->getTimestamp(), $end->getTimestamp() + 1);
+
+            return self::afterQuietHours(CarbonImmutable::createFromTimestampUTC($changes[count($changes) - 1]['ts']), $choices);
+        }
         if ($end->greaterThan($moment)) {
             return $end;
         }
