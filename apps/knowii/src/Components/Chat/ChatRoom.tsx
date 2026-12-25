@@ -111,7 +111,7 @@ export function ChatRoom(props: ChatRoomProps) {
   const handledJump = useRef<typeof jump>(null);
   const focusAfterRender = useFocusAfterRender();
   const coarsePointer = useCoarsePointer();
-  const latest = useRef({ messages, hasMore });
+  const latest = useRef({ messages, hasMore, editing });
 
   const presence = usePresence({
     channel: currentUserCuid ? props.presence.channel : null,
@@ -136,7 +136,7 @@ export function ChatRoom(props: ChatRoomProps) {
   }, [lastCuid, currentUserCuid, backend]);
 
   useEffect(() => {
-    latest.current = { messages, hasMore };
+    latest.current = { messages, hasMore, editing };
   });
 
   const upsert = useCallback((list: ChatMessage[], message: ChatMessage) => {
@@ -317,6 +317,10 @@ export function ChatRoom(props: ChatRoomProps) {
   // button after Cancel or Escape. In the room: back in the message field (keyboard flow of #1185, the Up arrow edits). With
   // a finger, or without a message field: on the message, so that the keyboard of a phone does not open again (#1582).
   const stopEditing = (message: ChatMessage, saved: boolean) => {
+    // A save ends its own edit only: the member can be in the edit of another message, or somewhere else after "Cancel"
+    if (latest.current.editing !== editing) {
+      return;
+    }
     const inThread = editing?.place === 'thread';
     setEditing(null);
     focusAfterRender(() => {
