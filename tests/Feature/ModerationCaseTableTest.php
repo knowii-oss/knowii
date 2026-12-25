@@ -48,6 +48,8 @@ test('the column of an event is the column of a case about an event only, alone,
         ->and($case->item_cuid)->toBe($event->cuid)
         ->and(DB::table('pg_indexes')->where('indexname', 'moderation_cases_event_id_index')->value('indexdef'))
         ->toBe('CREATE INDEX moderation_cases_event_id_index ON public.moderation_cases USING btree (event_id) WHERE (event_id IS NOT NULL)')
+        ->and(DB::scalar("select pg_get_constraintdef(oid) from pg_constraint where conname = 'moderation_cases_one_item_check'"))
+        ->toContain('num_nonnulls(post_id, comment_id, chat_message_id, community_resource_id, event_id, profile_user_id) <= 1')
         // Every check of the table is validated: it holds for the rows of before too
         ->and(DB::table('pg_constraint')->whereRaw("conrelid = 'moderation_cases'::regclass")->where('convalidated', false)->count())->toBe(0);
 });
