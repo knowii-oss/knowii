@@ -401,6 +401,7 @@ test('a mail server that ends the conversation before the content took nothing: 
     'the sign-in is refused' => [['220 hello', '250-hello', '250 AUTH PLAIN', '535 no', '250 ok']],
     'the sign-in is refused for now' => [['220 hello', '250-hello', '250 AUTH PLAIN', '454 later', '250 ok']],
     'too busy at the greeting' => [['421 too busy']],
+    'closed before the greeting' => [[]],
     'closed after the greeting' => [['220 hello']],
     'closed after the sender' => [[...ScriptedMailServer::HELLO, '250 ok']],
 ]);
@@ -424,6 +425,31 @@ test('a mail server that closed the connection between two mails took nothing of
 
 test('a mail server that closes the connection after the content can have taken the mail: the row is unsure, and no other try (#1393)', function () {
     miMailServer(ScriptedMailServer::transport([[...ScriptedMailServer::HELLO, '250 ok', '250 ok', '354 go'], [...ScriptedMailServer::HELLO, ...ScriptedMailServer::TAKES_THE_MAIL]]));
+    Mail::to($this->ada)->queue(new TestNotificationMail('Hello', $this->ada));
+
+    miRunWorker();
+
+    expect(miStatus())->toBe(KnowiiMailDeliveryStatus::Unsure)
+        ->and(DB::table('jobs')->count())->toBe(0);
+});
+
+test('a mail server that closes the connection of a restart took the mail before it: the row is unsure, and no other try (#1393)', function () {
+    $transport = ScriptedMailServer::transport([[...ScriptedMailServer::HELLO, ...ScriptedMailServer::TAKES_THE_MAIL, '221 bye'], []]);
+    // The transport restarts the connection after each mail, at the end of the send
+    $transport->setRestartThreshold(1);
+    miMailServer($transport);
+    Mail::to($this->ada)->queue(new TestNotificationMail('Hello', $this->ada));
+
+    miRunWorker();
+
+    expect(miStatus())->toBe(KnowiiMailDeliveryStatus::Unsure)
+        ->and(DB::table('jobs')->count())->toBe(0);
+});
+
+test('a list of mailers: a server that closes before its greeting says nothing about a lost answer of the first one (#1393)', function () {
+    miSmtpThrows(new TransportException('No answer.'));
+    $lost = Mail::mailer('smtp')->getSymfonyTransport();
+    miMailServer(new FailoverTransport([$lost, ScriptedMailServer::transport([[]])]));
     Mail::to($this->ada)->queue(new TestNotificationMail('Hello', $this->ada));
 
     miRunWorker();

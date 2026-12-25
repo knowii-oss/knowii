@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Log;
 final class StopCommunityEmail implements StopsCommunityEmail
 {
     /**
-     * After a deadlock (a transfer of the ownership locks the account before the membership), the write runs again
+     * After a deadlock with another write of the account or of the community, the write runs again
      */
     private const int ATTEMPTS = 3;
 
@@ -46,8 +46,9 @@ final class StopCommunityEmail implements StopsCommunityEmail
     }
 
     /**
-     * Writes for a member of the community, and says whether the write changed something. The community, then the membership,
-     * as Community::removeUser() takes them: the end of the membership deletes the row that is locked here, so it waits for
+     * Writes for a member of the community, and says whether the write changed something. The account comes first, as in the
+     * deletion of an account: one of the two waits for the other. Then the community and the membership, as
+     * Community::removeUser() takes them: the end of the membership deletes the row that is locked here, so it waits for
      * the write and then deletes the stop, or it comes first and the write is refused.
      *
      * @param  Closure(): bool  $write
@@ -57,6 +58,7 @@ final class StopCommunityEmail implements StopsCommunityEmail
     private static function asMember(User $user, Community $community, Closure $write): bool
     {
         return DB::transaction(static function () use ($user, $community, $write): bool {
+            User::query()->whereKey($user->id)->lock('for key share')->first(['id']);
             Community::query()->whereKey($community->id)->lock('for key share')->first(['id']);
             $membership = CommunityMember::query()->where('community_id', $community->id)->where('user_id', $user->id)->lock('for key share')->first(['id']);
             // The owner has no row of membership. Read after the lock: a transfer can have ended meanwhile

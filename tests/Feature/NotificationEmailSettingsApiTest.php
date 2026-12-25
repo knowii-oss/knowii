@@ -5,6 +5,7 @@ use App\Contracts\Notifications\PausesNotificationEmail;
 use App\Contracts\Notifications\StopsCommunityEmail;
 use App\Contracts\Notifications\StopsEmailGroups;
 use App\Contracts\Notifications\UpdatesNotificationEmailSettings;
+use App\Contracts\Users\DeletesAccounts;
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationEmailPause;
 use App\Enums\KnowiiNotificationEmailRhythm;
@@ -352,6 +353,27 @@ test('the end of a membership waits for a stop of the same member, then deletes 
             expect($answers->getArrayCopy())->toBe(['started', '55P03'])
                 ->and(NotificationEmailCommunityStop::query()->count())->toBe(1);
             $leave();
+            expect(NotificationEmailCommunityStop::query()->count())->toBe(0);
+        } finally {
+            DB::purge('second');
+        }
+    });
+});
+
+test('a stop takes the row of the account first: the deletion of the same account waits, then deletes the stop (#1393)', function () {
+    withoutTestTransaction(function (): void {
+        try {
+            $ada = User::factory()->create();
+            $community = nesaCommunity($ada, 'Tests');
+            $delete = static fn () => app(DeletesAccounts::class)->delete(User::query()->findOrFail($ada->id));
+            // Before the stop takes the community
+            $answers = nesaDuring('select "id" from "communities"', $delete);
+
+            app(StopsCommunityEmail::class)->stop($ada, $community);
+
+            expect($answers->getArrayCopy())->toBe(['started', '55P03'])
+                ->and(NotificationEmailCommunityStop::query()->count())->toBe(1);
+            $delete();
             expect(NotificationEmailCommunityStop::query()->count())->toBe(0);
         } finally {
             DB::purge('second');

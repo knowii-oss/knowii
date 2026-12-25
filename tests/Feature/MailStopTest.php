@@ -364,6 +364,20 @@ test('the undo gives back the state before the stop: the default, or another sta
         ->and(msRow($this->ada, $events))->toBeNull();
 });
 
+test('the address after the undo holds the moment of the undo, and not the one of the stop: it shows the result for 24 hours from then (#1393)', function () {
+    $link = MailStopLink::for($this->ada, [KnowiiNotificationEmailGroup::Events]);
+    $done = msPage(msPress($link->address()));
+    Carbon::setTestNow(CarbonImmutable::parse('2026-11-23T15:30:00Z'));
+
+    $undone = msNext($this->post(msPath((string) $done['undoUrl'])));
+
+    expect($undone)->toBe(msPath($link->result(MailStopLink::RESULT_UNDONE, CarbonImmutable::parse('2026-11-23T15:30:00Z'))));
+    Carbon::setTestNow(CarbonImmutable::parse('2026-11-24T15:29:59Z'));
+    expect(msPage($undone)['state'])->toBe('undone');
+    Carbon::setTestNow(CarbonImmutable::parse('2026-11-24T15:30:00Z'));
+    expect(msPage($undone)['state'])->toBe('confirm');
+});
+
 test('a group that is off in the settings stays off: a stop and an undo of a link do not change it (#1393)', function () {
     [$replies, $messages] = [KnowiiNotificationEmailGroup::RepliesAndMentions, KnowiiNotificationEmailGroup::DirectMessages];
     NotificationEmailChoice::query()->create(['user_id' => $this->ada->id, 'group' => $messages, 'state' => NotificationEmailChoice::STATE_OFF]);
