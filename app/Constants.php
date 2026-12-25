@@ -494,6 +494,18 @@ class Constants
     // limit runs before the check of the signature
     public const int MAIL_STOP_PER_ADDRESS_PER_MINUTE = 60;
 
+    // "Soon, then together" (#1393, ADR 0084, design 6.2): the first email of a day goes this many minutes after its oldest item
+    public const int NOTIFICATION_MAIL_SOON_MINUTES = 10;
+
+    // The emails about replies, mentions and direct messages in one local day of an account, at most (#1393)
+    public const int NOTIFICATION_MAILS_PER_LOCAL_DAY = 2;
+
+    // The weekly budget of an account (#1393, ADR 0084, design 6.5): all its notification emails in any 7 x 24 hours. One
+    // place is kept for the weekly summary
+    public const int NOTIFICATION_MAILS_PER_WEEK = 7;
+
+    public const int NOTIFICATION_MAIL_BUDGET_HOURS = 168;
+
     // The delivery log stays at least this many days, whatever the configuration says (#1393, ADR 0084): the weekly budget of the
     // notification email reads the last 7 days of it
     public const int MAIL_DELIVERIES_MIN_RETENTION_DAYS = 8;
