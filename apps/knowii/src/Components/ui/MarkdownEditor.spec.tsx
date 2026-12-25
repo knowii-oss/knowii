@@ -10,17 +10,27 @@ function Harness({
   mentions,
   images,
   initial = '',
+  compact = false,
 }: {
   renderPreview: (markdown: string, signal: AbortSignal) => Promise<string | null>;
   mentions?: MentionSource;
   images?: ImageUploader;
   initial?: string;
+  compact?: boolean;
 }) {
   const [value, setValue] = useState(initial);
   return (
     <>
       <label htmlFor="body">Body</label>
-      <MarkdownEditor id="body" value={value} onChange={setValue} renderPreview={renderPreview} mentions={mentions} images={images} />
+      <MarkdownEditor
+        id="body"
+        value={value}
+        onChange={setValue}
+        renderPreview={renderPreview}
+        mentions={mentions}
+        images={images}
+        compact={compact}
+      />
     </>
   );
 }
@@ -377,5 +387,61 @@ describe('MarkdownEditor', () => {
 
     expect(screen.queryByRole('group', { name: 'Add a video' })).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Body' })).toHaveFocus();
+  });
+});
+
+// jsdom has no layout: the classes of the variant `compact-editor` are what a test can see
+describe('MarkdownEditor with compact (#1582)', () => {
+  const FOLDED = 'compact-editor:hidden';
+  const tools = () => screen.getByRole('tablist', { name: 'Editor mode' }).parentElement;
+  const hint = () => screen.getByText(/^Markdown:/);
+  const toggle = () => screen.getByRole('button', { name: 'Formatting and preview' });
+
+  it('folds the tabs, the toolbar and the hint behind a button where it has little room', async () => {
+    render(<Harness renderPreview={vi.fn()} compact />);
+
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle()).toHaveAttribute('aria-controls', tools()?.id);
+    expect(toggle()).toHaveAttribute('title', 'Formatting and preview');
+    // With more room, the button is not there and nothing is folded
+    expect(toggle()).toHaveClass('hidden', 'compact-editor:flex');
+    expect(tools()).toHaveClass(FOLDED);
+    expect(hint()).toHaveClass(FOLDED);
+
+    await userEvent.click(toggle());
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(tools()).not.toHaveClass(FOLDED);
+    expect(hint()).not.toHaveClass(FOLDED);
+
+    await userEvent.click(toggle());
+    expect(tools()).toHaveClass(FOLDED);
+  });
+
+  it('keeps the tabs of an open preview: they are the way back to the text', async () => {
+    render(<Harness renderPreview={vi.fn().mockResolvedValue('<p>hi</p>')} compact />);
+
+    // The preview was opened with much room, then the window got narrow
+    await userEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+    expect(tools()).not.toHaveClass(FOLDED);
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Write' }));
+    expect(tools()).toHaveClass(FOLDED);
+  });
+
+  it('gives the field a height that follows its text, up to a limit', () => {
+    render(<Harness renderPreview={vi.fn()} compact />);
+
+    expect(screen.getByRole('textbox', { name: 'Body' })).toHaveClass(
+      'compact-editor:field-sizing-content',
+      'compact-editor:max-h-[min(10rem,40dvh)]',
+      'pointer-coarse:text-base',
+    );
+  });
+
+  it('changes nothing for an editor that is not compact', () => {
+    const { container } = render(<Harness renderPreview={vi.fn()} />);
+
+    expect(screen.queryByRole('button', { name: 'Formatting and preview' })).not.toBeInTheDocument();
+    expect(container.innerHTML).not.toContain('compact-editor');
   });
 });

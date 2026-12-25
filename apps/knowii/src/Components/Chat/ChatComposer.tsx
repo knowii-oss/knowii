@@ -11,6 +11,10 @@ export interface ChatComposerProps {
   communityCuid: string;
   label: string;
   /**
+   * The label by default. Shorter where the label holds the name of the room: a long one takes several rows of a small field
+   */
+  placeholder?: string;
+  /**
    * Send the text; resolve true when the message is saved (the field then empties)
    */
   onSend: (body: string) => Promise<boolean>;
@@ -42,6 +46,7 @@ export function ChatComposer({
   id,
   communityCuid,
   label,
+  placeholder = label,
   onSend,
   onEditLast,
   initialValue = '',
@@ -109,45 +114,66 @@ export function ChatComposer({
   };
 
   return (
-    // The chat has a fixed height: a tall composer (several images that wait, #1207) takes 70% of it at most and
-    // scrolls, so it never goes over what follows the chat, and the messages keep some room. The padding keeps the
-    // focus rings of its edges visible
-    <div className="-m-1 flex max-h-[70%] shrink-0 flex-col gap-2 overflow-y-auto p-1">
+    // The room has a limited height: a tall composer (several images that wait, #1207) takes 70% of it at most and scrolls,
+    // so it never goes over what follows the chat, and the messages keep some room. The padding keeps the focus rings of
+    // its edges visible. A container: with little room, the text field and the button share one row (#1582)
+    <div className="@container -m-1 max-h-[70%] shrink-0 overflow-y-auto p-1">
       <label htmlFor={id} className="sr-only">
         {label}
       </label>
-      <MarkdownEditor
-        id={id}
-        ref={textarea}
-        value={value}
-        onChange={(text) => {
-          setValue(text);
-          onTypingChange?.(text.trim() !== '');
-        }}
-        onKeyDown={onKeyDown}
-        autoFocus={autoFocus}
-        renderPreview={renderPreview}
-        mentions={mentions}
-        images={images}
-        rows={2}
-        maxLength={MAX_LENGTH_CHAT_MESSAGE}
-        placeholder={label}
-        aria-describedby={`${id}-hint`}
-      />
-      <div className="flex items-center justify-between gap-2">
-        <p id={`${id}-hint`} className="text-xs text-muted">
-          Enter sends, Shift+Enter adds a line{onEditLast ? ', Up arrow edits your last message' : ''}
-          {onCancel ? ', Escape cancels' : ''}.
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+        <div className="col-span-2 compact-editor:col-span-1 compact-editor:col-start-1 compact-editor:row-start-1">
+          <MarkdownEditor
+            id={id}
+            ref={textarea}
+            value={value}
+            onChange={(text) => {
+              setValue(text);
+              onTypingChange?.(text.trim() !== '');
+            }}
+            onKeyDown={onKeyDown}
+            autoFocus={autoFocus}
+            compact
+            renderPreview={renderPreview}
+            mentions={mentions}
+            images={images}
+            rows={2}
+            maxLength={MAX_LENGTH_CHAT_MESSAGE}
+            placeholder={placeholder}
+            aria-describedby={`${id}-hint`}
+          />
+        </div>
+        <p id={`${id}-hint`} className="text-xs text-muted compact-editor:col-span-2 compact-editor:row-start-2">
+          Enter sends, Shift+Enter adds a line
+          {/* One line at most where there is little room; a screen reader reads it all */}
+          <span className="compact-editor:sr-only">
+            {onEditLast ? ', Up arrow edits your last message' : ''}
+            {onCancel ? ', Escape cancels' : ''}
+          </span>
+          .
         </p>
-        <span className="flex gap-2">
+        <span className="flex gap-2 compact-editor:col-start-2 compact-editor:row-start-1 compact-editor:self-end">
           {onCancel && (
             <Button variant="ghost" size="sm" onClick={onCancel}>
               Cancel
             </Button>
           )}
-          <Button size="sm" onClick={() => void send()} loading={sending}>
-            <FaPaperPlane aria-hidden="true" />
-            {submitLabel}
+          <Button
+            size="sm"
+            title={submitLabel}
+            onClick={() => void send()}
+            loading={sending}
+            // The press leaves the focus in the field: the keyboard of a phone stays open between two messages
+            onMouseDown={(event) => {
+              if (document.activeElement === textarea.current) {
+                event.preventDefault();
+              }
+            }}
+            // With little room, an icon with its name in the tooltip; the word shows when the keyboard comes to the button
+            className="group/send compact-editor:h-11 compact-editor:min-w-11"
+          >
+            {!sending && <FaPaperPlane aria-hidden="true" />}
+            <span className="compact-editor:not-group-focus-visible/send:sr-only">{submitLabel}</span>
           </Button>
         </span>
       </div>

@@ -1,6 +1,6 @@
 import type { FocusEvent, KeyboardEvent, ReactNode, Ref } from 'react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { FaBold, FaCode, FaImage, FaItalic, FaLink, FaListOl, FaListUl, FaQuoteRight, FaVideo } from 'react-icons/fa6';
+import { FaBold, FaCode, FaFont, FaImage, FaItalic, FaLink, FaListOl, FaListUl, FaQuoteRight, FaVideo } from 'react-icons/fa6';
 import { countMarkdownImages, markdownImage, MAX_IMAGES_PER_CONTENT, MAX_IMAGES_PER_INSERT, parseVideoUrl } from '@knowii/common';
 import { cn } from './cn';
 import type { PendingImageItem } from './ImageInsertPanel';
@@ -52,6 +52,17 @@ export interface MarkdownEditorProps {
    * The first field of a dialog or a drawer: Headless UI gives it the focus when it opens (data-autofocus)
    */
   autoFocus?: boolean;
+  /**
+   * One row where the editor has little room (#1582): the text field, which grows with its text, and a button that shows
+   * the tabs, the toolbar and the Markdown hint. "Little room" is the variant `compact-editor` of styles.css: a container
+   * (`@container`, an element around the editor) under 36rem wide, or a window under 36rem high. With more room, nothing
+   * changes.
+   */
+  compact?: boolean;
+  /**
+   * What the Enter key of an on-screen keyboard says
+   */
+  enterKeyHint?: 'enter' | 'send' | undefined;
   ref?: Ref<HTMLTextAreaElement>;
 }
 
@@ -116,7 +127,7 @@ const TOOLBAR: { format: MarkdownFormat; label: string; icon: ReactNode; shortcu
 
 /**
  * Markdown editor with a Write tab (textarea, formatting toolbar, keyboard shortcuts) and a Preview tab.
- * Tabs follow the WAI-ARIA tabs pattern: arrow keys move between them.
+ * Tabs follow the WAI-ARIA tabs pattern: arrow keys move between them. With `compact`, one row where it has little room.
  */
 export function MarkdownEditor({
   id,
@@ -135,10 +146,14 @@ export function MarkdownEditor({
   images,
   onKeyDown,
   autoFocus = false,
+  compact = false,
+  enterKeyHint,
   ref,
 }: MarkdownEditorProps) {
   const baseId = useId();
   const [tab, setTab] = useState<Tab>('write');
+  // Compact only: the member opened the tabs, the toolbar and the hint
+  const [toolsOpen, setToolsOpen] = useState(false);
   // The last rendered preview, and the Markdown it was rendered from: it is loading while they differ
   const [preview, setPreview] = useState<{ markdown: string; html: string | null } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -192,6 +207,9 @@ export function MarkdownEditor({
   const previewTabId = `${baseId}-preview-tab`;
   const writePanelId = `${baseId}-write-panel`;
   const previewPanelId = `${baseId}-preview-panel`;
+  const toolsId = `${baseId}-tools`;
+  // The preview keeps its tabs, whatever the room: they are the way back to the text
+  const foldedClass = compact && !toolsOpen && tab === 'write' ? 'compact-editor:hidden' : undefined;
 
   // Restore the selection after a formatting command changed the value
   useEffect(() => {
@@ -547,7 +565,7 @@ export function MarkdownEditor({
 
   return (
     <div className={cn('rounded-lg border bg-well', invalid ? 'border-danger' : 'border-border')}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-2 pt-1">
+      <div id={toolsId} className={cn('flex flex-wrap items-center justify-between gap-2 border-b border-border px-2 pt-1', foldedClass)}>
         <div role="tablist" aria-label="Editor mode" className="flex gap-1">
           <button
             ref={writeTabRef}
@@ -644,67 +662,90 @@ export function MarkdownEditor({
       </div>
 
       <div id={writePanelId} role="tabpanel" aria-labelledby={writeTabId} hidden={tab !== 'write'}>
-        <textarea
-          ref={mergeRefs(textareaRef, ref)}
-          id={id}
-          value={value}
-          onChange={(event) => {
-            onChange(event.target.value);
-            updateMention(event.target.value, event.target.selectionStart);
-          }}
-          onSelect={(event) => updateMention(event.currentTarget.value, event.currentTarget.selectionStart)}
-          onBlur={() => {
-            // Let a click on a suggestion land before closing the list
-            if (mentionCloseTimer.current !== null) {
-              window.clearTimeout(mentionCloseTimer.current);
-            }
-            mentionCloseTimer.current = window.setTimeout(() => {
-              mentionCloseTimer.current = null;
-              setMention(null);
-            }, 150);
-            onBlur?.();
-          }}
-          onKeyDown={onTextareaKeyDown}
-          {...(autoFocus ? { 'data-autofocus': true } : {})}
-          onPaste={(event) => {
-            const files = Array.from(event.clipboardData.files).filter((item) => item.type.startsWith('image/'));
-            // Text from a word processor or a spreadsheet comes with a picture of itself: the text is what the
-            // member pastes
-            if (images && files.length > 0 && event.clipboardData.getData('text/plain') === '') {
-              event.preventDefault();
-              addImages(files);
-            }
-          }}
-          onDragOver={(event) => {
-            if (images && event.dataTransfer.types.includes('Files')) {
-              event.preventDefault();
-            }
-          }}
-          onDrop={(event) => {
-            // Every dropped file stops here: the browser would open a file that is not an image in place of the
-            // page, and the text would be lost. addImages says which files it refuses
-            const files = Array.from(event.dataTransfer.files);
-            if (images && files.length > 0) {
-              event.preventDefault();
-              addImages(files);
-            }
-          }}
-          // The textarea keeps its role (a combobox role is not allowed on a textarea, #1651): it says that it suggests
-          // a list, which list while it is open, and the member that Enter inserts
-          {...(mentions
-            ? {
-                'aria-autocomplete': 'list' as const,
-                ...(suggestionsOpen ? { 'aria-controls': listboxId, 'aria-activedescendant': `${listboxId}-${activeSuggestion}` } : {}),
+        <div className={cn(compact && 'flex items-end')}>
+          {compact && (
+            <button
+              type="button"
+              aria-label="Formatting and preview"
+              title="Formatting and preview"
+              aria-expanded={toolsOpen}
+              aria-controls={toolsId}
+              onClick={() => setToolsOpen((open) => !open)}
+              className="hidden size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-overlay/10 hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary compact-editor:flex"
+            >
+              <FaFont aria-hidden="true" />
+            </button>
+          )}
+          <textarea
+            ref={mergeRefs(textareaRef, ref)}
+            id={id}
+            value={value}
+            onChange={(event) => {
+              onChange(event.target.value);
+              updateMention(event.target.value, event.target.selectionStart);
+            }}
+            onSelect={(event) => updateMention(event.currentTarget.value, event.currentTarget.selectionStart)}
+            onBlur={() => {
+              // Let a click on a suggestion land before closing the list
+              if (mentionCloseTimer.current !== null) {
+                window.clearTimeout(mentionCloseTimer.current);
               }
-            : {})}
-          rows={rows}
-          maxLength={maxLength}
-          placeholder={placeholder}
-          disabled={disabled}
-          aria-invalid={invalid || undefined}
-          aria-describedby={ariaDescribedBy}
-          className={cn(formControlClasses, 'block w-full resize-y rounded-t-none border-0 bg-transparent px-3 py-2 font-mono text-sm')}
-        />
+              mentionCloseTimer.current = window.setTimeout(() => {
+                mentionCloseTimer.current = null;
+                setMention(null);
+              }, 150);
+              onBlur?.();
+            }}
+            onKeyDown={onTextareaKeyDown}
+            {...(autoFocus ? { 'data-autofocus': true } : {})}
+            onPaste={(event) => {
+              const files = Array.from(event.clipboardData.files).filter((item) => item.type.startsWith('image/'));
+              // Text from a word processor or a spreadsheet comes with a picture of itself: the text is what the
+              // member pastes
+              if (images && files.length > 0 && event.clipboardData.getData('text/plain') === '') {
+                event.preventDefault();
+                addImages(files);
+              }
+            }}
+            onDragOver={(event) => {
+              if (images && event.dataTransfer.types.includes('Files')) {
+                event.preventDefault();
+              }
+            }}
+            onDrop={(event) => {
+              // Every dropped file stops here: the browser would open a file that is not an image in place of the
+              // page, and the text would be lost. addImages says which files it refuses
+              const files = Array.from(event.dataTransfer.files);
+              if (images && files.length > 0) {
+                event.preventDefault();
+                addImages(files);
+              }
+            }}
+            // The textarea keeps its role (a combobox role is not allowed on a textarea, #1651): it says that it suggests
+            // a list, which list while it is open, and the member that Enter inserts
+            {...(mentions
+              ? {
+                  'aria-autocomplete': 'list' as const,
+                  ...(suggestionsOpen ? { 'aria-controls': listboxId, 'aria-activedescendant': `${listboxId}-${activeSuggestion}` } : {}),
+                }
+              : {})}
+            rows={rows}
+            maxLength={maxLength}
+            placeholder={placeholder}
+            disabled={disabled}
+            aria-invalid={invalid || undefined}
+            aria-describedby={ariaDescribedBy}
+            {...(enterKeyHint ? { enterKeyHint } : {})}
+            className={cn(
+              formControlClasses,
+              'block w-full resize-y rounded-t-none border-0 bg-transparent px-3 py-2 font-mono text-sm',
+              // 16 px for a finger: Safari on a phone zooms the page to a field with a smaller text
+              compact &&
+                'compact-editor:field-sizing-content compact-editor:max-h-[min(10rem,40dvh)] compact-editor:min-h-11 compact-editor:min-w-0 compact-editor:resize-none compact-editor:py-2.5 pointer-coarse:text-base',
+              foldedClass && 'compact-editor:rounded-lg',
+            )}
+          />
+        </div>
         {imageError && (
           <p role="alert" className="px-3 pb-2 text-sm text-danger-text">
             {imageError}
@@ -808,7 +849,7 @@ export function MarkdownEditor({
             ))}
           </ul>
         )}
-        <p className="px-3 pb-2 text-xs text-muted">
+        <p className={cn('px-3 pb-2 text-xs text-muted', foldedClass)}>
           Markdown: **bold**, _italic_, [link](https://…), `code`, - list, &gt; quote{mentions ? ', @name to mention a member' : ''}. A
           YouTube or Vimeo link alone on its line becomes a video.
         </p>

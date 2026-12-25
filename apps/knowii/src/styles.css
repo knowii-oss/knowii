@@ -22,6 +22,19 @@
 /* dark: variant, for the rare cases where a token is not enough (for example prose-invert) */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
+/*
+ * compact-editor: variant, for a text editor with little room (#1582): its place is narrow (a phone, a side panel), or the
+ * window is low (the keyboard of a phone is open, a phone on its side, a large zoom).
+ */
+@custom-variant compact-editor {
+  @container (width < 36rem) {
+    @slot;
+  }
+  @media (height < 36rem) {
+    @slot;
+  }
+}
+
 @theme {
   /* Only the Knowii tokens exist: the default Tailwind palette is removed, so off-brand colors cannot creep in. */
   --color-*: initial;
