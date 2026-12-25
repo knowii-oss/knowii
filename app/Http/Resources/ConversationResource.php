@@ -4,8 +4,8 @@ namespace App\Http\Resources;
 
 use App\Models\ChatMessage;
 use App\Models\Conversation;
+use App\Support\ContentPreview;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 
 /**
  * A conversation of direct messages (#1186): its participants, the newest message as a short text, and the messages
@@ -42,12 +42,9 @@ class ConversationResource extends AbstractKnowiiJsonResource
      */
     private static function excerpt(ChatMessage $message): array
     {
-        // Plain text: the Markdown signs go, the lines join
-        $text = trim((string) preg_replace(['/[*_`>#~\[\]]+/', '/\(https?:\/\/[^)]*\)/', '/\s+/'], ['', '', ' '], $message->body));
-
         return [
             'cuid' => $message->cuid,
-            'text' => $message->isDeleted() ? '' : Str::limit($text, self::EXCERPT_LENGTH, '…'),
+            'text' => $message->isDeleted() ? '' : ContentPreview::ofHtml($message->body_html, self::EXCERPT_LENGTH)->summary,
             'author_name' => $message->isDeleted() ? null : $message->author?->name,
             'deleted' => $message->isDeleted(),
             // `left`: the newest line says that its author left the group (ADR 0028). Its text is empty

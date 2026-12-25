@@ -357,3 +357,13 @@ test('the messages page lists the conversations and opens one for its participan
         ->assertForbidden();
     $this->actingAs($this->c['outsider'])->get(route('messages.index', ['communitySlug' => $this->community->slug]))->assertForbidden();
 });
+
+test('the list of conversations shows the words of the last message, without the signs of Markdown (#1393)', function (string $body, string $text) {
+    writeTo($this->c['owner'], [$this->c['admin']], $body);
+
+    $this->getJson(conversationsPath())->assertOk()->assertJsonPath('data.0.last_message.text', $text);
+})->with([
+    'words' => ["**Hello** [Ada](https://example.com/a), see `snake_case`\n\n- 2 * 3", 'Hello Ada, see snake_case 2 * 3'],
+    'a picture only' => ['![A boat at sea](https://example.com/boat.png)', 'Picture: A boat at sea'],
+    'a long text' => [str_repeat('harbour ', 30), rtrim(mb_substr(str_repeat('harbour ', 30), 0, 119)).'…'],
+]);
