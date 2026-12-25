@@ -199,6 +199,18 @@ test('a reply and a mention make the member wait for an email, in the transactio
         ->and(MailDeliveryItem::query()->max('through_item_id'))->toBe($last->id);
 });
 
+test('the writing of a line costs one more statement (#1393)', function () {
+    $post = nmwPost($this->ada, $this->space);
+    $statements = [];
+    DB::listen(static function ($query) use (&$statements): void {
+        $statements[] = $query->sql;
+    });
+
+    nmwComment($this->c['owner'], $post, '2026-11-23T10:01:00Z');
+
+    expect(array_filter($statements, static fn (string $sql): bool => str_contains($sql, 'notification_mail_waits')))->toHaveCount(1);
+});
+
 test('a line that joins a line that waits writes the row again when the planner deleted it (#1393)', function () {
     $post = nmwPost($this->ada, $this->space);
     nmwComment($this->c['owner'], $post, '2026-11-23T10:01:00Z');

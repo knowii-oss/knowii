@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-25
 - Issue: #1393
-- Pull requests: #1844 (the first of the four pull requests of #1393: the rules and the choices), and the second one (the settings on the screen, the stop of one community, the page after a stop). No email goes out yet
+- Pull requests: #1844 (the first of the four pull requests of #1393: the rules and the choices), the second one (the settings on the screen, the stop of one community, the page after a stop), and the third one (the email about replies and mentions)
 - Amends: [0054](0054-email-delivery-the-mail-queue-the-budget-bounces-and-the-one-click-stop.md) (points 23 and 25: the state `unsure` and the claim under a lock; point 29: the limits of the stop links, a link of several groups, the undo without the parameter `restore`, and the POST of the page that answers with JSON and not with a 303; point 30: the settings write the choices too, and a member can stop one community)
 - Design: [notifications](../design/notifications/design.md), sections 5.6, 6.2, 6.5, 6.7 and 6.13
 
@@ -11,7 +11,7 @@
 
 A member can miss a reply, a mention or a direct message when they are away. #1393 sends an email about it, on the ground of ADR 0054 (the queue, the limiter, the hold, the delivery log, the one-click stop). Before the first email, the platform needs rules: when an email may go, how many a member gets, what a member can choose, and what happens when the answer of the mail provider does not arrive.
 
-This record holds these rules, the settings and the page after a stop. The next pull requests add the email about replies and mentions, then the email about direct messages.
+This record holds these rules, the settings, the page after a stop and the email about replies and mentions. The next pull request adds the direct messages to this email.
 
 ## Decision
 
@@ -32,10 +32,10 @@ This record holds these rules, the settings and the page after a stop. The next 
 
 ### The check at the send
 
-10. `App\Support\NotificationMailGate` is the one place that says whether an email may go now. The order: the address is verified, the address is not suppressed, no pause, each group of the email is on, the community of the email is not stopped (point 26), not in the quiet hours, a place in the day, a place in the week. It answers with a code for the log, with no personal data.
+10. `App\Support\NotificationMailGate` is the one place that says whether an email may go now. It has two parts. The part of the account comes first: the address is verified, the address is not suppressed, no pause, not in the quiet hours, a place in the day, a place in the week. Then the part of the groups: each group of the email is on, and the community of the email is not stopped (point 26). It answers with a code for the log, with no personal data.
 11. `NotificationMail::send()` asks the gate and takes its row in one short transaction that locks the row of the account (`for no key update`). So a choice that changes while the email waits in the queue counts, and two emails of one account that go at the same moment never share one place. The middleware `SkipSuppressedNotificationMail` asks the gate too, before the email takes a place of the rate limiter.
 12. The email goes to the address that the account has at that moment, whatever address the caller gave. An account that does not exist any more ends the job.
-13. One email can hold several groups (`NotificationMail::emailGroups()`): it goes when each one is on, its kind in the delivery log is the one of its first group in the order of `KnowiiNotificationEmailGroup`, and its stop link names them all. This rule is for an email whose content is fixed when it goes to the queue. The email about replies, mentions and direct messages chooses its content at the send: it leaves out the items of a group that is off, and it goes when one group is on. Its kind and its stop link then name only what it holds. The pull request that adds this email changes the check for it.
+13. One email can hold several groups (`NotificationMail::emailGroups()`): it goes when each one is on, its kind in the delivery log is the one of its first group in the order of `KnowiiNotificationEmailGroup`, and its stop link names them all. This rule is for an email whose content is fixed when it goes to the queue. The email about replies, mentions and direct messages chooses its content at the send: it leaves out the items of a group that is off, and it goes when one group is on. Its kind and its stop link then name only what it holds. For this email, the part of the groups refuses only when no group is on (point 38).
 
 ### One email when the answer does not arrive
 
@@ -78,14 +78,36 @@ This record holds these rules, the settings and the page after a stop. The next 
 32. The screen turns the email of a community on again and does not stop it: the stop is on the page of a stop link and in the API.
 33. With a suppressed address, the choices stay readable and cannot change, and a text says why no email goes. With an address that is not verified, only that text shows, because the API asks for a verified address.
 
+### What waits for an email
+
+34. A mention, a reply to a comment, a comment on a post and a comment on an event of the member have the group `replies_and_mentions` (`KnowiiNotificationKind::emailGroup()`). The other kinds have no email yet. A line is never mailed by itself: one email holds everything that waits.
+35. `notifications.unseen_since` is the date of the first item of a line that the member did not see. A new item on a line that is not seen keeps the older date; on a line that was seen, it takes the date of the item. One statement writes it, so the jobs of two replies can run in any order. The lines of before have no date, so the first deployment mails nothing old.
+36. `notification_mail_waits` holds one row per account with something that waits, and the moment when the planner looks at it (`due_at`). The writer of a line adds the row in the transaction of the line. A change of the zone, the rhythm, the quiet hours, a group, a community or the pause sets the moment to now. Locks are always taken in one order: the account, then this row.
+37. An item waits when its line is not seen and not read, when it came at or after `unseen_since`, when no email carried it (point 39), and when it is less than 24 hours old (`Constants::NOTIFICATION_MAIL_ITEM_MAX_AGE_HOURS`). The 24 hours count for each item, not for the line. After them, the item stays in the application only. `App\Support\NotificationMailItems` is the one definition, for the planner and for the send.
+
+### The planner and the send
+
+38. `notifications:mail` runs every minute (`PlansNotificationMail`). It takes the due rows in chunks of 500 (`for update skip locked`), reads each chunk with a fixed number of queries, and decides for each account: nothing waits, the row goes; not now, the row gets the next moment of the rhythm and of the weekly budget; now, the row moves to the next slot and one `App\Mail\NeedsYou` goes to the queue after the commit. The emails of a run are spread over `MAIL_RATE_LIMIT_PER_SECOND`. The job holds the account only. At the claim, under the lock of the account, `NeedsYou` asks the part of the account, chooses the items of the groups and the communities that are on, checks each one on fresh data (the item, its line, the access to the space, the blocks, the mutes, the open reports), and asks the rhythm again for the items that are left. An email with no item is `skipped`. The email is built from these items with no second read.
+39. `mail_delivery_items` says which lines an email carried, and up to which item. An item that an email in the state `sending`, `sent` or `unsure` carried waits no more. After a clear refusal, the next try chooses again and can hold newer items. After a lost answer, the next try takes only the items of the first one, less what the member saw or stopped since then. The rows go with the row of the delivery log.
+40. An email that is refused for its moment (a pause, the quiet hours, the day, the week) sets the row of the account to now, and the planner gives it the next moment. When something without a moment stops it (the address, a group, a community), the row waits for the next slot, until its items are 24 hours old.
+
+### What the email shows
+
+41. One block for each thread: its title and its space, then each item with its author, its text, the start of what it answers and one button, then why the member got it. A text has its paragraphs, up to 1,500 characters (`Constants::NOTIFICATION_MAIL_TEXT_MAX_LENGTH`), cut at the end of a word. 20 items at most, then "and 7 more" with the link to the notifications.
+42. The subject names the title only when everybody can read the space (a public community, and a space that is not for a group). A title under an open report, or of a person that the member blocked, is not in the email. An item, a quote or a title that the member may not have is left out, and it is not counted.
+43. Every text of a person is plain text in the email: no HTML of a member, no link, no picture, no pixel. The HTML part and the plain-text part have the same content in the same order.
+44. `App\Support\ItemAddress` builds the address of an item, with the same rules as `notification-link.ts`; one table of cases tests both. The address names the item after the "#" and in its query (`?comment=`, `?message=`), because a browser does not send the part after the "#" to the sign-in page. The page opens the item with either form. The link signs nobody in, and names neither the reader nor the notification.
+
 ## Consequences
 
 1. A notification email extends `NotificationMail` and gets the choices, the budget, the lock and the key without code of its own. It names its groups in `emailGroups()` and its community in `community()`.
-2. No kind of notification has an email yet: `KnowiiNotificationKind::emailGroup()` gives null for each one, and no class of `app/Mail` extends `NotificationMail`. Tests hold both until the pull request that sends the first email.
+2. A kind of notification has an email when `KnowiiNotificationKind::emailGroup()` names its group and `NotificationMailItems` reads its items. A test holds that both lists are the same.
 3. The code that plans the emails uses the same two pure classes to choose a moment, and the check at the send stays the truth.
-4. An email that the gate refuses for the quiet hours, the day or the week ends as `skipped`. The code that plans the emails gives its items a new moment.
+4. An email that the gate refuses for the quiet hours, the day or the week ends as `skipped`. The planner gives its items a new moment (point 40).
 5. An instance that sends with `smtp` can have a row `unsure` that never changes. The notification stays in the application.
-6. A new transport with idempotency keys needs its own header in `NotificationMail::headers()`; without it, it has the rule of point 17.
+6. Without the scheduler, no notification email goes, and nothing else changes: the lines stay in the application.
+7. An email that left cannot be called back: a text that its author changes or deletes later stays in the mailbox of the member. The privacy policy says it.
+8. A new transport with idempotency keys needs its own header in `NotificationMail::headers()`; without it, it has the rule of point 17.
 
 ## Alternatives considered
 
@@ -94,4 +116,6 @@ This record holds these rules, the settings and the page after a stop. The next 
 3. A counter for the budget: it can differ from the log, and it needs a reset. The log exists and holds the moments.
 4. A retry after a lost answer without a key: the member could get the email twice. ADR 0054 chose one email at most, and the key keeps that rule with a retry.
 5. The state before in the signed link: a link lives as long as the email, and the choices of the member change. The row holds what is true now.
-6. Signed links for the pause and the community stop: an email can be forwarded, so a link of an email does the least that the stop needs.
+6. One email for each line, with the unique row of the delivery log for each notification: a line takes the later replies of its thread, so the second reply would have no email, and a busy thread would send many.
+7. The items in the queued job: the text and the access can change while the job waits.
+8. Signed links for the pause and the community stop: an email can be forwarded, so a link of an email does the least that the stop needs.

@@ -493,7 +493,7 @@ test('the legal texts name the sign-in provider of the instance, and no product 
             && str_contains($html, 'when you sign in with the sign-in provider of this site (Example account), the identifier of that account')
             && ! str_contains($html, 'Knowii'.' account')));
     $this->get('/dpa')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-25')
         ->where('html', fn (string $html) => str_contains($html, 'For the accounts on this site themselves, DeveloPassion SRL is the controller')
             && ! str_contains($html, 'Knowii'.' account')));
 });
@@ -554,6 +554,26 @@ test('the privacy policy and its template tell about the choices of the notifica
         ->where('html', fn (string $html) => Str::containsAll($html, $sentences))
     );
     expect(Str::containsAll((string) file_get_contents(resource_path('legal-templates/policy.md')), $sentences))->toBeTrue();
+});
+
+test('the legal texts and their templates tell about the emails about replies and mentions (#1393, ADR 0084)', function () {
+    $sentences = [
+        'For an email about replies and mentions, we also keep which of your notifications it held. While a notification waits for an email, we keep the moment when we look at it again.',
+        'To send you an email about a reply or a mention that you did not see: our legitimate interest, and yours, that you learn when a person writes to you (art. 6(1)(f)). You choose when these emails come. You can pause them, and stop them with the link in each email or in the settings.',
+        'When you reply to a member or mention a member, that member can get an email with your text, your name, the name of the space and the title of the page. It also shows the start of the text that you answer. Our mail provider and the provider of the mailbox of that member receive this email. An email that left cannot be called back: when you change or delete your text later, the email stays as it was.',
+        'The moment of the next notification email: until no notification waits for an email.',
+    ];
+    $agreement = 'the emails of the service, which can hold the text of a reply or of a mention.';
+    $purpose = 'the emails about replies and mentions with the text of the reply or of the mention';
+
+    $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
+        ->where('html', fn (string $html) => Str::containsAll($html, [...$sentences, $purpose])));
+    $this->get('/dpa')->assertInertia(fn ($page) => $page
+        ->where('updated', '2026-12-25')
+        ->where('html', fn (string $html) => Str::containsAll($html, [$agreement, $purpose])));
+    expect(Str::containsAll((string) file_get_contents(resource_path('legal-templates/policy.md')), $sentences))->toBeTrue()
+        ->and((string) file_get_contents(resource_path('legal-templates/dpa.md')))->toContain($agreement)
+        ->and((string) file_get_contents(resource_path('legal-templates/subprocessors.example.json')))->toContain($purpose);
 });
 
 test('the legal texts tell about the reports of content, with the period of the configuration (#1394, ADR 0081)', function () {
