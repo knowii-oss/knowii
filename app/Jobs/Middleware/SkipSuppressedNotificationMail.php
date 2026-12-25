@@ -3,7 +3,6 @@
 namespace App\Jobs\Middleware;
 
 use App\Mail\NotificationMail;
-use App\Support\NotificationMailGate;
 use Closure;
 use Illuminate\Mail\SendQueuedMailable;
 
@@ -18,7 +17,7 @@ final class SkipSuppressedNotificationMail
     public function handle(object $job, Closure $next): void
     {
         $mail = $job instanceof SendQueuedMailable ? $job->mailable : null;
-        $refusal = $mail instanceof NotificationMail ? NotificationMailGate::refusal($mail->account(), $mail->emailGroups(), $mail->community()?->id, $mail->deliveryCuid) : null;
+        $refusal = $mail instanceof NotificationMail ? $mail->refusal($mail->account()) : null;
         if ($mail instanceof NotificationMail && $refusal !== null) {
             $mail->skip($refusal);
 

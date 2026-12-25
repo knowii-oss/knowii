@@ -3,9 +3,7 @@
 namespace App\Support;
 
 use App\Enums\KnowiiMailDeliveryStatus;
-use App\Enums\KnowiiMailKind;
 use App\Enums\KnowiiNotificationEmailGroup;
-use App\Models\MailDelivery;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 
@@ -43,44 +41,82 @@ final class NotificationMailGate
     public const array COUNTED = [KnowiiMailDeliveryStatus::Sending, KnowiiMailDeliveryStatus::Sent, KnowiiMailDeliveryStatus::Unsure];
 
     /**
-     * @param  list<KnowiiNotificationEmailGroup>  $groups  the groups of the email: each one must be on
+     * The mail that chooses its content at the send found nothing to send
+     */
+    public const string NOTHING_WAITS = 'nothing_waits';
+
+    /**
+     * What is left in it is too young for the rhythm
+     */
+    public const string NOT_YET = 'not_yet';
+
+    /**
+     * The reasons that end by themselves: the email can go later
+     *
+     * @var list<string>
+     */
+    public const array MOMENTS = [self::PAUSED, self::QUIET_HOURS, self::DAY_FULL, self::WEEK_FULL];
+
+    /**
+     * Both parts, for a mail whose groups are fixed when it is queued
+     *
+     * @param  non-empty-list<KnowiiNotificationEmailGroup>  $groups  the groups of the email: each one must be on
      * @param  int|null  $communityId  the community that the email is about, or null when it holds items of several ones: the
      *                                 code that chooses these items leaves out the ones of a stopped community
      * @param  string|null  $deliveryCuid  the row of the email itself, which never counts against it
      */
     public static function refusal(User $user, array $groups, ?int $communityId, ?string $deliveryCuid): ?string
     {
-        $now = CarbonImmutable::now();
-        if (! $user->hasVerifiedEmail()) {
-            return self::ADDRESS_NOT_VERIFIED;
-        }
-        if (EmailSuppression::appliesTo($user)) {
-            return self::ADDRESS_SUPPRESSED;
-        }
-
         $choices = NotificationMailChoices::of($user);
-        if ($choices->isPausedAt($now)) {
-            return self::PAUSED;
-        }
+
+        return self::refusalOfAccount($user, $choices, $groups, NotificationMailHistory::of($user->id, CarbonImmutable::now(), $deliveryCuid))
+            ?? self::refusalOfGroups($choices, $groups, $communityId);
+    }
+
+    /**
+     * The part of the account: its address, the pause, the quiet hours, a place in the day and in the week
+     *
+     * @param  non-empty-list<KnowiiNotificationEmailGroup>  $groups  only for the limits that the email follows
+     */
+    public static function refusalOfAccount(User $user, NotificationMailChoices $choices, array $groups, NotificationMailHistory $history): ?string
+    {
+        $now = CarbonImmutable::now();
+
+        return match (true) {
+            ! $user->hasVerifiedEmail() => self::ADDRESS_NOT_VERIFIED,
+            EmailSuppression::appliesTo($user) => self::ADDRESS_SUPPRESSED,
+            $choices->isPausedAt($now) => self::PAUSED,
+            ! NotificationMailRhythm::afterQuietHours($now, $choices)->equalTo($now) => self::QUIET_HOURS,
+            self::followsTheRhythm($groups) && ! NotificationMailRhythm::allowedFrom($now, $choices, $history->rhythm)->equalTo($now) => self::DAY_FULL,
+            ! $history->budgetFrom($now, in_array(KnowiiNotificationEmailGroup::WeeklySummary, $groups, true))->equalTo($now) => self::WEEK_FULL,
+            default => null,
+        };
+    }
+
+    /**
+     * The part of the groups: each one is on, and the community of the email is not stopped
+     *
+     * @param  non-empty-list<KnowiiNotificationEmailGroup>  $groups
+     */
+    public static function refusalOfGroups(NotificationMailChoices $choices, array $groups, ?int $communityId): ?string
+    {
         foreach ($groups as $group) {
             if (! $choices->allows($group)) {
                 return self::GROUP_OFF;
             }
         }
-        if ($communityId !== null && ! $choices->allowsCommunity($communityId)) {
-            return self::COMMUNITY_STOPPED;
-        }
-        if (! NotificationMailRhythm::afterQuietHours($now, $choices)->equalTo($now)) {
-            return self::QUIET_HOURS;
-        }
 
-        $sent = self::sentInTheWeek($user, $now, $deliveryCuid);
-        if (self::followsTheRhythm($groups) && ! NotificationMailRhythm::allowedFrom($now, $choices, $sent['rhythm'])->equalTo($now)) {
-            return self::DAY_FULL;
-        }
-        $isSummary = in_array(KnowiiNotificationEmailGroup::WeeklySummary, $groups, true);
+        return $communityId !== null && ! $choices->allowsCommunity($communityId) ? self::COMMUNITY_STOPPED : null;
+    }
 
-        return NotificationMailBudget::next($now, $isSummary, $sent['summaries'], [...$sent['rhythm'], ...$sent['others']])->equalTo($now) ? null : self::WEEK_FULL;
+    /**
+     * The part of the groups for a mail that leaves out the items of a group that is off: refused when no group is on
+     *
+     * @param  non-empty-list<KnowiiNotificationEmailGroup>  $groups
+     */
+    public static function refusalOfEveryGroup(NotificationMailChoices $choices, array $groups): ?string
+    {
+        return array_filter($groups, $choices->allows(...)) === [] ? self::GROUP_OFF : null;
     }
 
     /**
@@ -89,38 +125,5 @@ final class NotificationMailGate
     private static function followsTheRhythm(array $groups): bool
     {
         return array_filter($groups, static fn (KnowiiNotificationEmailGroup $group): bool => in_array($group, NotificationMailChoices::RHYTHM_GROUPS, true)) !== [];
-    }
-
-    /**
-     * The moments of the notification emails of the last 7 days: the ones by the rhythm, the weekly summaries, the others.
-     * Account mail has another kind, so it is not in the list
-     *
-     * @return array{rhythm: list<CarbonImmutable>, summaries: list<CarbonImmutable>, others: list<CarbonImmutable>}
-     */
-    private static function sentInTheWeek(User $user, CarbonImmutable $now, ?string $deliveryCuid): array
-    {
-        $rows = MailDelivery::query()
-            ->where('user_id', $user->id)
-            ->where('claimed_at', '>', NotificationMailBudget::windowStart($now))
-            ->whereIn('status', self::COUNTED)
-            ->whereIn('kind', array_map(KnowiiMailKind::ofGroup(...), KnowiiNotificationEmailGroup::cases()))
-            ->when($deliveryCuid !== null, static fn ($query) => $query->where('cuid', '<>', $deliveryCuid))
-            ->get(['kind', 'claimed_at']);
-
-        $rhythmKinds = array_map(KnowiiMailKind::ofGroup(...), NotificationMailChoices::RHYTHM_GROUPS);
-        $sent = ['rhythm' => [], 'summaries' => [], 'others' => []];
-        foreach ($rows as $row) {
-            if ($row->claimed_at === null) {
-                continue;
-            }
-            $list = match (true) {
-                in_array($row->kind, $rhythmKinds, true) => 'rhythm',
-                $row->kind === KnowiiMailKind::WeeklySummary => 'summaries',
-                default => 'others',
-            };
-            $sent[$list][] = $row->claimed_at->toImmutable();
-        }
-
-        return $sent;
     }
 }

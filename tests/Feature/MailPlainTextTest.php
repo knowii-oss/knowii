@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiNotificationEmailGroup;
 use App\Mail\CommunityInvitation;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\ConfirmNewEmailAddress;
@@ -10,6 +11,7 @@ use App\Mail\FinishSignUp;
 use App\Mail\IllegalContentReported;
 use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
+use App\Mail\NeedsYou;
 use App\Mail\ProofLink;
 use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
@@ -18,6 +20,7 @@ use App\Models\User;
 use App\Notifications\ResetPasswordLink;
 use App\Notifications\VerifyEmailAddress;
 use App\Support\MailBudgetCheck;
+use App\Support\MailStopLink;
 use App\Support\MailText;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
@@ -162,6 +165,22 @@ function mailPlainTextCase(string $class): array
                 'subject' => 'You already have an account on Knowii',
                 'anchors' => [['Sign in', 'https://knowii.test/login', true], ['Reset my password', 'https://knowii.test/forgot-password', false]],
             ];
+        case NeedsYou::class:
+            $reader = User::factory()->withUserProfile()->create();
+            $reply = waitingReply($reader, $person(), ['name' => MAIL_PLAIN_TEXT_TYPED], ['title' => MAIL_PLAIN_TEXT_TYPED, 'slug' => 'a-post']);
+            $page = 'https://knowii.test/community/'.$reply->community->slug.'/space/'.$reply->post?->space->slug.'/post/a-post';
+
+            return [
+                'send' => $to(new NeedsYou($reader)),
+                // The title of the post, its space and "<name> replied to your post"
+                'values' => 3,
+                'subject' => MAIL_PLAIN_TEXT_PRINTED.' replied to your post: '.MAIL_PLAIN_TEXT_PRINTED,
+                'anchors' => [
+                    ['Open the reply from '.MAIL_PLAIN_TEXT_PRINTED, $page.'?comment='.$reply->cuid.'#comment-'.$reply->cuid, true],
+                    ['Stop emails like this', MailStopLink::for($reader, [KnowiiNotificationEmailGroup::RepliesAndMentions], $reply->community)->address(), false],
+                    ['Settings', 'https://knowii.test/user/notifications', false],
+                ],
+            ];
         case ResetPasswordLink::class:
             $user = $person();
             $token = str_repeat('c3', 32);
@@ -259,7 +278,7 @@ test('a mail prints a value of a person as one line of plain text, and its links
     }
     $paragraphs = [];
     foreach ($document->querySelectorAll('p') as $paragraph) {
-        if (str_contains($paragraph->textContent, "Sam O'Neil")) {
+        if (str_contains($paragraph->textContent, "Sam O'Neil") && $paragraph->querySelector('a.button') === null) {
             $paragraphs[] = $paragraph;
         }
     }
@@ -268,19 +287,20 @@ test('a mail prints a value of a person as one line of plain text, and its links
         expect($paragraph->childElementCount)->toBe(0)
             ->and(mailPlainTextOneSpace($paragraph->textContent))->toContain(MAIL_PLAIN_TEXT_PRINTED);
     }
-    // No other place of the mail holds a part of the typed text
-    expect(substr_count($document->body?->textContent ?? '', 'A heading'))->toBe(substr_count(implode(' ', array_map(static fn ($paragraph) => $paragraph->textContent, $paragraphs)), 'A heading'));
+    // No other place of the mail holds a part of the typed text, but the name of a button ("Open the reply from Anna")
+    $links = implode(' ', array_column($case['anchors'], 0));
+    expect(substr_count($document->body?->textContent ?? '', 'A heading'))->toBe(substr_count($links.implode(' ', array_map(static fn ($paragraph) => $paragraph->textContent, $paragraphs)), 'A heading'));
 
     // The plain-text part: a mail program shows it as it is, and makes at most a bare address active. The typed text is
     // on one line, with its sentence. This typed text starts with "Sam O'Neil", so its "#" starts no line here. A sentence
     // can start with a value (":name invited you"), and then a typed "#" starts a line of this part: a mail program
     // reads no Markdown in a plain-text part, so it shows a "#"
-    $lines = array_values(array_filter(explode("\n", $text), static fn (string $line): bool => str_contains($line, "Sam O'Neil")));
+    $lines = array_values(array_filter(explode("\n", $text), static fn (string $line): bool => str_contains($line, "Sam O'Neil") && ! str_starts_with($line, 'Open the reply from ')));
     expect($lines)->toHaveCount($case['values']);
     foreach ($lines as $line) {
         expect($line)->toContain(MAIL_PLAIN_TEXT_PRINTED);
     }
-    expect(substr_count($text, 'A heading'))->toBe(substr_count(implode(' ', $lines), 'A heading'))
+    expect(substr_count($text, 'A heading'))->toBe(substr_count($links.implode(' ', $lines), 'A heading'))
         ->and($text)->not->toMatch('/^\s*(#+ A heading|\[a link|!\[banner|<a |- item|> quote)/m')
         ->and($text)->not->toContain('&#')
         ->and($text)->not->toContain('\\');
