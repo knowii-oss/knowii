@@ -383,6 +383,16 @@ class Community extends Model
     }
 
     /**
+     * The programs (#1861, ADR 0085). Named after the route parameter, for the scoped binding
+     *
+     * @return HasMany<Program, covariant $this>
+     */
+    final public function programs(): HasMany
+    {
+        return $this->hasMany(Program::class);
+    }
+
+    /**
      * Get the resources of all the resources spaces of the community (ADR 0015).
      *
      * @return HasMany<\App\Models\CommunityResource, covariant $this>
