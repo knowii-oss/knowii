@@ -51,6 +51,11 @@ final class NotificationMailGate
     public const string NOT_YET = 'not_yet';
 
     /**
+     * An email about new reports came a moment ago, or the week has all of them (#1480)
+     */
+    public const string REPORT_LIMIT = 'report_limit';
+
+    /**
      * The reasons that end by themselves: the email can go later
      *
      * @var list<string>
@@ -60,7 +65,7 @@ final class NotificationMailGate
     /**
      * Both parts, for a mail whose groups are fixed when it is queued
      *
-     * @param  non-empty-list<KnowiiNotificationEmailGroup>  $groups  the groups of the email: each one must be on
+     * @param  list<KnowiiNotificationEmailGroup>  $groups  the groups of the email: each one must be on
      * @param  int|null  $communityId  the community that the email is about, or null when it holds items of several ones: the
      *                                 code that chooses these items leaves out the ones of a stopped community
      * @param  string|null  $deliveryCuid  the row of the email itself, which never counts against it
@@ -76,7 +81,8 @@ final class NotificationMailGate
     /**
      * The part of the account: its address, the pause, the quiet hours, a place in the day and in the week
      *
-     * @param  non-empty-list<KnowiiNotificationEmailGroup>  $groups  only for the limits that the email follows
+     * @param  list<KnowiiNotificationEmailGroup>  $groups  only for the limits that the email follows; none for an email without
+     *                                                      a group (#1480)
      */
     public static function refusalOfAccount(User $user, NotificationMailChoices $choices, array $groups, NotificationMailHistory $history): ?string
     {
@@ -96,7 +102,7 @@ final class NotificationMailGate
     /**
      * The part of the groups: each one is on, and the community of the email is not stopped
      *
-     * @param  non-empty-list<KnowiiNotificationEmailGroup>  $groups
+     * @param  list<KnowiiNotificationEmailGroup>  $groups
      */
     public static function refusalOfGroups(NotificationMailChoices $choices, array $groups, ?int $communityId): ?string
     {

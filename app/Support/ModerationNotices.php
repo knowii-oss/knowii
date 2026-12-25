@@ -241,6 +241,8 @@ final class ModerationNotices
      *
      * A line that is not read says "New" again. After a line that was read, a new line comes. A line that was written or moved at
      * or after the date of the report says it already: the job ran before.
+     *
+     * The email about the line is queued in the same transaction (NewReportMails).
      */
     private static function tellDecider(Report $report, int $userId): void
     {
@@ -259,17 +261,20 @@ final class ModerationNotices
             if ($last !== null && $last->read_at === null) {
                 DB::update(Notify::BUNDLE, ['actor' => null, 'now' => now(), 'older' => $report->created_at, 'date' => $report->created_at, 'id' => $last->id]);
 
-                return $last;
+                $line = $last;
+            } else {
+                $line = Notification::query()->create([
+                    'user_id' => $userId,
+                    'community_id' => $case->community_id,
+                    'kind' => KnowiiNotificationKind::ReportNew,
+                    'moderation_case_id' => $case->id,
+                    'dedupe_key' => KnowiiNotificationKind::ReportNew->value.':'.$case->id,
+                    'unseen_since' => $report->created_at,
+                ]);
             }
+            NewReportMails::queue($user, $line);
 
-            return Notification::query()->create([
-                'user_id' => $userId,
-                'community_id' => $case->community_id,
-                'kind' => KnowiiNotificationKind::ReportNew,
-                'moderation_case_id' => $case->id,
-                'dedupe_key' => KnowiiNotificationKind::ReportNew->value.':'.$case->id,
-                'unseen_since' => $report->created_at,
-            ]);
+            return $line;
         });
 
         if ($line !== null) {

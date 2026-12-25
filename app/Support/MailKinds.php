@@ -15,6 +15,7 @@ use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
 use App\Mail\ModerationMail;
 use App\Mail\NeedsYou;
+use App\Mail\NewReports;
 use App\Mail\NotificationMail;
 use App\Mail\ProofLink;
 use App\Mail\ReportHandled;
@@ -27,7 +28,7 @@ use Illuminate\Auth\Notifications\ResetPassword;
 /**
  * The one map from the class of a mail to its kind (#1478, ADR 0054): the kind of its row of the delivery log, and what a
  * suppressed address means for it. A notification mail (NotificationMail and its subclasses) has the kind of its group,
- * read from the mail. `tests/Feature/MailDeliveryTest.php` fails for a class of `app/Mail` or `app/Notifications` that the
+ * read from the mail (NotificationMail::kind()); the email about new reports has no group and a kind of its own. `tests/Feature/MailDeliveryTest.php` fails for a class of `app/Mail` or `app/Notifications` that the
  * map does not name.
  */
 final class MailKinds
@@ -40,6 +41,7 @@ final class MailKinds
     public const array CLASSES = [
         NotificationMail::class => null,
         NeedsYou::class => null,
+        NewReports::class => KnowiiMailKind::NewReport,
         // A person asked for it a moment ago: always handed to the mailer, after a removal from the list of the provider
         MagicLink::class => KnowiiMailKind::AskedFor,
         ProofLink::class => KnowiiMailKind::AskedFor,

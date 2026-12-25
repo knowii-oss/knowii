@@ -5,6 +5,7 @@ use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\Mail\ChecksMailBudgets;
 use App\Contracts\Users\ChangesEmailAddresses;
 use App\Enums\KnowiiModerationContentAction;
+use App\Enums\KnowiiNotificationKind;
 use App\Jobs\Middleware\HideMailErrorText;
 use App\Jobs\SendInvitationImportMail;
 use App\Mail\CommunityInvitation;
@@ -19,6 +20,7 @@ use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
 use App\Mail\ModerationMail;
 use App\Mail\NeedsYou;
+use App\Mail\NewReports;
 use App\Mail\NotificationMail;
 use App\Mail\ProofLink;
 use App\Mail\ReportHandled;
@@ -26,6 +28,7 @@ use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
 use App\Models\Community;
 use App\Models\ModerationCase;
+use App\Models\Notification;
 use App\Models\Report;
 use App\Models\User;
 use App\Notifications\ResetPasswordLink;
@@ -144,6 +147,13 @@ function mailQueuedCase(string $class): Closure
             waitingReply($reader);
 
             return $queue(new NeedsYou($reader));
+        case NewReports::class:
+            $decider = $account();
+            $case = ModerationCase::factory()->onProfile(User::factory()->withUserProfile()->create(), Community::factory()->create(['owner_id' => $decider->id]))->create();
+            Report::factory()->on($case)->create();
+            Notification::factory()->forCase($case, $decider, KnowiiNotificationKind::ReportNew)->create(['unseen_since' => now()]);
+
+            return $queue(new NewReports($decider));
         case TestNotificationMail::class:
             return $queue(new TestNotificationMail('A test notification', $account()));
         case ResetPasswordLink::class:
