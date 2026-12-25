@@ -644,7 +644,7 @@ test('the legal texts and their templates tell about the emails about a decision
         'the legitimate interest of the community and its members that a report gets a decision soon (art. 6(1)(f)). You can pause these emails, and stop the emails of a community, in the settings.',
         'an email with the reason of the report, the kind of content, and the names of the space and of the community. This email does not name the person who reported or the author.',
     ]],
-    'the data processing agreement' => ['dpa.md', ['the text of a reply, of a mention or of a direct message, or a decision on a report.']],
+    'the data processing agreement' => ['dpa.md', ['the text of a reply, of a mention or of a direct message, a decision on a report, or the reason of a new report and the name of its space.']],
 ]);
 
 test('the lists of sub-processors name the emails about a decision on a report (#1480)', function (string $path) {
