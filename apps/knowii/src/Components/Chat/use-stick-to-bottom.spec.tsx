@@ -119,7 +119,7 @@ describe('useStickToBottom (#1582)', () => {
     // The list shows 100 to 500 px of the window
     const placeKept = (top: number, height: number) =>
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-        const [start, size] = this.id === 'kept' ? [top, height] : [100, 400];
+        const [start, size] = ['kept', 'outside'].includes(this.id) ? [top, height] : [100, 400];
         return { top: start, bottom: start + size, height: size } as DOMRect;
       });
 
