@@ -13,6 +13,7 @@ use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\CommunityResource;
+use App\Models\Event as EventModel;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\Space;
@@ -181,6 +182,7 @@ test('each kind of a groups space, opened by a report, goes to the moderators wh
         'comment' => Comment::factory()->onPost(Post::factory()->inSpace($space(KnowiiSpaceType::Discussion))->create(['author_id' => $this->c['admin']->id]))->create(['author_id' => $author->id])->cuid,
         'chat_message' => ChatMessage::factory()->inSpace($space(KnowiiSpaceType::Chat))->create(['author_id' => $author->id])->cuid,
         'resource' => CommunityResource::factory()->create(['space_id' => $space(KnowiiSpaceType::Resources)->id, 'curator_id' => $author->profile->id])->cuid,
+        'event' => EventModel::factory()->inSpace($space(KnowiiSpaceType::Events))->hostedBy($author)->create()->cuid,
     };
     $case = app(ReportsContent::class)->report($this->c['member'], $community, ['item_kind' => $kind, 'item_cuid' => $cuid, 'reason' => 'spam'])->moderationCase;
     expect($case->space_id)->not->toBeNull();
@@ -190,7 +192,7 @@ test('each kind of a groups space, opened by a report, goes to the moderators wh
     $accessGroup->members()->attach($this->c['moderator']);
 
     expect(mcaReadersOf($case))->toBe(['owner', 'admin', 'moderator']);
-})->with(['post', 'comment', 'chat_message', 'resource'])->with(['through the space' => false, 'through its space group' => true]);
+})->with(['post', 'comment', 'chat_message', 'resource', 'event'])->with(['through the space' => false, 'through its space group' => true]);
 
 test('a resource without a curator has no author: rank 0', function () {
     $space = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Resources, 'visibility' => KnowiiSpaceVisibility::Members]);
@@ -200,6 +202,19 @@ test('a resource without a curator has no author: rank 0', function () {
 
     expect($case->author_id)->toBeNull()
         ->and(mcaReadersOf($case))->toBe(['owner', 'admin', 'moderator']);
+});
+
+test('an event without a host has no author: rank 0; a host who left has the rank of a person who is not a member', function () {
+    $space = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $report = fn (EventModel $event) => app(ReportsContent::class)->report($this->c['member'], $this->c['community'], ['item_kind' => 'event', 'item_cuid' => $event->cuid, 'reason' => 'spam'])->moderationCase;
+
+    $withoutHost = $report(EventModel::factory()->inSpace($space)->hostedBy(null)->create());
+    $ofFormerMember = $report(EventModel::factory()->inSpace($space)->hostedBy($this->c['outsider'])->create());
+
+    expect($withoutHost->author_id)->toBeNull()
+        ->and(mcaReadersOf($withoutHost))->toBe(['owner', 'admin', 'moderator'])
+        ->and($ofFormerMember->author_id)->toBe($this->c['outsider']->id)
+        ->and(mcaReadersOf($ofFormerMember))->toBe(['owner', 'admin', 'moderator']);
 });
 
 test('the owner who also has a row of a member keeps the highest rank, as author and as reader', function () {

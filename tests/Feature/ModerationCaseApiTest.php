@@ -8,6 +8,7 @@ use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\Comment;
+use App\Models\Event;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\Report;
@@ -112,12 +113,15 @@ test('the closed cases come newest first, with the result and who decided', func
 test('the queue filters by the kind of item, and refuses another value of a filter', function () {
     mcqCase($this->c['member']);
     $profile = ModerationCase::factory()->onProfile($this->c['member'], $this->c['community'])->create();
+    $events = Space::factory()->inGroup($this->space->spaceGroup)->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Members]);
+    $event = ModerationCase::factory()->onEvent(Event::factory()->inSpace($events)->create(['host_id' => $this->c['member']->id]))->create();
     Sanctum::actingAs($this->c['moderator'], ['moderation:read']);
 
     expect(array_column(mcqList('?itemKind=profile')->assertOk()->json('data'), 'cuid'))->toBe([$profile->cuid])
+        ->and(array_column(mcqList('?itemKind=event')->assertOk()->json('data'), 'cuid'))->toBe([$event->cuid])
         ->and(mcqList('?itemKind=post')->assertOk()->json('metadata.pagination.totalCount'))->toBe(1);
     mcqList('?status=everything')->assertStatus(400);
-    mcqList('?itemKind=event')->assertStatus(400);
+    mcqList('?itemKind=page')->assertStatus(400);
 });
 
 test('the count holds the open cases that the reader may decide; a person without "delete content" gets 403', function () {

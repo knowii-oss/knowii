@@ -14,6 +14,7 @@ use App\Models\Post;
 use App\Models\Report;
 use App\Models\User;
 use App\Models\UserProfile;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Gate;
 
@@ -21,8 +22,8 @@ use Illuminate\Support\Facades\Gate;
  * The only place that knows the kinds of items that a member reports (#1394, ADR 0081): it finds an item of a kind in a
  * community, tells whether a person can read it, and reads its author, its space or its conversation, its copy and the
  * address of its page.
- * A new kind (an event, with its host as the author) is one case of KnowiiReportItemKind, one branch in find() and one in
- * readable(), and its column in `moderation_cases`.
+ * A new kind is one case of KnowiiReportItemKind, one branch in find(), in readable() and in attachUrls(), and its column in
+ * `moderation_cases`.
  */
 final class ReportableItems
 {
@@ -48,6 +49,7 @@ final class ReportableItems
             KnowiiReportItemKind::ChatMessage => self::chatMessage(ChatMessage::query()->where('community_id', $community->id)->whereNotNull('space_id')->where('cuid', $cuid)->first(), $community),
             KnowiiReportItemKind::DirectMessage => self::directMessage(ChatMessage::query()->where('community_id', $community->id)->whereNotNull('conversation_id')->where('cuid', $cuid)->first(), $community),
             KnowiiReportItemKind::Resource => self::resource(CommunityResource::query()->where('community_id', $community->id)->where('cuid', $cuid)->first(), $community),
+            KnowiiReportItemKind::Event => self::event(Event::query()->where('community_id', $community->id)->where('cuid', $cuid)->first(), $community),
             KnowiiReportItemKind::Profile => self::profile(User::query()->with('profile')->where('cuid', $cuid)->first(), $community),
         };
     }
@@ -73,13 +75,14 @@ final class ReportableItems
      * Whether the person reads the item, with the rule of its page. A profile is read by the members of the community only
      * (the member directory, ADR 0056). A direct message is read by the participants of its conversation who are still
      * members (ConversationPolicy::view), and, through a token, only with the ability `messages:read` (ADR 0028, point 8).
+     * A draft event is read by its host, the owner and the admins only (EventPolicy::view).
      */
     public static function readable(User $user, ReportableItem $item): bool
     {
         $gate = Gate::forUser($user);
 
         return match (true) {
-            $item->model instanceof Post, $item->model instanceof Comment, $item->model instanceof CommunityResource => $gate->allows('view', $item->model),
+            $item->model instanceof Post, $item->model instanceof Comment, $item->model instanceof CommunityResource, $item->model instanceof Event => $gate->allows('view', $item->model),
             $item->model instanceof ChatMessage && $item->model->conversation !== null => $gate->allows('view', $item->model->conversation)
                 && InvitationGrants::tokenAllows($user, 'messages:read'),
             $item->model instanceof ChatMessage => $item->model->space !== null && $gate->allows('view', $item->model->space),
@@ -127,6 +130,7 @@ final class ReportableItems
                 KnowiiReportItemKind::ChatMessage => ChatMessage::query()->with(['conversation', ...$space])->findMany($ids),
                 KnowiiReportItemKind::DirectMessage => ChatMessage::query()->with('conversation.community')->findMany($ids),
                 KnowiiReportItemKind::Resource => CommunityResource::query()->with([...$space, 'resource', 'curator'])->findMany($ids),
+                KnowiiReportItemKind::Event => Event::query()->with(['community', ...$space])->findMany($ids),
                 KnowiiReportItemKind::Profile => User::query()->with(['profile', 'communities'])->findMany($ids),
             };
             foreach ($ofKind as $report) {
@@ -136,6 +140,7 @@ final class ReportableItems
                     $model instanceof Comment => self::comment($model, $report->community),
                     $model instanceof ChatMessage => $kind === KnowiiReportItemKind::DirectMessage ? self::directMessage($model, $report->community) : self::chatMessage($model, $report->community),
                     $model instanceof CommunityResource => self::resource($model, $report->community),
+                    $model instanceof Event => self::event($model, $report->community),
                     $model instanceof User => self::profile($model, $report->community),
                     default => null,
                 };
@@ -278,6 +283,49 @@ final class ReportableItems
             hasEditTime: false,
             pageUrl: route('resources.show', ['communitySlug' => $community->slug, 'spaceSlug' => $resource->space->slug, 'resourceSlug' => $resource->slug]),
         );
+    }
+
+    /**
+     * An event: its author is its host, never the account that created it for another host (ADR 0053, point 5). A deleted
+     * account of the host leaves an event without an author; a host who left the community stays its author.
+     */
+    private static function event(?Event $event, Community $community): ?ReportableItem
+    {
+        if ($event === null) {
+            return null;
+        }
+
+        return new ReportableItem(
+            kind: KnowiiReportItemKind::Event,
+            model: $event,
+            community: $community,
+            spaceId: $event->space_id,
+            conversationId: null,
+            authorId: $event->host_id,
+            isMarker: false,
+            title: $event->title,
+            copy: self::eventCopy($event),
+            editedAt: null,
+            hasEditTime: false,
+            pageUrl: route('events.show', ['communitySlug' => $community->slug, 'spaceSlug' => $event->space->slug, 'eventSlug' => $event->slug]),
+        );
+    }
+
+    /**
+     * What every member who reads the event sees on its page: the description, the time in the zone of the event, the notes
+     * and the replay link. Never the meeting link or the place: fewer people read them (EventPolicy::viewLocation), and a
+     * decision does not need them.
+     */
+    private static function eventCopy(Event $event): string
+    {
+        $at = static fn (Carbon $time): string => $time->copy()->setTimezone($event->time_zone)->format('j F Y H:i');
+
+        return implode("\n\n", array_filter([
+            $event->body,
+            'When: '.$at($event->starts_at).' to '.$at($event->ends_at).' ('.$event->time_zone.')',
+            $event->notes !== '' ? 'Notes: '.$event->notes : '',
+            $event->replay_url !== null && $event->replay_url !== '' ? 'Replay: '.$event->replay_url : '',
+        ], static fn (string $line): bool => $line !== ''));
     }
 
     private static function profile(?User $user, Community $community): ?ReportableItem

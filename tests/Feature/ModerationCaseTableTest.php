@@ -5,12 +5,14 @@ use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiReportItemKind;
 use App\Enums\KnowiiReportResult;
 use App\Models\Comment;
+use App\Models\Event;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\Report;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /*
  * The tables of reports and moderation cases (#1394, ADR 0081): the checks of the item columns (the exception to ADR 0014),
@@ -28,6 +30,56 @@ test('a case points at one item at most, through the column of its kind', functi
         ->toThrow(QueryException::class, 'moderation_cases_')
         ->and(fn () => mctRefused(fn () => ModerationCase::factory()->onPost($this->post)->create(['item_kind' => KnowiiReportItemKind::Comment])))
         ->toThrow(QueryException::class, 'moderation_cases_item_column_check');
+});
+
+test('the column of an event is the column of a case about an event only, alone, and with an index for the delete of the event', function () {
+    $event = Event::factory()->create();
+
+    expect(fn () => mctRefused(fn () => ModerationCase::factory()->onPost($this->post)->create(['post_id' => null, 'event_id' => $event->id])))
+        ->toThrow(QueryException::class, 'moderation_cases_item_column_check')
+        ->and(fn () => mctRefused(fn () => ModerationCase::factory()->onEvent($event)->create(['post_id' => $this->post->id])))
+        ->toThrow(QueryException::class, 'moderation_cases_')
+        ->and(fn () => mctRefused(fn () => DB::table('moderation_cases')->insert(['cuid' => 'c', 'community_id' => $event->community_id, 'item_kind' => 'page', 'item_cuid' => 'p'])))
+        ->toThrow(QueryException::class, 'moderation_cases_item_kind_check');
+
+    $case = ModerationCase::factory()->onEvent($event)->create();
+    $event->delete();
+    expect($case->refresh()->event_id)->toBeNull()
+        ->and($case->item_cuid)->toBe($event->cuid)
+        ->and(DB::table('pg_indexes')->where('indexname', 'moderation_cases_event_id_index')->value('indexdef'))
+        ->toBe('CREATE INDEX moderation_cases_event_id_index ON public.moderation_cases USING btree (event_id) WHERE (event_id IS NOT NULL)')
+        // Every check of the table is validated: it holds for the rows of before too
+        ->and(DB::table('pg_constraint')->whereRaw("conrelid = 'moderation_cases'::regclass")->where('convalidated', false)->count())->toBe(0);
+});
+
+test('the migration of the event column goes down and up again: only the cases about an event go, and every check is validated', function () {
+    $migration = require database_path('migrations/2026_12_25_100000_add_event_id_to_moderation_cases.php');
+    $checks = fn (): array => DB::table('pg_constraint')->whereRaw("conrelid = 'moderation_cases'::regclass AND contype = 'c'")
+        ->orderBy('conname')->get(['conname', 'convalidated'])->map(fn (object $check) => [$check->conname, $check->convalidated])->all();
+    $before = $checks();
+    $event = Event::factory()->create();
+    $about = ModerationCase::factory()->onEvent($event)->create();
+    $other = ModerationCase::factory()->onPost($this->post)->create();
+    Report::factory()->on($about)->create();
+
+    $migration->down();
+    expect(Schema::hasColumn('moderation_cases', 'event_id'))->toBeFalse()
+        ->and(DB::table('moderation_cases')->pluck('id')->all())->toBe([$other->id])
+        ->and(DB::table('reports')->count())->toBe(0)
+        ->and($checks())->toBe($before)
+        ->and(fn () => mctRefused(fn () => DB::table('moderation_cases')->insert(['cuid' => 'c', 'community_id' => $event->community_id, 'item_kind' => 'event', 'item_cuid' => 'e'])))
+        ->toThrow(QueryException::class, 'moderation_cases_item_kind_check');
+
+    $migration->up();
+    expect(ModerationCase::factory()->onEvent($event)->create()->refresh()->event_id)->toBe($event->id)
+        ->and($checks())->toBe($before);
+
+    // A run that stopped before the validation goes on from there
+    DB::statement('ALTER TABLE moderation_cases DROP CONSTRAINT moderation_cases_one_item_check');
+    DB::statement('ALTER TABLE moderation_cases ADD CONSTRAINT moderation_cases_one_item_check CHECK (num_nonnulls(post_id, comment_id, chat_message_id, community_resource_id, event_id, profile_user_id) <= 1) NOT VALID');
+    expect($checks())->not->toBe($before);
+    $migration->up();
+    expect($checks())->toBe($before);
 });
 
 test('a case outlives its item: the column becomes null and the kind and the cuid stay', function () {

@@ -1,5 +1,5 @@
 @component('mail::message')
-{{ App\Support\MailText::plain(__('A member of :community reported a :kind as against the law.', ['community' => $community, 'kind' => $kind])) }}
+{{ App\Support\MailText::plain(__('A member of :community reported :kind as against the law.', ['community' => $community, 'kind' => $aKind])) }}
 
 {{ __('Their words:') }}
 

@@ -7,6 +7,7 @@ use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiModerationGround;
 use App\Enums\KnowiiReportItemKind;
 use App\Models\Community;
+use App\Models\Event;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\User;
@@ -51,6 +52,24 @@ class ModerationCaseFactory extends Factory
             'author_id' => $post->author_id,
             'content_title' => $post->title,
             'content_copy' => $post->body,
+        ]);
+    }
+
+    /**
+     * An open case on an event: its author is its host
+     */
+    final public function onEvent(Event $event): static
+    {
+        return $this->state(fn () => [
+            'item_kind' => KnowiiReportItemKind::Event,
+            'post_id' => null,
+            'event_id' => $event->id,
+            'community_id' => $event->community_id,
+            'item_cuid' => $event->cuid,
+            'space_id' => $event->space_id,
+            'author_id' => $event->host_id,
+            'content_title' => $event->title,
+            'content_copy' => $event->body,
         ]);
     }
 

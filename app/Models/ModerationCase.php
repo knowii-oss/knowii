@@ -45,6 +45,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  * @property ?int $comment_id
  * @property ?int $chat_message_id
  * @property ?int $community_resource_id
+ * @property ?int $event_id
  * @property ?int $profile_user_id
  * @property string $item_cuid
  * @property ?int $space_id
@@ -102,6 +103,7 @@ class ModerationCase extends Model
         'comment_id',
         'chat_message_id',
         'community_resource_id',
+        'event_id',
         'profile_user_id',
         'item_cuid',
         'space_id',
@@ -132,6 +134,7 @@ class ModerationCase extends Model
         'comment_id',
         'chat_message_id',
         'community_resource_id',
+        'event_id',
         'profile_user_id',
         'space_id',
         'conversation_id',

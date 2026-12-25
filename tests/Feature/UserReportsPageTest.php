@@ -2,6 +2,7 @@
 
 use App\ApiRoutes;
 use App\Constants;
+use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
@@ -139,7 +140,7 @@ test('the address of a post: null for a marker, an item that is gone, and a repo
     expect(urpItemUrl())->toBeNull();
 });
 
-test('the address of a comment has its anchor; a resource and a profile have their pages', function () {
+test('the address of a comment has its anchor; a resource, an event and a profile have their pages', function () {
     $community = $this->c['community'];
     $comment = Comment::factory()->onPost($this->post)->create(['author_id' => $this->c['moderator']->id]);
     $case = ModerationCase::factory()->onPost($this->post)->create();
@@ -151,7 +152,14 @@ test('the address of a comment has its anchor; a resource and a profile have the
     $case->forceFill(['item_kind' => 'resource', 'comment_id' => null, 'community_resource_id' => $resource->id, 'item_cuid' => $resource->cuid])->save();
     expect(urpItemUrl())->toContain('/'.$this->space->slug.'/');
 
-    $case->forceFill(['item_kind' => 'profile', 'community_resource_id' => null, 'space_id' => null, 'profile_user_id' => $this->c['moderator']->id, 'item_cuid' => $this->c['moderator']->cuid])->save();
+    $event = Event::factory()->inSpace($this->space)->create();
+    $case->forceFill(['item_kind' => 'event', 'community_resource_id' => null, 'event_id' => $event->id, 'item_cuid' => $event->cuid])->save();
+    expect(urpItemUrl())->toBe(route('events.show', ['communitySlug' => $community->slug, 'spaceSlug' => $this->space->slug, 'eventSlug' => $event->slug]));
+    // Its host put it back to draft: only the host, the owner and the admins open it
+    $event->update(['state' => KnowiiEventState::Draft]);
+    expect(urpItemUrl())->toBeNull();
+
+    $case->forceFill(['item_kind' => 'profile', 'event_id' => null, 'space_id' => null, 'profile_user_id' => $this->c['moderator']->id, 'item_cuid' => $this->c['moderator']->cuid])->save();
     expect(urpItemUrl())->toBe(route('members.show', ['communitySlug' => $community->slug, 'username' => $this->c['moderator']->username]));
 
     $community->users()->detach($this->c['moderator']->id);
@@ -211,6 +219,7 @@ function urpReportOf(string $kind, KnowiiSpaceVisibility $visibility): void
         'comment of a resource' => ['comment', 'comment_id', $commentOn(['post_id' => null, 'community_resource_id' => $resource()->id])],
         'comment of an event' => ['comment', 'comment_id', $commentOn(['post_id' => null, 'event_id' => Event::factory()->inSpace($space)->create()->id])],
         'resource' => ['resource', 'community_resource_id', $resource()],
+        'event' => ['event', 'event_id', Event::factory()->inSpace($space)->create()],
         'chat message' => ['chat_message', 'chat_message_id', $message(['space_id' => $space->id])],
         'direct message' => ['direct_message', 'chat_message_id', $message(['space_id' => null, 'conversation_id' => $talk()->id])],
         'profile' => ['profile', 'profile_user_id', $author],
@@ -246,7 +255,7 @@ test('two reports of a kind have their addresses, and more reports add at most t
 
     expect($queries(6) - $two)->toBe(4 * $eachItem);
 })->with(function () {
-    foreach (['post', 'comment of a post', 'comment of a resource', 'comment of an event', 'resource', 'chat message'] as $kind) {
+    foreach (['post', 'comment of a post', 'comment of a resource', 'comment of an event', 'resource', 'event', 'chat message'] as $kind) {
         foreach (KnowiiSpaceVisibility::cases() as $visibility) {
             yield $kind.', '.$visibility->value => [$kind, $visibility, $visibility === KnowiiSpaceVisibility::Groups ? 1 : 0];
         }

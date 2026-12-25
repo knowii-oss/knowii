@@ -7,6 +7,7 @@ use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\CommunityResource;
+use App\Models\Event;
 use App\Models\Post;
 use App\Models\User;
 use Carbon\Carbon;
@@ -18,20 +19,21 @@ use Carbon\Carbon;
 final readonly class ReportableItem
 {
     /**
-     * @param  Post|Comment|ChatMessage|CommunityResource|User  $model  The item; the user for a profile
-     * @param  ?int  $authorId  The author at this moment: null for a deleted account and for a resource without a curator
+     * @param  Post|Comment|ChatMessage|CommunityResource|Event|User  $model  The item; the user for a profile
+     * @param  ?int  $authorId  The author at this moment, the host for an event: null for a deleted account and for a
+     *                          resource without a curator
      * @param  bool  $isMarker  A marker of a deleted item, or the line "left the conversation": nothing to report
-     * @param  ?string  $title  The title of a post, the name of a resource or of a member
+     * @param  ?string  $title  The title of a post or of an event, the name of a resource or of a member
      * @param  string  $copy  The text that the reporters see now, as plain text
      * @param  ?Carbon  $editedAt  The time of the last edit of a post, a comment or a message. Null for an item that never
-     *                             changed; always null for a resource and a profile, which have no time of edit
+     *                             changed; always null for a resource, an event and a profile, which have no time of edit
      * @param  bool  $hasEditTime  Whether the kind has a time of edit: without one, a change is found by a comparison of the copy
      * @param  ?string  $pageUrl  The address of the page that shows the item, built by the application. Null for a direct
      *                            message: only the participants of its conversation open it
      */
     public function __construct(
         public KnowiiReportItemKind $kind,
-        public Post|Comment|ChatMessage|CommunityResource|User $model,
+        public Post|Comment|ChatMessage|CommunityResource|Event|User $model,
         public Community $community,
         public ?int $spaceId,
         public ?int $conversationId,
@@ -69,8 +71,8 @@ final readonly class ReportableItem
 
     /**
      * Whether the item changed since a copy of it was made at the given time (ADR 0081, point 14): for a post, a comment
-     * and a message, an edit after that time; for a resource and a profile, which have no time of edit, a copy built now
-     * that differs from the given title or text. A report after "Keep" and the case page of the team use the same rule.
+     * and a message, an edit after that time; for a resource, an event and a profile, which have no time of edit, a copy
+     * built now that differs from the given title or text. A report after "Keep" and the case page of the team use the same rule.
      */
     public function changedSince(?string $title, ?string $copy, Carbon $at): bool
     {
@@ -82,8 +84,8 @@ final readonly class ReportableItem
     }
 
     /**
-     * Whether the owner of the community wrote the item, curates it, or is the member of the profile: its team cannot
-     * decide on it (decision 7 of the reports design)
+     * Whether the owner of the community wrote the item, curates it, hosts it, or is the member of the profile: its team
+     * cannot decide on it (decision 7 of the reports design)
      */
     public function isOwnersContent(): bool
     {

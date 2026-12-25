@@ -2,8 +2,11 @@
 
 namespace App\Support;
 
+use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiReportItemKind;
 use App\Models\Community;
+use App\Models\Event;
 use App\Models\ModerationCase;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +21,8 @@ use Illuminate\Support\Facades\DB;
  *
  * The rule of each kind is the rule of its page: a profile is read by the members of the community (the owner, and each
  * membership); a direct message by the participants of its conversation who are still members (ConversationPolicy::view);
- * an item of a space by the members who read the space (App\Support\SpaceReaders, as SpacePolicy::view).
+ * an item of a space by the members who read the space (App\Support\SpaceReaders, as SpacePolicy::view); a draft event by
+ * its host, the owner and the admins (EventPolicy::view).
  */
 final class ItemReaders
 {
@@ -27,7 +31,9 @@ final class ItemReaders
      */
     public static function ofItem(ReportableItem $item): int
     {
-        return self::count($item->community, $item->kind, $item->spaceId, $item->conversationId, $item->authorId) ?? 0;
+        $isDraft = $item->model instanceof Event && $item->model->isDraft();
+
+        return self::count($item->community, $item->kind, $item->spaceId, $item->conversationId, $item->authorId, $isDraft) ?? 0;
     }
 
     /**
@@ -36,10 +42,13 @@ final class ItemReaders
      */
     public static function ofCase(ModerationCase $case): ?int
     {
-        return self::count($case->community, $case->item_kind, $case->space_id, $case->conversation_id, $case->author_id);
+        $isDraft = $case->event_id !== null
+            && Event::query()->whereKey($case->event_id)->where('state', KnowiiEventState::Draft->value)->exists();
+
+        return self::count($case->community, $case->item_kind, $case->space_id, $case->conversation_id, $case->author_id, $isDraft);
     }
 
-    private static function count(Community $community, KnowiiReportItemKind $kind, ?int $spaceId, ?int $conversationId, ?int $authorId): ?int
+    private static function count(Community $community, KnowiiReportItemKind $kind, ?int $spaceId, ?int $conversationId, ?int $authorId, bool $isDraftEvent): ?int
     {
         // The owner reads every item of the community
         $owner = $community->owner_id !== $authorId ? 1 : 0;
@@ -47,6 +56,7 @@ final class ItemReaders
         return match (true) {
             $kind === KnowiiReportItemKind::Profile => $owner + self::members($community, $authorId)->count(),
             $kind === KnowiiReportItemKind::DirectMessage => $conversationId === null ? null : self::participants($community, $conversationId, $authorId),
+            $isDraftEvent => $owner + self::members($community, $authorId)->where('reader.role', KnowiiCommunityMemberRole::Admin->value)->count(),
             default => $spaceId === null ? null : $owner + self::members($community, $authorId)
                 ->crossJoin('spaces as reader_space')
                 ->where('reader_space.id', $spaceId)
