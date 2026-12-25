@@ -9,8 +9,8 @@ export type NotificationEmailPause = z.infer<typeof notificationEmailPauseSchema
 
 /**
  * The settings of the notification email of the current member (#1393, ADR 0084), for every community. The quiet hours are
- * wall times ("22:00") in the time zone of the account: the same value twice means no quiet hours. A group is true when it
- * sends email. `paused_until` is null without a pause.
+ * wall times ("22:00") in the time zone of the account: the same value twice means no quiet hours. A group is true when
+ * the member did not turn it off, also with the rhythm `never`. `paused_until` is null without a pause.
  * WARNING: aligned with App\Http\Resources\NotificationEmailSettingsResource
  */
 export const notificationEmailSettingsSchema = z.object({

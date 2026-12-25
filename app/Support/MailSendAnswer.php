@@ -13,13 +13,13 @@ use Throwable;
 
 /**
  * Reads what a failed send means in its chain of exceptions (#1393, ADR 0084), like MailQuotaRefusal. An allow list: only a
- * clear refusal and a connection that was never made mean that the mail did not go. A timeout, a closed connection, an
+ * clear refusal, a connection that was never made and a mail server that did not get the content mean that the mail did not go. A timeout, a closed connection, an
  * error of the server and an answer that nobody can read are `unsure`: the mail can be in the mailbox.
  */
 final class MailSendAnswer
 {
     /**
-     * The provider knows the key with another content: it took a mail with this key before
+     * The provider knows the key with another content: it got a request with this key before
      */
     public const string KEY_OF_ANOTHER_CONTENT = 'invalid_idempotent_request';
 
@@ -91,12 +91,23 @@ final class MailSendAnswer
         $isNotSent = match (true) {
             $exception instanceof ConnectException => in_array($exception->getHandlerContext()['errno'] ?? null, self::NO_CONNECTION, true),
             // A mail server that answers with an error code took nothing
-            $exception instanceof UnexpectedResponseException => $exception->getCode() >= 400,
-            $exception instanceof TransportException => str_starts_with($exception->getMessage(), self::NO_CONNECTION_TO_THE_SERVER),
+            $exception instanceof UnexpectedResponseException && $exception->getCode() >= 400 => true,
+            $exception instanceof TransportException => str_starts_with($exception->getMessage(), self::NO_CONNECTION_TO_THE_SERVER) || self::endedBeforeTheContent($exception->getDebug()),
             default => false,
         };
 
         return $isNotSent ? KnowiiMailSendAnswer::NotSent : null;
+    }
+
+    /**
+     * The conversation with a mail server that Symfony keeps in the error: each line starts with its time between brackets.
+     * Without the command DATA, no content was handed over (a refused sign-in, a connection that the server closed). An
+     * empty text says nothing. The error of a list of mailers (`failover`, `roundrobin`) starts with the name of a mailer,
+     * and says nothing either: one of them can have lost its answer
+     */
+    private static function endedBeforeTheContent(string $conversation): bool
+    {
+        return str_starts_with($conversation, '[') && ! str_contains($conversation, '> DATA');
     }
 
     private static function reachedTheTransport(Throwable $exception): bool

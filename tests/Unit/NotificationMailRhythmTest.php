@@ -67,6 +67,16 @@ test('soon: a wake-up after midnight finds the same moment as the one before it 
     }
 });
 
+test('after a full day, a wake-up after midnight finds the same moment as the one before it (#1393)', function (KnowiiNotificationEmailRhythm $rhythm) {
+    $choices = nmrChoices('UTC', $rhythm, '00:00', '00:00');
+    $sent = ['2026-12-25 00:20', '2026-12-25 08:00'];
+
+    foreach (['2026-12-25 10:00', '2026-12-25 23:59', '2026-12-26 00:01', '2026-12-26 07:59'] as $now) {
+        expect(nmrNext($choices, '2026-12-25 10:00', $sent, $now))->toBe('2026-12-26 08:00:00 +00:00');
+    }
+    expect(nmrNext($choices, '2026-12-25 10:00', $sent, '2026-12-26 08:03'))->toBe('2026-12-26 08:03:00 +00:00');
+})->with([KnowiiNotificationEmailRhythm::Soon, NMR_TWICE]);
+
 test('soon: an item that no email of today carried waits for the next slot (#1393)', function () {
     // Its group was off when the email of 08:00 went
     expect(nmrNext(nmrChoices(), '2026-12-24 12:00', ['2026-12-25 08:00'], '2026-12-25 09:00'))->toBe('2026-12-25 17:00:00 +01:00');
@@ -153,8 +163,11 @@ test('Brussels, 28 March 2027: the 10 minutes are real time, the slots and the q
         ->and(nmrNext(nmrChoices(rhythm: NMR_TWICE), '2027-03-27 12:00'))->toBe('2027-03-27 17:00:00 +01:00')
         ->and(nmrNext(nmrChoices(rhythm: NMR_TWICE), '2027-03-27 18:00'))->toBe('2027-03-28 08:00:00 +02:00')
         ->and(nmrNext(nmrChoices(rhythm: NMR_TWICE), '2027-03-28 12:00'))->toBe('2027-03-28 17:00:00 +02:00')
-        // Quiet until 02:30, a time that this day does not have
-        ->and(nmrNext(nmrChoices(until: '02:30'), '2027-03-28 01:00'))->toBe('2027-03-28 03:30:00 +02:00');
+        // Quiet until 02:30, a time that this day does not have: until the change of the clock, as the check at the send says
+        ->and(nmrNext(nmrChoices(until: '02:30'), '2027-03-28 01:00'))->toBe('2027-03-28 03:00:00 +02:00')
+        ->and(nmrNext(nmrChoices(until: '02:30'), '2027-03-28 01:00', [], '2027-03-28 03:00'))->toBe('2027-03-28 03:00:00 +02:00')
+        // The next quiet hours start inside the same hour: until the end of the day after
+        ->and(nmrNext(nmrChoices(from: '02:45', until: '02:30'), '2027-03-28 01:00'))->toBe('2027-03-29 02:30:00 +02:00');
 });
 
 test('Brussels, 31 October 2027: an hour that exists twice (#1393)', function () {
@@ -178,6 +191,7 @@ test('a zone with half an hour, a change of 30 minutes, and a day without midnig
         // Lord Howe, 3 October 2027: 02:00 becomes 02:30
         ->and(nmrNext(nmrChoices('Australia/Lord_Howe', from: '00:00', until: '00:00'), '2027-10-03 01:55'))->toBe('2027-10-03 02:35:00 +11:00')
         ->and(nmrNext(nmrChoices('Australia/Lord_Howe'), '2027-10-02 23:00'))->toBe('2027-10-03 08:00:00 +11:00')
+        ->and(nmrNext(nmrChoices('Australia/Lord_Howe', until: '02:15'), '2027-10-03 01:00'))->toBe('2027-10-03 02:30:00 +11:00')
         // Santiago, 5 September 2027: 00:00 becomes 01:00
         ->and(nmrNext(nmrChoices('America/Santiago'), '2027-09-04 22:30'))->toBe('2027-09-05 08:00:00 -03:00')
         ->and(nmrNext(nmrChoices('America/Santiago', until: '00:00'), '2027-09-04 22:30'))->toBe('2027-09-05 01:00:00 -03:00')
@@ -199,7 +213,9 @@ test('outside the quiet hours a moment stays as it is, inside it moves to their 
     $moment = CarbonImmutable::parse('2026-12-25T12:00:00Z');
 
     expect(NotificationMailRhythm::afterQuietHours($moment, nmrChoices())->equalTo($moment))->toBeTrue()
-        ->and(NotificationMailRhythm::afterQuietHours(CarbonImmutable::parse('2026-12-25T21:00:00Z'), nmrChoices())->toIso8601ZuluString())->toBe('2026-12-26T07:00:00Z');
+        ->and(NotificationMailRhythm::afterQuietHours(CarbonImmutable::parse('2026-12-25T21:00:00Z'), nmrChoices())->toIso8601ZuluString())->toBe('2026-12-26T07:00:00Z')
+        // An end that the day does not have, inside the next quiet hours: never a moment that is quiet
+        ->and(NotificationMailRhythm::afterQuietHours(CarbonImmutable::parse('2027-03-28T00:00:00Z'), nmrChoices(from: '02:45', until: '02:30'))->toIso8601ZuluString())->toBe('2027-03-29T00:30:00Z');
 });
 
 // The choices as one value

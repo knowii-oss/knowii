@@ -1,6 +1,7 @@
 <?php
 
 use App\Contracts\Auth\SendsMagicLinks;
+use App\Contracts\Mail\ChecksMailBudgets;
 use App\Enums\KnowiiMailDeliveryStatus;
 use App\Enums\KnowiiMailKind;
 use App\Models\MailDelivery;
@@ -16,13 +17,18 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Mail\Transport\ResendTransport;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
+use Symfony\Component\Mailer\Transport\FailoverTransport;
+use Symfony\Component\Mailer\Transport\TransportInterface;
+use Tests\Fixtures\Mail\ScriptedMailServer;
 use Tests\Fixtures\Mail\TestNotificationMail;
 
 /*
@@ -44,7 +50,7 @@ afterEach(function () {
 /**
  * The mailer `resend` gives these answers, one for each request. The list that comes back gets each request
  *
- * @param  list<Response|Throwable>  $answers
+ * @param  list<Response|Throwable|Closure(): Response>  $answers
  * @return ArrayObject<int, array{request: Request, options: array<string, mixed>}>
  */
 function miAnswers(array $answers): ArrayObject
@@ -100,6 +106,22 @@ test('a notification mail gives its key to the provider as the option of the req
         ->and(array_keys($body['headers']))->toContain('X-Knowii-Delivery', 'List-Unsubscribe')->not->toContain('Resend-Idempotency-Key')
         ->and($row->status)->toBe(KnowiiMailDeliveryStatus::Sent)
         ->and($row->provider_email_id)->toBe('em-1');
+});
+
+test('no lock and no transaction is open during the call to the provider (#1393)', function () {
+    $level = null;
+    miAnswers([function () use (&$level): Response {
+        $level = DB::transactionLevel();
+
+        return miJson(200, ['id' => 'em-1']);
+    }]);
+    Mail::to($this->ada)->queue(new TestNotificationMail('Hello', $this->ada));
+    $before = DB::transactionLevel();
+
+    miRunWorker();
+
+    expect($level)->toBe($before)
+        ->and(miStatus())->toBe(KnowiiMailDeliveryStatus::Sent);
 });
 
 test('account mail has no key (#1393)', function () {
@@ -187,7 +209,8 @@ test('the answer is lost: the row is unsure, and the next try gives the same key
     'the first request still runs' => [fn () => miError(409, 'concurrent_idempotent_requests')],
 ]);
 
-test('after a lost answer, the key of another content means that the first mail went: sent, and no other try (#1393)', function () {
+test('after a lost answer, the key of another content ends the tries: nobody knows if the first mail went, so the row stays unsure (#1393)', function () {
+    Log::spy();
     $requests = miAnswers([miNoAnswer(28), miError(409, 'invalid_idempotent_request')]);
     Mail::to($this->ada)->queue(new TestNotificationMail('Hello', $this->ada));
 
@@ -196,11 +219,12 @@ test('after a lost answer, the key of another content means that the first mail 
     miRunWorker();
 
     $row = MailDelivery::query()->sole();
-    expect($row->status)->toBe(KnowiiMailDeliveryStatus::Sent)
-        ->and($row->sent_at?->equalTo(now()))->toBeTrue()
+    expect($row->status)->toBe(KnowiiMailDeliveryStatus::Unsure)
+        ->and($row->sent_at)->toBeNull()
         ->and($requests)->toHaveCount(2)
         ->and(DB::table('jobs')->count())->toBe(0)
         ->and(DB::table('failed_jobs')->count())->toBe(0);
+    Log::shouldHaveReceived('info')->withArgs(fn (string $message, array $context = []) => str_contains($message, 'knows its key with another content') && $context === ['delivery' => $row->cuid])->once();
 });
 
 test('a refusal after a lost answer says nothing about the first try: the row stays unsure, also when every try failed (#1393)', function () {
@@ -232,6 +256,7 @@ test('a refusal for a quota after a lost answer holds the other mail, and the ro
 });
 
 test('the choices count for the next try of a mail whose answer is lost too: it does not go, and it stays counted (#1393)', function () {
+    Log::spy();
     $requests = miAnswers([miNoAnswer(28), miJson(200, ['id' => 'em-1'])]);
     Mail::to($this->ada)->queue(new TestNotificationMail('Hello', $this->ada));
     miRunWorker();
@@ -243,6 +268,25 @@ test('the choices count for the next try of a mail whose answer is lost too: it 
     expect($requests)->toHaveCount(1)
         ->and(miStatus())->toBe(KnowiiMailDeliveryStatus::Unsure)
         ->and(DB::table('jobs')->count())->toBe(0);
+    // The log never says that this mail was not sent: nobody knows it
+    Log::shouldHaveReceived('info')->withArgs(fn (string $message, array $context = []) => $message === 'A notification mail is not tried again: an earlier try can have sent it' && ($context['reason'] ?? null) === 'paused')->once();
+    Log::shouldNotHaveReceived('info', fn (string $message) => str_contains($message, 'is not sent'));
+});
+
+test('the hold of the budget ends the tries of a mail whose answer is lost: the row stays unsure, and the log says it (#1393)', function () {
+    Log::spy();
+    $requests = miAnswers([miNoAnswer(28), miJson(200, ['id' => 'em-1'])]);
+    Mail::to($this->ada)->queue(new TestNotificationMail('Hello', $this->ada));
+    miRunWorker();
+    app(ChecksMailBudgets::class)->holdUntil(CarbonImmutable::parse('2027-01-01T00:00:00Z'), 'monthly_quota_exceeded');
+
+    Carbon::setTestNow(now()->addMinutes(2));
+    miRunWorker();
+
+    expect($requests)->toHaveCount(1)
+        ->and(miStatus())->toBe(KnowiiMailDeliveryStatus::Unsure);
+    Log::shouldHaveReceived('info')->withArgs(fn (string $message) => $message === 'A notification mail is not tried again: an earlier try can have sent it, and the mail budget of the month holds notification mail')->once();
+    Log::shouldNotHaveReceived('info', fn (string $message) => str_contains($message, 'is not sent'));
 });
 
 test('a mail whose answer is lost does not count against its own next try (#1393)', function () {
@@ -294,7 +338,12 @@ function miSmtpThrows(Throwable $error): ArrayObject
 }
 
 test('a transport without keys: a lost answer is final, the mail is not sent again (#1393)', function () {
-    $tries = miSmtpThrows(new TransportException('Connection to "mail.example.com:587" timed out.'));
+    $lines = [];
+    Log::listen(function (MessageLogged $line) use (&$lines): void {
+        $lines[] = $line->message.' '.json_encode(array_map(static fn ($value) => $value instanceof Throwable ? (string) $value : $value, $line->context));
+    });
+    // The text of the error names the recipient
+    $tries = miSmtpThrows(new TransportException('No answer for <ada@example.com>.'));
     Mail::to($this->ada)->queue(new TestNotificationMail('Hello', $this->ada));
     $job = (array) DB::table('jobs')->sole();
     unset($job['id']);
@@ -304,6 +353,9 @@ test('a transport without keys: a lost answer is final, the mail is not sent aga
         ->and($tries)->toHaveCount(1)
         ->and(DB::table('jobs')->count())->toBe(0)
         ->and(DB::table('failed_jobs')->count())->toBe(0);
+
+    // The log says it, and never holds the text of the error
+    expect(implode("\n", $lines))->toContain('The answer to a notification mail did not arrive')->not->toContain('ada@example.com');
 
     // Also when the job runs again
     DB::table('jobs')->insert($job);
@@ -322,6 +374,74 @@ test('a mail server that cannot be reached took nothing: the row is failed, and 
 
     expect(miStatus())->toBe(KnowiiMailDeliveryStatus::Failed)
         ->and(DB::table('jobs')->count())->toBe(1);
+});
+
+/**
+ * The mailer `smtp` with the real SMTP transport and this server
+ */
+function miMailServer(TransportInterface $transport): void
+{
+    config(['mail.default' => 'smtp', 'mail.mailers.smtp' => ['transport' => 'scripted']]);
+    Mail::extend('scripted', static fn () => $transport);
+    Mail::purge('smtp');
+}
+
+test('a mail server that ends the conversation before the content took nothing: the row is failed, and the next try sends the mail (#1393)', function (array $answers) {
+    miMailServer(ScriptedMailServer::transport([$answers, ['220 hello', '250 hello', ...ScriptedMailServer::TAKES_THE_MAIL]], 'mailer'));
+    Mail::to($this->ada)->queue(new TestNotificationMail('Hello', $this->ada));
+
+    miRunWorker();
+    expect(miStatus())->toBe(KnowiiMailDeliveryStatus::Failed)
+        ->and(DB::table('jobs')->count())->toBe(1);
+
+    Carbon::setTestNow(now()->addMinutes(2));
+    miRunWorker();
+    expect(miStatus())->toBe(KnowiiMailDeliveryStatus::Sent);
+})->with([
+    'the sign-in is refused' => [['220 hello', '250-hello', '250 AUTH PLAIN', '535 no', '250 ok']],
+    'the sign-in is refused for now' => [['220 hello', '250-hello', '250 AUTH PLAIN', '454 later', '250 ok']],
+    'too busy at the greeting' => [['421 too busy']],
+    'closed after the greeting' => [['220 hello']],
+    'closed after the sender' => [[...ScriptedMailServer::HELLO, '250 ok']],
+]);
+
+test('a mail server that closed the connection between two mails took nothing of the second one (#1393)', function () {
+    miMailServer(ScriptedMailServer::transport([[...ScriptedMailServer::HELLO, ...ScriptedMailServer::TAKES_THE_MAIL], [...ScriptedMailServer::HELLO, ...ScriptedMailServer::TAKES_THE_MAIL]]));
+    Mail::to($this->ada)->queue(new TestNotificationMail('One', $this->ada));
+    miRunWorker();
+    expect(miStatus())->toBe(KnowiiMailDeliveryStatus::Sent);
+
+    $other = User::factory()->create();
+    Mail::to($other)->queue(new TestNotificationMail('Two', $other));
+    miRunWorker();
+    $second = MailDelivery::query()->where('user_id', $other->id)->sole();
+    expect($second->status)->toBe(KnowiiMailDeliveryStatus::Failed);
+
+    Carbon::setTestNow(now()->addMinutes(2));
+    miRunWorker();
+    expect($second->refresh()->status)->toBe(KnowiiMailDeliveryStatus::Sent);
+});
+
+test('a mail server that closes the connection after the content can have taken the mail: the row is unsure, and no other try (#1393)', function () {
+    miMailServer(ScriptedMailServer::transport([[...ScriptedMailServer::HELLO, '250 ok', '250 ok', '354 go'], [...ScriptedMailServer::HELLO, ...ScriptedMailServer::TAKES_THE_MAIL]]));
+    Mail::to($this->ada)->queue(new TestNotificationMail('Hello', $this->ada));
+
+    miRunWorker();
+
+    expect(miStatus())->toBe(KnowiiMailDeliveryStatus::Unsure)
+        ->and(DB::table('jobs')->count())->toBe(0);
+});
+
+test('a list of mailers: the refusal of the last one says nothing about a lost answer of the first one (#1393)', function () {
+    miSmtpThrows(new TransportException('No answer.'));
+    $lost = Mail::mailer('smtp')->getSymfonyTransport();
+    miMailServer(new FailoverTransport([$lost, ScriptedMailServer::transport([['220 hello', '250-hello', '250 AUTH PLAIN', '535 no', '250 ok']], 'mailer')]));
+    Mail::to($this->ada)->queue(new TestNotificationMail('Hello', $this->ada));
+
+    miRunWorker();
+
+    expect(miStatus())->toBe(KnowiiMailDeliveryStatus::Unsure)
+        ->and(DB::table('jobs')->count())->toBe(0);
 });
 
 test('a mail that cannot be built was never handed over: the row is failed (#1393)', function () {

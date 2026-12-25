@@ -37,7 +37,11 @@ final class HoldNotificationMail
 
         if ($budget->isHeld()) {
             self::markHeld($job);
-            Log::info('A notification mail is not sent: the mail budget of the month holds notification mail', ['mailable' => self::nameOf($job)]);
+            $mail = $job instanceof SendQueuedMailable ? $job->mailable : null;
+            $words = $mail instanceof NotificationMail && $mail->canBeInTheMailbox()
+                ? 'A notification mail is not tried again: an earlier try can have sent it, and the mail budget of the month holds notification mail'
+                : 'A notification mail is not sent: the mail budget of the month holds notification mail';
+            Log::info($words, ['mailable' => self::nameOf($job)]);
 
             return;
         }
