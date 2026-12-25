@@ -698,6 +698,37 @@ test('the email runs the same number of queries for 1 and 15 reports (#1480)', f
     expect(nrmSubjects())->toBe(['Report: Spam in Open discussion', '15 reports in Notes'])->and($emails[1])->toBe($emails[0]);
 });
 
+test('on a queue that does not wait, a moment of less than one second away ends too (#1480)', function () {
+    config()->set('queue.default', 'sync');
+    nrmAt('2026-12-01T07:59:59.600000Z');
+    MailDelivery::created(static function (): void {
+        throw_if(MailDelivery::query()->count() > 5, new RuntimeException('Planned without an end'));
+    });
+    nrmReport();
+
+    expect(nrmRows())->toBe(['skipped']);
+});
+
+test('a row whose job is gone does not keep the new email away (#1480)', function () {
+    nrmOther('2026-11-20T10:00:00Z', KnowiiMailKind::NewReport);
+    MailDelivery::query()->sole()->forceFill(['status' => KnowiiMailDeliveryStatus::Queued, 'claimed_at' => null, 'sent_at' => null, 'created_at' => now()->subHours(27)])->save();
+    nrmReport();
+    NotificationEmailSetting::factory()->pausedUntil(now()->addHour())->create(['user_id' => $this->owner->id]);
+    nrmWork();
+
+    expect(nrmDue())->toBe(['2026-12-01 11:00']);
+});
+
+test('the new email is planned under the lock of the account (#1480)', function () {
+    $queries = [];
+    DB::listen(static function ($query) use (&$queries): void {
+        $queries[] = $query->sql;
+    });
+    NewReportMails::queueAgain($this->owner);
+
+    expect($queries[0])->toContain('from "users"')->toEndWith('for no key update');
+});
+
 // The mail to the operator
 
 test('the limits of these emails never delay the mail to the operator about a report "Against the law" (#1480, #1848)', function () {

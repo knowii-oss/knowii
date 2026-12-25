@@ -307,12 +307,12 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
     }
 
     /**
-     * The queue ran the mail before the moment of later(): the connection `sync` does not wait. One second less, because a
-     * queue counts in whole seconds
+     * The queue ran the mail before the moment of later(): the connection `sync` does not wait. In whole seconds, as a
+     * queue counts them
      */
     protected function isBeforeItsMoment(): bool
     {
-        return $this->dueAt !== null && $this->dueAt->subSecond()->greaterThan(CarbonImmutable::now());
+        return $this->dueAt !== null && $this->dueAt->startOfSecond()->greaterThan(CarbonImmutable::now());
     }
 
     /**
