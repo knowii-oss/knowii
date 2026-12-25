@@ -182,12 +182,12 @@ abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, S
     }
 
     /**
-     * The stop link of the mail: the groups of the mail, for its account. Built when the mail is sent, never stored in the
+     * The stop link of the mail: the groups of the mail and its community, for its account. Built when the mail is sent, never stored in the
      * queued job (ADR 0064 point 11)
      */
     public function stopLink(): string
     {
-        return MailStopLink::for($this->account(), ...$this->emailGroups());
+        return MailStopLink::for($this->account(), $this->emailGroups(), $this->community())->address();
     }
 
     /**

@@ -366,7 +366,7 @@ function indexingAssertNeverIndexed(TestResponse $response, string $name): void
 
 test('a page whose address holds a token is never indexed, on an instance that allows indexing', function () {
     config(['robots.allow_indexing' => true]);
-    $stop = MailStopLink::address($this->c['member']->cuid, KnowiiNotificationEmailGroup::Events);
+    $stop = MailStopLink::for($this->c['member'], [KnowiiNotificationEmailGroup::Events])->address();
 
     $pages = [
         'the stop link of a notification email' => Str::after($stop, config()->string('app.url')),

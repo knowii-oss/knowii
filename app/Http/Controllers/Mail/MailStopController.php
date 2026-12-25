@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Mail;
 use App\Contracts\Notifications\StopsEmailGroups;
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Http\Controllers\Controller;
-use App\Models\NotificationEmailChoice;
 use App\Models\User;
 use App\Support\MailStopLink;
 use Illuminate\Http\Request;
@@ -17,17 +16,23 @@ use Symfony\Component\HttpFoundation\Response;
  * groups of its email. Three routes without a sign-in, each limited per IP address and per link before the check of the
  * signature, which is the only proof:
  *
- * - GET `mail.stop.show`: the page. It changes nothing (mail scanners open every link). The state comes from the rows of the
- *   account: done when every group of the link is off, with "Undo" while the undo can act; else the confirm state with one
- *   button, or after the undo the undone state with the groups that are on.
+ * - GET `mail.stop.show`: the page. It changes nothing (mail scanners open every link). Its state comes from the address
+ *   alone: the link of an email always shows the confirm state with one button. The address of a result, which only the
+ *   answer to an action gives, shows the done state with "Undo", or the undone state, for 24 hours after the action, then
+ *   the confirm state.
  * - POST `mail.stop.store`: the stop. The one-click POST of a mail program (`List-Unsubscribe=One-Click`, no session, no
- *   CSRF token) answers 200 with an empty body. The POST of the button of the page (`source=page`) answers a 303 to the
- *   page.
- * - POST `mail.stop.undo`: the undo of a stop of a link (StopsEmailGroups::undo), then a 303 to the page.
+ *   CSRF token) answers 200 with an empty body. The POST of the button of the page (`source=page`) answers with the address
+ *   of the done state (`next`).
+ * - POST `mail.stop.undo`: the undo of a stop of a link (StopsEmailGroups::undo), for 24 hours, then 410 with an empty body.
+ *   It answers with the address of the undone state (`next`).
  *
  * A signature that is not valid answers 403: the page in its "not valid" state for the GET, an empty body for a POST
- * (bootstrap/app.php). A valid link of an account that does not exist gives the answers of a live account and writes
- * nothing: nobody learns who has an account. The page names no person, no address and no community.
+ * (bootstrap/app.php). Every valid link has the same answers, whatever the account chose and also when the account does not
+ * exist: nobody learns who has an account or what it chose. The page names no person, no address and no community.
+ *
+ * One thing depends on the session: the done state says whether the reader is signed in to the account of the link, with a
+ * verified address (`ownAccount`), and then gives the community of the link. The page offers the pause and the stop of the
+ * community to this reader, through the API. Every other reader gets the same page as a visitor.
  */
 class MailStopController extends Controller
 {
@@ -35,72 +40,63 @@ class MailStopController extends Controller
 
     final public function show(Request $request): Response
     {
-        $groups = self::groups($request);
-        $cuid = self::userCuid($request);
-        if ($groups === [] || $cuid === null) {
+        $link = MailStopLink::fromRequest($request);
+        if ($link === null) {
             return self::invalid($request);
         }
 
-        $result = $request->query('result');
-        $user = User::query()->where('cuid', $cuid)->first();
-        if ($user === null) {
-            // As a live account that just used the page
-            $state = match ($result) {
-                MailStopLink::RESULT_STOPPED => 'done',
-                MailStopLink::RESULT_UNDONE => 'undone',
-                default => 'confirm',
-            };
+        $at = MailStopLink::momentOf($request);
+        $state = $at === null || ! MailStopLink::isFresh($at) ? 'confirm' : match ($request->query('result')) {
+            MailStopLink::RESULT_STOPPED => 'done',
+            MailStopLink::RESULT_UNDONE => 'undone',
+            default => 'confirm',
+        };
+        $ownAccount = $state === 'done' && self::isOwnAccount($request, $link);
 
-            return self::page($request, $state, $cuid, $groups, $groups, $state === 'done');
-        }
-
-        $off = NotificationEmailChoice::query()
-            ->where('user_id', $user->id)
-            ->whereIn('group', $groups)
-            ->where('state', NotificationEmailChoice::STATE_OFF)
-            ->get();
-        $on = array_values(array_filter($groups, static fn (KnowiiNotificationEmailGroup $group): bool => ! $off->contains('group', $group)));
-        if ($on === []) {
-            return self::page($request, 'done', $cuid, $groups, $groups, $off->contains(static fn (NotificationEmailChoice $choice): bool => $choice->canUndo()));
-        }
-
-        return $result === MailStopLink::RESULT_UNDONE
-            ? self::page($request, 'undone', $cuid, $groups, $on, false)
-            : self::page($request, 'confirm', $cuid, $groups, $groups, false);
+        return Inertia::render(self::PAGE, [
+            'state' => $state,
+            'groups' => array_map(static fn (KnowiiNotificationEmailGroup $group): string => $group->value, $link->groups),
+            'stopUrl' => $state === 'confirm' ? $link->address() : null,
+            'undoUrl' => $state === 'done' ? $link->undo($at) : null,
+            'ownAccount' => $ownAccount,
+            'communityCuid' => $ownAccount ? $link->communityCuid : null,
+        ])->toResponse($request);
     }
 
     final public function store(Request $request, StopsEmailGroups $stops): Response
     {
-        $groups = self::groups($request);
-        $cuid = self::userCuid($request);
-        if ($groups === [] || $cuid === null) {
+        $link = MailStopLink::fromRequest($request);
+        if ($link === null) {
             return self::invalid($request);
         }
 
-        $user = User::query()->where('cuid', $cuid)->first();
+        $user = User::query()->where('cuid', $link->userCuid)->first();
         if ($user !== null) {
-            $stops->stop($user, $groups);
+            $stops->stop($user, $link->groups);
         }
 
         return $request->input('source') === 'page'
-            ? redirect()->to(MailStopLink::done($cuid, ...$groups), Response::HTTP_SEE_OTHER)
+            ? response()->json(['next' => $link->result(MailStopLink::RESULT_STOPPED, now())])
             : response('', Response::HTTP_OK);
     }
 
     final public function undo(Request $request, StopsEmailGroups $stops): Response
     {
-        $groups = self::groups($request);
-        $cuid = self::userCuid($request);
-        if ($groups === [] || $cuid === null) {
+        $link = MailStopLink::fromRequest($request);
+        $at = MailStopLink::momentOf($request);
+        if ($link === null || $at === null) {
             return self::invalid($request);
         }
-
-        $user = User::query()->where('cuid', $cuid)->first();
-        if ($user !== null) {
-            $stops->undo($user, $groups);
+        if (! MailStopLink::isFresh($at)) {
+            return response('', Response::HTTP_GONE);
         }
 
-        return redirect()->to(MailStopLink::undone($cuid, ...$groups), Response::HTTP_SEE_OTHER);
+        $user = User::query()->where('cuid', $link->userCuid)->first();
+        if ($user !== null) {
+            $stops->undo($user, $link->groups);
+        }
+
+        return response()->json(['next' => $link->result(MailStopLink::RESULT_UNDONE, now())]);
     }
 
     /**
@@ -116,52 +112,19 @@ class MailStopController extends Controller
             'state' => 'invalid',
             'groups' => [],
             'stopUrl' => null,
-            'doneUrl' => null,
             'undoUrl' => null,
-            'undoneUrl' => null,
+            'ownAccount' => false,
+            'communityCuid' => null,
         ])->toResponse($request)->setStatusCode(Response::HTTP_FORBIDDEN);
     }
 
     /**
-     * @param  list<KnowiiNotificationEmailGroup>  $groups  the groups of the link
-     * @param  list<KnowiiNotificationEmailGroup>  $named  the groups that the page names
+     * The reader is signed in to the account of the link, and can use the API (which asks for a verified address)
      */
-    private static function page(Request $request, string $state, string $cuid, array $groups, array $named, bool $canUndo): Response
+    private static function isOwnAccount(Request $request, MailStopLink $link): bool
     {
-        return Inertia::render(self::PAGE, [
-            'state' => $state,
-            'groups' => array_map(static fn (KnowiiNotificationEmailGroup $group): string => $group->value, $named),
-            'stopUrl' => $state === 'confirm' ? MailStopLink::address($cuid, ...$groups) : null,
-            'doneUrl' => $state === 'confirm' ? MailStopLink::done($cuid, ...$groups) : null,
-            'undoUrl' => $canUndo ? MailStopLink::undo($cuid, ...$groups) : null,
-            'undoneUrl' => $canUndo ? MailStopLink::undone($cuid, ...$groups) : null,
-        ])->toResponse($request);
-    }
+        $reader = $request->user();
 
-    /**
-     * The groups that the link names, in the order of the enum. Empty when one of them is not a group
-     *
-     * @return list<KnowiiNotificationEmailGroup>
-     */
-    private static function groups(Request $request): array
-    {
-        $value = $request->query('group');
-        $groups = [];
-        foreach (is_string($value) ? explode(MailStopLink::SEPARATOR, $value) : [] as $name) {
-            $group = KnowiiNotificationEmailGroup::tryFrom($name);
-            if ($group === null) {
-                return [];
-            }
-            $groups[] = $group;
-        }
-
-        return KnowiiNotificationEmailGroup::inOrder($groups);
-    }
-
-    private static function userCuid(Request $request): ?string
-    {
-        $value = $request->query('user');
-
-        return is_string($value) && $value !== '' ? $value : null;
+        return $reader instanceof User && $reader->cuid === $link->userCuid && $reader->hasVerifiedEmail();
     }
 }
