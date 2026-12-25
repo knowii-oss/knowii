@@ -42,13 +42,18 @@ const urls = {
 // The answer of the server to an action: the address of the next state
 const answer = (next: unknown, status = 200) => new Response(JSON.stringify({ next }), { status });
 
-const renderPage = (state: 'confirm' | 'done' | 'undone' | 'invalid', groups: NotificationEmailGroup[] = ['events']) =>
+const renderPage = (
+  state: 'confirm' | 'done' | 'undone' | 'invalid',
+  groups: NotificationEmailGroup[] = ['events'],
+  reader: { ownAccount: boolean; communityCuid: string | null } = { ownAccount: false, communityCuid: null },
+) =>
   render(
     <MailStop
       state={state}
       groups={groups}
       stopUrl={state === 'confirm' ? urls.stopUrl : null}
       undoUrl={state === 'done' ? urls.undoUrl : null}
+      {...reader}
     />,
   );
 
@@ -170,6 +175,22 @@ describe('the stop page of a notification email (#1478)', () => {
       expect(document.body).toHaveFocus();
       unmount();
     }
+  });
+
+  it('the reader of the account gets the four actions after a stop; every other reader gets the undo and "Email settings" (#1393)', () => {
+    const names = () => screen.queryAllByRole('button').map((button) => button.textContent);
+    const { unmount } = renderPage('done', ['events'], { ownAccount: true, communityCuid: 'c1' });
+    expect(names()).toEqual(['Undo', 'Pause all email for 2 weeks', 'Pause all email for 1 month', 'Stop all email from this community']);
+    unmount();
+
+    const visitor = renderPage('done');
+    expect(names()).toEqual(['Undo']);
+    expect(screen.getByRole('link', { name: MAIL_STOP_WORDS.emailSettings })).toBeInTheDocument();
+    visitor.unmount();
+
+    // Only after a stop
+    renderPage('undone', ['events'], { ownAccount: true, communityCuid: 'c1' });
+    expect(names()).toEqual([]);
   });
 
   it('undone: the stop is undone, and the settings show the choices', () => {
