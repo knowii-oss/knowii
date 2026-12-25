@@ -323,19 +323,20 @@ The same moment: Tuesday 18 November 2026, 16:00 UTC = 17:00 in Brussels, 11:00 
 
 ### 7.2 Who may create, edit, cancel, delete
 
-| Ability                                         | Policy                                            | Owner | Admin | Moderator                 | Member              | Outsider     | Visitor      |
-| ----------------------------------------------- | ------------------------------------------------- | ----- | ----- | ------------------------- | ------------------- | ------------ | ------------ |
-| See a published event                           | `EventPolicy::view`                               | yes   | yes   | yes                       | yes                 | public space | public space |
-| See a draft                                     | `EventPolicy::view`                               | yes   | yes   | host                      | host                | no           | no           |
-| Create                                          | `SpacePolicy::contribute`                         | yes   | yes   | yes                       | if policy `members` | no           | no           |
-| Edit, publish, back to draft, replay, duplicate | `EventPolicy::update`                             | yes   | yes   | host                      | host                | no           | no           |
-| Cancel, delete                                  | `EventPolicy::update`, `::delete`                 | yes   | yes   | host, or `delete_content` | host                | no           | no           |
-| Answer                                          | `EventPolicy::answer` (view, published, not over) | yes   | yes   | yes                       | yes                 | no           | no           |
-| Read the answers                                | `EventPolicy::viewAnswers`                        | yes   | yes   | host                      | host                | no           | no           |
-| Comment                                         | `EventPolicy::comment` (view)                     | yes   | yes   | yes                       | yes                 | no           | no           |
+| Ability                                         | Policy                                            | Owner | Admin | Moderator                                            | Member              | Outsider     | Visitor      |
+| ----------------------------------------------- | ------------------------------------------------- | ----- | ----- | ---------------------------------------------------- | ------------------- | ------------ | ------------ |
+| See a published event                           | `EventPolicy::view`                               | yes   | yes   | yes                                                  | yes                 | public space | public space |
+| See a draft                                     | `EventPolicy::view`                               | yes   | yes   | host                                                 | host                | no           | no           |
+| Create                                          | `SpacePolicy::contribute`                         | yes   | yes   | yes                                                  | if policy `members` | no           | no           |
+| Edit, publish, back to draft, replay, duplicate | `EventPolicy::update`                             | yes   | yes   | host                                                 | host                | no           | no           |
+| Cancel                                          | `EventPolicy::cancel`                             | yes   | yes   | host, or `delete_content`                            | host                | no           | no           |
+| Delete                                          | `EventPolicy::delete`                             | yes   | yes   | host, or `delete_content` with a rank above the host | host                | no           | no           |
+| Answer                                          | `EventPolicy::answer` (view, published, not over) | yes   | yes   | yes                                                  | yes                 | no           | no           |
+| Read the answers                                | `EventPolicy::viewAnswers`                        | yes   | yes   | host                                                 | host                | no           | no           |
+| Comment                                         | `EventPolicy::comment` (view)                     | yes   | yes   | yes                                                  | yes                 | no           | no           |
 
 1. "Host": the member named as host, while still a member (roles-and-permissions.md, rule 2). A creator in a `members` space becomes the host. Only the owner and the admins name another member as the host, and the event records who created it; the owner and the admins read "Created by" when the creator is not the host (ADR 0053 point 5, 2026-12-18).
-2. Like posts: a moderator with `delete_content` cancels and deletes the events of others and does not edit them (#1444, note 2). Owner and admins do everything. No new moderator right (ADR 0017). Moderators do not read answers: they are personal data that moderation does not need.
+2. Like posts: a moderator with `delete_content` cancels the events of others, deletes those of a host with a lower rank, and does not edit them (#1444, note 2). The delete of the event of another host names the rule that it breaks, and the host reads it (#1394, the [reports design](../reports/design.md), section 13, point 9). Owner and admins do everything. No new moderator right (ADR 0017). Moderators do not read answers: they are personal data that moderation does not need.
 3. A published future event that has a Yes or Replay only answer cannot be deleted: "Cancel it first, so members are told." Drafts, past and cancelled events can be deleted, with answers, comments and rows cascading.
 4. `tests/Feature/PolicyTest.php` and `documentation/architecture/roles-and-permissions.md` get a row per ability.
 5. Events do not move between spaces in the first version (2.2), so #1444 point 4 waits.
