@@ -54,6 +54,7 @@ class PresenceStore {
   private references = 0;
   private leaveTimer: ReturnType<typeof setTimeout> | null = null;
   private expiryTimer: ReturnType<typeof setTimeout> | null = null;
+  private left = false;
   readonly channel: WhisperingChannel;
 
   constructor(private readonly name: string) {
@@ -103,18 +104,29 @@ class PresenceStore {
 
   release(onLeave: () => void) {
     this.references -= 1;
-    if (this.references > 0) {
+    if (this.references > 0 || this.left) {
       return;
     }
     this.leaveTimer = setTimeout(() => {
       if (this.references <= 0) {
-        if (this.expiryTimer) {
-          clearTimeout(this.expiryTimer);
-        }
-        window.Echo.leaveChannel(`presence-${this.name}`);
+        this.leave();
         onLeave();
       }
     }, LEAVE_DELAY_MS);
+  }
+
+  /**
+   * Leave the channel now, for good: no timer of this store runs later, also when its page goes after this
+   */
+  leave() {
+    this.left = true;
+    if (this.leaveTimer) {
+      clearTimeout(this.leaveTimer);
+    }
+    if (this.expiryTimer) {
+      clearTimeout(this.expiryTimer);
+    }
+    window.Echo.leaveChannel(`presence-${this.name}`);
   }
 
   private onTyping(signal: TypingSignal, userCuid: string | undefined) {
@@ -188,8 +200,8 @@ function acquire(name: string): PresenceStore {
  * Leave every presence channel at once, for example right after the member hides their online status
  */
 export function leaveAllPresenceChannels(): void {
-  for (const name of stores.keys()) {
-    window.Echo.leaveChannel(`presence-${name}`);
+  for (const store of stores.values()) {
+    store.leave();
   }
   stores.clear();
 }
