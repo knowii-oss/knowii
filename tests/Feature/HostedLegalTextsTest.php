@@ -560,7 +560,7 @@ test('the legal texts and their templates tell about the emails about replies an
     $sentences = [
         'For an email about replies and mentions, we also keep which of your notifications it held. While a notification waits for an email, we keep the moment when we look at it again.',
         'To send you an email about a reply or a mention that you did not see: our legitimate interest, and yours, that you learn when a person writes to you (art. 6(1)(f)). You choose when these emails come. You can pause them, and stop them with the link in each email or in the settings.',
-        'When you reply to a member or mention a member, that member can get an email with your text, your name, the name of the space and the title of the page. It also shows the start of the text that you answer. Our mail provider and the provider of the mailbox of that member receive this email. An email that left cannot be called back: when you change or delete your text later, the email stays as it was.',
+        'When you reply to a member, comment on their post or their event, or mention them, that member can get an email with your text, your name, the names of the community and of the space, and the title of the page. It also shows the start of the text that you answer. Our mail provider and the provider of the mailbox of that member receive this email. An email that left cannot be called back: when you change or delete your text later, the email stays as it was.',
         'The moment of the next notification email: until no notification waits for an email.',
     ];
     $agreement = 'the emails of the service, which can hold the text of a reply or of a mention.';
