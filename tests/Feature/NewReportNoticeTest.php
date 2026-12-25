@@ -14,6 +14,7 @@ use App\Contracts\Reports\ClosesModerationCases;
 use App\Contracts\Reports\DecidesModerationCases;
 use App\Contracts\Reports\ReportsContent;
 use App\Contracts\Reports\WithdrawsReports;
+use App\Contracts\Spaces\DeletesSpaces;
 use App\Contracts\Spaces\UpdatesSpaces;
 use App\Contracts\Users\BlocksMembers;
 use App\Enums\KnowiiCommunityMemberRole;
@@ -56,16 +57,36 @@ use Laravel\Sanctum\Sanctum;
 beforeEach(function () {
     config()->set('mail.rate_limit_per_second', 0);
     Mail::fake();
-    $this->c = communityWithMembers();
-    $this->community = $this->c['community'];
-    $this->community->update(['name' => 'Notes']);
-    $this->group = SpaceGroup::factory()->create(['community_id' => $this->community->id]);
-    $this->space = Space::factory()->inGroup($this->group)->create(['name' => 'Open discussion']);
-    $this->author = $this->c['member'];
-    $this->author->update(['name' => 'Aurelia Authorname', 'username' => 'aurelia-u']);
-    $this->reporter = User::factory()->withUserProfile()->create(['name' => 'Rupert Reportername', 'username' => 'rupert-u']);
-    $this->community->users()->attach($this->reporter, ['role' => KnowiiCommunityMemberRole::Member]);
+    nrnStart();
 });
+
+function nrnStart(): void
+{
+    $t = test();
+    $t->c = communityWithMembers();
+    $t->community = $t->c['community'];
+    $t->community->update(['name' => 'Notes']);
+    $t->group = SpaceGroup::factory()->create(['community_id' => $t->community->id]);
+    $t->space = Space::factory()->inGroup($t->group)->create(['name' => 'Open discussion']);
+    $t->author = $t->c['member'];
+    $t->author->update(['name' => 'Aurelia Authorname', 'username' => 'aurelia-u']);
+    $t->reporter = User::factory()->withUserProfile()->create(['name' => 'Rupert Reportername', 'username' => 'rupert-u']);
+    $t->community->users()->attach($t->reporter, ['role' => KnowiiCommunityMemberRole::Member]);
+}
+
+/**
+ * Runs the change one time, just before the job takes the lock of the case: after the job listed the people
+ */
+function nrnBeforeTheLock(Closure $change): void
+{
+    $isDone = false;
+    DB::beforeExecuting(static function (string $query) use ($change, &$isDone): void {
+        if (! $isDone && str_starts_with($query, 'select * from "moderation_cases"') && str_ends_with($query, 'for no key update')) {
+            $isDone = true;
+            $change();
+        }
+    });
+}
 
 /**
  * An open case on a post of the author, reported by the reporter, and written without the messages
@@ -216,6 +237,13 @@ test('a withdrawn report leaves the words (#1480)', function () {
     nrnList($this->c['owner'])->assertJsonPath('data.0.message', 'Report: Spam in Open discussion');
 });
 
+test('the reason of a reporter whose account is deleted stays in the words (#1480)', function () {
+    $report = nrnReport('illegal');
+    Report::factory()->on($report->moderationCase)->create(['reporter_id' => null, 'reason' => 'spam']);
+
+    nrnList($this->c['owner'])->assertJsonPath('data.0.message', 'Report: Spam, Against the law in Open discussion');
+});
+
 test('a mute of the space and a block of the reporter do not stop the line (#1480)', function () {
     NotificationSpaceLevel::query()->create(['user_id' => $this->c['moderator']->id, 'space_id' => $this->space->id, 'level' => KnowiiSpaceNotificationLevel::None]);
     app(BlocksMembers::class)->block($this->c['moderator'], $this->reporter);
@@ -328,6 +356,39 @@ test('a report that was withdrawn, or whose case is closed, before the job ran t
     app(Notifies::class)->deliverReport($report->id + 1000);
 
     expect(Notification::query()->count())->toBe(0);
+});
+
+test('what changed after the job listed the people keeps the line away (#1480)', function (Closure $change, array $kept) {
+    // The report of another person stands on the case, so only this report can be missing
+    $case = nrnCase();
+    $second = Report::factory()->on($case)->by(nrnMember())->create();
+    nrnBeforeTheLock(static fn () => $change($case, $second));
+
+    app(Notifies::class)->deliverReport($second->id);
+
+    expect(nrnHolders())->toBe($kept);
+})->with([
+    'the report is withdrawn' => [fn (ModerationCase $case, Report $report) => Report::query()->whereKey($report->id)->delete(), []],
+    'the case is closed' => [fn (ModerationCase $case) => ModerationCase::query()->whereKey($case->id)->update(['status' => 'gone', 'content_title' => null, 'content_copy' => null, 'closed_at' => now()]), []],
+    'the moderators lose the right' => [fn () => test()->community->update(['moderator_permissions' => [...test()->community->moderatorPermissions(), KnowiiModeratorPermission::DeleteContent->value => false]]), ['owner', 'admin']],
+]);
+
+test('the job locks the account, then the case, then the last line of the person (#1480)', function () {
+    $case = nrnCase();
+    nrnLines($case, 'owner');
+    $this->travel(1)->minutes();
+    $report = Report::factory()->on($case)->by(nrnMember())->create();
+    $this->community->users()->detach([$this->c['admin']->id, $this->c['moderator']->id]);
+    $locks = [];
+    DB::listen(static function ($query) use (&$locks): void {
+        if (preg_match('/^select .* from "(\w+)" .*(for (?:no key )?update)$/', $query->sql, $found) === 1) {
+            $locks[] = $found[1].' '.$found[2];
+        }
+    });
+
+    app(Notifies::class)->deliverReport($report->id);
+
+    expect(array_slice($locks, 0, 3))->toBe(['users for no key update', 'moderation_cases for no key update', 'notifications for update']);
 });
 
 test('a failure of the message never changes the answer of the reporter, and the log names no person (#1480)', function () {
@@ -621,6 +682,32 @@ test('a withdrawn report takes the lines with it when no report of another perso
     app(WithdrawsReports::class)->withdraw($this->c['admin'], $this->community, $ofAdmin);
     expect(nrnHolders())->toBe([])->and(ModerationCase::query()->whereKey($case->id)->exists())->toBeFalse();
     Event::assertDispatchedTimes(NotificationsChanged::class, 3);
+});
+
+test('a withdraw runs again after a deadlock, and the lines go (#1480)', function () {
+    withoutTestTransaction(function (): void {
+        nrnStart();
+        $case = nrnCase();
+        nrnLines($case, 'owner', 'moderator');
+        $ended = deadlockOnce('delete from "notifications"');
+
+        app(WithdrawsReports::class)->withdraw($this->reporter, $this->community, Report::query()->sole());
+
+        expect($ended)->toHaveCount(1)
+            ->and(nrnHolders())->toBe([])
+            ->and(ModerationCase::query()->whereKey($case->id)->exists())->toBeFalse();
+    });
+});
+
+test('the deletion of a space takes the line of the people who may not decide any more, and tells them (#1480)', function () {
+    $case = nrnCase();
+    nrnLines($case, 'owner', 'admin', 'moderator');
+    Event::fake([NotificationsChanged::class]);
+
+    app(DeletesSpaces::class)->delete($this->c['owner'], $this->space);
+
+    expect(nrnHolders())->toBe(['owner', 'admin']);
+    Event::assertDispatchedTimes(NotificationsChanged::class, 1);
 });
 
 test('the lines that go are locked in the order of their ids (#1480)', function () {

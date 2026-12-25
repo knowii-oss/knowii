@@ -77,6 +77,17 @@ class NewReports extends NotificationMail
             ?? (NewReportMails::withinLimits($now, $history)->equalTo($now) ? null : NotificationMailGate::REPORT_LIMIT);
     }
 
+    /**
+     * Refused for its moment: the lines that wait get another one
+     */
+    public function skip(string $refusal): void
+    {
+        parent::skip($refusal);
+        if (in_array($refusal, [...NotificationMailGate::MOMENTS, NotificationMailGate::REPORT_LIMIT], true)) {
+            NewReportMails::queueAgain($this->user);
+        }
+    }
+
     protected function chooseContent(User $user, MailDelivery $delivery): ?string
     {
         $chosen = [];

@@ -4,6 +4,7 @@ namespace App\Actions\Spaces;
 
 use App\Contracts\Spaces\DeletesSpaces;
 use App\Events\Spaces\SpaceTreeChanged;
+use App\Jobs\PruneUnviewableNotifications;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\ContentFiles;
@@ -29,6 +30,8 @@ class DeleteSpace implements DeletesSpaces
         $files = ContentFiles::ofSpace($space);
         $space->delete();
         $files->deleteAfterCommit();
+        // A reported item can go with the space: only the owner and the admins may decide on its case now (#1480)
+        PruneUnviewableNotifications::dispatch($community);
 
         SpaceTreeChanged::dispatch($community->cuid);
     }

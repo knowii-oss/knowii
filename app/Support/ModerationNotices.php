@@ -248,9 +248,10 @@ final class ModerationNotices
     {
         $line = DB::transaction(static function () use ($report, $userId): ?Notification {
             $user = User::query()->whereKey($userId)->lock('for no key update')->first();
-            $case = ModerationCase::query()->whereKey($report->moderation_case_id)->where('status', KnowiiModerationCaseStatus::Open->value)->lock('for no key update')->first();
-            // Withdrawn since: the withdraw holds the lock of the case
-            if ($user === null || $case === null || ! Report::query()->whereKey($report->id)->exists()) {
+            $case = ModerationCase::query()->whereKey($report->moderation_case_id)->lock('for no key update')->first();
+            // Changed since the list of the people: the case is closed, the right is gone, or the report is withdrawn (the withdraw
+            // holds the lock of the case)
+            if ($user === null || $case === null || ModerationCases::awaitedDeciders([$case->id], [$userId]) === [] || ! Report::query()->whereKey($report->id)->exists()) {
                 return null;
             }
 

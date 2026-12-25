@@ -25,7 +25,7 @@ a { color: #1d4ed8; }
 .thread { padding: 0 0 8px; margin: 0 0 24px; border-bottom: 1px solid #6b7280; }
 .thread-title { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
 .place, .reason, .footer { color: #4b5563; font-size: 14px; }
-.headline { font-weight: 700; }
+.headline { margin: 0 0 16px; font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
 .quote { padding-inline-start: 12px; border-inline-start: 3px solid #6b7280; color: #4b5563; }
 .text { white-space: pre-wrap; }
 .button { display: inline-block; padding: 10px 16px; border-radius: 6px; background-color: #1d4ed8; color: #ffffff; font-weight: 700; text-decoration: none; }

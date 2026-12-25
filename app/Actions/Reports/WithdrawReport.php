@@ -68,7 +68,7 @@ class WithdrawReport implements WithdrawsReports
             if (! Report::query()->where('moderation_case_id', $case->id)->exists()) {
                 $case->delete();
             }
-        });
+        }, TeamRemovals::ATTEMPTS);
 
         Log::info('Report withdrawn', ['community' => $community->cuid]);
         if ($changed !== null) {

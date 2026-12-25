@@ -206,6 +206,8 @@ test('the page of a case gives the line of the person about this report while it
     $mine = $line($this->c['admin'], $case);
     $line($this->c['moderator'], $case);
     $line($this->c['admin'], mcpCase($this->c['member']));
+    // The result of a report of their own on the same case
+    Notification::factory()->forCase($case, $this->c['admin'], KnowiiNotificationKind::ReportResult)->create();
     $unseen = fn (): array => mcpPage(mcpVisit($this->c['admin'], 'moderation-cases.show', ['moderationCase' => $case->cuid])->assertOk())['props']['unseenNotifications'];
 
     expect($unseen())->toBe([['cuid' => $mine->cuid, 'updated_at' => $mine->refresh()->updated_at->toIso8601ZuluString()]])

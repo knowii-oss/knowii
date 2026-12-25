@@ -134,6 +134,40 @@ function nrmDue(): array
 }
 
 /**
+ * The mail provider gives these answers, one after the other
+ *
+ * @param  list<Response|ConnectException>  $answers
+ * @return ArrayObject<int, array{request: Request}> the requests that it got
+ */
+function nrmResend(array $answers): ArrayObject
+{
+    config(['mail.default' => 'resend', 'services.resend.key' => 're_test_key']);
+    $requests = new ArrayObject;
+    $stack = HandlerStack::create(new MockHandler($answers));
+    $stack->push(Middleware::history($requests));
+    Mail::extend('resend', static fn () => new ResendTransport(ResendClient::withKey('re_test_key', $stack)));
+    Mail::purge('resend');
+
+    return $requests;
+}
+
+function nrmAccepted(string $id): Response
+{
+    return new Response(200, ['Content-Type' => 'application/json'], '{"id":"'.$id.'"}');
+}
+
+/**
+ * The mail worker at each of these moments
+ */
+function nrmWorkAt(string ...$moments): void
+{
+    foreach ($moments as $moment) {
+        nrmAt($moment);
+        nrmWork();
+    }
+}
+
+/**
  * A notification mail of another kind that the owner got
  */
 function nrmOther(string $claimedAt, KnowiiMailKind $kind = KnowiiMailKind::RepliesAndMentions): void
@@ -156,7 +190,9 @@ test('one report: the subject, the place, the button to the case and why the per
         ->and($email->getTo()[0]->getAddress())->toBe('owner@example.com')
         ->and([$email->getCc(), $email->getBcc(), $email->getReplyTo()])->toBe([[], [], []])
         ->and((string) $email->getTextBody())->toContain("Report: Harassment or hate in Open discussion\nA post in Notes\nOpen the report: {$url}\n\nYou got this email because you moderate Notes.\n")
-        ->and((string) $email->getHtmlBody())->toContain('<a class="button" href="'.e($url).'">Open the report</a>')->toContain('A post in Notes');
+        ->and((string) $email->getHtmlBody())->toContain('<a class="button" href="'.e($url).'">Open the report</a>')->toContain('A post in Notes')
+        // A heading for each report: the buttons all have the same name
+        ->toContain('<h2 class="headline">Report: Harassment or hate in Open discussion</h2>');
 });
 
 test('the footer says that the pause and the stop of a community apply, gives the settings, and has no stop link (#1480)', function () {
@@ -356,6 +392,23 @@ test('at most three of these emails in 7 days: the lines go on, and the other em
     expect(nrmSubjects()[3])->toBe('Report: Spam in Open discussion')->and(MailDeliveryItem::query()->count())->toBe(4);
 });
 
+test('60 minutes that end in the quiet hours: the email goes at their end (#1480)', function () {
+    nrmAt('2026-12-01T21:30:00Z');
+    nrmReport();
+    nrmWork();
+    nrmAt('2026-12-01T21:45:00Z');
+    nrmReport();
+
+    expect(nrmDue())->toBe(['2026-12-02 08:00']);
+});
+
+test('the planner of the other emails keeps the ones about reports in the week (#1480)', function () {
+    $moment = CarbonImmutable::parse('2026-12-01T10:00:00Z');
+    $history = (new NotificationMailHistory(reports: array_fill(0, 5, $moment->subDay())))->withRhythmMail($moment);
+
+    expect($history->reports)->toHaveCount(5)->and($history->budgetFrom($moment, false)->greaterThan($moment))->toBeTrue();
+});
+
 test('the moment of the limits, without a database (#1480)', function (array $sent, string $expected) {
     $history = new NotificationMailHistory(reports: array_map(CarbonImmutable::parse(...), $sent));
 
@@ -464,13 +517,7 @@ test('the same job twice, or two jobs, send one email (#1480)', function () {
 });
 
 test('after a lost answer, the next try has the key and the content of the first one, also when a new report waits (#1480)', function () {
-    config(['mail.default' => 'resend', 'services.resend.key' => 're_test_key']);
-    $requests = new ArrayObject;
-    $stack = HandlerStack::create(new MockHandler([new ConnectException('No answer', new Request('POST', '/emails')), new Response(200, ['Content-Type' => 'application/json'], '{"id":"mail-1"}')]));
-    $stack->push(Middleware::history($requests));
-    Mail::extend('resend', static fn () => new ResendTransport(ResendClient::withKey('re_test_key', $stack)));
-    Mail::purge('resend');
-
+    $requests = nrmResend([new ConnectException('No answer', new Request('POST', '/emails')), nrmAccepted('mail-1')]);
     nrmReport();
     nrmWork();
     expect(nrmRows())->toBe(['unsure']);
@@ -482,6 +529,91 @@ test('after a lost answer, the next try has the key and the content of the first
         ->and((string) $requests[1]['request']->getBody())->toBe((string) $requests[0]['request']->getBody())
         ->and($requests[1]['request']->getHeaderLine('Idempotency-Key'))->toBe($requests[0]['request']->getHeaderLine('Idempotency-Key'))
         ->and(nrmRows())->toBe(['sent', 'queued']);
+});
+
+test('an email that fails clearly is tried again with its line, recorded once (#1480)', function () {
+    $requests = nrmResend([new Response(422, ['Content-Type' => 'application/json'], '{"name":"validation_error","statusCode":422,"message":"no"}'), nrmAccepted('mail-1')]);
+    nrmReport();
+    nrmWork();
+    expect(nrmRows())->toBe(['failed']);
+
+    nrmWorkAt('2026-12-01T10:02:00Z');
+
+    expect($requests)->toHaveCount(2)->and(nrmRows())->toBe(['sent'])->and(MailDeliveryItem::query()->count())->toBe(1);
+});
+
+// Refused for its moment at the send: planned again
+
+test('a lost answer moves the 60 minutes: the report that came in between still goes by email (#1480)', function () {
+    nrmResend([new ConnectException('No answer', new Request('POST', '/emails')), nrmAccepted('mail-1'), nrmAccepted('mail-2')]);
+    nrmReport();
+    nrmWork();
+    nrmAt('2026-12-01T10:00:30Z');
+    nrmReport(reason: 'harassment');
+    nrmWorkAt('2026-12-01T10:01:30Z', '2026-12-01T11:00:00Z', '2026-12-01T11:00:30Z');
+    expect(nrmRows())->toBe(['sent', 'skipped', 'queued']);
+
+    nrmWorkAt('2026-12-01T11:01:30Z');
+
+    expect(nrmRows())->toBe(['sent', 'skipped', 'sent'])->and(DB::table('jobs')->where('queue', 'mail')->count())->toBe(0);
+});
+
+test('another email took the last place of the week: the report goes at the next free place (#1480)', function () {
+    nrmOther('2026-11-25T09:30:00Z');
+    foreach (range(1, 4) as $hour) {
+        nrmOther("2026-11-29T0{$hour}:00:00Z");
+    }
+    nrmAt('2026-12-01T23:00:00Z');
+    nrmReport();
+    expect(nrmDue())->toBe(['2026-12-02 08:00']);
+    nrmOther('2026-12-02T08:00:00Z');
+
+    nrmWorkAt('2026-12-02T08:00:00Z');
+    expect(nrmDue())->toBe(['2026-12-02 09:30'])->and(nrmSent())->toBe([]);
+    nrmWorkAt('2026-12-02T09:30:00Z');
+
+    expect(nrmRows())->toBe(['skipped', 'sent']);
+});
+
+test('a pause that starts after the report moves its email to the end of the pause (#1480)', function () {
+    nrmReport();
+    NotificationEmailSetting::factory()->pausedUntil(now()->addHour())->create(['user_id' => $this->owner->id]);
+
+    nrmWork();
+    expect(nrmDue())->toBe(['2026-12-01 11:00']);
+    nrmWorkAt('2026-12-01T11:00:00Z');
+
+    expect(nrmRows())->toBe(['skipped', 'sent']);
+});
+
+test('many emails that are refused give one new email, and a report of more than 24 hours gives none (#1480)', function () {
+    nrmAt('2026-12-01T22:30:00Z');
+    foreach (range(1, 8) as $ignored) {
+        nrmReport();
+    }
+    $settings = NotificationEmailSetting::factory()->pausedUntil(CarbonImmutable::parse('2026-12-02T09:00:00Z'))->create(['user_id' => $this->owner->id]);
+    nrmWorkAt('2026-12-02T08:00:00Z');
+    expect(nrmDue())->toBe(['2026-12-02 09:00'])->and(MailDelivery::query()->count())->toBe(9);
+
+    // The new email is refused too, and the next moment is more than 24 hours after the reports
+    $settings->forceFill(['paused_until' => CarbonImmutable::parse('2026-12-02T22:30:00Z')])->save();
+    nrmWorkAt('2026-12-02T09:00:00Z');
+
+    expect(nrmDue())->toBe([])->and(array_unique(nrmRows()))->toBe(['skipped'])->and(Notification::query()->count())->toBe(8);
+});
+
+test('the new email is for the reports of the communities that are not stopped (#1480)', function () {
+    nrmReport();
+    $garden = Community::factory()->create(['owner_id' => $this->owner->id, 'name' => 'Garden']);
+    $garden->users()->attach($this->reporter, ['role' => KnowiiCommunityMemberRole::Member]);
+    nrmAt('2026-12-01T10:01:00Z');
+    nrmReport(Post::factory()->inSpace(Space::factory()->create(['community_id' => $garden->id, 'name' => 'Plants']))->create(['author_id' => $this->author->id]));
+    NotificationEmailCommunityStop::query()->create(['user_id' => $this->owner->id, 'community_id' => $garden->id]);
+    NotificationEmailSetting::factory()->pausedUntil(now()->addHour())->create(['user_id' => $this->owner->id]);
+
+    nrmWorkAt('2026-12-01T10:01:00Z', '2026-12-01T11:01:00Z');
+
+    expect(nrmSubjects())->toBe(['Report: Spam in Open discussion']);
 });
 
 test('while the mail budget holds mail, the email is held and the line stays (#1480)', function () {
@@ -505,16 +637,34 @@ test('the claim takes the lock of the account before it reads the lines (#1480)'
     expect($lock)->toBeInt()->and($read)->toBeGreaterThan($lock);
 });
 
-test('the job of the lines runs the same number of queries for each person who decides, and the email for 1 and 15 reports (#1480)', function () {
-    $count = static function (Closure $work): int {
-        DB::enableQueryLog();
-        $work();
-        $queries = count(DB::getQueryLog());
-        DB::disableQueryLog();
-        DB::flushQueryLog();
+function nrmQueries(Closure $work): int
+{
+    DB::enableQueryLog();
+    $work();
+    $queries = count(DB::getQueryLog());
+    DB::disableQueryLog();
+    DB::flushQueryLog();
 
-        return $queries;
-    };
+    return $queries;
+}
+
+test('the job of the lines runs a small fixed number of queries for each person who decides (#1480)', function () {
+    $counts = [];
+    foreach (range(1, 4) as $people) {
+        if ($people > 1) {
+            $this->community->users()->attach(User::factory()->withUserProfile()->create(), ['role' => KnowiiCommunityMemberRole::Moderator]);
+        }
+        $case = ModerationCase::factory()->onPost(Post::factory()->inSpace($this->space)->create(['author_id' => $this->author->id]))->create();
+        $report = Report::factory()->on($case)->by($this->reporter)->create();
+        $counts[] = nrmQueries(fn () => app(Notifies::class)->deliverReport($report->id));
+        expect(Notification::query()->where('moderation_case_id', $case->id)->count())->toBe($people);
+    }
+
+    $each = $counts[1] - $counts[0];
+    expect([$counts[2] - $counts[1], $counts[3] - $counts[2]])->toBe([$each, $each])->and($each)->toBeLessThanOrEqual(20);
+});
+
+test('the email runs the same number of queries for 1 and 15 reports (#1480)', function () {
     $emails = [];
     foreach ([1, 15] as $day => $reports) {
         nrmAt('2026-12-0'.($day * 2 + 1).'T23:00:00Z');
@@ -525,7 +675,7 @@ test('the job of the lines runs the same number of queries for each person who d
         nrmWork('notifications');
         DB::table('jobs')->where('id', '!=', DB::table('jobs')->where('queue', 'mail')->min('id'))->delete();
         nrmAt('2026-12-0'.($day * 2 + 2).'T08:00:00Z');
-        $emails[] = $count(fn () => Artisan::call('queue:work', ['connection' => 'database', '--once' => true, '--queue' => 'mail', '--sleep' => 0]));
+        $emails[] = nrmQueries(fn () => Artisan::call('queue:work', ['connection' => 'database', '--once' => true, '--queue' => 'mail', '--sleep' => 0]));
     }
 
     expect(nrmSubjects())->toBe(['Report: Spam in Open discussion', '15 reports in Notes'])->and($emails[1])->toBe($emails[0]);
