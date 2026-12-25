@@ -5,6 +5,7 @@ use App\Contracts\Conversations\StartsConversations;
 use App\Contracts\Posts\CreatesPosts;
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationEmailRhythm;
+use App\Mail\NeedsYou;
 use App\Mail\NotificationMail;
 use App\Models\Community;
 use App\Models\MailDelivery;
@@ -12,6 +13,7 @@ use App\Models\Notification;
 use App\Models\NotificationEmailChoice;
 use App\Models\NotificationEmailCommunityStop;
 use App\Models\NotificationEmailSetting;
+use App\Models\NotificationMailWait;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
@@ -31,7 +33,7 @@ beforeEach(function () {
     $this->ada = User::factory()->create(['email' => 'ada@example.com']);
 });
 
-test('no email goes out for a reply, a mention or a direct message yet, and no mail class is a notification mail (#1393)', function () {
+test('a reply and a mention make two members wait for an email and send none at once; a direct message makes nobody wait (#1393)', function () {
     Mail::fake();
     $c = communityWithMembers();
     $space = Space::factory()->create(['community_id' => $c['community']->id, 'space_group_id' => SpaceGroup::factory()->create(['community_id' => $c['community']->id])->id]);
@@ -43,7 +45,8 @@ test('no email goes out for a reply, a mention or a direct message yet, and no m
     expect(Notification::query()->pluck('user_id')->all())->toEqualCanonicalizing([$c['admin']->id, $c['moderator']->id]);
     Mail::assertNothingOutgoing();
     expect(MailDelivery::query()->count())->toBe(0)
-        ->and(array_filter(applicationMailClasses(), static fn (string $class): bool => is_subclass_of($class, NotificationMail::class)))->toBe([]);
+        ->and(NotificationMailWait::query()->pluck('user_id')->all())->toEqualCanonicalizing([$c['admin']->id, $c['moderator']->id])
+        ->and(array_values(array_filter(applicationMailClasses(), static fn (string $class): bool => is_subclass_of($class, NotificationMail::class))))->toBe([NeedsYou::class]);
 });
 
 test('an account without a row has the defaults: soon, quiet from 22:00 to 08:00, no pause, and reading them stores nothing (#1393)', function () {

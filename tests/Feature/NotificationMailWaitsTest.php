@@ -9,6 +9,7 @@ use App\Contracts\Notifications\UpdatesNotificationEmailSettings;
 use App\Contracts\Posts\CreatesPosts;
 use App\Contracts\Users\UpdatesTimeZones;
 use App\Enums\KnowiiNotificationEmailGroup;
+use App\Enums\KnowiiNotificationKind;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\MailDelivery;
@@ -22,7 +23,9 @@ use App\Support\NotificationMailWaits;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
+use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Laravel\Fortify\Contracts\UpdatesUserProfileInformation;
 
 /*
@@ -163,4 +166,55 @@ test('what a mail carried is a line or a conversation, exactly one, and goes wit
     $delivery->delete();
 
     expect(MailDeliveryItem::query()->count())->toBe(0);
+});
+
+test('a reply and a mention make the member wait for an email, in the transaction of the line; the email goes 10 minutes later (#1393)', function () {
+    config(['queue.default' => 'sync', 'mail.default' => 'array', 'mail.rate_limit_per_second' => 0]);
+    Mail::purge('array');
+    $sent = static function (): int {
+        $transport = Mail::mailer('array')->getSymfonyTransport();
+
+        return $transport instanceof ArrayTransport ? $transport->messages()->count() : 0;
+    };
+    $post = nmwPost($this->ada, $this->space);
+    nmwComment($this->c['owner'], $post, '2026-11-23T10:01:00Z');
+    expect(NotificationMailWait::query()->sole()->user_id)->toBe($this->ada->id);
+
+    $this->artisan('notifications:mail')->assertSuccessful();
+    expect($sent())->toBe(0);
+
+    // A second reply joins the line, and the email holds both
+    nmwComment($this->c['admin'], $post, '2026-11-23T10:05:00Z');
+    Carbon::setTestNow(CarbonImmutable::parse('2026-11-23T10:11:00Z'));
+    $this->artisan('notifications:mail')->assertSuccessful();
+    expect($sent())->toBe(1)
+        ->and(MailDeliveryItem::query()->sole()->through_item_id)->toBe(Comment::query()->max('id'));
+
+    // The member sees the line, then one more reply comes: only this one is in the email of the evening
+    Notification::query()->update(['seen_at' => now()]);
+    $last = nmwComment($this->c['owner'], $post, '2026-11-23T11:00:00Z');
+    Carbon::setTestNow(CarbonImmutable::parse('2026-11-23T17:00:00Z'));
+    $this->artisan('notifications:mail')->assertSuccessful();
+    expect($sent())->toBe(2)
+        ->and(MailDeliveryItem::query()->max('through_item_id'))->toBe($last->id);
+});
+
+test('a line that joins a line that waits writes the row again when the planner deleted it (#1393)', function () {
+    $post = nmwPost($this->ada, $this->space);
+    nmwComment($this->c['owner'], $post, '2026-11-23T10:01:00Z');
+    NotificationMailWait::query()->delete();
+
+    nmwComment($this->c['admin'], $post, '2026-11-23T10:05:00Z');
+
+    expect(NotificationMailWait::query()->sole()->due_at->toIso8601ZuluString())->toBe('2026-11-23T10:05:00Z');
+});
+
+test('a line of a kind without an email makes nobody wait (#1393)', function () {
+    $post = nmwPost($this->ada, $this->space);
+    nmwComment($this->c['owner'], $post, '2026-11-23T10:01:00Z');
+    // The owner follows the thread now
+    nmwComment($this->c['admin'], $post, '2026-11-23T10:02:00Z');
+
+    expect(Notification::query()->where('user_id', $this->c['owner']->id)->sole()->kind)->toBe(KnowiiNotificationKind::ThreadComment)
+        ->and(NotificationMailWait::query()->sole()->user_id)->toBe($this->ada->id);
 });

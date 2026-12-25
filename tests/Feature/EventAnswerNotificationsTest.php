@@ -13,6 +13,7 @@ use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventNotice;
 use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiNotificationReason;
 use App\Enums\KnowiiSpacePostingPolicy;
@@ -26,6 +27,7 @@ use App\Models\Notification;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\NotificationMailItems;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Console\Scheduling\Schedule;
@@ -718,9 +720,14 @@ test('the lines carry the end of the event and, for the 1-hour reminder, whether
     expect(Notification::factory()->make(['kind' => KnowiiNotificationKind::CommentReply])->toResource()->resolve()['can_join'])->toBeFalse();
 });
 
-test('no kind is mailed until the email slice (#1393) opts it in', function () {
-    foreach (KnowiiNotificationKind::cases() as $kind) {
-        expect($kind->emailGroup())->toBeNull();
+test('the replies and the mentions have an email, and no other kind (#1393)', function () {
+    $mailed = array_values(array_filter(KnowiiNotificationKind::cases(), static fn (KnowiiNotificationKind $kind): bool => $kind->emailGroup() !== null));
+
+    expect($mailed)->toEqualCanonicalizing([KnowiiNotificationKind::Mention, KnowiiNotificationKind::CommentReply, KnowiiNotificationKind::PostComment, KnowiiNotificationKind::EventComment])
+        // The email reads the items of these kinds
+        ->and(NotificationMailItems::KINDS)->toEqualCanonicalizing($mailed);
+    foreach ($mailed as $kind) {
+        expect($kind->emailGroup())->toBe(KnowiiNotificationEmailGroup::RepliesAndMentions);
     }
 });
 

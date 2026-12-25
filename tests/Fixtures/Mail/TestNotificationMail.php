@@ -10,8 +10,9 @@ use App\Models\User;
 use Symfony\Component\Mime\Email;
 
 /**
- * A notification mail for the tests of the email delivery (#1477, #1478): no subclass of NotificationMail ships before
- * slice 4c. Without an account, it makes one with no quiet hours, so that a test runs at any time of the day. Its HTML and its plain text end with the footer of every notification mail.
+ * A notification mail for the tests of the email delivery (#1477, #1478): its groups and its community are fixed when it is
+ * queued. Without an account, it makes one with no quiet hours, so that a test runs at any time of the day. Its HTML and its
+ * plain text end with the footer of every notification mail.
  */
 class TestNotificationMail extends NotificationMail
 {
