@@ -175,6 +175,33 @@ test('the page of the email has a language, a direction, no picture, and no HTML
         ->and($html)->toContain('prefers-color-scheme: dark');
 });
 
+test('the quote, the reason and the title of the page show the words of a person as text (#1393)', function () {
+    $typed = '<i>x</i>"';
+    $this->anna->forceFill(['name' => $typed])->save();
+    $mine = Comment::factory()->onPost($this->reply->post)->create(['author_id' => $this->ada->id]);
+    $mine->forceFill(['body_html' => '<p>&lt;i&gt;q&lt;/i&gt;</p>'])->save();
+    $answer = Comment::factory()->replyTo($mine)->create(['author_id' => $this->anna->id, 'created_at' => now()->subMinutes(11)]);
+    $answer->mentions()->create(['community_id' => $answer->community_id, 'user_id' => $this->ada->id]);
+    Notification::query()->where('user_id', $this->ada->id)->delete();
+    Notification::factory()->forComment($answer, $this->ada)->create(['kind' => KnowiiNotificationKind::Mention, 'unseen_since' => $answer->created_at]);
+
+    nyQueueAndRun($this->ada);
+
+    expect((string) nySent()[0]->getHtmlBody())->toContain('&lt;i&gt;q&lt;/i&gt;')
+        ->toContain('You got this because &lt;i&gt;')
+        ->toContain('<title>&lt;i&gt;')
+        ->not->toContain('<i>');
+});
+
+test('the text of an item ends at 1,500 characters in the email (#1393)', function () {
+    $this->reply->forceFill(['body_html' => '<p>'.str_repeat('harbour ', 400).'</p>'])->save();
+
+    nyQueueAndRun($this->ada);
+
+    // Seven letters and a space for each word
+    expect(substr_count((string) nySent()[0]->getTextBody(), 'harbour'))->toBeGreaterThan(180)->toBeLessThanOrEqual(188);
+});
+
 test('the subject of a restricted space has no title; the text is in the email (#1393)', function () {
     $this->reply->post->space->update(['visibility' => KnowiiSpaceVisibility::Groups]);
     $this->reply->community->update(['owner_id' => $this->ada->id]);
@@ -368,6 +395,20 @@ test('after a lost answer, the next try has the same content: the first items, a
         ->and($requests[1]['request']->getHeaderLine('Idempotency-Key'))->toBe($requests[0]['request']->getHeaderLine('Idempotency-Key'))
         ->and(MailDelivery::query()->sole()->status)->toBe(KnowiiMailDeliveryStatus::Sent)
         ->and(MailDeliveryItem::query()->sole()->through_item_id)->toBe($this->reply->id);
+});
+
+test('after a lost answer, the item that is left goes at once: the rhythm is not asked again (#1393)', function () {
+    $young = nyReply($this->reply, 'A young reply', ['created_at' => now()->subMinutes(2)]);
+    $requests = nyResend([new ConnectException('cURL error 28', new Request('POST', 'https://api.resend.com/emails'), null, ['errno' => 28]), nyAnswer(200, ['id' => 'em-1'])]);
+    nyQueueAndRun($this->ada);
+    Notification::query()->update(['unseen_since' => $young->created_at]);
+
+    Carbon::setTestNow(now()->addMinutes(2));
+    nyRun();
+
+    expect($requests)->toHaveCount(2)
+        ->and((string) $requests[1]['request']->getBody())->toContain('A young reply')->not->toContain('I use one inbox')
+        ->and(MailDelivery::query()->sole()->status)->toBe(KnowiiMailDeliveryStatus::Sent);
 });
 
 test('one email needs the same number of queries for 1, 5 and 20 items, 35 at most (#1393)', function () {
