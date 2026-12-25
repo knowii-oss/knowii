@@ -8,6 +8,12 @@ import { stubPointer } from '@/test-utils/pointer';
 import { emitPresenceHere, emitSocketEvent, emitWhisper, joinedPresenceChannels, sentWhispers } from '@/test-utils/fake-echo';
 import { ChatSpace } from './ChatSpace';
 
+// The room writes the open thread in the address (use-thread-address.ts)
+vi.mock('@inertiajs/react', async (original) => ({
+  ...(await original<object>()),
+  router: (await import('@/test-utils/fake-router')).fakeRouter,
+}));
+
 const community = { cuid: 'c1', slug: 'tests', name: 'Tests' } as Community;
 const space = { cuid: 's1', slug: 'general', name: 'General', type: 'chat' } as Space;
 const channel = 'community.c1.space.s1';
@@ -59,6 +65,7 @@ describe('ChatSpace', () => {
   });
   afterEach(() => {
     vi.restoreAllMocks();
+    window.history.replaceState(null, '', '/');
   });
 
   it('shows the messages in order with the "new messages" line, and marks them as read (#1185)', () => {

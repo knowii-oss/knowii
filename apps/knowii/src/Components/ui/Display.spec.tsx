@@ -184,7 +184,11 @@ describe('Toaster', () => {
     // 1rem from the edge, more on a page that has a field there (#1582)
     expect(classes).toContain('bottom-[var(--toaster-bottom,1rem)]');
     expect(classes.filter((name) => /(^|:)top-/.test(name))).toEqual([]);
-    expect(within(region).getByRole('list').className.split(' ')).toEqual(expect.arrayContaining(['items-center', 'sm:items-end']));
+    expect(within(region).getByRole('list').className.split(' ')).toEqual(
+      expect.arrayContaining(['items-center', 'sm:[align-items:var(--toaster-align,flex-end)]']),
+    );
+    // A page that has a field at the right of the window moves them to the left, and makes them narrower (#1582)
+    expect(within(region).getByRole('listitem')).toHaveClass('max-w-[var(--toaster-width,28rem)]');
   });
 
   it('announces errors as alerts and keeps sticky toasts until dismissed', async () => {

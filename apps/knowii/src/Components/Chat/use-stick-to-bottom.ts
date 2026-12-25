@@ -18,6 +18,15 @@ function revealIn(list: HTMLElement, element: HTMLElement): void {
   }
 }
 
+/**
+ * Whether no part of the element shows in the list
+ */
+export function isOutOfView(list: HTMLElement, element: HTMLElement): boolean {
+  const area = list.getBoundingClientRect();
+  const box = element.getBoundingClientRect();
+  return box.bottom < area.top || box.top > area.bottom;
+}
+
 function showsIn(list: HTMLElement, element: HTMLElement): boolean {
   const area = list.getBoundingClientRect();
   const box = element.getBoundingClientRect();
@@ -25,7 +34,7 @@ function showsIn(list: HTMLElement, element: HTMLElement): boolean {
 }
 
 /**
- * The element with this id in the list. The first message of a thread is above the list of the replies: it needs no scroll
+ * The element with this id in the list
  */
 function keptElement(list: HTMLElement, id: string | null): HTMLElement | null {
   const element = id === null ? null : document.getElementById(id);
@@ -47,6 +56,11 @@ export interface StickToBottom {
    * Says that the list stays at the bottom from now on (true, before an own message), or not (false, before a jump)
    */
   stick: (atBottom: boolean) => void;
+  /**
+   * Keeps the element with this id in view while the list gets its new size (a column opens beside it). A reader at the
+   * bottom is still there for the next message
+   */
+  reveal: (id: string) => void;
 }
 
 /**
@@ -62,6 +76,8 @@ export function useStickToBottom(content: unknown, keepInViewId: string | null =
   const lastTop = useRef(0);
   const keptId = useRef(keepInViewId);
   const keptShows = useRef(false);
+  // The element of the last reveal(): until the next message, or a scroll of the reader
+  const revealedId = useRef<string | null>(null);
 
   const place = useCallback(() => {
     const list = listRef.current;
@@ -78,6 +94,10 @@ export function useStickToBottom(content: unknown, keepInViewId: string | null =
     } else if (stickToBottom.current) {
       list.scrollTop = list.scrollHeight;
     }
+    const revealed = kept ? null : keptElement(list, revealedId.current);
+    if (revealed) {
+      revealIn(list, revealed);
+    }
     lastTop.current = list.scrollTop;
   }, []);
 
@@ -87,6 +107,7 @@ export function useStickToBottom(content: unknown, keepInViewId: string | null =
   }, [keepInViewId]);
 
   useEffect(() => {
+    revealedId.current = null;
     place();
   }, [content, keepInViewId, place]);
 
@@ -117,6 +138,9 @@ export function useStickToBottom(content: unknown, keepInViewId: string | null =
     if (list) {
       // Only a move up leaves the bottom: the content can grow between a move to the bottom and its scroll event
       stickToBottom.current = isAtBottom(list) || (stickToBottom.current && list.scrollTop >= lastTop.current);
+      if (list.scrollTop !== lastTop.current) {
+        revealedId.current = null;
+      }
       lastTop.current = list.scrollTop;
       const kept = keptElement(list, keptId.current);
       keptShows.current = kept !== null && showsIn(list, kept);
@@ -127,5 +151,13 @@ export function useStickToBottom(content: unknown, keepInViewId: string | null =
     stickToBottom.current = atBottom;
   }, []);
 
-  return { listRef, attachList, onScroll, stick };
+  const reveal = useCallback(
+    (id: string) => {
+      revealedId.current = id;
+      place();
+    },
+    [place],
+  );
+
+  return { listRef, attachList, onScroll, stick, reveal };
 }

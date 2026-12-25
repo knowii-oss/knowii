@@ -5,6 +5,7 @@ import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { stubPointer } from '@/test-utils/pointer';
 import { ChatComposer } from './ChatComposer';
 import type { ChatComposerProps } from './ChatComposer';
+import { typedText } from './typed-texts';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -94,12 +95,56 @@ describe('the buttons of an edit (#1582)', () => {
     expect(buttons?.closest('[data-edits-message]')).toContainElement(screen.getByRole('textbox'));
   });
 
+  it('are 44 px high with little room, like "Send": a finger presses them', () => {
+    renderComposer({ onCancel: vi.fn(), submitLabel: 'Save' });
+
+    // 32 px from md up only, and never with little room (a thread is narrow on a large screen too)
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveClass('h-11', 'md:h-8', 'compact-editor:h-11');
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveClass('compact-editor:h-11', 'compact-editor:min-w-11');
+  });
+
+  it.each([
+    [
+      'an edit',
+      { onCancel: vi.fn(), submitLabel: 'Save' },
+      ['grid-rows-[auto_minmax(0,1fr)_auto]', 'compact-editor:grid-rows-[minmax(0,1fr)_auto_auto]'],
+    ],
+    ['a new message', {}, ['grid-rows-[minmax(0,1fr)_auto]']],
+  ])('stay in view under a long text of %s: only the field gets lower, and scrolls', (_case, props, rows) => {
+    const { field } = renderComposer(props);
+
+    const cell = field.closest('.overflow-y-auto');
+    expect(cell).toHaveClass('min-h-0', 'self-stretch');
+    expect(cell?.parentElement).toHaveClass('min-h-0', ...rows);
+    // The buttons are out of the part that scrolls
+    screen.getAllByRole('button', { name: /^(Cancel|Save|Send)$/ }).forEach((button) => expect(cell).not.toContainElement(button));
+    const composer = cell?.parentElement?.parentElement;
+    expect(composer).toHaveClass('flex', 'flex-col', 'max-h-[70%]');
+    expect(composer).not.toHaveClass('overflow-y-auto');
+  });
+
   it('has no "Cancel" and no mark for a new message, whose "Send" is in the row of the field', () => {
     renderComposer();
 
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
     expect(document.querySelector('[data-edits-message]')).toBeNull();
     expect(screen.getByRole('button', { name: 'Send' }).parentElement).toHaveClass('compact-editor:row-start-1');
+  });
+});
+
+describe('the end of a send (#1582)', () => {
+  it('leaves the focus in the other field that the member went on to', async () => {
+    let answer: (saved: boolean) => void = () => undefined;
+    const { field } = renderComposer({ onSend: () => new Promise((resolve) => (answer = resolve)) });
+    const other = document.body.appendChild(document.createElement('input'));
+    await userEvent.type(field, 'One{Enter}');
+    other.focus();
+
+    await act(async () => answer(true));
+
+    expect(field).toHaveValue('');
+    expect(other).toHaveFocus();
+    other.remove();
   });
 });
 
@@ -182,7 +227,7 @@ describe('what Enter does (#1582)', () => {
   ])('sends nothing and cancels nothing while an input method composes a word: %s', (_case, composing) => {
     stubPointer('fine');
     const onCancel = vi.fn();
-    const { onSend, field } = renderComposer({ initialValue: 'Hello', onCancel });
+    const { onSend, field } = renderComposer({ text: typedText('Hello'), onCancel });
 
     fireEvent.keyDown(field, { key: 'Enter', ...composing });
     fireEvent.keyDown(field, { key: 'Escape', ...composing });

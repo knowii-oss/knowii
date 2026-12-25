@@ -2,10 +2,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, router } from '@inertiajs/react';
+import type { ChatMessage } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { emitSocketEvent, fakeEcho } from '@/test-utils/fake-echo';
 import { stubListLayout } from '@/test-utils/list-layout';
 import { spyOnFollowApi } from '@/test-utils/notifications';
+import { stubScreen } from '@/test-utils/pointer';
+import { startHistoryMoves } from './history-moves';
 import { HISTORY_SPACES_KEY } from './history-spaces';
 
 /*
@@ -170,6 +173,9 @@ async function back(url: string): Promise<void> {
 
 const title = (name: string) => screen.findByRole('heading', { level: 1, name });
 
+// What listens to "Back" after the start, in the order of the start
+let historyListeners: unknown[] = [];
+
 beforeAll(async () => {
   Object.defineProperty(globalThis, 'route', {
     value: (name: string, params: Record<string, string> = {}) => {
@@ -231,10 +237,13 @@ beforeAll(async () => {
   spyOnFollowApi();
   vi.spyOn(knowiiApiClient.communities, 'onlineMembers').mockReturnValue(new Promise(() => undefined));
 
+  const listen = vi.spyOn(window, 'addEventListener');
   await act(async () => {
     await import('./main');
   });
   await title('Space plans');
+  historyListeners = listen.mock.calls.filter(([type]) => type === 'popstate').map(([, listener]) => listener);
+  listen.mockRestore();
 }, 30_000);
 
 // The spies above stay for the whole file: the application starts once
@@ -246,6 +255,16 @@ describe('the start of the application', () => {
   it('compares the first page with what the tab could read, before the page goes in the history', async () => {
     await waitFor(() => expect(order).toContain('write'));
     expect(order[0]).toBe('clear');
+  });
+
+  it('hears "Back" before Inertia: a browser calls the listeners of the window in the order in which they came (#1582)', () => {
+    const listen = vi.spyOn(window, 'addEventListener').mockImplementation(() => undefined);
+    startHistoryMoves();
+    const own = listen.mock.calls[0]?.[1];
+    listen.mockRestore();
+
+    expect(historyListeners.length).toBeGreaterThan(1);
+    expect(historyListeners[0]).toBe(own);
   });
 
   it('watches the spaces of each page: the history is cleared when one closes', async () => {
@@ -354,6 +373,87 @@ describe('the component of a page follows its space or its item', () => {
     expect(navigation).toBeInTheDocument();
     read.mockRestore();
     layout.restore();
+  });
+
+  it('keeps the room, its messages and its texts at "Back" from an open thread: only the thread closes (#1582)', async () => {
+    stubScreen({ pointer: 'fine', width: 1280 });
+    Element.prototype.scrollIntoView = vi.fn();
+    const chat = knowiiApiClient.communities.chat;
+    const read = vi.spyOn(chat, 'markAsRead').mockResolvedValue({ ok: true, message: '', data: undefined });
+    const thread = vi
+      .spyOn(chat, 'thread')
+      .mockImplementation((_community, _space, cuid) =>
+        Promise.resolve({ ok: true, message: '', data: { message: { ...liveMessage, cuid }, replies: [] } }),
+      );
+    const liveMessage = {
+      ...((chatPage('talk').props['chat'] as { messages: Record<string, unknown>[] }).messages[0] as Record<string, unknown>),
+      author: { cuid: 'grace', name: 'Grace', username: 'grace', avatar_url: null },
+      created_at: new Date('2026-12-01T10:05:00Z'),
+    } as unknown as ChatMessage;
+    const get = vi.spyOn(chat, 'get').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { ...liveMessage, cuid: 'live', body: 'Live', body_html: '<p>Live</p>' },
+    });
+    await visit(spaceUrl('talk'), chatPage('talk'));
+    const log = await screen.findByRole('log', { name: 'Messages' });
+    await act(async () =>
+      emitSocketEvent('community.harbour.space.talk', 'space.message.created', { space_cuid: 'talk', message_cuid: 'live' }),
+    );
+    expect(log).toHaveTextContent('Live');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Message Space talk' }), 'A message');
+    const navigated = vi.fn();
+    const stop = router.on('navigate', navigated);
+    const column = () => screen.queryByRole('region', { name: 'Thread' });
+    const address = (search: string) => waitFor(() => expect(window.location.search).toBe(search));
+    // The router writes its page in the entry a little after the address
+    const saved = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    await userEvent.click(screen.getAllByRole('button', { name: 'Reply in thread' })[0] as HTMLElement);
+    expect(window.location.search).toBe('?thread=talk-message-1');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reply in the thread' }), 'A reply');
+    // Escape closes a menu of the thread, not the thread
+    await userEvent.click(within(column() as HTMLElement).getByRole('button', { name: /^More actions/ }));
+    await screen.findByRole('menu');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(column()).toBeInTheDocument();
+    await saved();
+
+    await back(spaceUrl('talk'));
+    await address('');
+    await saved();
+    expect(column()).toBeNull();
+    expect(screen.getByRole('log', { name: 'Messages' })).toBe(log);
+    expect(log).toHaveTextContent('Live');
+    expect(screen.getByRole('textbox', { name: 'Message Space talk' })).toHaveValue('A message');
+    expect(asked).toEqual([]);
+
+    act(() => window.history.forward());
+    await address('?thread=talk-message-1');
+    expect(await screen.findByRole('textbox', { name: 'Reply in the thread' })).toHaveValue('A reply');
+    await saved();
+
+    // The history was cleared: the server is asked, and the page still does not start again
+    act(() => router.clearHistory());
+    await back(spaceUrl('talk'));
+    await address('');
+    await waitFor(() => expect(asked).toEqual([spaceUrl('talk')]));
+    await saved();
+    expect(column()).toBeNull();
+    expect(screen.getByRole('log', { name: 'Messages' })).toBe(log);
+    expect(screen.getByRole('textbox', { name: 'Message Space talk' })).toHaveValue('A message');
+    // A thread is not a page view
+    expect(navigated).not.toHaveBeenCalled();
+    stop();
+
+    // Another page and "Back": the page starts again, with the texts
+    await visit(spaceUrl('plans'), chatPage('plans'));
+    await back(spaceUrl('talk'));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message Space talk' })).toHaveValue('A message'));
+    expect(screen.getByRole('log', { name: 'Messages' })).not.toBe(log);
+    vi.unstubAllGlobals();
+    [read, thread, get].forEach((spy) => spy.mockRestore());
   });
 
   it('closes the report of an item of the space before, after a clear and "Back"', async () => {

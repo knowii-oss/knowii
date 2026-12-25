@@ -1,10 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent } from 'react';
 import { chatMessageFormSchema, knowiiApiClient, MAX_LENGTH_CHAT_MESSAGE, useAppData } from '@knowii/common';
 import { FaCheck, FaPaperPlane } from 'react-icons/fa6';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import { Button, cn, MarkdownEditor, useCoarsePointer } from '@/Components/ui';
+import type { TypedText } from './typed-texts';
+import { typedText } from './typed-texts';
 
 export interface ChatComposerProps {
   id: string;
@@ -23,9 +25,10 @@ export interface ChatComposerProps {
    */
   onEditLast?: (() => void) | undefined;
   /**
-   * Initial text (an edit)
+   * The text of the field, which stays when the field goes away. Another one needs another `key`. Without it, the field
+   * starts empty and its text goes with it
    */
-  initialValue?: string;
+  text?: TypedText | undefined;
   submitLabel?: string;
   /**
    * The field edits a message: a line above it says so, with "Cancel"
@@ -43,10 +46,6 @@ export interface ChatComposerProps {
    * The member types (true) or sent the message, emptied the field (false): typing indicators (#1187)
    */
   onTypingChange?: ((typing: boolean) => void) | undefined;
-  /**
-   * Each change of the text by the member
-   */
-  onTextChange?: ((text: string) => void) | undefined;
   /**
    * The field leaves the view or the page while it has the focus. The same function at each render
    */
@@ -68,22 +67,21 @@ export function ChatComposer({
   placeholder = label,
   onSend,
   onEditLast,
-  initialValue = '',
+  text,
   submitLabel = 'Send',
   onCancel,
   hidden = false,
   autoFocus = false,
   onTypingChange,
-  onTextChange,
   onFocusLost,
 }: ChatComposerProps) {
   const { showToast } = useAppData();
-  const [value, setValue] = useState(initialValue);
+  const [ownText] = useState(() => text ?? typedText());
+  const typed = text ?? ownText;
+  const value = useSyncExternalStore(typed.subscribe, typed.get);
   const [sending, setSending] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const container = useRef<HTMLDivElement>(null);
-  // The text of now, for the end of a request that started with an older one
-  const latestText = useRef(initialValue);
   const coarsePointer = useCoarsePointer();
   const mentions = useMentionSource(communityCuid);
   const images = useImageUploader(communityCuid);
@@ -110,10 +108,14 @@ export function ChatComposer({
     };
   }, [hidden, onFocusLost]);
 
-  const changeText = (text: string) => {
-    latestText.current = text;
-    setValue(text);
-    onTypingChange?.(text.trim() !== '');
+  const changeText = (next: string) => {
+    if (textarea.current) {
+      typed.set(next);
+      onTypingChange?.(next.trim() !== '');
+    } else if (typed.get() === value) {
+      // The field is gone (its thread closed while an image was on its way): never over what the member typed since then
+      typed.set(next);
+    }
   };
 
   const send = async () => {
@@ -132,10 +134,17 @@ export function ChatComposer({
     const saved = await onSend(value);
     setSending(false);
     if (saved) {
-      // What the member typed after the sent text stays in the field
-      const text = latestText.current;
-      changeText(text.startsWith(value) ? text.slice(value.length).trimStart() : text);
-      textarea.current?.focus();
+      // What the member typed after the sent text stays in the field. The field can be gone, or in another place by now
+      const now = typed.get();
+      const left = now.startsWith(value) ? now.slice(value.length).trimStart() : now;
+      typed.set(left);
+      if (textarea.current) {
+        onTypingChange?.(left.trim() !== '');
+        // Not when the member went on to the other field of the page meanwhile (the room and a thread are side by side)
+        if (document.activeElement === document.body || container.current?.contains(document.activeElement)) {
+          textarea.current.focus();
+        }
+      }
     }
   };
 
@@ -171,12 +180,13 @@ export function ChatComposer({
   const SubmitIcon = onCancel ? FaCheck : FaPaperPlane;
 
   return (
-    // The room has a limited height: a tall composer (several images that wait, #1207) takes 70% of it at most and scrolls,
-    // so it never goes over what follows the chat, and the messages keep some room. The padding keeps the focus rings of
-    // its edges visible. A container: with little room, the text field and the button share one row (#1582)
+    // The room has a limited height: a tall composer (several images that wait, #1207) takes 70% of it at most, so it never
+    // goes over what follows the chat, and the messages keep some room. The field then scrolls, and the buttons stay in view
+    // (#1582). The padding keeps the focus rings of its edges visible. A container: with little room, the text field and the
+    // button share one row
     <div
       ref={container}
-      className="@container -m-1 max-h-[70%] shrink-0 overflow-y-auto p-1"
+      className="@container -m-1 flex max-h-[70%] shrink-0 flex-col p-1"
       hidden={hidden}
       // The messages of the application go higher (styles.css)
       data-edits-message={onCancel ? true : undefined}
@@ -184,14 +194,22 @@ export function ChatComposer({
       <label htmlFor={id} className="sr-only">
         {label}
       </label>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+      <div
+        className={cn(
+          'grid min-h-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2',
+          // The row of the field is the one that gets lower
+          onCancel
+            ? 'grid-rows-[auto_minmax(0,1fr)_auto] compact-editor:grid-rows-[minmax(0,1fr)_auto_auto]'
+            : 'grid-rows-[minmax(0,1fr)_auto]',
+        )}
+      >
         {onCancel && (
           // With little room, in the row of the buttons. They are the last row, under the messages of the application
           <p className="col-span-2 text-sm font-bold compact-editor:col-span-1 compact-editor:row-start-3">Editing your message</p>
         )}
         <div
           className={cn(
-            'col-span-2 compact-editor:col-start-1 compact-editor:row-start-1',
+            'col-span-2 -m-1 min-h-0 self-stretch overflow-y-auto p-1 compact-editor:col-start-1 compact-editor:row-start-1',
             // An edit has two buttons: the field keeps the whole row
             !onCancel && 'compact-editor:col-span-1',
           )}
@@ -200,10 +218,7 @@ export function ChatComposer({
             id={id}
             ref={textarea}
             value={value}
-            onChange={(text) => {
-              changeText(text);
-              onTextChange?.(text);
-            }}
+            onChange={changeText}
             onKeyDown={onKeyDown}
             autoFocus={autoFocus}
             compact

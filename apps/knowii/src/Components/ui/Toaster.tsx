@@ -66,7 +66,7 @@ function ToastItem({ toast, onDismiss, linkComponent: Link }: ToastItemProps) {
   return (
     <li
       data-toast-id={toast.id}
-      className="pointer-events-auto relative flex w-full max-w-md animate-toast-in items-start gap-3 overflow-hidden rounded-xl border border-border bg-surface-elevated py-3 pr-2 pl-5 text-primary shadow-2xl motion-reduce:animate-none"
+      className="pointer-events-auto relative flex w-full max-w-[var(--toaster-width,28rem)] animate-toast-in items-start gap-3 overflow-hidden rounded-xl border border-border bg-surface-elevated py-3 pr-2 pl-5 text-primary shadow-2xl motion-reduce:animate-none"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -143,7 +143,8 @@ export function Toaster() {
 
   // At the bottom on every width (#1795): centered on a phone, at the right from sm up. A message never covers the top
   // bar, the user menu, the panel of the bell or the pop-up of the notifications. A page that has a field at its bottom edge
-  // sets --toaster-bottom (styles.css), so that a message never covers its buttons (#1582)
+  // sets --toaster-bottom, and on a large screen --toaster-align and --toaster-width (styles.css), so that a message never
+  // covers its buttons (#1582)
   return (
     <section
       ref={region}
@@ -152,7 +153,7 @@ export function Toaster() {
       onFocus={rememberFocusBefore}
     >
       {/* Not a live region: each toast announces itself, an error as an alert, so that no toast is read twice */}
-      <ol className="flex flex-col items-center gap-2 sm:items-end">
+      <ol className="flex flex-col items-center gap-2 sm:[align-items:var(--toaster-align,flex-end)]">
         {toasts.map((toast) => (
           <ToastItem key={toast.id} toast={toast} onDismiss={dismiss} linkComponent={linkComponent} />
         ))}

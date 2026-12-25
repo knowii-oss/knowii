@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { ChatMessage } from '@knowii/common';
 import { spyOnFollowApi } from '@/test-utils/notifications';
 import { ThreadPanel } from './ThreadPanel';
+import { typedText } from './typed-texts';
 import type { ThreadPanelProps } from './ThreadPanel';
 
 vi.mock('./ChatMessageItem', () => ({
@@ -29,20 +30,21 @@ const parent = (changes: Partial<ChatMessage> = {}): ChatMessage => ({
 function renderPanel(props: Partial<ThreadPanelProps> = {}) {
   return render(
     <ThreadPanel
-      open
+      asColumn={false}
+      thread={{ cuid: 'm1', message: parent(), replies: [], problem: null }}
       onClose={vi.fn()}
+      onRetry={vi.fn()}
+      focusRequest={0}
+      takesFocus={() => false}
       communityCuid="c1"
-      parent={parent()}
-      replies={[]}
       canWrite={false}
       hasField={false}
+      replyText={typedText()}
       onReply={() => Promise.resolve(true)}
       item={{} as ThreadPanelProps['item']}
       edited={null}
-      editedText=""
       onSaveEdit={() => Promise.resolve(true)}
       onCancelEdit={vi.fn()}
-      onEditTextChange={vi.fn()}
       onFocusLost={vi.fn()}
       {...props}
     />,
@@ -80,7 +82,10 @@ describe('the follow control of a chat thread (#1497)', () => {
   });
 
   it('shows no control for a deleted message', async () => {
-    renderPanel({ follow: { spaceCuid: 's1' }, parent: parent({ deleted_at: new Date() }) });
+    renderPanel({
+      follow: { spaceCuid: 's1' },
+      thread: { cuid: 'm1', message: parent({ deleted_at: new Date() }), replies: [], problem: null },
+    });
 
     await waitFor(() => expect(screen.getByText('First message')).toBeInTheDocument());
     expect(api.getMessage).not.toHaveBeenCalled();

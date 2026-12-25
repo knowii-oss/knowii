@@ -7,6 +7,8 @@ import { leaveAllPresenceChannels } from '../../../libs/common/src/lib/hooks/use
 import { fakeEcho, resetFakeEcho } from './test-utils/fake-echo';
 // No Inertia in this module either: it only holds the dates that the member cleared on the "Catch up" card (#1476)
 import { resetCatchUpState } from './Components/Notifications/catch-up-state';
+// It imports nothing: the texts that a chat keeps in the memory of the tab (#1582)
+import { forgetTypedTexts } from './Components/Chat/typed-texts';
 
 // The whole suite runs in parallel: a slow worker must not turn a late answer into a failure (the default is 1 second)
 configure({ asyncUtilTimeout: 3000 });
@@ -39,6 +41,7 @@ if (!('Echo' in window)) {
 
 afterEach(() => {
   cleanup();
+  forgetTypedTexts();
   // The presence channels stay joined a little after a page leaves them (#1187): never between two tests
   leaveAllPresenceChannels();
   resetFakeEcho();
