@@ -156,8 +156,7 @@ final class ReportableItems
     private static function urlForReader(ReportableItem $item): ?string
     {
         return match (true) {
-            // WARNING: aligned with commentAnchor() (CommentSection.tsx)
-            $item->model instanceof Comment => $item->pageUrl.'#comment-'.$item->model->cuid,
+            $item->model instanceof Comment && $item->pageUrl !== null => ItemAddress::ofComment($item->pageUrl, $item->model),
             $item->model instanceof ChatMessage && $item->model->conversation !== null => route('messages.show', ['communitySlug' => $item->community->slug, 'conversationCuid' => $item->model->conversation->cuid]),
             default => $item->pageUrl,
         };
@@ -181,7 +180,7 @@ final class ReportableItems
             copy: $post->body,
             editedAt: $post->edited_at,
             hasEditTime: true,
-            pageUrl: route('posts.show', ['communitySlug' => $community->slug, 'spaceSlug' => $post->space->slug, 'postSlug' => $post->slug]),
+            pageUrl: ItemAddress::ofPage($post, $community, $post->space),
         );
     }
 
@@ -204,7 +203,7 @@ final class ReportableItems
             copy: $comment->body,
             editedAt: $comment->edited_at,
             hasEditTime: true,
-            pageUrl: self::subjectUrl($subject, $community),
+            pageUrl: ItemAddress::ofPage($subject, $community, $subject->space),
         );
     }
 
@@ -281,7 +280,7 @@ final class ReportableItems
             copy: implode("\n\n", $lines),
             editedAt: null,
             hasEditTime: false,
-            pageUrl: route('resources.show', ['communitySlug' => $community->slug, 'spaceSlug' => $resource->space->slug, 'resourceSlug' => $resource->slug]),
+            pageUrl: ItemAddress::ofPage($resource, $community, $resource->space),
         );
     }
 
@@ -307,7 +306,7 @@ final class ReportableItems
             copy: self::eventCopy($event),
             editedAt: null,
             hasEditTime: false,
-            pageUrl: route('events.show', ['communitySlug' => $community->slug, 'spaceSlug' => $event->space->slug, 'eventSlug' => $event->slug]),
+            pageUrl: ItemAddress::ofPage($event, $community, $event->space),
         );
     }
 
@@ -369,16 +368,5 @@ final class ReportableItems
         }
 
         return implode("\n", $lines);
-    }
-
-    private static function subjectUrl(Post|CommunityResource|Event $subject, Community $community): string
-    {
-        $parameters = ['communitySlug' => $community->slug, 'spaceSlug' => $subject->space->slug];
-
-        return match (true) {
-            $subject instanceof Post => route('posts.show', [...$parameters, 'postSlug' => $subject->slug]),
-            $subject instanceof CommunityResource => route('resources.show', [...$parameters, 'resourceSlug' => $subject->slug]),
-            $subject instanceof Event => route('events.show', [...$parameters, 'eventSlug' => $subject->slug]),
-        };
     }
 }

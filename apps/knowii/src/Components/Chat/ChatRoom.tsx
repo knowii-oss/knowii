@@ -5,6 +5,7 @@ import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog
 import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
 import { HereNowButton } from '@/Components/Presence/HereNowButton';
+import { messageInAddress } from '@/Components/Notifications/notification-link';
 import { useTabVisible } from '@/Components/Notifications/use-tab-visible';
 import { TypingIndicator } from '@/Components/Presence/TypingIndicator';
 import { Button, cn, EmptyState, LoadMoreButton, useCoarsePointer, useFocusAfterRender, useMediaQuery } from '@/Components/ui';
@@ -83,16 +84,12 @@ const SPACE_MESSAGE_EVENTS = [
 // Pages of older messages that a link from a notification may load to reach its message (#1484)
 const JUMP_MAX_PAGES = 10;
 const JUMP_IN_THREAD_DELAY_MS = 300;
-const MESSAGE_HASH = '#message-';
 // How long the log is not live when older messages come: a screen reader looks at the change a little after it
 const QUIET_MS = 1000;
 
 type Place = 'room' | 'thread';
 
 const olderLoadedText = (count: number) => (count === 1 ? '1 older message loaded' : `${count} older messages loaded`);
-
-const messageInAddress = (): string | null =>
-  window.location.hash.startsWith(MESSAGE_HASH) ? decodeURIComponent(window.location.hash.slice(MESSAGE_HASH.length)) : null;
 
 /**
  * A chat room: messages in order, newest at the bottom, older ones on demand, threads when the backend has them (a column

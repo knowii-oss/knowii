@@ -6,6 +6,7 @@ import { FaChevronDown, FaChevronRight, FaLink, FaPen, FaReply, FaTrash } from '
 import { Button, Checkbox, ErrorBoundary, LoadMoreButton, MarkdownContent, RelativeTime, useFocusAfterRender } from '@/Components/ui';
 import { CommentForm } from './CommentForm';
 import { commentBecomesMarker, commentDeletionLine, commentsAfterDeletion } from './delete-rules';
+import { COMMENT_QUERY_PARAM, commentInAddress } from '@/Components/Notifications/notification-link';
 import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
 import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
@@ -123,15 +124,6 @@ export function withPage(comments: Comment[], page: Comment[]): Comment[] {
 }
 
 /**
- * The comment that the URL points to (`#comment-{cuid}`), if any
- */
-function commentInHash(): string | null {
-  const hash = window.location.hash;
-  const prefix = `#${commentAnchor('')}`;
-  return hash.startsWith(prefix) ? decodeURIComponent(hash.slice(prefix.length)) : null;
-}
-
-/**
  * The top-level comment of the thread that holds a comment (the comment itself, or the parent of a reply)
  */
 function threadOf(comments: Comment[], cuid: string): string | null {
@@ -244,7 +236,7 @@ export function CommentSection(props: CommentSectionProps) {
   // Collapsed threads (#1205), kept per post or resource in the browser. A link to a comment opens its thread.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => {
     const kept = new Set(readCollapsed(subjectCuid));
-    const target = commentInHash();
+    const target = commentInAddress();
     const thread = target ? threadOf(props.initialComments, target) : null;
     if (thread) {
       kept.delete(thread);
@@ -320,7 +312,7 @@ export function CommentSection(props: CommentSectionProps) {
   // Open the comment of the URL (#1205): on the first render, and when the hash changes (a link on the same page). A
   // comment of a later page is loaded first (ADR 0073)
   useEffect(() => {
-    const initial = commentInHash();
+    const initial = commentInAddress();
     if (initial) {
       if (threadOf(latest.current.comments, initial) === null) {
         void openTargetRef.current(initial);
@@ -329,7 +321,7 @@ export function CommentSection(props: CommentSectionProps) {
       }
     }
     const onHashChange = () => {
-      const target = commentInHash();
+      const target = commentInAddress();
       if (target) {
         void openTargetRef.current(target);
       }
@@ -339,8 +331,11 @@ export function CommentSection(props: CommentSectionProps) {
   }, []);
 
   const copyLink = async (comment: Comment) => {
-    const { origin, pathname, search } = window.location;
-    const url = `${origin}${pathname}${search}#${commentAnchor(comment.cuid)}`;
+    // The address of an email names a comment in its query (#1393): the link names this one only
+    const link = new URL(window.location.href);
+    link.searchParams.delete(COMMENT_QUERY_PARAM);
+    link.hash = commentAnchor(comment.cuid);
+    const url = link.href;
     try {
       await navigator.clipboard.writeText(url);
       showToast({ severity: 'success', summary: 'Link copied' });

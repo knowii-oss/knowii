@@ -498,7 +498,8 @@ describe('CommentSection permalinks and collapsed threads (#1205)', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it('copies the link to a reply', async () => {
+  it('copies the link to a reply, without the comment that the address of an email named', async () => {
+    window.history.replaceState(null, '', '/community/c/space/s/post/p?comment=c1');
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     renderSection();
@@ -618,6 +619,17 @@ describe('CommentSection pages (ADR 0073)', () => {
   it('loads the pages until the comment of a link, and gives it the focus in its collapsed thread', async () => {
     window.localStorage.setItem('knowii:collapsed-comments:post', JSON.stringify(['c2']));
     window.history.replaceState(null, '', '/community/c/space/s/post/p#comment-c2');
+    vi.spyOn(knowiiApiClient.communities.comments, 'list').mockResolvedValue({ ok: true, message: '', data: second });
+
+    renderSection({ initialComments: first, initialPagination: onePage(first, 2, 4).pagination });
+
+    await waitFor(() => expect(document.getElementById('comment-c2')).toHaveFocus());
+    expect(screen.getByText('Second')).toBeInTheDocument();
+  });
+
+  it('opens the comment that the address of an email names in its query (#1393)', async () => {
+    window.localStorage.setItem('knowii:collapsed-comments:post', JSON.stringify(['c2']));
+    window.history.replaceState(null, '', '/community/c/space/s/post/p?comment=c2');
     vi.spyOn(knowiiApiClient.communities.comments, 'list').mockResolvedValue({ ok: true, message: '', data: second });
 
     renderSection({ initialComments: first, initialPagination: onePage(first, 2, 4).pagination });
