@@ -330,7 +330,7 @@ export default function UpdateProfileInformationForm(props: Props) {
             form.setData('email', e.target.value);
             form.clearErrors('email');
           }}
-          autoComplete="username"
+          autoComplete="email"
           required
           // An address that was never verified can be corrected (#1706): the link goes to the new address, as a change
           disabled={form.processing}
@@ -434,7 +434,8 @@ export default function UpdateProfileInformationForm(props: Props) {
             form.clearErrors('username');
             validateUsernameLocally(e.target.value);
           }}
-          autoComplete="username"
+          // A member signs in with the email address: the username is the public name
+          autoComplete="nickname"
           disabled={form.processing || userEmailNotVerified}
           required
           invalid={!!form.errors.username}
@@ -520,6 +521,7 @@ export default function UpdateProfileInformationForm(props: Props) {
           wrapperClassName="mt-1"
           id="phone"
           type="tel"
+          autoComplete="tel"
           value={form.data.phone || ''}
           onChange={(e) => {
             form.setData('phone', e.target.value);
@@ -547,6 +549,8 @@ export default function UpdateProfileInformationForm(props: Props) {
                 wrapperClassName="mt-1"
                 id={link as string}
                 type="url"
+                // The page of the person. The other links are not that address: a browser must not write it in them
+                autoComplete={link === 'social_link_website' ? 'url' : undefined}
                 placeholder="https://..."
                 value={(form.data[link as keyof typeof form.data] as string) || ''}
                 onChange={(e) => {
