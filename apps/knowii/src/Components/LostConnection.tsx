@@ -12,7 +12,8 @@ export const LOST_CONNECTION = {
  * answer with nothing in it, as a proxy gives when the application behind it does not run.
  *
  * Without it, Inertia says nothing in the first case, and opens its error dialog, an empty white panel, in the second one. A
- * load in the background (a live update) has no message: nobody waits for it, and it never opens the empty panel. The page on the screen stays, so that the person can try again.
+ * load in the background (a live update) has no message: nobody waits for it, and it never opens the empty panel. The
+ * page on the screen stays, so that the person can try again.
  *
  * In `main.tsx`, next to the toaster: the message shows on every page.
  */
