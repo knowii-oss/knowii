@@ -430,6 +430,7 @@ export function ChatRoom(props: ChatRoomProps) {
           id="chat-composer"
           communityCuid={props.communityCuid}
           label={props.composerLabel}
+          placeholder="Write a message"
           onSend={(body) => send(body)}
           onEditLast={editLast}
           onTypingChange={(typing) => onTypingChange('', typing)}

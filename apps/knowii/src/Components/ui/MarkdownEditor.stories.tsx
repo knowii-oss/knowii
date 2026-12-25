@@ -149,7 +149,7 @@ function fileInput(canvasElement: HTMLElement): HTMLInputElement {
  * The editor of the Markdown of a post, a comment or a message: a Write tab (the text, a toolbar and the shortcuts
  * Ctrl+B, Ctrl+I, Ctrl+K and Ctrl+E) and a Preview tab (the renderer of the server). With `mentions`, "@" suggests
  * members; with `images`, the toolbar, a paste and a drop add images with their descriptions; a video address goes alone
- * on its line. For a short text without formatting, use a `Textarea`.
+ * on its line. With `compact`, it is one row where it has little room. For a short text without formatting, use a `Textarea`.
  *
  * In these stories the preview, the upload and the search of the members are local stand-ins.
  *
@@ -226,6 +226,39 @@ export const KeyboardPath: Story = {
       await expect(canvas.getByRole('textbox', { name: LABEL })).toHaveAccessibleDescription(
         'The members of Vegetables read it in the space.',
       );
+    });
+  },
+};
+
+/**
+ * `compact`, for the message field of a chat: where the editor has little room (its container is under 36rem wide, or the
+ * window is under 36rem high), it is one row. The button "Formatting and preview" (`aria-expanded`) shows the tabs, the
+ * toolbar and the Markdown hint, and the field grows with its text. The place gives the container: an element with the class
+ * `@container` around the editor. With more room, the editor is the usual one.
+ */
+export const Compact: Story = {
+  args: { compact: true, rows: 2, value: '', placeholder: 'Write a message' },
+  decorators: [
+    (Story) => (
+      <div className="@container max-w-xs">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const button = canvas.getByRole('button', { name: 'Formatting and preview' });
+
+    await step('The button shows the tabs and the toolbar', async () => {
+      await expect(button).toHaveAttribute('aria-expanded', 'false');
+      await userEvent.click(button);
+      await expect(button).toHaveAttribute('aria-expanded', 'true');
+      await expect(canvas.getByRole('toolbar', { name: 'Formatting' })).toBeInTheDocument();
+    });
+
+    await step('The button hides them again', async () => {
+      await userEvent.click(button);
+      await expect(button).toHaveAttribute('aria-expanded', 'false');
     });
   },
 };
