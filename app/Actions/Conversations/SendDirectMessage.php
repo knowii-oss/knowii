@@ -56,6 +56,10 @@ class SendDirectMessage implements SendsDirectMessages
      */
     public static function write(User $user, Conversation $conversation, string $body, array $otherIds): ChatMessage
     {
+        // Before the message gets its id: the messages of a conversation are stored in the order of their ids, and an email
+        // that notes the newest one leaves no older one behind (ADR 0084, point 36)
+        Conversation::query()->whereKey($conversation->id)->lock('for no key update')->value('id');
+
         $message = ChatMessage::create([
             'community_id' => $conversation->community_id,
             'conversation_id' => $conversation->id,

@@ -578,6 +578,7 @@ test('the member export holds the suppression and the email choices; an account 
         'status' => 'sent',
         'provider_email_id' => 'em-1',
         'notifications' => [$line->cuid],
+        'conversations' => [],
         'claimed_at' => '2026-11-23T10:00:00+00:00',
         'sent_at' => '2026-11-23T10:00:00+00:00',
         'created_at' => '2026-11-23T10:00:00+00:00',
