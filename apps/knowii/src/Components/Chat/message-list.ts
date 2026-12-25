@@ -179,7 +179,7 @@ export interface NewMessagesLine {
 /**
  * The line of new messages after a read (#1849). It counts as the unread counts of the server do: not the messages of the
  * member, sent from another tab or device, and not the deleted ones. A reader who did not reach the bottom since the last read
- * (`reachedBottom`) did not read what the line counts: it stays, and counts on.
+ * with new messages (`reachedBottom`) did not read what the line counts: it stays, and counts on.
  */
 export function newMessagesLine(
   line: NewMessagesLine | null,

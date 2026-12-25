@@ -30,8 +30,10 @@ vi.mock('@inertiajs/react', async (original) => ({
 const chat = knowiiApiClient.communities.chat;
 const conversations = knowiiApiClient.communities.conversations;
 const CHANNEL = 'community.c1.space.s1';
-// The pages of the server are smaller here: the limit of a read is 10 pages, so 50 messages
+// The pages of the server are smaller here: the limit of a read is 10 pages, so 50 messages, or fewer in a test that needs a
+// longer log
 const PAGE_SIZE = 5;
+let pageSize = PAGE_SIZE;
 
 type Page = ApiResult<{ messages: ChatMessage[]; hasMore: boolean }>;
 
@@ -59,7 +61,7 @@ const refused = (status: number) => ({ ok: false as const, status, message: 'The
 let server: ChatMessage[];
 const pageBefore = (before?: string): Page => {
   const end = before === undefined ? server.length : server.findIndex((item) => item.cuid === before);
-  const start = Math.max(0, end - PAGE_SIZE);
+  const start = Math.max(0, end - pageSize);
   return ok({ messages: server.slice(start, end), hasMore: start > 0 });
 };
 const changeOnServer = (number: number, extra: Partial<ChatMessage>) => {
@@ -76,8 +78,8 @@ const room = (props: Partial<ChatRoomProps> = {}) => (
       composerLabel="Message General"
       backend={spaceBackend}
       live={{ type: 'space', communityCuid: 'c1', spaceCuid: 's1' }}
-      initialMessages={server.slice(-PAGE_SIZE)}
-      hasMore={server.length > PAGE_SIZE}
+      initialMessages={server.slice(-pageSize)}
+      hasMore={server.length > pageSize}
       firstUnreadCuid={null}
       currentUserCuid="me"
       canWrite
@@ -126,6 +128,7 @@ const inMessage = (id: string) => within(document.getElementById(id) as HTMLElem
 const thumbOf = (id: string) => inMessage(id).getByRole('button', { name: /^👍/ });
 
 beforeEach(() => {
+  pageSize = PAGE_SIZE;
   server = range(1, 3);
   Element.prototype.scrollIntoView = vi.fn();
   vi.spyOn(chat, 'markAsRead').mockResolvedValue(ok(undefined));
@@ -327,6 +330,26 @@ describe('after a very long time without a connection (#1849)', () => {
     }
   });
 
+  it('leaves no gap under a message that came live while the read of a second loss waits', async () => {
+    vi.useFakeTimers();
+    try {
+      render(room());
+      const ends = slowPages();
+      await reconnect();
+      server = range(1, 60);
+      await reconnect();
+      vi.mocked(chat.list).mockImplementation((_community, _space, before) => Promise.resolve(pageBefore(before)));
+      // The first answer is of the time before the second loss
+      await ends[0]?.();
+      await comes(message(61));
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+
+      expect(shown()).toEqual(texts(12, 61));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('closes an open edit whose message left the log and was deleted in that time', async () => {
     server = [message(1, {}, 'me'), ...range(2, 3)];
     render(room());
@@ -486,6 +509,34 @@ describe('the open thread after a lost connection (#1849)', () => {
     await answer();
 
     expect(thumbOf('thread-message-m1')).toHaveAccessibleName(/^👍: 2/);
+  });
+
+  it('keeps an own reaction to a reply too', async () => {
+    const reacted = { ...reply, reactions: thumbs(1, false) };
+    vi.mocked(chat.thread).mockResolvedValue(ok({ message: first, replies: [reacted] }));
+    render(room());
+    await openThread();
+    const answer = slowThread({ message: first, replies: [reacted] });
+    await reconnect();
+    toggleGives(2);
+    await userEvent.click(thumbOf('thread-message-m9'));
+
+    await answer();
+
+    expect(thumbOf('thread-message-m9')).toHaveAccessibleName(/^👍: 2/);
+  });
+
+  it('shows the missed edit of a reply that came live before', async () => {
+    render(room());
+    await openThread();
+    vi.mocked(chat.get).mockResolvedValue(ok(reply));
+    await act(async () => emitSocketEvent(CHANNEL, 'space.message.created', { space_cuid: 's1', message_cuid: 'm9', parent_cuid: null }));
+    expect(document.getElementById('thread-message-m9')).toHaveTextContent('Text 9.');
+    vi.mocked(chat.thread).mockResolvedValue(ok({ message: first, replies: [{ ...reply, body_html: '<p>Edited</p>' }] }));
+
+    await reconnect();
+
+    expect(document.getElementById('thread-message-m9')).toHaveTextContent('Edited');
   });
 
   it('shows the missed edit, also after an own reaction to the message of before', async () => {
@@ -654,6 +705,35 @@ describe('the place of the reader after a lost connection (#1849)', () => {
   });
 
   it.each([
+    ['nothing', []],
+    ['only an own message of another device', [message(13, {}, 'me')]],
+  ])('is counted from that visit also when a loss with %s came in between', async (_between, between) => {
+    vi.useFakeTimers();
+    try {
+      render(room({ initialMessages: server, hasMore: false }));
+      scrollTo(350);
+      server = range(1, 12);
+      await reconnect();
+      expect(line()).toHaveTextContent('2 new messages');
+      scrollTo(800);
+      scrollTo(350);
+      server = [...server, ...between];
+      await reconnect();
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      // The line of before stays: nothing took its place
+      expect(line()?.nextElementSibling).toHaveAttribute('id', 'message-m11');
+      server = [...server, ...range(14, 15)];
+      await reconnect();
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+
+      expect(line()).toHaveTextContent('2 new messages');
+      expect(line()?.nextElementSibling).toHaveAttribute('id', 'message-m14');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
     ['nothing', 55, null],
     ['a few messages', 58, '3 new messages'],
   ])('stays in a log that is longer than the longest read when they missed %s', async (_missed, last, text) => {
@@ -697,12 +777,14 @@ describe('the place of the reader after a lost connection (#1849)', () => {
   it('stays after more live messages than a read holds: nothing is missing under them', async () => {
     vi.useFakeTimers();
     try {
-      server = range(1, 10);
+      // A read holds 10 messages
+      pageSize = 1;
+      server = range(1, 8);
       render(room({ initialMessages: server, hasMore: false }));
       scrollTo(150);
       const before = placeOf('m2');
       await reconnect();
-      for (let number = 11; number <= 65; number++) {
+      for (let number = 9; number <= 19; number++) {
         await comes(message(number));
       }
       // A change of an older message says nothing about the newest ones
@@ -710,7 +792,7 @@ describe('the place of the reader after a lost connection (#1849)', () => {
       await act(() => vi.advanceTimersByTimeAsync(3000));
       await reconnect();
 
-      expect(shown()).toEqual(texts(1, 65));
+      expect(shown()).toEqual(texts(1, 19));
       expect(placeOf('m2')).toBe(before);
     } finally {
       vi.useRealTimers();
@@ -757,6 +839,43 @@ describe('the place of the reader when older messages load', () => {
 
     expect(shown()).toEqual(texts(1, 20));
     expect(place()).toBe(before);
+  });
+
+  it('is the place of now in a short log, also after a scroll that ended near the bottom', async () => {
+    server = range(1, 10);
+    render(room());
+    log().scrollTop = 0;
+    fireEvent.scroll(log());
+    const ends = slowPages();
+    fireEvent.click(screen.getByRole('button', { name: 'Load older messages' }));
+    log().scrollTop = 50;
+    fireEvent.scroll(log());
+    const place = () => document.getElementById('message-m6')?.getBoundingClientRect().top;
+    const before = place();
+
+    await ends[0]?.();
+
+    expect(shown()).toEqual(texts(1, 10));
+    expect(place()).toBe(before);
+  });
+
+  it('is the bottom for a reader who went there, when the page does not join the log', async () => {
+    server = range(1, 10);
+    render(room());
+    const ends = slowPages();
+    fireEvent.click(screen.getByRole('button', { name: 'Load older messages' }));
+    vi.mocked(chat.list).mockImplementation((_community, _space, before) => Promise.resolve(pageBefore(before)));
+    log().scrollTop = 100;
+    fireEvent.scroll(log());
+    // The read cuts the log
+    server = range(1, 70);
+    await reconnect();
+    expect(shown()).toEqual(texts(21, 70));
+
+    await ends[0]?.();
+    await comes(message(71));
+
+    expect(log().scrollTop).toBe(5100);
   });
 
   it('is right after the last page too, and the messages take the focus of the button', async () => {
