@@ -64,6 +64,14 @@ final class NotificationMailRhythm
     }
 
     /**
+     * The first slot after this moment, whatever the rhythm
+     */
+    public static function slotAfter(CarbonImmutable $moment, NotificationMailChoices $choices): CarbonImmutable
+    {
+        return self::slotFrom($moment->addSecond(), $choices);
+    }
+
+    /**
      * The moment itself outside the quiet hours, else their end
      */
     public static function afterQuietHours(CarbonImmutable $moment, NotificationMailChoices $choices): CarbonImmutable
