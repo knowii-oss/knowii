@@ -272,7 +272,9 @@ describe('the decision of the team on a report (#1394, design 6.4 point 6)', () 
     await expectNoAxeViolations();
   });
 
-  it('gives the page the message of a decision that came first, and of an item that went', async () => {
+  it('gives the page the message of a refusal, and shows it next to "Save decision", in view, with the fields as they were', async () => {
+    const inView = vi.fn();
+    Element.prototype.scrollIntoView = inView;
     const decide = decideReturns({ ok: false, status: 409, message: 'Ana Admin decided already: Kept.', errors: {} });
     const { onStale, onDecided } = renderForm();
 
@@ -285,8 +287,12 @@ describe('the decision of the team on a report (#1394, design 6.4 point 6)', () 
 
     await waitFor(() => expect(onStale).toHaveBeenCalledWith('This post is no longer there.'));
     expect(onDecided).not.toHaveBeenCalled();
-    // The page says it: the form shows no line of its own
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('This post is no longer there.');
+    expect(screen.getByRole('button', { name: 'Save decision' }).parentElement?.parentElement).toContainElement(alert);
+    expect(inView.mock.contexts.at(-1)).toBe(alert);
+    expect(inView).toHaveBeenLastCalledWith({ block: 'nearest' });
+    expect(screen.getByRole('button', { name: 'Save decision' })).toHaveFocus();
   });
 
   it('keeps "Save decision" busy and in the tab order while it sends', async () => {

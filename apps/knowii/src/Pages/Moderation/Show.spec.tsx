@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
@@ -124,12 +124,16 @@ async function expectNoAxeViolations() {
   expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
 }
 
-function renderPage(moderationCase: ModerationCase) {
-  return render(
+function page(moderationCase: ModerationCase) {
+  return (
     <AppDataProvider>
       <ModerationShowPage community={community} spaceGroups={[]} moderationCase={moderationCase} />
-    </AppDataProvider>,
+    </AppDataProvider>
   );
+}
+
+function renderPage(moderationCase: ModerationCase) {
+  return render(page(moderationCase));
 }
 
 describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
@@ -234,30 +238,10 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
     expect(screen.queryByRole('link', { name: 'Open the event' })).toBeNull();
     post.unmount();
 
-    // The team kept it: there is nothing left to cancel first
+    // A closed case has no link
     renderPage({ ...event, status: 'decided', content_action: 'kept', decided_at: new Date('2026-12-20T09:00:00Z') });
     expect(screen.queryByRole('radio', { name: 'Keep it' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Open the event' })).toBeNull();
-  });
-
-  it('says that an event must be cancelled first, and keeps the form and the link to the event', async () => {
-    vi.spyOn(knowiiApiClient.communities.moderationCases, 'decide').mockResolvedValue({
-      ok: false,
-      status: 422,
-      message: 'Cancel it first, so members are told.',
-      errors: {},
-    });
-    const user = userEvent.setup();
-    renderPage({ ...openCase, item_kind: 'event' });
-
-    await user.click(screen.getByRole('radio', { name: 'Remove the event' }));
-    await user.click(screen.getByRole('button', { name: /Which rule does it break\?/ }));
-    await user.click(await screen.findByRole('option', { name: 'Spam' }));
-    await user.click(screen.getByRole('button', { name: 'Save decision' }));
-
-    expect(await screen.findByText('Cancel it first, so members are told.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open the event' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save decision' })).toBeInTheDocument();
   });
 
   it('gives no link to a direct message that changed since the report: only its participants open a conversation', () => {
@@ -388,9 +372,42 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
 
+    // One alert, next to "Save decision" while the case is open
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(within(screen.getByRole('region', { name: 'Your decision' })).getByRole('alert')).toHaveTextContent(message);
     expect(router.reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['moderationCase', 'community'] }));
     await expectNoAxeViolations();
+  });
+
+  it.each([
+    [
+      'decided',
+      {
+        status: 'decided' as const,
+        result: 'Kept',
+        content_action: 'kept' as const,
+        decided_by: ana,
+        decided_at: new Date('2026-12-20T09:00:00Z'),
+      },
+    ],
+    ['gone', { current: null }],
+  ])('says the answer at the top once the form is gone: the case is %s, and the focus is there', async (state, changes) => {
+    const message = 'The answer of the server.';
+    vi.spyOn(knowiiApiClient.communities.moderationCases, 'decide').mockResolvedValue({ ok: false, status: 409, message, errors: {} });
+    const { rerender } = renderPage(openCase);
+    await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+    await screen.findByRole('alert');
+
+    // The page loads the case again
+    rerender(page({ ...openCase, ...changes }));
+    const { onSuccess } = vi.mocked(router.reload).mock.lastCall?.[0] as { onSuccess: () => void };
+    act(() => onSuccess());
+
+    expect(screen.queryByRole('button', { name: 'Save decision' })).not.toBeInTheDocument();
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(message);
+    const focused = state === 'decided' ? screen.getByText('Decided by Ana Admin on Dec 20, 2026: Kept.') : alert;
+    await waitFor(() => expect(focused).toHaveFocus());
   });
 
   describe('the window of a direct message (design 5.3)', () => {

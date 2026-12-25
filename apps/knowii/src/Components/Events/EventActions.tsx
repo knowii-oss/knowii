@@ -38,9 +38,10 @@ type Action = 'publish' | 'cancel' | 'publish-again' | 'draft' | 'duplicate' | '
  * "Answers" (#1515, design 6.4 point 3) is next to "Edit" for the readers of the answers (`permissions.canViewAnswers`:
  * the host, the owner and the admins, never for a draft, never a moderator). It opens the list in a dialog.
  *
- * "Cancel it first" (#1516, design 7.2 point 3): when the server would refuse the delete (`mustCancelBeforeDelete`: a
- * published event that is not over, with a Yes or a Replay only answer), "Delete" asks "Cancel this event first?" and its
- * "Cancel event" runs the cancel of the menu. A refusal of the server after the page loaded shows in the alert, as today.
+ * "Cancel it first" (#1516, design 7.2 point 3): when the server would refuse the delete (`mustCancelBeforeDelete`: an
+ * own event, or an event without a host, that is published and not over, with a Yes or a Replay only answer), "Delete"
+ * asks "Cancel this event first?" and its "Cancel event" runs the cancel of the menu. The team removes the event of
+ * another host in one step. A refusal of the server after the page loaded shows in the alert, as today.
  *
  * "Report this event" (#1394, reports design 6.1): for a member who is not the host. It is often the only entry of the menu.
  * "Delete" on the event of another host asks for the rule that it breaks and a note, which the host reads.
