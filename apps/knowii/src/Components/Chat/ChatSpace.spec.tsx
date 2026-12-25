@@ -7,6 +7,7 @@ import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { stubPointer } from '@/test-utils/pointer';
 import { emitPresenceHere, emitSocketEvent, emitWhisper, joinedPresenceChannels, sentWhispers } from '@/test-utils/fake-echo';
 import { ChatSpace } from './ChatSpace';
+import { WithModerationRules } from '@/test-utils/moderation-rules';
 
 // The room writes the open thread in the address (use-thread-address.ts)
 vi.mock('@inertiajs/react', async (original) => ({
@@ -56,6 +57,7 @@ function renderChat(
         showsOnlineStatus={presence?.visible ?? true}
       />
     </AppDataProvider>,
+    { wrapper: WithModerationRules },
   );
 }
 

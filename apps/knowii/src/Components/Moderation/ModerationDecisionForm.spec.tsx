@@ -5,6 +5,7 @@ import axe from 'axe-core';
 import type { ModerationCase } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { ModerationDecisionForm } from './ModerationDecisionForm';
+import { WithModerationRules } from '@/test-utils/moderation-rules';
 
 vi.mock('@inertiajs/react', () => ({
   router: { on: () => () => undefined, visit: vi.fn(), reload: vi.fn() },
@@ -59,6 +60,7 @@ function renderForm(changes: Partial<ModerationCase> = {}, contactEmail = 'help@
       onDecided={onDecided}
       onStale={onStale}
     />,
+    { wrapper: WithModerationRules },
   );
   return { ...view, onDecided, onStale };
 }

@@ -67,11 +67,15 @@ vi.mock('@/Layouts/AppLayout', async () => {
 });
 vi.mock('@/Components/Spaces/CommunityShell', async () => {
   const { ReportContext } = await import('@/Components/Reports/report-context');
+  const { ModerationRulesProvider } = await import('@/Components/Moderation/ModerationRules');
   return {
-    CommunityShell: ({ children }: { children: React.ReactNode }) => (
-      <ReportContext.Provider value={{ canReport: shared.canReport, report: shared.report }}>
-        <div>{children}</div>
-      </ReportContext.Provider>
+    // As the shell: the reports and the rules of a removal, for its content only
+    CommunityShell: ({ community, children }: { community: Community; children: React.ReactNode }) => (
+      <ModerationRulesProvider community={community}>
+        <ReportContext.Provider value={{ canReport: shared.canReport, report: shared.report }}>
+          <div>{children}</div>
+        </ReportContext.Provider>
+      </ModerationRulesProvider>
     ),
   };
 });

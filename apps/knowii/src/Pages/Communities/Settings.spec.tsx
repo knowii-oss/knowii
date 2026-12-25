@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import type { AccessGroup, Community, CommunityPermissions } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { router } from '@inertiajs/react';
+import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
+import { sentenceText } from '@/test-utils/sentence-text';
 import CommunitySettingsPage from './Settings';
 
 // The live events that the page listens to, and the visits that a guard can stop
@@ -135,6 +137,54 @@ const renderPage = (changes: Partial<CommunityPermissions> = {}) =>
       <CommunitySettingsPage community={community} spaceGroups={[]} permissions={{ ...permissions, ...changes }} currentRole="owner" />
     </AppDataProvider>,
   );
+
+describe('the removal of a member in the community settings (#1480)', () => {
+  it('shows what the member reads about the chosen rule: the page has no CommunityShell', async () => {
+    const page = <T,>(items: T[]) => ({
+      items,
+      pagination: { limit: 20, offset: 0, previousOffset: null, nextOffset: null, currentPage: 1, pageCount: 1, totalCount: items.length },
+    });
+    const bruno = {
+      cuid: 'b',
+      name: 'Bruno',
+      username: 'bruno',
+      headline: '',
+      role: 'member' as const,
+      member_since: '2026-11-01T10:00:00.000000Z',
+      tags: [],
+      in_member_list: true,
+    };
+    vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue({ ok: true, message: '', data: page([bruno]) });
+    vi.spyOn(knowiiApiClient.communities.invitations, 'list').mockResolvedValue({ ok: true, message: '', data: page([]) });
+    vi.spyOn(knowiiApiClient.communities.members, 'joinBlocks').mockResolvedValue({ ok: true, message: '', data: [] });
+    const user = userEvent.setup();
+    render(
+      <AppDataProvider>
+        <CommunitySettingsPage
+          community={{ ...community, moderation_rules: MODERATION_RULES }}
+          spaceGroups={[]}
+          permissions={
+            {
+              canAddCommunityMembers: true,
+              canUpdateCommunityMembers: true,
+              canRemoveCommunityMembers: true,
+              canRemoveMembersForContent: true,
+            } as CommunityPermissions
+          }
+          currentRole="owner"
+        />
+      </AppDataProvider>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Remove Bruno' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove Bruno?' });
+    await user.click(within(dialog).getByRole('radio', { name: 'Because of what they wrote or their profile' }));
+    await user.click(within(dialog).getByRole('button', { name: /Which rule does it break\?/ }));
+    await user.click(await screen.findByRole('option', { name: 'Spam' }));
+
+    expect(within(dialog).getByText(sentenceText(`What Bruno reads: ${SPAM_RULE}`))).toBeInTheDocument();
+  });
+});
 
 describe('the section "New members" of the community settings (#1398, design 6.1)', () => {
   it('comes after "Who can join"', async () => {

@@ -38,6 +38,15 @@ describe('RemovalRuleFields, the sentence of the chosen rule (#1480)', () => {
     expect(screen.queryByText(/reads:/)).not.toBeInTheDocument();
   });
 
+  it('fails without a provider: a dialog that would miss the sentence cannot pass a test', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    expect(() =>
+      render(<RemovalRuleFields name="Ana" ground={null} onGroundChange={vi.fn()} note="" onNoteChange={vi.fn()} errors={{}} />),
+    ).toThrow('The fields of a removal need a <ModerationRulesProvider>');
+    vi.restoreAllMocks();
+  });
+
   it('keeps the error of the rule in the description', () => {
     renderFields('policy_spam', rules, 'Choose the rule that it breaks.');
 
