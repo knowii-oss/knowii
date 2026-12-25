@@ -58,7 +58,7 @@ class SendIllegalReportMail implements ShouldBeEncrypted, ShouldQueue
             }
             $context = ['community' => $report->community->cuid, 'case' => $report->moderationCase->cuid];
             if ($report->reporter_id === null) {
-                Log::info('Mail of a report against the law not sent: its reporter deleted the account', $context);
+                Log::warning('Mail of a report against the law not sent: its reporter deleted the account', $context);
 
                 return;
             }
