@@ -6,7 +6,7 @@ import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
 import type { ListLayout } from '@/test-utils/list-layout';
-import { stubListLayout } from '@/test-utils/list-layout';
+import { stubListLayout, stubMessagePlaces } from '@/test-utils/list-layout';
 import { spaceChatBackend } from './chat-backend';
 import { ChatRoom } from './ChatRoom';
 import type { ChatRoomProps } from './ChatRoom';
@@ -297,6 +297,7 @@ describe('the place in the messages (#1582)', () => {
   const nextFrame = () => act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
 
   it('"Load older messages" keeps the messages that the member reads when the answer comes', async () => {
+    stubMessagePlaces(log, () => 200, 400);
     const page = pending<ReturnType<typeof ok<{ messages: ChatMessage[]; hasMore: boolean }>>>();
     vi.spyOn(chat, 'list').mockReturnValue(page.promise);
     render(room({ initialMessages: five, hasMore: true }));
@@ -314,6 +315,7 @@ describe('the place in the messages (#1582)', () => {
 
   it('"Load older messages" keeps the place when almost the whole log was in view', async () => {
     layout.scrollHeight = perMessage(90);
+    stubMessagePlaces(log, () => 90, 400);
     vi.spyOn(chat, 'list').mockResolvedValue(ok({ messages: older, hasMore: false }));
     render(room({ initialMessages: five, hasMore: true }));
     scrollTo(log(), 0);

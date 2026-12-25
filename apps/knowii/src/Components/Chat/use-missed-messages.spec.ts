@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { ChatMessage } from '@knowii/common';
 import type { ChatBackend } from './chat-backend';
-import type { NewestMessages } from './message-list';
+import type { NewestMessages, ReadTarget } from './message-list';
 import { CATCH_UP_GAP_MS, CATCH_UP_MAX_PAGES, CATCH_UP_PAGE_TIMEOUT_MS, useMissedMessages } from './use-missed-messages';
 
 type Page = Awaited<ReturnType<ChatBackend['list']>>;
@@ -19,13 +19,11 @@ const refused = (status: number): Page => ({ ok: false, status, message: 'No', e
 const list = vi.fn<ChatBackend['list']>();
 const onRead = vi.fn<(newest: NewestMessages) => void>();
 
-const start = (oldest: string | null = 'm1') => renderHook(() => useMissedMessages(list, onStart(oldest), onRead)).result;
-const starts = new Map<string | null, () => string | null>();
-// The same function at each render, as the room gives it
-const onStart = (oldest: string | null) => {
-  const known = starts.get(oldest) ?? (() => oldest);
-  starts.set(oldest, known);
-  return known;
+const target = (oldest: string | null, joint = oldest): ReadTarget => ({ oldest, joint });
+const start = (reaches = target('m1')) => {
+  // The same function at each render, as the room gives it
+  const onStart = () => reaches;
+  return renderHook(() => useMissedMessages(list, onStart, onRead)).result;
 };
 const read = (hook: ReturnType<typeof start>) => act(async () => hook.current.read());
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -46,7 +44,7 @@ describe('the read of the missed messages (#1849)', () => {
     await read(start());
 
     expect(list.mock.calls).toEqual([[undefined]]);
-    expect(onRead).toHaveBeenCalledExactlyOnceWith({ messages: messages(1, 50), hasMore: true, oldestShown: 'm1' });
+    expect(onRead).toHaveBeenCalledExactlyOnceWith({ messages: messages(1, 50), hasMore: true, target: target('m1') });
   });
 
   it('goes back page after page to the oldest message of the room, and gives all of them once', async () => {
@@ -55,7 +53,7 @@ describe('the read of the missed messages (#1849)', () => {
     await read(start());
 
     expect(list.mock.calls).toEqual([[undefined], ['m101'], ['m51']]);
-    expect(onRead).toHaveBeenCalledExactlyOnceWith({ messages: messages(1, 150), hasMore: true, oldestShown: 'm1' });
+    expect(onRead).toHaveBeenCalledExactlyOnceWith({ messages: messages(1, 150), hasMore: true, target: target('m1') });
   });
 
   it('stops at the start of the chat', async () => {
@@ -64,7 +62,7 @@ describe('the read of the missed messages (#1849)', () => {
     await read(start());
 
     expect(list).toHaveBeenCalledTimes(2);
-    expect(onRead).toHaveBeenCalledExactlyOnceWith({ messages: messages(2, 100), hasMore: false, oldestShown: 'm1' });
+    expect(onRead).toHaveBeenCalledExactlyOnceWith({ messages: messages(2, 100), hasMore: false, target: target('m1') });
   });
 
   it('stops at its limit, and says that older messages exist', async () => {
@@ -84,7 +82,7 @@ describe('the read of the missed messages (#1849)', () => {
   it('reads one page for an empty room', async () => {
     list.mockResolvedValue(page(51, 100));
 
-    await read(start(null));
+    await read(start(target(null)));
 
     expect(list).toHaveBeenCalledTimes(1);
     expect(onRead).toHaveBeenCalledOnce();
@@ -148,10 +146,19 @@ describe('the read of the missed messages (#1849)', () => {
     expect(hook.current.failed).toBe(false);
   });
 
+  it('goes on beyond the oldest message of the room when no message is sure: others can be missing under it', async () => {
+    list.mockResolvedValueOnce(page(51, 100)).mockResolvedValueOnce(page(1, 50, false));
+
+    await read(start(target('m60', null)));
+
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
   it('is over when the room goes away', async () => {
+    const onStart = () => target('m1');
     let end: () => void = () => undefined;
     list.mockReturnValue(new Promise((resolve) => (end = () => resolve(page(51, 100)))));
-    const { result, unmount } = renderHook(() => useMissedMessages(list, onStart('m1'), onRead));
+    const { result, unmount } = renderHook(() => useMissedMessages(list, onStart, onRead));
     await read(result);
 
     unmount();

@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
-import type { ChatMessage } from '@knowii/common';
+import type { ChatMessage, ReactionSummary } from '@knowii/common';
 import type { ChatBackend } from './chat-backend';
-import { withMessage } from './message-list';
+import { ReceivedMessages, withMessage, withReactions } from './message-list';
 
 /**
  * The thread that a room shows beside its messages, or over them
@@ -31,14 +31,19 @@ const GONE_STATUSES = [403, 404, 422];
 export interface OpenThreadState {
   thread: OpenThread | null;
   /**
-   * Shows the thread of a message, or closes it (null), and loads it again. Resolves true when this request gave the thread:
-   * false when it failed, or when another thread opened or this one closed meanwhile
+   * Shows the thread of a message, or closes it (null), and loads it again. Resolves true when the thread is there:
+   * false when it did not load, or when another thread opened or this one closed meanwhile
    */
   show: (cuid: string | null) => Promise<boolean>;
   /**
    * A message that is new or that changed: it goes in the open thread when it is its first message or one of its replies
    */
   receive: (message: ChatMessage) => void;
+  /**
+   * The member reacted to a message of the thread: only its reactions change, because its text can be newer than the one that
+   * the member reacted to
+   */
+  react: (cuid: string, reactions: ReactionSummary) => void;
 }
 
 /**
@@ -54,15 +59,14 @@ export function useOpenThread(
     const cuid = fetchThread ? firstCuid() : null;
     return cuid === null ? null : { cuid, message: findMessage(cuid), replies: null, problem: null };
   });
-  const lastRequest = useRef(0);
+  // The last request, and what it gives
+  const last = useRef<{ cuid: string | null; result: Promise<boolean> }>({ cuid: null, result: Promise.resolve(false) });
   // What came since the last request: its answer can be older
-  const received = useRef(new Map<string, ChatMessage>());
+  const [received] = useState(() => new ReceivedMessages());
 
-  const show = useCallback(
-    async (cuid: string | null) => {
-      lastRequest.current += 1;
-      const request = lastRequest.current;
-      received.current.clear();
+  const load = useCallback(
+    async (cuid: string | null, isLast: () => boolean) => {
+      received.clear();
       if (cuid === null || !fetchThread) {
         setThread(null);
         return false;
@@ -70,15 +74,21 @@ export function useOpenThread(
       const message = findMessage(cuid);
       setThread((current) => (current?.cuid === cuid ? { ...current, problem: null } : { cuid, message, replies: null, problem: null }));
       const result = await fetchThread(cuid);
-      if (request !== lastRequest.current) {
-        return false;
+      if (!isLast()) {
+        // The same thread loads again: the later request gives it
+        return last.current.cuid === cuid && last.current.result;
       }
       if (result.ok) {
-        const newer = [...received.current.values()];
         setThread({
           cuid,
-          message: newer.find((item) => item.cuid === cuid) ?? result.data.message,
-          replies: newer.filter((item) => item.parent_cuid === cuid).reduce(withMessage, result.data.replies),
+          message: received.newest(result.data.message),
+          replies: received
+            .all()
+            .filter((item) => item.parent_cuid === cuid)
+            .reduce(
+              withMessage,
+              result.data.replies.map((reply) => received.newest(reply)),
+            ),
           problem: null,
         });
       } else if (GONE_STATUSES.includes(result.status)) {
@@ -88,20 +98,48 @@ export function useOpenThread(
       }
       return result.ok;
     },
-    [fetchThread, findMessage],
+    [fetchThread, findMessage, received],
   );
 
-  const receive = useCallback((message: ChatMessage) => {
-    received.current.set(message.cuid, message);
-    setThread((current) => {
-      if (message.cuid === current?.cuid) {
-        return { ...current, message };
-      }
-      return current?.replies && message.parent_cuid === current.cuid
-        ? { ...current, replies: withMessage(current.replies, message) }
-        : current;
-    });
-  }, []);
+  const show = useCallback(
+    (cuid: string | null) => {
+      const request = { cuid, result: Promise.resolve(false) };
+      last.current = request;
+      request.result = load(cuid, () => last.current === request);
+      return request.result;
+    },
+    [load],
+  );
 
-  return { thread, show, receive };
+  const receive = useCallback(
+    (message: ChatMessage) => {
+      received.add(message);
+      setThread((current) => {
+        if (message.cuid === current?.cuid) {
+          return { ...current, message };
+        }
+        return current?.replies && message.parent_cuid === current.cuid
+          ? { ...current, replies: withMessage(current.replies, message) }
+          : current;
+      });
+    },
+    [received],
+  );
+
+  const react = useCallback(
+    (cuid: string, reactions: ReactionSummary) => {
+      received.react(cuid, reactions);
+      setThread(
+        (current) =>
+          current && {
+            ...current,
+            message: current.message?.cuid === cuid ? { ...current.message, reactions } : current.message,
+            replies: current.replies && withReactions(current.replies, cuid, reactions),
+          },
+      );
+    },
+    [received],
+  );
+
+  return { thread, show, receive, react };
 }

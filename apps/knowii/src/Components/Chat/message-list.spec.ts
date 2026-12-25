@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '@knowii/common';
 import type { CaughtUp, Feed, NewestMessages, NewMessagesLine } from './message-list';
-import { catchUp, caughtUpText, newMessagesLine, newMessagesText, withLiveMessage, withMessage } from './message-list';
+import { catchUp, caughtUpText, newMessagesLine, newMessagesText, ReceivedMessages, withLiveMessage, withMessage } from './message-list';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 8, minute));
 const message = (minute: number, extra: Partial<ChatMessage> = {}): ChatMessage =>
@@ -24,11 +24,17 @@ const cuids = (messages: ChatMessage[]) => messages.map((item) => item.cuid);
 const mine = { cuid: 'me', name: 'Me', username: 'me', avatar_url: null };
 
 const feed = (messages: ChatMessage[], hasMore = false): Feed => ({ messages, hasMore });
-const newest = (messages: ChatMessage[], oldestShown: string | null, hasMore = false): NewestMessages => ({
+// A read that started when `joint` was the newest message with nothing missed under it
+const newest = (messages: ChatMessage[], joint: string | null, hasMore = false): NewestMessages => ({
   messages,
-  oldestShown,
   hasMore,
+  target: { oldest: null, joint },
 });
+const received = (messages: ChatMessage[] = []) => {
+  const all = new ReceivedMessages();
+  messages.forEach((item) => all.add(item));
+  return all;
+};
 
 describe('a message that changed', () => {
   it('keeps its place between messages of the same second', () => {
@@ -47,8 +53,8 @@ describe('the feed after a lost connection (#1849)', () => {
   it('takes the part that the read covers from the server, and keeps the start of the feed where it was', () => {
     const result = catchUp(
       feed(range(3, 5), true),
-      newest([...range(1, 3), message(4, { body: 'Edited' }), ...range(5, 7)], 'm3', false),
-      [],
+      newest([...range(1, 3), message(4, { body: 'Edited' }), ...range(5, 7)], 'm5'),
+      received(),
     );
 
     expect(cuids(result.feed.messages)).toEqual(['m3', 'm4', 'm5', 'm6', 'm7']);
@@ -59,8 +65,12 @@ describe('the feed after a lost connection (#1849)', () => {
     expect(result).toMatchObject({ isCut: false, missedMore: false });
   });
 
+  it('has no older messages to load when the read starts with the oldest one of the chat', () => {
+    expect(catchUp(feed(range(1, 5), true), newest(range(1, 6), 'm5'), received()).feed.hasMore).toBe(false);
+  });
+
   it('fills the hole under a message that came live before the read', () => {
-    const result = catchUp(feed([message(1), message(9)]), newest(range(1, 9), 'm1'), []);
+    const result = catchUp(feed([message(1), message(9)]), newest(range(1, 9), 'm1'), received());
 
     expect(cuids(result.feed.messages)).toEqual(cuids(range(1, 9)));
     expect(cuids(result.missed)).toEqual(cuids(range(2, 8)));
@@ -68,7 +78,7 @@ describe('the feed after a lost connection (#1849)', () => {
 
   it('keeps what came during the read: the answer of the server is older', () => {
     const live = [message(2, { body: 'Newer' }), message(4)];
-    const result = catchUp(feed([message(1), ...live]), newest([message(1), message(2), message(3)], 'm1'), live);
+    const result = catchUp(feed([message(1), ...live]), newest([message(1), message(2), message(3)], 'm2'), received(live));
 
     expect(cuids(result.feed.messages)).toEqual(['m1', 'm2', 'm3', 'm4']);
     expect(result.feed.messages[1]?.body).toBe('Newer');
@@ -76,38 +86,76 @@ describe('the feed after a lost connection (#1849)', () => {
   });
 
   it('keeps the older messages that the member loaded during the read', () => {
-    const result = catchUp(feed(range(1, 5), true), newest(range(3, 6), 'm3', true), []);
+    const result = catchUp(feed(range(1, 5), true), newest(range(3, 6), 'm5', true), received());
 
     expect(cuids(result.feed.messages)).toEqual(cuids(range(1, 6)));
     expect(cuids(result.missed)).toEqual(['m6']);
   });
 
+  it('keeps the older messages as they were when a long feed goes back beyond the read', () => {
+    const shown = [message(1, { body: 'As before' }), ...range(2, 25)];
+    const result = catchUp(feed(shown), newest([message(20, { body: 'Edited' }), ...range(21, 30)], 'm25', true), received());
+
+    expect(cuids(result.feed.messages)).toEqual(cuids(range(1, 30)));
+    expect(result.feed.messages[0]?.body).toBe('As before');
+    expect(result.feed.messages[19]?.body).toBe('Edited');
+    expect(result.feed.hasMore).toBe(false);
+    expect(cuids(result.missed)).toEqual(cuids(range(26, 30)));
+    expect(result).toMatchObject({ isCut: false, missedMore: false });
+  });
+
+  it('keeps them also when the first message of the read, or the newest one before the drop, is not in the other list', () => {
+    const shown = range(1, 25).filter((item) => item.cuid !== 'm20');
+    const read = range(20, 30).filter((item) => item.cuid !== 'm25');
+    const result = catchUp(feed(shown), newest(read, 'm25', true), received());
+
+    expect(cuids(result.feed.messages)).toEqual(cuids([...range(1, 24), ...range(26, 30)]));
+    expect(result.isCut).toBe(false);
+  });
+
   it('holds only the messages of the read when it did not come down to the feed: no gap', () => {
-    const result = catchUp(feed(range(1, 5)), newest(range(20, 30), 'm1', true), []);
+    const result = catchUp(feed(range(1, 5)), newest(range(20, 30), 'm5', true), received());
 
     expect(cuids(result.feed.messages)).toEqual(cuids(range(20, 30)));
     expect(result.feed.hasMore).toBe(true);
     expect(result).toMatchObject({ isCut: true, missedMore: true });
   });
 
-  it('knows the number of missed messages when the read came down to a part of the feed', () => {
-    const result = catchUp(feed(range(1, 25)), newest(range(20, 30), 'm1', true), []);
+  it('does not take a message that can stand over a gap for a proof', () => {
+    const result = catchUp(feed([...range(1, 5), message(30)]), newest(range(20, 30), 'm5', true), received());
 
     expect(cuids(result.feed.messages)).toEqual(cuids(range(20, 30)));
-    expect(cuids(result.missed)).toEqual(cuids(range(26, 30)));
-    expect(result).toMatchObject({ isCut: true, missedMore: false });
+    expect(result).toMatchObject({ isCut: true, missedMore: true });
   });
 
-  it('goes on to the start of the chat when the oldest message of the feed is gone', () => {
-    const result = catchUp(feed(range(2, 4), true), newest([message(1), ...range(3, 5)], 'm2', false), []);
+  it('lets the oldest message of the feed go when the server does not have it any more', () => {
+    const result = catchUp(feed(range(2, 4), true), newest([message(1), ...range(3, 5)], 'm4'), received());
 
-    expect(cuids(result.feed.messages)).toEqual(['m1', 'm3', 'm4', 'm5']);
-    expect(result.feed.hasMore).toBe(false);
+    expect(cuids(result.feed.messages)).toEqual(['m3', 'm4', 'm5']);
+    // m1 comes with "Load older messages"
+    expect(result.feed.hasMore).toBe(true);
     expect(result.isCut).toBe(false);
   });
 
+  it('lets it go also when nothing older is left, or when the read had to stop', () => {
+    const atStart = catchUp(feed(range(1, 4)), newest(range(2, 5), 'm4'), received());
+    const atLimit = catchUp(feed(range(2, 4), true), newest([message(1), ...range(3, 5)], 'm4', true), received());
+
+    expect(cuids(atStart.feed.messages)).toEqual(['m2', 'm3', 'm4', 'm5']);
+    expect(atStart.feed.hasMore).toBe(false);
+    expect(cuids(atLimit.feed.messages)).toEqual(['m3', 'm4', 'm5']);
+    expect(atLimit.feed.hasMore).toBe(true);
+  });
+
+  it('is not cut when the read holds the whole chat, also when no message of before is there any more', () => {
+    const result = catchUp(feed(range(1, 3)), newest(range(20, 22), 'm3'), received());
+
+    expect(cuids(result.feed.messages)).toEqual(['m20', 'm21', 'm22']);
+    expect(result).toMatchObject({ isCut: false, missedMore: false });
+  });
+
   it('fills an empty room with the newest page', () => {
-    const result = catchUp(feed([]), newest(range(1, 3), null, true), []);
+    const result = catchUp(feed([]), newest(range(1, 3), null, true), received());
 
     expect(cuids(result.feed.messages)).toEqual(['m1', 'm2', 'm3']);
     expect(result.feed.hasMore).toBe(true);
@@ -132,6 +180,16 @@ describe('the line of new messages (#1849)', () => {
     expect(caughtUpText(caught([message(1)], missed), 'me')).toBe('2 new messages came while you were not connected.');
   });
 
+  it('counts a message of a deleted account', () => {
+    expect(newMessagesLine(null, caught([message(1)], [message(2, { author: null })]), 'me', true)).toEqual(line('m2', 1));
+  });
+
+  it('goes up to a missed message that stands over it', () => {
+    const all = { ...caught([], []), feed: feed(range(1, 5)), missed: [message(2), message(5)] };
+
+    expect(newMessagesLine(line('m3', 2), all, 'me', false)).toEqual(line('m2', 4));
+  });
+
   it('does not come for own messages, or for a change of a message that was there', () => {
     const own = caught([message(1)], [message(2, { author: mine })]);
 
@@ -140,11 +198,11 @@ describe('the line of new messages (#1849)', () => {
     expect(newMessagesLine(line('m1', 1), caught([message(1)], []), 'me', true)).toEqual(line('m1', 1));
   });
 
-  it('moves to the messages of the next time for a reader who was at the bottom', () => {
+  it('moves to the messages of the next time for a reader who reached the bottom', () => {
     expect(newMessagesLine(line('m2', 2), caught(range(1, 3), [message(4)]), 'me', true)).toEqual(line('m4', 1));
   });
 
-  it('stays and counts on for a reader who was not at the bottom', () => {
+  it('stays and counts on for a reader who did not reach the bottom', () => {
     expect(newMessagesLine(line('m2', 2), caught(range(1, 3), range(4, 5)), 'me', false)).toEqual(line('m2', 4));
   });
 

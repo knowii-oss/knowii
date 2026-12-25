@@ -63,3 +63,19 @@ export function stubListLayout(scrollHeight: ListLayout['scrollHeight'], clientH
   ];
   return layout;
 }
+
+/**
+ * Gives each message of a list its place too: under the messages before it, less the scroll of the list. Restore it with
+ * `vi.restoreAllMocks()`
+ */
+export function stubMessagePlaces(list: () => HTMLElement, heightOf: (message: Element) => number, listHeight: number): void {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this.tagName !== 'ARTICLE' || !list().contains(this)) {
+      return { top: 0, bottom: listHeight } as DOMRect;
+    }
+    const messages = [...list().querySelectorAll('article')];
+    const above = messages.slice(0, messages.indexOf(this)).reduce((sum, item) => sum + heightOf(item), 0);
+    const top = above - list().scrollTop;
+    return { top, bottom: top + heightOf(this) } as DOMRect;
+  });
+}
