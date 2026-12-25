@@ -4,7 +4,7 @@ import { slugSchema } from './slug.schema';
 
 // Resource type: a fixed list (ADR 0018, #1246). WARNING: aligned with KnowiiResourceType.php and ResourceTypeIcon.tsx
 export const resourceTypeSchema = z.enum(['article', 'video', 'audio', 'book', 'paper', 'tool', 'other'], {
-  error: 'Please select the type of resource',
+  error: 'Choose the type of the resource',
 });
 
 export type ResourceType = z.infer<typeof resourceTypeSchema>;
@@ -21,7 +21,7 @@ export const resourceTypeSchemaOptions: Array<{ name: string; type: ResourceType
 
 // Resource level
 export const resourceLevelSchema = z.enum(['beginner', 'intermediate', 'advanced', 'expert', 'unknown'], {
-  error: 'Please select the level of the resource',
+  error: 'Choose the level of the resource',
 });
 
 export type ResourceLevel = z.infer<typeof resourceLevelSchema>;

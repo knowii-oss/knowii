@@ -132,7 +132,7 @@ abstract class AddsEmailOctopusContact
         if ($response->status() === 422) {
             Log::notice('EmailOctopus refused the email address', ['errors' => $response->json('errors')]);
             throw ValidationException::withMessages([
-                'email' => 'Please enter a valid email address.',
+                'email' => 'Enter a valid email address.',
             ]);
         }
 

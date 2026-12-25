@@ -57,7 +57,7 @@ describe('UpdateCommunityForm', () => {
     await userEvent.type(screen.getByLabelText('Name'), 'ab');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(await screen.findByText(/Please choose a name/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Use between \d+ and \d+ characters$/)).toBeInTheDocument();
     expect(update).not.toHaveBeenCalled();
   });
 
