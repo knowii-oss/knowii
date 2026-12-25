@@ -170,7 +170,7 @@ export const MIN_LENGTH_USER_USERNAME = 3;
 // The shortest new password (ADR 0078). WARNING: aligned with Constants::MIN_LENGTH_USER_PASSWORD
 export const MIN_LENGTH_USER_PASSWORD = 12;
 export const MAX_LENGTH_USER_USERNAME = 36;
-export const ALLOWED_USER_USERNAME_CHARACTERS_REGEX = /^[a-zA-Z0-9-']+$/;
+export const ALLOWED_USER_USERNAME_CHARACTERS_REGEX = /^[a-zA-Z0-9-]+$/;
 
 // One line under the name of the member (#1688). WARNING: aligned with MAX_LENGTH_USER_HEADLINE (Constants.php)
 export const MAX_LENGTH_USER_HEADLINE = 80;
