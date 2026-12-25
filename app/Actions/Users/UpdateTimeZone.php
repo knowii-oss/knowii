@@ -5,6 +5,7 @@ namespace App\Actions\Users;
 use App\Contracts\Users\UpdatesTimeZones;
 use App\Models\User;
 use App\Rules\KnownTimeZone;
+use App\Support\NotificationMailWaits;
 use App\Support\TimeZones;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -24,6 +25,8 @@ class UpdateTimeZone implements UpdatesTimeZones
 
         // An older name of a zone is stored under its current name (#1678)
         $user->forceFill(['time_zone' => TimeZones::current($validated['time_zone'])])->save();
+        // The moment of a mail follows the zone (#1393)
+        NotificationMailWaits::wake($user);
 
         Log::info('Time zone changed', ['user' => $user->cuid]);
 

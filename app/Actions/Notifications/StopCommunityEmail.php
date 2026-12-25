@@ -7,6 +7,7 @@ use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\NotificationEmailCommunityStop;
 use App\Models\User;
+use App\Support\NotificationMailWaits;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -66,7 +67,12 @@ final class StopCommunityEmail implements StopsCommunityEmail
                 throw new AuthorizationException('Only the members of the community choose if it sends them email');
             }
 
-            return $write();
+            $changed = $write();
+            if ($changed) {
+                NotificationMailWaits::wake($user);
+            }
+
+            return $changed;
         }, self::ATTEMPTS);
     }
 }

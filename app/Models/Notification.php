@@ -39,6 +39,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $dedupe_key
  * @property ?Carbon $seen_at
  * @property ?Carbon $read_at
+ * @property ?Carbon $unseen_since The date of the first item of the line that the member did not see (#1393); null for a line that waits for no email
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read User $user
@@ -78,6 +79,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @method static Builder<static>|Notification whereReadAt($value)
  * @method static Builder<static>|Notification whereSeenAt($value)
  * @method static Builder<static>|Notification whereSpaceId($value)
+ * @method static Builder<static>|Notification whereUnseenSince($value)
  * @method static Builder<static>|Notification whereUpdatedAt($value)
  * @method static Builder<static>|Notification whereUserId($value)
  *
@@ -111,6 +113,7 @@ class Notification extends Model
         'dedupe_key',
         'seen_at',
         'read_at',
+        'unseen_since',
     ];
 
     /**
@@ -128,6 +131,7 @@ class Notification extends Model
         'page_id',
         'event_id',
         'dedupe_key',
+        'unseen_since',
     ];
 
     /**
@@ -140,6 +144,7 @@ class Notification extends Model
             'event_change' => KnowiiEventChange::class,
             'seen_at' => 'datetime',
             'read_at' => 'datetime',
+            'unseen_since' => 'datetime',
         ];
     }
 

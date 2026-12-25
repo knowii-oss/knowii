@@ -12,12 +12,16 @@ use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationEmailRhythm;
 use App\Mail\EmailAddressChanged;
 use App\Mail\MailBudgetAlert;
+use App\Models\Comment;
 use App\Models\Community;
 use App\Models\EmailSuppression as EmailSuppressionRow;
 use App\Models\MailDelivery;
+use App\Models\MailDeliveryItem;
+use App\Models\Notification;
 use App\Models\NotificationEmailChoice;
 use App\Models\NotificationEmailCommunityStop;
 use App\Models\NotificationEmailSetting;
+use App\Models\Post;
 use App\Models\User;
 use App\Support\EmailSuppression;
 use App\Support\ProviderRemovals;
@@ -555,8 +559,11 @@ test('the member export holds the suppression and the email choices; an account 
         ->and($readme)->toContain('notification emails');
 
     // The delivery log of the account and the report on an invitation to the address
-    MailDelivery::query()->forceCreate(['cuid' => 'deliveryrowfortestsaaaaa', 'kind' => 'asked_for', 'user_id' => $this->ada->id, 'status' => 'sent', 'provider_email_id' => 'em-1', 'claimed_at' => now(), 'sent_at' => now()]);
+    $delivery = MailDelivery::query()->forceCreate(['cuid' => 'deliveryrowfortestsaaaaa', 'kind' => 'asked_for', 'user_id' => $this->ada->id, 'status' => 'sent', 'provider_email_id' => 'em-1', 'claimed_at' => now(), 'sent_at' => now()]);
     $c = communityWithMembers();
+    $post = Post::factory()->create(['community_id' => $c['community']->id, 'author_id' => $this->ada->id]);
+    $line = Notification::factory()->forComment(Comment::factory()->create(['community_id' => $c['community']->id, 'post_id' => $post->id]), $this->ada)->create();
+    MailDeliveryItem::query()->create(['mail_delivery_id' => $delivery->id, 'notification_id' => $line->id, 'through_item_id' => $line->comment_id]);
     $c['community']->communityInvitations()->create(['email' => 'ada@example.com', 'role' => 'member'])->forceFill(['bounced_at' => now(), 'bounce_type' => 'hard'])->save();
     Artisan::call('users:export', ['email' => 'ada@example.com']);
     $zip = new ZipArchive;
@@ -570,6 +577,7 @@ test('the member export holds the suppression and the email choices; an account 
         'kind' => 'asked_for',
         'status' => 'sent',
         'provider_email_id' => 'em-1',
+        'notifications' => [$line->cuid],
         'claimed_at' => '2026-11-23T10:00:00+00:00',
         'sent_at' => '2026-11-23T10:00:00+00:00',
         'created_at' => '2026-11-23T10:00:00+00:00',

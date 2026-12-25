@@ -6,8 +6,10 @@ use App\Enums\KnowiiMailDeliveryStatus;
 use App\Enums\KnowiiMailKind;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A row of the delivery log (#1478, ADR 0054): one mail that the platform handed to the mailer. It links a report of the
@@ -29,6 +31,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property Carbon $updated_at
  * @property-read ?User $user
  * @property-read ?CommunityInvitation $communityInvitation
+ * @property-read Collection<int, MailDeliveryItem> $items
  *
  * @method static \Illuminate\Database\Eloquent\Builder<static>|MailDelivery newModelQuery()
  * @method static \Illuminate\Database\Eloquent\Builder<static>|MailDelivery newQuery()
@@ -97,5 +100,15 @@ class MailDelivery extends Model
     final public function communityInvitation(): BelongsTo
     {
         return $this->belongsTo(CommunityInvitation::class);
+    }
+
+    /**
+     * What the notification mail carried (#1393)
+     *
+     * @return HasMany<MailDeliveryItem, covariant $this>
+     */
+    final public function items(): HasMany
+    {
+        return $this->hasMany(MailDeliveryItem::class)->orderBy('id');
     }
 }

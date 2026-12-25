@@ -66,6 +66,16 @@ use LogicException;
 final class Notify implements Notifies
 {
     /**
+     * A new item joins an open line (bundle())
+     */
+    private const string BUNDLE = <<<'SQL'
+        update notifications
+        set actor_id = :actor, seen_at = null, updated_at = :now,
+            unseen_since = case when seen_at is null then least(unseen_since, cast(:older as timestamp)) else cast(:date as timestamp) end
+        where id = :id
+        SQL;
+
+    /**
      * How many silenced() callbacks are running: bigger than 0 means silence
      */
     private static int $silencedDepth = 0;
@@ -269,27 +279,30 @@ final class Notify implements Notifies
         if ($kind !== KnowiiNotificationKind::Mention) {
             $open = $this->openRow($recipient, $dedupeKey);
             if ($open !== null) {
-                $this->bundle($open, $actorId, $recipient, $community);
+                $this->bundle($open, $actorId, $recipient, $community, $item);
 
                 return;
             }
         }
 
         try {
-            $row = DB::transaction(fn (): Notification => Notification::create([
-                'user_id' => $recipient->id,
-                'community_id' => $community->id,
-                'space_id' => $space?->id,
-                'kind' => $kind,
-                'actor_id' => $actorId,
-                $column => $item->id,
-                'dedupe_key' => $dedupeKey,
-            ]));
+            $row = DB::transaction(static function () use ($recipient, $kind, $item, $community, $space, $actorId, $column, $dedupeKey): Notification {
+                return Notification::create([
+                    'user_id' => $recipient->id,
+                    'community_id' => $community->id,
+                    'space_id' => $space?->id,
+                    'kind' => $kind,
+                    'actor_id' => $actorId,
+                    $column => $item->id,
+                    'dedupe_key' => $dedupeKey,
+                    'unseen_since' => $item->created_at,
+                ]);
+            });
         } catch (UniqueConstraintViolationException) {
             // Another job wrote the open row first (one open row per member and thing): join it
             $open = $this->openRow($recipient, $dedupeKey);
             if ($open !== null && $kind !== KnowiiNotificationKind::Mention) {
-                $this->bundle($open, $actorId, $recipient, $community);
+                $this->bundle($open, $actorId, $recipient, $community, $item);
             }
 
             return;
@@ -323,10 +336,13 @@ final class Notify implements Notifies
     /**
      * A new comment on a thing with an unread row: the last author changes, the line is "New" again, and it moves up
      * the list. The subject stays the first comment that the member did not read (design 6.6).
+     *
+     * `unseen_since` keeps the older date while the line is not seen, and takes the date of the comment when it was seen. One
+     * statement, on the row as it is at that moment: two jobs give the right date in any order.
      */
-    private function bundle(Notification $open, int $actorId, User $recipient, Community $community): void
+    private function bundle(Notification $open, int $actorId, User $recipient, Community $community, Post|Comment|ChatMessage $item): void
     {
-        $open->forceFill(['actor_id' => $actorId, 'seen_at' => null, 'updated_at' => now()])->save();
+        DB::update(self::BUNDLE, ['actor' => $actorId, 'now' => now(), 'older' => $item->created_at, 'date' => $item->created_at, 'id' => $open->id]);
 
         NotificationsChanged::dispatch($recipient->cuid, $community->cuid, $open->cuid);
     }

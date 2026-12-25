@@ -6,6 +6,7 @@ use App\Contracts\Notifications\StopsEmailGroups;
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Models\NotificationEmailChoice;
 use App\Models\User;
+use App\Support\NotificationMailWaits;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Visus\Cuid2\Cuid2;
@@ -43,6 +44,7 @@ final class StopEmailGroup implements StopsEmailGroups
                 'updated' => $now,
             ]);
             if ($stopped > 0) {
+                NotificationMailWaits::wake($user);
                 Log::info('A notification email group was stopped with the link of an email', ['user' => $user->cuid, 'group' => $group->value]);
             }
         }
@@ -62,6 +64,7 @@ final class StopEmailGroup implements StopsEmailGroups
                     : $choice->forceFill(['state' => $choice->state_before, 'stopped_by_link_at' => null, 'state_before' => null])->save();
             });
             if ($undone) {
+                NotificationMailWaits::wake($user);
                 Log::info('A notification email group was turned on again with the undo of the stop page', ['user' => $user->cuid, 'group' => $group->value]);
             }
         }
