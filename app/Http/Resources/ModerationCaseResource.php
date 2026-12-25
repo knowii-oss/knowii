@@ -8,6 +8,7 @@ use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiModerationGround;
 use App\Enums\KnowiiReportReason;
 use App\Models\Comment;
+use App\Models\Event;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\Report;
@@ -18,6 +19,7 @@ use App\Support\ModerationCases;
 use App\Support\ReportableItems;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * A moderation case, for the people who may decide on it only (#1394, slice R2a of the reports design): the item, its
@@ -92,7 +94,7 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
             'can_remove_member' => $reader instanceof User && ModerationCases::mayRemoveAuthor($reader, $case),
             // "Next open report": the oldest other open case that the reader may decide on, or null
             'next_case_cuid' => $reader instanceof User ? ModerationCases::nextOpenCase($reader, $case) : null,
-            'current' => self::currentItem($case, $withText),
+            'current' => self::currentItem($case, $reader, $withText),
             // A direct message: the earlier messages of the people of the report while the case is open (section 5.3 of the
             // reports design)
             'context' => $withText ? DirectMessageWindow::of($case) : null,
@@ -122,16 +124,24 @@ class ModerationCaseResource extends AbstractKnowiiJsonResource
      * changed since the copy, with the rule of a report after "Keep" (ADR 0081, point 14). A direct message has no address:
      * no route lets the team open a conversation (decision 10 of the reports design).
      *
+     * An event that its host put back to draft is read by its host, the owner and the admins only (EventPolicy::view): a
+     * moderator who decides on its case gets the copy of the report, and not the title, the text, the address or a change of
+     * the draft.
+     *
      * `replies_count` is the number of the comments of a post or of the replies of a comment, which "Also delete the
      * comments (N)" and "Also delete the replies (N)" name; null for the other kinds.
      *
      * @return array{is_marker: bool, title: ?string, copy: ?string, changed: bool, url: ?string, replies_count: ?int}|null
      */
-    private static function currentItem(ModerationCase $case, bool $withText): ?array
+    private static function currentItem(ModerationCase $case, ?User $reader, bool $withText): ?array
     {
         $item = ReportableItems::find($case->community, $case->item_kind, $case->item_cuid);
         if ($item === null) {
             return null;
+        }
+
+        if ($item->model instanceof Event && ! Gate::forUser($reader)->allows('view', $item->model)) {
+            return ['is_marker' => false, 'title' => null, 'copy' => null, 'changed' => false, 'url' => null, 'replies_count' => null];
         }
 
         return [

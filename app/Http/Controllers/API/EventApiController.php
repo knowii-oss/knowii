@@ -207,16 +207,21 @@ class EventApiController extends Controller
     }
 
     /**
-     * Delete an event: the owner, the admins, the host and the moderators of the space, with its answers and comments. A
-     * published event whose end is not passed and that has a Yes or a Replay only answer of a member who can read the
-     * space is refused (422, "Cancel it first, so members are told."): cancel it first (#1516).
+     * Delete an event with its answers and comments: its host, or a moderator of the space. A person who is not the host
+     * must rank above the host (403), and names the rule that the event breaks: the host reads the rule and the note in
+     * "Decisions about your content", without the name of the person who deleted it. The host gives no rule for their own
+     * event (400), and an event without a host needs none. A published event whose end is not passed and that has a Yes or a
+     * Replay only answer of a member who can read the space is refused (422, "Cancel it first, so members are told."): cancel
+     * it first (#1516).
      *
      * @throws AuthenticationException
      */
+    #[BodyParameter('ground', description: 'The rule that the event breaks, required for the event of another host: policy_illegal, policy_harassment, policy_minors, policy_personal_data, policy_impersonation, policy_spam, policy_malware, policy_rights or community_rules', required: false, type: 'string', example: 'policy_spam')]
+    #[BodyParameter('note', description: 'A note to the host, who reads it (up to 1,000 characters). Required with policy_illegal and community_rules', required: false, type: 'string')]
     #[OpenApiResponse(422, 'A published event that members still expect: "Cancel it first, so members are told."', type: 'array{message: string}')]
     final public function destroy(Request $request, Community $community, Space $space, Event $event): Response
     {
-        app(DeletesEvents::class)->delete($request->user() ?? throw new AuthenticationException, $event);
+        app(DeletesEvents::class)->delete($request->user() ?? throw new AuthenticationException, $event, $request->only(['ground', 'note']));
 
         return self::deleted();
     }

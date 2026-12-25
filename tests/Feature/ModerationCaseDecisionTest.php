@@ -2,9 +2,11 @@
 
 use App\ApiRoutes;
 use App\Contracts\Chat\DeletesChatMessages;
+use App\Contracts\Events\SetsEventStates;
 use App\Contracts\Reports\DecidesModerationCases;
 use App\Contracts\Reports\ReportsContent;
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiReportResult;
@@ -13,12 +15,15 @@ use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Events\Conversations\ConversationChanged;
 use App\Events\ModerationCases\ModerationCasesChanged;
+use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\ConflictException;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\CommunityJoinBlock;
 use App\Models\CommunityResource;
 use App\Models\Conversation;
+use App\Models\Event as EventModel;
+use App\Models\EventAnswer;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\Resource;
@@ -55,12 +60,13 @@ beforeEach(function () {
     $this->discussion = $space(KnowiiSpaceType::Discussion);
     $this->chat = $space(KnowiiSpaceType::Chat);
     $this->resources = $space(KnowiiSpaceType::Resources);
+    $this->events = $space(KnowiiSpaceType::Events);
 });
 
 /**
  * The item of the kind, written by the author (or the given person), reported by the reporter: its open case
  *
- * @return array{0: ModerationCase, 1: Post|Comment|ChatMessage|CommunityResource|User}
+ * @return array{0: ModerationCase, 1: Post|Comment|ChatMessage|CommunityResource|EventModel|User}
  */
 function mcdReported(string $kind, ?User $author = null): array
 {
@@ -74,6 +80,7 @@ function mcdReported(string $kind, ?User $author = null): array
             'space_id' => $test->resources->id, 'community_id' => $test->c['community']->id, 'curator_id' => $author->profile->id,
             'name' => 'A scam site', 'description' => 'It sells nothing', 'resource_id' => Resource::factory()->create(['url' => 'https://scam.example/offer'])->id,
         ]),
+        'event' => EventModel::factory()->inSpace($test->events)->hostedBy($author)->create(['title' => 'A free seminar', 'body' => 'Bring your bank card']),
         'profile' => $author,
         // A message of a new conversation of the author and the reporter
         'direct_message' => (function () use ($test, $author): ChatMessage {
@@ -150,6 +157,7 @@ test('remove: each kind goes through the delete of a moderator, and the case kee
     'a comment' => ['comment', fn (Comment $comment) => ! Comment::query()->whereKey($comment->id)->exists()],
     'a chat message, as a marker' => ['chat_message', fn (ChatMessage $message) => ChatMessage::query()->whereKey($message->id)->whereNotNull('deleted_at')->where('body', '')->exists()],
     'a resource' => ['resource', fn (CommunityResource $resource) => ! CommunityResource::query()->whereKey($resource->id)->exists()],
+    'an event' => ['event', fn (EventModel $event) => ! EventModel::query()->whereKey($event->id)->exists()],
     'a direct message, as a marker' => ['direct_message', fn (ChatMessage $message) => ChatMessage::query()->whereKey($message->id)->whereNotNull('deleted_at')->where('body', '')->exists()],
 ]);
 
@@ -415,13 +423,66 @@ test('the rule and the note: required for a removal, the note for two rules, and
     'a removal of the member without a rule' => [['content_action' => 'kept', 'remove_member' => true]],
 ]);
 
-test('a chat message and a resource have no option for their replies', function (string $kind) {
+test('a chat message, a resource and an event have no option for their replies', function (string $kind) {
     [$case] = mcdReported($kind);
 
     mcdDecide($this->c['admin'], $case->cuid, ['content_action' => 'removed', 'delete_replies' => true, 'ground' => 'policy_spam'])->assertStatus(400);
 
     expect($case->fresh()?->status)->toBe(KnowiiModerationCaseStatus::Open);
-})->with(['chat_message', 'resource']);
+})->with(['chat_message', 'resource', 'event']);
+
+test('an event that a member plans to attend is cancelled first: "Remove" is refused and changes nothing, "Keep" stands', function () {
+    [$case, $event] = mcdReported('event');
+    EventAnswer::factory()->to($event)->of($this->other)->yes()->create();
+    $remove = ['content_action' => 'removed', 'ground' => 'policy_spam'];
+
+    expect(mcdDecide($this->c['moderator'], $case->cuid, $remove)->assertStatus(422)->json('message'))->toBe('Cancel it first, so members are told.')
+        ->and($case->fresh()?->status)->toBe(KnowiiModerationCaseStatus::Open)
+        ->and($event->fresh())->not->toBeNull();
+
+    // The people who decide on the event may cancel it
+    app(SetsEventStates::class)->setState($this->c['moderator'], $event->refresh(), ['state' => 'cancelled']);
+    mcdDecide($this->c['moderator'], $case->cuid, $remove)->assertOk();
+    expect($event->fresh())->toBeNull()
+        ->and($case->refresh()->resultForReporter())->toBe(KnowiiReportResult::Removed);
+
+    [$kept, $other] = mcdReported('event');
+    EventAnswer::factory()->to($other)->of($this->other)->yes()->create();
+    mcdDecide($this->c['moderator'], $kept->cuid, ['content_action' => 'kept'])->assertOk();
+    expect($other->fresh())->not->toBeNull();
+});
+
+test('an event that its host put back to draft: the team still decides on its case, and a moderator reads the copy only', function () {
+    [$case, $event] = mcdReported('event');
+    $event->update(['state' => KnowiiEventState::Draft, 'body' => 'A new text of the draft']);
+    $current = function (User $reader) use ($case): array {
+        Sanctum::actingAs($reader, ['moderation:read']);
+
+        return $this->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_MODERATION_CASE, [
+            ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_MODERATION_CASE => $case->cuid,
+        ]))->assertOk()->json('data.current');
+    };
+
+    expect($current($this->c['moderator']))->toBe(['is_marker' => false, 'title' => null, 'copy' => null, 'changed' => false, 'url' => null, 'replies_count' => null])
+        ->and($current($this->c['admin']))->toMatchArray(['title' => 'A free seminar', 'changed' => true])
+        ->and($current($this->c['admin'])['copy'])->toContain('A new text of the draft')
+        ->and($current($this->c['admin'])['url'])->toContain($event->slug);
+
+    mcdDecide($this->c['moderator'], $case->cuid, ['content_action' => 'removed', 'ground' => 'policy_spam'])->assertOk();
+    expect($event->fresh())->toBeNull();
+});
+
+test('the rank of the host decides who decides on the event; the people of the space learn the removal live', function () {
+    [$ofModerator] = mcdReported('event', $this->c['moderator']);
+    [$ofMember, $event] = mcdReported('event');
+    Event::fake([SpaceContentChanged::class]);
+
+    mcdDecide($this->c['moderator'], $ofModerator->cuid, ['content_action' => 'removed', 'ground' => 'policy_spam'])->assertNotFound();
+    mcdDecide($this->c['moderator'], $ofMember->cuid, ['content_action' => 'removed', 'ground' => 'policy_spam'])->assertOk();
+
+    Event::assertDispatchedTimes(SpaceContentChanged::class, 1);
+    Event::assertDispatched(SpaceContentChanged::class, fn (SpaceContentChanged $change) => $change->broadcastAs() === SpaceContentChanged::EVENT_DELETED && in_array($event->cuid, $change->broadcastWith(), true));
+});
 
 test('a person who may not read the case gets the answer of a case that does not exist', function () {
     [$ofModerator] = mcdReported('post', $this->c['moderator']);

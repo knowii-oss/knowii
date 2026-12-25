@@ -12,6 +12,7 @@ use App\Exceptions\BusinessException;
 use App\Models\AccessGroup;
 use App\Models\Event as EventModel;
 use App\Models\EventAnswer;
+use App\Models\ModerationCase;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
@@ -490,8 +491,9 @@ function evaGroupsSpace(): Space
 test('a published event that members still expect cannot be deleted: cancel it first, through the action and through DELETE', function (string $case) {
     $event = evaDeleteCase($case);
 
-    expect(fn () => app(DeletesEvents::class)->delete($this->c['owner'], $event))
-        ->toThrow(BusinessException::class, 'Cancel it first, so members are told.');
+    expect(fn () => app(DeletesEvents::class)->delete($this->c['owner'], $event, ['ground' => 'policy_spam']))
+        ->toThrow(BusinessException::class, 'Cancel it first, so members are told.')
+        ->and(ModerationCase::query()->count())->toBe(0);
     $this->actingAs($this->c['moderator'])->deleteJson(evaPath(ApiRoutes::COMMUNITY_SPACE_EVENT, $event->space, $event))
         ->assertStatus(422)
         ->assertJsonPath('message', 'Cancel it first, so members are told.');

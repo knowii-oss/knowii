@@ -220,15 +220,19 @@ test('the page and the API of a post, a resource and an event hold can_delete of
     $this->patchJson($path.'/'.$cuid, ['body' => 'Mine again'])->assertOk()->assertJsonPath('data.can_delete', true);
 })->with(['post', 'resource', 'event']);
 
-test('the page of a post and of a resource tells the delete right of its policy (#1824)', function (string $kind, string $author, bool $expected) {
+test('the page of a post, of a resource and of an event tells the delete right of its policy (#1824)', function (string $kind, string $author, bool $expected) {
     $subject = idrSubjects()[$kind];
-    // The author of a post is an account, the curator of a resource is a profile
-    $subject->forceFill($kind === 'post' ? ['author_id' => $this->c[$author]->id] : ['curator_id' => $this->c[$author]->profile->id])->save();
+    // The author of a post and the host of an event are accounts, the curator of a resource is a profile
+    $subject->forceFill(match ($kind) {
+        'post' => ['author_id' => $this->c[$author]->id],
+        'event' => ['host_id' => $this->c[$author]->id],
+        default => ['curator_id' => $this->c[$author]->profile->id],
+    })->save();
     $slugs = ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $subject->space->slug, $kind.'Slug' => $subject->slug];
 
     $this->actingAs($this->c['moderator'])->get(route($kind.'s.show', $slugs))->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('permissions.'.($kind === 'post' ? 'canDeletePost' : 'canDelete'), $expected));
-})->with(['post', 'resource'])->with([['member', true], ['admin', false]]);
+})->with(['post', 'resource', 'event'])->with([['member', true], ['admin', false]]);
 
 test('the page of a chat space asks the same number of queries for 2 and for 20 authors (#1824)', function () {
     $count = function (int $authors): int {

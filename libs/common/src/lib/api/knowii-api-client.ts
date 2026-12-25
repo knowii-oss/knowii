@@ -832,12 +832,18 @@ export const knowiiApiClient = {
           eventSchema,
           'Failed to duplicate the event.',
         ),
-      delete: (communityCuid: string, spaceCuid: string, eventCuid: string): Promise<ApiResult<undefined>> =>
+      delete: (
+        communityCuid: string,
+        spaceCuid: string,
+        eventCuid: string,
+        reason: Partial<ContentRemovalInput> = {},
+      ): Promise<ApiResult<undefined>> =>
         apiRequest(
           'delete',
           eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_API_PATH),
           null,
           'Failed to delete the event.',
+          bodyOrNone(reason),
         ),
       /**
        * The answer of the reader to an event (#1515): Yes, Replay only or No. Only a member of the community has one

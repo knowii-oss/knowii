@@ -12,6 +12,7 @@ use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\CommunityResource;
+use App\Models\Event;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\User;
@@ -48,7 +49,7 @@ final class TeamRemovals
     /**
      * A removal with a rule is a decision: the person must be able to decide on this item (ModerationCasePolicy), whether a
      * case is open or not. The actions ask it before their first log line; remove() asks it again on the locked case. For a
-     * resource, the policy of its delete is this rule: see assertMayRemove().
+     * resource and an event, the policy of the delete is this rule: see assertMayRemove().
      *
      * @throws BusinessException
      */
@@ -67,7 +68,7 @@ final class TeamRemovals
      * The removal gets the item that was read under the lock, never an older model: after a deadlock the transaction runs
      * again, and a model that the first attempt changed would hide its changes from the second one.
      *
-     * @template TItem of Post|Comment|ChatMessage|CommunityResource|User
+     * @template TItem of Post|Comment|ChatMessage|CommunityResource|Event|User
      * @template TResult
      *
      * @param  TItem  $item
@@ -78,7 +79,7 @@ final class TeamRemovals
         User $user,
         Community $community,
         KnowiiReportItemKind $kind,
-        Post|Comment|ChatMessage|CommunityResource|User $item,
+        Post|Comment|ChatMessage|CommunityResource|Event|User $item,
         RemovalReason $reason,
         KnowiiModerationContentAction $action,
         bool $memberRemoved,
@@ -114,14 +115,16 @@ final class TeamRemovals
     }
 
     /**
-     * The right, read again under the lock. For a resource, CommunityResourcePolicy::delete is the one place of the rule:
-     * it is the same rule as ModerationCasePolicy::decide, and a change of who deletes the resource of another person is a
-     * change of that policy only.
+     * The right, read again under the lock. For a resource and an event, the policy of the delete is the one place of the
+     * rule (CommunityResourcePolicy::delete, EventPolicy::delete): it is the same rule as ModerationCasePolicy::decide, and a
+     * change of who deletes the item of another person is a change of that policy only.
      */
     private static function assertMayRemove(User $user, ModerationCase $case, ReportableItem $item): void
     {
         $gate = Gate::forUser($user);
-        $allowed = $item->model instanceof CommunityResource ? $gate->allows('delete', $item->model) : $gate->allows('decide', $case);
+        $allowed = $item->model instanceof CommunityResource || $item->model instanceof Event
+            ? $gate->allows('delete', $item->model)
+            : $gate->allows('decide', $case);
         if (! $allowed) {
             throw self::notYours($item->kind);
         }

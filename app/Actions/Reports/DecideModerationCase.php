@@ -5,6 +5,7 @@ namespace App\Actions\Reports;
 use App\Contracts\Chat\DeletesChatMessages;
 use App\Contracts\Comments\DeletesComments;
 use App\Contracts\CommunityMembers\RemovesCommunityMembers;
+use App\Contracts\Events\DeletesEvents;
 use App\Contracts\Posts\DeletesPosts;
 use App\Contracts\Reports\DecidesModerationCases;
 use App\Contracts\Resources\DeletesCommunityResources;
@@ -19,6 +20,7 @@ use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\CommunityResource;
+use App\Models\Event;
 use App\Models\ModerationCase;
 use App\Models\Post;
 use App\Models\User;
@@ -43,10 +45,11 @@ use Illuminate\Validation\Validator as ValidatorInstance;
  * The answers, in this order: a case that the person may not decide on, or of another community (404, the answer of a
  * case that does not exist); the fields (400); with `remove_member`, a token without `communities:write` or a person
  * without "manage members" or of a rank too low (403), and an author who is no longer a member (422); a case that is no
- * longer open (409, with who decided); an item that went or became a marker (422: the nightly close makes the case `gone`).
+ * longer open (409, with who decided); an item that went or became a marker (422: the nightly close makes the case `gone`);
+ * the removal of an event that members still expect (422: cancel it first, ADR 0053).
  *
  * "Keep" leaves the item. "Remove" goes through the delete of a moderator (DeletePost, DeleteComment, DeleteChatMessage,
- * DeleteCommunityResource) with its marker rule of ADR 0050 (a direct message, which nobody moderates outside a report,
+ * DeleteCommunityResource, DeleteEvent) with its marker rule of ADR 0050 (a direct message, which nobody moderates outside a report,
  * goes through DeletesChatMessages::removeByDecision() and stays as a marker), and `delete_replies` takes the comments of a post or the
  * replies of a comment with it. A profile is kept: the action on it is the removal of the member. `remove_member` goes
  * through RemoveCommunityMember: the content of the member stays, and they cannot join again by themselves. A removal
@@ -220,6 +223,7 @@ class DecideModerationCase implements DecidesModerationCases
             $model instanceof Comment => app(DeletesComments::class)->removeByDecision($user, $model, $case, $withReplies),
             $model instanceof ChatMessage => app(DeletesChatMessages::class)->removeByDecision($user, $model, $case),
             $model instanceof CommunityResource => app(DeletesCommunityResources::class)->removeByDecision($user, $model, $case),
+            $model instanceof Event => app(DeletesEvents::class)->removeByDecision($user, $model, $case),
             // A profile is never removed as content: the validation refuses it
             $model instanceof User => null,
         };
