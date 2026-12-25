@@ -105,10 +105,10 @@ describe('PageList: the question before the delete of a section (#1577)', () => 
   });
 
   const basics: Page = { ...page('basics', 'The basics', 0), kind: 'section' };
-  const askToDelete = async (list: Page[]) => {
+  const askToDelete = async (list: Page[], of: Space = space) => {
     render(
       <AppDataProvider>
-        <PageList community={community} space={space} pages={list} canManagePages />
+        <PageList community={community} space={of} pages={list} canManagePages />
       </AppDataProvider>,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Delete the section "The basics"' }));
@@ -134,6 +134,18 @@ describe('PageList: the question before the delete of a section (#1577)', () => 
 
     await askToDelete([basics]);
     await waitFor(() => expect(screen.getByRole('region', { name: 'Pages of Start here' })).toHaveFocus());
+    remove.mockRestore();
+  });
+
+  it('gives the focus to the next section of a course, which has no link', async () => {
+    const remove = vi.spyOn(knowiiApiClient.communities.pages, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
+    const advanced: Page = { ...page('advanced', 'Advanced', 1), kind: 'section' };
+    await askToDelete([basics, advanced], { ...space, type: 'course' });
+
+    const row = screen.getByRole('heading', { name: 'Advanced' }).closest('li');
+    await waitFor(() => expect(row).toHaveFocus());
+    // The focus of the row is visible, as the one of the other rows
+    expect(row).toHaveClass('focus-visible:outline-2');
     remove.mockRestore();
   });
 
