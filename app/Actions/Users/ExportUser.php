@@ -564,7 +564,7 @@ final class ExportUser implements ExportsUsers
      */
     private function notifications(User $user): Generator
     {
-        $reports = Report::query()->where('reporter_id', $user->id)->pluck('cuid', 'moderation_case_id');
+        $reports = Report::query()->where('reporter_id', $user->id)->get(['id', 'cuid', 'moderation_case_id'])->keyBy('moderation_case_id');
         foreach (Notification::query()->where('user_id', $user->id)->with(['post:id,cuid', 'comment:id,cuid', 'chatMessage:id,cuid', 'event:id,cuid', 'moderationCase:id,cuid'])->lazyById(self::CHUNK) as $notification) {
             yield [
                 'cuid' => $notification->cuid,
@@ -574,7 +574,7 @@ final class ExportUser implements ExportsUsers
                 'comment' => $notification->comment?->cuid,
                 'chat_message' => $notification->chatMessage?->cuid,
                 'event' => $notification->event?->cuid,
-                'report' => $notification->kind === KnowiiNotificationKind::ReportResult ? $reports->get($notification->moderation_case_id) : null,
+                'report' => $notification->kind === KnowiiNotificationKind::ReportResult ? $reports->get($notification->moderation_case_id)?->cuid : null,
                 'moderation_decision' => $notification->kind === KnowiiNotificationKind::ModerationDecision ? $notification->moderationCase?->cuid : null,
                 'seen_at' => $this->date($notification->seen_at),
                 'read_at' => $this->date($notification->read_at),
