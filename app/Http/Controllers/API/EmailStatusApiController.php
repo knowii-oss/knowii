@@ -23,8 +23,8 @@ class EmailStatusApiController extends Controller
     /**
      * The email status. `suppressed`: the notification email of the address is stopped. `reason`: `hard_bounce`,
      * `complaint`, `soft_bounces` (3 in a row) or `provider_list`, null when not suppressed. `since`: when it stopped.
-     * `address_hint`: the address of the account. `email_choices`: each group with its state (`default`, or `off` after
-     * the stop link of a mail). 1 or 2 soft bounces show as not suppressed.
+     * `address_hint`: the address of the account. `email_choices`: each group with its state (`default`, or `off` when
+     * the member stopped it). 1 or 2 soft bounces show as not suppressed.
      *
      * @throws AuthenticationException
      */

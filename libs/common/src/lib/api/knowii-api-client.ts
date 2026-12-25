@@ -140,6 +140,8 @@ import {
   NOTIFICATIONS_COUNT_API_PATH,
   NOTIFICATIONS_SEEN_API_PATH,
   NOTIFICATIONS_CAUGHT_UP_API_PATH,
+  NOTIFICATIONS_EMAIL_PAUSE_API_PATH,
+  NOTIFICATIONS_EMAIL_SETTINGS_API_PATH,
   NOTIFICATIONS_EMAIL_STATUS_API_PATH,
   NOTIFICATIONS_EMAIL_SUPPRESSION_API_PATH,
   COMMUNITY_CATCH_UP_API_PATH,
@@ -202,6 +204,8 @@ import type { Conversation, NewConversationForm } from '../types/conversation.sc
 import { conversationSchema } from '../types/conversation.schema';
 import type { CatchUp, Notification } from '../types/notification.schema';
 import { catchUpSchema, notificationSchema } from '../types/notification.schema';
+import type { NotificationEmailPause, NotificationEmailSettings, NotificationEmailSettingsChange } from '../types/email-settings.schema';
+import { notificationEmailSettingsSchema } from '../types/email-settings.schema';
 import type { EmailStatus } from '../types/email-status.schema';
 import { emailStatusSchema } from '../types/email-status.schema';
 import type { CommunitySpaceLevel, SpaceLevel, SpaceNotificationLevel, ThreadFollow } from '../types/notification-follow.schema';
@@ -2195,6 +2199,39 @@ export const knowiiApiClient = {
      */
     tryAddressAgain: (): Promise<ApiResult<EmailStatus>> =>
       apiRequest('delete', NOTIFICATIONS_EMAIL_SUPPRESSION_API_PATH, emailStatusSchema, 'Failed to try your address again.'),
+    /**
+     * The settings of the notification email of the member (#1393), for every community
+     */
+    emailSettings: (signal?: AbortSignal): Promise<ApiResult<NotificationEmailSettings>> =>
+      apiRequest(
+        'get',
+        NOTIFICATIONS_EMAIL_SETTINGS_API_PATH,
+        notificationEmailSettingsSchema,
+        'Failed to load your email settings.',
+        undefined,
+        signal,
+      ),
+    /**
+     * Change the settings of the notification email: what is not given does not change (#1393)
+     */
+    updateEmailSettings: (change: NotificationEmailSettingsChange): Promise<ApiResult<NotificationEmailSettings>> =>
+      apiRequest(
+        'patch',
+        NOTIFICATIONS_EMAIL_SETTINGS_API_PATH,
+        notificationEmailSettingsSchema,
+        'Failed to save your email settings.',
+        change,
+      ),
+    /**
+     * "Pause all email" (#1393): from now, for two weeks or one month. The pause ends by itself
+     */
+    pauseEmail: (duration: NotificationEmailPause): Promise<ApiResult<NotificationEmailSettings>> =>
+      apiRequest('put', NOTIFICATIONS_EMAIL_PAUSE_API_PATH, notificationEmailSettingsSchema, 'Failed to pause your email.', { duration }),
+    /**
+     * "End the pause" (#1393)
+     */
+    endEmailPause: (): Promise<ApiResult<NotificationEmailSettings>> =>
+      apiRequest('delete', NOTIFICATIONS_EMAIL_PAUSE_API_PATH, notificationEmailSettingsSchema, 'Failed to end the pause of your email.'),
     /**
      * The number of the bell: the notifications that the member did not see, 14 days old at most
      */

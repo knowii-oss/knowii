@@ -24,6 +24,14 @@ final readonly class NotificationMailChoices
     public const array RHYTHM_GROUPS = [KnowiiNotificationEmailGroup::RepliesAndMentions, KnowiiNotificationEmailGroup::DirectMessages];
 
     /**
+     * The groups that the settings turn on and off: the ones whose email is part of the plan of #1393. The slice of another
+     * group adds it here, so the settings never offer a switch for an email that does not exist
+     *
+     * @var list<KnowiiNotificationEmailGroup>
+     */
+    public const array SETTINGS_GROUPS = [KnowiiNotificationEmailGroup::RepliesAndMentions, KnowiiNotificationEmailGroup::DirectMessages];
+
+    /**
      * @param  list<KnowiiNotificationEmailGroup>  $stoppedGroups
      */
     public function __construct(
@@ -36,7 +44,15 @@ final readonly class NotificationMailChoices
     ) {}
 
     /**
-     * The choices of an account, read now. An account without a time zone has the one of the instance (ADR 0048)
+     * The time zone of an account. An account without one has the time zone of the instance (ADR 0048)
+     */
+    public static function zoneOf(User $user): string
+    {
+        return $user->timeZone() ?? config()->string('app.timezone');
+    }
+
+    /**
+     * The choices of an account, read now
      */
     public static function of(User $user): self
     {
@@ -50,7 +66,7 @@ final readonly class NotificationMailChoices
             ->all();
 
         return new self(
-            $user->timeZone() ?? config()->string('app.timezone'),
+            self::zoneOf($user),
             $settings->rhythm,
             $settings->quiet_from,
             $settings->quiet_until,

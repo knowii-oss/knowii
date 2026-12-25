@@ -414,6 +414,11 @@ final class ApiRoutes
     // "Try this address again" (#1478)
     public const NOTIFICATIONS_EMAIL_SUPPRESSION = self::NOTIFICATIONS.'/email-suppression';
 
+    // The settings of the notification email of the current member, and "Pause all email" (#1393, ADR 0084)
+    public const NOTIFICATIONS_EMAIL_SETTINGS = self::NOTIFICATIONS.'/email-settings';
+
+    public const NOTIFICATIONS_EMAIL_PAUSE = self::NOTIFICATIONS.'/email-pause';
+
     public const NOTIFICATION = self::NOTIFICATIONS.'/{'.self::PARAM_NOTIFICATION.'}';
 
     public const NOTIFICATION_READ = self::NOTIFICATION.'/read';

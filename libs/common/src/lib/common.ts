@@ -54,6 +54,7 @@ export * from './types/toast.intf';
 export * from './types/url.schema';
 export * from './types/conversation.schema';
 export * from './types/notification.schema';
+export * from './types/email-settings.schema';
 export * from './types/email-status.schema';
 export * from './types/notification-follow.schema';
 export * from './types/presence.schema';

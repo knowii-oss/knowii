@@ -1,0 +1,33 @@
+meta {
+  name: Notifications - Email settings - Change
+  type: http
+  seq: 265
+}
+
+patch {
+  url: {{BASE_URL}}/api/v1/notifications/email-settings
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "rhythm": "twice_a_day",
+    "quiet_hours": {
+      "from": "22:00",
+      "until": "08:00"
+    },
+    "groups": {
+      "direct_messages": false
+    }
+  }
+}
+
+docs {
+  Change the settings of the notification email (#1393). Each field is optional, and a field that is not given does not change. `rhythm`: `soon`, `twice_a_day` or `never`. `quiet_hours`: `from` and `until` together, as `HH:MM`. `groups`: `replies_and_mentions` and `direct_messages`, each true or false. Answers with the settings. Own settings only. Needs notifications:write.
+}

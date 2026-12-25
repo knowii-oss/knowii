@@ -1,0 +1,31 @@
+import { z } from 'zod';
+import { NOTIFICATION_EMAIL_PAUSES, NOTIFICATION_EMAIL_RHYTHMS } from '../constants';
+
+export const notificationEmailRhythmSchema = z.enum(NOTIFICATION_EMAIL_RHYTHMS);
+export type NotificationEmailRhythm = z.infer<typeof notificationEmailRhythmSchema>;
+
+export const notificationEmailPauseSchema = z.enum(NOTIFICATION_EMAIL_PAUSES);
+export type NotificationEmailPause = z.infer<typeof notificationEmailPauseSchema>;
+
+/**
+ * The settings of the notification email of the current member (#1393, ADR 0084), for every community. The quiet hours are
+ * wall times ("22:00") in the time zone of the account: the same value twice means no quiet hours. A group is true when it
+ * sends email. `paused_until` is null without a pause.
+ * WARNING: aligned with App\Http\Resources\NotificationEmailSettingsResource
+ */
+export const notificationEmailSettingsSchema = z.object({
+  rhythm: notificationEmailRhythmSchema,
+  quiet_hours: z.object({ from: z.string(), until: z.string() }),
+  groups: z.object({ replies_and_mentions: z.boolean(), direct_messages: z.boolean() }),
+  paused_until: z.string().nullable(),
+});
+export type NotificationEmailSettings = z.infer<typeof notificationEmailSettingsSchema>;
+
+/**
+ * A change of the settings: what is not given does not change
+ */
+export type NotificationEmailSettingsChange = {
+  rhythm?: NotificationEmailRhythm;
+  quiet_hours?: NotificationEmailSettings['quiet_hours'];
+  groups?: Partial<NotificationEmailSettings['groups']>;
+};

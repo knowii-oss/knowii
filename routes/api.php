@@ -33,6 +33,7 @@ use App\Http\Controllers\API\ModerationDecisionApiController;
 use App\Http\Controllers\API\ModeratorPermissionApiController;
 use App\Http\Controllers\API\NewsletterApiController;
 use App\Http\Controllers\API\NotificationApiController;
+use App\Http\Controllers\API\NotificationEmailSettingsApiController;
 use App\Http\Controllers\API\NotificationLevelApiController;
 use App\Http\Controllers\API\OnboardingApiController;
 use App\Http\Controllers\API\OnlineMemberApiController;
@@ -320,6 +321,11 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         // The email status of the member and "Try this address again" (#1478, ADR 0054): own state only, once an hour for the lift
         Route::get(ApiRoutes::NOTIFICATIONS_EMAIL_STATUS, [EmailStatusApiController::class, 'show'])->middleware('ability:notifications:read');
         Route::delete(ApiRoutes::NOTIFICATIONS_EMAIL_SUPPRESSION, [EmailStatusApiController::class, 'destroySuppression'])->middleware('ability:notifications:write')->middleware('throttle:mail-suppression');
+        // The settings of the notification email and "Pause all email" (#1393, ADR 0084): own account only
+        Route::get(ApiRoutes::NOTIFICATIONS_EMAIL_SETTINGS, [NotificationEmailSettingsApiController::class, 'show'])->middleware('ability:notifications:read');
+        Route::patch(ApiRoutes::NOTIFICATIONS_EMAIL_SETTINGS, [NotificationEmailSettingsApiController::class, 'update'])->middleware('ability:notifications:write');
+        Route::put(ApiRoutes::NOTIFICATIONS_EMAIL_PAUSE, [NotificationEmailSettingsApiController::class, 'pause'])->middleware('ability:notifications:write');
+        Route::delete(ApiRoutes::NOTIFICATIONS_EMAIL_PAUSE, [NotificationEmailSettingsApiController::class, 'endPause'])->middleware('ability:notifications:write');
         Route::put(ApiRoutes::NOTIFICATION_READ, [NotificationApiController::class, 'read'])->middleware('ability:notifications:write');
         Route::post(ApiRoutes::NOTIFICATION_UNREAD, [NotificationApiController::class, 'unread'])->middleware('ability:notifications:write');
 
