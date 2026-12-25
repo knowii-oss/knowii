@@ -1,4 +1,4 @@
-// The edit box of a chat message at 360 and 320 px: what is visible inside the message log
+// The edit of a chat message at 360 and 320 px: the height of the message log, the message in edit in it, and the form in view
 import path from 'node:path';
 import { launch, newContext, signIn, goto, OUT } from './a11y-lib.mjs';
 
@@ -15,11 +15,12 @@ for (const [width, height] of [
   await page.locator('role=button[name="Edit the message by Marc Member"]').first().click();
   await page.waitForTimeout(800);
   const m = await page.evaluate(() => {
-    const log = document.querySelector('ol[role=log]');
+    const log = document.querySelector('[role=log]');
     const ta = document.activeElement;
     const lr = log.getBoundingClientRect();
     const tr = ta.getBoundingClientRect();
-    const item = ta.closest('li');
+    // The form is in the place of the message field: the message that it edits says "Editing"
+    const item = [...log.querySelectorAll('article')].find((article) => article.textContent.includes('Editing'));
     const ir = item.getBoundingClientRect();
     const sec = log.closest('section').getBoundingClientRect();
     return {
@@ -27,9 +28,9 @@ for (const [width, height] of [
       log: [Math.round(lr.top), Math.round(lr.height), 'scrollH', log.scrollHeight],
       editItem: [Math.round(ir.top), Math.round(ir.height)],
       textarea: [Math.round(tr.top), Math.round(tr.height), 'scrollH', ta.scrollHeight],
-      textareaVisibleInLog: Math.round(Math.min(tr.bottom, lr.bottom) - Math.max(tr.top, lr.top)),
+      textareaVisible: Math.round(Math.min(tr.bottom, innerHeight) - Math.max(tr.top, 0)),
       itemVisibleInLog: Math.round(Math.min(ir.bottom, lr.bottom) - Math.max(ir.top, lr.top)),
-      docScrollW: document.documentElement.scrollWidth,
+      docScroll: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
     };
   });
   console.log(width, JSON.stringify(m));
