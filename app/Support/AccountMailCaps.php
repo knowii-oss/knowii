@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\RateLimiter;
  * password reset mail and the mail of a change of the address (the link and "This address already has an account"
  * together).
  *
+ * The link that proves a sensitive action (ADR 0078) has the same numbers and a cap of its own, per account
+ * (takeProofLink()): neither it nor the sign-in link takes a place of the other.
+ *
  * The queued job of each form takes a place just before it sends, so the answer of the form never changes: a mail over the
  * cap is not sent. The counts are kept under an HMAC of the address with the key of the application, never the address.
  */
@@ -27,14 +30,33 @@ final class AccountMailCaps
 
     public const string EMAIL_CHANGE = 'email-change';
 
+    private const string PROOF_LINK = 'proof-link';
+
     /**
      * Takes a place of the cap of the day of this kind for the address: false when the address got all its mails of this
      * kind for the day and the gap after the last one is not over, and the mail must not go
      */
     public static function take(string $kind, #[\SensitiveParameter] string $address): bool
     {
-        $count = RateLimiter::increment(self::key('account-mails', $kind, $address), 86400);
-        $gapKey = self::key('account-mails-gap', $kind, $address);
+        return self::takePlace($kind, mb_strtolower(trim($address)));
+    }
+
+    /**
+     * Takes a place of the cap of the day of the links that prove a sensitive action of this account, whatever its address:
+     * false when the link must not go. The request of a signed-in session calls it, and its answer says what happened
+     */
+    public static function takeProofLink(User $user): bool
+    {
+        return self::takePlace(self::PROOF_LINK, $user->cuid);
+    }
+
+    /**
+     * @param  string  $recipient  Who the count is for: an address in lower case, or the cuid of an account
+     */
+    private static function takePlace(string $kind, #[\SensitiveParameter] string $recipient): bool
+    {
+        $count = RateLimiter::increment(self::key('account-mails', $kind, $recipient), 86400);
+        $gapKey = self::key('account-mails-gap', $kind, $recipient);
         $gapSeconds = Constants::ACCOUNT_MAILS_OVER_THE_CAP_GAP_HOURS * 3600;
 
         if ($count < Constants::ACCOUNT_MAILS_PER_ADDRESS_PER_DAY) {
@@ -52,19 +74,8 @@ final class AccountMailCaps
         return RateLimiter::increment($gapKey, $gapSeconds) === 1;
     }
 
-    /**
-     * Takes a place of the daily cap of the mails "Against the law" that one account causes to the operator, over all its
-     * communities (#1394, ADR 0081): false when the account caused MailSettings::illegalReportsPerAccountPerDay() of them in
-     * the last 24 hours, and the mail must not go. The report itself is stored either way. The count is kept under the id
-     * of the account, since the recipient is always the operator.
-     */
-    public static function takeIllegalReport(User $user): bool
+    private static function key(string $prefix, string $kind, #[\SensitiveParameter] string $recipient): string
     {
-        return RateLimiter::increment('account-mails:illegal-report:'.$user->id, 86400) <= MailSettings::illegalReportsPerAccountPerDay();
-    }
-
-    private static function key(string $prefix, string $kind, #[\SensitiveParameter] string $address): string
-    {
-        return $prefix.':'.$kind.':'.hash_hmac('sha256', 'account-mails:'.$kind.':'.mb_strtolower(trim($address)), config()->string('app.key'));
+        return $prefix.':'.$kind.':'.hash_hmac('sha256', 'account-mails:'.$kind.':'.$recipient, config()->string('app.key'));
     }
 }

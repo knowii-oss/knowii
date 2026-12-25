@@ -245,7 +245,7 @@ export function useConfirmsPassword({
       { return: returnTo },
       {
         preserveScroll: true,
-        // The words of the server: the link went, a link went a moment ago, or the address got all its links of the day
+        // The words of the server: the link went, a link went a moment ago, or the account got all its links of the day
         onSuccess: (page) => {
           const answer = (page.props as { actionProof?: Partial<ActionProofState> }).actionProof;
           setLinkSent(true);

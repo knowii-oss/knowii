@@ -15,7 +15,7 @@ use App\Models\Community;
 use App\Models\ModerationCase;
 use App\Models\Report;
 use App\Models\User;
-use App\Support\AccountMailCaps;
+use App\Support\IllegalReportMailCaps;
 use App\Support\InstanceValues;
 use App\Support\ItemReaders;
 use App\Support\PlainText;
@@ -301,9 +301,9 @@ class ReportContent implements ReportsContent
     /**
      * A report "Against the law" is a notice to the operator too (decision 23 of the reports design): one mail to its
      * contact address, without the name, the username or the cuid of the reporter. The case stays in the queue of the
-     * community. One account causes at most MailSettings::illegalReportsPerAccountPerDay() of these mails in 24 hours, over
-     * all its communities: a report over that number is stored and reaches the team without the mail, and its answer is the
-     * same.
+     * community. One account causes, and the whole instance sends, at most a number of these mails in any 24 hours
+     * (IllegalReportMailCaps): a report over a number is stored and reaches the team without the mail, its answer is the
+     * same, and the log gets one line for the operator, without the reporter and without the text.
      */
     private static function tellOperator(User $user, Community $community, ReportableItem $item, Report $report): void
     {
@@ -311,8 +311,9 @@ class ReportContent implements ReportsContent
         if ($contact === '') {
             return;
         }
-        if (! AccountMailCaps::takeIllegalReport($user)) {
-            Log::warning('Mail of a report against the law not sent: daily cap of the account', ['community' => $community->cuid, 'case' => $report->moderationCase->cuid]);
+        $refusal = IllegalReportMailCaps::take($user);
+        if ($refusal !== null) {
+            Log::warning('Mail of a report against the law not sent: '.$refusal, ['community' => $community->cuid, 'case' => $report->moderationCase->cuid]);
 
             return;
         }

@@ -1,7 +1,9 @@
 <?php
 
+use App\Actions\Auth\MagicLinks;
 use App\ApiRoutes;
 use App\Constants;
+use App\Contracts\Auth\SendsMagicLinks;
 use App\Mail\MagicLink;
 use App\Mail\ProofLink;
 use App\Models\User;
@@ -460,15 +462,69 @@ test('the answer of a request of a link is true: sent, or a link went less than 
         ->assertSessionHas(ActionProof::FLASH_STATUS, 'A link went to your address less than a minute ago: use that one.');
     Mail::assertQueued(ProofLink::class, 1);
 
-    // The address got all its links of the day
+    // The account got all its links of a proof of the day
     $this->travel(61)->seconds();
     for ($i = 1; $i < Constants::ACCOUNT_MAILS_PER_ADDRESS_PER_DAY; $i++) {
-        AccountMailCaps::take(AccountMailCaps::SIGN_IN_LINK, $member->email);
+        AccountMailCaps::takeProofLink($member);
     }
     $this->post('/user/confirm-with-link', ['return' => 'profile'])
         ->assertSessionHas(ActionProof::FLASH_ERROR, 'Your address got all the links that we send in a day. Please try again in a few hours.')
         ->assertSessionMissing(ActionProof::FLASH_STATUS);
     Mail::assertQueued(ProofLink::class, 1);
+});
+
+test('the link of a proof has its own minute and its own cap of the day: the public form of the sign-in link spends neither', function () {
+    $member = proofMember(ActionProof::SIGN_IN_LINK);
+    $links = app(SendsMagicLinks::class);
+
+    // The public form sent a link a moment ago: the proof goes at once
+    $links->send(['email' => $member->email]);
+    Mail::assertQueued(MagicLink::class, 1);
+    expect($links->sendProof($member))->toBe(MagicLinks::PROOF_SENT);
+
+    // The address got all the sign-in links of the day: the proof still goes
+    for ($i = 1; $i < Constants::ACCOUNT_MAILS_PER_ADDRESS_PER_DAY; $i++) {
+        AccountMailCaps::take(AccountMailCaps::SIGN_IN_LINK, $member->email);
+    }
+    $this->travel(61)->seconds();
+    $links->send(['email' => $member->email]);
+    Mail::assertQueued(MagicLink::class, 1);
+    expect($links->sendProof($member))->toBe(MagicLinks::PROOF_SENT);
+    Mail::assertQueued(ProofLink::class, 2);
+});
+
+test('the links of a proof spend neither the minute nor the cap of the day of the public form of the sign-in link', function () {
+    $member = proofMember(ActionProof::SIGN_IN_LINK);
+    $links = app(SendsMagicLinks::class);
+
+    for ($i = 1; $i < Constants::ACCOUNT_MAILS_PER_ADDRESS_PER_DAY; $i++) {
+        expect(AccountMailCaps::takeProofLink($member))->toBeTrue();
+    }
+    expect($links->sendProof($member))->toBe(MagicLinks::PROOF_SENT);
+
+    $links->send(['email' => $member->email]);
+    Mail::assertQueued(MagicLink::class, 1);
+});
+
+test('the cap of the links of a proof counts per account, also after a change of its address; after the 10th of a day one more goes every 3 hours', function () {
+    $member = proofMember(ActionProof::SIGN_IN_LINK);
+    $other = proofMember(ActionProof::SIGN_IN_LINK, 'other@example.com');
+    $links = app(SendsMagicLinks::class);
+
+    for ($i = 1; $i <= Constants::ACCOUNT_MAILS_PER_ADDRESS_PER_DAY; $i++) {
+        expect($links->sendProof($member))->toBe(MagicLinks::PROOF_SENT);
+        $this->travel(61)->seconds();
+    }
+    expect($links->sendProof($member))->toBe(MagicLinks::PROOF_DAILY_CAP);
+    $member->forceFill(['email' => 'new-address@example.com'])->save();
+    $this->travel(61)->seconds();
+    expect($links->sendProof($member))->toBe(MagicLinks::PROOF_DAILY_CAP)
+        ->and($links->sendProof($other))->toBe(MagicLinks::PROOF_SENT);
+
+    $this->travel(Constants::ACCOUNT_MAILS_OVER_THE_CAP_GAP_HOURS)->hours();
+    expect($links->sendProof($member))->toBe(MagicLinks::PROOF_SENT);
+    $this->travel(61)->seconds();
+    expect($links->sendProof($member))->toBe(MagicLinks::PROOF_DAILY_CAP);
 });
 
 test('the request of a link has its own limit per account: other accounts and the public form do not spend it', function () {

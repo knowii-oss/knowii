@@ -31,15 +31,19 @@ use App\Models\Resource;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\IllegalReportMailCaps;
 use App\Support\ItemReaders;
+use App\Support\MailSettings;
 use App\Support\ModerationCases;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Sleep;
 use Illuminate\Validation\ValidationException;
 
 /*
@@ -692,6 +696,119 @@ test('the number of mails "Against the law" per account comes from the configura
 
     Mail::assertQueuedCount(2);
 });
+
+/**
+ * A new report "Against the law" of the person on a new post
+ */
+function rptIllegal(User $user): Report
+{
+    return rptReport($user, KnowiiReportItemKind::Post, rptItem('post')[1], ['reason' => 'illegal', 'text' => 'It names a home address.', 'good_faith' => true]);
+}
+
+test('one account causes at most 10 mails "Against the law" in any 24 hours: the window slides', function () {
+    $this->travelTo('2026-11-24 10:00:00');
+    rptIllegal($this->reporter);
+    $this->travelTo('2026-11-25 09:00:00');
+    foreach (range(1, 9) as $i) {
+        rptIllegal($this->reporter);
+    }
+    Mail::assertQueuedCount(10);
+
+    // Hour 25: the mail of hour 0 left the window, the nine of hour 23 did not
+    $this->travelTo('2026-11-25 11:00:00');
+    rptIllegal($this->reporter);
+    Mail::assertQueuedCount(11);
+    expect(rptIllegal($this->reporter)->wasRecentlyCreated)->toBeTrue();
+    Mail::assertQueuedCount(11);
+});
+
+test('the instance sends at most the number of its setting of mails "Against the law" in any 24 hours, for all accounts together', function () {
+    config(['mail.illegal_reports.per_instance_per_day' => 3]);
+    $this->travelTo('2026-11-24 10:00:00');
+    rptIllegal($this->reporter);
+    $this->travelTo('2026-11-25 09:00:00');
+    rptIllegal($this->reporter);
+    rptIllegal($this->c['member']);
+    Mail::assertQueuedCount(3);
+
+    // A report over the number is stored and opens its case, with one line in the log: no reporter, no text
+    Log::spy();
+    $report = rptIllegal($this->c['admin']);
+    Mail::assertQueuedCount(3);
+    expect($report->wasRecentlyCreated)->toBeTrue()
+        ->and($report->moderationCase->status)->toBe(KnowiiModerationCaseStatus::Open);
+    Log::shouldHaveReceived('warning')->once()->with(
+        'Mail of a report against the law not sent: daily cap of the instance',
+        ['community' => $this->c['community']->cuid, 'case' => $report->moderationCase->cuid],
+    );
+
+    // Hour 25: one place is free again, and one only
+    $this->travelTo('2026-11-25 11:00:00');
+    rptIllegal($this->c['admin']);
+    Mail::assertQueuedCount(4);
+    rptIllegal($this->c['member']);
+    Mail::assertQueuedCount(4);
+});
+
+test('a mail "Against the law" that is not sent takes no place, of the account or of the instance', function () {
+    config(['mail.illegal_reports.per_account_per_day' => 1, 'mail.illegal_reports.per_instance_per_day' => 2]);
+    $this->travelTo('2026-11-24 10:00:00');
+    // The second one is over the number of the account: the instance keeps its second place
+    rptIllegal($this->reporter);
+    rptIllegal($this->reporter);
+    rptIllegal($this->c['member']);
+    Mail::assertQueuedCount(2);
+
+    // Over the number of the instance: the account keeps its place for the moment when the instance has room again
+    $this->travelTo('2026-11-24 20:00:00');
+    rptIllegal($this->c['admin']);
+    Mail::assertQueuedCount(2);
+    $this->travelTo('2026-11-25 10:00:01');
+    rptIllegal($this->c['admin']);
+    Mail::assertQueuedCount(3);
+});
+
+test('the withdraw of a report "Against the law" gives no place of its mail back', function () {
+    config(['mail.illegal_reports.per_account_per_day' => 1]);
+    app(WithdrawsReports::class)->withdraw($this->reporter, $this->c['community'], rptIllegal($this->reporter));
+    rptIllegal($this->reporter);
+
+    Mail::assertQueuedCount(1);
+});
+
+test('the counts of the mails "Against the law" are read and written by one request at a time; a report that waits too long is stored without the mail', function () {
+    Sleep::fake(syncWithCarbon: true);
+    Log::spy();
+    $lock = Cache::lock(IllegalReportMailCaps::LOCK, 60);
+    expect($lock->get())->toBeTrue();
+
+    $report = rptIllegal($this->reporter);
+    Mail::assertNothingQueued();
+    expect($report->wasRecentlyCreated)->toBeTrue();
+    Log::shouldHaveReceived('warning')->once()->with(
+        'Mail of a report against the law not sent: the counts are busy',
+        ['community' => $this->c['community']->cuid, 'case' => $report->moderationCase->cuid],
+    );
+
+    $lock->release();
+    rptIllegal($this->reporter);
+    Mail::assertQueuedCount(1);
+});
+
+test('the numbers of the mails "Against the law" are whole numbers of at least 1, else 10 for an account and 100 for the instance', function (int|string|null $value, int $account, int $instance) {
+    config(['mail.illegal_reports.per_account_per_day' => $value, 'mail.illegal_reports.per_instance_per_day' => $value]);
+
+    expect(MailSettings::illegalReportsPerAccountPerDay())->toBe($account)
+        ->and(MailSettings::illegalReportsPerInstancePerDay())->toBe($instance);
+})->with([
+    'a number' => [25, 25, 25],
+    'a numeric string' => [' 40 ', 40, 40],
+    'empty' => ['', 10, 100],
+    'no value' => [null, 10, 100],
+    'zero' => ['0', 10, 100],
+    'below zero' => [-5, 10, 100],
+    'a word' => ['many', 10, 100],
+]);
 
 test('two requests of one person at the same moment on an item without an open case store one report and answer it twice', function () {
     [, $post] = rptItem('post');

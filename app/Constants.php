@@ -298,7 +298,8 @@ class Constants
     public const int SIGN_INS_PER_IP_PER_MINUTE = 30;
 
     // Account mails of each kind per recipient address and per day (App\Support\AccountMailCaps): the sign-in link, the
-    // sign-up mail, the password reset mail, the mail of a change of the address
+    // sign-up mail, the password reset mail, the mail of a change of the address. The link that proves a sensitive action
+    // (ADR 0078) has the same numbers, per account
     public const int ACCOUNT_MAILS_PER_ADDRESS_PER_DAY = 10;
 
     // After the cap of the day, one more account mail of the same kind goes to the address at most once in these hours

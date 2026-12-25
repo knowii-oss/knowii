@@ -39,8 +39,8 @@ use Throwable;
  * before (2 hours, 4, 8, 16), at most Constants::SECOND_FACTOR_LOCK_MAX_HOURS. The series ends after
  * Constants::SECOND_FACTOR_LOCK_SERIES_END_HOURS without a lock, and at once with a change or a reset of the password
  * (endLock(), which also ends the lock that runs). A right code ends neither. Each lock queues one mail to the member
- * (App\Mail\SecondFactorLocked): the second step is closed until a given time, and a member who did not send the codes
- * changes the password. The answer to the wrong code that closes the second step already says that it is closed, and for
+ * (App\Mail\SecondFactorLocked): the second step (or the set-up, when a code of a set-up made the lock) is closed until a
+ * given time, and a member who did not send the codes changes the password. The answer to the wrong code that closes the second step already says that it is closed, and for
  * how long ("Too many tries" with the wait of the next code: closedRefusal(), closedWords()), and keeps the status of a
  * wrong code of its place.
  */
@@ -50,10 +50,12 @@ final class SecondFactorTries
      * Checks a code of the account: true for a right code
      *
      * @param  Closure(): bool  $isRight  The check itself: it runs only while the count of the account has tries left
+     * @param  bool  $duringSetUp  The code confirms a first set-up of the second factor: the mail of a lock says so. The
+     *                             counts and the lock are the same
      *
      * @throws ThrottleRequestsException When the account has no try left: with the seconds to wait (`Retry-After`)
      */
-    public static function check(User $user, Closure $isRight): bool
+    public static function check(User $user, Closure $isRight, bool $duringSetUp = false): bool
     {
         // A lock that runs refuses every code, also a right one, and counts nothing
         $closed = self::closedRefusal($user);
@@ -95,7 +97,7 @@ final class SecondFactorTries
             // above its limit never comes here: it refuses the code above
             $byDay = $counted[$dayKey] >= Constants::SECOND_FACTOR_TRIES_PER_DAY;
             if ($byDay || $counted[$hourKey] === self::lockCount()) {
-                self::lock($user, $hourKey, $byDay ? $dayKey : null);
+                self::lock($user, $hourKey, $byDay ? $dayKey : null, $duringSetUp);
             }
 
             return false;
@@ -203,7 +205,7 @@ final class SecondFactorTries
      *
      * @param  string|null  $dayKey  The count of the day, when it makes the lock
      */
-    private static function lock(User $user, string $hourKey, ?string $dayKey): void
+    private static function lock(User $user, string $hourKey, ?string $dayKey, bool $duringSetUp): void
     {
         // A store can give a number back as a text (Redis)
         $series = Cache::get(self::seriesKey($user));
@@ -223,7 +225,7 @@ final class SecondFactorTries
             RateLimiter::clear($dayKey);
         }
 
-        self::tellTheMember($user, $until, $number, $dayKey !== null ? Constants::SECOND_FACTOR_TRIES_PER_DAY : self::lockCount());
+        self::tellTheMember($user, $until, $number, $dayKey !== null ? Constants::SECOND_FACTOR_TRIES_PER_DAY : self::lockCount(), $duringSetUp);
     }
 
     /**
@@ -240,11 +242,11 @@ final class SecondFactorTries
      * Queues the mail that tells the member that the second step is closed, and until when: one for each lock. A mail that
      * cannot be queued changes nothing of the answer: one log line with the class of the error
      */
-    private static function tellTheMember(User $user, CarbonImmutable $until, int $number, int $wrongCodes): void
+    private static function tellTheMember(User $user, CarbonImmutable $until, int $number, int $wrongCodes, bool $duringSetUp): void
     {
         Log::warning('Two-factor codes closed', ['user' => $user->cuid, 'lock' => $number, 'until' => $until->toIso8601String()]);
         try {
-            Mail::to($user)->queue((new SecondFactorLocked($until, $user->timeZone() ?? config()->string('app.timezone'), $wrongCodes))->recordDelivery($user));
+            Mail::to($user)->queue((new SecondFactorLocked($until, $user->timeZone() ?? config()->string('app.timezone'), $wrongCodes, $duringSetUp))->recordDelivery($user));
         } catch (Throwable $exception) {
             Log::warning('The mail of closed two-factor codes was not queued', ['user' => $user->cuid, 'error' => $exception::class]);
         }

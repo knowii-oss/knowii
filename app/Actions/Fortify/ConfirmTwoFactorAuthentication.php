@@ -81,7 +81,7 @@ class ConfirmTwoFactorAuthentication extends FortifyConfirmTwoFactorAuthenticati
                 }
 
                 return true;
-            });
+            }, duringSetUp: true);
         } catch (ThrottleRequestsException $e) {
             throw ValidationException::withMessages(['code' => [SecondFactorTries::waitWords($e)]])->errorBag(self::ERROR_BAG);
         }
