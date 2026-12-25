@@ -144,7 +144,7 @@ test('a set-up that the member leaves ends when the profile page loads again', f
         test()->get('/user/profile')->assertInertia(fn ($page) => $page->where('auth.user.two_factor_enabled', true));
     }],
     'another form of the page has an error' => [function () {
-        test()->from('/user/profile')->put('/user/password', ['current_password' => '', 'password' => ''])
-            ->assertSessionHasErrorsIn('updatePassword', ['current_password']);
+        // No look at the session here: it would start the session, and the next page would read no error at all
+        test()->from('/user/profile')->put('/user/password', ['current_password' => '', 'password' => ''])->assertRedirect('/user/profile');
     }],
 ]);
