@@ -1,0 +1,19 @@
+meta {
+  name: Programs - List
+  type: http
+  seq: 270
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs?limit=20&offset=0
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Lists the programs of the community in their order (#1861, ADR 0085), without their steps. A member gets the published ones; the people who write the programs get all of them, with state and version. A person who is not a member gets a 404, and so does everyone in a personal community. Token ability: programs:read.
+}

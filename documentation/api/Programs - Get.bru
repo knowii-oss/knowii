@@ -1,0 +1,19 @@
+meta {
+  name: Programs - Get
+  type: http
+  seq: 272
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Reads a program with its stages and their steps (#1861). An open step has its target; a closed step (can_open is false) has none. The people who write the programs also get state, version, and own_title and gone for each step. A program that the caller does not see gives a 404, as one that does not exist. Token ability: programs:read.
+}

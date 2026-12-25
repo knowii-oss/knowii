@@ -211,6 +211,21 @@ export const MAX_LENGTH_LOCK_SCREEN_IMAGE_ALT = 125;
 export const MAX_LOCK_SCREEN_WAYS_IN = 5;
 export const MAX_LENGTH_WAY_IN_NAME = 80;
 export const MAX_LENGTH_WAY_IN_TEXT = 200;
+// The programs of a community (#1861, ADR 0085); the address of a step has MAX_LENGTH_SPACE_URL at most, an emoji
+// MAX_LENGTH_SPACE_EMOJI. WARNING: aligned with Constants.php
+export const MAX_PROGRAMS_PER_COMMUNITY = 50;
+export const MAX_STAGES_PER_PROGRAM = 1;
+export const MAX_STEPS_PER_PROGRAM = 100;
+export const MIN_LENGTH_PROGRAM_TITLE = 3;
+export const MAX_LENGTH_PROGRAM_TITLE = 100;
+export const MAX_LENGTH_PROGRAM_OUTCOME = 200;
+export const MAX_LENGTH_PROGRAM_DESCRIPTION = 1000;
+export const MAX_LENGTH_PROGRAM_STAGE_TITLE = 100;
+export const MAX_LENGTH_PROGRAM_STAGE_TEXT = 500;
+export const MAX_LENGTH_PROGRAM_STAGE_RESULT = 200;
+export const MAX_LENGTH_PROGRAM_STEP_TITLE = 120;
+export const MAX_LENGTH_PROGRAM_STEP_ONLY_IF = 160;
+export const MAX_PROGRAM_STEP_MINUTES = 1440;
 
 // Posts. WARNING: aligned with Constants.php and SpaceController::POSTS_PER_PAGE
 export const MIN_LENGTH_POST_TITLE = 3;
@@ -551,6 +566,12 @@ export const COMMUNITY_ACCESS_GROUP_RULES_API_PATH = `${COMMUNITY_ACCESS_GROUP_A
 export const MAX_LENGTH_ENTITLEMENT_KEY = 100;
 export const ENTITLEMENT_KEY_PATTERN = /^[A-Za-z0-9._-]+$/;
 export const MAX_ENTITLEMENT_RULES_PER_GROUP = 20;
+// Programs (#1861, ADR 0085). WARNING: aligned with ApiRoutes.php
+export const COMMUNITY_PROGRAMS_API_PATH = `${COMMUNITY_API_PATH}/programs`;
+export const COMMUNITY_API_PARAM_PROGRAM = '{programCuid}';
+export const COMMUNITY_PROGRAM_API_PATH = `${COMMUNITY_PROGRAMS_API_PATH}/${COMMUNITY_API_PARAM_PROGRAM}`;
+export const COMMUNITY_PROGRAM_PATH_API_PATH = `${COMMUNITY_PROGRAM_API_PATH}/path`;
+export const COMMUNITY_PROGRAM_PUBLISH_API_PATH = `${COMMUNITY_PROGRAM_API_PATH}/publish`;
 // Member tags (#1389, ADR 0060). WARNING: aligned with ApiRoutes.php and Constants.php
 export const COMMUNITY_MEMBER_TAGS_API_PATH = `${COMMUNITY_API_PATH}/member-tags`;
 export const COMMUNITY_API_PARAM_MEMBER_TAG = '{memberTagCuid}';

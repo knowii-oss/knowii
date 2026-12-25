@@ -219,6 +219,10 @@ class JetstreamServiceProvider extends ServiceProvider
             // set, they are personal data of other members. A member reads and sets their own answer with events:read and
             // events:write
             'event-answers:read',
+            // Programs (#1861, ADR 0085): reading is in the default set, writing is not. Each step follows the reading rule of
+            // its target
+            'programs:read',
+            'programs:write',
             // Access groups (#1241, ADR 0025): a sync token from another system needs groups:write only
             'groups:read',
             'groups:write',
@@ -245,7 +249,7 @@ class JetstreamServiceProvider extends ServiceProvider
         Jetstream::permissions($allPermissions);
 
         // A new token can read, nothing more, until the member chooses more (least privilege)
-        Jetstream::defaultApiTokenPermissions(['user:read', 'communities:read', 'posts:read', 'chat:read', 'pages:read', 'resources:read', 'events:read']);
+        Jetstream::defaultApiTokenPermissions(['user:read', 'communities:read', 'posts:read', 'chat:read', 'pages:read', 'resources:read', 'events:read', 'programs:read']);
 
         // TODO define the exact admin permissions
         Jetstream::role('admin', 'Administrator', $allPermissions)->description('Administrator users can perform any action.');

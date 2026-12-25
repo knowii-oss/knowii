@@ -1,0 +1,222 @@
+<?php
+
+namespace App\Http\Controllers\API;
+
+use App\Contracts\Programs\CreatesPrograms;
+use App\Contracts\Programs\DeletesPrograms;
+use App\Contracts\Programs\PublishesPrograms;
+use App\Contracts\Programs\SavesProgramPaths;
+use App\Contracts\Programs\UpdatesPrograms;
+use App\Enums\KnowiiProgramState;
+use App\Exceptions\ConflictException;
+use App\Http\Controllers\Controller;
+use App\Http\Resources\ProgramResource;
+use App\Models\Community;
+use App\Models\Program;
+use App\Models\User;
+use App\Support\Pagination;
+use App\Support\ProgramAccess;
+use App\Support\ProgramPaths;
+use App\Traits\ApiResponses;
+use Closure;
+use Dedoc\Scramble\Attributes\BodyParameter;
+use Dedoc\Scramble\Attributes\QueryParameter;
+use Dedoc\Scramble\Attributes\Response as OpenApiResponse;
+use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Gate;
+
+/**
+ * Programs (#1861, ADR 0085): a path of a community to one outcome, with steps that point at its pages, its lessons and web
+ * addresses. The members read the published programs; the people who manage the spaces write them and see the drafts. A
+ * program opens nothing: each step follows the reading rule of its target (ProgramPaths).
+ *
+ * A program that the caller does not see answers as one that does not exist: the binding of `{program}`
+ * (ProgramAccess::bindRoute). Changes are delegated to the actions (ADR 0006).
+ */
+class ProgramApiController extends Controller
+{
+    use ApiResponses;
+
+    private const string TITLE = 'Title of the program (3 to 100 characters, one line)';
+
+    private const string EMOJI = 'One emoji, or null for none';
+
+    private const string OUTCOME = 'What a person has at the end (200 characters at most, one line). A published program always has one';
+
+    private const string DESCRIPTION = 'Plain text of several lines (1000 characters at most)';
+
+    private const string EXPECTED_VERSION = 'The `version` that you read before the change. The request answers 409 when the stored one is another one, and nothing is saved. Without it, the request replaces what is stored';
+
+    /**
+     * List the programs of the community, in their order, without their steps. A member gets the published ones. The people
+     * who write the programs (owner, admins, moderators with the "manage spaces" right) get all of them, with `state` and
+     * `version`. A person who is not a member gets a 404, and so does everyone in a personal community.
+     *
+     * @throws AuthenticationException
+     */
+    #[QueryParameter('limit', description: 'Number of programs (default 20, maximum 100)', type: 'int', example: 20)]
+    #[QueryParameter('offset', description: 'Number of programs to skip', type: 'int', example: 0)]
+    final public function index(Request $request, Community $community): JsonResponse
+    {
+        $user = self::user($request);
+        ProgramAccess::ensureListIsVisible($user, $community);
+        $manages = self::manages($user, $community);
+
+        $programs = $community->programs()->orderBy('position')->orderBy('id');
+        $page = Pagination::fromRequest($request)->apply($manages ? $programs : $programs->where('state', KnowiiProgramState::Published));
+        $page['items']->each(static function (Program $program) use ($manages): void {
+            $program->readerManages = $manages;
+        });
+
+        return self::success('Programs', $page['metadata'], $page['items']->toResourceCollection());
+    }
+
+    /**
+     * Create a program: a draft at the end of the list, without a path. The title is enough. For the owner, the admins and
+     * the moderators with the "manage spaces" right. A community has at most 50 programs, and a personal community has none
+     * (422).
+     *
+     * @throws AuthenticationException
+     */
+    #[BodyParameter('title', description: self::TITLE, required: true, type: 'string', example: 'Notes that work')]
+    #[BodyParameter('emoji', description: self::EMOJI, required: false, type: 'string|null', example: '🌱')]
+    #[BodyParameter('outcome', description: self::OUTCOME, required: false, type: 'string|null', example: 'A small set of notes that you use each day')]
+    #[BodyParameter('description', description: self::DESCRIPTION, required: false, type: 'string|null')]
+    final public function store(Request $request, Community $community): JsonResponse
+    {
+        $user = self::user($request);
+        $program = app(CreatesPrograms::class)->create($user, $community, $request->only(['title', 'emoji', 'outcome', 'description']));
+
+        return self::created(self::withPath($user, $program), 'Program created');
+    }
+
+    /**
+     * Read a program with its path: `stages`, and in each stage its `steps`, in their order. `type` of a step is `lesson`,
+     * `page` or `link`.
+     *
+     * A program opens nothing: `can_open` says whether you can read the target of the step. An open step has `target`: the
+     * page (`cuid`, `slug`, and the `space`) or the address (`url`), and its `title` is the one of the program, else the one
+     * of the page. A closed step has no `target`, and a `title` only when the program gives one. It has `locked_space` when
+     * the managers of its space show the space locked to you.
+     *
+     * The people who write the programs also get `state`, `version`, and for each step `own_title` (the title as the program
+     * gives it, or null) and `gone` (the target was deleted; the members do not get this step).
+     *
+     * `programs:read` is enough for the titles and the addresses of the open pages. Their text needs `pages:read`.
+     *
+     * @throws AuthenticationException
+     */
+    final public function show(Request $request, Community $community, Program $program): JsonResponse
+    {
+        return self::success('Program', null, self::withPath(self::user($request), $program));
+    }
+
+    /**
+     * Change the fields of a program. Only the fields of the request change, and null clears one. The `slug` stays after a
+     * change of the title. A published program keeps its outcome (422).
+     *
+     * @throws AuthenticationException
+     */
+    #[BodyParameter('title', description: self::TITLE, required: false, type: 'string', example: 'Notes that work')]
+    #[BodyParameter('emoji', description: self::EMOJI, required: false, type: 'string|null', example: '🌱')]
+    #[BodyParameter('outcome', description: self::OUTCOME, required: false, type: 'string|null', example: 'A small set of notes that you use each day')]
+    #[BodyParameter('description', description: self::DESCRIPTION, required: false, type: 'string|null')]
+    #[BodyParameter('expected_version', description: self::EXPECTED_VERSION, required: false, type: 'int', example: 3)]
+    #[OpenApiResponse(409, 'The stored version is not the `expected_version`: nothing was saved, and `data` holds the program of now', type: 'array{message: string, data: '.ProgramResource::class.'}')]
+    final public function update(Request $request, Community $community, Program $program): JsonResponse
+    {
+        return self::saved($request, $program, 'Program saved', static fn (User $user): Program => app(UpdatesPrograms::class)
+            ->update($user, $program, $request->only(['title', 'emoji', 'outcome', 'description', 'expected_version'])));
+    }
+
+    /**
+     * Replace the path of a program: the whole list of its stages and their steps, in their order. A stage or a step that is
+     * not in the body goes. A program has one stage and at most 100 steps; the stage has no title.
+     *
+     * A step with its `cuid` stays the same step: a field that is not in the entry keeps its value, null clears it, and
+     * without `target` it keeps its target, also when you cannot open it. A step with another page is a new step, with the
+     * words of the request only; another address of a link is a correction of the same step. A step without a `cuid` needs a
+     * `target`, and a link needs a `title`.
+     *
+     * A 422 names the place (`stages.0.steps.3.target`). A page that you cannot read, a page of another community and a page
+     * that does not exist get the same answer. A section heading is not a step, a page is a step of a program once, and
+     * `only_if` is for an optional step. A published program keeps at least one required step.
+     *
+     * @throws AuthenticationException
+     */
+    #[BodyParameter('stages', description: 'The whole path. `target` is `{"type": "page", "cuid"}` for a page or a lesson, or `{"type": "link", "url"}` for an http or https address. `minutes` goes from 1 to 1440. `required` is true by default', required: true, type: 'list<array{cuid?: string, title?: string|null, text?: string|null, result?: string|null, steps: list<array{cuid?: string, target?: array{type: "page"|"link", cuid?: string, url?: string}, title?: string|null, minutes?: int|null, required?: bool, only_if?: string|null}>}>', example: [['result' => 'Ten notes that link to each other', 'steps' => [['target' => ['type' => 'page', 'cuid' => 'tz4a98xxat96iws9zmbrgj3a'], 'minutes' => 10], ['target' => ['type' => 'link', 'url' => 'https://example.com/video'], 'title' => 'The video', 'required' => false, 'only_if' => 'Only if you use a tablet']]]])]
+    #[BodyParameter('expected_version', description: self::EXPECTED_VERSION, required: false, type: 'int', example: 3)]
+    #[OpenApiResponse(409, 'The stored version is not the `expected_version`: nothing was saved, and `data` holds the program of now', type: 'array{message: string, data: '.ProgramResource::class.'}')]
+    final public function updatePath(Request $request, Community $community, Program $program): JsonResponse
+    {
+        return self::saved($request, $program, 'Path saved', static fn (User $user): Program => app(SavesProgramPaths::class)
+            ->save($user, $program, $request->only(['stages', 'expected_version'])));
+    }
+
+    /**
+     * Show a program to the members. It needs an outcome, a step, a required step, and no step that lost its target: the 422
+     * has a line for each thing that is missing (`outcome`, `stages`). A second publish changes nothing.
+     *
+     * @throws AuthenticationException
+     */
+    final public function publish(Request $request, Community $community, Program $program): JsonResponse
+    {
+        $user = self::user($request);
+
+        return self::success('Program published', null, self::withPath($user, app(PublishesPrograms::class)->publish($user, $program)));
+    }
+
+    /**
+     * Delete a program with its path. The pages of its steps stay. It cannot be undone.
+     *
+     * @throws AuthenticationException
+     */
+    final public function destroy(Request $request, Community $community, Program $program): Response
+    {
+        app(DeletesPrograms::class)->delete(self::user($request), $program);
+
+        return self::deleted();
+    }
+
+    /**
+     * The answer of a save; the program of now when another person changed it first (409): the client shows it and lets the
+     * person decide
+     *
+     * @param  Closure(User): Program  $save
+     *
+     * @throws AuthenticationException
+     */
+    private static function saved(Request $request, Program $program, string $message, Closure $save): JsonResponse
+    {
+        $user = self::user($request);
+        try {
+            return self::success($message, null, self::withPath($user, $save($user)));
+        } catch (ConflictException $e) {
+            return self::conflictIssue($e->getMessage(), data: self::withPath($user, $program->refresh()));
+        }
+    }
+
+    private static function withPath(User $user, Program $program): ProgramResource
+    {
+        ProgramPaths::load($user, new Collection([$program]), self::manages($user, $program->community));
+
+        return $program->toResource();
+    }
+
+    private static function manages(User $user, Community $community): bool
+    {
+        return Gate::forUser($user)->allows('manage', [Program::class, $community]);
+    }
+
+    /**
+     * @throws AuthenticationException
+     */
+    private static function user(Request $request): User
+    {
+        return $request->user() ?? throw new AuthenticationException;
+    }
+}

@@ -47,6 +47,7 @@ export * from './types/access-group.schema';
 export * from './types/onboarding.schema';
 export * from './types/getting-started.schema';
 export * from './types/member-tag.schema';
+export * from './types/program.schema';
 export * from './types/invite-link.schema';
 export * from './types/invitation-import.schema';
 export * from './types/upload.schema';

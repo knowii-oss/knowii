@@ -28,4 +28,10 @@ describe('the abilities of API tokens (ADR 0022)', () => {
     expect(API_TOKEN_PERMISSIONS).toContain('moderation:write');
     expect(API_TOKEN_PERMISSION_LABELS['moderation:read']).toBe('Read the reports of the communities that you moderate');
   });
+
+  it('names the abilities of the programs (#1861)', () => {
+    expect(API_TOKEN_PERMISSIONS).toContain('programs:read');
+    expect(API_TOKEN_PERMISSIONS).toContain('programs:write');
+    expect(API_TOKEN_PERMISSION_LABELS['programs:write']).toBe('Create, change, publish and delete programs');
+  });
 });

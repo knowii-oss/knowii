@@ -82,6 +82,9 @@ final class ApiRoutes
     // Named after Community::memberTags() for the scoped binding (#1389)
     public const PARAM_MEMBER_TAG = 'memberTag';
 
+    // Named after Community::programs() for the scoped binding (#1861)
+    public const PARAM_PROGRAM = 'program';
+
     // Named after Community::inviteLinks() for the scoped binding (#1391)
     public const PARAM_INVITE_LINK = 'inviteLink';
 
@@ -370,6 +373,15 @@ final class ApiRoutes
     public const COMMUNITY_MEMBER_TAG_MEMBERS = self::COMMUNITY_MEMBER_TAG.'/members';
 
     public const COMMUNITY_MEMBER_TAG_MEMBER = self::COMMUNITY_MEMBER_TAG_MEMBERS.'/{'.self::PARAM_MEMBER.'}';
+
+    // Programs (#1861, ADR 0085)
+    public const COMMUNITY_PROGRAMS = self::COMMUNITY.'/programs';
+
+    public const COMMUNITY_PROGRAM = self::COMMUNITY_PROGRAMS.'/{'.self::PARAM_PROGRAM.'}';
+
+    public const COMMUNITY_PROGRAM_PATH = self::COMMUNITY_PROGRAM.'/path';
+
+    public const COMMUNITY_PROGRAM_PUBLISH = self::COMMUNITY_PROGRAM.'/publish';
 
     // Invite links (#1391, ADR 0062): the routes of the managers, then the routes of the person who opens a link
     public const COMMUNITY_INVITE_LINKS = self::COMMUNITY.'/invite-links';

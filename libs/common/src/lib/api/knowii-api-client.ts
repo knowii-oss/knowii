@@ -70,6 +70,11 @@ import {
   INVITE_LINK_MEMBERSHIP_API_PATH,
   INVITE_LINK_API_PARAM_TOKEN,
   COMMUNITY_MEMBER_TAGS_API_PATH,
+  COMMUNITY_API_PARAM_PROGRAM,
+  COMMUNITY_PROGRAM_API_PATH,
+  COMMUNITY_PROGRAM_PATH_API_PATH,
+  COMMUNITY_PROGRAM_PUBLISH_API_PATH,
+  COMMUNITY_PROGRAMS_API_PATH,
   COMMUNITY_MEMBER_TAG_API_PATH,
   COMMUNITY_MEMBER_TAG_MEMBERS_API_PATH,
   COMMUNITY_MEMBER_TAG_MEMBER_API_PATH,
@@ -186,6 +191,8 @@ import type { Onboarding, OnboardingInput } from '../types/onboarding.schema';
 import { onboardingSchema } from '../types/onboarding.schema';
 import type { MemberTag, MemberTagForm, MemberTagMemberInput } from '../types/member-tag.schema';
 import { memberTagSchema } from '../types/member-tag.schema';
+import type { Program, ProgramChanges, ProgramInput, ProgramPathInput } from '../types/program.schema';
+import { programSchema } from '../types/program.schema';
 import type { ApiReplaceResult, ApiResult } from './api-result';
 import { apiPageRequest, apiPageRequestWith, apiPath, apiReplaceRequest, apiRequest, apiRequestWith, fieldErrors } from './api-result';
 import type { EventRequest, EventScope, EventUpdateRequest } from './communities/event-request.schema';
@@ -310,6 +317,8 @@ const memberTagPath = (communityCuid: string, tagCuid: string, path = COMMUNITY_
     [COMMUNITY_API_PARAM_MEMBER_TAG]: tagCuid,
     [COMMUNITY_API_PARAM_MEMBER]: memberCuid,
   });
+const programPath = (communityCuid: string, programCuid: string, path = COMMUNITY_PROGRAM_API_PATH) =>
+  apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [COMMUNITY_API_PARAM_PROGRAM]: programCuid });
 const inviteLinkPath = (communityCuid: string, linkCuid: string, path = COMMUNITY_INVITE_LINK_API_PATH) =>
   apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [COMMUNITY_API_PARAM_INVITE_LINK]: linkCuid });
 const inviteLinkTokenPath = (token: string, path = INVITE_LINK_API_PATH) => apiPath(path, { [INVITE_LINK_API_PARAM_TOKEN]: token });
@@ -1707,6 +1716,67 @@ export const knowiiApiClient = {
           return [];
         }
       },
+    },
+    /**
+     * The programs of the community (#1861, ADR 0085): the members read them, the people who manage the spaces write them
+     */
+    programs: {
+      /**
+       * A page of the programs in their order, without their steps: the published ones for a member, all of them for the
+       * people who write them
+       */
+      list: (communityCuid: string, limit: number, offset: number): Promise<ApiResult<Paginated<Program>>> =>
+        apiPageRequest(
+          `${communityPath(COMMUNITY_PROGRAMS_API_PATH, communityCuid)}?limit=${limit}&offset=${offset}`,
+          programSchema,
+          'Failed to load the programs.',
+        ),
+      /**
+       * The program with its path, as the current user gets it
+       */
+      get: (communityCuid: string, programCuid: string): Promise<ApiResult<Program>> =>
+        apiRequest('get', programPath(communityCuid, programCuid), programSchema, 'Failed to load the program.'),
+      /**
+       * Create a draft at the end of the list
+       */
+      create: (communityCuid: string, input: ProgramInput): Promise<ApiResult<Program>> =>
+        apiRequest(
+          'post',
+          communityPath(COMMUNITY_PROGRAMS_API_PATH, communityCuid),
+          programSchema,
+          'Failed to create the program.',
+          input,
+        ),
+      /**
+       * Change the fields. With `expected_version`, a program that another person changed meanwhile is refused (409), and
+       * `current` holds the program of now with its path
+       */
+      update: (communityCuid: string, programCuid: string, input: ProgramChanges): Promise<ApiReplaceResult<Program>> =>
+        apiReplaceRequest('patch', programPath(communityCuid, programCuid), programSchema, 'Failed to save the program.', input),
+      /**
+       * Replace the whole path. The refusal of a step keeps its place (`stages.0.steps.3.target`). `expected_version` as in
+       * `update`
+       */
+      savePath: (communityCuid: string, programCuid: string, input: ProgramPathInput): Promise<ApiReplaceResult<Program>> =>
+        apiReplaceRequest(
+          'put',
+          programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_PATH_API_PATH),
+          programSchema,
+          'Failed to save the path of the program.',
+          input,
+        ),
+      /**
+       * Show the program to the members. A program that misses something is refused (422), with a line for each thing
+       */
+      publish: (communityCuid: string, programCuid: string): Promise<ApiResult<Program>> =>
+        apiRequest(
+          'post',
+          programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_PUBLISH_API_PATH),
+          programSchema,
+          'Failed to publish the program.',
+        ),
+      remove: (communityCuid: string, programCuid: string): Promise<ApiResult<void>> =>
+        apiRequest('delete', programPath(communityCuid, programCuid), null, 'Failed to delete the program.'),
     },
     memberTags: {
       /**

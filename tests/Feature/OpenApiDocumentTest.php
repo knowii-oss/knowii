@@ -90,6 +90,8 @@ test('every write operation documents its request body', function () {
         'POST /v1/notifications/{notification}/unread',
         // Mark a lesson as done (#1304): the lesson is in the path
         'PUT /v1/communities/{community}/spaces/{space}/pages/{page}/progress',
+        // Publish a program (#1861): the program is in the path
+        'POST /v1/communities/{community}/programs/{program}/publish',
         // Join an open community (#1486): the person is the signed-in account, the community is in the path
         'POST /v1/communities/{community}/membership',
         // Follow or mute a thread (#1475): the thread is in the path
@@ -133,6 +135,20 @@ test('the older endpoints document their required body fields', function (string
     'username availability' => ['/v1/users/is-username-available', ['usernameToCheck']],
     'newsletter' => ['/v1/newsletter', ['email', 'turnstileToken']],
 ]);
+
+test('the path of a program is documented: its shape, and the 409 with the program of now (#1861)', function () {
+    $paths = openApiDocument()['paths'];
+    $one = $paths['/v1/communities/{community}/programs/{program}'] ?? [];
+    $path = $paths['/v1/communities/{community}/programs/{program}/path']['put'] ?? [];
+    $schema = $path['requestBody']['content']['application/json']['schema'] ?? [];
+    $step = $schema['properties']['stages']['items']['properties']['steps']['items']['properties'] ?? [];
+
+    expect($one)->toHaveKeys(['get', 'patch', 'delete'])
+        ->and($schema['required'] ?? [])->toBe(['stages'])
+        ->and(array_keys($step))->toBe(['cuid', 'target', 'title', 'minutes', 'required', 'only_if'])
+        ->and($path['responses']['409']['content']['application/json']['schema']['properties']['data']['$ref'] ?? null)->toBe('#/components/schemas/ProgramResource')
+        ->and($one['patch']['responses']['409']['content']['application/json']['schema']['properties']['data']['$ref'] ?? null)->toBe('#/components/schemas/ProgramResource');
+});
 
 test('the join routes are documented (#1486)', function () {
     $paths = openApiDocument()['paths'];

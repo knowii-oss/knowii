@@ -1,0 +1,19 @@
+meta {
+  name: Programs - Delete
+  type: http
+  seq: 276
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Deletes the program with its path (#1861). The pages of its steps stay. Owner, admins, moderators with the manage spaces right. Returns 204. Token ability: programs:write.
+}
