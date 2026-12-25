@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-09
 - Issue: #1176
-- Amended by: [0081](0081-a-report-opens-a-moderation-case-per-item.md) (for `moderation_cases` only: its item columns are `nullOnDelete` with the check "at most one", because a case outlives its item)
+- Amended by: [0081](0081-a-report-opens-a-moderation-case-per-item.md) (for `moderation_cases` only: its item columns are `nullOnDelete` with the check "at most one", because a case outlives its item), [0085](0085-a-program-points-at-its-steps-and-opens-nothing.md) (for `program_steps` only, the same check: a step stays for the managers when its target is deleted)
 
 ## Context
 

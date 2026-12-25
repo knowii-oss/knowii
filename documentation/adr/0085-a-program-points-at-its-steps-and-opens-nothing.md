@@ -1,6 +1,6 @@
 # 0085. A program points at its steps and opens nothing
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-25
 - Issue: #1835
 - Design: [Programs and cohorts](../design/programs/design.md)
@@ -22,20 +22,20 @@ One rule says who reads a space, `SpacePolicy::view` ([ADR 0025](0025-access-gro
 2. A step points at one target that exists: a space (a course is a space), a page (a lesson is a page of a course), an event, a community resource, or a web address. Nothing of the target is copied: its title, its text and its address are read live. A step can have its own title for the program.
 3. One nullable foreign key per kind of target ([ADR 0014](0014-explicit-foreign-keys-instead-of-polymorphic-relations.md)). `kind` says which one, and it never changes. The finer words of the API and the screens (`course`, `lesson`) come from the type of the space.
 4. The database checks that a program and its targets are of the same community: each key to a target holds the community, `(page_id, community_id)` to `pages (id, community_id)`. A step is in a stage of its own program by a key of the same form.
-5. A deleted target sets its column to null (`ON DELETE SET NULL (page_id)`), and the step stays: "at most one" target in place of "exactly one". The members do not see such a step and it does not count. The managers see it as gone and repair it.
+5. A deleted target sets its column to null (`ON DELETE SET NULL (page_id)`), and the step stays: "at most one" target in place of "exactly one". The members do not see such a step and it does not count. The managers see it as gone and repair it. A row is one step with one target: another target is a new row, so the date of a row says when the content of the step arrived.
 
 ### The access
 
 6. A program opens nothing. Each read of a target asks the rule of the target, `SpacePolicy::view` or `EventPolicy::view`, for that person at that moment. No policy of a space, a page, an event or a resource reads a program, a door or an enrolment.
 7. The door of a program (`members` or `groups`) says who can start it. It is not an access to any target.
-8. A step that a person cannot open is a line without its target: its place, its type, its minutes, "required" or "optional", and the words that the managers wrote for the program. The answer never holds the title, the address, the identifier or the state of the target, and never the reason. When the space is shown locked to this person, the line links to its lock screen by the rules of [ADR 0082](0082-a-space-for-access-groups-can-show-locked.md).
+8. A step that a person cannot open is a line without its target: its place, its type, its minutes, "required" or "optional", and the words that the managers wrote for the program. The answer never holds the title, the address, the identifier or the state of the target, and never the reason. There are two exceptions, both known to this person already: what they did themselves, and the locked shape of a space that is shown locked to them ([ADR 0082](0082-a-space-for-access-groups-can-show-locked.md)). A closed step counts in the total, whatever happens to its target.
 9. The people who manage the spaces write programs (`CommunityPolicy::manageSpaces`). They point only at what they can read. A program gives them no other read.
 
 ### The progress
 
 10. The state of a step belongs to its target, so what is done once is done in every program. A lesson is done by its row of `lesson_progress`. A course is done when all its lessons are done now, and this is computed. A page, an event, a resource and a space are done by a mark of the person on the item, and a web address by a mark on its step (`program_marks`, exactly one item).
-11. A member who starts a program has one row (`program_enrolments`): the start, the step that was open last, and the day of the completion. The completion is stored once, and a later change of the program or of a course does not take it away.
-12. Alone in a program, only the person reads their progress. No route and no resource gives it for another account. A cohort changes this for its hosts, after a notice, in its own decision.
+11. A member who starts a program has one row (`program_enrolments`): the start, the step and the lesson that were open last, and the day of the completion. The completion is stored once, and a later change of the program or of a course does not take it away.
+12. Alone in a program, only the person reads their progress. No route, no resource and no export gives it for another account. A cohort changes this for its hosts, after a notice, in its own decision.
 
 ## Consequences
 
@@ -45,7 +45,7 @@ One rule says who reads a space, `SpacePolicy::view` ([ADR 0025](0025-access-gro
 4. A person can start a program and find closed steps in it. The editor lists these steps before the publication, and the page of the program says what is not open.
 5. A new way to read content never has to think about programs. A new list that shows steps goes through the class of the design (`ProgramPaths`), and never reads the targets by itself.
 6. `Community::removeUser` deletes the enrolments and the marks, and the member export holds them.
-7. Cohorts, their hosts, their spaces and their schedule get their own decision record, "A cohort is one run of a program, with its hosts and its spaces". Section 13 of the design shows that they need no change of this one.
+7. Cohorts, their hosts, their spaces and their schedule get their own decision record, "A cohort is one run of a program, with its hosts and its spaces". Section 11 of the design shows that they need no change of this one.
 
 ## Alternatives considered
 
