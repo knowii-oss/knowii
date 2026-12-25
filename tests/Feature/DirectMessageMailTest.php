@@ -20,6 +20,7 @@ use App\Models\NotificationEmailChoice;
 use App\Models\NotificationEmailCommunityStop;
 use App\Models\NotificationMailWait;
 use App\Models\User;
+use App\Support\Conversations;
 use App\Support\MailStopLink;
 use App\Support\NotificationMailGate;
 use App\Support\ResendClient;
@@ -487,6 +488,14 @@ test('the owner of the community has no membership row, and gets the email (#139
     dmmQueueAndRun($this->ada);
 
     expect(dmmSent())->toHaveCount(1);
+});
+
+test('an answer reads nothing: a message that the author of the answer missed stays unread and goes by email (#1393)', function () {
+    app(SendsDirectMessages::class)->send($this->ada, $this->talk, ['body' => 'I write before I see your question']);
+
+    expect(Conversations::unreadTotal($this->ada, $this->talk->community))->toBe(1);
+    dmmQueueAndRun($this->ada);
+    expect(dmmText())->toContain('Are you free on Monday?')->not->toContain('I write before');
 });
 
 // Once
