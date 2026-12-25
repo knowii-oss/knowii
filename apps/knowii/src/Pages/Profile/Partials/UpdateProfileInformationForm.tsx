@@ -170,7 +170,7 @@ export default function UpdateProfileInformationForm(props: Props) {
 
     const usernameValidationResults = usernameSchema.safeParse(username);
     if (!usernameValidationResults.success) {
-      form.setError('username', usernameValidationResults.error.issues[0]?.message ?? 'Invalid username');
+      form.setError('username', usernameValidationResults.error.issues[0]?.message ?? 'Enter a username.');
       setCheckingUsernameAvailability(false);
       return false;
     }

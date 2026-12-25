@@ -95,6 +95,7 @@ function renderForm() {
 }
 
 const headlineField = () => screen.getByRole('textbox', { name: 'Headline' });
+const usernameField = () => screen.getByRole('textbox', { name: 'Username' });
 const saveButton = () => screen.getByRole('button', { name: 'Save' });
 // "Save" is off with `disabled`, or with `aria-disabled` while it has the focus (a disabled button loses the focus, #1618)
 const saveIsOff = () => saveButton().matches(':disabled, [aria-disabled="true"]');
@@ -178,6 +179,17 @@ describe('the errors of the server in the profile form (#1688)', () => {
 
     await waitFor(() => expect(server.requests).toHaveLength(2));
     expect(server.requests[1]?.data).toMatchObject({ email: 'free@example.com', current_password: 'the-password' });
+  });
+
+  it('says what is wrong with a username in the words of the server, before a save', async () => {
+    renderForm();
+
+    await userEvent.clear(usernameField());
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a username.');
+    expect(saveIsOff()).toBe(true);
+    await userEvent.type(usernameField(), 'ada lovelace');
+    expect(screen.getByRole('alert')).toHaveTextContent('Use only the letters a to z, numbers and dashes for the username.');
+    expect(server.requests).toHaveLength(0);
   });
 
   it('removes the errors with "Reset", which puts the stored values back', async () => {
