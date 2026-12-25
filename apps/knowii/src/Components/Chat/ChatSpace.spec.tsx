@@ -322,6 +322,46 @@ describe('ChatSpace', () => {
       return editField();
     };
 
+    // Starts the save of the first message, whose answer comes when the test says so
+    const saveSlowly = async () => {
+      let answer: () => void = () => undefined;
+      vi.spyOn(knowiiApiClient.communities.chat, 'update').mockReturnValue(
+        new Promise((resolve) => {
+          answer = () => resolve({ ok: true, message: '', data: { ...mine, body: 'Mine!', body_html: '<p>Mine!</p>' } });
+        }),
+      );
+      await userEvent.type(await startEditOf(0), '!');
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      return async () => {
+        await act(async () => answer());
+        await waitFor(() => expect(document.getElementById('message-m1')).toHaveTextContent('Mine!'));
+      };
+    };
+
+    it('stays open, with its text and the focus, when the save of another message ends', async () => {
+      renderChat([mine, message('m2', 'Mine too', 'me')]);
+      const endSave = await saveSlowly();
+      await userEvent.type(await startEditOf(0), ', and more');
+
+      await endSave();
+
+      expect(editField()).toHaveValue('Mine too, and more');
+      expect(editField()).toHaveFocus();
+      expect(document.getElementById('message-m2')).toHaveTextContent('Editing');
+    });
+
+    it('leaves the focus where the member put it when the save ends after "Cancel"', async () => {
+      renderChat([mine, message('m2', 'Mine too', 'me')]);
+      const endSave = await saveSlowly();
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      const log = screen.getByRole('log', { name: 'Messages' });
+      act(() => log.focus());
+
+      await endSave();
+
+      expect(log).toHaveFocus();
+    });
+
     it('with a finger, gives the focus to the message after "Save" and after "Cancel": the keyboard stays closed', async () => {
       stubPointer('coarse');
       renderChat([mine]);
