@@ -9,11 +9,13 @@ use App\Contracts\Users\ChangesEmailAddresses;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiEmailSuppressionReason;
 use App\Enums\KnowiiNotificationEmailGroup;
+use App\Enums\KnowiiNotificationEmailRhythm;
 use App\Mail\EmailAddressChanged;
 use App\Mail\MailBudgetAlert;
 use App\Models\EmailSuppression as EmailSuppressionRow;
 use App\Models\MailDelivery;
 use App\Models\NotificationEmailChoice;
+use App\Models\NotificationEmailSetting;
 use App\Models\User;
 use App\Support\EmailSuppression;
 use App\Support\ProviderRemovals;
@@ -519,7 +521,8 @@ test('a failed removal at the provider only logs; without the provider nothing i
 test('the member export holds the suppression and the email choices; an account deletion removes them (#1478)', function () {
     Storage::fake('local');
     esSuppress($this->ada, KnowiiEmailSuppressionReason::HardBounce);
-    NotificationEmailChoice::query()->create(['user_id' => $this->ada->id, 'group' => KnowiiNotificationEmailGroup::WeeklySummary, 'state' => NotificationEmailChoice::STATE_OFF]);
+    NotificationEmailChoice::query()->create(['user_id' => $this->ada->id, 'group' => KnowiiNotificationEmailGroup::WeeklySummary, 'state' => NotificationEmailChoice::STATE_OFF, 'stopped_by_link_at' => now(), 'state_before' => 'weekly']);
+    NotificationEmailSetting::factory()->rhythm(KnowiiNotificationEmailRhythm::TwiceADay)->pausedUntil(now()->addWeeks(2))->create(['user_id' => $this->ada->id]);
 
     $status = Artisan::call('users:export', ['email' => 'ada@example.com']);
     expect($status)->toBe(0);
@@ -536,11 +539,12 @@ test('the member export holds the suppression and the email choices; an account 
         'address' => 'ada@example.com',
         'soft_bounces' => 0,
     ])
-        ->and($account['email_choices'])->toBe([['group' => 'weekly_summary', 'state' => 'off']])
+        ->and($account['email_choices'])->toBe([['group' => 'weekly_summary', 'state' => 'off', 'stopped_by_link_at' => '2026-11-23T10:00:00+00:00', 'state_before' => 'weekly']])
+        ->and($account['email_settings'])->toBe(['rhythm' => 'twice_a_day', 'quiet_from' => '22:00', 'quiet_until' => '08:00', 'paused_until' => '2026-12-07T10:00:00+00:00'])
         ->and($readme)->toContain('notification emails');
 
     // The delivery log of the account and the report on an invitation to the address
-    MailDelivery::query()->forceCreate(['cuid' => 'deliveryrowfortestsaaaaa', 'kind' => 'asked_for', 'user_id' => $this->ada->id, 'status' => 'sent', 'provider_email_id' => 'em-1', 'sent_at' => now()]);
+    MailDelivery::query()->forceCreate(['cuid' => 'deliveryrowfortestsaaaaa', 'kind' => 'asked_for', 'user_id' => $this->ada->id, 'status' => 'sent', 'provider_email_id' => 'em-1', 'claimed_at' => now(), 'sent_at' => now()]);
     $c = communityWithMembers();
     $c['community']->communityInvitations()->create(['email' => 'ada@example.com', 'role' => 'member'])->forceFill(['bounced_at' => now(), 'bounce_type' => 'hard'])->save();
     Artisan::call('users:export', ['email' => 'ada@example.com']);
@@ -555,6 +559,7 @@ test('the member export holds the suppression and the email choices; an account 
         'kind' => 'asked_for',
         'status' => 'sent',
         'provider_email_id' => 'em-1',
+        'claimed_at' => '2026-11-23T10:00:00+00:00',
         'sent_at' => '2026-11-23T10:00:00+00:00',
         'created_at' => '2026-11-23T10:00:00+00:00',
     ]])
@@ -565,5 +570,6 @@ test('the member export holds the suppression and the email choices; an account 
 
     $this->ada->delete();
     expect(EmailSuppressionRow::query()->count())->toBe(0)
-        ->and(NotificationEmailChoice::query()->count())->toBe(0);
+        ->and(NotificationEmailChoice::query()->count())->toBe(0)
+        ->and(NotificationEmailSetting::query()->count())->toBe(0);
 });

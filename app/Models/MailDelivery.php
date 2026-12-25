@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $channel
  * @property KnowiiMailDeliveryStatus $status
  * @property ?string $provider_email_id
+ * @property ?Carbon $claimed_at The last check of a notification mail (#1393): the budget of the account counts it
  * @property ?Carbon $sent_at
  * @property Carbon $created_at
  * @property Carbon $updated_at
@@ -55,6 +56,7 @@ class MailDelivery extends Model
         'channel',
         'status',
         'provider_email_id',
+        'claimed_at',
         'sent_at',
     ];
 
@@ -76,6 +78,7 @@ class MailDelivery extends Model
         return [
             'kind' => KnowiiMailKind::class,
             'status' => KnowiiMailDeliveryStatus::class,
+            'claimed_at' => 'datetime',
             'sent_at' => 'datetime',
         ];
     }

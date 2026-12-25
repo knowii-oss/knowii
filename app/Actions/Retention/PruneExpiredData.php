@@ -17,6 +17,7 @@ use App\Models\MailDelivery;
 use App\Models\MailWebhookEvent;
 use App\Models\ModerationCase;
 use App\Models\Notification;
+use App\Models\NotificationEmailSetting;
 use App\Models\User;
 use App\Support\InvitationMailCaps;
 use App\Support\Retention;
@@ -50,6 +51,7 @@ use Laravel\Sanctum\PersonalAccessToken;
  * - the delivery log of the mail and the ids of the reports of the mail provider (#1478), some days after they were
  *   written; a count of soft bounces that stopped nothing, some days after the last bounce, and a suppression row about
  *   an address that the account does not have any more
+ * - the end of a pause of the notification email (#1393, ADR 0084), once it is over: the other email settings stay
  * - cache entries after their expiry (sign-in link tokens, rate limit counters by IP address), when the cache is the
  *   database: an expired entry stays in the table until someone reads its key again
  */
@@ -153,6 +155,7 @@ final class PruneExpiredData implements PrunesExpiredData
             ),
             'exports' => $this->pruneExports($dryRun),
             'pending_emails' => $this->prunePendingEmails($dryRun),
+            'email_pauses' => $this->pruneEmailPauses($dryRun),
         ];
 
         Log::info($dryRun ? 'Expired data found' : 'Expired data deleted', $counts);
@@ -192,6 +195,16 @@ final class PruneExpiredData implements PrunesExpiredData
             ->toBase();
 
         return $dryRun ? $query->count() : $query->update(['pending_email' => null, 'pending_email_requested_at' => null]);
+    }
+
+    /**
+     * A pause of the notification email that is over (#1393, ADR 0084): its date goes, the other settings stay
+     */
+    private function pruneEmailPauses(bool $dryRun): int
+    {
+        $query = NotificationEmailSetting::query()->where('paused_until', '<=', now())->toBase();
+
+        return $dryRun ? $query->count() : $query->update(['paused_until' => null]);
     }
 
     final public function pruneExpiredCache(bool $dryRun = false): int

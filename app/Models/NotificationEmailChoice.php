@@ -9,14 +9,18 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * What a member chose for a notification email group (#1478, ADR 0054). No row means the default of the group. Slice 4b
- * writes only `off` (STATE_OFF), through the stop link of a mail. Private: the email status of the API shows it.
+ * What a member chose for a notification email group (#1478, ADR 0054). No row means the default of the group. `off`
+ * (STATE_OFF) comes from the settings, or from the stop link of a mail: `stopped_by_link_at` then holds the moment, and
+ * `state_before` the state that the undo gives back, null for the default (#1393, ADR 0084). Private: the email status and
+ * the email settings of the API show it.
  *
  * @property-read int $id
  * @property-read string $cuid
  * @property int $user_id
  * @property KnowiiNotificationEmailGroup $group
  * @property string $state
+ * @property ?Carbon $stopped_by_link_at
+ * @property ?string $state_before
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read User $user
@@ -44,6 +48,8 @@ class NotificationEmailChoice extends Model
         'user_id',
         'group',
         'state',
+        'stopped_by_link_at',
+        'state_before',
     ];
 
     /**
@@ -61,6 +67,7 @@ class NotificationEmailChoice extends Model
     {
         return [
             'group' => KnowiiNotificationEmailGroup::class,
+            'stopped_by_link_at' => 'datetime',
         ];
     }
 

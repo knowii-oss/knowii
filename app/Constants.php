@@ -494,6 +494,10 @@ class Constants
     // limit runs before the check of the signature
     public const int MAIL_STOP_PER_ADDRESS_PER_MINUTE = 60;
 
+    // The delivery log stays at least this many days, whatever the configuration says (#1393, ADR 0084): the weekly budget of the
+    // notification email reads the last 7 days of it
+    public const int MAIL_DELIVERIES_MIN_RETENTION_DAYS = 8;
+
     // An entitlement key (free text of a rule, or a key that the provider sends): letters, digits, dot, dash and underscore
     public const int MAX_LENGTH_ENTITLEMENT_KEY = 100;
 
