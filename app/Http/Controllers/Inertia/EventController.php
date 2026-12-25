@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Inertia;
 
 use App\Actions\Events\DeleteEvent;
-use App\Contracts\Notifications\MarksNotificationsSeen;
 use App\Contracts\Notifications\TracksSpaceVisits;
 use App\Enums\KnowiiSpaceType;
 use App\Models\Community;
@@ -14,6 +13,7 @@ use App\Support\CommunityRoles;
 use App\Support\SpaceAccess;
 use App\Support\SpaceTree;
 use App\Support\TimeZones;
+use App\Support\UnseenOnPage;
 use App\Support\UpcomingEvents;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -38,11 +38,6 @@ class EventController extends Controller
         $event = self::event($community, $space, $eventSlug);
         $user = $request->user();
 
-        // The member sees the comments of the event: the notifications about them are seen, not read (#1393)
-        if ($user !== null) {
-            app(MarksNotificationsSeen::class)->seenOn($user, $event);
-        }
-
         JsonResource::withoutWrapping();
         $comments = CommentThread::page($event, CommentThread::firstPage(), $request->user());
         $canDelete = $user !== null && Gate::check('delete', $event);
@@ -60,6 +55,8 @@ class EventController extends Controller
             'comments' => $comments['items']->toResourceCollection(),
             // The pagination of the comments (ADR 0073): the page loads the next ones
             'commentsPagination' => $comments['metadata']['pagination'],
+            // The lines about this page: the client marks them as seen when the tab is visible (#1393). A partial reload has none
+            'unseenNotifications' => static fn (): array => UnseenOnPage::of($user, $event),
             // All false for a visitor and for a person who is not a member (ADR 0044 point 8)
             'permissions' => [
                 'canUpdate' => Gate::check('update', $event),

@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers\Inertia;
 
-use App\Contracts\Notifications\MarksNotificationsSeen;
 use App\Contracts\Notifications\TracksSpaceVisits;
 use App\Support\CommentThread;
 use App\Support\ModerationCases;
 use App\Support\SpaceAccess;
 use App\Support\SpaceTree;
+use App\Support\UnseenOnPage;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Routing\Controller;
@@ -31,12 +31,6 @@ class PostController extends Controller
             app(TracksSpaceVisits::class)->visit($request->user(), $space);
         }
 
-        // The member sees the post and its comments: the notifications about them are seen, not read (#1474)
-        $user = $request->user();
-        if ($user !== null) {
-            app(MarksNotificationsSeen::class)->seenOn($user, $post);
-        }
-
         JsonResource::withoutWrapping();
         ModerationCases::attachRemovals($request->user(), [$post]);
         $comments = CommentThread::page($post, CommentThread::firstPage(), $request->user());
@@ -51,6 +45,8 @@ class PostController extends Controller
             'comments' => $comments['items']->toResourceCollection(),
             // The pagination of the comments (ADR 0073): the page loads the next ones
             'commentsPagination' => $comments['metadata']['pagination'],
+            // The lines about this page: the client marks them as seen when the tab is visible (#1393). A partial reload has none
+            'unseenNotifications' => static fn (): array => UnseenOnPage::of($request->user(), $post),
             'permissions' => [
                 'canManageSpaces' => Gate::check('manageSpaces', $community),
                 'canContribute' => Gate::check('contribute', $space),

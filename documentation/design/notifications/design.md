@@ -445,7 +445,7 @@ From Sébastien
 
 ### 6.1 Definitions
 
-1. Seen: the line was on screen in the visible app for one second, or the content itself was on screen (the comment in its thread, the message in its chat), or the line was opened or marked done. The server stores `seen_at`.
+1. Seen: the line was on screen in the visible app for one second, or the content itself was on screen in a visible tab (the comment in its thread, the message in its chat), or the line was opened or marked done. A page that loads, or loads again, in a hidden tab marks nothing until the member comes to the tab. The server stores `seen_at`.
 2. Read: the line was opened or marked done. The server stores `read_at`.
 3. Presence is never used, because a hidden member looks offline (ADR 0027). Email opens are never measured.
 

@@ -42,6 +42,11 @@ export type InertiaSharedProps<T = NonNullable<unknown>> = T & {
    * The "Catch up" card (#1476): the date of the last visit when it was 7 days old or more, else null
    */
   catchUp?: { since: string } | null;
+  /**
+   * The lines about the page of a post, a resource or an event that the member did not see yet (#1393). WARNING: aligned with
+   * App\Support\UnseenOnPage (back-end). NotificationsProvider marks them as seen when the tab is visible
+   */
+  unseenNotifications?: { cuid: string; updated_at: string }[];
   // FIXME improve types
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   errorBags: any;
