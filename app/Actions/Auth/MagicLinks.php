@@ -29,7 +29,7 @@ class MagicLinks implements ConsumesMagicLinks, SendsMagicLinks
     public const int VALIDITY_MINUTES = 15;
 
     /**
-     * At most one sign-in link per account in this time
+     * At most one sign-in link per account in this time, and at most one link of a proof (sendProof()), each with its own count
      */
     public const int SECONDS_BETWEEN_LINKS = 60;
 
@@ -99,14 +99,15 @@ class MagicLinks implements ConsumesMagicLinks, SendsMagicLinks
 
     final public function sendProof(User $user): string
     {
-        // The limits of the sign-in links, decided in the request so that the answer is true
-        if (! Cache::add(self::sentKey($user), true, self::SECONDS_BETWEEN_LINKS)) {
-            Log::info('Confirmation link not sent: a link was sent less than a minute ago', ['user' => $user->cuid]);
+        // The numbers of the sign-in links with counts of their own, per account (ADR 0078): the form of the sign-in link
+        // changes nothing here. Decided in the request so that the answer is true
+        if (! Cache::add(self::proofSentKey($user), true, self::SECONDS_BETWEEN_LINKS)) {
+            Log::info('Confirmation link not sent: one was sent less than a minute ago', ['user' => $user->cuid]);
 
             return self::PROOF_TOO_SOON;
         }
-        if (! AccountMailCaps::take(AccountMailCaps::SIGN_IN_LINK, $user->email)) {
-            Log::info('Confirmation link not sent: the address got all its sign-in links of the day', ['user' => $user->cuid]);
+        if (! AccountMailCaps::takeProofLink($user)) {
+            Log::info('Confirmation link not sent: the account got all its confirmation links of the day', ['user' => $user->cuid]);
 
             return self::PROOF_DAILY_CAP;
         }
@@ -184,6 +185,11 @@ class MagicLinks implements ConsumesMagicLinks, SendsMagicLinks
     private static function sentKey(User $user): string
     {
         return 'magic-link-sent:'.$user->cuid;
+    }
+
+    private static function proofSentKey(User $user): string
+    {
+        return 'proof-link-sent:'.$user->cuid;
     }
 
     private static function key(string $token): string

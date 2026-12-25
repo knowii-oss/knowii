@@ -306,6 +306,30 @@ test('the wrong code that closes the second step says that it is closed and for 
     Mail::assertQueued(SecondFactorLocked::class, $mails);
 })->with('places that check a code')->with('codes that close the second step');
 
+test('the mail of a lock says what was closed: the set-up of two-factor authentication, or the second step of the sign-in', function (string $place, string $count) {
+    ['user' => $user, 'send' => $send] = closingCodePlace($place);
+    closingCodeBefore($user, $count);
+    $send($place === 'web sign-in with a recovery code' ? 'not-a-recovery-code' : '000000');
+
+    Mail::assertQueued(SecondFactorLocked::class, 1);
+    $html = Mail::queued(SecondFactorLocked::class)->first()?->render() ?? '';
+    $codes = $count === 'day' ? 20 : 10;
+    $setUp = [
+        "Someone who is signed in to your account on Knowii entered $codes wrong codes while they set up two-factor authentication.",
+        'the set-up is closed until 2026-11-24 '.($count === 'day' ? '11:01' : '11:00').' (UTC)',
+        'A change of your password opens the set-up again at once, and signs out the other browsers.',
+    ];
+    $signIn = ['The right password of your account on Knowii', 'the second step of the sign-in is closed until'];
+
+    foreach ($place === 'first set-up' ? $setUp : $signIn as $words) {
+        expect($html)->toContain($words);
+    }
+    foreach ($place === 'first set-up' ? [...$signIn, 'sign in again', 'second step'] : $setUp as $words) {
+        expect($html)->not->toContain($words);
+    }
+    expect($html)->toContain(route('password.request'));
+})->with('places that check a code')->with(['the 10th wrong code of an hour' => 'hour', 'the 20th wrong code of a day' => 'day']);
+
 test('the API sign-in keeps the second step in its answer to the code that closes it', function () {
     ['user' => $user] = closingCodePlace('API sign-in');
     closingCodeBefore($user, 'hour');

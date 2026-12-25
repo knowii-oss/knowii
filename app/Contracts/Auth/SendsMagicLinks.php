@@ -18,7 +18,7 @@ interface SendsMagicLinks
 
     /**
      * Email a link that confirms a sensitive action of a signed-in account (ADR 0078), in the request: the answer tells what
-     * happened. One link a minute per account and a few a day per address, with the sign-in links: MagicLinks::PROOF_SENT,
+     * happened. One link a minute and a few a day per account, counted apart from the sign-in links: MagicLinks::PROOF_SENT,
      * MagicLinks::PROOF_TOO_SOON or MagicLinks::PROOF_DAILY_CAP
      */
     public function sendProof(User $user): string;

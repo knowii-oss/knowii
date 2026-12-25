@@ -51,7 +51,7 @@ class MagicLinkController extends Controller
      * An account without a password and without a connected provider account asks for a new sign-in link of its address, to
      * prove a sensitive action (ADR 0078). The link opens in this browser: its use records the proof in the session, and the
      * member goes back to the page of the action (`return`: a name of ActionProof::RETURN_PAGES). The other accounts make
-     * another proof. The sign-in link has its limits: one a minute per account, a few a day per address
+     * another proof. The link has its own limits: one a minute and a few a day per account
      *
      * @throws ValidationException
      */
