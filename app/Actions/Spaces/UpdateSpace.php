@@ -9,6 +9,7 @@ use App\Enums\KnowiiSpaceVisibility;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Jobs\PruneUnviewableNotifications;
 use App\Models\Community;
+use App\Models\Page;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\LiveConnections;
@@ -110,6 +111,11 @@ class UpdateSpace implements UpdatesSpaces
             }
 
             $space->update($changes);
+            // The free previews go with "groups" too (#1881, ADR 0086): every member reads the whole space then, and a space that
+            // comes back to "groups" opens no lesson by itself. The dates of the pages stay
+            if (array_key_exists('visibility', $changes) && $space->visibility !== KnowiiSpaceVisibility::Groups) {
+                Page::query()->toBase()->where('space_id', $space->id)->where('free_preview', true)->update(['free_preview' => false]);
+            }
             SpaceAccessGroups::sync($space, $validated['access_groups'] ?? null);
         });
 

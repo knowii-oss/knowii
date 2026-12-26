@@ -117,6 +117,11 @@ final class SpaceTree
             $group->setRelation('spaces', new Collection($readable));
         }
 
+        // The free previews of each space, for the people who manage them (#1881)
+        if ($canManage) {
+            PreviewAccess::loadCounts(new Collection($groups->flatMap(static fn (SpaceGroup $group) => $group->spaces)->all()));
+        }
+
         // The dots and the counts: on the readable spaces only, before the locked ones come in, so that no level or count of
         // a locked space is read for nothing. LockedSpaceResource is the guard of the answer: it never sends these fields
         if ($member) {

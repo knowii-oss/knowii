@@ -6,9 +6,11 @@ use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiCourseMaterialKind;
 use App\Enums\KnowiiNotificationKind;
+use App\Enums\KnowiiPageKind;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Events\Spaces\SpaceTreeChanged;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Mail\FinishSignUp;
 use App\Models\AccessGroup;
 use App\Models\ChatMessage;
@@ -1023,4 +1025,114 @@ function hiddenReaderGetsTheAnswerOfMissing(string $reader, string $kind): void
     foreach ($answers as $case => $answer) {
         expect($answer)->toBe($answers['hidden'], "{$kind}, {$case}: the same answer as for the item that exists");
     }
+}
+
+/*
+|--------------------------------------------------------------------------
+| The free previews (#1881, ADR 0086)
+|--------------------------------------------------------------------------
+*/
+
+/**
+ * A course and a pages space for the access group "Staff", each with things that a member without access reads (free) and
+ * others whose words nobody else may learn: each of these holds the word PREVIEW_SECRET. `insider` is in the group, `member`
+ * is not. The course: a section, a free lesson with a file and a link, a closed lesson with a file and a quiz, a second free
+ * lesson, a closed one. The course is shown locked, the pages space is hidden
+ */
+const PREVIEW_SECRET = 'walrus';
+
+function freePreviewSetUp(TestCase $test): void
+{
+    $test->c = communityWithMembers();
+    $test->community = $community = $test->c['community'];
+    $test->group = SpaceGroup::factory()->create(['community_id' => $community->id, 'name' => 'Write']);
+    $test->staff = AccessGroup::query()->create(['community_id' => $community->id, 'name' => 'Staff']);
+    $test->insider = User::factory()->withUserProfile()->create();
+    $community->users()->attach($test->insider, ['role' => 'member']);
+    $test->staff->members()->attach($test->insider);
+
+    $closed = ['visibility' => KnowiiSpaceVisibility::Groups, 'description' => 'About the '.PREVIEW_SECRET];
+    $test->course = Space::factory()->inGroup($test->group)->create([...$closed, 'type' => KnowiiSpaceType::Course, 'name' => 'Writing course', 'show_locked' => true, 'position' => 0]);
+    $test->desk = Space::factory()->inGroup($test->group)->create([...$closed, 'type' => KnowiiSpaceType::Pages, 'name' => 'Editors desk', 'position' => 1]);
+    $test->course->accessGroups()->attach($test->staff);
+    $test->desk->accessGroups()->attach($test->staff);
+
+    $secret = static fn (string $what): array => ['title' => $what.' '.PREVIEW_SECRET, 'body' => 'Text of the '.PREVIEW_SECRET];
+    $in = static fn (Space $space, int $position, array $more): Page => Page::factory()->inSpace($space)->create(['position' => $position, 'author_id' => $test->c['owner']->id, ...$more]);
+    $test->section = $in($test->course, 0, ['kind' => KnowiiPageKind::Section, 'title' => 'Section '.PREVIEW_SECRET, 'body' => '', 'body_html' => '']);
+    $test->lesson = $in($test->course, 1, ['title' => 'What a text is for', 'body' => 'One **reader**.', 'video_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'free_preview' => true]);
+    $test->closed = $in($test->course, 2, $secret('The outline'));
+    $test->second = $in($test->course, 3, ['title' => 'Cut one third', 'body' => 'Read it aloud.', 'free_preview' => true]);
+    $test->last = $in($test->course, 4, $secret('The title'));
+    $test->page = $in($test->desk, 0, ['title' => 'How we edit a text', 'body' => 'One question.', 'free_preview' => true]);
+    $test->closedPage = $in($test->desk, 1, $secret('Words'));
+    Quiz::query()->create(['community_id' => $community->id, 'page_id' => $test->closed->id, 'pass_mark' => 100]);
+
+    Storage::fake('local');
+    $material = static function (?Page $page, string $title, array $more = []) use ($test, $community): CourseMaterial {
+        $path = 'materials/'.(new Cuid2)->toString().'.pdf';
+        Storage::disk('local')->put($path, 'the file of '.$title);
+
+        return CourseMaterial::query()->create([
+            'community_id' => $community->id, 'space_id' => $test->course->id, 'page_id' => $page?->id, 'title' => $title, 'position' => 0,
+            'kind' => KnowiiCourseMaterialKind::File, 'disk' => 'local', 'path' => $path, 'file_name' => strtolower(str_replace(' ', '-', $title)).'.pdf', 'mime_type' => 'application/pdf', 'size_bytes' => 8, ...$more,
+        ]);
+    };
+    $test->file = $material($test->lesson, 'Three lines');
+    $test->link = $material($test->lesson, 'A letter', ['position' => 1, 'kind' => KnowiiCourseMaterialKind::Link, 'url' => 'https://example.com/letter', 'disk' => null, 'path' => null, 'file_name' => null, 'mime_type' => null, 'size_bytes' => null]);
+    $test->otherFiles = [
+        'another lesson' => $material($test->closed, 'Other '.PREVIEW_SECRET),
+        'another free lesson' => $material($test->second, 'Second list'),
+        'the section' => $material($test->section, 'Section '.PREVIEW_SECRET),
+        'the course' => $material(null, 'Course '.PREVIEW_SECRET),
+    ];
+}
+
+/**
+ * A request of one person in a new browser: the API for an address of the API, else a visit of a page as a link of the
+ * application asks for it
+ *
+ * @param  array<string, mixed>  $input
+ * @param  array<string, string>  $headers
+ */
+function previewAsk(?User $user, string $method, string $url, array $input = [], array $headers = []): TestResponse
+{
+    newBrowser();
+    if ($user !== null) {
+        test()->actingAs(User::query()->findOrFail($user->id));
+    }
+    if (str_starts_with(ltrim($url, '/'), ApiRoutes::BASE_PATH)) {
+        return test()->json($method, $url, $input, $headers);
+    }
+
+    return test()->call($method, $url, server: array_combine(
+        array_map(static fn (string $name): string => 'HTTP_'.strtoupper(str_replace('-', '_', $name)), $names = array_keys($all = ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()), ...$headers])),
+        array_map(static fn (string $name): string => $all[$name], $names),
+    ));
+}
+
+/**
+ * The address of the page of a lesson
+ *
+ * @param  array<string, string>  $query
+ */
+function previewUrl(Page $page, array $query = []): string
+{
+    return route('pages.show', ['communitySlug' => $page->space->community->slug, 'spaceSlug' => $page->space->slug, 'pageSlug' => $page->slug, ...$query]);
+}
+
+/**
+ * The address of a free preview in the API, and of what is under it
+ */
+function previewPath(Page $page, string $rest = ''): string
+{
+    return ApiRoutes::path(ApiRoutes::COMMUNITY_FREE_PREVIEW, [ApiRoutes::PARAM_COMMUNITY => $page->community->cuid, ApiRoutes::PARAM_PREVIEW_PAGE => $page->cuid]).$rest;
+}
+
+/**
+ * The address of the mark of a page
+ */
+function previewMarkPath(Page $page): string
+{
+    return ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_PAGE_FREE_PREVIEW, [ApiRoutes::PARAM_COMMUNITY => $page->community->cuid, ApiRoutes::PARAM_SPACE => $page->space->cuid, ApiRoutes::PARAM_PAGE => $page->cuid]);
 }

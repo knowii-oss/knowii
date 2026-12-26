@@ -8,7 +8,9 @@ use App\Models\CourseMaterial;
 use App\Models\Page;
 use App\Models\Space;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The rules that the course material actions share (#1336, ADR 0037): where the files go, which files are accepted,
@@ -106,5 +108,38 @@ final class CourseMaterials
         $name = trim((string) preg_replace('/[\x00-\x1F\x7F"\\\\\/]+/u', '', $name));
 
         return $name === '' ? 'file' : mb_substr($name, 0, 200);
+    }
+
+    /**
+     * The file of a material: an attachment, or a redirect to a temporary address of the storage service (5 minutes). The
+     * caller checked who reads it, at this request
+     */
+    public static function download(CourseMaterial $material): Response
+    {
+        if (! $material->isFile() || $material->disk === null || $material->path === null) {
+            abort(404);
+        }
+
+        $disk = Storage::disk($material->disk);
+        $fileName = $material->file_name ?? 'file';
+        // Never shown inside the Knowii origin: always an attachment, and the browser must not guess another type
+        $headers = [
+            'Content-Type' => $material->mime_type ?? 'application/octet-stream',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ];
+
+        if (config('filesystems.disks.'.$material->disk.'.driver') !== 'local') {
+            return redirect()->away($disk->temporaryUrl($material->path, now()->addMinutes(5), [
+                'ResponseContentDisposition' => 'attachment; filename="'.addcslashes($fileName, '"\\').'"',
+                'ResponseContentType' => $headers['Content-Type'],
+            ]));
+        }
+
+        if (! $disk->exists($material->path)) {
+            abort(404);
+        }
+
+        return $disk->download($material->path, $fileName, $headers);
     }
 }

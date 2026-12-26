@@ -33,6 +33,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string $body_html
  * @property ?string $video_url Lessons of a course space: a YouTube or Vimeo address (#1188)
  * @property int $position
+ * @property bool $free_preview Every member of the community reads it, also without access to its space (#1881)
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Community $community
@@ -59,9 +60,11 @@ class Page extends Model
      *
      * @var list<string>
      */
-    public const array LIST_COLUMNS = ['id', 'cuid', 'community_id', 'space_id', 'kind', 'author_id', 'title', 'slug', 'video_url', 'position', 'created_at', 'updated_at'];
+    public const array LIST_COLUMNS = ['id', 'cuid', 'community_id', 'space_id', 'kind', 'author_id', 'title', 'slug', 'video_url', 'position', 'free_preview', 'created_at', 'updated_at'];
 
     /**
+     * Never `free_preview`: SetFreePreview writes it, with a right of its own
+     *
      * @var list<string>
      */
     protected $fillable = [
@@ -77,6 +80,11 @@ class Page extends Model
         'video_url',
         'position',
     ];
+
+    /**
+     * @var array<string, bool>
+     */
+    protected $attributes = ['free_preview' => false];
 
     /**
      * @var list<string>
@@ -96,6 +104,7 @@ class Page extends Model
         return [
             'kind' => KnowiiPageKind::class,
             'position' => 'integer',
+            'free_preview' => 'boolean',
         ];
     }
 

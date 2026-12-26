@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Models\Page;
 use App\Models\User;
 use App\Support\MentionLinks;
+use App\Support\ReaderMembership;
 use Illuminate\Http\Request;
 
 /**
@@ -19,6 +20,9 @@ class PageResource extends AbstractKnowiiJsonResource
      */
     final public function toArray(Request $request): array
     {
+        /** @var Page $page */
+        $page = $this->resource;
+
         return [
             'cuid' => $this->cuid,
             // A page (a lesson in a course) or a section heading (#1188)
@@ -34,6 +38,8 @@ class PageResource extends AbstractKnowiiJsonResource
             'video' => $this->video(),
             // Lessons of a course space (#1335): whether the lesson has a quiz (get it from its own endpoint)
             'has_quiz' => $this->hasQuiz(),
+            // Every member reads it (#1881, ADR 0086). For the people who manage the pages
+            'free_preview' => $this->when(ReaderMembership::managesPages($request, $page), fn () => $this->free_preview),
             'author' => $this->whenLoaded('author', fn (?User $author) => $author?->toResource(AuthorResource::class)),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

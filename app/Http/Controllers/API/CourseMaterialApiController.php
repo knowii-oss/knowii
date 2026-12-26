@@ -19,7 +19,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
@@ -119,30 +118,6 @@ class CourseMaterialApiController extends Controller
     {
         Gate::authorize('view', $space);
 
-        if (! $material->isFile() || $material->disk === null || $material->path === null) {
-            abort(404);
-        }
-
-        $disk = Storage::disk($material->disk);
-        $fileName = $material->file_name ?? 'file';
-        // Never shown inside the Knowii origin: always an attachment, and the browser must not guess another type
-        $headers = [
-            'Content-Type' => $material->mime_type ?? 'application/octet-stream',
-            'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => 'private, no-store',
-        ];
-
-        if (config('filesystems.disks.'.$material->disk.'.driver') !== 'local') {
-            return redirect()->away($disk->temporaryUrl($material->path, now()->addMinutes(5), [
-                'ResponseContentDisposition' => 'attachment; filename="'.addcslashes($fileName, '"\\').'"',
-                'ResponseContentType' => $headers['Content-Type'],
-            ]));
-        }
-
-        if (! $disk->exists($material->path)) {
-            abort(404);
-        }
-
-        return $disk->download($material->path, $fileName, $headers);
+        return CourseMaterials::download($material);
     }
 }

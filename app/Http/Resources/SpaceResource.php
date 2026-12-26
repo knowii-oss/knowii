@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\AccessGroup;
 use App\Models\Space;
+use App\Support\PreviewAccess;
 use App\Support\ReaderMembership;
 use Illuminate\Http\Request;
 
@@ -19,6 +20,9 @@ class SpaceResource extends AbstractKnowiiJsonResource
      */
     final public function toArray(Request $request): array
     {
+        /** @var Space $space */
+        $space = $this->resource;
+
         return [
             'cuid' => $this->cuid,
             'name' => $this->name,
@@ -42,6 +46,9 @@ class SpaceResource extends AbstractKnowiiJsonResource
             // The members without access see the space with a lock (#1421, ADR 0082). A setting, for the people who manage the
             // spaces only: a policy decides whether a member sees the space locked, never this field
             'show_locked' => $this->when($this->canManageSpaces($request), fn () => $this->show_locked),
+            // How many of its lessons or pages are free previews (#1881, ADR 0086): they go when the space opens to every member.
+            // For the people who manage the spaces only
+            'free_previews_count' => $this->when($this->canManageSpaces($request), fn () => PreviewAccess::countOf($space)),
             // The place in the space group. The lists are in this order already: the number is for the people who manage the
             // spaces only
             'position' => $this->when($this->canManageSpaces($request), fn () => $this->position),

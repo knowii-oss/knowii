@@ -17,6 +17,7 @@ use App\Http\Controllers\API\EventAnswerApiController;
 use App\Http\Controllers\API\EventApiController;
 use App\Http\Controllers\API\EventCalendarFileApiController;
 use App\Http\Controllers\API\EventCommentApiController;
+use App\Http\Controllers\API\FreePreviewApiController;
 use App\Http\Controllers\API\GettingStartedApiController;
 use App\Http\Controllers\API\IndexingApiController;
 use App\Http\Controllers\API\InvitationImportApiController;
@@ -37,7 +38,9 @@ use App\Http\Controllers\API\NotificationEmailSettingsApiController;
 use App\Http\Controllers\API\NotificationLevelApiController;
 use App\Http\Controllers\API\OnboardingApiController;
 use App\Http\Controllers\API\OnlineMemberApiController;
+use App\Http\Controllers\API\OwnMarkApiController;
 use App\Http\Controllers\API\PageApiController;
+use App\Http\Controllers\API\PageFreePreviewApiController;
 use App\Http\Controllers\API\PingApiController;
 use App\Http\Controllers\API\PostApiController;
 use App\Http\Controllers\API\ProgramApiController;
@@ -223,6 +226,16 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::post(ApiRoutes::COMMUNITY_SPACE_PAGES_ORDER, [PageApiController::class, 'reorder'])->middleware('ability:pages:write');
             Route::patch(ApiRoutes::COMMUNITY_SPACE_PAGE, [PageApiController::class, 'update'])->middleware('ability:pages:write');
             Route::delete(ApiRoutes::COMMUNITY_SPACE_PAGE, [PageApiController::class, 'destroy'])->middleware('ability:pages:write');
+
+            // The free previews (#1881, ADR 0086). The mark says who reads a page, so it is a setting of the space and not a text:
+            // communities:write. Every member reads the free ones, and changes only their own marks
+            Route::put(ApiRoutes::COMMUNITY_SPACE_PAGE_FREE_PREVIEW, [PageFreePreviewApiController::class, 'update'])->middleware('ability:communities:write');
+            Route::delete(ApiRoutes::COMMUNITY_SPACE_PAGE_FREE_PREVIEW, [PageFreePreviewApiController::class, 'destroy'])->middleware('ability:communities:write');
+            Route::get(ApiRoutes::COMMUNITY_FREE_PREVIEWS, [FreePreviewApiController::class, 'index'])->middleware('ability:pages:read');
+            Route::get(ApiRoutes::COMMUNITY_FREE_PREVIEW, [FreePreviewApiController::class, 'show'])->middleware('ability:pages:read');
+            Route::get(ApiRoutes::COMMUNITY_FREE_PREVIEW_MATERIAL_DOWNLOAD, [FreePreviewApiController::class, 'download'])->middleware('ability:pages:read');
+            Route::put(ApiRoutes::COMMUNITY_FREE_PREVIEW_DONE, [FreePreviewApiController::class, 'markDone'])->middleware('ability:pages:read');
+            Route::delete(ApiRoutes::COMMUNITY_OWN_MARK, [OwnMarkApiController::class, 'destroy'])->middleware('ability:pages:read');
 
             // Course progress of the current member (#1304): it changes only their own data, so pages:read is enough
             Route::get(ApiRoutes::COMMUNITY_SPACE_PROGRESS, [LessonProgressApiController::class, 'show'])->middleware('ability:pages:read');
