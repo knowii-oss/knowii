@@ -12,6 +12,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * The program beside a page (#1866, design 6.3): the one that the address names (`?program=<slug>`), when the reader started it
@@ -51,28 +52,29 @@ final readonly class ProgramContext
         if ($reader === null || $community->visibility === KnowiiCommunityVisibility::Personal) {
             return new self;
         }
-        $asked = is_string($slug) ? $slug : '';
+        // A byte that is not text is no slug: the database refuses it
+        $asked = is_string($slug) && mb_check_encoding($slug, 'UTF-8') ? $slug : '';
 
         $found = Program::query()
             ->join('program_steps', 'program_steps.program_id', '=', 'programs.id')
             ->join('program_stages', 'program_stages.id', '=', 'program_steps.program_stage_id')
             ->join('program_enrolments', static fn (JoinClause $join) => $join->on('program_enrolments.program_id', '=', 'programs.id')->where('program_enrolments.user_id', $reader->id))
             ->where('program_steps.page_id', $page->id)
-            ->where('programs.state', '<>', KnowiiProgramState::Draft)
+            ->whereIn('programs.state', [KnowiiProgramState::Published, KnowiiProgramState::Archived])
             // A completed program shows when the person opens it, and says nothing by itself
             ->where(static fn (Builder $program): Builder => $program->whereNull('program_enrolments.completed_at')->orWhere('programs.slug', $asked))
             ->orderByRaw('programs.slug = ? DESC', [$asked])
             ->orderByDesc('program_enrolments.last_activity_at')->orderByDesc('program_enrolments.id')
             ->select(['programs.*', 'program_steps.id AS step_id', 'program_steps.required AS step_required'])->selectRaw(self::NUMBER)
             ->first();
-        if ($found === null) {
+        if ($found === null || Gate::forUser($reader)->denies('view', $found->setRelation('community', $community))) {
             return new self;
         }
 
         $number = static fn (string $column): int => is_numeric($value = $found->getAttribute($column)) ? (int) $value : 0;
 
         return $found->slug === $asked
-            ? new self($reader, $found->setRelation('community', $community), $number('step_id'))
+            ? new self($reader, $found, $number('step_id'))
             : new self($reader, line: ['title' => $found->title, 'slug' => $found->slug, 'step' => $found->getAttribute('step_required') === true ? $number('step_number') : null]);
     }
 

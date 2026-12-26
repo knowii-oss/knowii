@@ -14,6 +14,7 @@ use App\Models\ProgramStep;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\ProgramContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
@@ -175,6 +176,9 @@ test('without a program that this person started and that holds the page, the pa
         'an unknown program' => $query = ['program' => 'nothing-here'],
         'an empty one' => $query = ['program' => ''],
         'a list' => $query = ['program' => ['notes-that-work']],
+        // An address can hold any byte, also one that is not a letter in UTF-8
+        'a byte that is not text' => $query = ['program' => "\xff"],
+        'half a letter' => $query = ['program' => "\xED\xA0\x80"],
         'not started' => null,
         'a draft', 'a draft, for the people who write it' => $this->program->update(['state' => KnowiiProgramState::Draft]),
         'a page that is not a step' => $page = Page::factory()->inSpace($this->course)->create(['position' => 9]),
@@ -185,9 +189,9 @@ test('without a program that this person started and that holds the page, the pa
     expect($answer->json('props.program'))->toBeNull()
         ->and($answer->json('props.progress.done'))->toBeFalse()
         // The line is there when a program that they see holds the page
-        ->and($answer->json('props.inProgram.slug'))->toBe(in_array($case, ['no parameter', 'an unknown program', 'an empty one', 'a list'], true) ? 'notes-that-work' : null)
+        ->and($answer->json('props.inProgram.slug'))->toBe(in_array($case, ['no parameter', 'an unknown program', 'an empty one', 'a list', 'a byte that is not text', 'half a letter'], true) ? 'notes-that-work' : null)
         ->and(besideEnrolmentStep($role))->toBeNull();
-})->with(['no parameter', 'an unknown program', 'an empty one', 'a list', 'not started', 'a draft', 'a draft, for the people who write it', 'a page that is not a step', 'a step that left the program']);
+})->with(['no parameter', 'an unknown program', 'an empty one', 'a list', 'a byte that is not text', 'half a letter', 'not started', 'a draft', 'a draft, for the people who write it', 'a page that is not a step', 'a step that left the program']);
 
 function besideEnrolmentStep(string $role): ?int
 {
@@ -217,6 +221,47 @@ test('a visitor of a public space reads the page of today', function () {
 
     expect($answer->json('props.program'))->toBeNull()->and($answer->json('props.inProgram'))->toBeNull()
         ->and(preg_grep('/program/', $sql))->toBe([]);
+});
+
+test('the page asks the policy of the program: a start that stayed gives nothing to a person who is not a member', function () {
+    $this->community->update(['visibility' => KnowiiCommunityVisibility::Public]);
+    $this->guides->update(['visibility' => KnowiiSpaceVisibility::Public]);
+    $this->c['outside'] = User::factory()->create();
+    ProgramEnrolment::query()->forceCreate([...collect(besideEnrolmentOf('member'))->except(['id', 'user_id'])->all(), 'user_id' => $this->c['outside']->id]);
+
+    foreach ([[], ['program' => 'notes-that-work']] as $query) {
+        $answer = besideVisit(besideUrl($this->page->page, $query), 'outside')->assertOk();
+        expect($answer->json('props.program'))->toBeNull()->and($answer->json('props.inProgram'))->toBeNull();
+    }
+});
+
+/**
+ * @return array<string, mixed>
+ */
+function besideEnrolmentOf(string $role): array
+{
+    besideStart(role: $role);
+
+    return besideEnrolment(role: $role)->getAttributes();
+}
+
+test('the program of the address wins over one with a later activity', function () {
+    besideStart();
+    $this->travel(1)->hours();
+    besideStart(besideOther('second', $this->page->page));
+
+    expect(besideVisit(besideUrl($this->page->page))->json('props.program.slug'))->toBe('notes-that-work');
+});
+
+test('a personal community has no program, and its pages ask nothing', function () {
+    besideStart();
+    $this->community->visibility = KnowiiCommunityVisibility::Personal;
+    $beside = null;
+    $page = $this->page->page;
+
+    expect(besideQueries(function () use (&$beside, $page) {
+        $beside = ProgramContext::of($this->c['member'], $this->community, $page, 'notes-that-work');
+    }))->toBe(0)->and($beside->program)->toBeNull()->and($beside->line)->toBeNull();
 });
 
 test('an archived program and a completed one stay beside the page for the person who started them', function () {
