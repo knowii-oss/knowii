@@ -63,15 +63,18 @@ vi.mock('@/Components/Chat/ChatSpace', () => ({
   ),
 }));
 vi.mock('@/Components/SpacePages/LessonQuiz', () => ({
-  LessonQuiz: ({ onAnswered }: { onAnswered: (attempt: unknown) => void }) => (
-    <button
-      type="button"
-      onClick={() =>
-        onAnswered({ result: { passed: true }, progress: { completed_lessons: ['l1'], completed: 1, total: 3, next_lesson: 'l2' } })
-      }
-    >
-      Pass the quiz
-    </button>
+  LessonQuiz: ({ onAnswered, afterResult }: { onAnswered: (attempt: unknown) => void; afterResult?: React.ReactNode }) => (
+    <>
+      <button
+        type="button"
+        onClick={() =>
+          onAnswered({ result: { passed: true }, progress: { completed_lessons: ['l1'], completed: 1, total: 3, next_lesson: 'l2' } })
+        }
+      >
+        Pass the quiz
+      </button>
+      <div data-testid="after-result">{afterResult}</div>
+    </>
   ),
 }));
 vi.mock('@/Components/SpacePages/CourseMaterials', () => ({ CourseMaterials: () => null }));
@@ -335,6 +338,15 @@ describe('the page of an event (#1865)', () => {
     showEvent([FIRST, step, LAST]);
     expect([isStrong(button('Mark as done')), isStrong(nextLink())]).toEqual([isTheMark, !isTheMark]);
     await userEvent.click(button('Mark as done'));
+    expect(isStrong(nextLink())).toBe(true);
+  });
+
+  it('has no mark of the event at the end of a web address opened from it', async () => {
+    showEvent([FIRST, eventAt(-0.5, 1), LINK, LAST]);
+    expect(end()).toHaveTextContent('Mark it when you were there.');
+    await userEvent.click(nextLink());
+    expect(end()).toHaveTextContent('Step 3 of 4, open in another tab');
+    expect(end()).not.toHaveTextContent('Mark it when you were there.');
     expect(isStrong(nextLink())).toBe(true);
   });
 
@@ -672,6 +684,44 @@ describe('a step that is a whole space (#1865)', () => {
       expect(nextLink()).toHaveAccessibleName(/^Next: Use a template/);
     });
 
+    it('comes back to an optional step too, when nothing is left after the address', async () => {
+      showSpace([FIRST, { ...SPACE, required: false }, LINK]);
+      await userEvent.click(nextLink());
+      await userEvent.click(screen.getAllByRole('button', { name: 'Mark as done' })[1] as HTMLElement);
+      expect(await bar().findByText(COMPLETED)).toBeInTheDocument();
+      expect(region()).toBeEmptyDOMElement();
+    });
+
+    it('asks nothing about an address that is done already', async () => {
+      showSpace([FIRST, SPACE, { ...LINK, done: true }, LAST]);
+      await userEvent.click(nextLink());
+      expect(region()).toHaveTextContent(/^Step 3 of 4, open in another tabRead this$/);
+      expect(nextLink()).toHaveAccessibleName(/^Next: Use a template/);
+    });
+
+    it('keeps its words when the keyboard of a chat is open: they are nowhere else', async () => {
+      showSpace([FIRST, SPACE, LINK, LAST]);
+      await userEvent.click(nextLink());
+      expect(region().closest('[class*="max-height:28rem"]')).toBeNull();
+      expect(nextLink().closest('[class*="max-height:28rem"]')).toBeNull();
+    });
+
+    it('goes from one address to the next one, and marks each of them once', async () => {
+      const other = programStepOf('web2', { title: 'Watch that', type: 'link', target: { type: 'link', url: 'https://example.org/b' } });
+      showSpace([FIRST, SPACE, LINK, other, LAST]);
+      nextLink().focus();
+      await userEvent.keyboard('{Enter}');
+      expect(nextLink()).toHaveAccessibleName(/^Done, next: Watch that/);
+      expect(nextLink()).toHaveAttribute('target', '_blank');
+      await userEvent.keyboard('{Enter}');
+      expect(markStep).toHaveBeenCalledExactlyOnceWith('c1', 'p1', 'web');
+      expect(region()).toHaveTextContent('Step 4 of 5, open in another tab');
+      expect(nextLink()).toHaveFocus();
+      await userEvent.keyboard('{Enter}');
+      expect(markStep.mock.calls.map(([, , cuid]) => cuid)).toEqual(['web', 'web2']);
+      await waitFor(() => expect(router.visit).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('page-last'), expect.anything()));
+    });
+
     it('shows the end of the program after it, in the bar and one time', async () => {
       showSpace([FIRST, { ...SPACE, done: true }, LINK]);
       await userEvent.click(nextLink());
@@ -952,6 +1002,34 @@ describe('a lesson of a whole course (#1865)', () => {
     expect(markStep).toHaveBeenCalledExactlyOnceWith('c1', 'p1', 'web');
     expect(complete).toHaveBeenCalledOnce();
     await waitFor(() => expect(router.visit).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('page-last'), expect.anything()));
+  });
+
+  it('marks nothing when the quiz is not passed, or when the lesson is done, and the next step opens in another tab', async () => {
+    const { unmount } = showLesson([FIRST, courseStep(2), LINK, LAST], 3, ['l1', 'l2'], { quiz: QUIZ });
+    await userEvent.click(within(end()).getByRole('link', { name: /^You did not do the quiz\. Next:/ }));
+    expect(end()).toHaveTextContent('open in another tab');
+    expect(complete).not.toHaveBeenCalled();
+    unmount();
+    showLesson([FIRST, courseStep(3, { done: true }), LINK, LAST], 3, ['l1', 'l2', 'l3']);
+    await userEvent.click(nextLink());
+    expect(complete).not.toHaveBeenCalled();
+  });
+
+  it('has the words of the end when the address opens again in a program that was complete before', async () => {
+    showLesson([FIRST, courseStep(3, { done: true }), { ...LINK, done: true }], 3, ['l1', 'l2', 'l3']);
+    await userEvent.click(nextLink());
+    expect(within(end()).getByText(COMPLETED)).toBeInTheDocument();
+    expect(within(end()).getByRole('link', { name: 'See the other programs' })).toBeInTheDocument();
+  });
+
+  it('has the line of the end in the result of its quiz too', async () => {
+    const { rerender } = showLesson([FIRST, courseStep(2)], 3, ['l1', 'l2'], { quiz: QUIZ });
+    await userEvent.click(button('Pass the quiz'));
+    expect(screen.getByTestId('after-result')).toBeEmptyDOMElement();
+    rerender(appOf(lessonPage([FIRST, courseStep(3, { done: true })], 3, ['l1', 'l2', 'l3'], { quiz: QUIZ })));
+    expect(screen.getByTestId('after-result')).toHaveTextContent('You completed this program. Go to the end of this page');
+    await userEvent.click(button('Go to the end of this page'));
+    expect(end()).toContainElement(document.activeElement as HTMLElement);
   });
 
   it('comes back to the lesson, with the focus on its mark, when only its mark is left after the web address', async () => {

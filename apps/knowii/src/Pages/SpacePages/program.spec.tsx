@@ -1005,6 +1005,17 @@ describe('the last mark, wherever its step is in the path', () => {
       expect(await violations()).toEqual([]);
     });
 
+    it('keeps the line after another pass, and loses it with an "Undo"', async () => {
+      server([A, B, F], ['a', 'b', 'f']);
+      const { rerender } = show([A, B, F], 'b', ['a', 'f'], { quiz });
+      await pass();
+      rerender(pageOf(withDone([A, B, F], ['a', 'b', 'f']), 'b', { quiz }));
+      await pass();
+      expect(line()).toHaveTextContent('You completed this program.');
+      await userEvent.click(within(end()).getByRole('button', { name: 'Undo' }));
+      expect(line()).toBeEmptyDOMElement();
+    });
+
     it('says what is true when a closed step is left', async () => {
       const { rerender } = show([A, B, C], 'b', ['a'], { quiz });
       await pass();

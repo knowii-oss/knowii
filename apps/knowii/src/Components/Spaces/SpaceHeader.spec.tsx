@@ -5,8 +5,9 @@ import type { Community, Space } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
 import { SpaceHeader } from './SpaceHeader';
 
-vi.mock('@/Components/Footer', () => ({ default: () => null }));
-vi.mock('@/Components/Communities/JoinCommunity', () => ({ JoinCommunity: () => null }));
+vi.mock('@/Components/Footer', () => ({ default: () => <p>The legal links</p> }));
+vi.mock('@/Components/Communities/JoinCommunity', () => ({ JoinCommunity: () => <p>The way to join</p> }));
+vi.mock('@/Components/Notifications/SpaceLevelControl', () => ({ SpaceLevelControl: () => <p>The notifications</p> }));
 
 const community = { cuid: 'c1', name: 'Tests', slug: 'tests', is_member: false } as Community;
 const space = { cuid: 's1', name: 'General', slug: 'general', type: 'chat', visibility: 'members', posting_policy: 'members' } as Space;
@@ -54,5 +55,26 @@ describe('the fold of the header of a chat', () => {
     await userEvent.click(button);
     expect(details).not.toHaveClass('max-md:hidden');
     expect(details).not.toHaveClass(LOW);
+  });
+
+  it.each([true, 'low'] as const)('keeps everything behind its button, and never folds the way to join (%s)', async (folds) => {
+    render(
+      <AppDataProvider>
+        <SpaceHeader
+          community={{ ...community, is_member: true } as Community}
+          space={{ ...space, description: 'Say hello here' }}
+          folds={folds}
+        />
+      </AppDataProvider>,
+    );
+    const button = screen.getByRole('button', { name: 'About this space' });
+    const controlled = (button.getAttribute('aria-controls') ?? '').split(' ').map((id) => document.getElementById(id));
+    expect(controlled[0]).toHaveTextContent('Say hello here');
+    expect(controlled[1]).toHaveTextContent('The notifications');
+    expect(screen.getByText('The way to join').closest('[class*="hidden"]')).toBeNull();
+    await userEvent.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    // A phone has no footer under a chat
+    expect(controlled[1]).toHaveTextContent('The legal links');
   });
 });
