@@ -94,6 +94,8 @@ Each decision has its reason and the option that was refused. Decisions 3.6.4, 3
 4. The lock screen does not show the description of the space; it shows only its own text. Reason: the description was written for the readers of the space and can hold what only buyers should read. The lock screen text is written for people without access, so a manager decides on purpose what goes out.
 5. No switch to show a member count in 1.0; a manager can write a number in the text. Reason: a count of members tells the size of a paid group (business data of the community) and pushes people (the events design refused counts as pressure, 2.3), and a switch adds a reader of member data to a page for people without access, for a sentence that the text already allows.
 
+The free preview (#1881, accepted 2026-12-26, not built yet) adds one exception to point 3: the lock page names the lessons of the space that a manager made free, and no other ([its design](../programs/free-preview.md), 9.6).
+
 ### 3.7 The navigation gets a second list
 
 1. `SpaceTree::for()` keeps its meaning: the spaces that the reader reads. Nothing that calls it changes.

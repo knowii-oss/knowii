@@ -107,3 +107,4 @@ Do not write an ADR for a bug fix, a refactor that keeps the structure, or a fea
 | [0083](0083-new-members-get-marked-access-groups-and-a-landing-space.md)                                     | New members get marked access groups and a landing space                                     | Accepted |
 | [0084](0084-the-rules-of-the-notification-email.md)                                                          | The rules of the notification email: choices, a weekly budget, one email for one thing       | Accepted |
 | [0085](0085-a-program-points-at-its-steps-and-opens-nothing.md)                                              | A program points at its steps and opens nothing                                              | Accepted |
+| [0086](0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md)                                         | A page can be a free preview, by its own reading rule                                        | Accepted |
