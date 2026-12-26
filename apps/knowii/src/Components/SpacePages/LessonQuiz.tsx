@@ -133,7 +133,7 @@ export function LessonQuiz({ communityCuid, spaceCuid, pageCuid, quiz: lessonQui
               ))}
             </ol>
             <div>
-              <Button variant="secondary" onClick={tryAgain}>
+              <Button variant="secondary" className="touch-target" onClick={tryAgain}>
                 <FaRotateRight aria-hidden="true" />
                 Try again
               </Button>
@@ -196,12 +196,13 @@ export function LessonQuiz({ communityCuid, spaceCuid, pageCuid, quiz: lessonQui
             {canAnswer ? (
               <div className="flex flex-wrap gap-2">
                 {/* A busy button keeps the focus (#1564) */}
-                <Button type="submit" loading={busy}>
+                <Button type="submit" className="touch-target" loading={busy}>
                   Check my answers
                 </Button>
                 {result !== null && (
                   <Button
                     variant="ghost"
+                    className="touch-target"
                     onClick={() => {
                       setRetrying(false);
                       pendingFocus.current = 'summary';

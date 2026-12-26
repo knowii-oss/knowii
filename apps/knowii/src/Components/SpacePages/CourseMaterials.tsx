@@ -363,6 +363,7 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
                   <Button
                     variant="secondary"
                     size="sm"
+                    className="touch-target"
                     aria-label={target.label === undefined ? 'Add a material' : `Add a material to ${target.label}`}
                     onClick={() => {
                       resetFields();

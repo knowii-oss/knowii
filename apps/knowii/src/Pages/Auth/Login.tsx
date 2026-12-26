@@ -101,7 +101,7 @@ export default function LoginPage({ canResetPassword, status, warning }: Props) 
               <InputError id="link-email-error" className="mt-2" message={linkForm.errors.email} />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <Button type="button" variant="ghost" size="sm" onClick={() => setLinkMode(false)}>
+              <Button type="button" variant="ghost" size="sm" className="touch-target" onClick={() => setLinkMode(false)}>
                 Use my password
               </Button>
               <Button type="submit" size="lg" loading={linkForm.processing}>
@@ -195,6 +195,7 @@ export default function LoginPage({ canResetPassword, status, warning }: Props) 
               type="button"
               variant="ghost"
               size="sm"
+              className="touch-target"
               onClick={() => {
                 linkForm.setData('email', form.data.email);
                 setLinkMode(true);
