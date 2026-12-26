@@ -35,8 +35,8 @@ const EVP_PLACE = 'Cellar of the old town hall';
 const EVP_READERS = ['owner', 'admin', 'moderator', 'host', 'member', 'outsider', 'visitor'];
 
 // The most queries that a page with events may run, whatever the number of its events: the page of a space (36 for a
-// member on 2026-11-20) and the home of a community (48, and 3 for the entry "Programs" while no program is published). A query per event of a page of 20 would pass both
-const EVP_MAX_QUERIES = ['events' => 40, 'nextEvents' => 51];
+// member on 2026-11-20) and the home of a community (45). A query per event of a page of 20 would pass both
+const EVP_MAX_QUERIES = ['events' => 40, 'nextEvents' => 48];
 
 beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-10T09:00:00Z'));

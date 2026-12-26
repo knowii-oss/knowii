@@ -1,5 +1,6 @@
 <?php
 
+use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
@@ -12,9 +13,13 @@ use App\Models\ProgramStep;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
-use App\Support\ProgramAccess;
+use App\Support\CommunityRoles;
+use App\Support\ModerationCases;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Laravel\Sanctum\Sanctum;
 
 /*
  * The pages of the programs (#1862, ADR 0085): the catalog and the page of one program. Each person gets the answer of its row
@@ -96,6 +101,19 @@ function programPageQueries(Closure $visit): int
     return count(DB::getQueryLog());
 }
 
+/**
+ * The keys of the community, with the large fields, for this person: a request of its own, whatever ran before
+ *
+ * @return array<string, mixed>
+ */
+function programPagesCommunityFor(User $reader, Community $community): array
+{
+    $request = Request::create('/');
+    $request->setUserResolver(static fn (): User => $reader);
+
+    return $community->toResource()->withLargeFields()->resolve($request);
+}
+
 test('the catalog gives a member the published programs, without their steps', function (string $role) {
     programPageStep(step: ['minutes' => 10]);
     Program::factory()->archived()->create(['community_id' => $this->community->id]);
@@ -114,6 +132,8 @@ test('the catalog gives a member the published programs, without their steps', f
 
 test('the catalog gives the drafts too, with their state, to the people who write the programs', function (string $role) {
     programPagesModeratorsManage();
+    // The archive has no place in the catalog yet
+    Program::factory()->archived()->create(['community_id' => $this->community->id]);
 
     $page = programVisit($role, programCatalogUrl())->assertOk()->json('props');
 
@@ -202,6 +222,12 @@ test('a step that lost its target is on the page of the managers only', function
         ->and($owner['counts'])->toBe($member['counts']);
 });
 
+test('an archived program opens for every member, with its state for the people who write it', function (string $role, ?string $state) {
+    $archived = Program::factory()->archived()->create(['community_id' => $this->community->id]);
+
+    expect(programVisit($role, programPageUrl($archived))->assertOk()->json('props.program.state'))->toBe($state);
+})->with([['member', null], ['moderator', null], ['admin', 'archived'], ['owner', 'archived']]);
+
 test('the people who write the programs open a draft', function (string $role) {
     programPagesModeratorsManage();
 
@@ -265,9 +291,64 @@ test('the queries of the catalog do not grow with the programs', function (strin
     expect($totals[1])->toBe($totals[0])->and($totals[0])->toBeLessThanOrEqual(4);
 })->with(['owner', 'member']);
 
-test('the entry of the navigation takes one query on a page of the community where a program is published', function (string $role) {
-    $reader = User::findOrFail($this->c[$role]->id);
-    $reader->load('communities');
+test('the entry of the navigation is for a token that reads the programs, and in no list of communities', function () {
+    $address = '/api/v1/communities/'.$this->community->cuid;
+    $keys = function (array $abilities, string $url): array {
+        app('auth')->forgetGuards();
+        Sanctum::actingAs(User::findOrFail($this->c['member']->id), $abilities);
+        $data = $this->getJson($url)->assertOk()->json('data');
 
-    expect(programPageQueries(fn () => ProgramAccess::showsPrograms($reader, $this->community)))->toBe(1);
-})->with(['owner', 'admin', 'member']);
+        return array_is_list($data) ? array_keys(array_merge(...$data)) : array_keys($data);
+    };
+
+    expect($keys(['communities:read'], $address))->toContain('is_member')->not->toContain('shows_programs')
+        ->and($keys(['communities:read', 'programs:read'], $address))->toContain('shows_programs')
+        ->and($keys(['communities:read', 'programs:read'], '/api/v1/communities'))->toContain('is_member')->not->toContain('shows_programs');
+});
+
+test('the rights of a member in the answer of a community take one read of the role', function (string $role, int $programs, bool $isPublished) {
+    programPagesModeratorsManage();
+    if (! $isPublished) {
+        $this->program->delete();
+    }
+    $reader = User::findOrFail($this->c[$role]->id);
+    $community = Community::findOrFail($this->community->id);
+    $reader->load('communities');
+    $statements = [];
+    DB::listen(function (QueryExecuted $query) use (&$statements) {
+        $statements[] = $query->sql;
+    });
+    $reads = function (string $table) use (&$statements): int {
+        return count(preg_grep('/^select [^()]* from "'.$table.'"/', $statements));
+    };
+
+    // The number of the open reports, for the people who decide on them, reads the ranks on its own
+    if ($role !== 'member') {
+        ModerationCases::openCount($reader, $community);
+    }
+    $ofTheCount = $reads('community_members');
+    $statements = [];
+    $data = programPagesCommunityFor($reader, $community);
+
+    expect($data['shows_programs'])->toBe($role !== 'member' || $isPublished)
+        ->and(array_key_exists('open_moderation_cases', $data))->toBe($role !== 'member')
+        ->and($reads('community_members') - $ofTheCount)->toBe($role === 'owner' ? 0 : 1)
+        ->and(count(preg_grep('/from "programs"/', $statements)))->toBe($programs);
+})->with([['owner', 0], ['admin', 0], ['moderator', 0], ['member', 1]])->with([true, false]);
+
+test('the role that an answer kept is not in the next one', function () {
+    $moderator = $this->c['moderator'];
+    programPagesModeratorsManage();
+    $this->program->delete();
+    $shows = fn (): bool => programPagesCommunityFor(User::findOrFail($moderator->id), Community::findOrFail($this->community->id))['shows_programs'];
+
+    expect($shows())->toBeTrue();
+    app(UpdatesCommunityMemberRoles::class)->update($this->c['owner'], $this->community, $moderator->cuid, ['role' => 'member']);
+    expect($shows())->toBeFalse();
+
+    // Also after a callback that stops with an exception
+    $failing = fn () => CommunityRoles::withKnownReader($moderator, $this->community, fn () => throw new RuntimeException('stop'));
+    expect($failing)->toThrow(RuntimeException::class);
+    app(UpdatesCommunityMemberRoles::class)->update($this->c['owner'], $this->community, $moderator->cuid, ['role' => 'moderator']);
+    expect($shows())->toBeTrue();
+});

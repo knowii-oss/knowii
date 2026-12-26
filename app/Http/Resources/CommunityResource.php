@@ -6,6 +6,7 @@ use App\Enums\KnowiiModerationGround;
 use App\Models\Community;
 use App\Models\ModerationCase;
 use App\Models\User;
+use App\Support\CommunityRoles;
 use App\Support\Conversations;
 use App\Support\InstanceValues;
 use App\Support\InvitationGrants;
@@ -45,10 +46,14 @@ class CommunityResource extends AbstractKnowiiJsonResource
             ];
         }
 
-        // The person reads the queue of the reports ("delete content") and, with a token, has `moderation:read`: asked once
-        $readsCases = $this->serializeLargeFields
-            && InvitationGrants::tokenAllows($user, 'moderation:read')
-            && Gate::forUser($user)->allows('viewAny', [ModerationCase::class, $community]);
+        // With one read of the role: whether the person reads the queue of the reports ("delete content" and, with a token,
+        // `moderation:read`), and whether they see the entry "Programs" (null: the token has no `programs:read`)
+        [$readsCases, $showsPrograms] = $this->serializeLargeFields
+            ? CommunityRoles::withKnownReader($user, $community, static fn (): array => [
+                InvitationGrants::tokenAllows($user, 'moderation:read') && Gate::forUser($user)->allows('viewAny', [ModerationCase::class, $community]),
+                InvitationGrants::tokenAllows($user, 'programs:read') ? ProgramAccess::showsPrograms($user, $community) : null,
+            ])
+            : [false, null];
 
         return [
             'cuid' => $this->cuid,
@@ -73,10 +78,7 @@ class CommunityResource extends AbstractKnowiiJsonResource
                 fn () => Conversations::unreadTotal($user, $community),
             ),
             // The entry "Programs" of the navigation (#1862), with the large fields; with a token, only with `programs:read`
-            'shows_programs' => $this->when(
-                $this->serializeLargeFields && InvitationGrants::tokenAllows($user, 'programs:read'),
-                fn () => ProgramAccess::showsPrograms($user, $community),
-            ),
+            'shows_programs' => $this->when($showsPrograms !== null, $showsPrograms),
             // The owner, and whether the owner also runs the platform (#1394, design 6.2 point 7): the report dialog says, before
             // a send, that the team cannot decide on the content of the owner. For a member, with the large fields only: never
             // a visitor, a person who is not a member or a list, and never the address of the account
