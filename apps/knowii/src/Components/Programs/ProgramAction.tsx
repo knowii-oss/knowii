@@ -59,7 +59,7 @@ export function ProgramAction({ community, program, follow }: ProgramActionProps
           <LinkButton
             href={route(PROGRAMS_URL, { communitySlug: community.slug })}
             variant="secondary"
-            className={`${actionSize} max-md:h-11`}
+            className={`${actionSize} touch-target`}
           >
             {PROGRAM_WORDS.otherPrograms}
           </LinkButton>

@@ -30,6 +30,8 @@ import { StepPicker } from './StepPicker';
 import type { EditorPlace } from './use-program-draft';
 import { useProgramDraft } from './use-program-draft';
 
+const menuItem = cn(dropdownMenuItemClasses, 'touch-target');
+
 export interface ProgramEditorProps {
   /**
    * The cuid of the person who writes
@@ -208,10 +210,10 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
             You have changes that are not saved.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button className="h-11 sm:h-10" onClick={() => answerKept(true)}>
+            <Button className="touch-target" onClick={() => answerKept(true)}>
               Take them back
             </Button>
-            <Button variant="secondary" className="h-11 sm:h-10" onClick={() => answerKept(false)}>
+            <Button variant="secondary" className="touch-target" onClick={() => answerKept(false)}>
               Throw them away
             </Button>
           </div>
@@ -248,13 +250,13 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
             >
               {state === 'published' && (
                 <DropdownMenuItem>
-                  <button type="button" className={dropdownMenuItemClasses} onClick={() => setUnpublishing(true)}>
+                  <button type="button" className={menuItem} onClick={() => setUnpublishing(true)}>
                     {PROGRAM_WORDS.backToDraft}
                   </button>
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem>
-                <button type="button" className={dropdownMenuItemClasses} onClick={() => setDeleting(true)}>
+                <button type="button" className={menuItem} onClick={() => setDeleting(true)}>
                   Delete the program
                 </button>
               </DropdownMenuItem>

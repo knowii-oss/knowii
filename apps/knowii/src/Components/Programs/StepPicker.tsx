@@ -302,7 +302,7 @@ export function StepPicker({ community, open, replacing, used, room, chosen, onC
               data-row
               size="sm"
               variant="secondary"
-              className="h-11 sm:h-8"
+              className="touch-target"
               onClick={() => {
                 document.getElementById(`${id}-course-${cuid}`)?.focus();
                 load(cuid);
@@ -431,7 +431,7 @@ export function StepPicker({ community, open, replacing, used, room, chosen, onC
             <Button
               data-row
               variant="secondary"
-              className="h-11 sm:h-10"
+              className="touch-target"
               onClick={() => {
                 search.current?.focus();
                 retry();
@@ -510,16 +510,14 @@ export function StepPicker({ community, open, replacing, used, room, chosen, onC
       }
       footer={
         single ? (
-          <DialogCloseButton className="h-11 sm:h-10">Cancel</DialogCloseButton>
+          <DialogCloseButton>Cancel</DialogCloseButton>
         ) : (
           <>
             <div className="flex gap-2">
-              <DialogCloseButton variant="ghost" className="h-11 sm:h-10">
-                Cancel
-              </DialogCloseButton>
+              <DialogCloseButton variant="ghost">Cancel</DialogCloseButton>
               <Button
                 variant={many === 0 ? 'secondary' : 'primary'}
-                className="h-11 max-sm:grow sm:h-10"
+                className="max-sm:grow"
                 aria-disabled={many === 0 || tooMany > 0 || undefined}
                 aria-describedby={`${id}-chosen`}
                 onClick={addChosen}

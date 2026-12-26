@@ -203,6 +203,8 @@ export function Dialog({
                   data-slot="dialog-footer"
                   className={cn(
                     'sticky bottom-0 flex flex-col-reverse gap-2 border-border bg-surface px-5 py-4 sm:flex-row sm:justify-end sm:rounded-b-xl',
+                    // Each action is 44 px high on a touch screen
+                    '[&_:is(a,button)]:touch-target',
                     // Without a body, the line under the title is enough
                     hasBody && 'border-t',
                   )}

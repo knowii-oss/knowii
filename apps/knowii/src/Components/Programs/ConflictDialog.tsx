@@ -43,7 +43,7 @@ export function ConflictDialog({ community, program, open, saved, mine, theirs, 
     const part = lines[at]?.part;
     return part !== undefined && both.includes(part) && lines[at + 1]?.part !== part ? yoursOf(part, saved, mine) : [];
   };
-  const button = 'h-11 max-sm:grow sm:h-10';
+  const button = 'max-sm:grow';
 
   return (
     <Dialog

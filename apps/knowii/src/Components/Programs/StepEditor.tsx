@@ -35,7 +35,7 @@ const block = 'flex flex-col';
 const help = 'mt-1 text-xs text-muted';
 // Above the button that covers the row
 const above = 'relative z-10';
-const small = 'h-11 @xl:h-9';
+const small = 'touch-target md:h-9';
 
 /**
  * One step of the path (#1863), as the members see it, with the buttons that move it. The whole row opens its words in place.
@@ -68,7 +68,7 @@ export function StepEditor({
       variant="ghost"
       iconOnly
       id={stepMoveId(step, by)}
-      className="size-11 @xl:size-9"
+      className="size-11 md:@xl:size-9"
       aria-label={`Move ${by}: ${nameOf(step)}`}
       aria-disabled={(by === 'up' ? index === 0 : index === steps.length - 1) || undefined}
       onClick={() => onPlace(index + (by === 'up' ? -1 : 1), by)}
@@ -327,7 +327,7 @@ function StepFields({ panelId, community, step, index, steps, error, onClose, on
             href={openHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="mr-auto inline-flex min-h-11 items-center text-sm text-secondary-text underline underline-offset-2 @xl:min-h-0"
+            className="touch-target mr-auto text-sm text-secondary-text underline underline-offset-2"
           >
             Open the {kind} in a new tab
           </a>

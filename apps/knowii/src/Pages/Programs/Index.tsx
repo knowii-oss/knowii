@@ -28,7 +28,7 @@ export default function ProgramsPage({ community, spaceGroups, programs, canMana
   const published = programs.filter((program) => program.state !== 'draft');
 
   const newProgram = canManage && (
-    <LinkButton href={route(NEW_PROGRAM_URL, { communitySlug: community.slug })} className="h-11 sm:h-10">
+    <LinkButton href={route(NEW_PROGRAM_URL, { communitySlug: community.slug })} className="touch-target">
       <FaPlus aria-hidden="true" className="size-3.5" />
       {PROGRAM_WORDS.newProgram}
     </LinkButton>
