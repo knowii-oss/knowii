@@ -724,6 +724,19 @@ describe('the end of a program (#1864)', () => {
     expect(screen.queryByText(/steps done$/)).toBeNull();
   });
 
+  it.each([
+    [['a'], 0, '1 step is open again.'],
+    [[], 0, '2 steps are open again.'],
+    [['a'], 1, '1 step is new since then. 1 step is open again.'],
+  ])('says which steps are open again after an undo, and which are new: %j, %i', (done, new_steps, words) => {
+    const later = programStepOf('c', { title: 'Ask a question', is_new: true });
+    show(followedOf(programOf([...doneOf(two, done), ...(new_steps > 0 ? [later] : [])]), { completed_at: day, new_steps }));
+
+    expect(screen.getByText('You completed this program on 3 March.').nextElementSibling).toHaveTextContent(words);
+    expect(screen.queryByText(/new since then/) === null).toBe(new_steps === 0);
+    expect(screen.getByRole('link', { name: 'Continue' })).toBeInTheDocument();
+  });
+
   it('keeps the day when steps are new, says how many, and goes on', () => {
     const later = programStepOf('c', { title: 'Ask a question', is_new: true });
     show(followedOf(programOf([...doneOf(two, ['a', 'b']), later]), { completed_at: day, new_steps: 1 }));

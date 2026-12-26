@@ -536,6 +536,22 @@ test('a later change of the program keeps the day, and says how many steps are n
     expect(progressNow()['completed_at'])->toBe($day);
 });
 
+test('a step that the person takes back after the day of completion is not a new one', function () {
+    [$first] = [progressStep('page'), progressStep('page')];
+    progressStart();
+    app(MarksProgramSteps::class)->markStage($this->c['member'], $this->program, $this->stage->cuid);
+    $day = now()->toJSON();
+
+    $this->travel(2)->days();
+    progressUnmark($first);
+    expect(progressNow())->toMatchArray(['completed_at' => $day, 'done' => 1, 'next_step' => $first->cuid, 'new_steps' => 0]);
+
+    $new = progressStep('page', ['created_at' => now()]);
+    expect(progressNow())->toMatchArray(['done' => 1, 'new_steps' => 1]);
+    progressMark($new);
+    expect(progressNow())->toMatchArray(['done' => 2, 'new_steps' => 0]);
+});
+
 test('only a step that came after the start is new', function () {
     progressStep('page');
     progressStart();

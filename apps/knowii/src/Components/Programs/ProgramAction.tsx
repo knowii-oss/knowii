@@ -46,13 +46,15 @@ export function ProgramAction({ community, program, follow }: ProgramActionProps
   );
   if (progress.completed_at) {
     const fresh = progress.new_steps ?? 0;
+    const openAgain = total - done - fresh;
+    const news = [...(fresh > 0 ? [PROGRAM_WORDS.newSteps(fresh)] : []), ...(openAgain > 0 ? [PROGRAM_WORDS.openAgain(openAgain)] : [])];
     return (
       <div className="flex flex-col items-start gap-4">
         <div className="flex items-start gap-3">
           <FaCircleCheck aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-success" />
           <div className="flex min-w-0 flex-col gap-1">
             <p className="text-lg leading-tight font-bold">{PROGRAM_WORDS.completedOn(progress.completed_at)}</p>
-            {fresh > 0 && <p>{PROGRAM_WORDS.newSteps(fresh)}</p>}
+            {news.length > 0 && <p>{news.join(' ')}</p>}
           </div>
         </div>
         {go ?? (

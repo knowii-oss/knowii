@@ -137,7 +137,7 @@ class ProgramApiController extends Controller
      *
      * `progress` is your own, and nobody else gets it: `started_at`, `completed_at`, `done` (the required steps that you did,
      * also before you started), `next_step` (the `cuid` of the step to go on with, null when nothing is left that you can
-     * open) and `new_steps` (the required steps that are left since you completed the program). Each step has `done`, and
+     * open) and `new_steps` (the required steps to do that came after you completed the program). Each step has `done`, and
      * `is_new` when it came after your start. `can_start` says whether you can start the program.
      *
      * The people who write the programs also get `state`, `version`, and for each step `own_title` (the title as the program
