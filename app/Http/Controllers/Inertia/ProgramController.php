@@ -16,6 +16,7 @@ use App\Support\ProgramCompletion;
 use App\Support\ProgramPaths;
 use App\Support\ProgramProgress;
 use App\Support\SpaceTree;
+use App\Support\Visit;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -87,7 +88,7 @@ class ProgramController extends Controller
                 ProgramPaths::load($reader, $programs, $manages);
                 // The managers can take the last open step out: the program is then complete without a mark (#1864)
                 $progress = $program->progress;
-                if (self::isVisit($request) && $progress?->startedAt !== null && $progress->completedAt === null && $progress->isComplete($program)) {
+                if (Visit::isMade($request) && $progress?->startedAt !== null && $progress->completedAt === null && $progress->isComplete($program)) {
                     ProgramCompletion::settleNow($reader, $program);
                     ProgramProgress::load($reader, $programs);
                 }
@@ -158,7 +159,7 @@ class ProgramController extends Controller
     {
         [$community, $reader] = self::open($request, $communitySlug);
         $program = ProgramAccess::findBySlug($reader, $community, $programSlug);
-        $step = app(FollowsPrograms::class)->next($reader, $program, self::isVisit($request));
+        $step = app(FollowsPrograms::class)->next($reader, $program, Visit::isMade($request));
 
         $page = $step?->view?->page;
         $address = $page !== null
@@ -166,14 +167,6 @@ class ProgramController extends Controller
             : route('programs.show', ['communitySlug' => $community->slug, 'programSlug' => $program->slug]).($step === null ? '' : '#step-'.$step->cuid);
 
         return redirect()->to($address, Response::HTTP_SEE_OTHER, ['Cache-Control' => 'no-store, private']);
-    }
-
-    /**
-     * A person opened the address. A browser or a client that reads it in advance, and a `HEAD`, write nothing
-     */
-    private static function isVisit(Request $request): bool
-    {
-        return $request->isMethod('GET') && ! $request->prefetch();
     }
 
     /**
