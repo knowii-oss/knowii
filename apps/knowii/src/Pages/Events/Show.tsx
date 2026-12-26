@@ -274,7 +274,7 @@ export default function EventPage({
                   onGone={reloadPage}
                 />
 
-                <EventMeeting event={event} isMember={isMember} />
+                <EventMeeting event={event} isMember={isMember} now={now} />
 
                 {event.body_html && (
                   <section aria-labelledby="event-description-title" className="flex flex-col gap-2">

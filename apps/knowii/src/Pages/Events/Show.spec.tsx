@@ -481,10 +481,14 @@ describe('the page of an event (#1514, design 6.2)', () => {
     it.each([
       ['cancelled', { state: 'cancelled' }],
       ['past', { is_past: true }],
-    ])('keeps the link for a %s event', (_name, changes) => {
+      ['past, on a page that is open since before its end', { starts_at: '2026-11-11T07:00:00Z', ends_at: '2026-11-11T08:00:00Z' }],
+    ])('keeps the link for a %s event, in the quiet look', (_name, changes) => {
+      const { unmount } = renderPage(withBody());
+      expect(within(block()).getByRole('link', { name: /Join the meeting/ })).toHaveClass('bg-secondary');
+      unmount();
       renderPage(withBody(changes));
 
-      expect(within(block()).getByRole('link', { name: /Join the meeting/ })).toBeInTheDocument();
+      expect(within(block()).getByRole('link', { name: /Join the meeting/ })).not.toHaveClass('bg-secondary');
     });
 
     it('never makes a link of an address that is not http or https', () => {

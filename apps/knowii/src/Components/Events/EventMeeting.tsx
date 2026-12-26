@@ -1,16 +1,17 @@
 import type { SpaceEvent } from '@knowii/common';
-import { safeHttpUrl } from '@knowii/common';
+import { safeHttpUrl, toDate } from '@knowii/common';
 import { FaArrowUpRightFromSquare, FaLocationDot } from 'react-icons/fa6';
 import { SignInPrompt, useIsVisitor } from '@/Components/Reader/Reader';
 import { buttonClasses } from '@/Components/ui';
 import { EVENT_WORDS } from './event-words';
 
 export interface EventMeetingProps {
-  event: Pick<SpaceEvent, 'can_view_location' | 'meeting_url' | 'place' | 'can_answer'>;
+  event: Pick<SpaceEvent, 'can_view_location' | 'meeting_url' | 'place' | 'can_answer' | 'state' | 'is_past' | 'ends_at'>;
   /**
    * The reader is a member of the community (a signed-in person who is not one reads a public space like a visitor)
    */
   isMember: boolean;
+  now: Date;
 }
 
 /**
@@ -19,14 +20,15 @@ export interface EventMeetingProps {
  *
  * With them: "Join the meeting" (only an absolute http or https address becomes a link; it opens in a new tab and says
  * so), the place as text, or "Meeting address to come" when both are empty. The link stays for a cancelled and for a
- * past event: a member may need it. Without them: a visitor reads who the address is for and gets "Sign in"; a
+ * past event, in the quiet look: a member may need it. Without them: a visitor reads who the address is for and gets "Sign in"; a
  * signed-in person who is not a member reads the sentence alone; a member reads that it is for the members who answer
  * Yes (#1515), or who answered Yes when the event takes no answers any more. A member who answers Yes gets the address
  * with the next event that the page receives: nothing is computed here.
  */
-export function EventMeeting({ event, isMember }: EventMeetingProps) {
+export function EventMeeting({ event, isMember, now }: EventMeetingProps) {
   const isVisitor = useIsVisitor();
   const url = safeHttpUrl(event.meeting_url);
+  const canHappen = event.state !== 'cancelled' && !event.is_past && toDate(event.ends_at).getTime() > now.getTime();
   const place = event.place?.trim() ?? '';
 
   return (
@@ -40,7 +42,12 @@ export function EventMeeting({ event, isMember }: EventMeetingProps) {
       {event.can_view_location ? (
         <>
           {url && (
-            <a href={url} target="_blank" rel="noopener noreferrer" className={buttonClasses({ variant: 'primary' })}>
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonClasses({ variant: canHappen ? 'primary' : 'secondary' })}
+            >
               <FaArrowUpRightFromSquare aria-hidden="true" />
               {EVENT_WORDS.joinMeeting} <span className="sr-only">({EVENT_WORDS.opensInNewTab})</span>
             </a>
