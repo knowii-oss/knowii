@@ -446,19 +446,21 @@ export function CommentSection(props: CommentSectionProps) {
     notifications?.seeLines(lines);
   };
   // One at a time, so that an older answer never comes last. An event that comes during it gives one more
-  const reloading = useRef(false);
+  const reloading = useRef<Promise<void> | null>(null);
   const reloadAgain = useRef(false);
-  const reload = async () => {
-    reloadAgain.current = true;
-    if (reloading.current) {
-      return;
-    }
-    reloading.current = true;
+  const reloadAll = async () => {
     while (reloadAgain.current && mounted.current) {
       reloadAgain.current = false;
       await loadShownAgain();
     }
-    reloading.current = false;
+  };
+  // Ends when the comments of now are there, also when a reload runs already
+  const reload = () => {
+    reloadAgain.current = true;
+    reloading.current ??= reloadAll().finally(() => {
+      reloading.current = null;
+    });
+    return reloading.current;
   };
   const reloadRef = useRef(reload);
   useEffect(() => {
@@ -595,7 +597,7 @@ export function CommentSection(props: CommentSectionProps) {
       const errors = removalErrorsOf(result.errors);
       if (!errors) {
         // The comment can be gone already: then the question closes (deletedElsewhere)
-        await loadShownAgain();
+        await reload();
       }
       setDeleting(false);
       if (errors) {
