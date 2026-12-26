@@ -1,0 +1,149 @@
+<?php
+
+namespace App\Http\Controllers\API;
+
+use App\Contracts\Programs\FollowsPrograms;
+use App\Contracts\Programs\MarksProgramSteps;
+use App\Http\Controllers\Controller;
+use App\Http\Resources\ProgramResource;
+use App\Models\Community;
+use App\Models\Program;
+use App\Models\User;
+use App\Support\ProgramPaths;
+use App\Traits\ApiResponses;
+use Dedoc\Scramble\Attributes\BodyParameter;
+use Dedoc\Scramble\Attributes\Response as OpenApiResponse;
+use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Gate;
+
+/**
+ * Your own progress in a program (#1864, ADR 0085). Every route is about the person of the token: none names another account,
+ * and nobody else reads this progress, also not the people who write the program. So the ability to read is enough.
+ */
+class ProgramProgressApiController extends Controller
+{
+    use ApiResponses;
+
+    private const string MESSAGE = 'array{message: string}';
+
+    private const string NO_ABILITY = 'A token without the ability `programs:read`';
+
+    private const string NO_MARK = 'The step is not open for you, or the token cannot mark it: a lesson also needs the ability `pages:read`';
+
+    private const string NOT_STARTED = 'You did not start the program';
+
+    /**
+     * Start a published program. What you did before counts at once. A second start changes nothing. `progress` of the answer
+     * holds your dates, the number of steps that you did (`done`), and the next step (`next_step`, by its `cuid`).
+     *
+     * @throws AuthenticationException
+     */
+    #[OpenApiResponse(403, 'The program is a draft or it is archived, or the token has no ability `programs:read`', type: self::MESSAGE)]
+    final public function start(Request $request, Community $community, Program $program): JsonResponse
+    {
+        $user = self::user($request);
+        app(FollowsPrograms::class)->start($user, $program);
+
+        return self::success('Program started', null, self::now($user, $program));
+    }
+
+    /**
+     * Leave a program. What you marked as done stays, and a new start finds it. With `forget`, your marks on the steps of
+     * this program go too, but for a page that is in another program that you started. The lessons that you did stay done.
+     *
+     * @throws AuthenticationException
+     */
+    #[BodyParameter('forget', description: 'Also forget what you marked in this program. False by default', required: false, type: 'bool', example: false)]
+    #[OpenApiResponse(403, self::NO_ABILITY, type: self::MESSAGE)]
+    final public function leave(Request $request, Community $community, Program $program): Response
+    {
+        app(FollowsPrograms::class)->leave(self::user($request), $program, $request->boolean('forget'));
+
+        return self::deleted();
+    }
+
+    /**
+     * Mark a step of a program that you started as done. A step to a lesson marks the lesson itself. A page is then done in
+     * every program that has it. A step that is done already keeps its date.
+     *
+     * @throws AuthenticationException
+     */
+    #[OpenApiResponse(403, self::NO_MARK, type: self::MESSAGE)]
+    #[OpenApiResponse(422, self::NOT_STARTED, type: self::MESSAGE)]
+    final public function mark(Request $request, Community $community, Program $program, string $step): JsonResponse
+    {
+        $user = self::user($request);
+        app(MarksProgramSteps::class)->mark($user, $program, $step);
+
+        return self::success('Step marked as done', null, self::now($user, $program));
+    }
+
+    /**
+     * Take back the mark of a step. It works also when you left the program, and when the step is closed for you now. The
+     * mark that completed the program takes the day of completion back with it.
+     *
+     * @throws AuthenticationException
+     */
+    #[OpenApiResponse(403, 'The token cannot change this step: a lesson also needs the ability `pages:read`', type: self::MESSAGE)]
+    final public function unmark(Request $request, Community $community, Program $program, string $step): JsonResponse
+    {
+        $user = self::user($request);
+        app(MarksProgramSteps::class)->unmark($user, $program, $step);
+
+        return self::success('Step marked as not done', null, self::now($user, $program));
+    }
+
+    /**
+     * "I know this already": mark every step of a stage that is open for you and not done. `metadata.marked` holds the
+     * `cuid` of each step that this request marked: send this list to take them back.
+     *
+     * @throws AuthenticationException
+     */
+    #[OpenApiResponse(403, 'The token cannot mark a step of the stage: a lesson also needs the ability `pages:read`. Nothing is marked', type: self::MESSAGE)]
+    #[OpenApiResponse(422, self::NOT_STARTED, type: self::MESSAGE)]
+    final public function markStage(Request $request, Community $community, Program $program, string $stage): JsonResponse
+    {
+        $user = self::user($request);
+        $marked = app(MarksProgramSteps::class)->markStage($user, $program, $stage);
+
+        return self::success('Steps marked as done', ['marked' => $marked], self::now($user, $program));
+    }
+
+    /**
+     * Take back several steps of a stage: the list that "I know this already" gave.
+     *
+     * @throws AuthenticationException
+     */
+    #[BodyParameter('steps', description: 'The `cuid` of each step to take back', required: true, type: 'list<string>')]
+    #[OpenApiResponse(400, 'A field has another shape: `errors` holds the messages by field', type: 'array{message: string, errors: array<string, list<string>>}')]
+    #[OpenApiResponse(403, 'The token cannot change a step of the list: a lesson also needs the ability `pages:read`', type: self::MESSAGE)]
+    final public function unmarkStage(Request $request, Community $community, Program $program, string $stage): JsonResponse
+    {
+        $user = self::user($request);
+        app(MarksProgramSteps::class)->unmarkStage($user, $program, $stage, $request->only(['steps']));
+
+        return self::success('Steps marked as not done', null, self::now($user, $program));
+    }
+
+    /**
+     * The program as this person gets it after the change
+     */
+    private static function now(User $user, Program $program): ProgramResource
+    {
+        ProgramPaths::load($user, new Collection([$program]), Gate::forUser($user)->allows('manage', [Program::class, $program->community]));
+
+        return $program->toResource();
+    }
+
+    /**
+     * @throws AuthenticationException
+     */
+    private static function user(Request $request): User
+    {
+        return $request->user() ?? throw new AuthenticationException;
+    }
+}

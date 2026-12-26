@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Program;
+use App\Models\ProgramStep;
 
 /**
  * The numbers of a program (#1862): the one place that makes them, so a card and the page of a program always say the same.
@@ -23,6 +24,14 @@ final readonly class ProgramCounts
     ) {}
 
     /**
+     * Whether the step counts in the numbers of its program, and for its completion
+     */
+    public static function countsStep(ProgramStep $step): bool
+    {
+        return $step->required && ! $step->hasLostItsTarget() && $step->view?->isGone !== true;
+    }
+
+    /**
      * The numbers of a program whose path ProgramPaths::load gave to a reader
      */
     public static function ofPath(Program $program): self
@@ -33,7 +42,7 @@ final readonly class ProgramCounts
         $withoutTime = false;
         foreach ($program->stages as $stage) {
             foreach ($stage->steps as $step) {
-                if (! $step->required || $step->view?->isGone === true) {
+                if (! self::countsStep($step)) {
                     continue;
                 }
                 $steps++;

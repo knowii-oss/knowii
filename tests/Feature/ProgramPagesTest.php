@@ -215,7 +215,7 @@ test('the page gives an open step its address, and nothing of the target of a cl
 
     expect(array_column($steps, 'can_open', 'cuid'))->toBe([$open->cuid => true, $hidden->cuid => false, $locked->cuid => false])
         ->and($steps[0]['target']['space']['slug'])->toBe($open->page->space->slug)
-        ->and(array_keys($steps[1]))->toBe(['cuid', 'type', 'title', 'minutes', 'required', 'only_if', 'can_open'])
+        ->and(array_keys($steps[1]))->toBe(['cuid', 'type', 'title', 'minutes', 'required', 'only_if', 'can_open', 'done', 'is_new'])
         ->and($steps[1]['title'])->toBeNull()
         ->and($steps[2]['locked_space']['slug'])->toBe($locked->page->space->slug)
         ->and($steps[2])->not->toHaveKeys(['target'])

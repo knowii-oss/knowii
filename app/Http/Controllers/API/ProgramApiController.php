@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Support\Pagination;
 use App\Support\ProgramAccess;
 use App\Support\ProgramPaths;
+use App\Support\ProgramProgress;
 use App\Traits\ApiResponses;
 use Closure;
 use Dedoc\Scramble\Attributes\BodyParameter;
@@ -70,7 +71,8 @@ class ProgramApiController extends Controller
      * `version`. A person who is not a member gets a 404, and so does everyone in a personal community.
      *
      * `counts` holds the number of `stages`, of required `steps`, and their time in `minutes`: null when a required step
-     * gives no time.
+     * gives no time. `progress` holds the dates of your own start and completion, or null for each. `start_here_for` says for
+     * whom the program is a start, or null.
      *
      * @throws AuthenticationException
      */
@@ -86,6 +88,7 @@ class ProgramApiController extends Controller
         $programs = $community->programs()->orderBy('position')->orderBy('id');
         $page = Pagination::fromRequest($request)->apply($manages ? $programs : $programs->where('state', KnowiiProgramState::Published));
         ProgramPaths::counts($page['items']);
+        ProgramProgress::dates($user, $page['items']);
         $page['items']->each(static function (Program $program) use ($manages): void {
             $program->readerManages = $manages;
         });
@@ -129,6 +132,11 @@ class ProgramApiController extends Controller
      * `counts` also has `closed`: the required steps that you cannot open. An optional step and a step whose target was
      * deleted are in no number.
      *
+     * `progress` is your own, and nobody else gets it: `started_at`, `completed_at`, `done` (the required steps that you did,
+     * also before you started), `next_step` (the `cuid` of the step to go on with, null when nothing is left that you can
+     * open) and `new_steps` (the required steps that are left since you completed the program). Each step has `done`, and
+     * `is_new` when it came after your start. `can_start` says whether you can start the program.
+     *
      * The people who write the programs also get `state`, `version`, and for each step `own_title` (the title as the program
      * gives it, or null), `target_title` (the title of the page; null for a link and a step that you cannot open) and `gone` (the target was deleted; the members do not get this step).
      *
@@ -155,15 +163,16 @@ class ProgramApiController extends Controller
     #[BodyParameter('outcome', description: self::OUTCOME, required: false, type: 'string|null', example: 'A small set of notes that you use each day')]
     #[BodyParameter('description', description: self::DESCRIPTION, required: false, type: 'string|null')]
     #[BodyParameter('stages', description: self::STAGES_WITH_WORDS, required: false, type: self::STAGES_TYPE)]
+    #[BodyParameter('start_here_for', description: 'For whom the program is a start, in the words of the managers (160 characters at most, one line): the program is then in the list "Start here", which has 3 programs at most. Null takes it out', required: false, type: 'string|null', example: 'You are new to notes')]
     #[BodyParameter('expected_version', description: self::EXPECTED_VERSION, required: false, type: 'int', example: 3)]
     #[OpenApiResponse(409, 'The stored version is not the `expected_version`: nothing was saved, and `data` holds the program of now', type: 'array{message: string, data: '.ProgramResource::class.'}')]
     #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
     #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
-    #[OpenApiResponse(422, 'A published program would lose its outcome (`errors.outcome`), or a rule refuses the path: `errors` holds the messages by place, for example `stages.0.steps.3.target`', type: self::MESSAGE_WITH_ERRORS)]
+    #[OpenApiResponse(422, 'A published program would lose its outcome (`errors.outcome`), "Start here" has 3 programs already (`errors.start_here_for`), or a rule refuses the path: `errors` holds the messages by place, for example `stages.0.steps.3.target`', type: self::MESSAGE_WITH_ERRORS)]
     final public function update(Request $request, Community $community, Program $program): JsonResponse
     {
         return self::saved($request, $program, 'Program saved', static fn (User $user): Program => app(UpdatesPrograms::class)
-            ->update($user, $program, $request->only(['title', 'emoji', 'outcome', 'description', 'stages', 'expected_version'])));
+            ->update($user, $program, $request->only(['title', 'emoji', 'outcome', 'description', 'start_here_for', 'stages', 'expected_version'])));
     }
 
     /**

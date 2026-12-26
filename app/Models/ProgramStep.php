@@ -57,6 +57,14 @@ class ProgramStep extends Model
     public bool $readerManages = false;
 
     /**
+     * Whether the reader of the answer did the step, and whether it came after their start. Not columns: ProgramProgress sets
+     * them
+     */
+    public ?bool $isDone = null;
+
+    public bool $isNew = false;
+
+    /**
      * @var list<string>
      */
     protected $fillable = ['cuid', 'community_id', 'program_id', 'program_stage_id', 'position', 'kind', 'page_id', 'url', 'title', 'minutes', 'required', 'only_if'];

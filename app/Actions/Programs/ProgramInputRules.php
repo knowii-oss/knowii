@@ -26,7 +26,7 @@ final class ProgramInputRules
      */
     public static function clean(array &$input): void
     {
-        PlainText::clean($input, ['title', 'emoji', 'outcome'], ['description']);
+        PlainText::clean($input, ['title', 'emoji', 'outcome', 'start_here_for'], ['description']);
     }
 
     /**
@@ -39,6 +39,8 @@ final class ProgramInputRules
             'emoji' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_SPACE_EMOJI, 'not_regex:/[\p{L}\p{N}<>]/u'],
             'outcome' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_PROGRAM_OUTCOME],
             'description' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_PROGRAM_DESCRIPTION],
+            // A change only: a new program is a draft at the end of the list
+            ...($isNew ? [] : ['start_here_for' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_PROGRAM_START_HERE_FOR]]),
         ];
     }
 
@@ -57,12 +59,13 @@ final class ProgramInputRules
      * transaction only
      *
      * @param  int|string|null  $expectedVersion  The version that the client read; null: none was sent
+     * @param  bool  $countsPrograms  The change asks for the number of programs of the community: no other one changes it meanwhile
      *
      * @throws ConflictException
      */
-    public static function lock(Program $program, int|string|null $expectedVersion = null): Program
+    public static function lock(Program $program, int|string|null $expectedVersion = null, bool $countsPrograms = false): Program
     {
-        Community::query()->whereKey($program->community_id)->lock('for key share')->firstOrFail(['id']);
+        Community::query()->whereKey($program->community_id)->lock($countsPrograms ? 'for update' : 'for key share')->firstOrFail(['id']);
         $stored = Program::query()->whereKey($program->id)->lockForUpdate()->firstOrFail();
         if ($expectedVersion !== null && $stored->version !== (int) $expectedVersion) {
             throw new ConflictException(self::CHANGED_MEANWHILE);

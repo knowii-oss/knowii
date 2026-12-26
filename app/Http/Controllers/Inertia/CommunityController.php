@@ -9,6 +9,7 @@ use App\Enums\KnowiiSpaceType;
 use App\Http\Resources\GettingStartedResource;
 use App\Http\Resources\MemberWithRoleResource;
 use App\Http\Resources\NewestPostResource;
+use App\Http\Resources\RunningProgramResource;
 use App\Models\Community;
 use App\Models\ModerationCase;
 use App\Models\Space;
@@ -23,6 +24,7 @@ use App\Support\MemberTagsOfMembers;
 use App\Support\NoAccess;
 use App\Support\OidcEntitlements;
 use App\Support\PublicCommunity;
+use App\Support\RunningPrograms;
 use App\Support\SpaceTree;
 use App\Support\UpcomingEvents;
 use Closure;
@@ -85,6 +87,14 @@ class CommunityController extends Controller
             // The open "Getting started" card of the member, or null (#1398). A closure: a reload of other props neither
             // reads the steps nor finishes the card
             'gettingStarted' => static fn (): ?GettingStartedResource => self::gettingStarted($request, static fn (User $user): ?GettingStartedCard => app(UpdatesGettingStarted::class)->showOnPage($user, $community)),
+
+            // The program that the member goes on with, or null (#1864): their own progress. A closure, as the card before
+            'runningProgram' => static function () use ($request, $community): ?RunningProgramResource {
+                $user = $request->user();
+                $program = $user instanceof User ? RunningPrograms::latest($user, $community) : null;
+
+                return $program === null ? null : RunningProgramResource::make($program);
+            },
 
             'permissions' => $this->getCommunityPermissions($community),
         ]);

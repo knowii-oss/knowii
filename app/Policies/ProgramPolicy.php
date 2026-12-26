@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiProgramState;
 use App\Models\Community;
 use App\Models\Program;
 use App\Models\User;
@@ -32,6 +33,15 @@ class ProgramPolicy
         return $program->isDraft()
             ? $this->manage($user, $program->community)
             : $this->viewAny($user, $program->community);
+    }
+
+    /**
+     * Start a program (#1864): the members, while it is published. What a person did in it is their own, so no rule here lets
+     * another person read it
+     */
+    final public function start(User $user, Program $program): bool
+    {
+        return $program->state === KnowiiProgramState::Published && $this->viewAny($user, $program->community);
     }
 
     /**

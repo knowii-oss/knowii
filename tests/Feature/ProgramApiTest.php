@@ -149,6 +149,7 @@ test('from the first title to the members: create, save the path, publish, read,
     expect($created->json('data'))->toEqual([
         'cuid' => $cuid, 'title' => 'Notes that work', 'slug' => 'notes-that-work', 'emoji' => '', 'outcome' => null, 'description' => null, 'published_at' => null,
         'created_at' => $created->json('data.created_at'), 'updated_at' => $created->json('data.updated_at'), 'counts' => ['stages' => 0, 'steps' => 0, 'minutes' => null, 'closed' => 0], 'stages' => [], 'state' => 'draft', 'version' => 1,
+        'start_here_for' => null, 'can_start' => false, 'progress' => ['started_at' => null, 'completed_at' => null, 'done' => 0, 'next_step' => null, 'new_steps' => 0],
     ]);
 
     programCall($role, 'POST', programUrl($cuid, '/publish'))->assertUnprocessable()
@@ -163,7 +164,7 @@ test('from the first title to the members: create, save the path, publish, read,
         ->and($read['published_at'])->not->toBeNull()
         ->and($read['stages'][0]['steps'])->toBe([[
             'cuid' => $saved->json('data.stages.0.steps.0.cuid'), 'type' => 'page', 'title' => 'The guide', 'minutes' => 10, 'required' => true, 'only_if' => null, 'can_open' => true,
-            'target' => ['type' => 'page', 'cuid' => $page->cuid, 'slug' => $page->slug, 'space' => ['cuid' => $this->space->cuid, 'slug' => $this->space->slug]],
+            'target' => ['type' => 'page', 'cuid' => $page->cuid, 'slug' => $page->slug, 'space' => ['cuid' => $this->space->cuid, 'slug' => $this->space->slug]], 'done' => false, 'is_new' => false,
         ]]);
 
     programCall($role, 'DELETE', programUrl($cuid))->assertNoContent();

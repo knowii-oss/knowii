@@ -110,6 +110,9 @@ class Constants
     // MAX_LENGTH_SPACE_EMOJI. WARNING: aligned with constants.ts (libs/common)
     public const int MAX_PROGRAMS_PER_COMMUNITY = 50;
 
+    // The programs that a community marks "Start here" (#1864)
+    public const int MAX_PROGRAMS_TO_START_HERE = 3;
+
     // One stage for now: the body and the answer of a path hold a list of stages already
     public const int MAX_STAGES_PER_PROGRAM = 1;
 
@@ -122,6 +125,8 @@ class Constants
     public const int MAX_LENGTH_PROGRAM_OUTCOME = 200;
 
     public const int MAX_LENGTH_PROGRAM_DESCRIPTION = 1000;
+
+    public const int MAX_LENGTH_PROGRAM_START_HERE_FOR = 160;
 
     public const int MAX_LENGTH_PROGRAM_STAGE_TITLE = 100;
 

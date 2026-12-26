@@ -106,7 +106,7 @@ const SA_PUBLIC_PARAMETERS = [
     'course',
     'event', 'eventSlug', 'fallbackPlaceholder', 'id', 'identityCuid', 'importCuid', 'invitation', 'invitationImport',
     'inviteLink', 'lockedSpace', 'material', 'member', 'memberTag', 'message', 'moderationCase', 'notification', 'page', 'pageSlug', 'post',
-    'postSlug', 'program', 'programSlug', 'report', 'resource', 'resourceSlug', 'space', 'spaceGroup', 'spaceSlug', 'userCuid', 'username',
+    'postSlug', 'program', 'programSlug', 'report', 'resource', 'resourceSlug', 'space', 'spaceGroup', 'spaceSlug', 'stage', 'step', 'userCuid', 'username',
 ];
 
 dataset('secret addresses', function (): array {

@@ -71,7 +71,7 @@ test('an open step gives its type, its title and the address of its target', fun
         'cuid' => $this->stage->cuid, 'title' => null, 'text' => null, 'result' => 'Ten notes',
         'steps' => [[
             'cuid' => $step->cuid, 'type' => $word, 'title' => 'Page zebra', 'minutes' => 10, 'required' => true, 'only_if' => null, 'can_open' => true,
-            'target' => ['type' => 'page', 'cuid' => $page->cuid, 'slug' => $page->slug, 'space' => ['cuid' => $page->space->cuid, 'slug' => $page->space->slug]],
+            'target' => ['type' => 'page', 'cuid' => $page->cuid, 'slug' => $page->slug, 'space' => ['cuid' => $page->space->cuid, 'slug' => $page->space->slug]], 'done' => false, 'is_new' => false,
         ]],
     ]]);
 })->with([[KnowiiSpaceType::Course, 'lesson'], [KnowiiSpaceType::Pages, 'page']]);
@@ -81,7 +81,7 @@ test('a web address is open for each person who sees the program', function () {
 
     expect(programAsReadBy($this->c['member'])['stages'][0]['steps'])->toBe([[
         'cuid' => 'abcdefghijklmnopqrstuvwx', 'type' => 'link', 'title' => 'The video', 'minutes' => null, 'required' => false, 'only_if' => 'Only if you use a tablet',
-        'can_open' => true, 'target' => ['type' => 'link', 'url' => 'https://example.com/video'],
+        'can_open' => true, 'target' => ['type' => 'link', 'url' => 'https://example.com/video'], 'done' => false, 'is_new' => false,
     ]]);
 });
 
@@ -92,7 +92,7 @@ test('a closed step gives nothing of its target, to a member and to a moderator 
 
     $answer = programAsReadBy($this->c[$role], $manages);
 
-    $line = ['type' => $word, 'required' => true, 'only_if' => null, 'can_open' => false];
+    $line = ['type' => $word, 'required' => true, 'only_if' => null, 'can_open' => false, 'done' => false, 'is_new' => false];
     expect($answer['stages'][0]['steps'])->toEqual([
         ['cuid' => $silent->cuid, 'title' => null, 'minutes' => null, ...$line, ...($manages ? ['own_title' => null, 'target_title' => null, 'gone' => false] : [])],
         ['cuid' => $named->cuid, 'title' => 'Read the guide', 'minutes' => 5, ...$line, ...($manages ? ['own_title' => 'Read the guide', 'target_title' => null, 'gone' => false] : [])],
@@ -133,7 +133,7 @@ test('a step that lost its target is for the people who write the program only',
 
     $managed = programAsReadBy($this->c['admin'], true)['stages'][0]['steps'];
     expect(array_column($managed, 'gone', 'cuid'))->toBe([$first->cuid => false, $gone->cuid => true, $last->cuid => false])
-        ->and($managed[1])->toBe(['cuid' => $gone->cuid, 'type' => 'page', 'title' => 'Read the guide', 'minutes' => null, 'required' => true, 'only_if' => null, 'can_open' => false, 'own_title' => 'Read the guide', 'target_title' => null, 'gone' => true]);
+        ->and($managed[1])->toBe(['cuid' => $gone->cuid, 'type' => 'page', 'title' => 'Read the guide', 'minutes' => null, 'required' => true, 'only_if' => null, 'can_open' => false, 'done' => false, 'is_new' => false, 'own_title' => 'Read the guide', 'target_title' => null, 'gone' => true]);
 });
 
 test('the title that shows and the title that the managers wrote are two fields, the second one for them only', function () {
@@ -204,7 +204,7 @@ test('the number of queries does not grow with the steps', function (string $rol
 
     expect(ProgramStep::query()->count())->toBe(60)
         ->and($count())->toBe($three)
-        ->and($three)->toBeLessThanOrEqual(10);
+        ->and($three)->toBeLessThanOrEqual(12);
 })->with([['member', false], ['owner', true]]);
 
 test('several programs of several communities load in the same number of queries', function () {

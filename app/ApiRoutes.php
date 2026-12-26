@@ -88,6 +88,10 @@ final class ApiRoutes
     // The cuid of a course for a program (#1863): not a bound space, its answer is the one of ProgramTargets
     public const PARAM_COURSE = 'course';
 
+    public const PARAM_PROGRAM_STAGE = 'stage';
+
+    public const PARAM_PROGRAM_STEP = 'step';
+
     // Named after Community::inviteLinks() for the scoped binding (#1391)
     public const PARAM_INVITE_LINK = 'inviteLink';
 
@@ -395,6 +399,13 @@ final class ApiRoutes
     public const COMMUNITY_PROGRAM_TARGETS_AT = self::COMMUNITY_PROGRAM_TARGETS.'/at';
 
     public const COMMUNITY_PROGRAM_TARGET_COURSE = self::COMMUNITY_PROGRAM_TARGETS.'/course/{'.self::PARAM_COURSE.'}';
+
+    // The progress of the person of the request (#1864)
+    public const COMMUNITY_PROGRAM_ENROLMENT = self::COMMUNITY_PROGRAM.'/enrolment';
+
+    public const COMMUNITY_PROGRAM_STEP_MARK = self::COMMUNITY_PROGRAM.'/steps/{'.self::PARAM_PROGRAM_STEP.'}/mark';
+
+    public const COMMUNITY_PROGRAM_STAGE_MARKS = self::COMMUNITY_PROGRAM.'/stages/{'.self::PARAM_PROGRAM_STAGE.'}/marks';
 
     // Invite links (#1391, ADR 0062): the routes of the managers, then the routes of the person who opens a link
     public const COMMUNITY_INVITE_LINKS = self::COMMUNITY.'/invite-links';

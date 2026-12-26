@@ -155,3 +155,45 @@ test('a slug is unique in its community, short enough for its number, and never 
     'letters that become longer' => [str_repeat('ß', 100), str_repeat('s', 120), str_repeat('s', 120).'-2'],
     'signs only' => ['🎉🎉🎉', 'program', 'program-2'],
 ]);
+
+test('a start and a mark hold what the design says, whatever the code does (#1864)', function (Closure $write, ?string $constraint) {
+    $user = $this->community->users()->firstOrFail();
+    $step = programTablesInsert('program_steps', ['kind' => 'link', 'url' => 'https://example.com', 'title' => 'The video']);
+    $page = programTablesPage($this->community);
+    $mine = ['user_id' => $user->id, 'community_id' => $this->community->id];
+    $start = [...$mine, 'program_id' => $this->program->id, 'started_at' => now(), 'last_activity_at' => now()];
+    $mark = [...$mine, 'marked_at' => now()];
+    DB::table('program_enrolments')->insert($start);
+    DB::table('program_marks')->insert([[...$mark, 'page_id' => $page->id, 'program_step_id' => null], [...$mark, 'page_id' => null, 'program_step_id' => $step]]);
+    $otherProgram = Program::factory()->create(['community_id' => $this->community->id]);
+
+    [$table, $row] = $write($start, $mark, $page->id, $step, $otherProgram, $this->other);
+    expect(programTablesRefusal(fn () => DB::table($table)->insert($row)))->toBe($constraint);
+})->with([
+    'one start of a person and a program' => [fn (array $start) => ['program_enrolments', $start], 'program_enrolments_user_id_program_id_unique'],
+    'a start in the community of the program' => [fn (array $start, array $mark, int $page, int $step, Program $program, Community $other) => ['program_enrolments', [...$start, 'program_id' => $program->id, 'community_id' => $other->id]], 'program_enrolments_program_id_community_id_foreign'],
+    'the last step is of the same program' => [fn (array $start, array $mark, int $page, int $step, Program $program) => ['program_enrolments', [...$start, 'program_id' => $program->id, 'last_step_id' => $step]], 'program_enrolments_last_step_id_program_id_foreign'],
+    'one mark of a page' => [fn (array $start, array $mark, int $page) => ['program_marks', [...$mark, 'page_id' => $page]], 'program_marks_user_id_page_id_unique'],
+    'one mark of a step' => [fn (array $start, array $mark, int $page, int $step) => ['program_marks', [...$mark, 'program_step_id' => $step]], 'program_marks_user_id_program_step_id_unique'],
+    'a mark of something' => [fn (array $start, array $mark) => ['program_marks', $mark], 'program_marks_item_check'],
+    'a mark of one thing' => [fn (array $start, array $mark, int $page, int $step) => ['program_marks', [...$mark, 'page_id' => $page, 'program_step_id' => $step]], 'program_marks_item_check'],
+]);
+
+test('a deleted page, program, person or community takes the starts and the marks with it (#1864)', function (string $what, int $starts, int $marks) {
+    $user = $this->community->users()->firstOrFail();
+    $step = programTablesInsert('program_steps', ['kind' => 'link', 'url' => 'https://example.com', 'title' => 'The video']);
+    $page = programTablesPage($this->community);
+    $mine = ['user_id' => $user->id, 'community_id' => $this->community->id];
+    DB::table('program_enrolments')->insert([...$mine, 'program_id' => $this->program->id, 'started_at' => now(), 'last_activity_at' => now(), 'last_step_id' => $step]);
+    DB::table('program_marks')->insert([[...$mine, 'marked_at' => now(), 'page_id' => $page->id, 'program_step_id' => null], [...$mine, 'marked_at' => now(), 'page_id' => null, 'program_step_id' => $step]]);
+
+    match ($what) {
+        'page' => DB::table('pages')->where('id', $page->id)->delete(),
+        'step' => DB::table('program_steps')->where('id', $step)->delete(),
+        'program' => DB::table('programs')->where('id', $this->program->id)->delete(),
+        'person' => DB::table('users')->where('id', $user->id)->delete(),
+        'community' => DB::table('communities')->where('id', $this->community->id)->delete(),
+    };
+
+    expect(DB::table('program_enrolments')->count())->toBe($starts)->and(DB::table('program_marks')->count())->toBe($marks);
+})->with([['page', 1, 1], ['step', 1, 1], ['program', 0, 1], ['person', 0, 0], ['community', 0, 0]]);
