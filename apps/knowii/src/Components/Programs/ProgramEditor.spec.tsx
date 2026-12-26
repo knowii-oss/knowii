@@ -1981,7 +1981,11 @@ describe('the stages (#1865)', () => {
     await waitFor(() => expect(button(`Move ${by}: stage ${to}`)).toHaveFocus());
   });
 
-  it.each([2, MAX_STAGES_PER_PROGRAM])('can be passed with one press on a long path of %s stages', async (count) => {
+  it.each([
+    [1, 'Add steps'],
+    [2, 'Add a stage'],
+    [MAX_STAGES_PER_PROGRAM, 'Add steps to stage 12'],
+  ])('can be passed with one press on a long path of %s stages', async (count, goesTo) => {
     const stages = Array.from({ length: count }, (_, at) =>
       programStageOf(
         `s${at}`,
@@ -1991,7 +1995,7 @@ describe('the stages (#1865)', () => {
     );
     const { user } = open(stagedOf(stages, { state: 'draft', version: 4, published_at: null }));
     await user.click(button(/^Go past the \d+ steps$/));
-    expect(document.activeElement).not.toHaveTextContent(/^Go past/);
+    expect(button(goesTo)).toHaveFocus();
   });
 
   it('say that the members lose their mark also in a draft that was published once', async () => {

@@ -299,10 +299,11 @@ export function endOfStage(program: Program, step: ProgramStep, goesOn: ProgramS
 }
 
 /**
- * A stage that can take "I have the result". One with only steps that lost their target is there for the managers only: the
- * server has no such stage for a person who follows the program
+ * A stage that can take "I have the result". One with only steps that lost their target, or events that are a draft, is there for
+ * the managers only: the server has no such stage for a person who follows the program
  */
-export const takesResult = ({ result, steps }: ProgramStage): boolean => result !== null && shownSteps(steps).length > 0;
+export const takesResult = ({ result, steps }: ProgramStage): boolean =>
+  result !== null && shownSteps(steps).some((step) => step.event?.state !== 'draft');
 
 /**
  * The stages whose results are the end of the program, in one list. One result alone is no list: the outcome says it

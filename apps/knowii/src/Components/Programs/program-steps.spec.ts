@@ -398,4 +398,11 @@ describe('the end of a stage (#1865)', () => {
     ];
     expect(stagesWithResults(stagedOf([first, ends, lost])).map((stage) => stage.cuid)).toEqual(['s1', 's2']);
   });
+
+  it('gives no result of a stage with only an event that is a draft: the members do not see it', () => {
+    const at = new Date();
+    const event = { starts_at: at, ends_at: at, state: 'draft' as const, has_replay: false };
+    const stage = programStageOf('s3', [programStepOf('d', { type: 'event', event })], { title: 'Share', result: 'one talk' });
+    expect(stagesWithResults(stagedOf([first, { ...second, result: 'ten links' }, stage])).map(({ cuid }) => cuid)).toEqual(['s1', 's2']);
+  });
 });
