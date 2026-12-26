@@ -150,6 +150,23 @@ test('the path of a program is documented: its shape, and the 409 with the progr
         ->and($one['patch']['responses']['409']['content']['application/json']['schema']['properties']['data']['$ref'] ?? null)->toBe('#/components/schemas/ProgramResource');
 });
 
+test('the routes of the programs document their refusals (#1861)', function (string $path, string $method, array $codes, array $withErrors) {
+    $responses = openApiDocument()['paths']['/v1/communities/{community}/programs'.$path][$method]['responses'] ?? [];
+
+    expect(array_values(array_intersect(array_map(intval(...), array_keys($responses)), [400, 403, 409, 422])))->toEqualCanonicalizing($codes);
+    foreach ($withErrors as $code) {
+        expect($responses[$code]['content']['application/json']['schema']['properties'] ?? [])->toHaveKey('errors');
+    }
+})->with([
+    'list' => ['', 'get', [403], []],
+    'create' => ['', 'post', [400, 403, 422], [400]],
+    'read' => ['/{program}', 'get', [403], []],
+    'change' => ['/{program}', 'patch', [400, 403, 409, 422], [400, 422]],
+    'delete' => ['/{program}', 'delete', [403], []],
+    'save the path' => ['/{program}/path', 'put', [400, 403, 409, 422], [400, 422]],
+    'publish' => ['/{program}/publish', 'post', [403, 422], [422]],
+]);
+
 test('the join routes are documented (#1486)', function () {
     $paths = openApiDocument()['paths'];
 

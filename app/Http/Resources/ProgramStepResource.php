@@ -38,9 +38,9 @@ class ProgramStepResource extends AbstractKnowiiJsonResource
             'only_if' => $step->only_if,
             'can_open' => $view->isOpen,
             // No key for a closed step
-            'target' => $this->when($view->isOpen, static fn (): array => $view->page === null ? ['type' => 'link', 'url' => $step->url] : self::pageTarget($view->page)),
+            'target' => $this->when($view->isOpen, static fn (): array => $view->page === null ? ['type' => 'link', 'url' => (string) $step->url] : self::pageTarget($view->page)),
             // Only for a space that its managers show locked, to a person who sees it so (ADR 0082)
-            'locked_space' => $this->when($view->lockedSpace !== null, fn () => $view->lockedSpace?->toResource(LockedSpaceResource::class)),
+            'locked_space' => $this->whenNotNull($view->lockedSpace?->toResource(LockedSpaceResource::class)),
             // For the people who write the programs only: the title as they wrote it, and whether the target was deleted
             'own_title' => $this->when($step->readerManages, fn () => $step->title),
             'gone' => $this->when($step->readerManages, fn () => $view->isGone),
