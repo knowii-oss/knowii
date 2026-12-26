@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Program, ProgramStep, ProgramTarget } from '@knowii/common';
 import { closedStepOf, programOf, programStepOf } from '@/test-utils/programs';
-import type { EditStep, PathAction, PathState } from './path-editor';
+import type { EditStep, PathAction, PathState, PickedTarget, ProgramDraft } from './path-editor';
 import {
   afterSave,
   asNewProgram,
@@ -10,6 +10,7 @@ import {
   draftOf,
   EMPTY_DRAFT,
   inputOf,
+  isOnHold,
   isSurelyAddress,
   mergeMine,
   missingOf,
@@ -123,7 +124,7 @@ describe('the words of a step', () => {
       closed('y', { own_title: 'Read the guide', title: 'Read the guide' }),
       closed('z', { gone: true }),
     ]).steps as [EditStep, EditStep, EditStep];
-    expect([silent, named, gone].map(titleOf)).toEqual(['A step that you cannot open', 'Read the guide', 'A step without a page']);
+    expect([silent, named, gone].map(titleOf)).toEqual(['A step that you cannot open', 'Read the guide', 'A step without its target']);
     expect(silent.page).toBeUndefined();
   });
 
@@ -341,7 +342,7 @@ describe('what is missing before the members see the program', () => {
     expect(missingOf(draft([managed('a')]))).toEqual([]);
     expect(missingOf(draft([managed('a', { required: false }), closed('b', { gone: true, required: false })]))).toEqual([
       { text: 'Choose at least one required step.', at: 'a' },
-      { text: '1 step lost its page.', at: 'b', onlyToPublish: true },
+      { text: '1 step lost what it points at.', at: 'b', onlyToPublish: true },
     ]);
   });
 });
@@ -458,5 +459,71 @@ describe('two managers', () => {
       required: true,
       only_if: null,
     });
+  });
+});
+
+describe('every kind of target (#1865)', () => {
+  const inLive = { cuid: 't', slug: 'the-target', space: { cuid: 'live', slug: 'live', name: 'Live' } };
+  const event = {
+    starts_at: new Date('2020-01-01T10:00:00Z'),
+    ends_at: new Date('2020-01-01T11:00:00Z'),
+    state: 'published',
+    has_replay: true,
+  } as const;
+  const TARGETS: PickedTarget[] = [
+    { type: 'course', cuid: 't', slug: 'the-target', name: 'The target', emoji: '', lessons_count: 8, minutes: 80 },
+    { type: 'event', ...inLive, title: 'The target', minutes: 60, event },
+    { type: 'resource', ...inLive, title: 'The target', minutes: null, resource_type: 'book' },
+    { type: 'space', ...inLive, title: 'The target', minutes: null, space_type: 'chat' },
+  ];
+
+  it.each(TARGETS.map((target) => [target.type, target] as const))(
+    'a %s is sent by its cuid, and is a new step again after a delete',
+    (type, target) => {
+      const step = newStep(target);
+      expect(titleOf(step)).toBe('The target');
+      const sent = (one: ProgramDraft) => inputOf(one, ['steps'], undefined).stages?.[0]?.steps[0]?.target;
+      const made = { ...EMPTY_DRAFT, steps: [step] };
+      expect(sent(made)).toEqual({ type, cuid: 't' });
+      // A stored step keeps its target without a word, and comes back with it when the program is saved again as a new one
+      const stored = { ...made, steps: [{ ...step, cuid: 'stored' }] };
+      expect(sent(stored)).toBeUndefined();
+      expect(sent(asNewProgram(stored).draft)).toEqual({ type, cuid: 't' });
+    },
+  );
+
+  it('reads the target of a stored step, and shows it to a member as the server does', () => {
+    const target = { type: 'course', cuid: 't', slug: 'the-target', lesson: null } as const;
+    const [step] = draft([managed('a', { type: 'course', target, course: { lessons: 8, done: 2, new_lessons: 0 } })]).steps;
+    expect(step).toMatchObject({ target, lessons: 8 });
+    expect(previewOf({ ...EMPTY_DRAFT, steps: [step as EditStep] }, null).stages?.[0]?.steps[0]).toMatchObject({
+      type: 'course',
+      target,
+      course: { lessons: 8, done: 0 },
+    });
+  });
+
+  it.each<[string, Partial<EditStep>, boolean]>([
+    ['an event with a replay', { event }, false],
+    ['an event over without a replay', { event: { ...event, has_replay: false } }, true],
+    ['a cancelled event', { event: { ...event, state: 'cancelled' } }, true],
+    ['a draft event', { event: { ...event, state: 'draft' } }, true],
+    ['a course with lessons', { lessons: 1 }, false],
+    ['a course without a lesson', { lessons: 0 }, true],
+  ])('%s: nobody can do it now, or somebody can', (_what, changes, holds) => {
+    const step = { ...newStep(PAGE), ...changes };
+    expect(isOnHold(step)).toBe(holds);
+    expect(numbersOf([step, newStep(PAGE)])).toEqual(holds ? [null, 1] : [1, 2]);
+    const preview = previewOf({ ...EMPTY_DRAFT, steps: [step] }, null);
+    expect(preview.counts.steps).toBe(holds ? 0 : 1);
+    expect(preview.stages?.[0]?.steps[0]?.counts).toBe(holds ? false : undefined);
+  });
+
+  it('starts, in the view of a member, with what they can do now: not with an event to come', () => {
+    const coming = { ...event, starts_at: new Date(Date.now() + 3_600_000), ends_at: new Date(Date.now() + 7_200_000) };
+    const [first, second] = [{ ...newStep(PAGE), event: coming }, newStep(PAGE)];
+    const preview = previewOf({ ...EMPTY_DRAFT, steps: [first, second] }, null);
+    expect(preview.counts.steps).toBe(2);
+    expect(preview.progress?.next_step).toBe(second.key);
   });
 });

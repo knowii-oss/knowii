@@ -133,7 +133,11 @@ beforeEach(() => {
     return { ok: true, message: '', data: server };
   });
   calls.remove.mockResolvedValue({ ok: true, message: '', data: undefined });
-  calls.findTargets.mockResolvedValue({ ok: true, message: '', data: { courses: [], pages: PAGES } });
+  calls.findTargets.mockResolvedValue({
+    ok: true,
+    message: '',
+    data: { courses: [], pages: PAGES, events: [], resources: [], spaces: [] },
+  });
 });
 
 const pageOf = (program: Program | null, account = 'u1') => (
@@ -412,13 +416,13 @@ describe('the steps', () => {
         closed('b', { gone: true, own_title: 'Read the guide', title: 'Read the guide', required: false, only_if: 'On a tablet' }),
       ]),
     );
-    expect(rows()[1]).toHaveTextContent('The page of this step was deleted. Members do not see the step.');
+    expect(rows()[1]).toHaveTextContent('What this step points at was deleted. Members do not see the step.');
     await user.click(button('Publish'));
-    await user.click(bar().getByRole('button', { name: '1 step lost its page.' }));
+    await user.click(bar().getByRole('button', { name: '1 step lost what it points at.' }));
     expect(row('Read the guide (optional)')).toHaveFocus();
 
-    await user.click(button('Choose another page for: Read the guide'));
-    const picker = within(await screen.findByRole('dialog', { name: 'Choose another page' }));
+    await user.click(button('Choose another target for: Read the guide'));
+    const picker = within(await screen.findByRole('dialog', { name: 'Choose another target' }));
     await user.click(await picker.findByRole('button', { name: /A weekly review/ }));
     await waitFor(() => expect(row('A weekly review (optional)')).toHaveFocus());
     expect(rows()[1]).toHaveTextContent('Optional: On a tablet');
@@ -1276,13 +1280,13 @@ describe('a page that is refused at the save', () => {
     const { user } = open(three());
     await user.click(button('Move down: Step a'));
     calls.update.mockResolvedValueOnce(
-      refusal(422, 'Check the steps', { 'stages.0.steps.1.target': ['No page that you can open matches'] }),
+      refusal(422, 'Check the steps', { 'stages.0.steps.1.target': ['Nothing that you can open matches'] }),
     );
     await user.click(button('Save the draft'));
-    await waitFor(() => expect(status()).toHaveTextContent('Not saved: No page that you can open matches'));
-    const another = screen.getByRole('button', { name: 'Choose another page' });
+    await waitFor(() => expect(status()).toHaveTextContent('Not saved: Nothing that you can open matches'));
+    const another = screen.getByRole('button', { name: 'Choose another target' });
     await waitFor(() => expect(another).toHaveFocus());
-    expect(another).toHaveAccessibleDescription('No page that you can open matches');
+    expect(another).toHaveAccessibleDescription('Nothing that you can open matches');
     expect(another.closest('li')).toHaveTextContent('Step a');
     expect(await violations()).toEqual([]);
   });
@@ -1361,7 +1365,7 @@ describe('the choice in the picker', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     // One of the two becomes a step in another way
-    await user.click(button('Choose another page for: Read the guide'));
+    await user.click(button('Choose another target for: Read the guide'));
     await user.click(await screen.findByRole('button', { name: /A weekly review/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 

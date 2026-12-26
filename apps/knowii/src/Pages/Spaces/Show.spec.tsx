@@ -65,6 +65,8 @@ const props = {
   pages: null,
   progress: null,
   chat: null,
+  program: null,
+  inProgram: null,
 };
 
 describe('SpacePage, a public space (#1493)', () => {

@@ -1,8 +1,8 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { Link, router } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 import type { Community, NavigationSpaceGroup, Program, ProgramStep } from '@knowii/common';
-import { COMMUNITY_ABOUT_URL, PROGRAMS_URL, useAppData } from '@knowii/common';
+import { COMMUNITY_ABOUT_URL, PROGRAMS_URL } from '@knowii/common';
 import {
   FaArrowLeft,
   FaArrowRight,
@@ -12,10 +12,26 @@ import {
   FaLock,
   FaTriangleExclamation,
 } from 'react-icons/fa6';
-import { Button, buttonClasses, cn, LinkButton, Spinner, useFocusAfterRender } from '@/Components/ui';
-import { isComplete, lockedSpaceHref, openLeft, pathOf, stepHost, stepHref, stepNumber, stepPlace, wayOn } from './program-steps';
-import { PROGRAM_WORDS } from './program-words';
+import { Button, buttonClasses, cn, LinkButton, Spinner, useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
+import { NextEvent } from './NextEvent';
+import {
+  aboutOf,
+  canMark,
+  eventState,
+  endOf,
+  lockedSpaceHref,
+  numberOf as numberIn,
+  pathOf,
+  requiredLeft,
+  stepHref,
+  stepNumber,
+  stepPlace,
+  wayOn,
+} from './program-steps';
+import { dayText, hourText, PROGRAM_WORDS } from './program-words';
 import type { ProgramBeside } from './use-program-beside';
+import { useMarks } from './use-marks';
+import { useProgramEnd } from './use-program-end';
 
 export interface StepEndProps {
   community: Pick<Community, 'slug'>;
@@ -30,23 +46,10 @@ export interface StepEndProps {
   quiz?: keyof typeof PROGRAM_WORDS.quiz | null;
 }
 
-/**
- * By the cuid of a step: done, or not done
- */
-type Wishes = Readonly<Record<string, boolean>>;
-
-const without = (all: Wishes, cuid: string): Wishes => Object.fromEntries(Object.entries(all).filter(([other]) => other !== cuid));
-
-const quietLink =
+export const quietLink =
   'touch-target gap-2 rounded text-muted underline-offset-2 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
 const OutsideWords = () => <span className="sr-only">(opens in a new tab)</span>;
-
-/**
- * The programs with a step left on the page that is open. Such a page reads its program again after a change that began on another
- * page, so it shows the end by itself
- */
-const openWithToDo = new Set<string>();
 
 /**
  * The end of the page of a step (#1866, design 6.3): one large button to the next step, which also marks this one as done. Then
@@ -58,37 +61,41 @@ const openWithToDo = new Set<string>();
  * When the last step that is left is done here, this page shows the end of the program, wherever the step is in the path. Until
  * a quiz is passed, its button is the main one, and "Next:" is quiet and marks nothing.
  *
- * One mark at a time: a press that comes while one runs waits for its answer. For each step the last wish of the person wins,
- * and the page goes on only when nothing was refused.
+ * An event has a mark of its own, from its start on (#1865): "Next" says nothing about it. The marks: `useMarks`.
  */
 export function StepEnd({ community, spaceGroups, beside: { program, step, follow }, quiz = null }: StepEndProps) {
-  const { showToast } = useAppData();
+  const { isFinished, isOnlyLeft, settle } = useProgramEnd(program);
+  const zone = useAccountTimeZone();
   const [openedCuid, setOpenedCuid] = useState<string | null>(null);
-  // What the person asked for a step, until the answer: the page shows it at once
-  const [wanted, setWanted] = useState<Wishes>({});
-  // What the server refused. The way on is open without the mark
-  const [refused, setRefused] = useState<Wishes>({});
-  // The page goes on after the marks that run. The words of the button stay
-  const [goingOn, setGoingOn] = useState<{ marks: boolean } | null>(null);
-  const waiting = useRef(new Map<string, { step: ProgramStep; done: boolean }>());
-  const isRunning = useRef(false);
-  const goal = useRef<string | null>(null);
-  // The visit of the next page, while it loads
-  const leaving = useRef<{ cancel: () => void } | null>(null);
   // The program of the last answer, for the wishes that come between two renders
   const stored = useRef(program);
   useEffect(() => {
     stored.current = program;
   }, [program]);
-  const mounted = useRef(true);
+  // A step can leave the program while its mark waits: the server then says it
+  const asked = useRef(new Map<string, ProgramStep>());
   const box = useRef<HTMLElement>(null);
   const focusAfterRender = useFocusAfterRender();
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  // The control that had the focus went away with its state: the next one of this place takes it
+  const keepFocus = (selector = '[data-next-step], [data-step-control]') =>
+    focusAfterRender(() => (document.activeElement === document.body ? box.current?.querySelector<HTMLElement>(selector) : null));
+  const save = async (cuid: string, done: boolean): Promise<boolean | 'stay'> => {
+    const before = stored.current;
+    const one = pathOf(before).find((other) => other.cuid === cuid) ?? asked.current.get(cuid);
+    if (one === undefined || one.done === done) {
+      return true;
+    }
+    const after = await follow.mark(one, done);
+    stored.current = after ?? before;
+    return after !== null && (settle(before, after) ? 'stay' : true);
+  };
+  const {
+    wanted,
+    refused,
+    goingOn,
+    ask: askMark,
+    goOn,
+  } = useMarks(save, (worked) => keepFocus(worked ? undefined : '[data-step-control]'));
 
   // The way on from a step, or back to the first one that is left. Never to this same page
   const wayFrom = (one: ProgramStep) => {
@@ -97,126 +104,30 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
   };
   const path = pathOf(program);
   const opened = path.find((other) => other.cuid === openedCuid);
-  const toDo = openLeft(program);
-  const isOnlyLeft = (one: ProgramStep) => toDo.length === 1 && toDo[0]?.cuid === one.cuid;
-  // Not on each page that the person reads again after the end: only where a step was left before
-  const [hadToDo, setHadToDo] = useState(toDo.length > 0);
-  if (toDo.length > 0 && !hadToDo) {
-    setHadToDo(true);
-  }
-  const isFinished = hadToDo && toDo.length === 0;
-  const hasToDo = toDo.length > 0;
-  useEffect(() => {
-    if (!hasToDo) {
-      return undefined;
-    }
-    openWithToDo.add(program.cuid);
-    return () => {
-      openWithToDo.delete(program.cuid);
-    };
-  }, [hasToDo, program.cuid]);
   // After the web address, this step can be the only one that is left
   const here = opened === undefined || (opened.done && !step.done && (wayFrom(opened).goesOn === null || isOnlyLeft(step))) ? step : opened;
   const { next, passed, left, goesOn } = wayFrom(here);
   const { previous } = wayOn(program, step);
   const isBack = next === null;
   const isDone = (one: ProgramStep) => wanted[one.cuid] ?? one.done;
-  const numberOf = (one: ProgramStep) => PROGRAM_WORDS.thisStep(one.required ? stepNumber(program, one) : null);
+  const numberOf = (one: ProgramStep) => PROGRAM_WORDS.thisStep(numberIn(program, one));
   // Not when the step got there in another way
   const refusals = path.filter(({ cuid, done }) => cuid in refused && refused[cuid] !== done);
   // Also after a mark by hand: the quiz stays the first thing to do in this lesson
   const quizWords = quiz !== null && here === step ? PROGRAM_WORDS.quiz[quiz] : null;
-  const marksHere = quizWords === null && !isDone(here) && !refusals.includes(here);
+  // The person says that they were there: "Next" does not (#1865)
+  const byHand = here === step && step.type === 'event';
+  const waitsForHand = byHand && !isDone(step) && canMark(step) && eventState(step) !== 'over';
+  const marksHere = quizWords === null && !byHand && !isDone(here) && !refusals.includes(here);
 
-  // The control that had the focus went away with its state: the next one of this place takes it
-  const keepFocus = (selector = '[data-next-step], [data-step-control]') =>
-    focusAfterRender(() => (document.activeElement === document.body ? box.current?.querySelector<HTMLElement>(selector) : null));
-
-  const run = async () => {
-    if (isRunning.current) {
-      return;
-    }
-    isRunning.current = true;
-    for (let [wish] = waiting.current.values(); wish !== undefined; [wish] = waiting.current.values()) {
-      const { step: one, done } = wish;
-      waiting.current.delete(one.cuid);
-      const before = stored.current;
-      const isStored = pathOf(before).some((other) => other.cuid === one.cuid && other.done === done);
-      const after = isStored ? before : await follow.mark(one, done);
-      stored.current = after ?? before;
-      // A newer wish for this step takes the place of this answer
-      if (!waiting.current.has(one.cuid)) {
-        if (after === null) {
-          goal.current = null;
-        }
-        if (mounted.current) {
-          setWanted((all) => without(all, one.cuid));
-          setRefused((all) => (after === null ? { ...all, [one.cuid]: done } : without(all, one.cuid)));
-          keepFocus(after === null ? '[data-step-control]' : undefined);
-        }
-      }
-      if (after !== null && openLeft(after).length === 0 && openLeft(before).length > 0) {
-        // The page shows the end, or the step of this program that the person opened meanwhile. Else a message says it
-        goal.current = null;
-        if (!mounted.current && !openWithToDo.has(program.cuid)) {
-          showToast({ severity: 'success', summary: isComplete(after) ? PROGRAM_WORDS.completed : PROGRAM_WORDS.nothingOpen });
-        }
-      }
-    }
-    isRunning.current = false;
-    const href = goal.current;
-    goal.current = null;
-    // The person can go somewhere else before the answer
-    if (!mounted.current) {
-      return;
-    }
-    if (href === null) {
-      setGoingOn(null);
-    } else {
-      router.visit(href, {
-        onCancelToken: (token) => {
-          leaving.current = token;
-        },
-        onFinish: () => {
-          leaving.current = null;
-          if (mounted.current) {
-            setGoingOn(null);
-          }
-        },
-      });
-    }
-  };
   const ask = (one: ProgramStep, done: boolean) => {
     if (!done) {
-      // The person stays with this step
-      goal.current = null;
-      leaving.current?.cancel();
-      setGoingOn(null);
       setOpenedCuid(null);
     }
-    waiting.current.set(one.cuid, { step: one, done });
-    setWanted((all) => ({ ...all, [one.cuid]: done }));
-    void run();
+    asked.current.set(one.cuid, one);
+    askMark(one.cuid, done);
   };
 
-  const goOn = (event: MouseEvent, href: string) => {
-    if (goingOn) {
-      event.preventDefault();
-      return;
-    }
-    if (!marksHere && !isRunning.current) {
-      return;
-    }
-    // With a key or the middle button, the next step opens in another tab, and this page stays
-    if (!(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)) {
-      event.preventDefault();
-      goal.current = href;
-      setGoingOn({ marks: marksHere });
-    }
-    if (marksHere) {
-      ask(here, true);
-    }
-  };
   // The link itself opens the tab, so no browser stops it. The mark runs beside it
   const openOutside = (one: ProgramStep) => {
     if (marksHere) {
@@ -238,12 +149,17 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
             ? goLabel
             : `${quizWords} ${goLabel}`
       }
-      quiet={quizWords !== null}
-      step={goesOn}
+      title={goesOn.title}
+      about={aboutOf(goesOn, { zone })}
+      isOutside={goesOn.type === 'link'}
+      quiet={waitsForHand || quizWords !== null}
       href={stepHref(community, goesOn, program) ?? ''}
       space={spaceNameOf(spaceGroups, goesOn, step)}
       waits={goingOn !== null}
-      onPress={goOn}
+      onPress={(event, href) => {
+        asked.current.set(here.cuid, here);
+        goOn(event, href, marksHere ? here.cuid : null);
+      }}
       onOpenOutside={() => openOutside(goesOn)}
     />
   );
@@ -251,7 +167,7 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
   // Until the answer: the end says only what is stored. An optional step does not keep the program from its end
   const isEndHere = isAtTheEnd && !isFinished && !here.done && !(here === step && requiredLeft(program).length === 0);
   // At the end, and after a refusal, a button above does it
-  const hasMark = !(isEndHere && here === step) && !refusals.includes(step);
+  const hasMark = !(isEndHere && here === step) && !refusals.includes(step) && !(byHand && !isDone(step));
   const saysDone = hasMark && isDone(step);
 
   return (
@@ -269,20 +185,26 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
         )}
       </div>
       <div role="status" className="empty:sr-only">
-        {isAtTheEnd && !isEndHere && <EndWords program={program} />}
+        {isAtTheEnd && !isEndHere && <EndWords community={community} program={program} />}
       </div>
+      {isEndHere && (
+        <p className="font-bold">
+          {!isBack
+            ? PROGRAM_WORDS.onlyStepLeft(requiredLeft(program).some((other) => !other.can_open))
+            : passed.length > 0
+              ? PROGRAM_WORDS.lastOpenStep
+              : PROGRAM_WORDS.lastStep}
+        </p>
+      )}
+      {/* At the end, its button waits for the answer: it is the only control of the mark */}
+      {byHand && (!isDone(step) || isEndHere) && (
+        <HandMark step={step} isSaving={isDone(step)} isRefused={refusals.includes(step)} onMark={() => ask(step, true)} />
+      )}
       {isAtTheEnd ? (
         isEndHere ? (
           <>
-            <p className="font-bold">
-              {!isBack
-                ? PROGRAM_WORDS.onlyStepLeft(requiredLeft(program).length > 1)
-                : passed.length > 0
-                  ? PROGRAM_WORDS.lastOpenStep
-                  : PROGRAM_WORDS.lastStep}
-            </p>
             {quizWords !== null && <p>{quizWords}</p>}
-            {!refusals.includes(here) && (
+            {!refusals.includes(here) && !byHand && (
               <Button
                 size="lg"
                 variant={quizWords === null ? 'primary' : 'secondary'}
@@ -310,12 +232,14 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
           {nextButton}
         </>
       )}
-      {isAtTheEnd && next && <QuietNext step={next} href={stepHref(community, next, program) ?? ''} />}
+      {isAtTheEnd && next && (
+        <QuietNext title={next.title} isOutside={next.type === 'link'} href={stepHref(community, next, program) ?? ''} />
+      )}
       {here !== step && (
         <a href={stepHref(community, here)} target="_blank" rel="noopener noreferrer" className={cn(quietLink, 'self-start')}>
           <FaArrowUpRightFromSquare aria-hidden="true" className="size-3" />
           <span>
-            {PROGRAM_WORDS.openAgain} <OutsideWords />
+            {PROGRAM_WORDS.openItAgain} <OutsideWords />
           </span>
         </a>
       )}
@@ -384,22 +308,62 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
 /**
  * The name of the space of a step, when the person changes space to get there
  */
-function spaceNameOf(groups: readonly NavigationSpaceGroup[], step: ProgramStep, from: ProgramStep): string | null {
-  if (step.target?.type !== 'page' || (from.target?.type === 'page' && from.target.space.cuid === step.target.space.cuid)) {
+export function spaceNameOf(groups: readonly NavigationSpaceGroup[], step: ProgramStep, from: ProgramStep): string | null {
+  const cuid = spaceOf(step);
+  // A space and a course have their own name as the title, unless the managers wrote another one
+  if (cuid === null || cuid === spaceOf(from)) {
     return null;
   }
-  const { cuid } = step.target.space;
-  return groups.flatMap((group) => group.spaces ?? []).find((space) => space.cuid === cuid)?.name ?? null;
+  const name = groups.flatMap((group) => group.spaces ?? []).find((space) => space.cuid === cuid)?.name ?? null;
+  return name === step.title ? null : name;
+}
+
+const spaceOf = ({ target }: ProgramStep): string | null =>
+  target === undefined || target.type === 'link' ? null : 'space' in target ? target.space.cuid : target.cuid;
+
+/**
+ * The mark of an event (#1865, design 4.1): the person says it, from its start on
+ */
+function HandMark({ step, isSaving, isRefused, onMark }: { step: ProgramStep; isSaving: boolean; isRefused: boolean; onMark: () => void }) {
+  const zone = useAccountTimeZone();
+  const state = eventState(step);
+  const words =
+    step.event === undefined || state === null
+      ? null
+      : {
+          cancelled: PROGRAM_WORDS.eventCancelled,
+          'to come': PROGRAM_WORDS.markFrom(dayText(step.event.starts_at, zone), hourText(step.event.starts_at, zone)),
+          now: PROGRAM_WORDS.markEventNow,
+          replay: PROGRAM_WORDS.markEvent,
+          over: PROGRAM_WORDS.markEventOver,
+        }[state];
+  return (
+    <div className="flex flex-col items-start gap-3">
+      {words && <p>{words}</p>}
+      {canMark(step) && !isRefused && (
+        <Button
+          size="lg"
+          variant={state === 'over' ? 'secondary' : 'primary'}
+          data-step-control=""
+          className="w-full @md:w-auto"
+          loading={isSaving}
+          leftIcon={<FaCheck aria-hidden="true" />}
+          onClick={onMark}
+        >
+          {PROGRAM_WORDS.markAsDone}
+        </Button>
+      )}
+    </div>
+  );
 }
 
 /**
  * The way on beside the end of the program: to a step that the person did already. It marks nothing
  */
-function QuietNext({ step, href }: { step: ProgramStep; href: string }) {
-  const isOutside = step.type === 'link';
+export function QuietNext({ title, isOutside, href }: { title: string | null; isOutside: boolean; href: string }) {
   const words = (
     <span className="min-w-0 wrap-break-word">
-      {PROGRAM_WORDS.nextLabel} <span dir="auto">{step.title}</span>
+      {PROGRAM_WORDS.nextLabel} <span dir="auto">{title}</span>
       {isOutside && (
         <>
           {' '}
@@ -425,9 +389,11 @@ function QuietNext({ step, href }: { step: ProgramStep; href: string }) {
 /**
  * The one large action: what it does to this step, where it goes, how long that takes and in which other space
  */
-function NextButton({
+export function NextButton({
   label,
-  step,
+  title,
+  about,
+  isOutside,
   quiet = false,
   href,
   space,
@@ -436,7 +402,9 @@ function NextButton({
   onOpenOutside,
 }: {
   label: string;
-  step: ProgramStep;
+  title: string | null;
+  about: string;
+  isOutside: boolean;
   /**
    * Another button of the page is the main one
    */
@@ -445,9 +413,11 @@ function NextButton({
   space: string | null;
   waits: boolean;
   onPress: (event: MouseEvent, href: string) => void;
-  onOpenOutside: () => void;
+  /**
+   * For a web address: it opens in another tab, from the link itself
+   */
+  onOpenOutside?: () => void;
 }) {
-  const isOutside = step.type === 'link';
   const className = cn(
     buttonClasses(quiet ? { variant: 'secondary' } : {}),
     'h-auto min-h-16 w-full justify-between gap-4 rounded-xl px-5 py-3 text-left whitespace-normal @md:w-auto @md:max-w-xl @md:min-w-96 @md:self-start',
@@ -457,10 +427,10 @@ function NextButton({
       <span className="flex min-w-0 flex-col leading-snug">
         <span className="text-sm">{label}</span>{' '}
         <span dir="auto" className="text-lg leading-snug wrap-break-word">
-          {step.title}
+          {title}
         </span>{' '}
         <span className="text-sm font-normal wrap-break-word">
-          {PROGRAM_WORDS.aboutStep(step.type, step.minutes, stepHost(step))}
+          {about}
           {space !== null && <>, {PROGRAM_WORDS.inSpace(space)}</>}
           {isOutside && `, ${PROGRAM_WORDS.inNewTab}`}
         </span>
@@ -478,7 +448,7 @@ function NextButton({
         data-next-step=""
         className={className}
         onClick={onOpenOutside}
-        onAuxClick={(event) => event.button === 1 && onOpenOutside()}
+        onAuxClick={(event) => event.button === 1 && onOpenOutside?.()}
       >
         {words(<FaArrowUpRightFromSquare aria-hidden="true" className="size-4" />)}
       </a>
@@ -535,26 +505,26 @@ const WayInWords = ({ space }: { space: string }) => (
 );
 
 /**
- * The required steps that are not done. At the end of the path, they are the closed ones
- */
-const requiredLeft = (program: Program): ProgramStep[] => pathOf(program).filter((step) => step.required && !step.done);
-
-/**
  * Nothing is left to do: the program is complete, or everything that is open for the person is done
  */
-function EndWords({ program }: { program: Program }) {
-  const closed = requiredLeft(program);
+export function EndWords({ community, program }: { community: StepEndProps['community']; program: Program }) {
+  const all = requiredLeft(program);
+  const closed = all.filter((step) => !step.can_open);
+  // Only an event to come is left: its day is what the person must know (#1865)
+  const waits = endOf(program) === 'nothingNow';
   return (
     <div className="flex items-start gap-3">
       <FaCircleCheck aria-hidden="true" className="size-7 shrink-0 text-success" />
       <div className="flex min-w-0 flex-col gap-1 pt-0.5">
-        <p className="text-lg leading-tight font-bold">{closed.length === 0 ? PROGRAM_WORDS.completed : PROGRAM_WORDS.nothingOpen}</p>
+        <p className="text-lg leading-tight font-bold">{PROGRAM_WORDS[endOf(program)]}</p>
+        {waits && <NextEvent community={community} program={program} />}
         {closed.length > 0 ? (
           <p className="text-muted">
             {PROGRAM_WORDS.stepsDone(program.progress?.done ?? 0, program.counts.steps)}.{' '}
             {PROGRAM_WORDS.notOpenYet(closed.map((step) => stepNumber(program, step)))}
           </p>
         ) : (
+          all.length === 0 &&
           program.outcome && (
             <p className="wrap-break-word">
               {PROGRAM_WORDS.outcomeReached} <span dir="auto">{program.outcome}</span>
@@ -566,8 +536,8 @@ function EndWords({ program }: { program: Program }) {
   );
 }
 
-function EndAction({ community, program }: { community: StepEndProps['community']; program: Program }) {
-  const closed = requiredLeft(program);
+export function EndAction({ community, program }: { community: StepEndProps['community']; program: Program }) {
+  const closed = requiredLeft(program).filter((step) => !step.can_open);
   const space = closed.find((step) => step.locked_space)?.locked_space;
   const className = 'w-full max-md:h-11 @md:w-auto @md:self-start';
   if (closed.length === 0) {

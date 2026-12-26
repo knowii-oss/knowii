@@ -87,7 +87,8 @@ export function PathEditor(props: PathEditorProps) {
           )}
         >
           <p>
-            A step points at something that this community already has: a page, a lesson of a course, or a web address. Nothing is copied.
+            A step points at something that this community already has: a course or one lesson of it, a page, an event, a resource, a whole
+            space, or a web address. Nothing is copied.
           </p>
           <InputError message={missing} />
           <Button id={addStepsId(id)} className="h-11 w-full @md:w-auto" leftIcon={<FaPlus aria-hidden="true" />} onClick={onAdd}>

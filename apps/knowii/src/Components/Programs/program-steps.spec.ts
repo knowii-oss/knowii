@@ -1,7 +1,23 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Program, ProgramStep } from '@knowii/common';
+import { EVENT_URL, PAGE_URL, RESOURCE_URL, SPACE_URL } from '@knowii/common';
 import { closedStepOf, followedOf, programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
-import { placeAt, stepHost, stepHref, stepOfPage, stepPlace, wayOn } from './program-steps';
+import type { Place } from './program-steps';
+import {
+  aboutOf,
+  canMark,
+  eventState,
+  nextEventOf,
+  numberOf,
+  placeAt,
+  stepHost,
+  stepHref,
+  stepListItem,
+  stepOfPage,
+  stepPlace,
+  wayOn,
+} from './program-steps';
+import cases from './step-cases.json';
 
 const linkTo = (url: string) => programStepOf('a', { type: 'link', target: { type: 'link', url } });
 
@@ -28,6 +44,10 @@ describe('the place behind an address', () => {
     ['/community/tests/space/guides/page/why', { space: 'guides', page: 'why' }],
     ['/community/tests/space/a%20b/', { space: 'a b' }],
     ['/COMMUNITY/Tests/SPACE/guides', { space: 'guides' }],
+    ['/community/tests/space/live/event/the-call', { space: 'live', event: 'the-call' }],
+    ['/community/tests/space/library/Resource/a%20book/', { space: 'library', resource: 'a book' }],
+    ['/community/tests/space/live/event/', null],
+    ['/community/tests/space/live/member/you', null],
     ['/community/tests/space/%zz', null],
     ['/community/tests/space/guides/page/why/edit', null],
   ])('%s', (path, place) => {
@@ -131,7 +151,178 @@ describe('the way through a program (#1866)', () => {
   });
 
   it('finds the step of a page', () => {
-    expect(stepOfPage(program, 'page-six')?.cuid).toBe('six');
-    expect(stepOfPage(program, 'page-three')).toBeNull();
+    expect(stepOfPage(program, { type: 'page', cuid: 'page-six' })?.cuid).toBe('six');
+    expect(stepOfPage(program, { type: 'page', cuid: 'page-three' })).toBeNull();
+  });
+});
+
+const NOW = new Date('2027-01-14T18:30:00Z');
+const HOUR = 60 * 60 * 1000;
+/** An event that starts and ends so many hours from now */
+const eventAt = (from: number, to: number, changes: Partial<NonNullable<ProgramStep['event']>> = {}): Partial<ProgramStep> => ({
+  type: 'event',
+  target: { type: 'event', cuid: 'e', slug: 'the-call', space: { cuid: 'live', slug: 'live' } },
+  event: {
+    starts_at: new Date(NOW.getTime() + from * HOUR),
+    ends_at: new Date(NOW.getTime() + to * HOUR),
+    state: 'published',
+    has_replay: false,
+    ...changes,
+  },
+});
+const courseOf = (lessons: number, done = 0): Partial<ProgramStep> => ({
+  type: 'course',
+  target: { type: 'course', cuid: 'c', slug: 'course', lesson: lessons === 0 ? null : { slug: 'one', title: 'One' } },
+  course: { lessons, done, new_lessons: 0 },
+});
+/** The states of the table, as the server gives them for an open step */
+const STATES: Record<string, Partial<ProgramStep>> = {
+  'page there': { type: 'page' },
+  'resource there': {
+    type: 'resource',
+    resource_type: 'video',
+    target: { type: 'resource', cuid: 'r', slug: 'video', space: { cuid: 'library', slug: 'library' } },
+  },
+  'space there': { type: 'space', target: { type: 'space', cuid: 's', slug: 'hello', space_type: 'chat' } },
+  'course with lessons': courseOf(8),
+  'course without a lesson': courseOf(0),
+  'event to come': eventAt(1, 2),
+  'event now': eventAt(-0.5, 0.5),
+  'event replay': eventAt(-2, -1, { has_replay: true }),
+  'event over': eventAt(-2, -1),
+  'event cancelled': eventAt(1, 2, { state: 'cancelled' }),
+  'event draft': eventAt(1, 2, { state: 'draft' }),
+};
+
+/*
+ * One table for the server and for the pages (design 4.2, #1865): `ProgramKindsTest.php` reads the same file. A step that is not
+ * shown is not in the answer of the server
+ */
+describe('what each kind of step counts, and where "Next" leads', () => {
+  const shown = cases.filter((one) => one.shown);
+
+  it('has a step for each state of the table', () => {
+    expect(
+      shown
+        .filter((one) => one.open)
+        .map((one) => `${one.kind} ${one.state}`)
+        .filter((state) => !(state in STATES)),
+    ).toEqual([]);
+  });
+
+  it.each(shown.map((one) => [one.case, one] as const))('%s', (_name, one) => {
+    const type = one.kind as ProgramStep['type'];
+    const step = one.open
+      ? programStepOf('it', { ...STATES[`${one.kind} ${one.state}`], done: one.done, ...(one.counts ? {} : { counts: false }) })
+      : closedStepOf('it', { type, done: one.done });
+    const program = programOf([programStepOf('before', { done: true }), step]);
+    const before = program.stages?.[0]?.steps[0] as ProgramStep;
+    // An event that can be marked is not always one to mark now: `wayOn` reads the clock of the page
+    expect(wayOn(program, before).next?.cuid ?? null).toBe(one.next ? 'it' : null);
+    expect(numberOf(program, step)).toBe(one.counts ? 2 : null);
+    if (one.mark !== null && one.open) {
+      expect(canMark(step, NOW)).toBe(one.mark);
+    }
+  });
+});
+
+describe('what a row says about each kind of step (#1865)', () => {
+  const say = (step: ProgramStep) => aboutOf(step, { now: NOW, zone: 'Europe/Brussels' }).replaceAll('\u00a0', ' ');
+  it.each([
+    ['event to come', 'Event, 14 January, 20:30, 10 min'],
+    ['event now', 'Event, now, until 20:00'],
+    ['event replay', 'Event, replay, 10 min'],
+    ['event over', 'Event, over, no replay yet'],
+    ['event cancelled', 'Event, cancelled'],
+    ['course with lessons', 'Course, 8 lessons, 10 min'],
+    ['course without a lesson', 'Course, no lesson yet'],
+    ['resource there', 'Video, 10 min'],
+    ['space there', 'Chat, 10 min'],
+  ])('%s: "%s"', (state, words) => {
+    expect(say(programStepOf('a', STATES[state]))).toBe(words);
+  });
+
+  it('says how far the person is in a course', () => {
+    expect(say(programStepOf('a', courseOf(8, 3)))).toBe('Course, 3 of 8 lessons done');
+  });
+
+  it('says of a closed step nothing but its type, and in a course how many lessons the person did', () => {
+    const row = (changes: Partial<ProgramStep>) => stepListItem(PROGRAM_COMMUNITY, closedStepOf('a', changes));
+    expect(row({ type: 'space' })).toMatchObject({ title: 'Space, not open for you yet', about: undefined });
+    expect(row({ type: 'event' })).toMatchObject({ title: 'Event, not open for you yet', about: undefined });
+    expect(row({ type: 'course', lessons_done: 1 }).about).toBe('You did 1 lesson here.');
+    expect(row({ type: 'course', lessons_done: 3, title: 'The basics' }).about).toBe('Course. You did 3 lessons here.');
+  });
+});
+
+describe('the way past each kind of step (#1865)', () => {
+  const page = (cuid: string) => programStepOf(cuid);
+  const toCome = programStepOf('call', {
+    ...eventAt(0, 0),
+    event: { starts_at: new Date(Date.now() + HOUR), ends_at: new Date(Date.now() + 2 * HOUR), state: 'published', has_replay: false },
+  });
+  const cancelled = programStepOf('off', { ...eventAt(1, 2, { state: 'cancelled' }), counts: false });
+
+  it('does not send the person back to an event to come, and sends them back to a course', () => {
+    const last = page('last');
+    const way = wayOn(programOf([toCome, cancelled, programStepOf('course', courseOf(2)), last]), last);
+    expect(way.left.map((one) => one.cuid)).toEqual(['course']);
+  });
+
+  it('says a place without a number for a step that nobody can do now, and counts the others only', () => {
+    const program = programOf([page('a'), cancelled, page('b')]);
+    expect(stepPlace(program, cancelled)).toBe('After step 1');
+    expect(stepPlace(program, program.stages?.[0]?.steps[2] as ProgramStep)).toBe('Step 2 of 2');
+    expect(stepPlace(programOf([cancelled]), cancelled)).toBe('Before step 1');
+  });
+
+  it('gives the next event in time, not in the order of the path', () => {
+    const later = programStepOf('later', {
+      ...toCome,
+      cuid: 'later',
+      event: { ...toCome.event!, starts_at: new Date(Date.now() + 5 * HOUR) },
+    });
+    expect(nextEventOf(programOf([later, cancelled, toCome]))?.cuid).toBe('call');
+    expect(nextEventOf(programOf([later, { ...toCome, done: true }]))?.cuid).toBe('later');
+    expect(nextEventOf(programOf([{ ...later, required: false }, cancelled]))).toBeNull();
+    expect(eventState(page('a'))).toBeNull();
+  });
+
+  it.each<[string, Partial<ProgramStep>, Place]>([
+    ['the event', eventAt(1, 2), { type: 'event', cuid: 'e' }],
+    ['the resource', STATES['resource there'] ?? {}, { type: 'resource', cuid: 'r' }],
+    ['the space', STATES['space there'] ?? {}, { type: 'space', cuid: 's' }],
+    ['the course itself', courseOf(2), { type: 'space', cuid: 'c' }],
+    ['a lesson of the course', courseOf(2), { type: 'page', cuid: 'one', course: 'c' }],
+  ])('finds the step on the page of %s', (_name, changes, place) => {
+    expect(stepOfPage(programOf([page('a'), programStepOf('it', changes)]), place)?.cuid).toBe('it');
+    expect(stepOfPage(programOf([page('a')]), place)).toBeNull();
+  });
+});
+
+describe('the address of each kind of step (#1865)', () => {
+  it.each([
+    ['event now', '/event-page/live/the-call?program=notes-that-work'],
+    ['resource there', '/resource-page/library/video?program=notes-that-work'],
+    ['space there', '/space-page/hello?program=notes-that-work'],
+    // The lesson that the person goes on with. Without one, the page of the course
+    ['course with lessons', '/page-page/course/one?program=notes-that-work'],
+    ['course without a lesson', '/space-page/course?program=notes-that-work'],
+  ])('%s: %s', (state, href) => {
+    const previous = (globalThis as { route?: unknown }).route;
+    const names: Record<string, string> = {
+      [EVENT_URL]: 'event-page',
+      [RESOURCE_URL]: 'resource-page',
+      [SPACE_URL]: 'space-page',
+      [PAGE_URL]: 'page-page',
+    };
+    Object.defineProperty(globalThis, 'route', {
+      value: (name: string, { communitySlug: _community, program, ...params }: Record<string, string>) =>
+        `/${[names[name], ...Object.values(params)].join('/')}${program ? `?program=${program}` : ''}`,
+      writable: true,
+    });
+    const program = followedOf(programOf([programStepOf('a')]));
+    expect(stepHref(PROGRAM_COMMUNITY, programStepOf('it', STATES[state]), program)).toBe(href);
+    Object.defineProperty(globalThis, 'route', { value: previous, writable: true });
   });
 });

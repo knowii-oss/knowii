@@ -10,6 +10,14 @@ import { isComplete, nextStepOf, stepNumber } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 
 /**
+ * The steps that "I know this already" marked, and the lessons of the whole courses among them (#1865), by cuid
+ */
+export interface StageMarks {
+  steps: string[];
+  lessons: string[];
+}
+
+/**
  * What the page of a program does for the person who follows it (#1864). Every call is about their own progress
  */
 export interface ProgramFollow {
@@ -45,10 +53,15 @@ export interface ProgramFollow {
    */
   refresh: () => void;
   /**
-   * The cuids of the steps that this call marked
+   * Gives what this call marked: an undo takes back these marks only
    */
-  markStage: (stageCuid: string) => Promise<ApiResult<string[]>>;
-  unmarkStage: (stageCuid: string, steps: string[]) => Promise<boolean>;
+  markStage: (stageCuid: string) => Promise<ApiResult<StageMarks>>;
+  unmarkStage: (stageCuid: string, marks: StageMarks) => Promise<boolean>;
+  /**
+   * Marks a lesson of a whole course (#1865) in the same row of changes: the program is read after it, also by the page that the
+   * person opened meanwhile. False: it did not work
+   */
+  markLesson: (change: () => Promise<boolean>) => Promise<boolean>;
   /**
    * Gives the message of a refusal
    */
@@ -83,10 +96,13 @@ let leftDuringChange = false;
  * the numbers and "Next" are always its own. The page reads the program again when the window gets the focus and when it comes
  * from the history of the tab: the person may have done a step on its own page, or in another tab. A read that began before a
  * change never takes the place of its answer.
+ *
+ * @param withLessons The page shows the lessons of a whole course: they are read with the program
  */
 export function useProgramProgress(
   community: Pick<Community, 'cuid' | 'slug'>,
   loaded: Program,
+  withLessons = false,
 ): { program: Program; follow: ProgramFollow } {
   const { showToast } = useAppData();
   const { programs } = knowiiApiClient.communities;
@@ -114,6 +130,11 @@ export function useProgramProgress(
   const lostStep = useRef(false);
   const failed = useRef(false);
 
+  const lessonsToo = useRef(withLessons);
+  useEffect(() => {
+    lessonsToo.current = withLessons;
+  }, [withLessons]);
+
   const isStarted = Boolean(program.progress?.started_at);
   const readAgain = useCallback(() => {
     if (running.current > 0 || !mounted.current) {
@@ -122,7 +143,7 @@ export function useProgramProgress(
     isStale.current = false;
     readAt.current = changes.current;
     router.reload({
-      only: ['program'],
+      only: lessonsToo.current ? ['program', 'progress'] : ['program'],
       onCancelToken: (token) => {
         reading.current = token;
       },
@@ -351,6 +372,13 @@ export function useProgramProgress(
       start,
       mark,
       refresh,
+      markLesson: (change) =>
+        run(async () => {
+          const worked = await change();
+          // The answer is about the lesson: the program is read after it
+          isStale.current ||= worked;
+          return worked;
+        }),
       markStage: async (stageCuid) => {
         const result = await run(() => programs.markStage(community.cuid, loaded.cuid, stageCuid));
         if (!result.ok) {
@@ -361,10 +389,14 @@ export function useProgramProgress(
           return { ...result, message: (await showLeft(result)) ? PROGRAM_WORDS.youLeft : refusalText(result) };
         }
         show(result.data.data);
-        return { ok: true, message: result.message, data: result.data.metadata.marked };
+        return {
+          ok: true,
+          message: result.message,
+          data: { steps: result.data.metadata.marked, lessons: result.data.metadata.marked_lessons },
+        };
       },
-      unmarkStage: async (stageCuid, steps) => {
-        const result = await run(() => programs.unmarkStage(community.cuid, loaded.cuid, stageCuid, steps));
+      unmarkStage: async (stageCuid, marks) => {
+        const result = await run(() => programs.unmarkStage(community.cuid, loaded.cuid, stageCuid, marks));
         if (result.ok) {
           show(result.data);
         } else if (isOutdated(result)) {

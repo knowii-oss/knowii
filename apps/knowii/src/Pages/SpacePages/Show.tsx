@@ -17,18 +17,19 @@ import {
   COMMUNITY_URL,
   knowiiApiClient,
   PAGE_URL,
-  PROGRAM_URL,
   SPACE_TYPE_LABELS,
   SPACE_URL,
   useAppData,
   useSocket,
   useTypedPage,
 } from '@knowii/common';
-import { FaArrowLeft, FaArrowRight, FaCheck, FaCircleCheck, FaListCheck, FaPen, FaRoute, FaTrash } from 'react-icons/fa6';
+import { FaArrowLeft, FaArrowRight, FaCheck, FaCircleCheck, FaListCheck, FaPen, FaTrash } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { StepEnd } from '@/Components/Programs/StepEnd';
+import { LessonEnd } from '@/Components/Programs/LessonEnd';
+import { programCrumb } from '@/Components/Programs/program-crumb';
 import type { InProgram } from '@/Components/Programs/InProgramLine';
 import { InProgramLine } from '@/Components/Programs/InProgramLine';
 import { ProgramOutline } from '@/Components/Programs/ProgramOutline';
@@ -78,7 +79,6 @@ interface Props {
 export default function SpacePage(props: Props) {
   const { community, space, page, previous, next, position } = props;
   const { showToast } = useAppData();
-  const beside = useProgramBeside(community, props.program, page.cuid);
   const currentUser = useTypedPage().props.auth.user;
   const isCourse = space.type === 'course';
   const noun = isCourse ? 'Lesson' : 'Page';
@@ -117,6 +117,15 @@ export default function SpacePage(props: Props) {
     setProgress(props.progress);
   }
 
+  // When the step is the whole course (#1865), its lessons are under it in the outline
+  const beside = useProgramBeside(
+    community,
+    props.program,
+    { type: 'page', cuid: page.cuid, course: isCourse ? space.cuid : undefined },
+    props.pages && progress
+      ? { lessons: props.pages.filter((item) => item.kind !== 'section'), completed: progress.course.completed_lessons, current: page.cuid }
+      : undefined,
+  );
   const spaceHref = route(SPACE_URL, { communitySlug: community.slug, spaceSlug: space.slug });
   // A reload brings the steps of the program again, when it is beside the page
   const programProp = beside ? ['program'] : [];
@@ -195,17 +204,13 @@ export default function SpacePage(props: Props) {
       icon: <CommunityIcon visibility={community.visibility} />,
     },
     beside
-      ? {
-          label: beside.program.title,
-          href: route(PROGRAM_URL, { communitySlug: community.slug, programSlug: beside.program.slug }),
-          icon: beside.program.emoji ? <span aria-hidden="true">{beside.program.emoji}</span> : <FaRoute aria-hidden="true" />,
-        }
+      ? programCrumb(community, beside.program)
       : { label: space.name, href: spaceHref, icon: <span aria-hidden="true">{space.emoji || SPACE_TYPE_LABELS[space.type].emoji}</span> },
     { label: page.title },
   ];
 
   const programOutline = beside && (
-    <ProgramOutline community={community} program={beside.program} step={beside.step} layout={outlineLayout} />
+    <ProgramOutline community={community} program={beside.program} step={beside.step} layout={outlineLayout} course={beside.course} />
   );
   const outline = !beside && props.pages && (
     <CourseOutline pages={props.pages} currentCuid={page.cuid} progress={progress?.course ?? null} href={pageHref} layout={outlineLayout} />
@@ -234,7 +239,11 @@ export default function SpacePage(props: Props) {
             <header className="flex flex-col gap-2">
               <p className="text-sm text-muted">
                 {beside ? (
-                  PROGRAM_WORDS.aboutStep(beside.step.type, beside.step.minutes)
+                  beside.course ? (
+                    sentence`Lesson of ${space.name}`
+                  ) : (
+                    PROGRAM_WORDS.aboutStep(beside.step.type, beside.step.minutes)
+                  )
                 ) : (
                   <>
                     {noun} {position.current} of {position.total}
@@ -315,9 +324,8 @@ export default function SpacePage(props: Props) {
                 canAnswer={progress !== null || beside !== null}
                 onAnswered={(attempt) => {
                   setAnswered({ key: quizKey, result: attempt.result });
-                  if (beside) {
-                    beside.follow.refresh();
-                  } else {
+                  beside?.follow.refresh();
+                  if (progress) {
                     setProgress({ done: attempt.progress.completed_lessons.includes(page.cuid), course: attempt.progress });
                   }
                 }}
@@ -338,7 +346,18 @@ export default function SpacePage(props: Props) {
               />
             )}
 
-            {beside && <StepEnd community={community} spaceGroups={props.spaceGroups} beside={beside} quiz={quizToDo} />}
+            {beside?.course ? (
+              <LessonEnd
+                community={community}
+                spaceGroups={props.spaceGroups}
+                beside={beside}
+                course={beside.course}
+                done={progress?.done ?? false}
+                onMark={(done) => beside.follow.markLesson(() => setDone(done))}
+              />
+            ) : (
+              beside && <StepEnd community={community} spaceGroups={props.spaceGroups} beside={beside} quiz={quizToDo} />
+            )}
             {!beside && progress && (
               // One button that keeps its place and its focus when the lesson changes state (#1304)
               <div className="flex flex-wrap items-center">

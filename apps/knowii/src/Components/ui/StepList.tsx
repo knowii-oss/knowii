@@ -12,6 +12,11 @@ export interface StepListItem {
   id: string;
   title: string;
   /**
+   * The number of the step, when the list does not count it by its place. Null: the step has none now, as an event that is
+   * cancelled
+   */
+  number?: number | null | undefined;
+  /**
    * What the step is and how long it takes: "Lesson, 10 min", or where it leads: "example.com, 10 min"
    */
   about?: string | undefined;
@@ -48,6 +53,10 @@ export interface StepListItem {
    */
   isNew?: boolean | undefined;
   /**
+   * Another word than "New": "1 new lesson"
+   */
+  newLabel?: string | undefined;
+  /**
    * The person marks the step as done, or takes it back: the number is a button. Without it, the number is only a number
    */
   onMark?: ((done: boolean) => void) | undefined;
@@ -79,6 +88,10 @@ export interface StepListProps {
    */
   'aria-labelledby': string;
   className?: string | undefined;
+  /**
+   * The list is in another box, which has the border
+   */
+  flush?: boolean | undefined;
 }
 
 const linkFocus = 'rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
@@ -96,16 +109,22 @@ const linkFocus = 'rounded focus-visible:outline-2 focus-visible:outline-offset-
  * the application. The numbers and these shapes are hidden from screen readers: words say "done". The optional steps are in
  * a native `<details>`.
  */
-export function StepList({ items, optionalItems = [], start = 1, 'aria-labelledby': labelledBy, className }: StepListProps) {
+export function StepList({ items, optionalItems = [], start = 1, 'aria-labelledby': labelledBy, className, flush = false }: StepListProps) {
   const optionalId = useId();
   // One row with a button moves the text of every row, so all the titles start on one line
   const hasMarks = [...items, ...optionalItems].some((item) => item.onMark !== undefined);
   return (
-    <div className={cn('@container overflow-hidden rounded-xl border border-border bg-surface', className)}>
+    <div className={cn('@container', !flush && 'overflow-hidden rounded-xl border border-border bg-surface', className)}>
       {items.length > 0 && (
         <ol aria-labelledby={labelledBy} start={start} className="flex flex-col divide-y divide-border">
           {items.map((item, index) => (
-            <StepRow key={item.id} item={item} number={start + index} hasMarks={hasMarks} />
+            <StepRow
+              key={item.id}
+              item={item}
+              number={item.number === undefined ? start + index : item.number}
+              place={item.number ?? undefined}
+              hasMarks={hasMarks}
+            />
           ))}
         </ol>
       )}
@@ -137,14 +156,30 @@ export function StepList({ items, optionalItems = [], start = 1, 'aria-labelledb
   );
 }
 
-function StepRow({ item, number, hasMarks }: { item: StepListItem; number: number | null; hasMarks: boolean }) {
-  const { title, about, href, note, closedNote, wayIn, done = false, isNext = false, isNew = false, onMark, hint } = item;
+function StepRow({
+  item,
+  number,
+  place,
+  hasMarks,
+}: {
+  item: StepListItem;
+  number: number | null;
+  place?: number | undefined;
+  hasMarks: boolean;
+}) {
+  const { title, about, href, note, closedNote, wayIn, done = false, isNext = false, isNew = false, newLabel, onMark, hint } = item;
   const Link = useToolkit().linkComponent;
   const isClosed = href === undefined;
-  const word = isNext ? <Badge variant="info">Next</Badge> : isNew && !done ? <Badge variant="neutral">New</Badge> : null;
+  const word =
+    isNext && !newLabel ? (
+      <Badge variant="info">Next</Badge>
+    ) : (isNew || newLabel) && !done ? (
+      <Badge variant="neutral">{newLabel ?? 'New'}</Badge>
+    ) : null;
 
   return (
     <li
+      value={place}
       id={`step-${item.id}`}
       aria-current={isNext ? 'step' : undefined}
       className={cn(
@@ -229,7 +264,7 @@ function Circle({ item, number }: { item: StepListItem; number: number | null })
   if (!item.onMark) {
     return (
       <span className={cn('flex size-7 items-center justify-center rounded-full', number !== null && 'border border-border-strong')}>
-        {number}
+        {number ?? <NoNumber />}
       </span>
     );
   }
@@ -240,6 +275,8 @@ function Circle({ item, number }: { item: StepListItem; number: number | null })
     </span>
   );
 }
+
+const NoNumber = () => <span className="h-0.5 w-2 rounded-full bg-border-strong" />;
 
 function MarkButton({
   title,

@@ -201,7 +201,15 @@ import type { Onboarding, OnboardingInput } from '../types/onboarding.schema';
 import { onboardingSchema } from '../types/onboarding.schema';
 import type { MemberTag, MemberTagForm, MemberTagMemberInput } from '../types/member-tag.schema';
 import { memberTagSchema } from '../types/member-tag.schema';
-import type { Program, ProgramChanges, ProgramInput, ProgramPathInput, ProgramTargetCourse, ProgramTargets } from '../types/program.schema';
+import type {
+  Program,
+  ProgramChanges,
+  ProgramInput,
+  ProgramPathInput,
+  ProgramTargetAddress,
+  ProgramTargetCourse,
+  ProgramTargets,
+} from '../types/program.schema';
 import { programSchema, programTargetCourseSchema, programTargetsSchema } from '../types/program.schema';
 import type { ApiReplaceResult, ApiResult } from './api-result';
 import { apiPageRequest, apiPageRequestWith, apiPath, apiReplaceRequest, apiRequest, apiRequestWith, fieldErrors } from './api-result';
@@ -1829,10 +1837,10 @@ export const knowiiApiClient = {
           signal,
         ),
       /**
-       * What is behind an address of the community: a page or a lesson, or a course for the address of a space. Two empty
-       * lists for another space, and a 404 for what the current user cannot open
+       * What is behind an address of the community: a page, a lesson, an event or a resource of a space, or the course or the
+       * space itself. A 404 for what the current user cannot open
        */
-      targetsAt: (communityCuid: string, at: { space: string; page?: string }, signal?: AbortSignal): Promise<ApiResult<ProgramTargets>> =>
+      targetsAt: (communityCuid: string, at: ProgramTargetAddress, signal?: AbortSignal): Promise<ApiResult<ProgramTargets>> =>
         apiRequest(
           'get',
           `${communityPath(COMMUNITY_PROGRAM_TARGETS_AT_API_PATH, communityCuid)}?${new URLSearchParams(at).toString()}`,
@@ -1889,27 +1897,36 @@ export const knowiiApiClient = {
           'Failed to mark the step as not done.',
         ),
       /**
-       * "I know this already": mark every required step of the stage that is open. `metadata.marked` holds the steps that this call marked
+       * "I know this already": mark every required step of the stage that is open. `metadata` holds the steps that this call marked, and
+       * the lessons of the whole courses among them (#1865)
        */
       markStage: (
         communityCuid: string,
         programCuid: string,
         stageCuid: string,
-      ): Promise<ApiResult<{ data: Program; metadata: { marked: string[] } }>> =>
+      ): Promise<ApiResult<{ data: Program; metadata: { marked: string[]; marked_lessons: string[] } }>> =>
         apiRequestWith(
           'put',
           programStageMarksPath(communityCuid, programCuid, stageCuid),
           programSchema,
-          z.object({ marked: z.array(z.string()) }),
+          z.object({ marked: z.array(z.string()), marked_lessons: z.array(z.string()) }),
           'Failed to mark the steps as done.',
         ),
-      unmarkStage: (communityCuid: string, programCuid: string, stageCuid: string, steps: string[]): Promise<ApiResult<Program>> =>
+      /**
+       * Takes back what one call of `markStage` marked. Of a whole course, only these lessons
+       */
+      unmarkStage: (
+        communityCuid: string,
+        programCuid: string,
+        stageCuid: string,
+        { steps, lessons }: { steps: string[]; lessons: string[] },
+      ): Promise<ApiResult<Program>> =>
         apiRequest(
           'delete',
           programStageMarksPath(communityCuid, programCuid, stageCuid),
           programSchema,
           'Failed to mark the steps as not done.',
-          { steps },
+          { steps, lessons },
         ),
     },
     memberTags: {
