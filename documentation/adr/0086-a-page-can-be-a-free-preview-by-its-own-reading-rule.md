@@ -1,6 +1,6 @@
 # 0086. A page can be a free preview, by its own reading rule
 
-- Status: Accepted. The server of a free lesson is built (points 1 to 11, but not the person who tries a program without a start); point 12 comes with the screens
+- Status: Accepted. A free lesson is built, the server and the screens (points 1 to 12, but not the person who tries a program without a start)
 - Date: 2026-12-26
 - Issue: #1881
 - Design: [Free preview of a program](../design/programs/free-preview.md)

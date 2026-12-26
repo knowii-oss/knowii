@@ -81,9 +81,9 @@ Signed in as an admin: the catalog has the fold "Drafts (1)", and the page of th
 
 A program whose steps are all closed has one button, before and after a start: "How to get access" when a space of its steps shows locked, else "Ask the team". It says nothing of a number to press.
 
-### The free preview (#1881, not built yet)
+### The free preview (#1881: P1 is built, P2a and P2b are not)
 
-This part belongs to [the free preview](free-preview.md): steps 1 to 6 to the slice P2b, 7 to 13 and 16 to P2a, 14, 15 and 17 to P1. Pest holds who reads what (its section 12). Never use the pointer.
+This part belongs to [the free preview](free-preview.md): steps 1 to 6 to the slice P2b, 7 to 13 and 16 to P2a, 14, 15 and 17 to P1. P1 is built: run 14, 15 and 17, with the marks set in the menu "More" of each lesson. Pest holds who reads what (its section 12). Never use the pointer.
 
 The community has a program of 12 steps whose door is one access group, with an offer. Its steps 1 to 10 are lessons of one course for this group, which shows locked. Lesson 2 has a quiz, and lesson 1 has a file. Steps 11 and 12 are pages of a space for members. No lesson is free at the start.
 
