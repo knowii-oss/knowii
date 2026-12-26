@@ -90,6 +90,7 @@ const stateOf = (program: Program | null): ProgramState | null => (program === n
 export const stateWords = (state: ProgramState): string =>
   state === 'draft' ? 'This program was set back to draft in another place.' : 'This program was published in another place.';
 
+const CONFLICT = 'conflict';
 const VERSION_OF_NOW = 'This program was changed in another place: this is the version of now';
 
 function firstOf(errors: ReadonlyMap<string, StepError>): EditorPlace | undefined {
@@ -331,7 +332,14 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     );
   };
 
-  const send = async (sent: ProgramDraft, from: Base, publish: boolean, savedText: string, isSecond = false): Promise<void> => {
+  // Gives CONFLICT when the window of a conflict is open now
+  const send = async (
+    sent: ProgramDraft,
+    from: Base,
+    publish: boolean,
+    savedText: string,
+    isSecond = false,
+  ): Promise<typeof CONFLICT | void> => {
     const parts = changedParts(from.draft, sent);
     const input = inputOf(sent, parts, from.program?.stages?.[0]?.cuid);
     const result: ApiReplaceResult<Program> =
@@ -354,13 +362,12 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
           fail('Not saved: this program is being saved in another place too. Your changes are still here. Try again.');
           return;
         }
-        await send(sent, { program: now, draft: afterSave(from.draft, from.draft, draftOf(now)).saved }, publish, savedText, true);
-        return;
+        return send(sent, { program: now, draft: afterSave(from.draft, from.draft, draftOf(now)).saved }, publish, savedText, true);
       }
       setTheirs(now);
       setConflictOpen(true);
       fail('Not saved: this program was changed in another place. Your changes are still here.');
-      return;
+      return CONFLICT;
     }
 
     // Before the publication: what the person writes while it runs is then a change of the saved program
@@ -408,16 +415,16 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
   const savedWords = (text: string, saved: ProgramDraft): string =>
     changedParts(saved, latest.current).length === 0 ? text : `${text}${text.endsWith('.') ? '' : '.'} Your last changes are not saved yet`;
 
-  const run = async (kind: 'save' | 'publish', task: () => Promise<void>): Promise<void> => {
+  const run = async (kind: 'save' | 'publish', task: () => Promise<unknown>): Promise<unknown> => {
     if (running.current) {
-      return;
+      return undefined;
     }
     running.current = true;
     setBusy(kind);
     setNote(null);
     setStepErrors(new Map());
     try {
-      await task();
+      return await task();
     } finally {
       running.current = false;
       setBusy(null);
@@ -513,9 +520,13 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
       setNote({ kind: 'saved', text: 'This is the version of now' });
       stayOn(theirs);
     } else {
-      await run('save', () =>
+      const ended = await run('save', () =>
         send(merged, from, false, replaces ? 'Saved. Your version replaced the other one' : 'Saved, with the changes from the other place'),
       );
+      if (ended === CONFLICT) {
+        // The window is open again, and it has the focus
+        return;
+      }
     }
     goTo('save');
   };

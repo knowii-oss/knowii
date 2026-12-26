@@ -170,6 +170,13 @@ describe('a program without an open step', () => {
     expect(screen.getByRole('link', { name: 'How to get access' })).toBeInTheDocument();
   });
 
+  it('has no action for a program without a step to do', () => {
+    show(followedOf(programOf([closedStepOf('b', { required: false })]), { started_at: null }));
+
+    expect(document.querySelector('[data-program-action]')).toBeEmptyDOMElement();
+    expect(screen.queryByRole('link', { name: 'Ask the team' })).toBeNull();
+  });
+
   it('can start with an open optional step, and never says that nothing was all of it', () => {
     const all = [...closed, programStepOf('e', { title: 'On a tablet', required: false })];
     const { rerender } = show(followedOf(programOf(all), { started_at: null }));
