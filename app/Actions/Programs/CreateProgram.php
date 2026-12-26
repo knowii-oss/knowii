@@ -22,7 +22,8 @@ class CreateProgram implements CreatesPrograms
 
     /**
      * Create a program (#1861, ADR 0085), a draft at the end of the list: the people who manage the spaces of the community.
-     * The title is enough. With `stages`, the program comes with its path (SaveProgramPath). A person who is not a member gets the answer of a community that does not exist.
+     * The title is enough. With `stages`, the program comes with its path (SaveProgramPath), and with `start_here_for` it takes a
+     * place in "Start here". A person who is not a member gets the answer of a community that does not exist.
      */
     final public function create(User $user, Community $community, array $input): Program
     {
@@ -34,7 +35,7 @@ class CreateProgram implements CreatesPrograms
         Gate::forUser($user)->authorize('manage', [Program::class, $community]);
 
         ProgramInputRules::clean($input);
-        /** @var array{title: string, emoji?: string|null, outcome?: string|null, description?: string|null} $validated */
+        /** @var array{title: string, emoji?: string|null, outcome?: string|null, description?: string|null, start_here_for?: string|null} $validated */
         $validated = Validator::make($input, ProgramInputRules::fields(true))->validate();
 
         $stages = array_key_exists('stages', $input) ? ProgramPathInputRules::validate(['stages' => $input['stages']])['stages'] : null;
@@ -45,6 +46,9 @@ class CreateProgram implements CreatesPrograms
             if ($community->programs()->count() >= Constants::MAX_PROGRAMS_PER_COMMUNITY) {
                 throw new BusinessException('A community can have at most '.Constants::MAX_PROGRAMS_PER_COMMUNITY.' programs');
             }
+            if (($validated['start_here_for'] ?? null) !== null) {
+                ProgramInputRules::ensureRoomToStartHere($community->id);
+            }
             $last = $community->programs()->max('position');
 
             // Every field is set here: the answer holds them all (data rule 7)
@@ -53,6 +57,7 @@ class CreateProgram implements CreatesPrograms
                 'emoji' => $validated['emoji'] ?? null,
                 'outcome' => $validated['outcome'] ?? null,
                 'description' => $validated['description'] ?? null,
+                'start_here_for' => $validated['start_here_for'] ?? null,
                 'state' => KnowiiProgramState::Draft,
                 'position' => is_numeric($last) ? (int) $last + 1 : 0,
                 'version' => 1,

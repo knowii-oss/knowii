@@ -2,10 +2,8 @@
 
 namespace App\Actions\Programs;
 
-use App\Constants;
 use App\Contracts\Programs\UpdatesPrograms;
 use App\Events\Programs\ProgramsChanged;
-use App\Exceptions\BusinessException;
 use App\Models\Program;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -15,8 +13,6 @@ use Illuminate\Support\Facades\Validator;
 
 class UpdateProgram implements UpdatesPrograms
 {
-    public const string START_HERE_IS_FULL = '"Start here" has '.Constants::MAX_PROGRAMS_TO_START_HERE.' programs already. Take one out first';
-
     /**
      * Change the fields of a program (#1861, ADR 0085): the people who manage the spaces of the community. Only the fields of
      * the request change, and null clears one. The address (the slug) stays after a change of the title. A published program
@@ -41,7 +37,7 @@ class UpdateProgram implements UpdatesPrograms
             $startsHere = ($validated['start_here_for'] ?? null) !== null;
             $stored = ProgramInputRules::lock($program, $expectedVersion, $startsHere);
             if ($startsHere && $stored->start_here_for === null) {
-                self::ensureRoomToStartHere($stored);
+                ProgramInputRules::ensureRoomToStartHere($stored->community_id);
             }
             $stored->fill($validated);
             $newPath = $stages !== null && SaveProgramPath::write($user, $stored, $stages);
@@ -61,18 +57,5 @@ class UpdateProgram implements UpdatesPrograms
         }
 
         return $saved;
-    }
-
-    /**
-     * The caller holds the row of the community, so two managers cannot pass the limit together. A draft takes its place too
-     *
-     * @throws BusinessException
-     */
-    private static function ensureRoomToStartHere(Program $program): void
-    {
-        $marked = Program::query()->where('community_id', $program->community_id)->whereNotNull('start_here_for')->count();
-        if ($marked >= Constants::MAX_PROGRAMS_TO_START_HERE) {
-            throw new BusinessException(self::START_HERE_IS_FULL, errors: ['start_here_for' => [self::START_HERE_IS_FULL]]);
-        }
     }
 }

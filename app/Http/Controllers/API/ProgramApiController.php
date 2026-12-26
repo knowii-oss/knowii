@@ -47,6 +47,8 @@ class ProgramApiController extends Controller
 
     private const string EMOJI = 'One emoji, or null for none';
 
+    private const string START_HERE_FOR = 'For whom the program is a start, in the words of the managers (160 characters at most, one line): the program is then in the list "Start here", which has 3 programs at most. Null takes it out';
+
     private const string OUTCOME = 'What a person has at the end (200 characters at most, one line). A published program always has one';
 
     private const string DESCRIPTION = 'Plain text of several lines (1000 characters at most)';
@@ -108,14 +110,15 @@ class ProgramApiController extends Controller
     #[BodyParameter('emoji', description: self::EMOJI, required: false, type: 'string|null', example: '🌱')]
     #[BodyParameter('outcome', description: self::OUTCOME, required: false, type: 'string|null', example: 'A small set of notes that you use each day')]
     #[BodyParameter('description', description: self::DESCRIPTION, required: false, type: 'string|null')]
+    #[BodyParameter('start_here_for', description: self::START_HERE_FOR, required: false, type: 'string|null', example: 'You are new to notes')]
     #[BodyParameter('stages', description: self::STAGES_WITH_WORDS, required: false, type: self::STAGES_TYPE)]
     #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
     #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
-    #[OpenApiResponse(422, 'The community has 50 programs, it is a personal community, or a rule refuses the path: `errors` then holds the messages by place', type: 'array{message: string, errors?: array<string, list<string>>}')]
+    #[OpenApiResponse(422, 'The community has 50 programs, it is a personal community, "Start here" has 3 programs already (`errors.start_here_for`), or a rule refuses the path: `errors` then holds the messages by place', type: 'array{message: string, errors?: array<string, list<string>>}')]
     final public function store(Request $request, Community $community): JsonResponse
     {
         $user = self::user($request);
-        $program = app(CreatesPrograms::class)->create($user, $community, $request->only(['title', 'emoji', 'outcome', 'description', 'stages']));
+        $program = app(CreatesPrograms::class)->create($user, $community, $request->only(['title', 'emoji', 'outcome', 'description', 'start_here_for', 'stages']));
 
         return self::created(self::withPath($user, $program), 'Program created');
     }
@@ -163,7 +166,7 @@ class ProgramApiController extends Controller
     #[BodyParameter('outcome', description: self::OUTCOME, required: false, type: 'string|null', example: 'A small set of notes that you use each day')]
     #[BodyParameter('description', description: self::DESCRIPTION, required: false, type: 'string|null')]
     #[BodyParameter('stages', description: self::STAGES_WITH_WORDS, required: false, type: self::STAGES_TYPE)]
-    #[BodyParameter('start_here_for', description: 'For whom the program is a start, in the words of the managers (160 characters at most, one line): the program is then in the list "Start here", which has 3 programs at most. Null takes it out', required: false, type: 'string|null', example: 'You are new to notes')]
+    #[BodyParameter('start_here_for', description: self::START_HERE_FOR, required: false, type: 'string|null', example: 'You are new to notes')]
     #[BodyParameter('expected_version', description: self::EXPECTED_VERSION, required: false, type: 'int', example: 3)]
     #[OpenApiResponse(409, 'The stored version is not the `expected_version`: nothing was saved, and `data` holds the program of now', type: 'array{message: string, data: '.ProgramResource::class.'}')]
     #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
