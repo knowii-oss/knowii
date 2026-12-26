@@ -30,6 +30,10 @@ export interface StepPickerProps {
    */
   replacing?: string | undefined;
   /**
+   * Where the steps go, when the program has several stages (#1865): "stage 2"
+   */
+  stageName?: string | undefined;
+  /**
    * The cuids of what is a step already: a target is a step of a program once
    */
   used: ReadonlySet<string>;
@@ -105,6 +109,7 @@ export function StepPicker({
   replacing,
   used,
   lessonsUsedOf,
+  stageName,
   room,
   chosen,
   onChoose,
@@ -634,7 +639,7 @@ export function StepPicker({
         onAfterClose();
       }}
       size="lg"
-      title={single ? 'Choose another target' : 'Add steps'}
+      title={single ? 'Choose another target' : stageName ? `Add steps to ${stageName}` : 'Add steps'}
       description={
         single ? (
           <>

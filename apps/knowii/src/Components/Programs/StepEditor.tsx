@@ -1,11 +1,17 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { useId } from 'react';
 import type { Community, ProgramStep } from '@knowii/common';
-import { characterCount, MAX_LENGTH_PROGRAM_STEP_ONLY_IF, MAX_LENGTH_PROGRAM_STEP_TITLE, PAGE_URL } from '@knowii/common';
+import {
+  characterCount,
+  MAX_LENGTH_PROGRAM_STEP_ONLY_IF,
+  MAX_LENGTH_PROGRAM_STEP_TITLE,
+  MAX_STAGES_PER_PROGRAM,
+  PAGE_URL,
+} from '@knowii/common';
 import { FaArrowDown, FaArrowUp, FaArrowUpRightFromSquare, FaChevronDown, FaLock, FaTrash, FaTriangleExclamation } from 'react-icons/fa6';
 import { Button, CharacterCount, Checkbox, cn, InputError, InputLabel, Select, TextInput, useAccountTimeZone } from '@/Components/ui';
-import type { EditStep, StepError, StepField } from './path-editor';
-import { aboutTarget, isOnHold, nameOf, numbersOf, titleOf, webAddressIn } from './path-editor';
+import type { EditStage, EditStep, StepError, StepField } from './path-editor';
+import { aboutTarget, isOnHold, nameOf, numbersOf, stepsIn, titleOf, webAddressIn } from './path-editor';
 import { aboutOf, eventState, hostOf, hrefOfTarget } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
 
@@ -18,17 +24,28 @@ export interface StepEditorProps {
    */
   number: number | null;
   steps: EditStep[];
+  stages: EditStage[];
   open: boolean;
   error: StepError | undefined;
   onOpen: (open: boolean) => void;
   onEdit: (changes: Partial<EditStep>) => void;
-  onPlace: (to: number, by: 'up' | 'down' | 'place') => void;
+  onMove: (by: 'up' | 'down') => void;
+  /**
+   * To a place in a stage. `from` is the list that the person used: after a new stage, it keeps the focus, because "Place" is
+   * beside it
+   */
+  onPlace: (stage: string, at: number, from: 'stage' | 'place') => void;
+  /**
+   * A new stage begins with this step
+   */
+  onSplit: () => void;
   onRemove: () => void;
   onReplace: () => void;
 }
 
 export const stepTitleId = (step: Pick<EditStep, 'key'>): string => `step-title-${step.key}`;
 export const stepMoveId = (step: Pick<EditStep, 'key'>, by: 'up' | 'down'): string => `step-${by}-${step.key}`;
+export const stepStageId = (step: Pick<EditStep, 'key'>): string => `step-stage-${step.key}`;
 export const stepFieldId = (step: Pick<EditStep, 'key'>, field: StepField): string => `step-field-${field}-${step.key}`;
 
 const block = 'flex flex-col';
@@ -46,11 +63,14 @@ export function StepEditor({
   index,
   number,
   steps,
+  stages,
   open,
   error,
   onOpen,
   onEdit,
+  onMove,
   onPlace,
+  onSplit,
   onRemove,
   onReplace,
 }: StepEditorProps) {
@@ -64,6 +84,7 @@ export function StepEditor({
   const about = step.gone
     ? PROGRAM_WORDS.aboutStep(step.type, null)
     : `${step.target ? aboutOf(asShown(step, minutes), { zone }) : PROGRAM_WORDS.aboutStep(step.type, minutes, host)}${minutes === null ? ', no time yet' : ''}`;
+  const stageAt = stages.findIndex((stage) => stage.key === step.stage);
 
   const move = (by: 'up' | 'down'): ReactNode => (
     <Button
@@ -72,8 +93,10 @@ export function StepEditor({
       id={stepMoveId(step, by)}
       className="size-11 md:@xl:size-9"
       aria-label={`Move ${by}: ${nameOf(step)}`}
-      aria-disabled={(by === 'up' ? index === 0 : index === steps.length - 1) || undefined}
-      onClick={() => onPlace(index + (by === 'up' ? -1 : 1), by)}
+      aria-disabled={
+        (by === 'up' ? index === 0 && stageAt === 0 : index === steps.length - 1 && stageAt === stages.length - 1) || undefined
+      }
+      onClick={() => onMove(by)}
     >
       {by === 'up' ? <FaArrowUp aria-hidden="true" /> : <FaArrowDown aria-hidden="true" />}
     </Button>
@@ -158,12 +181,13 @@ export function StepEditor({
           panelId={panelId}
           community={community}
           step={step}
-          index={index}
           steps={steps}
+          stages={stages}
           error={error}
           onClose={() => onOpen(false)}
           onEdit={onEdit}
           onPlace={onPlace}
+          onSplit={onSplit}
           onRemove={onRemove}
           onReplace={onReplace}
         />
@@ -222,12 +246,25 @@ function timeHelp({ type, textMinutes }: EditStep): string {
   return `About ${timeText(textMinutes)} to read. Add the time to do it.`;
 }
 
-type StepFieldsProps = Omit<StepEditorProps, 'open' | 'number' | 'onOpen'> & { panelId: string; onClose: () => void };
+type StepFieldsProps = Omit<StepEditorProps, 'open' | 'number' | 'onOpen' | 'onMove' | 'index'> & { panelId: string; onClose: () => void };
 
 /**
  * The words of the open step. Escape closes them, and the focus goes back to the title of the step
  */
-function StepFields({ panelId, community, step, index, steps, error, onClose, onEdit, onPlace, onRemove, onReplace }: StepFieldsProps) {
+function StepFields({
+  panelId,
+  community,
+  step,
+  steps,
+  stages,
+  error,
+  onClose,
+  onEdit,
+  onPlace,
+  onSplit,
+  onRemove,
+  onReplace,
+}: StepFieldsProps) {
   const isPage = step.type !== 'link';
   const id = (field: StepField) => stepFieldId(step, field);
   const errorOf = (field: StepField) => (error?.field === field ? error.text : undefined);
@@ -235,7 +272,11 @@ function StepFields({ panelId, community, step, index, steps, error, onClose, on
     [...(errorOf(field) === undefined ? [] : [`${id(field)}-error`]), ...ids].join(' ') || undefined;
   // With the number that the members see, a step is easy to find in a long list
   const numbers = numbersOf(steps);
-  const others = steps.flatMap((other, at) => (other.key === step.key ? [] : [{ name: nameOf(other), number: numbers[at] ?? null }]));
+  const inStage = stepsIn(steps, step.stage);
+  const place = inStage.findIndex((other) => other.key === step.key);
+  const others = steps.flatMap((other, at) =>
+    other.key === step.key || other.stage !== step.stage ? [] : [{ name: nameOf(other), number: numbers[at] ?? null }],
+  );
   const places = [
     { value: '0', label: 'First' },
     ...others.map(({ name, number }, at) => ({ value: String(at + 1), label: `After: ${number === null ? '' : `${number}. `}${name}` })),
@@ -308,7 +349,12 @@ function StepFields({ panelId, community, step, index, steps, error, onClose, on
           {hasNumber && 'Write names, not numbers: the order can change.'}
         </p>
       </div>
-      <div className="grid grid-cols-1 gap-4 @md:grid-cols-[10rem_minmax(0,1fr)]">
+      <div
+        className={cn(
+          'grid items-start gap-4',
+          stages.length > 1 ? '@xl:grid-cols-[9rem_minmax(0,2fr)_minmax(0,3fr)]' : '@xl:grid-cols-[10rem_minmax(0,1fr)]',
+        )}
+      >
         <div className={block}>
           <InputLabel htmlFor={id('minutes')}>Minutes</InputLabel>
           <TextInput
@@ -327,14 +373,29 @@ function StepFields({ panelId, community, step, index, steps, error, onClose, on
             {timeHelp(step)}
           </p>
         </div>
+        {stages.length > 1 && (
+          <div className={block}>
+            <InputLabel>Stage</InputLabel>
+            <div className="mt-1">
+              <Select
+                id={stepStageId(step)}
+                aria-label={`Stage of: ${nameOf(step)}`}
+                options={stages.map((stage, at) => ({ value: stage.key, label: `${at + 1}. ${stage.title.trim() || 'No title yet'}` }))}
+                value={step.stage}
+                // At the end of the other stage: "Place" is beside, for another place in it
+                onChange={(stage) => stage !== step.stage && onPlace(stage, stepsIn(steps, stage).length, 'stage')}
+              />
+            </div>
+          </div>
+        )}
         <div className={block}>
           <InputLabel>Place</InputLabel>
           <div className="mt-1">
             <Select
               aria-label={`Place of: ${nameOf(step)}`}
               options={places}
-              value={String(index)}
-              onChange={(value) => onPlace(Number(value), 'place')}
+              value={String(place)}
+              onChange={(value) => onPlace(step.stage, Number(value), 'place')}
             />
           </div>
         </div>
@@ -381,6 +442,11 @@ function StepFields({ panelId, community, step, index, steps, error, onClose, on
           >
             Open the {step.type} in a new tab
           </a>
+        )}
+        {place > 0 && stages.length < MAX_STAGES_PER_PROGRAM && (
+          <Button size="sm" variant="secondary" className={small} onClick={onSplit}>
+            Start a new stage here
+          </Button>
         )}
         {isPage && (
           <Button

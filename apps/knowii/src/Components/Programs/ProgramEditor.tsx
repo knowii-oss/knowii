@@ -7,6 +7,7 @@ import {
   Badge,
   Button,
   buttonClasses,
+  Callout,
   cn,
   ConfirmDialog,
   DropdownMenu,
@@ -16,16 +17,32 @@ import {
   useFocusAfterRender,
 } from '@/Components/ui';
 import { ConflictDialog } from './ConflictDialog';
-import type { CommunityTarget, EditStep, PickedTarget } from './path-editor';
-import { isWord, newStep, previewOf, titleOf } from './path-editor';
-import { addStepsId, PathEditor } from './PathEditor';
+import { DeleteStageDialog } from './DeleteStageDialog';
+import type { CommunityTarget, EditStage, EditStep, PickedTarget } from './path-editor';
+import {
+  isStageField,
+  isWord,
+  newStage,
+  newStep,
+  previewOf,
+  stageBeside,
+  stageCounts,
+  stageFieldId,
+  stageOfAddSteps,
+  stepsIn,
+  titleOf,
+} from './path-editor';
+import { addStageId, addStepsId, PathEditor } from './PathEditor';
+import { ProgramStages } from './ProgramStages';
+import { hasStages } from './program-steps';
+import { stageMoveId } from './StageEditor';
 import { PROGRAM_WORDS } from './program-words';
 import { ProgramHeader } from './ProgramHeader';
 import { ProgramSteps } from './ProgramSteps';
 import type { OptionalWord } from './ProgramWordsFields';
 import { isOptionalWord, ProgramWordsFields } from './ProgramWordsFields';
 import { SaveBar } from './SaveBar';
-import { stepFieldId, stepMoveId, stepTitleId } from './StepEditor';
+import { stepFieldId, stepStageId, stepMoveId, stepTitleId } from './StepEditor';
 import { StepPicker } from './StepPicker';
 import type { EditorPlace } from './use-program-draft';
 import { useProgramDraft } from './use-program-draft';
@@ -51,8 +68,11 @@ export interface ProgramEditorProps {
 export function ProgramEditor({ account, community, program }: ProgramEditorProps) {
   const id = useId();
   const [view, setView] = useState<'edit' | 'member'>('edit');
+  // The page that made it says so one time: the address loses it at the first save
+  const [madeFromCourse] = useState(() => new URLSearchParams(window.location.search).get('made') === 'from-course');
   const [openStep, setOpenStep] = useState<string | null>(null);
-  const [picker, setPicker] = useState<{ replacing?: string } | null>(null);
+  const [picker, setPicker] = useState<{ replacing?: string; stage?: string } | null>(null);
+  const [deletingStage, setDeletingStage] = useState<EditStage | null>(null);
   const [chosen, setChosen] = useState<CommunityTarget[]>([]);
   // The optional fields show when they have words, or when the person asked for them
   const [added, setAdded] = useState<OptionalWord[]>([]);
@@ -60,6 +80,7 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
   const [unpublishing, setUnpublishing] = useState(false);
   const wentToDraft = useRef(false);
   const focusAfterRender = useFocusAfterRender();
+  const firstStage = useRef('');
   // The picker is a window: what gets the focus after it waits until it is closed
   const afterPicker = useRef<string | null>(null);
 
@@ -98,15 +119,20 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
     if (isWord(place)) {
       focusOn(`${id}-${place}`);
     } else {
-      focusOn(place === 'steps' ? addStepsId(id) : stepTitleId({ key: place }));
+      const stage = place === 'steps' ? firstStage.current : stageOfAddSteps(place);
+      focusOn(stage === undefined ? (isStageField(place) ? place : stepTitleId({ key: place })) : addStepsId(id, stage));
     }
   };
 
   const editor = useProgramDraft({ account, community, program, goTo });
   const { draft, path, state, isPublic, asked, missing, conflict, kept } = editor;
-  const { steps } = draft;
+  const { stages, steps } = draft;
+  useEffect(() => {
+    firstStage.current = stages[0]?.key ?? '';
+  });
   const stored = editor.base.program;
-  const missingAt = (place: string) => (asked ? missing.find((line) => line.at === place)?.text : undefined);
+  const missingAt = (place: string) =>
+    editor.stageErrors.get(place) ?? (asked ? missing.find((line) => line.at === place)?.text : undefined);
   const preview = previewOf(draft, stored);
 
   // The rest of the page waits for the answer, so the question has the focus. The region, not a button: no key answers by accident
@@ -146,6 +172,10 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
     }
   };
 
+  // Below the stages, where the next one is added. A program without a step has no such button yet
+  const afterStagesId = (left: EditStage[], leftSteps: EditStep[]) =>
+    leftSteps.length > 0 || left.length > 1 ? addStageId(id) : addStepsId(id, left[0]?.key ?? '');
+
   const undo = () => {
     const last = path.history.at(-1);
     if (!last) {
@@ -153,11 +183,17 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
     }
     const now = new Set(steps.map((step) => step.key));
     const back = last.steps.find((step) => !now.has(step.key));
-    // The step that comes back, else where the person is, else the button below the list
-    if (back) {
+    const stageBack = last.stages.length > 1 ? last.stages.find((stage) => !stages.some(({ key }) => key === stage.key)) : undefined;
+    // The stage or the step that comes back, else where the person is, else the button below the list
+    if (stageBack) {
+      focusOn(stageFieldId(stageBack, 'title'));
+    } else if (back) {
       focusOn(stepTitleId(back));
+    } else if (last.stages.length < stages.length) {
+      focusOn(afterStagesId(last.stages, last.steps));
     } else if (path.history.length === 1 || last.steps.length < steps.length) {
-      focusOn(addStepsId(id));
+      const added = steps.find((step) => !last.steps.some(({ key }) => key === step.key));
+      focusOn(addStepsId(id, added?.stage ?? last.stages.at(-1)?.key ?? ''));
     }
     editor.changePath({ do: 'undo' });
   };
@@ -193,15 +229,50 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const place = (step: EditStep, to: number, by: 'up' | 'down' | 'place') => {
-    focusOn(by === 'place' ? stepTitleId(step) : stepMoveId(step, by));
-    editor.changePath({ do: 'place', key: step.key, to });
+  const move = (step: EditStep, by: 'up' | 'down') => {
+    focusOn(stepMoveId(step, by));
+    editor.changePath({ do: 'move', key: step.key, by });
+  };
+  const place = (step: EditStep, stage: string, at: number, from: 'stage' | 'place') => {
+    focusOn(from === 'stage' ? stepStageId(step) : stepTitleId(step));
+    editor.changePath({ do: 'place', key: step.key, stage, at });
+  };
+  // A new stage begins with its title
+  const split = (step: EditStep) => {
+    const stage = newStage();
+    setOpenStep(null);
+    focusOn(stageFieldId(stage, 'title'));
+    editor.changePath({ do: 'split', key: step.key, stage });
+  };
+  const addStage = () => {
+    const stage = newStage();
+    focusOn(stageFieldId(stage, 'title'));
+    editor.changePath({ do: 'add stage', stage });
+  };
+  const moveStage = (stage: EditStage, by: 'up' | 'down') => {
+    focusOn(stageMoveId(stage, by));
+    editor.changePath({ do: 'move stage', stage: stage.key, by });
+  };
+  const afterDelete = useRef<string | null>(null);
+  const removeStage = (stage: EditStage, keeps: boolean) => {
+    const beside = stageBeside(stages, stage.key);
+    if (beside) {
+      const goesTo =
+        stages.length === 2 ? afterStagesId([beside], keeps ? steps : stepsIn(steps, beside.key)) : stageFieldId(beside, 'title');
+      if (deletingStage === null) {
+        focusOn(goesTo);
+      } else {
+        // The window gives the focus back first
+        afterDelete.current = goesTo;
+      }
+    }
+    editor.changePath({ do: 'remove stage', stage: stage.key, keeps });
   };
 
   const remove = (step: EditStep, index: number) => {
     const next = steps[index + 1] ?? steps[index - 1];
     setOpenStep(null);
-    focusOn(next ? stepTitleId(next) : addStepsId(id));
+    focusOn(next ? stepTitleId(next) : addStepsId(id, step.stage));
     editor.changePath({ do: 'remove', key: step.key });
   };
 
@@ -216,10 +287,11 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
       editor.changePath({ do: 'replace', key: replaced.key, step });
       afterPicker.current = stepTitleId(step);
     } else {
-      editor.changePath({ do: 'add', steps: targets.map((one) => newStep(one)) });
+      const stage = picker?.stage ?? stages.at(-1)?.key ?? '';
+      editor.changePath({ do: 'add', steps: targets.map((one) => newStep(one)), stage });
       setChosen([]);
       // "Add steps", below the new steps: the next Tab is "Undo", then the save
-      afterPicker.current = addStepsId(id);
+      afterPicker.current = addStepsId(id, stage);
     }
     setPicker(null);
   };
@@ -294,6 +366,12 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
         </div>
       </div>
 
+      {madeFromCourse && state === 'draft' && view === 'edit' && (
+        <Callout title={PROGRAM_WORDS.madeFromCourse}>
+          {stages.length > 1 ? PROGRAM_WORDS.madeWithStages : PROGRAM_WORDS.madeWithoutStages}
+        </Callout>
+      )}
+
       {view === 'edit' ? (
         <div inert={kept.isThere} className="flex flex-col gap-10 inert:opacity-50">
           <ProgramWordsFields
@@ -314,24 +392,49 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
           <PathEditor
             id={id}
             community={community}
+            stages={stages}
             steps={steps}
-            facts={steps.length > 0 && preview.counts.steps === 0 ? 'No required step yet' : PROGRAM_WORDS.facts(preview.counts)}
+            factsOf={(stage) => {
+              const counts = stageCounts(steps, stage);
+              return counts.steps > 0
+                ? PROGRAM_WORDS.stageFacts(counts)
+                : stepsIn(steps, stage).length > 0
+                  ? 'No required step yet'
+                  : 'No step yet';
+            }}
+            missingAt={missingAt}
+            facts={
+              steps.length > 0 && preview.counts.steps === 0
+                ? 'No required step yet'
+                : PROGRAM_WORDS.facts({ ...preview.counts, stages: stages.length })
+            }
             openStep={openStep}
             errors={editor.stepErrors}
             missing={missingAt('steps')}
             onOpenStep={openAt}
             onEdit={(step, changes) => editor.changePath({ do: 'edit', key: step.key, changes })}
+            onMove={move}
             onPlace={place}
+            onSplit={split}
+            onAddStage={addStage}
+            onEditStage={(stage, changes) => editor.changePath({ do: 'edit stage', stage: stage.key, changes })}
+            onMoveStage={moveStage}
+            // An empty stage goes at once: "Undo" brings it back
+            onDeleteStage={(stage) => (stepsIn(steps, stage.key).length > 0 ? setDeletingStage(stage) : removeStage(stage, false))}
             onRemove={remove}
             onReplace={(step) => setPicker({ replacing: step.key })}
-            onAdd={() => setPicker({})}
+            onAdd={(stage) => setPicker({ stage })}
             onUntimed={(step) => goTo({ step: step.key, field: 'minutes' })}
           />
         </div>
       ) : (
         <article aria-labelledby={`${id}-preview`} className="flex flex-col gap-10">
           <ProgramHeader community={community} program={preview} titleId={`${id}-preview`} titleAs="h2" />
-          {preview.stages?.[0] && <ProgramSteps community={community} stage={preview.stages[0]} program={preview} />}
+          {hasStages(preview) ? (
+            <ProgramStages community={community} program={preview} />
+          ) : (
+            preview.stages?.[0] && <ProgramSteps community={community} stage={preview.stages[0]} program={preview} />
+          )}
         </article>
       )}
 
@@ -358,12 +461,30 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
         onShowConflict={conflict.theirs !== null ? conflict.show : undefined}
       />
 
+      <DeleteStageDialog
+        stage={deletingStage}
+        stages={stages}
+        steps={deletingStage ? stepsIn(steps, deletingStage.key).length : 0}
+        hasMarks={deletingStage?.cuid !== undefined && isPublic}
+        onClose={() => setDeletingStage(null)}
+        onAfterClose={() => {
+          const wanted = afterDelete.current;
+          afterDelete.current = null;
+          if (wanted !== null) {
+            // The window gives the focus back in this turn
+            window.setTimeout(() => focusOn(wanted), 0);
+          }
+        }}
+        onDelete={(keeps) => deletingStage && removeStage(deletingStage, keeps)}
+      />
+
       <StepPicker
         community={community}
         open={picker !== null}
         replacing={replaced ? titleOf(replaced) : undefined}
         used={new Set(others.flatMap((step) => step.page?.cuid ?? step.target?.cuid ?? []))}
         lessonsUsedOf={new Set(others.flatMap((step) => (step.type === 'lesson' && step.page ? [step.page.space.cuid] : [])))}
+        stageName={stages.length > 1 && picker?.stage ? `stage ${stages.findIndex((stage) => stage.key === picker.stage) + 1}` : undefined}
         room={MAX_STEPS_PER_PROGRAM - steps.length}
         chosen={chosen}
         onChoose={setChosen}

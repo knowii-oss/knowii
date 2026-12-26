@@ -6,7 +6,7 @@ import { EDIT_PROGRAM_URL, HttpStatus, knowiiApiClient, PROGRAMS_URL, programWor
 import { useForm, useWatch } from 'react-hook-form';
 import { leaveWithoutQuestion } from '@/Components/LeaveGuard/LeaveGuard';
 import { addressOfNewItem } from '@/same-page';
-import type { Missing, PathAction, ProgramDraft, StepError, StepField } from './path-editor';
+import type { Missing, PathAction, ProgramDraft, StageWord, StepError, StepField } from './path-editor';
 import {
   afterSave,
   asNewProgram,
@@ -14,12 +14,15 @@ import {
   draftOf,
   EMPTY_DRAFT,
   inputOf,
+  longStageWords,
   mergeMine,
   missingOf,
   onRowsOf,
   pathOf,
   pathReducer,
+  refusedStageWords,
   refusedSteps,
+  stageFieldId,
   stepErrorOf,
   WORDS,
 } from './path-editor';
@@ -120,10 +123,12 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
   const [base, setBase] = useState<Base>(() => ({ program, draft: program === null ? EMPTY_DRAFT : draftOf(program) }));
   const form = useForm<ProgramWords>({ resolver: zodResolver(programWordsSchema), defaultValues: base.draft.words });
   const words = useWatch({ control: form.control }) as ProgramWords;
-  const [path, change] = useReducer(pathReducer, base.draft.steps, pathOf);
+  const [path, change] = useReducer(pathReducer, base.draft, pathOf);
   const [note, setNote] = useState<SaveNote | null>(null);
   const [busy, setBusy] = useState<'save' | 'publish' | null>(null);
   const [stepErrors, setStepErrors] = useState<ReadonlyMap<string, StepError>>(new Map());
+  // By the id of the field
+  const [stageErrors, setStageErrors] = useState<ReadonlyMap<string, string>>(new Map());
   // The person asked to publish: from now on the page says what is missing
   const [asked, setAsked] = useState(false);
   // The version of another manager that refused the last save
@@ -132,7 +137,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
   // A save said that the program is not there any more
   const [isDeleted, setIsDeleted] = useState(false);
 
-  const draft: ProgramDraft = { words, steps: path.steps };
+  const draft: ProgramDraft = { words, stages: path.stages, steps: path.steps };
   const state = stateOf(base.program);
   const isPublic = state !== null && state !== 'draft';
   const dirty = changedParts(base.draft, draft).length > 0;
@@ -159,9 +164,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
       }
       form.reset(now.words);
       change(
-        again === undefined
-          ? { do: 'load', steps: now.steps }
-          : { do: 'saved', steps: now.steps, stored: next.draft.steps, keepsMessage: again === 'loaded' },
+        again === undefined ? { do: 'load', path: now } : { do: 'saved', path: now, stored: next.draft, keepsMessage: again === 'loaded' },
       );
     },
     [form],
@@ -176,7 +179,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     return found !== null && changedParts(base.draft, found.draft).length > 0 ? found : null;
   });
   const keptAt = useRef(key);
-  const { steps: stepsNow } = path;
+  const { stages: stagesNow, steps: stepsNow } = path;
   useEffect(() => {
     if (kept !== null) {
       return;
@@ -191,12 +194,12 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
         version: base.program?.version ?? null,
         state: stateOf(base.program),
         base: base.draft,
-        draft: { words, steps: stepsNow },
+        draft: { words, stages: stagesNow, steps: stepsNow },
       });
     } else {
       forgetDraft(key);
     }
-  }, [kept, key, dirty, base, words, stepsNow]);
+  }, [kept, key, dirty, base, words, stagesNow, stepsNow]);
 
   /**
    * The answer to "You have changes that are not saved". An older version goes through the window of a conflict
@@ -314,14 +317,21 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
   };
 
   const refused = (result: Extract<ApiResult<never>, { ok: false }>, sent: ProgramDraft, isNew: boolean) => {
-    const steps = refusedSteps(result.errors, sent.steps);
+    const steps = refusedSteps(result.errors, sent);
+    const stageWords = refusedStageWords(result.errors, sent.stages);
+    const [stageWord] = stageWords;
     setStepErrors(steps);
+    setStageErrors(stageWords);
     const field = WORDS.find((name) => result.errors[name]?.[0] !== undefined);
     if (field !== undefined) {
       form.setError(field, { type: 'server', message: field === 'emoji' ? 'Choose another emoji.' : (result.errors[field]?.[0] ?? '') });
     }
     setIsDeleted(!isNew && result.status === HttpStatus.NOT_FOUND);
     const [first] = steps.values();
+    if (field === undefined && stageWord) {
+      fail(`Not saved: ${stageWord[1]}`, stageWord[0]);
+      return;
+    }
     fail(
       field === undefined && first
         ? steps.size === 1
@@ -341,7 +351,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     isSecond = false,
   ): Promise<typeof CONFLICT | void> => {
     const parts = changedParts(from.draft, sent);
-    const input = inputOf(sent, parts, from.program?.stages?.[0]?.cuid);
+    const input = inputOf(sent, parts);
     const result: ApiReplaceResult<Program> =
       from.program === null
         ? await programs.create(community.cuid, { ...input, title: sent.words.title.trim() })
@@ -423,6 +433,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     setBusy(kind);
     setNote(null);
     setStepErrors(new Map());
+    setStageErrors(new Map());
     try {
       return await task();
     } finally {
@@ -454,6 +465,13 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
         field === 'title' && words.title.trim().length < 3 ? 'Not saved: write a title first.' : 'Not saved: a text is too long.',
         field,
       );
+      return false;
+    }
+    const long = longStageWords(path.stages);
+    setStageErrors(long);
+    const [firstLong] = long.keys();
+    if (firstLong !== undefined) {
+      fail('Not saved: a text is too long.', firstLong);
       return false;
     }
     const wrong = new Map(
@@ -593,6 +611,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     missing: missingOf(draft),
     wordErrors: form.formState.errors,
     stepErrors,
+    stageErrors,
     write: (word: keyof ProgramWords, value: string) => {
       setNote(null);
       form.clearErrors(word);
@@ -602,6 +621,10 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
       setNote(null);
       if ('key' in action) {
         setStepErrors((was) => (was.has(action.key) ? new Map([...was].filter(([key]) => key !== action.key)) : was));
+      }
+      if (action.do === 'edit stage') {
+        const written = Object.keys(action.changes).map((word) => stageFieldId({ key: action.stage }, word as StageWord));
+        setStageErrors((was) => new Map([...was].filter(([field]) => !written.includes(field))));
       }
       change(action);
     },

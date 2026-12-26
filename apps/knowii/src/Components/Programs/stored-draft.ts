@@ -15,6 +15,7 @@ const PREFIX = 'knowii:program-draft:';
 const stepSchema = z.object({
   key: z.string(),
   cuid: z.string().optional(),
+  stage: z.string(),
   type: programStepTypeSchema,
   target: programStepSchema.shape.target,
   event: programStepSchema.shape.event,
@@ -31,8 +32,10 @@ const stepSchema = z.object({
   canOpen: z.boolean(),
   gone: z.boolean(),
 });
+const stageSchema = z.object({ key: z.string(), cuid: z.string().optional(), title: z.string(), text: z.string(), result: z.string() });
 const draftSchema = z.object({
   words: z.object({ title: z.string(), emoji: z.string(), outcome: z.string(), description: z.string(), start_here_for: z.string() }),
+  stages: z.array(stageSchema).min(1),
   steps: z.array(stepSchema),
 });
 const storedSchema = z.object({
