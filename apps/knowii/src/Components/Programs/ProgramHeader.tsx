@@ -4,6 +4,8 @@ import type { BadgeVariant } from '@/Components/ui';
 import { Badge, buttonClasses, cn, LinkButton } from '@/Components/ui';
 import { firstOpenStep, firstWayIn, goneStepsOf, lockedSpaceHref, stepHost } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
+import { ProgramAction } from './ProgramAction';
+import type { ProgramFollow } from './use-program-progress';
 
 /**
  * A longer title takes a smaller size, so that the one action stays on the first screen of a phone
@@ -17,14 +19,20 @@ export interface ProgramHeaderProps {
    * The id of the title, which names the page
    */
   titleId: string;
+  /**
+   * What the person does with the program (#1864). Without it, or when they cannot start it, the page is only to read
+   */
+  follow?: ProgramFollow | undefined;
 }
 
 /**
  * The top of the page of a program (#1862, design 6.2): what the person has at the end, how long it takes and what to open
  * first, in this order. The rest of the text comes after the action.
  */
-export function ProgramHeader({ community, program, titleId }: ProgramHeaderProps) {
+export function ProgramHeader({ community, program, titleId, follow }: ProgramHeaderProps) {
   const closed = program.counts.closed ?? 0;
+  const isCompleted = Boolean(program.progress?.completed_at);
+  const followsIt = follow !== undefined && (program.can_start === true || Boolean(program.progress?.started_at));
   return (
     <header className="flex flex-col gap-6">
       <TeamLine community={community} program={program} />
@@ -49,7 +57,8 @@ export function ProgramHeader({ community, program, titleId }: ProgramHeaderProp
         </div>
         {program.outcome && (
           <p className="text-xl leading-snug wrap-break-word">
-            <span className="font-bold">{PROGRAM_WORDS.outcomeLabel}</span> <span dir="auto">{program.outcome}</span>
+            <span className="font-bold">{isCompleted ? PROGRAM_WORDS.outcomeReached : PROGRAM_WORDS.outcomeLabel}</span>{' '}
+            <span dir="auto">{program.outcome}</span>
           </p>
         )}
         <div className="flex flex-col gap-0.5">
@@ -57,8 +66,14 @@ export function ProgramHeader({ community, program, titleId }: ProgramHeaderProp
           {closed > 0 && <p className="text-muted">{PROGRAM_WORDS.closedSteps(closed)}</p>}
         </div>
       </div>
-      <FirstAction community={community} program={program} />
-      {program.description && (
+      {followsIt ? (
+        <div data-program-action="">
+          <ProgramAction community={community} program={program} follow={follow} />
+        </div>
+      ) : (
+        <FirstAction community={community} program={program} />
+      )}
+      {program.description && !isCompleted && (
         <p dir="auto" className="wrap-break-word whitespace-pre-line">
           {program.description}
         </p>
@@ -101,7 +116,7 @@ const actionSize = 'w-full @md:w-auto';
 /**
  * The one action of the page: the first step that is open. Without one, the way to a closed step
  */
-function FirstAction({ community, program }: Omit<ProgramHeaderProps, 'titleId'>) {
+function FirstAction({ community, program }: Pick<ProgramHeaderProps, 'community' | 'program'>) {
   const first = firstOpenStep(community, program);
   if (first === null) {
     return (program.counts.closed ?? 0) > 0 ? <WayIn community={community} program={program} /> : null;
@@ -134,7 +149,7 @@ function FirstAction({ community, program }: Omit<ProgramHeaderProps, 'titleId'>
 /**
  * No step is open: the page of the first space that says how to get in, else the people to ask
  */
-function WayIn({ community, program }: Omit<ProgramHeaderProps, 'titleId'>) {
+function WayIn({ community, program }: Pick<ProgramHeaderProps, 'community' | 'program'>) {
   const space = firstWayIn(program);
   return space === null ? (
     <LinkButton href={route(COMMUNITY_ABOUT_URL, { communitySlug: community.slug })} size="lg" className={actionSize}>

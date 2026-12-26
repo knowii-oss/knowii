@@ -1,4 +1,5 @@
 import type { Program, ProgramCounts, ProgramStepType } from '@knowii/common';
+import { isolate } from '@knowii/common';
 import { sentence } from '@/Components/ui';
 
 export const countOf = (count: number, one: string): string => `${count} ${count === 1 ? one : `${one}s`}`;
@@ -27,6 +28,20 @@ export function roundTimeText(minutes: number): string {
 }
 
 const aboutTime = ({ minutes }: ProgramCounts): string[] => (minutes === null ? [] : [`about ${roundTimeText(minutes)}`]);
+
+/**
+ * A day as a person says it: "3 March", and "3 March 2025" for another year
+ */
+export function dayText(at: Date | string, today = new Date()): string {
+  const day = new Date(at);
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    ...(day.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }),
+  })
+    .format(day)
+    .replaceAll(' ', '\u00a0');
+}
 
 /**
  * The words of the catalog of the programs and of the page of a program (#1862), in one place. A word changes here, and
@@ -71,6 +86,51 @@ export const PROGRAM_WORDS = {
   closedNoteIn: (space: string) => sentence`Not open for you yet: it is in ${space}`,
   closedPlace: (space: string) => sentence`It is in ${space}`,
   wayIn: 'How to get access',
+
+  // The progress of the person (#1864)
+  start: 'Start this program',
+  // "The first step takes 5 min." Before the start, "next" when the person did a step already
+  firstStepTakes: (minutes: number, didSome: boolean) => `${didSome ? 'The next step' : 'The first step'} takes ${timeText(minutes)}.`,
+  onlyYou: 'Only you see your progress.',
+  didAlready: (done: number, total: number) => `You did ${done} of ${total === 1 ? 'this 1 step' : `these ${total} steps`} already.`,
+  continue: 'Continue',
+  nextLabel: 'Next:',
+  stepsDone: (done: number, total: number) => `${done} of ${countOf(total, 'step')} done`,
+  nothingOpen: 'You did everything that is open for you.',
+
+  // At the end, before the words of the managers, in the place of "At the end:"
+  outcomeReached: 'You now have:',
+  completed: 'You completed this program.',
+  completedOn: (at: Date | string) => `You completed this program on ${dayText(at)}.`,
+  newSteps: (count: number) => `${countOf(count, 'step')} ${count === 1 ? 'is' : 'are'} new since then.`,
+  otherPrograms: 'See the other programs',
+
+  // The marks
+  pressTheNumber: 'Did a step? Press its number.',
+  pressThisNumber: 'Did it? Press its number.',
+  knowAlready: 'I know this already',
+  knowTitle: (count: number) => `Mark ${countOf(count, 'step')} as done?`,
+  knowText: 'You go on after them. They stay here to read, and you can undo it.',
+  knowConfirm: (count: number) => `Mark ${countOf(count, 'step')} as done`,
+  markedAsDone: (count: number) => `${countOf(count, 'step')} marked as done.`,
+  undo: 'Undo',
+
+  leave: 'Leave this program',
+  leaveTitle: (program: string) => sentence`Leave ${program}?`,
+  leaveText: (completedAt: Date | string | null) =>
+    completedAt === null
+      ? 'What you marked as done stays. When you start again, you go on from there.'
+      : `What you marked as done stays. The day you completed it, ${dayText(completedAt)}, goes.`,
+  leaveConfirm: 'Leave the program',
+  forget: 'Also forget what I marked in this program',
+  forgetHelp: 'The lessons that you did stay done.',
+  left: (program: string) => `You left ${isolate(program)}`,
+
+  // The catalog
+  startHere: 'Start here',
+  morePrograms: 'More programs',
+  started: 'Started',
+  completedShort: (at: Date | string) => `Completed on ${dayText(at)}`,
 
   // For the people who write the programs
   states: { draft: 'Draft', published: 'Published', archived: 'Archived' } satisfies Record<NonNullable<Program['state']>, string>,

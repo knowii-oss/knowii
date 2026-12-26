@@ -1,4 +1,4 @@
-import type { Community, Program, ProgramStep } from '@knowii/common';
+import type { Community, Program, ProgramProgress, ProgramStep } from '@knowii/common';
 
 export const PROGRAM_COMMUNITY = { cuid: 'c1', name: 'Tests', slug: 'tests', visibility: 'private', is_member: true } as Community;
 
@@ -13,6 +13,8 @@ export const programStepOf = (cuid: string, changes: Partial<ProgramStep> = {}):
   required: true,
   only_if: null,
   can_open: true,
+  done: false,
+  is_new: false,
   target: { type: 'page', cuid: `page-${cuid}`, slug: `page-${cuid}`, space: { cuid: 'course', slug: 'course' } },
   ...changes,
 });
@@ -39,6 +41,7 @@ export const programOf = (steps: ProgramStep[], changes: Partial<Program> = {}, 
     outcome: 'a small set of notes that you use each day',
     description: null,
     published_at: new Date('2026-12-20T10:00:00Z'),
+    start_here_for: null,
     created_at: new Date('2026-12-20T10:00:00Z'),
     updated_at: new Date('2026-12-20T10:00:00Z'),
     counts: {
@@ -49,5 +52,25 @@ export const programOf = (steps: ProgramStep[], changes: Partial<Program> = {}, 
     },
     stages: [{ cuid: 's1', title: null, text, result: 'Ten notes', steps }],
     ...changes,
+  };
+};
+
+/**
+ * The same program for a person who started it, or who can. Its numbers are those of the marks, as the server counts them
+ */
+export const followedOf = (program: Program, progress: Partial<ProgramProgress> = {}): Program => {
+  const steps = (program.stages ?? []).flatMap((stage) => stage.steps);
+  const counting = steps.filter((step) => step.required);
+  return {
+    ...program,
+    can_start: true,
+    progress: {
+      started_at: new Date('2026-12-21T10:00:00Z'),
+      completed_at: null,
+      done: counting.filter((step) => step.done).length,
+      next_step: counting.find((step) => step.can_open && !step.done)?.cuid ?? null,
+      new_steps: 0,
+      ...progress,
+    },
   };
 };

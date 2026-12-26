@@ -1,0 +1,393 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
+import { router } from '@inertiajs/react';
+import type { ApiResult, Program, ProgramStep } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
+import { closedStepOf, followedOf, programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
+import ProgramPage from './Show';
+
+vi.mock('@inertiajs/react', () => ({
+  Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+  router: { reload: vi.fn(), visit: vi.fn(), replaceProp: vi.fn() },
+}));
+vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
+vi.mock('@/Components/Spaces/CommunityShell', () => ({ CommunityShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+
+// jsdom has no scrolling: the focus helper scrolls the element that gets the focus into view
+Element.prototype.scrollIntoView = () => undefined;
+
+let previousRoute: unknown;
+beforeAll(() => {
+  previousRoute = (globalThis as { route?: unknown }).route;
+  Object.defineProperty(globalThis, 'route', {
+    value: (name: string, params?: Record<string, string>) => `/${[name, ...Object.values(params ?? {})].join('/')}`,
+    writable: true,
+  });
+});
+afterAll(() => {
+  Object.defineProperty(globalThis, 'route', { value: previousRoute, writable: true });
+});
+
+/*
+ * The progress of a person on the page of a program (#1864, design 4). The server is a small one: it holds what is done
+ */
+const { programs } = knowiiApiClient.communities;
+const LINK = { type: 'link', url: 'https://example.com/video' } as const;
+const steps = [
+  programStepOf('a', { title: 'Write one note', minutes: 12 }),
+  programStepOf('b', { title: 'Link two notes', type: 'page' }),
+  programStepOf('c', { title: 'The video', type: 'link', target: LINK, minutes: 15 }),
+  closedStepOf('d', { title: 'Read the guide', type: 'page' }),
+  programStepOf('e', { title: 'On a tablet', required: false }),
+];
+const doneOf = (all: ProgramStep[], cuids: string[]) => all.map((step) => ({ ...step, done: cuids.includes(step.cuid) }));
+const good = <T,>(data: T): ApiResult<T> => ({ ok: true, message: 'Done', data });
+const bad = { ok: false as const, status: 0, message: 'Could not reach the server. Check your connection, then try again.', errors: {} };
+
+const pageOf = (program: Program) => (
+  <AppDataProvider>
+    <ProgramPage community={PROGRAM_COMMUNITY} spaceGroups={[]} program={program} />
+    <Toaster />
+  </AppDataProvider>
+);
+const show = (program: Program) => render(pageOf(program));
+const violations = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations;
+// The name of a step is in its row and in the name of its button
+const rowOf = (title: string) => {
+  const rows = screen.getAllByRole('listitem', { hidden: true });
+  return rows.find((row) => within(row).queryAllByText(title).length > 0) as HTMLElement;
+};
+const markOf = (title: string) => screen.getByRole('button', { name: `Mark as done: ${title}` });
+const undoOf = (title: string) => screen.getByRole('button', { name: `Undo: ${title}` });
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  vi.mocked(router.reload).mockReset();
+  vi.mocked(router.visit).mockReset();
+  vi.mocked(router.replaceProp).mockReset();
+});
+
+describe('before the start (#1864)', () => {
+  it('offers the start, how long the first step takes, and says who sees the progress', async () => {
+    show(followedOf(programOf(steps), { started_at: null }));
+
+    expect(screen.getByRole('button', { name: 'Start this program' })).toBeInTheDocument();
+    expect(screen.getByText(/The first step takes/)).toHaveTextContent('The first step takes 12 min. Only you see your progress.');
+    expect(screen.queryByRole('link', { name: /Open the first step/ })).toBeNull();
+    // The path is to read: no control, no mark
+    expect(screen.queryByRole('button', { name: /Mark as done/ })).toBeNull();
+    expect(screen.queryByText('Leave this program')).toBeNull();
+    expect(router.reload).not.toHaveBeenCalled();
+    expect(await violations()).toEqual([]);
+  });
+
+  it('counts what the person did already, and shows no mark on the rows', () => {
+    show(followedOf(programOf(doneOf(steps, ['a'])), { started_at: null }));
+
+    expect(screen.getByText('You did 1 of these 4 steps already.')).toBeInTheDocument();
+    expect(screen.getByText(/The next step takes/)).toBeInTheDocument();
+    expect(rowOf('Write one note')).not.toHaveTextContent('(done)');
+  });
+
+  it('starts, and the server opens the first step', async () => {
+    const start = vi.spyOn(programs, 'start').mockResolvedValue(good(followedOf(programOf(steps))));
+    show(followedOf(programOf(steps), { started_at: null }));
+
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Start this program' }));
+
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledWith('c1', 'p1');
+    expect(router.visit).toHaveBeenCalledWith('/programs.continue/tests/notes-that-work', expect.anything());
+  });
+
+  it('stays on the page when the first step is a web address, and the focus goes to its button', async () => {
+    const program = programOf([steps[2] as ProgramStep, steps[0] as ProgramStep]);
+    vi.spyOn(programs, 'start').mockResolvedValue(good(followedOf(program)));
+    show(followedOf(program, { started_at: null }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Start this program' }));
+
+    const next = await screen.findByRole('link', { name: 'Continue (opens in a new tab)' });
+    expect(router.visit).not.toHaveBeenCalled();
+    expect(next).toHaveAttribute('href', LINK.url);
+    await waitFor(() => expect(next).toHaveFocus());
+  });
+
+  it('says why a start did not work, and the button is there again', async () => {
+    vi.spyOn(programs, 'start').mockResolvedValue(bad);
+    show(followedOf(programOf(steps), { started_at: null }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Start this program' }));
+
+    expect(await screen.findByText(bad.message)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start this program' })).toBeEnabled();
+  });
+});
+
+describe('a started program (#1864)', () => {
+  it('continues at the next step, says how far the person is, and marks each open step at its number', async () => {
+    show(followedOf(programOf(doneOf(steps, ['a']))));
+
+    expect(screen.getByRole('link', { name: 'Continue' })).toHaveAttribute('href', '/programs.continue/tests/notes-that-work');
+    expect(screen.getByText('Next:').parentElement).toHaveTextContent('Next: Link two notes, 10 min');
+    expect(screen.getByText('1 of 4 steps done')).toBeInTheDocument();
+    expect(rowOf('Link two notes')).toHaveAttribute('aria-current', 'step');
+    expect(rowOf('Link two notes')).toHaveTextContent('Next');
+    expect(rowOf('Write one note')).toHaveTextContent('(done)');
+    expect(undoOf('Write one note')).toBeInTheDocument();
+    expect(markOf('Link two notes')).toBeInTheDocument();
+    // A closed step has no control: a lock and words
+    expect(within(rowOf('Read the guide')).queryByRole('button')).toBeNull();
+    expect(screen.getByText('Only you see your progress.')).toBeInTheDocument();
+    // The person did a step already: they know what the number does
+    expect(screen.queryByText('Did a step? Press its number.')).toBeNull();
+    expect(await violations()).toEqual([]);
+  });
+
+  it('answers a press at once, and the numbers wait for the server', async () => {
+    let answer: (result: ApiResult<Program>) => void = () => undefined;
+    const mark = vi.spyOn(programs, 'markStep').mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    show(followedOf(programOf(steps)));
+    expect(screen.getByText('Did a step? Press its number.')).toBeInTheDocument();
+
+    await userEvent.click(markOf('Write one note'));
+    const undo = undoOf('Write one note');
+    expect(undo).toHaveFocus();
+    expect(screen.getByText('0 of 4 steps done')).toBeInTheDocument();
+    // A second press before the answer changes nothing
+    await userEvent.click(undo);
+    expect(mark).toHaveBeenCalledTimes(1);
+
+    const after = followedOf(programOf(doneOf(steps, ['a'])));
+    await act(async () => answer(good(after)));
+    expect(screen.getByText('1 of 4 steps done')).toBeInTheDocument();
+    expect(undoOf('Write one note')).toHaveFocus();
+    // The history of the tab holds it too
+    expect(router.replaceProp).toHaveBeenCalledWith('program', after);
+  });
+
+  it('takes the second click of a double click for nothing', async () => {
+    const mark = vi.spyOn(programs, 'markStep').mockResolvedValue(good(followedOf(programOf(doneOf(steps, ['a'])))));
+    const unmark = vi.spyOn(programs, 'unmarkStep');
+    show(followedOf(programOf(steps)));
+
+    await userEvent.dblClick(markOf('Write one note'));
+
+    expect(mark).toHaveBeenCalledTimes(1);
+    expect(unmark).not.toHaveBeenCalled();
+  });
+
+  it('sends two quick marks one after the other, so the last answer holds both', async () => {
+    const answers: ((result: ApiResult<Program>) => void)[] = [];
+    const mark = vi.spyOn(programs, 'markStep').mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    show(followedOf(programOf(steps)));
+
+    await userEvent.click(markOf('Write one note'));
+    await userEvent.click(markOf('Link two notes'));
+    expect(undoOf('Link two notes')).toBeInTheDocument();
+    expect(mark).toHaveBeenCalledTimes(1);
+
+    await act(async () => answers[0]?.(good(followedOf(programOf(doneOf(steps, ['a']))))));
+    await waitFor(() => expect(mark).toHaveBeenCalledTimes(2));
+    expect(undoOf('Link two notes')).toBeInTheDocument();
+    await act(async () => answers[1]?.(good(followedOf(programOf(doneOf(steps, ['a', 'b']))))));
+    expect(await screen.findByText('2 of 4 steps done')).toBeInTheDocument();
+  });
+
+  it('gives the number back when a mark did not work', async () => {
+    vi.spyOn(programs, 'markStep').mockResolvedValue(bad);
+    show(followedOf(programOf(steps)));
+
+    await userEvent.click(markOf('Write one note'));
+
+    expect(await screen.findByText(bad.message)).toBeInTheDocument();
+    expect(markOf('Write one note')).toHaveFocus();
+    expect(screen.getByText('0 of 4 steps done')).toBeInTheDocument();
+  });
+
+  it('says what to press after a web address opened in a new tab, on its row and until its mark', async () => {
+    vi.spyOn(programs, 'markStep').mockResolvedValue(good(followedOf(programOf(doneOf(steps, ['c'])))));
+    show(followedOf(programOf(steps)));
+
+    const link = within(rowOf('The video')).getByRole('link');
+    link.addEventListener('click', (event) => event.preventDefault());
+    await userEvent.click(link);
+
+    expect(rowOf('The video')).toHaveTextContent('Did it? Press its number.');
+    expect(screen.getAllByText(/Press its number/)).toHaveLength(1);
+    await userEvent.click(markOf('The video'));
+    await waitFor(() => expect(screen.queryByText(/Press its number/)).toBeNull());
+  });
+
+  it('reads the program again when the page comes back and when the window gets the focus, not while a mark is on its way', async () => {
+    vi.spyOn(programs, 'markStep').mockReturnValue(new Promise(() => undefined));
+    show(followedOf(programOf(steps)));
+    expect(router.reload).toHaveBeenCalledTimes(1);
+    expect(router.reload).toHaveBeenCalledWith({ only: ['program'] });
+
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(router.reload).toHaveBeenCalledTimes(2);
+    await userEvent.click(markOf('Write one note'));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(router.reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows what the person did elsewhere when the program loads again', () => {
+    const { rerender } = show(followedOf(programOf(steps)));
+
+    rerender(pageOf(followedOf(programOf(doneOf(steps, ['a', 'b'])))));
+
+    expect(screen.getByText('2 of 4 steps done')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Continue (opens in a new tab)' })).toHaveAttribute('href', LINK.url);
+  });
+
+  it('says that everything open is done, and how to get the rest', () => {
+    const locked = closedStepOf('d', {
+      locked_space: { cuid: 'x', name: 'Advanced', slug: 'advanced', emoji: '', type: 'course', space_group_cuid: 'g', locked: true },
+    });
+    show(followedOf(programOf(doneOf([steps[0] as ProgramStep, locked], ['a']))));
+
+    expect(screen.getByText('You did everything that is open for you.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'How to get access' })).toHaveAttribute('href', '/spaces.show/tests/advanced');
+    expect(screen.queryByRole('link', { name: 'Continue' })).toBeNull();
+  });
+});
+
+describe('"I know this already" (#1864)', () => {
+  it('asks with the number of steps, marks them in one call, and "Undo" takes back these only', async () => {
+    const markStage = vi
+      .spyOn(programs, 'markStage')
+      .mockResolvedValue(good({ data: followedOf(programOf(doneOf(steps, ['a', 'b', 'c']))), metadata: { marked: ['b', 'c'] } }));
+    const unmarkStage = vi.spyOn(programs, 'unmarkStage').mockResolvedValue(good(followedOf(programOf(doneOf(steps, ['a'])))));
+    show(followedOf(programOf(doneOf(steps, ['a']))));
+
+    await userEvent.click(screen.getByRole('button', { name: 'I know this already' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Mark 2 steps as done?' });
+    expect(await violations()).toEqual([]);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Mark 2 steps as done' }));
+
+    expect(markStage).toHaveBeenCalledWith('c1', 'p1', 's1');
+    expect(await screen.findByText('2 steps marked as done.')).toBeInTheDocument();
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    await waitFor(() => expect(undo).toHaveFocus());
+    await userEvent.click(undo);
+    expect(unmarkStage).toHaveBeenCalledWith('c1', 'p1', 's1', ['b', 'c']);
+    expect(await screen.findByRole('button', { name: 'I know this already' })).toHaveFocus();
+  });
+
+  it('keeps the question with the reason when it did not work', async () => {
+    vi.spyOn(programs, 'markStage').mockResolvedValue(bad);
+    show(followedOf(programOf(steps)));
+
+    await userEvent.click(screen.getByRole('button', { name: 'I know this already' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Mark 3 steps as done' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(bad.message);
+  });
+
+  it('is not there for one step: its number is enough', () => {
+    show(followedOf(programOf(doneOf(steps, ['a', 'b']))));
+
+    expect(screen.queryByRole('button', { name: 'I know this already' })).toBeNull();
+  });
+});
+
+describe('the end of a program (#1864)', () => {
+  const two = [programStepOf('a', { title: 'Write one note' }), programStepOf('b', { title: 'Link two notes' })];
+  const day = new Date(new Date().getFullYear(), 2, 3, 12);
+  const complete = (changes = {}) =>
+    followedOf(programOf(doneOf(two, ['a', 'b']), { description: 'For a calm start.' }), { completed_at: day, ...changes });
+
+  it('says it under the list and at the top, keeps the focus on the number, and "Undo" takes it back', async () => {
+    vi.spyOn(programs, 'markStep').mockResolvedValue(good(complete()));
+    vi.spyOn(programs, 'unmarkStep').mockResolvedValue(good(followedOf(programOf(doneOf(two, ['a'])))));
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    show(followedOf(programOf(doneOf(two, ['a']))));
+
+    await userEvent.click(markOf('Link two notes'));
+
+    const line = await screen.findByText('You completed this program.');
+    expect(line).toHaveAttribute('role', 'status');
+    expect(rowOf('Link two notes').compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('You completed this program on 3 March.')).toBeInTheDocument();
+    expect(screen.getByText('You now have:')).toBeInTheDocument();
+    expect(screen.queryByText('For a calm start.')).toBeNull();
+    expect(undoOf('Link two notes')).toHaveFocus();
+    expect(scroll).not.toHaveBeenCalled();
+    expect(await violations()).toEqual([]);
+
+    await userEvent.click(undoOf('Link two notes'));
+    await waitFor(() => expect(screen.queryByText(/You completed this program/)).toBeNull());
+    expect(markOf('Link two notes')).toHaveFocus();
+  });
+
+  it('says it in a message too only when the line is out of the screen', async () => {
+    vi.spyOn(programs, 'markStep').mockResolvedValue(good(complete()));
+    vi.spyOn(HTMLParagraphElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 5000, bottom: 5040 } as DOMRect);
+    show(followedOf(programOf(doneOf(two, ['a']))));
+
+    await userEvent.click(markOf('Link two notes'));
+
+    await waitFor(() => expect(screen.getAllByText('You completed this program.')).toHaveLength(2));
+  });
+
+  it('does not say it again on a later visit: the top says the day, then the other programs', () => {
+    show(complete());
+
+    expect(screen.queryByText('You completed this program.')).toBeNull();
+    expect(screen.getByRole('link', { name: 'See the other programs' })).toHaveAttribute('href', '/programs.index/tests');
+    expect(screen.queryByText(/steps done$/)).toBeNull();
+  });
+
+  it('keeps the day when steps are new, says how many, and goes on', () => {
+    const later = programStepOf('c', { title: 'Ask a question', is_new: true });
+    show(followedOf(programOf([...doneOf(two, ['a', 'b']), later]), { completed_at: day, new_steps: 1 }));
+
+    expect(screen.getByText('You completed this program on 3 March.')).toBeInTheDocument();
+    expect(screen.getByText('1 step is new since then.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Continue' })).toBeInTheDocument();
+    expect(screen.getByText('Next:').parentElement).toHaveTextContent('Next: Ask a question');
+  });
+});
+
+describe('to leave a program (#1864)', () => {
+  it('says what stays, asks what to forget, and the title takes the focus', async () => {
+    const leave = vi.spyOn(programs, 'leave').mockResolvedValue(good(undefined));
+    vi.spyOn(programs, 'get').mockResolvedValue(good(followedOf(programOf(steps), { started_at: null })));
+    show(followedOf(programOf(steps)));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Leave this program' }));
+    const dialog = await screen.findByRole('dialog', { name: /Leave .*Notes that work.*\?/ });
+    expect(dialog).toHaveTextContent('What you marked as done stays. When you start again, you go on from there.');
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Also forget what I marked in this program' }));
+    expect(await violations()).toEqual([]);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Leave the program' }));
+
+    expect(leave).toHaveBeenCalledWith('c1', 'p1', true);
+    expect(await screen.findByRole('button', { name: 'Start this program' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus(), { timeout: 2000 });
+  });
+
+  it('forgets nothing without the choice, and the choice is new each time', async () => {
+    const leave = vi.spyOn(programs, 'leave').mockResolvedValue(bad);
+    show(followedOf(programOf(steps)));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Leave this program' }));
+    await userEvent.click(await screen.findByRole('checkbox'));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await userEvent.click(screen.getByRole('button', { name: 'Leave this program' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Leave the program' }));
+
+    expect(leave).toHaveBeenCalledWith('c1', 'p1', false);
+    expect(await screen.findByRole('alert')).toHaveTextContent(bad.message);
+  });
+});
