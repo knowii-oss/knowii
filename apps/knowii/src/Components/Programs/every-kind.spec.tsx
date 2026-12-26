@@ -1448,6 +1448,20 @@ describe('the end of a stage (#1865)', () => {
     expect(words()[0]).toHaveClass('@3xl:block');
   });
 
+  it('makes the bar say the end of a web address and the one of the program too, without a stage', async () => {
+    const says = () => screen.getByRole('navigation', { name: 'Steps of the program' }).hasAttribute('data-says-an-end');
+    const { unmount } = showSpace([FIRST, SPACE, LINK, LAST]);
+    expect(says()).toBe(false);
+    await userEvent.click(nextLink());
+    expect(says()).toBe(true);
+    unmount();
+    showSpace([FIRST, SPACE, { ...LAST, done: true }]);
+    expect(says()).toBe(false);
+    await userEvent.click(button('Mark as done'));
+    expect(await screen.findByText(COMPLETED)).toBeInTheDocument();
+    expect(says()).toBe(true);
+  });
+
   it('is under an event, and at the last lesson of a course only', () => {
     const event = inTwo(eventPage([FIRST, eventAt(-2, -1, { has_replay: true }), LAST]));
     expect(screen.getByRole('checkbox', { name: result })).toBeInTheDocument();

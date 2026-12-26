@@ -434,6 +434,8 @@ export function useProgramProgress(
         await run(async () => {
           let wish = has;
           let result = await sendResult(cuid, wish);
+          // What the server holds, for the words of a refusal: a refused mark is not still marked
+          let isMarked = result.ok ? wish : !has;
           for (let last = results.current.get(cuid); last !== undefined && last !== wish; last = results.current.get(cuid)) {
             // A newer wish takes the place of this answer, also of a refusal
             if (result.ok) {
@@ -441,6 +443,7 @@ export function useProgramProgress(
             }
             wish = last;
             result = await sendResult(cuid, wish);
+            isMarked = result.ok ? wish : isMarked;
           }
           results.current.delete(cuid);
           if (mounted.current) {
@@ -453,7 +456,7 @@ export function useProgramProgress(
           if (await showLeft(result)) {
             return;
           }
-          const toast = refusalToast(result, wish ? PROGRAM_WORDS.resultNotMarked : PROGRAM_WORDS.resultStillMarked);
+          const toast = refusalToast(result, isMarked ? PROGRAM_WORDS.resultStillMarked : PROGRAM_WORDS.resultNotMarked);
           void showRefusal(showToast, result, isOutdated(result) ? { severity: 'error', summary: PROGRAM_WORDS.stageGone } : toast);
           if (isOutdated(result)) {
             isStale.current = true;

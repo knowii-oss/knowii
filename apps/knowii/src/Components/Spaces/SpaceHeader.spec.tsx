@@ -51,6 +51,7 @@ describe('the fold of the header of a chat', () => {
     const { button, details } = parts();
     expect(button).toHaveClass('md:hidden', 'low-chat:inline-flex');
     expect(details).toHaveClass('max-md:hidden', LOW);
+    expect(button.closest('header')).toHaveClass('low-chat:mb-2', 'low-chat:pb-1');
     await userEvent.click(button);
     expect(details).not.toHaveClass('max-md:hidden');
     expect(details).not.toHaveClass(LOW);
