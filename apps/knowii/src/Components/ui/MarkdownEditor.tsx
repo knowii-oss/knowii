@@ -55,7 +55,7 @@ export interface MarkdownEditorProps {
   /**
    * One row where the editor has little room (#1582): the text field, which grows with its text, and a button that shows
    * the tabs, the toolbar and the Markdown hint. "Little room" is the variant `compact-editor` of styles.css: a container
-   * (`@container`, an element around the editor) under 36rem wide, or a window under 36rem high. With more room, nothing
+   * (`@container`, an element around the editor) under 36rem wide, or a window under 50rem high. With more room, nothing
    * changes.
    */
   compact?: boolean;

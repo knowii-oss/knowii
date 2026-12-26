@@ -75,7 +75,8 @@ describe('the title of a page (#1598)', () => {
 
   it('comes from PageHeading, so that it has one style', () => {
     const own = Object.entries(sources)
-      .filter(([, source]) => /<h1\b/.test(source))
+      // Or an `h1` when the caller asks for no other level (`titleAs`)
+      .filter(([, source]) => /<h1\b|: Title = 'h1'/.test(source))
       .map(([file]) => nameOf(file));
 
     expect(own.sort()).toEqual([...OWN_TITLE].sort());

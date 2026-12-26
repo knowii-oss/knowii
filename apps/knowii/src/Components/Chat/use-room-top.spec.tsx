@@ -46,7 +46,7 @@ describe('the height of a room (#1598)', () => {
 
     expect(roomTop()).toBe('311px');
     // jsdom has no layout: the classes are what a test can see
-    expect(ROOM_HEIGHT.split(' ')).toEqual(['h-[calc(100dvh-var(--room-top,30dvh)-1rem)]', 'min-h-80']);
+    expect(ROOM_HEIGHT.split(' ')).toEqual(['h-[calc(100dvh-var(--room-top,30dvh)-1rem)]', 'min-h-88', 'md:[container:room/size]']);
   });
 
   it('follows what is above the room, and not the scroll of the page', () => {

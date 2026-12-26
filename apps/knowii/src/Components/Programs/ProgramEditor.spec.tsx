@@ -471,6 +471,9 @@ describe('the steps', () => {
     await user.type(title(), ' for you');
     await user.click(screen.getByRole('radio', { name: 'As a member' }));
     const page = within(screen.getByRole('article', { name: 'Notes that work for you' }));
+    // The editor keeps its own title: the page has one h1 (#1598)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(page.getByRole('heading', { level: 2, name: 'Notes that work for you' })).toBeInTheDocument();
     expect(page.getAllByRole('listitem')).toHaveLength(1);
     expect(page.queryByText('Draft')).toBeNull();
     // A member who did not start: the start is there, and does nothing here
