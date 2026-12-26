@@ -24,6 +24,8 @@ use App\Models\MemberTag;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\Program;
+use App\Models\ProgramEnrolment;
+use App\Models\ProgramMark;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
 use App\Models\Quiz;
@@ -538,7 +540,7 @@ test('the export holds the programs with their whole path, a draft and a step wi
         ->and($rows[1]['stages'])->toBe([])
         ->and($rows[0])->toEqual([
             'cuid' => $published->cuid, 'title' => 'Notes that work', 'slug' => $published->slug, 'emoji' => null, 'outcome' => 'Ten notes', 'description' => 'For a start',
-            'state' => 'published', 'position' => 0,
+            'state' => 'published', 'position' => 0, 'start_here_for' => null,
             'published_at' => $dates($published->published_at), 'created_at' => $dates($published->created_at), 'updated_at' => $dates($published->updated_at),
             'stages' => [[
                 'cuid' => $stage->cuid, 'title' => null, 'text' => null, 'result' => 'Your first note',
@@ -551,4 +553,13 @@ test('the export holds the programs with their whole path, a draft and a step wi
         ])
         ->and($files['README.txt'])->toContain('programs.json: ')
         ->and($files['programs.json'])->not->toContain('Secret of the other community');
+
+    // What a member did in a program is not in the file of the owner (#1864)
+    $member = $f['community']->users()->firstOrFail();
+    $mine = ['user_id' => $member->id, 'community_id' => $f['community']->id];
+    ProgramEnrolment::query()->create([...$mine, 'program_id' => Program::query()->where('title', 'Notes that work')->sole()->id, 'started_at' => '2021-02-03 04:05:06', 'last_activity_at' => '2021-02-03 04:05:06']);
+    ProgramMark::query()->create([...$mine, 'page_id' => $page->id, 'marked_at' => '2021-02-03 04:05:06']);
+    foreach (runCommunityExport($f['community']) as $name => $content) {
+        expect($content)->not->toContain('2021-02-03', $name);
+    }
 });

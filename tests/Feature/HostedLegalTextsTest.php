@@ -493,7 +493,7 @@ test('the legal texts name the sign-in provider of the instance, and no product 
             && str_contains($html, 'when you sign in with the sign-in provider of this site (Example account), the identifier of that account')
             && ! str_contains($html, 'Knowii'.' account')));
     $this->get('/dpa')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-25')
+        ->where('updated', '2026-12-26')
         ->where('html', fn (string $html) => str_contains($html, 'For the accounts on this site themselves, DeveloPassion SRL is the controller')
             && ! str_contains($html, 'Knowii'.' account')));
 });
@@ -570,7 +570,7 @@ test('the legal texts and their templates tell about the emails about replies, m
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
         ->where('html', fn (string $html) => Str::containsAll($html, [...$sentences, $purpose])));
     $this->get('/dpa')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-25')
+        ->where('updated', '2026-12-26')
         ->where('html', fn (string $html) => Str::containsAll($html, [$agreement, $purpose])));
     expect(Str::containsAll((string) file_get_contents(resource_path('legal-templates/policy.md')), $sentences))->toBeTrue()
         ->and((string) file_get_contents(resource_path('legal-templates/dpa.md')))->toContain($agreement)
@@ -651,3 +651,19 @@ test('the lists of sub-processors name the emails about a decision on a report (
     expect((string) file_get_contents(base_path($path)))->toContain('the emails about a decision on a report with the title or the first words of the content, the rule and the note of the team')
         ->toContain('the emails about new reports with the reason and the names of the space and of the community');
 })->with(['resources/legal-templates/subprocessors.example.json', 'deploy/knowii.net/legal/subprocessors.json']);
+
+test('the privacy policy and the data processing agreement tell about the programs that a person started, who reads it and how long it stays (#1864)', function () {
+    $collects = 'the programs that you started, the step that you opened last in each, the steps that you marked as done, and the day you completed a program, which only you can read,';
+    $keeps = 'The programs that you started and what you marked as done in them: while you are a member of the community, or until you remove them.';
+    $processes = 'the programs that they started and what they marked as done in them';
+
+    $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
+        ->where('updated', '2026-12-26')
+        ->where('html', fn (string $html) => str_contains($html, $collects) && str_contains($html, $keeps)));
+    $this->get('/dpa')->assertInertia(fn ($page) => $page
+        ->where('updated', '2026-12-26')
+        ->where('html', fn (string $html) => str_contains($html, $processes)));
+    foreach (['policy.md' => [$collects, $keeps], 'dpa.md' => [$processes]] as $file => $sentences) {
+        expect((string) file_get_contents(resource_path('legal-templates/'.$file)))->toContain(...$sentences);
+    }
+});

@@ -495,6 +495,7 @@ final class ExportCommunity implements ExportsCommunities
                 'emoji' => $program->emoji,
                 'outcome' => $program->outcome,
                 'description' => $program->description,
+                'start_here_for' => $program->start_here_for,
                 'state' => $program->state->value,
                 'position' => $program->position,
                 'published_at' => $this->date($program->published_at),
