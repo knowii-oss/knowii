@@ -3,35 +3,32 @@ import type { Community, FreePreview, NavigationSpaceGroup, Program } from '@kno
 import {
   COMMUNITY_ABOUT_URL,
   COMMUNITY_URL,
-  formatFileSize,
+  HttpStatus,
   knowiiApiClient,
   lockedSpaceEmoji,
-  safeHttpUrl,
+  PAGE_URL,
   SPACE_TYPE_LABELS,
   SPACE_URL,
   useAppData,
 } from '@knowii/common';
-import { FaCheck, FaCircleCheck, FaFileArrowDown } from 'react-icons/fa6';
+import { FaCheck, FaCircleCheck, FaListCheck } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import type { InProgram } from '@/Components/Programs/InProgramLine';
+import { InProgramLine } from '@/Components/Programs/InProgramLine';
+import { programCrumb } from '@/Components/Programs/program-crumb';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
+import { ProgramOutline } from '@/Components/Programs/ProgramOutline';
+import { StepEnd } from '@/Components/Programs/StepEnd';
+import { useProgramBeside } from '@/Components/Programs/use-program-beside';
+import { OUTLINE_COLUMN_QUERY } from '@/Components/SpacePages/CourseOutline';
+import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
+import { LessonMaterials } from '@/Components/SpacePages/LessonMaterials';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { VideoPlayer } from '@/Components/Video/VideoPlayer';
 import type { BreadcrumbItem } from '@/Components/ui';
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  LinkButton,
-  MarkdownContent,
-  PageHeading,
-  RelativeTime,
-  sentence,
-} from '@/Components/ui';
+import { Badge, Button, cn, LinkButton, MarkdownContent, PageHeading, RelativeTime, useMediaQuery } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with PageController.php (preview)
@@ -49,9 +46,13 @@ interface Props {
 
 /**
  * A free lesson, or a free page, for a member who does not read its space (#1881, ADR 0086, design 9.4). The lesson and its
- * files, and nothing else of the space: no outline, no position, no other lesson, no quiz
+ * files, and nothing else of the space: no outline, no position, no other lesson, no question of the quiz. With a program that
+ * the person follows, the program is beside it, as on the page of the course (#1866).
  */
-export default function FreePreviewPage({ community, spaceGroups, space, page, materials, done }: Props) {
+export default function FreePreviewPage(props: Props) {
+  const { community, spaceGroups, space, page, inProgram } = props;
+  const beside = useProgramBeside(community, props.program, { type: 'page', cuid: page.cuid });
+  const outlineLayout = useMediaQuery(OUTLINE_COLUMN_QUERY) ? 'column' : 'disclosure';
   const spaceHref = space.locked ? route(SPACE_URL, { communitySlug: community.slug, spaceSlug: space.slug }) : undefined;
   const emoji = space.locked ? lockedSpaceEmoji(space) : SPACE_TYPE_LABELS[space.type].emoji;
   const breadcrumbItems: BreadcrumbItem[] = [
@@ -60,9 +61,12 @@ export default function FreePreviewPage({ community, spaceGroups, space, page, m
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
       icon: <CommunityIcon visibility={community.visibility} />,
     },
-    { label: space.name, icon: <span aria-hidden="true">{emoji}</span>, ...(spaceHref ? { href: spaceHref } : {}) },
+    beside
+      ? programCrumb(community, beside.program)
+      : { label: space.name, icon: <span aria-hidden="true">{emoji}</span>, ...(spaceHref ? { href: spaceHref } : {}) },
     { label: page.title },
   ];
+  const outline = beside && <ProgramOutline community={community} program={beside.program} step={beside.step} layout={outlineLayout} />;
 
   return (
     <AppLayout
@@ -75,101 +79,79 @@ export default function FreePreviewPage({ community, spaceGroups, space, page, m
         community={community}
         spaceGroups={spaceGroups}
         activeSpaceCuid={space.locked ? space.cuid : undefined}
-        contentWidth="readable"
+        contentWidth={outline ? 'wide' : 'readable'}
       >
-        <article className="readable-width flex min-w-0 flex-col gap-4">
-          <header className="flex flex-col gap-2">
-            {/* The place of "Lesson 1 of 7" on the page of the course: over the title, and under it on a phone */}
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-              <Badge variant="info">Free preview</Badge>
-              {page.type === 'lesson' ? 'Lesson' : 'Page'}
-            </p>
-            <PageHeading dir="auto" className="max-md:order-first">
-              {page.title}
-            </PageHeading>
-            <p className="text-xs wrap-anywhere text-muted">
-              Updated <RelativeTime date={page.updated_at} />
-              {page.author && (
-                <>
-                  {' '}
-                  by <span dir="auto">{page.author.name}</span>
-                </>
-              )}
-            </p>
-          </header>
-
-          {page.video && <VideoPlayer video={page.video} title={page.title} />}
-
-          <MarkdownContent html={page.body_html ?? ''} className="break-words" />
-
-          <Materials materials={materials} />
-
-          <div className="mt-4 flex flex-col gap-6 border-t border-border pt-6">
-            {page.type === 'lesson' && <OwnMark key={page.cuid} communityCuid={community.cuid} pageCuid={page.cuid} loaded={done} />}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-              <p>
-                {page.type === 'lesson'
-                  ? sentence`This is a free lesson of ${space.name}.`
-                  : sentence`This is a free page of ${space.name}.`}
+        <div className={cn('flex', outlineLayout === 'column' ? 'flex-row items-start gap-8' : 'flex-col gap-4')}>
+          <article className="readable-width flex min-w-0 flex-col gap-4">
+            <header className="flex flex-col gap-2">
+              {/* The place of "Lesson 1 of 7" on the page of the course: over the title, and under it on a phone */}
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+                <Badge variant="info">{FREE_PREVIEW_WORDS.label}</Badge>
+                <span>{beside ? PROGRAM_WORDS.aboutStep(beside.step.type, beside.step.minutes) : FREE_PREVIEW_WORDS.kind[page.type]}</span>
               </p>
-              <LinkButton
-                href={spaceHref ?? route(COMMUNITY_ABOUT_URL, { communitySlug: community.slug })}
-                variant="secondary"
-                className="max-md:h-11"
-              >
-                {spaceHref ? PROGRAM_WORDS.wayIn : PROGRAM_WORDS.askTheTeam}
-              </LinkButton>
-            </div>
-          </div>
-        </article>
+              <PageHeading dir="auto" className="max-md:order-first">
+                {page.title}
+              </PageHeading>
+              <p className="text-xs wrap-anywhere text-muted">
+                Updated <RelativeTime date={page.updated_at} />
+                {page.author && (
+                  <>
+                    {' '}
+                    by <span dir="auto">{page.author.name}</span>
+                  </>
+                )}
+              </p>
+              {!beside && inProgram && (
+                <InProgramLine
+                  inProgram={inProgram}
+                  href={route(PAGE_URL, {
+                    communitySlug: community.slug,
+                    spaceSlug: space.slug,
+                    pageSlug: page.slug,
+                    program: inProgram.slug,
+                  })}
+                />
+              )}
+            </header>
+            {outlineLayout === 'disclosure' && outline}
+
+            {page.video && <VideoPlayer video={page.video} title={page.title} />}
+
+            <MarkdownContent html={page.body_html ?? ''} className="break-words" />
+
+            <LessonMaterials materials={props.materials} />
+
+            {props.hasQuiz && (
+              <p className="flex items-start gap-2 text-muted">
+                <FaListCheck aria-hidden="true" className="mt-1 shrink-0" />
+                {FREE_PREVIEW_WORDS.hasQuiz(page.type)}
+              </p>
+            )}
+
+            {beside ? (
+              <StepEnd community={community} spaceGroups={spaceGroups} beside={beside} />
+            ) : (
+              <div className="mt-4 flex flex-col gap-6 border-t border-border pt-6">
+                {page.type === 'lesson' && (
+                  <OwnMark key={page.cuid} communityCuid={community.cuid} pageCuid={page.cuid} loaded={props.done} />
+                )}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                  <p>{FREE_PREVIEW_WORDS.freeOf(page.type, space.name)}</p>
+                  <LinkButton
+                    href={spaceHref ?? route(COMMUNITY_ABOUT_URL, { communitySlug: community.slug })}
+                    variant="secondary"
+                    className="max-md:h-11"
+                  >
+                    {spaceHref ? PROGRAM_WORDS.wayIn : PROGRAM_WORDS.askTheTeam}
+                  </LinkButton>
+                </div>
+              </div>
+            )}
+          </article>
+          {outlineLayout === 'column' && outline}
+        </div>
       </CommunityShell>
     </AppLayout>
-  );
-}
-
-/**
- * The files and the links of the lesson, to read only
- */
-function Materials({ materials }: { materials: FreePreview['materials'] }) {
-  if (materials.length === 0) {
-    return null;
-  }
-
-  return (
-    <Card as="section" aria-labelledby="lesson-materials">
-      <CardHeader title={<span id="lesson-materials">Materials</span>} icon={<FaFileArrowDown aria-hidden="true" />} />
-      <CardBody>
-        <ul aria-labelledby="lesson-materials" className="flex flex-col divide-y divide-border rounded-lg border border-border bg-well">
-          {materials.map((material) => {
-            const isFile = material.kind === 'file';
-            const href = isFile ? material.download_path : safeHttpUrl(material.url ?? '');
-            return (
-              <li key={material.cuid} className="flex min-w-0 flex-col px-4 py-2">
-                {href ? (
-                  <a
-                    href={href}
-                    {...(isFile ? { download: material.file_name ?? true } : { target: '_blank', rel: 'noopener noreferrer' })}
-                    className="touch-target font-bold break-words hover:underline"
-                  >
-                    <span dir="auto">{material.title}</span>
-                    <span className="sr-only">{isFile ? ' (download)' : ' (opens in a new tab)'}</span>
-                  </a>
-                ) : (
-                  <span dir="auto" className="font-bold break-words">
-                    {material.title}
-                  </span>
-                )}
-                <span className="text-xs break-all text-muted">
-                  {isFile
-                    ? `${material.file_name ?? 'File'}${material.size_bytes === null ? '' : ` · ${formatFileSize(material.size_bytes)}`}`
-                    : material.url}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </CardBody>
-    </Card>
   );
 }
 
@@ -179,6 +161,12 @@ function Materials({ materials }: { materials: FreePreview['materials'] }) {
 function OwnMark({ communityCuid, pageCuid, loaded }: { communityCuid: string; pageCuid: string; loaded: boolean }) {
   const { showToast } = useAppData();
   const [done, setDone] = useState(loaded);
+  const [source, setSource] = useState(loaded);
+  // A reload brings the mark of now: another tab, or the end of a program that was beside the lesson
+  if (source !== loaded) {
+    setSource(loaded);
+    setDone(loaded);
+  }
   const [saving, setSaving] = useState(false);
 
   const change = async () => {
@@ -193,7 +181,10 @@ function OwnMark({ communityCuid, pageCuid, loaded }: { communityCuid: string; p
       setDone(!done);
       return;
     }
-    showToast({ severity: 'error', summary: result.status === 404 ? 'This lesson is not free any more.' : result.message });
+    showToast({
+      severity: 'error',
+      summary: result.status === HttpStatus.NOT_FOUND ? FREE_PREVIEW_WORDS.notFree('lesson') : result.message,
+    });
   };
 
   return (
@@ -214,7 +205,7 @@ function OwnMark({ communityCuid, pageCuid, loaded }: { communityCuid: string; p
         onClick={() => void change()}
       >
         {!done && <FaCheck aria-hidden="true" />}
-        {done ? 'Undo' : PROGRAM_WORDS.markAsDone}
+        {done ? FREE_PREVIEW_WORDS.undo : PROGRAM_WORDS.markAsDone}
       </Button>
     </div>
   );
