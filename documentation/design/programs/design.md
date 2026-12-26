@@ -1,6 +1,6 @@
 # Programs and cohorts design for the Knowii Platform (2026-12-25)
 
-Status: Accepted (2026-12-25). Built: slice 1, a program by the API (#1861), and slice 2, the page of a program and the catalog (#1862). Tracking issue: #1835. Decision record: [ADR 0085](../../adr/0085-a-program-points-at-its-steps-and-opens-nothing.md). Cohorts get their own decision record before their build (section 11).
+Status: Accepted (2026-12-25). Built: slice 1, a program by the API (#1861), slice 2, the page of a program and the catalog (#1862), and slice 3, the small editor (#1863). Tracking issue: #1835. Decision record: [ADR 0085](../../adr/0085-a-program-points-at-its-steps-and-opens-nothing.md). Cohorts get their own decision record before their build (section 11).
 
 A program is a guided path through what a community already has: an outcome, some stages, and in each stage a few steps that point at a course, a lesson, a page, an event, a resource, a space or a link. The first version serves one person: the member who does not know where to start. They open one page, they see the path, and there is always one next step.
 
@@ -378,21 +378,28 @@ When the mark of "Next" fails, a toast has the message of the server and the per
 
 ### 6.5 The editor (`/community/{communitySlug}/programs/new`, `.../program/{programSlug}/edit`)
 
-"New program" asks for a title, makes a draft and opens one page with three headings, no tabs: **the promise** (emoji, title, outcome, description), **the path**, and **who it is for** (S7 and S8: who can start, the offer, "Start here" from S4, what comes next).
+"New program" opens the editor, empty, with the focus in the title. The first save makes the draft, and the address becomes the one of the program. One page, no tabs, in the look that the members see: **the promise** (emoji, title, outcome, description), **the path**, and later **who it is for** (S7 and S8: who can start, the offer, "Start here" from S4, what comes next). "As a member" shows the page of the program with the words of now, saved or not.
 
-**Add steps** opens one field that searches by title in what the manager can read, with the type and the space of each result. Each result has a checkbox: "Add 6 steps". A course opens to its sections and lessons, and a section has "Add its lessons". A web address offers "Add this link". What is in the program already says so: "in the course of step 3".
+**Add steps** opens one field that searches by title in what the manager can read, with the type, the space and the time of each result. Without a word it shows the courses and the pages that changed last. Each result has a checkbox: "Add 6 steps". A choice stays while the person searches again. A course opens to its sections and lessons, and one checkbox takes a section or the whole course, in the order of the course. A web address asks for its title only. What is in the program already says so. A program holds 100 steps, and the picker says how many are too many before the choice is added. A course that the manager cannot open answers like one that does not exist.
 
 **"Make a program from this course"** (S5), in the menu of a course, makes a draft: one stage for each section with its title, one step for each lesson.
 
-**A step** is a row that opens in place: its title in the program, minutes, required or optional, "only if". The minutes start with a value from the text: "about 6 min, from the text", at the rate of fact 15. A lesson with a video starts empty.
+**A step** is a row that opens in place: its title in the program, minutes, place, optional, "for whom". The title of the page is the example in the empty field. The minutes start with a value from the text, at the rate of fact 15. A lesson with a video starts empty. "Choose another page" keeps the words of the step.
 
-**A stage** has its title, text, result and steps. With one stage there is no title field: "Add a second stage to give your stages names."
+**A stage** (S5) has its title, text, result and steps. With one stage there is no title field: "Add a second stage to give your stages names."
 
-**Order**: "Move up", "Move down" and "Move to stage ...". The focus follows the row, and a live region says "Moved to stage 2, step 3 of 5". Numbers are computed: "Write names, not numbers: the order can change."
+**Order**: "Move up", "Move down" and "Place", a list with "First" and "After: ..." for each other step, so a step goes far in one choice. The focus follows the row, and a live region says "Now step 3 of 40, after: Link two notes". Numbers are computed: "Write names, not numbers: the order can change." These are the full way to change the order, with the keyboard and on a phone. A move with the pointer (drag) is a possible addition after S5, beside them and never in their place.
 
-**Save** sends the whole path in one request, so the members see a change in one moment. `LeaveGuard` protects the rest. When another manager saved first (409), the page says "Another manager changed this program while you were editing." with the list of the differences ("2 steps added, 1 removed"), "See the new version" and "Replace it with mine". The second one removes the steps that the other manager added, and a step that they removed becomes a new one.
+**Undo.** A step goes without a question. "Undo" in the bar, or Ctrl+Z outside a field, brings it back to its place, and takes back a move too.
 
-**The check** is beside the path from `lg`, and below that a closed box above the path with its number of lines.
+**Save** sends the words and the path in one request (`PATCH` with `stages`), so the members see a change in one moment. `LeaveGuard` protects the rest. The bar with the state and the buttons stays on the screen when the window is 600 px high or more, and stands at the end of the page below that. Its missing lines never take more than a third of the height.
+
+**Another manager saved first** (409). The page keeps what the person wrote, and a dialog says what the other one changed: a changed text with its old words ("Before: ..."), the steps that were added, removed, moved and changed. A step that the person cannot open is "A step that you cannot open" there too. "See the new version" opens it in a new tab.
+
+1. They changed other parts (the title, the outcome, the emoji, the description, the steps): "Save mine too" is the main button, and both stay.
+2. They changed the same part: "Go on editing" is the calm button with the focus, and "Replace with mine" has the look of an action that removes, because it takes away the work of another person. The dialog says what goes: the steps that they added go, and a step that they removed becomes a new one.
+
+**What is missing** (S3) is in the bar after a press on "Publish": each line goes to its field or its step. **The check** (S7) is beside the path from `lg`, and below that a closed box above the path with its number of lines.
 
 | Kind                             | Lines                                                                                                                                                                                                                                                                  |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -402,15 +409,15 @@ When the mark of "Next" fails, a toast has the message of the server and the per
 
 The access is computed for each group of the door alone: a step is open for a group when its space is public or for the members, or when the space or its space group has this group. For a step that the manager cannot open there is one line and no reason: "You cannot open step 4, so this check says nothing about it." The check runs at each opening of the editor.
 
-**A published program** changes at once with a save. The save is refused when it takes away what the publication needs, except the line about a step that lost its target. A program goes back to draft only while nobody started it. After that, the archive is the way (S8). The question of a delete says: "The people who started this program lose it from Your programs. The lessons that they did stay done."
+**A published program** changes at once with a save. The save is refused when it takes away what the publication needs, except the line about a step that lost its target. "Back to draft" and "Delete the program" are in the menu beside the state. From S4 on, a program goes back to draft only while nobody started it. After that, the archive is the way (S8). The question of a delete says: "The people who started this program lose it from Your programs. The lessons that they did stay done."
 
-| State                         | The screen                                                                                   |
-| ----------------------------- | -------------------------------------------------------------------------------------------- |
-| First visit                   | The focus in "Outcome", and one line of example under each field                             |
-| Nothing to point at           | "This community has no course, page, event or resource yet. Write one first, or add a link." |
-| A step gone                   | "The page of this step was deleted", "Choose another", "Remove"                              |
-| A step closed for the manager | "A step that you cannot open", with its own words, the moves and "Remove"                    |
-| Refused                       | The message at its field, the focus on the first one, and what was typed stays               |
+| State                         | The screen                                                                                    |
+| ----------------------------- | --------------------------------------------------------------------------------------------- |
+| First visit                   | The focus in "Title", and one line of example under each field                                |
+| Nothing to point at           | "This community has no course, page, event or resource yet. Write one first, or add a link."  |
+| A step gone                   | "The page of this step was deleted. Members do not see the step.", "Choose another", "Remove" |
+| A step closed for the manager | "A step that you cannot open", with its own words, the moves and "Remove"                     |
+| Refused                       | The message at its field, the focus on the first one, and what was typed stays                |
 
 The whole editor works at 360 px. **The pattern**: one field that finds everything, and a list of what is missing. **Calmer**: it saves when the manager says so, and has no settings page and no status per step.
 
@@ -472,13 +479,13 @@ Paths are under `/api/v1/communities/{community}`, with cuids.
 | Route                                                            | Ability          | What                                                                                                       | Slice |
 | ---------------------------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------- | ----- |
 | `GET /programs`                                                  | `programs:read`  | The programs that the caller sees, paginated, without steps                                                | S1    |
-| `POST /programs`                                                 | `programs:write` | 201. The title is enough                                                                                   | S1    |
+| `POST /programs`                                                 | `programs:write` | 201. The title is enough. `stages` optional (S3)                                                           | S1    |
 | `GET /programs/{program}`                                        | `programs:read`  | The program with its path, as the caller sees it                                                           | S1    |
-| `PATCH /programs/{program}`                                      | `programs:write` | The fields. `expected_version` optional                                                                    | S1    |
+| `PATCH /programs/{program}`                                      | `programs:write` | The fields, and with `stages` the whole path (S3). `expected_version` optional                             | S1    |
 | `PUT /programs/{program}/path`                                   | `programs:write` | The whole path (3.3). An entry with a `cuid` keeps its row. `expected_version` optional                    | S1    |
 | `POST /programs/{program}/publish`, `DELETE /programs/{program}` | `programs:write` | 422 with the lines that stop it; 204                                                                       | S1    |
 | `POST /programs/{program}/unpublish`                             | `programs:write` | Back to draft                                                                                              | S3    |
-| `GET /program-targets?search=`                                   | `programs:write` | The picker: at most 20 items that the caller reads, with the minutes from the text                         | S3    |
+| `GET /program-targets?search=`                                   | `programs:write` | The picker: at most 20 items that the caller reads (8 of them courses), with the minutes from the text     | S3    |
 | `GET /program-targets/course/{space}`                            | `programs:write` | The sections and lessons of a course                                                                       | S3    |
 | `PUT`, `DELETE /programs/{program}/enrolment`                    | `programs:read`  | Start; leave, with `forget`                                                                                | S4    |
 | `PUT`, `DELETE /programs/{program}/steps/{step}/mark`            | `programs:read`  | For a lesson, the server marks the lesson. For a course, 422: "A course is done when its lessons are done" | S4    |
@@ -492,7 +499,7 @@ Paths are under `/api/v1/communities/{community}`, with cuids.
 1. **Abilities.** `programs:read` is in the default set of a token, `programs:write` is not. The own progress needs the read ability only (ADR 0034, point 5). Marking lessons also needs `pages:read`.
 2. **Status codes.** 404 for a program that the caller cannot see, 403 for a member without `manage`, 400 for the shape of a body, 422 for a rule, 409 for a version. A target that the caller cannot read and one that does not exist get the same 422.
 3. **A target** is `{ "type": "page", "cuid": "..." }` or `{ "type": "link", "url": "..." }`. An entry with its `cuid` and without `target` keeps its target, so a manager can save a path with a step that they cannot open. A `cuid` that is not in the program gives a 422. In an entry with its `cuid`, each missing field keeps the stored value, and null clears it. An entry with a new target takes only the words of the request.
-4. **`ProgramStepResource`**: `cuid`, `type`, `title`, `minutes`, `required`, `only_if`, `can_open`, and for a person who started `done`, `is_new`. With `can_open`: `target` (cuid and slugs), the dates and the state of an event, the two numbers of a course. Without: `locked_space` or nothing. For a manager: `gone`, and `own_title`, the title of the program alone (null: the title of the target shows). To keep the title of the target, a client sends `own_title` back as `title`, or no `title`.
+4. **`ProgramStepResource`**: `cuid`, `type`, `title`, `minutes`, `required`, `only_if`, `can_open`, and for a person who started `done`, `is_new`. With `can_open`: `target` (cuid and slugs), the dates and the state of an event, the two numbers of a course. Without: `locked_space` or nothing. For a manager: `gone`, and `own_title`, the title of the program alone (null: the title of the target shows). To keep the title of the target, a client sends `own_title` back as `title`, or no `title`. For a manager: `own_title`, `gone`, and with `can_open` also `target_title`, the title of the page (S3).
 5. **`ProgramResource`**: the fields that the page shows, `can_start`, `counts`, and `progress` of the caller or null. For a manager: `state`, `door`, `access_groups`, `version`.
 6. Each route has its OpenAPI text, its Bruno request, its mirror in `libs/common/src/lib/constants.ts` and its row in `ApiTokenAbilitiesTest`, in its slice. The parameters `program`, `step` and `stage` go in the list of `SecretAddressesTest`.
 

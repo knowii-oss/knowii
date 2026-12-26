@@ -502,6 +502,9 @@ A program is a path of a community to one outcome ([ADR 0085](../adr/0085-a-prog
 9. `ProgramAccess::showsPrograms` gives `shows_programs` of `CommunityResource`, with the large fields of a community and for a member only; with a token only when it has `programs:read`. `CommunityResource` reads the role of the member once (`CommunityRoles::withKnownReader`), for this key and for the right to read the queue of the reports; the owner needs no read. A person who does not write the programs takes one more query, for a published program.
 10. `App\Events\Programs\ProgramsChanged` (`community.programs.changed`) goes to the channel of the community after the commit, with the cuid of the community only. A change of a draft and a save that changes nothing send nothing.
 11. `programs.json` of the community export holds every program with its path, the drafts too.
+12. `CreateProgram` and `UpdateProgram` take `stages` too (#1863), and save the words and the path in one transaction with `SaveProgramPath::write`: both are saved or none, the version goes up once, and the event goes out once. `UnpublishProgram` takes a published program back to draft.
+13. `App\Support\ProgramTargets` finds what a person can add to a program: the courses and the pages that they read, by the reading rule of the pages, with the minutes from the text. The person must write the programs of the community. A course that they cannot read answers as one that does not exist.
+14. `programs.create` and `programs.edit` are the pages of the editor. A member who does not write the programs gets a 403 there, also for a program that they read. `ProgramStepResource` gives a manager `own_title`, `gone` and, for an open step, `target_title`.
 
 ### Member tags
 
