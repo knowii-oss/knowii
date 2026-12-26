@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type { ApiResult, Community, Program, ProgramStep } from '@knowii/common';
 import { knowiiApiClient, PROGRAM_CONTINUE_URL, useAppData } from '@knowii/common';
+import { LOST_CONNECTION } from '@/Components/LostConnection';
 import { useFocusAfterRender } from '@/Components/ui';
 import { nextStepOf } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
@@ -36,6 +37,14 @@ export interface ProgramFollow {
    */
   leave: (forget: boolean) => Promise<string | undefined>;
 }
+
+type Refusal = Extract<ApiResult<never>, { ok: false }>;
+
+/**
+ * Without an answer, the message of the call says only what did not work: say what to do, as the rest of the application does
+ */
+const reasonOf = ({ status, message }: Refusal): string =>
+  status === 0 ? `${LOST_CONNECTION.summary}. ${LOST_CONNECTION.detail}` : message;
 
 const isComplete = (program: Program): boolean => Boolean(program.progress?.completed_at);
 
@@ -119,7 +128,7 @@ export function useProgramProgress(
     queue.current = result.catch(() => undefined);
     return result;
   };
-  const say = (message: string) => showToast({ severity: 'error', summary: message });
+  const say = (refusal: Refusal) => showToast({ severity: 'error', summary: reasonOf(refusal) });
 
   const mark = (step: ProgramStep, done: boolean) => {
     // A second press before the answer changes nothing
@@ -137,7 +146,7 @@ export function useProgramProgress(
       if (result.ok) {
         show(result.data);
       } else {
-        say(result.message);
+        say(result);
       }
     });
   };
@@ -153,7 +162,7 @@ export function useProgramProgress(
     }
     if (!result.ok) {
       setStarting(false);
-      say(result.message);
+      say(result);
       return;
     }
     const next = nextStepOf(result.data);
@@ -182,7 +191,7 @@ export function useProgramProgress(
       markStage: async (stageCuid) => {
         const result = await run(() => programs.markStage(community.cuid, loaded.cuid, stageCuid));
         if (!result.ok) {
-          return result;
+          return { ...result, message: reasonOf(result) };
         }
         show(result.data.data);
         return { ok: true, message: result.message, data: result.data.metadata.marked };
@@ -192,14 +201,14 @@ export function useProgramProgress(
         if (result.ok) {
           show(result.data);
         } else {
-          say(result.message);
+          say(result);
         }
         return result.ok;
       },
       leave: async (forget) => {
         const result = await run(() => programs.leave(community.cuid, loaded.cuid, forget));
         if (!result.ok) {
-          return result.message;
+          return reasonOf(result);
         }
         // What is left of the marks is the answer of the server. Without one, the page says at least that the person left
         const read = await programs.get(community.cuid, loaded.cuid);

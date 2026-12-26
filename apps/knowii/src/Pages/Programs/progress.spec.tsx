@@ -49,7 +49,7 @@ const steps = [
 ];
 const doneOf = (all: ProgramStep[], cuids: string[]) => all.map((step) => ({ ...step, done: cuids.includes(step.cuid) }));
 const good = <T,>(data: T): ApiResult<T> => ({ ok: true, message: 'Done', data });
-const bad = { ok: false as const, status: 0, message: 'Could not reach the server. Check your connection, then try again.', errors: {} };
+const bad = { ok: false as const, status: 422, message: 'This program is not published', errors: {} };
 
 const pageOf = (program: Program) => (
   <AppDataProvider>
@@ -210,6 +210,15 @@ describe('a started program (#1864)', () => {
     expect(await screen.findByText(bad.message)).toBeInTheDocument();
     expect(markOf('Write one note')).toHaveFocus();
     expect(screen.getByText('0 of 4 steps done')).toBeInTheDocument();
+  });
+
+  it('says what to do when the server does not answer', async () => {
+    vi.spyOn(programs, 'markStep').mockResolvedValue({ ok: false, status: 0, message: 'Could not mark the step', errors: {} });
+    show(followedOf(programOf(steps)));
+
+    await userEvent.click(markOf('Write one note'));
+
+    expect(await screen.findByText('Could not reach the server. Check your connection, then try again.')).toBeInTheDocument();
   });
 
   it('says what to press after a web address opened in a new tab, on its row and until its mark', async () => {
