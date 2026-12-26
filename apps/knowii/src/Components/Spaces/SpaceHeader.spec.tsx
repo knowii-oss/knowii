@@ -13,27 +13,27 @@ const community = { cuid: 'c1', name: 'Tests', slug: 'tests', is_member: false }
 const space = { cuid: 's1', name: 'General', slug: 'general', type: 'chat', visibility: 'members', posting_policy: 'members' } as Space;
 
 function title(folds: boolean | 'low') {
-  render(
+  const { unmount } = render(
     <AppDataProvider>
       <SpaceHeader community={community} space={space} folds={folds} />
     </AppDataProvider>,
   );
-  return screen.getByRole('heading', { level: 1, name: /General/ });
+  return { unmount, heading: screen.getByRole('heading', { level: 1, name: /General/ }) };
 }
 
 describe('the title of a space', () => {
   // jsdom has no layout: the classes are what a test can see
   it('is one small line on the phone for a chat, which fills the screen (#1879)', () => {
-    expect(title(true)).toHaveClass('text-base', 'leading-5', 'md:text-3xl');
+    expect(title(true).heading).toHaveClass('text-base', 'leading-5', 'md:text-3xl');
   });
 
   it('has the size of every page for the other spaces (#1598)', () => {
-    expect(title(false)).toHaveClass('text-2xl', 'sm:text-3xl');
+    expect(title(false).heading).toHaveClass('text-2xl', 'sm:text-3xl');
   });
 });
 
 describe('the fold of the header of a chat', () => {
-  const LOW = '[@media(height<50rem)]:hidden';
+  const LOW = 'low-chat:hidden';
   const parts = () => {
     const button = screen.getByRole('button', { name: 'About this space' });
     return { button, details: document.getElementById(button.getAttribute('aria-controls') ?? '') as HTMLElement };
@@ -46,15 +46,25 @@ describe('the fold of the header of a chat', () => {
     expect(parts().details).not.toHaveClass(LOW);
   });
 
-  it('is for each low window under the bar of a program, and the button is there with it (#1865)', async () => {
+  it('is for a chat with little room under the bar of a program, and the button is there with it (#1865)', async () => {
     title('low');
     const { button, details } = parts();
-    expect(button).toHaveClass('md:[@media(height>=50rem)]:hidden');
-    expect(button).not.toHaveClass('md:hidden');
+    expect(button).toHaveClass('md:hidden', 'low-chat:inline-flex');
     expect(details).toHaveClass('max-md:hidden', LOW);
     await userEvent.click(button);
     expect(details).not.toHaveClass('max-md:hidden');
     expect(details).not.toHaveClass(LOW);
+  });
+
+  it('cuts a long name there only, until the person opens the header', async () => {
+    const name = () => screen.getByText('General');
+    const { unmount } = title(true);
+    expect(name().className).not.toContain('line-clamp');
+    unmount();
+    title('low');
+    expect(name()).toHaveClass('low-chat:line-clamp-2', 'md:low-chat:line-clamp-1');
+    await userEvent.click(parts().button);
+    expect(name().className).not.toContain('line-clamp');
   });
 
   it.each([true, 'low'] as const)('keeps everything behind its button, and never folds the way to join (%s)', async (folds) => {

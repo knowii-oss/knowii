@@ -30,7 +30,7 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
         return { path, base, module: module.default };
       },
     });
-    css = compact(build(['fill-screen-part', 'compact-editor:hidden']));
+    css = compact(build(['fill-screen-part', 'compact-editor:hidden', 'md:hidden', 'low-chat:inline-flex', 'chat-end:min-h-64']));
   });
 
   it('puts the messages of the application above the message field, on a small screen only', () => {
@@ -65,6 +65,17 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
       compact(
         `${SMALL_SCREEN} { .fill-screen-part { display: flex; min-width: 0px; flex-grow: 1; flex-basis: 0px; flex-direction: column; } }`,
       ),
+    );
+  });
+
+  it('knows a chat with little room: in a low window, and under the bar of a program that says an end (#1865)', () => {
+    expect(css).toContain(compact('@media (height < 50rem) { .low-chat\\:inline-flex { display: inline-flex; } }'));
+    expect(css).toContain(compact(':root:has([data-says-an-end]) .low-chat\\:inline-flex { display: inline-flex; }'));
+    // After `md:hidden`, so the button that opens the header shows on a wide screen too
+    expect(css.indexOf('.low-chat')).toBeGreaterThan(css.indexOf(compact('.md\\:hidden')));
+    // Not when the keyboard of a phone is open: the bar has no end then
+    expect(css).toContain(
+      compact('@media (height >= 30rem) { :root:has([data-says-an-end]) .chat-end\\:min-h-64 { min-height: calc(var(--spacing) * 64); } }'),
     );
   });
 

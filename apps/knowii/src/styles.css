@@ -39,6 +39,27 @@
   }
 }
 
+/*
+ * chat-end: variant, for a chat under the bar of a program that says the end of a stage, of a web address or of the program
+ * (`data-says-an-end`, `StepBar`). In a window under 30rem high, the bar leaves these words out and the page scrolls.
+ * low-chat: variant, for a chat under that bar with little room: in a low window, and under such an end at each height.
+ */
+@custom-variant chat-end {
+  @media (height >= 30rem) {
+    :root:has([data-says-an-end]) & {
+      @slot;
+    }
+  }
+}
+@custom-variant low-chat {
+  @media (height < 50rem) {
+    @slot;
+  }
+  :root:has([data-says-an-end]) & {
+    @slot;
+  }
+}
+
 @theme {
   /* Only the Knowii tokens exist: the default Tailwind palette is removed, so off-brand colors cannot creep in. */
   --color-*: initial;

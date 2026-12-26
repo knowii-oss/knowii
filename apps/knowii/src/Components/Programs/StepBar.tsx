@@ -48,6 +48,9 @@ export function StepBar({ spaceName, community, spaceGroups, beside }: StepBarPr
   const isCourse = step.type === 'course';
   // After the mark only: a space has no last line to reach. After a web address, the end is the one of that step
   const stageEnd = done && opened === null ? endOfStage(program, step, isEnded ? null : next) : null;
+  // The bar then takes much of the window: the room under it and its header give what they can (`chat-end`), and the step that is
+  // done keeps one line. The list of the steps has the whole of its title
+  const saysAnEnd = stageEnd !== null || opened !== null || isEnded;
   const space = next && spaceNameOf(spaceGroups, next, step);
   const nextClasses = cn(
     buttonClasses({ variant: done && !isCourse && !isEnded ? 'primary' : 'secondary' }),
@@ -76,7 +79,7 @@ export function StepBar({ spaceName, community, spaceGroups, beside }: StepBarPr
   const nextTitle = next ? `${nextLabel} ${isolate(next.title ?? '')}, ${nextAbout}` : undefined;
 
   return (
-    <nav ref={box} aria-label={PROGRAM_WORDS.outline} className="@container mb-5 max-md:mb-3">
+    <nav ref={box} aria-label={PROGRAM_WORDS.outline} data-says-an-end={saysAnEnd ? '' : undefined} className="@container mb-5 max-md:mb-3">
       {/* `relative`: the words for a screen reader, after a title that is cut, end with this box and not with the page */}
       <div className="relative overflow-hidden rounded-xl border border-border bg-surface">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 px-2 py-1.5 @3xl:gap-x-4">
@@ -93,7 +96,7 @@ export function StepBar({ spaceName, community, spaceGroups, beside }: StepBarPr
             <span className="min-w-0 leading-snug">
               <span className="font-bold @sm:whitespace-nowrap">{placeOf(program, step, course)}</span>
               {done && <span className="sr-only"> (done)</span>}{' '}
-              <span className="hidden wrap-break-word @3xl:block" dir="auto">
+              <span className={cn('hidden wrap-break-word', saysAnEnd && !open ? '@3xl:line-clamp-1' : '@3xl:block')} dir="auto">
                 {step.title}
               </span>
             </span>
@@ -148,21 +151,21 @@ export function StepBar({ spaceName, community, spaceGroups, beside }: StepBarPr
               ))}
           </div>
           {/* On a phone, what to do has the whole width. It leaves when the keyboard of a chat is open */}
-          {step.title !== spaceName && (
+          {step.title !== spaceName && !saysAnEnd && (
             <p dir="auto" className="col-span-2 px-2 pt-1 pb-1.5 wrap-break-word @3xl:hidden [@media(max-height:28rem)]:hidden">
               {step.title}
             </p>
           )}
         </div>
         {stageEnd && (
-          <div className="flex flex-col gap-1 border-t border-border px-4 pt-3 pb-1 [@media(max-height:28rem)]:hidden">
-            <p className="wrap-break-word">
+          <div className="flex flex-col gap-x-6 gap-y-1 border-t border-border px-4 pt-3 pb-1 @2xl:flex-row @2xl:justify-between [@media(max-height:28rem)]:hidden">
+            <p className="min-w-0 wrap-break-word">
               <span className="text-muted">{PROGRAM_WORDS.endOfStage(stageEnd.number)}:</span>{' '}
               <span dir="auto" className="font-bold">
                 {stageEnd.stage.result}
               </span>
             </p>
-            <ResultMark stage={stageEnd.stage} follow={follow} />
+            <ResultMark stage={stageEnd.stage} follow={follow} className="shrink-0" />
           </div>
         )}
         {/* There before its words: a screen reader speaks only what comes into a region that it knows. As the words of the step,
