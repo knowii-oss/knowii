@@ -5,8 +5,8 @@ export const GETTING_STARTED_STATES = ['open', 'hidden', 'done'] as const;
 export type GettingStartedState = (typeof GETTING_STARTED_STATES)[number];
 
 /**
- * A step of the "Getting started" card. Only the step `landing_space` has its space; `can_contribute`: the member may write
- * there. The step `program` (#1864) says how many programs are marked "Start here", and names the program when there is one
+ * A step of the "Getting started" card. The step `landing_space` has its space; `can_contribute`: the member may write there.
+ * The step `first_post` has the space that takes a post of the member, when there is one. The step `program` (#1864) says how many programs are marked "Start here", and names the program when there is one
  */
 export const gettingStartedStepSchema = z.object({
   key: z.enum(['profile', 'landing_space', 'program', 'first_post']),

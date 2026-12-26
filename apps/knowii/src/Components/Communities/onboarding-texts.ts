@@ -58,6 +58,9 @@ export const GETTING_STARTED_WORDS = {
   programsHelp: (count: number) => `${count} paths, each with one next step at a time.`,
   firstPost: 'Write your first post or message',
   firstPostHelp: 'Say hello, ask a question or answer someone.',
+  /** No space of the community takes a post of this member: the step has no link */
+  firstComment: 'Write your first comment or message',
+  firstCommentHelp: 'Under a resource or an event, or to another member.',
 
   openCommunity: (community: string) => `Open ${isolate(community)}`,
 

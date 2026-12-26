@@ -4,12 +4,14 @@ namespace App\Support;
 
 use App\Enums\KnowiiGettingStartedState;
 use App\Enums\KnowiiProgramState;
+use App\Enums\KnowiiSpaceType;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\Post;
 use App\Models\Program;
+use App\Models\Space;
 use App\Models\SpaceVisit;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -22,6 +24,7 @@ use Illuminate\Support\Str;
  * number of queries that does not depend on the number of spaces. This class writes nothing: UpdateGettingStarted does.
  *
  * @phpstan-import-type Step from GettingStartedCard
+ * @phpstan-import-type LandingStep from GettingStartedCard
  */
 final class GettingStarted
 {
@@ -32,6 +35,11 @@ final class GettingStarted
     public const string STEP_PROGRAM = 'program';
 
     public const string STEP_FIRST_POST = 'first_post';
+
+    /**
+     * The types of a space where a member writes a post or a message
+     */
+    private const array FIRST_POST_TYPES = [KnowiiSpaceType::Discussion, KnowiiSpaceType::Chat];
 
     /**
      * The stored state of the card, or null: no membership (a person outside, the owner), or a membership without a card
@@ -119,18 +127,14 @@ final class GettingStarted
         $steps = [['key' => self::STEP_PROFILE, 'done' => self::completedProfile($member)]];
 
         $landing = Landing::landingSpaceOf($member, $community);
+        $firstPost = null;
         if ($landing !== null) {
+            $canContribute = $member->can('contribute', $landing);
+            $firstPost = $canContribute && in_array($landing->type, self::FIRST_POST_TYPES, true) ? $landing : null;
             $steps[] = [
                 'key' => self::STEP_LANDING_SPACE,
                 'done' => SpaceVisit::query()->where('user_id', $member->id)->where('space_id', $landing->id)->exists(),
-                'space' => [
-                    'cuid' => $landing->cuid,
-                    'name' => $landing->name,
-                    'slug' => $landing->slug,
-                    // The step "first post" links to this space when it is a discussion or a chat space and the member may write there
-                    'type' => $landing->type->value,
-                    'can_contribute' => $member->can('contribute', $landing),
-                ],
+                'space' => self::spaceDetails($landing, $canContribute),
             ];
         }
 
@@ -139,9 +143,42 @@ final class GettingStarted
             $steps[] = $program;
         }
 
-        $steps[] = ['key' => self::STEP_FIRST_POST, 'done' => self::wroteIn($member, $community)];
+        $firstPost ??= self::firstPostSpace($member, $community);
+        $steps[] = [
+            'key' => self::STEP_FIRST_POST,
+            'done' => self::wroteIn($member, $community),
+            ...($firstPost === null ? [] : ['space' => self::spaceDetails($firstPost, true)]),
+        ];
 
         return $steps;
+    }
+
+    /**
+     * @return LandingStep
+     */
+    private static function spaceDetails(Space $space, bool $canContribute): array
+    {
+        return ['cuid' => $space->cuid, 'name' => $space->name, 'slug' => $space->slug, 'type' => $space->type->value, 'can_contribute' => $canContribute];
+    }
+
+    /**
+     * Where the member writes a first post or message when the landing space does not take it: the first space in the order
+     * of the navigation that is a discussion or a chat space, that they read, and that takes what they write. Null when there
+     * is none. The number of queries does not depend on the number of spaces.
+     */
+    private static function firstPostSpace(User $member, Community $community): ?Space
+    {
+        $spaces = Space::query()->select('spaces.*')->join('space_groups', 'space_groups.id', '=', 'spaces.space_group_id')
+            ->where('spaces.community_id', $community->id)->whereIn('spaces.type', self::FIRST_POST_TYPES)
+            ->orderBy('space_groups.position')->orderBy('space_groups.id')->orderBy('spaces.position')->orderBy('spaces.id')
+            ->get()
+            // The rules of the space read its community: the one that is already here
+            ->each(static fn (Space $space): Space => $space->setRelation('community', $community));
+
+        // For the spaces that the member reads, the policy differs only by who posts there: one question for each of the two
+        return ReadableSpaces::among($member, $spaces)
+            ->unique(static fn (Space $space): string => $space->posting_policy->value)
+            ->first(static fn (Space $space): bool => $member->can('contribute', $space));
     }
 
     /**

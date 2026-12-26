@@ -287,6 +287,83 @@ test('the landing space tells whether the member may write there, by the rule of
     ]);
 })->with(['everyone posts' => [KnowiiSpacePostingPolicy::Members, true], 'the moderators post' => [KnowiiSpacePostingPolicy::Moderators, false]]);
 
+/**
+ * The slug of the space that the step "first post" leads to
+ */
+function cardPostSpace(): ?string
+{
+    $steps = collect(cardApi('GET')->assertOk()->json('data.steps'));
+    expect($steps->firstWhere('key', 'first_post'))->toHaveKeys(['key', 'done']);
+
+    return $steps->firstWhere('key', 'first_post')['space']['slug'] ?? null;
+}
+
+test('the first post leads to the landing space, else to the first space of the navigation that takes a post of the member', function () {
+    $first = SpaceGroup::factory()->create(['community_id' => $this->community->id, 'position' => 1]);
+    $this->spaceGroup->update(['position' => 2]);
+    $this->welcome->update(['position' => 5]);
+    cardJoin();
+    // Not one of these takes a post of this member
+    Space::factory()->inGroup($first)->create(['type' => KnowiiSpaceType::Pages, 'visibility' => KnowiiSpaceVisibility::Members, 'slug' => 'library', 'position' => 1]);
+    Space::factory()->inGroup($first)->create(['type' => KnowiiSpaceType::Discussion, 'visibility' => KnowiiSpaceVisibility::Groups, 'show_locked' => true, 'slug' => 'paid', 'position' => 2]);
+    Space::factory()->inGroup($first)->create(['type' => KnowiiSpaceType::Discussion, 'visibility' => KnowiiSpaceVisibility::Members, 'posting_policy' => KnowiiSpacePostingPolicy::Moderators, 'slug' => 'news', 'position' => 3]);
+    expect(cardPostSpace())->toBe('welcome');
+
+    $chat = cardSpace('talk', ['type' => KnowiiSpaceType::Chat, 'position' => 4]);
+    expect(cardPostSpace())->toBe('talk');
+    // The order of the groups comes before the order in a group
+    Space::factory()->inGroup($first)->create(['type' => KnowiiSpaceType::Discussion, 'visibility' => KnowiiSpaceVisibility::Members, 'slug' => 'start', 'position' => 9]);
+    expect(cardPostSpace())->toBe('start');
+
+    cardLandAt($chat);
+    expect(cardPostSpace())->toBe('talk');
+    // A landing space that takes no post of the member
+    cardLandAt(Space::query()->where('slug', 'news')->sole());
+    expect(cardPostSpace())->toBe('start');
+});
+
+test('the first post leads nowhere when no space takes a post of the member', function () {
+    $this->welcome->update(['posting_policy' => KnowiiSpacePostingPolicy::Moderators]);
+    cardSpace('library', ['type' => KnowiiSpaceType::Pages]);
+    cardSpace('staff', ['visibility' => KnowiiSpaceVisibility::Groups]);
+    $other = cardOtherCommunity('Far Harbour');
+    Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $other->id]))->create(['type' => KnowiiSpaceType::Discussion, 'visibility' => KnowiiSpaceVisibility::Members]);
+    cardJoin();
+    expect(cardPostSpace())->toBeNull();
+
+    // The people who moderate the content post there
+    CommunityMember::query()->where('community_id', $this->community->id)->where('user_id', $this->person->id)->sole()->update(['role' => KnowiiCommunityMemberRole::Moderator]);
+    expect(cardPostSpace())->toBe('welcome');
+});
+
+test('the search for the space of the first post has a fixed number of queries', function (KnowiiSpacePostingPolicy $policy) {
+    cardJoin();
+    $count = static function (): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        GettingStarted::of(User::query()->findOrFail(test()->person->id), Community::query()->findOrFail(test()->community->id));
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    $group = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Free tier']);
+    $group->members()->attach($this->person, ['manual' => true]);
+    $add = static function (int $n) use ($group, $policy): void {
+        $attributes = ['posting_policy' => $policy, 'position' => $n];
+        cardSpace("space-{$n}", $attributes);
+        cardSpace("closed-{$n}", [...$attributes, 'visibility' => KnowiiSpaceVisibility::Groups]);
+        cardSpace("open-{$n}", [...$attributes, 'visibility' => KnowiiSpaceVisibility::Groups])->accessGroups()->attach($group);
+    };
+    $this->welcome->update(['posting_policy' => $policy]);
+    $add(1);
+    $few = $count();
+
+    foreach (range(2, 12) as $n) {
+        $add($n);
+    }
+    expect($count())->toBe($few);
+})->with([[KnowiiSpacePostingPolicy::Members], [KnowiiSpacePostingPolicy::Moderators]]);
+
 test('the landing space tells its type', function (KnowiiSpaceType $type) {
     $this->welcome->update(['type' => $type]);
     cardLandAt($this->welcome);
@@ -548,7 +625,10 @@ test('a read of the card through the API writes nothing', function () {
 
     cardApi('GET')->assertOk()->assertJsonPath('data', [
         'state' => 'open',
-        'steps' => [['key' => 'profile', 'done' => true], ['key' => 'first_post', 'done' => true]],
+        'steps' => [
+            ['key' => 'profile', 'done' => true],
+            ['key' => 'first_post', 'done' => true, 'space' => ['cuid' => $this->welcome->cuid, 'name' => 'Welcome', 'slug' => 'welcome', 'type' => 'discussion', 'can_contribute' => true]],
+        ],
         'done_count' => 2,
         'total' => 2,
         'all_done' => true,
@@ -636,7 +716,8 @@ test('a change locks the membership, then reads the card, then writes', function
 
     app(UpdatesGettingStarted::class)->update($this->person, $this->community, ['state' => 'hidden']);
 
-    expect(array_slice($statements, -3))->toBe(['lock', 'read', 'write']);
+    $fromLock = array_slice($statements, (int) array_search('lock', $statements, true));
+    expect(array_values(array_unique($fromLock)))->toBe(['lock', 'read', 'write'])->and(end($fromLock))->toBe('write');
 });
 
 test('a change and a page load write the card of the member only', function () {
