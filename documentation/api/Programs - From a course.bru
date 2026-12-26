@@ -1,0 +1,19 @@
+meta {
+  name: Programs - From a course
+  type: http
+  seq: 289
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/from-course/<space cuid>
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Makes a draft from a course (#1865): one stage for each section with its title, one step for each lesson. A course without sections, or with more than 12, makes one stage. The course does not change. Returns 201 with the program. A course with more than 100 lessons or with none gives a 422. A course that the caller cannot read, a space that is not a course and a cuid of nothing get the same 404. Owner, admins, moderators with the manage spaces right. Token abilities: programs:write and pages:read.
+}

@@ -155,6 +155,8 @@ test('a token reads the programs with programs:read and writes them with program
             $needed = ['programs:write', ...(str_starts_with($rest, '/course') ? ['pages:read'] : [])];
             expect($this->getJson(str_replace('/programs', '/program-targets', $list).$rest)->status() === 403)->toBe(array_diff($needed, $abilities) !== []);
         }
+        // A program from a course (#1865) reads its lessons too
+        expect($this->postJson($list.'/from-course/tz4a98xxat96iws9zmbrgj3a')->status())->toBe(array_diff(['programs:write', 'pages:read'], $abilities) === [] ? 404 : 403);
     }
 
     expect(Jetstream::$defaultPermissions)->toContain('programs:read')->not->toContain('programs:write')
