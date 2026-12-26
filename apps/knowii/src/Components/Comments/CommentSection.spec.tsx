@@ -4,6 +4,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Comment, CommentPage, Community } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { startHistoryMoves } from '../../history-moves';
 import { CommentSection } from './CommentSection';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
 import { WithModerationRules } from '@/test-utils/moderation-rules';
@@ -639,6 +640,67 @@ describe('CommentSection pages (ADR 0073)', () => {
 
     await waitFor(() => expect(document.getElementById('comment-c2')).toHaveFocus());
     expect(screen.getByText('Second')).toBeInTheDocument();
+  });
+
+  // Inertia moves a new page to the element of the "#", or to the top when there is none, and this can come after the page
+  // moved to the comment: an element with that id is in the page from its first render
+  it('has one element for the "#" of a comment of a later page, before and after the comment comes', async () => {
+    window.history.replaceState(null, '', '/community/c/space/s/post/p#comment-c2');
+    let answer: () => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities.comments, 'list').mockImplementation(
+      () => new Promise((resolve) => (answer = () => resolve({ ok: true, message: '', data: second }))),
+    );
+    renderSection({ initialComments: first, initialPagination: onePage(first, 2, 4).pagination });
+
+    expect(document.getElementById('comment-c2')).toContainElement(screen.getByRole('button', { name: 'Load more comments' }));
+
+    act(() => answer());
+
+    await waitFor(() => expect(document.getElementById('comment-c2')).toHaveFocus());
+    expect(document.getElementById('comment-c2')).toHaveAccessibleName('Comment by Bob');
+    expect(document.querySelectorAll('#comment-c2')).toHaveLength(1);
+  });
+
+  it('keeps the page of the comment of a link when a live update started before it came', async () => {
+    window.history.replaceState(null, '', '/community/c/space/s/post/p#comment-c2');
+    const answers = new Map<number, () => void>();
+    vi.spyOn(knowiiApiClient.communities.comments, 'list').mockImplementation(
+      (_subject, offset = 0) =>
+        new Promise((resolve) =>
+          answers.set(offset, () => resolve({ ok: true, message: '', data: offset === 0 ? onePage(first, 2, 4) : second })),
+        ),
+    );
+    renderSection({ initialComments: first, initialPagination: onePage(first, 2, 4).pagination });
+    act(() => emitSocketEvent(channel, 'space.comment.created', { space_cuid: 'space', post_cuid: 'post', comment_cuid: 'c2' }));
+
+    // The page of the comment comes first, then the first page of the live update, then its next page
+    await act(async () => answers.get(2)?.());
+    await waitFor(() => expect(document.getElementById('comment-c2')).toHaveFocus());
+    answers.delete(2);
+    await act(async () => answers.get(0)?.());
+    await act(async () => answers.get(2)?.());
+
+    expect(screen.getByText('Second')).toBeInTheDocument();
+    expect(document.getElementById('comment-c2')).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Load more comments' })).not.toBeInTheDocument();
+  });
+
+  it('has the element of a new "#" on the open page before Inertia hears of it', () => {
+    vi.spyOn(knowiiApiClient.communities.comments, 'list').mockReturnValue(new Promise(() => undefined));
+    startHistoryMoves();
+    let found: Element | null = null;
+    const asInertia = () => {
+      found = document.getElementById('comment-c2');
+    };
+    window.addEventListener('popstate', asInertia);
+    renderSection({ initialComments: first, initialPagination: onePage(first, 2, 4).pagination });
+    expect(document.getElementById('comment-c2')).toBeNull();
+
+    window.history.replaceState(null, '', '/community/c/space/s/post/p#comment-c2');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.removeEventListener('popstate', asInertia);
+
+    expect(found).toContainElement(screen.getByRole('button', { name: 'Load more comments' }));
   });
 
   it('loads again the pages that it shows on a live update, not more', async () => {
