@@ -71,11 +71,17 @@ const props = {
   inProgram: null,
 };
 
+// "Delete" is in the menu "More" (#1881)
+const askToDelete = async () => {
+  await userEvent.click(screen.getByRole('button', { name: 'More for: House rules' }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+};
+
 describe('SpacePage', () => {
   it('shows the text and links the previous and the next page (#1179)', () => {
     render(
       <AppDataProvider>
-        <SpacePage {...props} permissions={{ canManagePages: false }} />
+        <SpacePage {...props} permissions={{ canManagePages: false, canManageFreePreview: false }} />
       </AppDataProvider>,
     );
 
@@ -92,22 +98,23 @@ describe('SpacePage', () => {
   it('breaks a long name of an author', () => {
     render(
       <AppDataProvider>
-        <SpacePage {...props} permissions={{ canManagePages: false }} />
+        <SpacePage {...props} permissions={{ canManagePages: false, canManageFreePreview: false }} />
       </AppDataProvider>,
     );
 
     expect(screen.getByText(/^Updated/)).toHaveClass('wrap-anywhere');
   });
 
-  it('gives the managers Edit and Delete', () => {
+  it('gives the managers Edit, and Delete in the menu', async () => {
     render(
       <AppDataProvider>
-        <SpacePage {...props} previous={null} next={null} permissions={{ canManagePages: true }} />
+        <SpacePage {...props} previous={null} next={null} permissions={{ canManagePages: true, canManageFreePreview: false }} />
       </AppDataProvider>,
     );
 
     expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'More for: House rules' }));
+    expect(await screen.findByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
   });
 
   it('names the page in the question before the delete, and shows a refusal in the dialog (#1577)', async () => {
@@ -116,11 +123,11 @@ describe('SpacePage', () => {
       .mockResolvedValue({ ok: false, status: 403, message: 'Not allowed', errors: {} });
     render(
       <AppDataProvider>
-        <SpacePage {...props} permissions={{ canManagePages: true }} />
+        <SpacePage {...props} permissions={{ canManagePages: true, canManageFreePreview: false }} />
       </AppDataProvider>,
     );
 
-    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await askToDelete();
     const dialog = await screen.findByRole('dialog', { name: 'Delete "House rules"?' });
     expect(dialog).toHaveAccessibleDescription('The page is deleted. This cannot be undone.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
@@ -128,6 +135,34 @@ describe('SpacePage', () => {
     expect(remove).toHaveBeenCalledOnce();
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not allowed');
     remove.mockRestore();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'More for: House rules' })).toHaveFocus());
+  });
+
+  it('shows the managers that the page is a free preview, and loads it again after a change (#1881)', async () => {
+    const write = vi
+      .spyOn(knowiiApiClient.communities.pages, 'setFreePreview')
+      .mockResolvedValue({ ok: true, message: '', data: props.page });
+    const space = { ...props.space, visibility: 'groups' } as Space;
+    render(
+      <AppDataProvider>
+        <SpacePage
+          {...props}
+          space={space}
+          page={{ ...props.page, free_preview: true }}
+          permissions={{ canManagePages: true, canManageFreePreview: true }}
+        />
+      </AppDataProvider>,
+    );
+    expect(screen.getByText('Free preview').closest('p')).toHaveTextContent(/^Free previewPage 2 of 3$/);
+
+    await userEvent.click(screen.getByRole('button', { name: 'More for: House rules' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Take the free preview away' }));
+
+    expect(write).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'p2', false);
+    await waitFor(() => expect(router.reload).toHaveBeenCalledWith({ only: ['page', 'pages'] }));
+    write.mockRestore();
   });
 
   it('stays busy after the delete, until the space is there (#1577)', async () => {
@@ -135,10 +170,10 @@ describe('SpacePage', () => {
     const remove = vi.spyOn(knowiiApiClient.communities.pages, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });
     render(
       <AppDataProvider>
-        <SpacePage {...props} permissions={{ canManagePages: true }} />
+        <SpacePage {...props} permissions={{ canManagePages: true, canManageFreePreview: false }} />
       </AppDataProvider>,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await askToDelete();
     const button = within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' });
     await userEvent.click(button);
 
@@ -155,11 +190,11 @@ describe('SpacePage', () => {
   it('says what goes with a lesson (#1577)', async () => {
     render(
       <AppDataProvider>
-        <SpacePage {...lesson} permissions={{ canManagePages: true }} />
+        <SpacePage {...lesson} permissions={{ canManagePages: true, canManageFreePreview: false }} />
       </AppDataProvider>,
     );
 
-    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await askToDelete();
     expect(await screen.findByRole('dialog', { name: 'Delete "House rules"?' })).toHaveAccessibleDescription(
       'The lesson, its materials, its quiz and the progress of the members in it are deleted. This cannot be undone.',
     );
@@ -169,7 +204,7 @@ describe('SpacePage', () => {
     ...props,
     space: { ...props.space, type: 'course' } as Space,
     section: null,
-    permissions: { canManagePages: false },
+    permissions: { canManagePages: false, canManageFreePreview: false },
   };
   const course = (completed: string[], next: string | null) => ({
     total: 3,
@@ -291,7 +326,7 @@ describe('SpacePage', () => {
   it('gives the managers of a course "Add a quiz", or "Edit the quiz" when the lesson has one (#1335)', () => {
     const { unmount } = render(
       <AppDataProvider>
-        <SpacePage {...lesson} quiz={null} progress={null} permissions={{ canManagePages: true }} />
+        <SpacePage {...lesson} quiz={null} progress={null} permissions={{ canManagePages: true, canManageFreePreview: false }} />
       </AppDataProvider>,
     );
     expect(screen.getByRole('button', { name: 'Add a quiz' })).toBeInTheDocument();
@@ -299,7 +334,7 @@ describe('SpacePage', () => {
 
     render(
       <AppDataProvider>
-        <SpacePage {...lesson} quiz={lessonQuiz} progress={null} permissions={{ canManagePages: true }} />
+        <SpacePage {...lesson} quiz={lessonQuiz} progress={null} permissions={{ canManagePages: true, canManageFreePreview: false }} />
       </AppDataProvider>,
     );
     expect(screen.queryByRole('button', { name: 'Add a quiz' })).toBeNull();
@@ -492,7 +527,7 @@ describe('SpacePage', () => {
     });
 
     it('loads the outline again after a save of the lesson and of its quiz', async () => {
-      show({ quiz: null, permissions: { canManagePages: true } });
+      show({ quiz: null, permissions: { canManagePages: true, canManageFreePreview: false } });
 
       await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
       await userEvent.click(screen.getByRole('button', { name: 'Save the lesson' }));
@@ -523,7 +558,7 @@ describe('SpacePage', () => {
     });
 
     it('shows no "done" to a reader without a progress, and no editing controls to a manager', async () => {
-      show({ progress: null, permissions: { canManagePages: true } });
+      show({ progress: null, permissions: { canManagePages: true, canManageFreePreview: false } });
 
       const outline = screen.getByRole('navigation', { name: 'Course outline' });
       await userEvent.click(within(outline).getByText('Lessons (3)'));
@@ -534,7 +569,7 @@ describe('SpacePage', () => {
     it('is not on a page of a page space', () => {
       render(
         <AppDataProvider>
-          <SpacePage {...props} permissions={{ canManagePages: false }} />
+          <SpacePage {...props} permissions={{ canManagePages: false, canManageFreePreview: false }} />
         </AppDataProvider>,
       );
       expect(screen.queryByRole('navigation', { name: 'Course outline' })).toBeNull();

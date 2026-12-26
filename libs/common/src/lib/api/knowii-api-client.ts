@@ -114,6 +114,7 @@ import {
   COMMUNITY_SPACE_PAGES_ORDER_API_PATH,
   COMMUNITY_SPACE_PAGE_PROGRESS_API_PATH,
   COMMUNITY_FREE_PREVIEW_DONE_API_PATH,
+  COMMUNITY_SPACE_PAGE_FREE_PREVIEW_API_PATH,
   COMMUNITY_OWN_MARK_API_PATH,
   COMMUNITY_SPACE_PAGE_QUIZ_API_PATH,
   COMMUNITY_SPACE_PAGE_QUIZ_ATTEMPTS_API_PATH,
@@ -1268,6 +1269,16 @@ export const knowiiApiClient = {
           pagesPath(communityCuid, spaceCuid, pageCuid, COMMUNITY_SPACE_PAGE_API_PATH),
           null,
           'Failed to delete the page.',
+        ),
+      /**
+       * Make a lesson or a page a free preview, or take it back (#1881): the people who manage the spaces and read this one
+       */
+      setFreePreview: (communityCuid: string, spaceCuid: string, pageCuid: string, isFree: boolean): Promise<ApiResult<Page>> =>
+        apiRequest(
+          isFree ? 'put' : 'delete',
+          pagesPath(communityCuid, spaceCuid, pageCuid, COMMUNITY_SPACE_PAGE_FREE_PREVIEW_API_PATH),
+          pageSchema,
+          'The free preview did not change.',
         ),
       reorder: (communityCuid: string, spaceCuid: string, pageCuids: string[]): Promise<ApiResult<Page[]>> =>
         apiRequest(

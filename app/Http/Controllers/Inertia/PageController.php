@@ -95,6 +95,8 @@ class PageController extends Controller
             ...$beside->toProps(),
             'permissions' => [
                 'canManagePages' => Gate::check('managePages', $space),
+                // The free preview (#1881) says who reads the page: it is not the right of the people who write it
+                'canManageFreePreview' => Gate::check('manageFreePreview', $page),
             ],
         ]);
     }

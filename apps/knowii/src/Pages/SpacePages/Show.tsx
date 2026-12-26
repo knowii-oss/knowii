@@ -23,7 +23,7 @@ import {
   useSocket,
   useTypedPage,
 } from '@knowii/common';
-import { FaArrowLeft, FaArrowRight, FaCheck, FaCircleCheck, FaListCheck, FaPen, FaTrash } from 'react-icons/fa6';
+import { FaArrowLeft, FaArrowRight, FaCheck, FaCircleCheck, FaListCheck, FaPen } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
@@ -40,11 +40,13 @@ import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { VideoPlayer } from '@/Components/Video/VideoPlayer';
 import { CourseOutline, OUTLINE_COLUMN_QUERY } from '@/Components/SpacePages/CourseOutline';
 import { CourseMaterials } from '@/Components/SpacePages/CourseMaterials';
+import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
+import { LessonMenu } from '@/Components/SpacePages/LessonMenu';
 import { LessonQuiz } from '@/Components/SpacePages/LessonQuiz';
 import { PageEditor } from '@/Components/SpacePages/PageEditor';
 import { QuizEditor } from '@/Components/SpacePages/QuizEditor';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Button, cn, ConfirmDialog, MarkdownContent, RelativeTime, useMediaQuery, sentence } from '@/Components/ui';
+import { Badge, Button, cn, ConfirmDialog, MarkdownContent, RelativeTime, useMediaQuery, sentence } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with PageController.php
@@ -67,7 +69,8 @@ interface Props {
   program: Program | null;
   // The program that the reader follows and that has this page as a step, when the address has no program
   inProgram: InProgram | null;
-  permissions: { canManagePages: boolean };
+  // `canManageFreePreview`: who makes the page a free preview (#1881)
+  permissions: { canManagePages: boolean; canManageFreePreview: boolean };
 }
 
 /**
@@ -243,20 +246,24 @@ export default function SpacePage(props: Props) {
         <div className={cn('flex', outlineLayout === 'column' ? 'flex-row items-start gap-8' : 'flex-col gap-4')}>
           <article className="readable-width flex min-w-0 flex-col gap-4">
             <header className="flex flex-col gap-2">
-              <p className="text-sm text-muted">
-                {beside ? (
-                  beside.course ? (
-                    sentence`Lesson of ${space.name}`
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+                {/* For the people who manage the pages: the server gives the mark to them only */}
+                {page.free_preview === true && <Badge variant="info">{FREE_PREVIEW_WORDS.label}</Badge>}
+                <span>
+                  {beside ? (
+                    beside.course ? (
+                      sentence`Lesson of ${space.name}`
+                    ) : (
+                      PROGRAM_WORDS.aboutStep(beside.step.type, beside.step.minutes)
+                    )
                   ) : (
-                    PROGRAM_WORDS.aboutStep(beside.step.type, beside.step.minutes)
-                  )
-                ) : (
-                  <>
-                    {noun} {position.current} of {position.total}
-                    {props.section ? ` · ${props.section}` : ''}
-                    {progress && ` · ${progress.course.completed} of ${progress.course.total} done`}
-                  </>
-                )}
+                    <>
+                      {noun} {position.current} of {position.total}
+                      {props.section ? ` · ${props.section}` : ''}
+                      {progress && ` · ${progress.course.completed} of ${progress.course.total} done`}
+                    </>
+                  )}
+                </span>
               </p>
               <h1 dir="auto" className="text-2xl leading-7 font-extrabold tracking-tight max-md:order-first sm:text-3xl sm:leading-9">
                 {page.title}
@@ -282,10 +289,15 @@ export default function SpacePage(props: Props) {
                       Add a quiz
                     </Button>
                   )}
-                  <Button variant="ghost" size="sm" className="touch-target" onClick={() => setConfirmDelete(true)}>
-                    <FaTrash aria-hidden="true" />
-                    Delete
-                  </Button>
+                  <LessonMenu
+                    key={page.cuid}
+                    community={community}
+                    space={space}
+                    page={page}
+                    canManageFreePreview={props.permissions.canManageFreePreview}
+                    onDelete={() => setConfirmDelete(true)}
+                    onChanged={() => router.reload({ only: ['page', 'pages'] })}
+                  />
                 </div>
               )}
               {!beside && props.inProgram && (

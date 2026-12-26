@@ -347,3 +347,16 @@ test('the mark is in the answers for the people who manage the pages, and in no 
         ->and(previewAsk($this->insider, 'GET', $pages)->assertOk()->json('data.4'))->toHaveKey('title')->not->toHaveKey('free_preview')
         ->and(previewAsk($this->insider, 'GET', $pages.'/'.$this->lesson->cuid)->assertOk()->json('data'))->not->toHaveKey('free_preview');
 });
+
+test('the page of a lesson says who makes it a free preview: the people who can write the mark', function () {
+    $can = fn (User $user): mixed => previewAsk($user, 'GET', previewUrl($this->lesson))->assertOk()->json('props.permissions');
+    $moderator = $this->c['moderator'];
+    $this->staff->members()->attach($moderator);
+
+    expect($can($this->c['owner']))->toBe(['canManagePages' => true, 'canManageFreePreview' => true])
+        ->and($can($this->insider))->toBe(['canManagePages' => false, 'canManageFreePreview' => false]);
+    foreach ([true, false] as $managesSpaces) {
+        $this->community->update(['moderator_permissions' => [KnowiiModeratorPermission::ManageSpaces->value => $managesSpaces]]);
+        expect($can($moderator))->toHaveKey('canManageFreePreview', $managesSpaces);
+    }
+});

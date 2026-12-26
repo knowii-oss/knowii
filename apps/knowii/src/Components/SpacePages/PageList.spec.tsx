@@ -6,6 +6,7 @@ import type { Community, Page, Program, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { PageList } from './PageList';
+import { PageRows } from './PageRows';
 
 vi.mock('@inertiajs/react', () => ({
   // Nobody is signed in: the editors keep no text in the browser (#1622)
@@ -60,6 +61,21 @@ describe('PageList', () => {
     expect(screen.getByRole('link', { name: 'House rules' })).toHaveAttribute('href', '/community/tests/space/start-here/page/rules');
     expect(screen.queryByRole('button', { name: 'Add a page' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Move/ })).toBeNull();
+  });
+
+  it('marks the free previews, in text beside the link, and the outline beside a lesson does not (#1881)', () => {
+    const list = [{ ...welcome, free_preview: true }, { ...rules, free_preview: false }, intro];
+    const { rerender } = render(<PageRows pages={list} href={() => '#'} />);
+
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      '1.WelcomeFree preview',
+      '2.House rules',
+      '3.Introduce yourself',
+    ]);
+    expect(screen.getByRole('link', { name: 'Welcome' })).not.toHaveTextContent('Free preview');
+
+    rerender(<PageRows pages={list} href={() => '#'} currentCuid="welcome" />);
+    expect(screen.queryByText('Free preview')).toBeNull();
   });
 
   it('moves a page with the arrow buttons for the managers', async () => {

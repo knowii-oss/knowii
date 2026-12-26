@@ -61,7 +61,7 @@ const lesson = (data: LessonQuizData | null) => (
     pages={null}
     program={null}
     inProgram={null}
-    permissions={{ canManagePages: true }}
+    permissions={{ canManagePages: true, canManageFreePreview: false }}
   />
 );
 const login = <LoginPage canResetPassword status="" />;
@@ -93,7 +93,7 @@ it.each<[string, React.ReactElement, () => Element | null | undefined, string[]]
   ['"Check my answers" of a quiz', quiz(null), button('Check my answers'), ['touch-target']],
   ['"Try again" of a quiz', quiz(FAILED), button('Try again'), ['touch-target']],
   ['"Edit" of a manager', lesson(null), button('Edit'), ['touch-target']],
-  ['"Delete" of a manager', lesson(null), button('Delete'), ['touch-target']],
+  ['"More" of a manager', lesson(null), button(/^More for/), ['touch-target']],
   ['"Add a quiz" of a manager', lesson(null), button('Add a quiz'), ['touch-target']],
   ['"Edit the quiz" of a manager', lesson(quizOf(null)), button('Edit the quiz'), ['touch-target']],
   ['"Add a material" of a manager', lesson(null), () => screen.getAllByRole('button', { name: /^Add a material/ })[0], ['touch-target']],
