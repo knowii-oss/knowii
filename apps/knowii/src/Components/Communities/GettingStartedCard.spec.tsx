@@ -96,6 +96,24 @@ describe('the "Getting started" card on the community home (#1398, design 6.2)',
     expect(await violations()).toEqual([]);
   });
 
+  it.each([
+    [
+      { programs: 1, program: { cuid: 'p1', title: 'Notes that work', slug: 'notes-that-work' } },
+      'Start with Notes that work',
+      'A path with one next step at a time.',
+      '/programs.show/garden/notes-that-work',
+    ],
+    [{ programs: 2 }, 'Choose where to start', '2 paths, each with one next step at a time.', '/programs.index/garden'],
+  ])('leads to the program that is marked "Start here", or to the list of several (#1864): %j', async (details, label, help, href) => {
+    const card = gettingStartedFixture();
+    render(home({ ...card, steps: [...(card.steps ?? []), { key: 'program', done: false, ...details }] }));
+
+    const link = screen.getByRole('link', { name: label });
+    expect(link).toHaveAttribute('href', href);
+    expect(link.closest('li')).toHaveTextContent(help);
+    expect(await violations()).toEqual([]);
+  });
+
   it('shows two steps without a landing space', async () => {
     render(home(gettingStartedFixture({ first_post: true }, { space: null })));
 

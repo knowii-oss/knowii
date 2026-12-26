@@ -33,10 +33,14 @@ export default function ProgramsPage({ community, spaceGroups, programs, canMana
       {PROGRAM_WORDS.newProgram}
     </LinkButton>
   );
-  const cards = (shown: Program[], name: string) => (
+  // The programs that the managers put first for a new member (#1864). Without one, the list has no groups
+  const first = published.filter((program) => program.start_here_for !== null);
+  const others = published.filter((program) => program.start_here_for === null);
+
+  const cards = (shown: Program[], name: string, level: 2 | 3 = 2) => (
     <ul aria-label={name} className="grid grid-cols-1 gap-4 @3xl:grid-cols-2">
       {shown.map((program) => (
-        <ProgramCard key={program.cuid} community={community} program={program} />
+        <ProgramCard key={program.cuid} community={community} program={program} level={level} />
       ))}
     </ul>
   );
@@ -72,7 +76,20 @@ export default function ProgramsPage({ community, spaceGroups, programs, canMana
               action={newProgram || undefined}
             />
           )}
-          {published.length > 0 && cards(published, PROGRAM_WORDS.title)}
+          {first.length === 0 && others.length > 0 && cards(others, PROGRAM_WORDS.title)}
+          {first.length > 0 &&
+            [
+              { name: PROGRAM_WORDS.startHere, shown: first },
+              { name: PROGRAM_WORDS.morePrograms, shown: others },
+            ].map(
+              ({ name, shown }) =>
+                shown.length > 0 && (
+                  <section key={name} aria-label={name} className="flex flex-col gap-4">
+                    <h2 className="text-xl font-extrabold md:text-xl">{name}</h2>
+                    {cards(shown, name, 3)}
+                  </section>
+                ),
+            )}
           {drafts.length > 0 && (
             <Collapsible title={PROGRAM_WORDS.drafts(drafts.length)} defaultOpen={published.length === 0}>
               {cards(drafts, PROGRAM_WORDS.drafts(drafts.length))}

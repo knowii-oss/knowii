@@ -1,18 +1,24 @@
 import { Link } from '@inertiajs/react';
 import type { Community, Program } from '@knowii/common';
 import { PROGRAM_URL } from '@knowii/common';
+import { FaCircleCheck } from 'react-icons/fa6';
 import { PROGRAM_WORDS } from './program-words';
 
 export interface ProgramCardProps {
   community: Pick<Community, 'slug'>;
   program: Program;
+  /**
+   * The level of its title: 3 under the title of a group. 2 by default
+   */
+  level?: 2 | 3 | undefined;
 }
 
 /**
  * A program in a list (#1862): the card answers "is this for me?" and stops: the title, the time, then the outcome. The title is its one link, and the whole card is
- * the target. Give it a list.
+ * the target. A program that is marked "Start here" says for whom first, and the last line says what the reader did (#1864). Give it a list.
  */
-export function ProgramCard({ community, program }: ProgramCardProps) {
+export function ProgramCard({ community, program, level = 2 }: ProgramCardProps) {
+  const Title = level === 2 ? 'h2' : 'h3';
   return (
     <li className="relative flex gap-4 rounded-xl border border-border bg-surface p-5 transition-colors hover:bg-surface-elevated">
       {program.emoji !== '' && (
@@ -21,14 +27,19 @@ export function ProgramCard({ community, program }: ProgramCardProps) {
         </span>
       )}
       <div className="flex min-w-0 grow flex-col gap-2">
-        <h2 className="text-lg leading-tight font-extrabold wrap-break-word md:text-lg md:leading-tight">
+        {program.start_here_for && (
+          <p className="-mb-1 text-sm font-bold wrap-break-word text-secondary-text">
+            <span dir="auto">{program.start_here_for}</span>
+          </p>
+        )}
+        <Title className="text-lg leading-tight font-extrabold wrap-break-word md:text-lg md:leading-tight">
           <Link
             href={route(PROGRAM_URL, { communitySlug: community.slug, programSlug: program.slug })}
             className="after:absolute after:inset-0 after:rounded-xl after:content-[''] hover:underline"
           >
             <span dir="auto">{program.title}</span>
           </Link>
-        </h2>
+        </Title>
         <p className="text-sm text-muted">{PROGRAM_WORDS.shortFacts(program.counts)}</p>
         {/* On the page, the outcome follows "At the end:". Here it stands alone, so it starts with a capital */}
         {program.outcome && (
@@ -36,7 +47,23 @@ export function ProgramCard({ community, program }: ProgramCardProps) {
             <span dir="auto">{program.outcome}</span>
           </p>
         )}
+        <Mine progress={program.progress} />
       </div>
     </li>
+  );
+}
+
+/**
+ * "Started", or the day of completion. Only the reader has this line
+ */
+function Mine({ progress }: { progress: Program['progress'] }) {
+  if (!progress?.started_at) {
+    return null;
+  }
+  return (
+    <p className="mt-auto flex items-center gap-1.5 pt-1 text-sm font-bold">
+      {progress.completed_at && <FaCircleCheck aria-hidden="true" className="shrink-0 text-success" />}
+      {progress.completed_at ? PROGRAM_WORDS.completedShort(progress.completed_at) : PROGRAM_WORDS.started}
+    </p>
   );
 }

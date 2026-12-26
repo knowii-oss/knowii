@@ -1,7 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import type { Community, GettingStarted, GettingStartedStep, SpaceType } from '@knowii/common';
-import { COMMUNITY_ABOUT_URL, COMMUNITY_URL, knowiiApiClient, SPACE_URL, USER_PROFILE_URL } from '@knowii/common';
+import {
+  COMMUNITY_ABOUT_URL,
+  COMMUNITY_URL,
+  knowiiApiClient,
+  PROGRAM_URL,
+  PROGRAMS_URL,
+  SPACE_URL,
+  USER_PROFILE_URL,
+} from '@knowii/common';
 import { useRoute } from 'ziggy-js';
 import type { ChecklistItem } from '@/Components/ui';
 import { Button, Checklist, InputError, LinkButton, useFocusAfterRender } from '@/Components/ui';
@@ -247,6 +255,22 @@ export function GettingStartedCard({ card: loaded, community: pageCommunity }: G
           help: GETTING_STARTED_WORDS.landingSpaceHelp,
           href: landingHref,
         };
+      case 'program':
+        return step.program
+          ? {
+              id: step.key,
+              done: step.done,
+              label: GETTING_STARTED_WORDS.program(step.program.title),
+              help: GETTING_STARTED_WORDS.programHelp,
+              href: route(PROGRAM_URL, { communitySlug: community.slug, programSlug: step.program.slug }),
+            }
+          : {
+              id: step.key,
+              done: step.done,
+              label: GETTING_STARTED_WORDS.programs,
+              help: GETTING_STARTED_WORDS.programsHelp(step.programs ?? 0),
+              href: route(PROGRAMS_URL, { communitySlug: community.slug }),
+            };
       case 'first_post':
         return {
           id: step.key,
