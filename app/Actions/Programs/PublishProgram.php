@@ -4,6 +4,7 @@ namespace App\Actions\Programs;
 
 use App\Contracts\Programs\PublishesPrograms;
 use App\Enums\KnowiiProgramState;
+use App\Events\Programs\ProgramsChanged;
 use App\Models\Program;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +30,7 @@ class PublishProgram implements PublishesPrograms
             ProgramPublication::ensureCanBePublished($stored);
             $stored->update(['state' => KnowiiProgramState::Published, 'published_at' => $stored->published_at ?? now()]);
             Log::info('Program published', ['program' => $stored->cuid]);
+            ProgramsChanged::announce($stored);
 
             return $stored;
         });

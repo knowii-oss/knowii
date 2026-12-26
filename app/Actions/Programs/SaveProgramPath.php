@@ -6,6 +6,7 @@ use App\Contracts\Programs\SavesProgramPaths;
 use App\Enums\KnowiiPageKind;
 use App\Enums\KnowiiProgramStepKind;
 use App\Enums\KnowiiSpaceType;
+use App\Events\Programs\ProgramsChanged;
 use App\Exceptions\BusinessException;
 use App\Exceptions\ConflictException;
 use App\Models\Page;
@@ -102,6 +103,9 @@ class SaveProgramPath implements SavesProgramPaths
         }, self::ATTEMPTS);
 
         Log::info('Path of a program saved', ['program' => $saved->cuid, 'version' => $saved->version]);
+        if ($saved->wasChanged('version')) {
+            ProgramsChanged::announce($saved);
+        }
 
         return $saved;
     }
