@@ -233,7 +233,7 @@ export function ProgramEditor({ community, program }: ProgramEditorProps) {
             id={id}
             community={community}
             steps={steps}
-            facts={PROGRAM_WORDS.facts(preview.counts)}
+            facts={steps.length > 0 && preview.counts.steps === 0 ? 'No required step yet' : PROGRAM_WORDS.facts(preview.counts)}
             openStep={openStep}
             errors={editor.stepErrors}
             missing={missingAt('steps')}

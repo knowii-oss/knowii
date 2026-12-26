@@ -490,6 +490,17 @@ describe('a save that is refused', () => {
   });
 });
 
+describe('the count of the steps', () => {
+  it('says that no step is required, and not that there is none', () => {
+    const { unmount } = open(stored([managed('a', { required: false })]));
+    expect(screen.getByText('No required step yet')).toBeInTheDocument();
+    unmount();
+    open(three());
+    expect(screen.getByText('3 steps, about 30 min')).toBeInTheDocument();
+    expect(screen.queryByText('No required step yet')).toBeNull();
+  });
+});
+
 describe('two managers', () => {
   it('tries one time again when the other version has the same content, and never without end', async () => {
     const { user } = open(three());
