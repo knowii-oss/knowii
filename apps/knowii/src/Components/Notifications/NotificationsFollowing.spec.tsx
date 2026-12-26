@@ -303,7 +303,7 @@ describe('"Following" in the Notifications panel (#1497)', () => {
       });
     });
 
-    it('shows an error with "Retry Following" that loads again, without touching "Needs you"', async () => {
+    it('shows an error with "Try again" that loads again, without touching "Needs you"', async () => {
       api.list.mockResolvedValue(page([makeNotification('need', { title: 'Needs you title' })]));
       api.following.mockResolvedValueOnce(failure());
       renderBell();
@@ -313,7 +313,7 @@ describe('"Following" in the Notifications panel (#1497)', () => {
       expect(within(panel()).getByText('Needs you title')).toBeInTheDocument();
 
       api.following.mockResolvedValue(page([makeFollowing('a', { title: 'Back again' })]));
-      await user.click(within(panel()).getByRole('button', { name: 'Retry Following' }));
+      await user.click(within(panel()).getByRole('button', { name: 'Try again: Following' }));
       expect(await within(followingSection()).findByText(/Back again/)).toBeInTheDocument();
     });
 

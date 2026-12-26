@@ -87,13 +87,13 @@ describe('the Notifications panel (#1484)', () => {
       expect(screen.getByText('Everything is quiet. That is fine.')).toBeInTheDocument();
     });
 
-    it('shows an error with "Retry", which gets the focus and loads again', async () => {
+    it('shows an error with "Try again", which gets the focus and loads again', async () => {
       api.list.mockResolvedValueOnce(failure());
       renderBell();
       const user = await openPanel();
 
       expect(await screen.findByText('We could not load your notifications.')).toBeInTheDocument();
-      const retry = screen.getByRole('button', { name: 'Retry' });
+      const retry = screen.getByRole('button', { name: 'Try again' });
       expect(retry).toHaveFocus();
 
       api.list.mockResolvedValue(page([makeNotification('a')]));

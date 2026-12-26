@@ -130,9 +130,10 @@ describe('the page "Notifications" (#1476, design 5.1 and 5.5)', () => {
   it('shows one "Catch up" card per community that has lines, with the name of the community', async () => {
     renderPage();
 
-    const cards = await screen.findAllByRole('region', { name: /Catch up/ });
-    expect(cards).toHaveLength(1);
-    expect(within(cards[0] as HTMLElement).getByText('Knowii')).toBeInTheDocument();
+    // Each community has its place while its lines load; the card of a community with no line then goes (#1588)
+    await waitFor(() => expect(screen.getAllByRole('region', { name: /Catch up/ })).toHaveLength(1));
+    const card = screen.getByRole('region', { name: /Catch up/ });
+    expect(within(card).getByText('Knowii')).toBeInTheDocument();
     await waitFor(() => expect(catchUp).toHaveBeenCalledTimes(2));
     expect(catchUp).toHaveBeenCalledWith('c2', '2026-11-01', expect.anything());
   });

@@ -154,7 +154,7 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
     }
   }, [main.items, older.items, following.items, focusHeading]);
 
-  // On an error the focus goes to "Retry"
+  // On an error the focus goes to "Try again"
   useEffect(() => {
     if (main.status === 'error') {
       retryButton.current?.focus();
@@ -748,7 +748,7 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
           <div className="flex flex-col items-start gap-2 rounded-lg border border-border px-3 py-3 text-sm">
             <p>We could not load your notifications.</p>
             <Button ref={retryButton} variant="secondary" size="sm" onClick={main.retry}>
-              Retry
+              Try again
             </Button>
           </div>
         )}
@@ -798,8 +798,8 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
         {following.status === 'error' && (
           <div className="flex flex-col items-start gap-2 rounded-lg border border-border px-3 py-3 text-sm">
             <p>We could not load Following.</p>
-            <Button variant="secondary" size="sm" onClick={following.retry}>
-              Retry Following
+            <Button variant="secondary" size="sm" onClick={following.retry} aria-label="Try again: Following">
+              Try again
             </Button>
           </div>
         )}
@@ -847,7 +847,7 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
             <div className="flex flex-col items-start gap-2 px-2 text-sm">
               <p>We could not load the earlier notifications.</p>
               <Button variant="secondary" size="sm" onClick={older.retry}>
-                Retry
+                Try again
               </Button>
             </div>
           )}

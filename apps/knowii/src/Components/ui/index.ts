@@ -28,6 +28,7 @@ export * from './ImageViewer';
 export * from './InputError';
 export * from './InputLabel';
 export * from './LinkTabs';
+export * from './LoadError';
 export * from './LoadMoreButton';
 export * from './MarkdownContent';
 export * from './MarkdownEditor';
