@@ -1183,6 +1183,7 @@ describe('why a mark did not work, in the words of the application', () => {
     await userEvent.click(nextLink());
 
     expect((await screen.findAllByText(words)).length).toBeGreaterThan(0);
+    expect(fetch).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
     expect(screen.queryByText('The text of the server')).toBeNull();
   });
 
