@@ -59,7 +59,8 @@ export type ProgramStepTarget = z.infer<typeof programStepTargetSchema>;
 
 /**
  * A step of a program, as this reader gets it. A closed step (`can_open` is false) has no `target`, and no title when the
- * program gives none. WARNING: aligned with ProgramStepResource.php
+ * program gives none. For an API token that cannot read things of its kind, the fields of the target are null: a session never
+ * gets that. WARNING: aligned with ProgramStepResource.php
  */
 export const programStepSchema = z.object({
   cuid: z.string(),
@@ -69,7 +70,7 @@ export const programStepSchema = z.object({
   required: z.boolean(),
   only_if: z.string().nullable(),
   can_open: z.boolean(),
-  target: programStepTargetSchema.optional(),
+  target: programStepTargetSchema.nullish(),
   // A closed step in a space that its managers show locked
   locked_space: lockedSpaceSchema.optional(),
   // For the people who write the programs only: the title as they wrote it, the one of the page (null for a link and for a
@@ -83,13 +84,13 @@ export const programStepSchema = z.object({
   // False: an open step that nobody can do now, as a cancelled event. It has no number and the totals leave it out (#1865)
   counts: z.boolean().optional(),
   // When the event is, for an open step (#1865)
-  event: programEventSchema.optional(),
+  event: programEventSchema.nullish(),
   // The lessons of an open course, and the ones that came after the person did all the others (#1865)
-  course: z.object({ lessons: z.number().int(), done: z.number().int(), new_lessons: z.number().int() }).optional(),
-  // How many lessons the person did in a course that is closed for them now
-  lessons_done: z.number().int().optional(),
+  course: z.object({ lessons: z.number().int(), done: z.number().int(), new_lessons: z.number().int() }).nullish(),
+  // The person did lessons in a course that is closed for them now
+  did_lessons: z.literal(true).optional(),
   // What an open resource is
-  resource_type: resourceTypeSchema.optional(),
+  resource_type: resourceTypeSchema.nullish(),
 });
 export type ProgramStep = z.infer<typeof programStepSchema>;
 

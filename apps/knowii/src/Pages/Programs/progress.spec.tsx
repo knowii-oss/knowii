@@ -945,6 +945,12 @@ describe('every kind of step on the page of the program (#1865)', () => {
     expect(await violations()).toEqual([]);
   });
 
+  it('has no control for a course that is done: its lessons did it', () => {
+    show(followedOf(programOf([programStepOf('a', { title: 'Write one note', done: true }), { ...course, done: true }])));
+    expect(within(rowOf('Write one note')).getAllByRole('button').length).toBeGreaterThan(0);
+    expect(within(rowOf('The basics')).queryByRole('button')).toBeNull();
+  });
+
   it('continues in the course at the lesson that is next, and says the day of the next event beside it', () => {
     show(followedOf(programOf([toCome, course]), { next_step: 'basics' }));
 

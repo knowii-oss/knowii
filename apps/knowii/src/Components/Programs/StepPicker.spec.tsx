@@ -207,6 +207,14 @@ describe('every kind of target (#1865)', () => {
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
+  it('offers no course without a lesson: nobody can do it', async () => {
+    findTargets.mockResolvedValue(found({ courses: [{ ...COURSE, lessons_count: 0, minutes: null }], pages: [page('Read')] }));
+    open();
+    expect(await courseButton()).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Better notes/ })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: /^Read/ })).toBeInTheDocument();
+  });
+
   it('says that there are more when one kind is full', async () => {
     const spaces = Array.from({ length: MAX_PROGRAM_TARGETS_OF_A_KIND }, (_, at) => ({ ...CHAT, cuid: `s${at}`, title: `Space ${at}` }));
     findTargets.mockResolvedValue(found({ spaces: spaces.slice(1) }));

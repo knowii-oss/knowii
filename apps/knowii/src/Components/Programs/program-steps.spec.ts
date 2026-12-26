@@ -7,6 +7,7 @@ import {
   aboutOf,
   canMark,
   eventState,
+  firstOpenStep,
   nextEventOf,
   numberOf,
   placeAt,
@@ -69,6 +70,12 @@ describe('the address of a step (#1866)', () => {
     Object.defineProperty(globalThis, 'route', { value: previousRoute, writable: true });
   });
   const program = programOf([programStepOf('a')]);
+
+  it('starts at the first step that somebody can do now (#1865)', () => {
+    const nobody = programStepOf('a', { counts: false });
+    expect(firstOpenStep(PROGRAM_COMMUNITY, programOf([nobody, programStepOf('b')]))?.step.cuid).toBe('b');
+    expect(firstOpenStep(PROGRAM_COMMUNITY, programOf([nobody]))).toBeNull();
+  });
 
   it('has the program for a person who started it, and only for them', () => {
     const step = programStepOf('a');
@@ -246,12 +253,12 @@ describe('what a row says about each kind of step (#1865)', () => {
     expect(say(programStepOf('a', courseOf(8, 3)))).toBe('Course, 3 of 8 lessons done');
   });
 
-  it('says of a closed step nothing but its type, and in a course how many lessons the person did', () => {
+  it('says of a closed step nothing but its type, and in a course that the person did lessons there', () => {
     const row = (changes: Partial<ProgramStep>) => stepListItem(PROGRAM_COMMUNITY, closedStepOf('a', changes));
     expect(row({ type: 'space' })).toMatchObject({ title: 'Space, not open for you yet', about: undefined });
     expect(row({ type: 'event' })).toMatchObject({ title: 'Event, not open for you yet', about: undefined });
-    expect(row({ type: 'course', lessons_done: 1 }).about).toBe('You did 1 lesson here.');
-    expect(row({ type: 'course', lessons_done: 3, title: 'The basics' }).about).toBe('Course. You did 3 lessons here.');
+    expect(row({ type: 'course', did_lessons: true }).about).toBe('You did lessons here.');
+    expect(row({ type: 'course', did_lessons: true, title: 'The basics' }).about).toBe('Course. You did lessons here.');
   });
 });
 
@@ -267,6 +274,19 @@ describe('the way past each kind of step (#1865)', () => {
     const last = page('last');
     const way = wayOn(programOf([toCome, cancelled, programStepOf('course', courseOf(2)), last]), last);
     expect(way.left.map((one) => one.cuid)).toEqual(['course']);
+  });
+
+  it('does not send the person back to an event that is over, which does not count', () => {
+    const over = programStepOf('over', { ...eventAt(0, 0), event: { ...cancelled.event!, state: 'published' }, counts: false });
+    const last = page('last');
+    const past = { ...over, event: { ...over.event!, starts_at: new Date(Date.now() - 2 * HOUR), ends_at: new Date(Date.now() - HOUR) } };
+    expect(canMark(past)).toBe(true);
+    expect(wayOn(programOf([past, last]), last).left).toEqual([]);
+  });
+
+  it('gives no mark to a draft, also after its start', () => {
+    expect(canMark(programStepOf('a', eventAt(-2, -1, { state: 'draft', has_replay: true })), NOW)).toBe(false);
+    expect(canMark(programStepOf('a', eventAt(-0.5, 0.5, { state: 'draft' })), NOW)).toBe(false);
   });
 
   it('says a place without a number for a step that nobody can do now, and counts the others only', () => {
@@ -286,6 +306,15 @@ describe('the way past each kind of step (#1865)', () => {
     expect(nextEventOf(programOf([later, { ...toCome, done: true }]))?.cuid).toBe('later');
     expect(nextEventOf(programOf([{ ...later, required: false }, cancelled]))).toBeNull();
     expect(eventState(page('a'))).toBeNull();
+  });
+
+  it('finds a step by its type too: two kinds can have the same id', () => {
+    const steps = [programStepOf('event', eventAt(1, 2)), programStepOf('page', { type: 'page' })];
+    const program = programOf([
+      steps[0]!,
+      { ...steps[1]!, target: { type: 'page', cuid: 'e', slug: 'e', space: { cuid: 's', slug: 's' } } },
+    ]);
+    expect(stepOfPage(program, { type: 'page', cuid: 'e' })?.cuid).toBe('page');
   });
 
   it.each<[string, Partial<ProgramStep>, Place]>([

@@ -59,13 +59,11 @@ const HALF_A_YEAR_MS = 182 * 24 * 60 * 60 * 1000;
 export function dayText(at: Date | string, zone?: string | null, today = new Date()): string {
   const day = new Date(at);
   const wait = day.getTime() - today.getTime();
-  const needsNoYear = day.getFullYear() === today.getFullYear() || (wait > 0 && wait < HALF_A_YEAR_MS);
-  return new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'long',
-    ...(needsNoYear ? {} : { year: 'numeric' }),
-    ...(zone ? { timeZone: zone } : {}),
-  })
+  const inZone = zone ? { timeZone: zone } : {};
+  // The year on the clock of the reader, which can be another one around New Year
+  const yearOf = (one: Date) => new Intl.DateTimeFormat('en-GB', { year: 'numeric', ...inZone }).format(one);
+  const needsNoYear = yearOf(day) === yearOf(today) || (wait > 0 && wait < HALF_A_YEAR_MS);
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', ...(needsNoYear ? {} : { year: 'numeric' }), ...inZone })
     .format(day)
     .replaceAll(' ', '\u00a0');
 }
@@ -204,7 +202,8 @@ export const PROGRAM_WORDS = {
   quiz: { 'not done': 'You did not do the quiz.', 'not passed': 'You did not pass the quiz yet.' },
   stepsLeft: (count: number) => (count === 1 ? '1 step before it is not done yet.' : `${count} steps before it are not done yet.`),
   // The line on a page that has no program in its address: "Step 4 of Notes that work. Go on there."
-  stepIn: (number: number | null) => (number === null ? 'Optional step of' : `Step ${number} of`),
+  // Without a number for an optional step, and for one that nobody can do now
+  stepIn: (number: number | null) => (number === null ? 'A step of' : `Step ${number} of`),
   goOnThere: 'Go on there.',
   // After a web address opened from the page of the step before it
   inOtherTab: (place: string) => `${place}, open in another tab`,
@@ -236,7 +235,7 @@ export const PROGRAM_WORDS = {
   lessonCount: (count: number) => countOf(count, 'lesson'),
   noLessonYet: 'no lesson yet',
   // A course that is closed for them now
-  didLessons: (count: number) => `You did ${countOf(count, 'lesson')} here.`,
+  didLessons: 'You did lessons here.',
   lessonsLeft: (count: number) => (count === 1 ? '1 lesson before it is not done yet.' : `${count} lessons before it are not done yet.`),
   lastLesson: 'This is the last lesson of the course.',
 

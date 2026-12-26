@@ -15,7 +15,7 @@ export function stepHref(
   { target }: ProgramStep,
   program?: Pick<Program, 'slug' | 'progress'>,
 ): string | undefined {
-  if (target === undefined) {
+  if (!target) {
     return undefined;
   }
   return hrefOfTarget(community, target, program?.progress?.started_at ? { program: program.slug } : {});
@@ -64,7 +64,7 @@ export function eventState(
   { event }: Pick<ProgramStep, 'event'>,
   now = new Date(),
 ): 'cancelled' | 'to come' | 'now' | 'replay' | 'over' | null {
-  if (event === undefined) {
+  if (!event) {
     return null;
   }
   if (event.state === 'cancelled') {
@@ -99,7 +99,7 @@ export function whenOf(step: Pick<ProgramStep, 'event' | 'minutes'>, { now, zone
 /**
  * "Video", "Book": what a resource is, in one word
  */
-export const resourceName = (wanted: ResourceType | undefined): string =>
+export const resourceName = (wanted: ResourceType | null | undefined): string =>
   resourceTypeSchemaOptions.find(({ type }) => type === wanted)?.name ?? 'Resource';
 
 /**
@@ -112,8 +112,8 @@ export function aboutOf(step: ProgramStep, clock: Clock = {}): string {
     const when = whenOf(step, clock);
     return `Event, ${when.charAt(0).toLowerCase()}${when.slice(1)}`;
   }
-  if (step.lessons_done) {
-    return `Course. ${PROGRAM_WORDS.didLessons(step.lessons_done)}`;
+  if (step.did_lessons) {
+    return `Course. ${PROGRAM_WORDS.didLessons}`;
   }
   if (step.course) {
     const { lessons, done } = step.course;
@@ -187,7 +187,7 @@ export function stepListItem(community: CommunityAddress, step: ProgramStep, pro
     id: step.cuid,
     title: step.title ?? PROGRAM_WORDS.closedStep(step.type),
     // Without a title, the type is in the place of the title
-    about: step.title !== null ? aboutOf(step, clock) : step.lessons_done ? PROGRAM_WORDS.didLessons(step.lessons_done) : undefined,
+    about: step.title !== null ? aboutOf(step, clock) : step.did_lessons ? PROGRAM_WORDS.didLessons : undefined,
     note: step.only_if ?? undefined,
     // A step that nobody can do now has no number
     ...(program ? { number: numberOf(program, step) } : {}),
@@ -237,8 +237,8 @@ export interface Place {
   course?: string | undefined;
 }
 
-const isAt = (target: ProgramStepTarget | undefined, place: Place): boolean =>
-  target !== undefined &&
+const isAt = (target: ProgramStepTarget | null | undefined, place: Place): boolean =>
+  !!target &&
   target.type !== 'link' &&
   (target.type === 'course' ? target.cuid === (place.course ?? place.cuid) : target.type === place.type && target.cuid === place.cuid);
 
@@ -341,18 +341,59 @@ export function wayOn(program: Program, step: ProgramStep): WayOn {
   };
 }
 
+export interface WayOut extends WayOn {
+  /**
+   * Where the one large action leads: the next step, or back to the first one that is left. Null: the path ends here
+   */
+  goesOn: ProgramStep | null;
+}
+
+/**
+ * The way that the end of a page offers (design 6.3): one rule for a page, a lesson and a whole space
+ *
+ * @param page The step whose page this is: the way never leads back to it
+ */
+export function wayOut(program: Program, step: ProgramStep, page = step): WayOut {
+  const way = wayOn(program, step);
+  return { ...way, goesOn: way.next ?? way.left.find((other) => other.cuid !== page.cuid) ?? null };
+}
+
+/**
+ * The path ends at this step, and the end says it: the step is done, or it is an optional one that the program does not wait
+ * for. It is what the server stores, so the words wait for its answer
+ */
+export const isOver = (program: Program, step: ProgramStep): boolean =>
+  wayOut(program, step).goesOn === null && (step.done || requiredLeft(program).length === 0);
+
+/**
+ * The program as the server has it after the last lesson of a course that is a step: its answer is about the lesson
+ */
+export function withStepDone(program: Program, step: ProgramStep): Program {
+  const after = {
+    ...program,
+    stages: (program.stages ?? []).map((stage) => ({
+      ...stage,
+      steps: stage.steps.map((other) => (other.cuid === step.cuid ? { ...other, done: true } : other)),
+    })),
+  };
+  const { progress } = program;
+  return progress && requiredLeft(after).length === 0
+    ? { ...after, progress: { ...progress, completed_at: progress.completed_at ?? new Date() } }
+    : after;
+}
+
 /**
  * A web address that is not http or https opens nothing
  */
-const isOpen = ({ target }: ProgramStep): boolean => target !== undefined && (target.type !== 'link' || safeHttpUrl(target.url) !== null);
+const isOpen = ({ target }: ProgramStep): boolean => !!target && (target.type !== 'link' || safeHttpUrl(target.url) !== null);
 
 /**
- * Where a person starts: the first required step that is open for them
+ * Where a person starts: the first required step that is open for them and that can be done
  */
 export function firstOpenStep(community: CommunityAddress, { stages = [] }: Program): { step: ProgramStep; href: string } | null {
   for (const step of stages.flatMap((stage) => stage.steps)) {
     const href = stepHref(community, step);
-    if (step.required && href !== undefined) {
+    if (isCounted(step) && href !== undefined) {
       return { step, href };
     }
   }
@@ -375,7 +416,7 @@ export const nextStepOf = ({ stages = [], progress }: Program): ProgramStep | nu
  */
 export const nextEventOf = (program: Program, now = new Date()): ProgramStep | null =>
   pathOf(program)
-    .filter((step) => isCounted(step) && step.can_open && !step.done && ['to come', 'now'].includes(eventState(step, now) ?? ''))
+    .filter((step) => isCounted(step) && !step.done && ['to come', 'now'].includes(eventState(step, now) ?? ''))
     .toSorted((one, other) => new Date(one.event?.starts_at ?? 0).getTime() - new Date(other.event?.starts_at ?? 0).getTime())[0] ?? null;
 
 /**

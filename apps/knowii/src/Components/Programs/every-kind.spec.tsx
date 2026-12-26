@@ -22,7 +22,7 @@ import ResourcePage from '@/Pages/Resources/Show';
 import LessonPage from '@/Pages/SpacePages/Show';
 import SpacePage from '@/Pages/Spaces/Show';
 import { eventFixture } from '@/test-utils/events';
-import { followedOf, programOf, programStepOf } from '@/test-utils/programs';
+import { closedStepOf, followedOf, programOf, programStepOf } from '@/test-utils/programs';
 
 /*
  * The pages of an event, of a resource, of a whole space and of a course, with the program beside them (#1865, design 6.3).
@@ -132,13 +132,13 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const inApp = (page: React.ReactNode) =>
-  render(
-    <AppDataProvider>
-      {page}
-      <Toaster />
-    </AppDataProvider>,
-  );
+const appOf = (page: React.ReactNode) => (
+  <AppDataProvider>
+    {page}
+    <Toaster />
+  </AppDataProvider>
+);
+const inApp = (page: React.ReactNode) => render(appOf(page));
 const noComments = { comments: [], commentsPagination: { totalCount: 0 } as Pagination };
 const program = (all: ProgramStep[]) => {
   steps = all;
@@ -186,7 +186,7 @@ const showResource = (all: ProgramStep[] | null) =>
       inProgram={all ? null : LINE}
     />,
   );
-const showSpace = (all: ProgramStep[] | null, space = HELLO) =>
+const showSpace = (all: ProgramStep[] | null, space = HELLO, lessonsDone: string[] | null = null) =>
   inApp(
     <SpacePage
       community={community}
@@ -197,8 +197,8 @@ const showSpace = (all: ProgramStep[] | null, space = HELLO) =>
       resources={null}
       events={null}
       eventsScope={null}
-      pages={null}
-      progress={null}
+      pages={lessonsDone && LESSONS}
+      progress={lessonsDone && progressOf(lessonsDone)}
       chat={space === HELLO ? { messages: [], has_more: false, first_unread_cuid: null } : null}
       program={all && program(all)}
       inProgram={all ? null : LINE}
@@ -206,29 +206,43 @@ const showSpace = (all: ProgramStep[] | null, space = HELLO) =>
   );
 const LESSONS = [1, 2, 3].map((at) => ({ cuid: `l${at}`, slug: `l${at}`, title: `Lesson ${at}`, kind: 'page' })) as unknown as Page[];
 const progressOf = (done: string[]): CourseProgress =>
-  ({ completed_lessons: done, completed: done.length, total: LESSONS.length }) as unknown as CourseProgress;
-const showLesson = (all: ProgramStep[], at: number, done: string[]) =>
-  inApp(
-    <LessonPage
-      community={community}
-      space={COURSE}
-      spaceGroups={spaceGroups}
-      page={{ ...(LESSONS[at - 1] as Page), body_html: '<p>Text</p>', created_at: new Date(), updated_at: new Date() } as Page}
-      previous={null}
-      next={null}
-      position={{ current: at, total: 3 }}
-      section={null}
-      progress={{ done: done.includes(`l${at}`), course: progressOf(done) }}
-      quiz={null}
-      pages={[{ cuid: 's', slug: 's', title: 'Part one', kind: 'section' } as unknown as Page, ...LESSONS]}
-      program={program(all)}
-      inProgram={null}
-      permissions={{ canManagePages: false }}
-    />,
-  );
+  ({
+    completed_lessons: done,
+    completed: done.length,
+    total: LESSONS.length,
+    next_lesson: LESSONS.find((lesson) => !done.includes(lesson.cuid))?.cuid ?? null,
+  }) as unknown as CourseProgress;
+const lessonPage = (all: ProgramStep[], at: number, done: string[], more: Partial<React.ComponentProps<typeof LessonPage>> = {}) => (
+  <LessonPage
+    community={community}
+    space={COURSE}
+    spaceGroups={spaceGroups}
+    page={{ ...(LESSONS[at - 1] as Page), body_html: '<p>Text</p>', created_at: new Date(), updated_at: new Date() } as Page}
+    previous={null}
+    next={null}
+    position={{ current: at, total: 3 }}
+    section={null}
+    progress={{ done: done.includes(`l${at}`), course: progressOf(done) }}
+    quiz={null}
+    pages={[{ cuid: 's', slug: 's', title: 'Part one', kind: 'section' } as unknown as Page, ...LESSONS]}
+    program={program(all)}
+    inProgram={null}
+    permissions={{ canManagePages: false }}
+    {...more}
+  />
+);
+const showLesson = (...args: Parameters<typeof lessonPage>) => inApp(lessonPage(...args));
 
 const end = () => screen.getByRole('region', { name: 'Go on' });
 const nextLink = () => screen.getByRole('link', { name: /^(Done, n|N)ext:|^(Done, g|G)o back to:/ });
+const LINK = programStepOf('web', {
+  title: 'Read this',
+  type: 'link',
+  target: { type: 'link', url: 'https://example.com/read' },
+});
+/** The strong look of the one thing to do. The others have the quiet one */
+const isStrong = (control: HTMLElement) => control.classList.contains('bg-secondary');
+const COMPLETED = 'You completed this program.';
 const button = (name: string) => screen.getByRole('button', { name });
 const violations = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations;
 /** A mark whose answer comes when the test says it */
@@ -283,6 +297,50 @@ describe('the page of an event (#1865)', () => {
     expect(markStep).toHaveBeenCalledExactlyOnceWith('c1', 'p1', 'it');
     expect(await screen.findByRole('button', { name: 'Undo' })).toBeInTheDocument();
     expect(screen.queryByText(words)).toBeNull();
+  });
+
+  it.each([
+    ['now, the mark', eventAt(-0.5, 1), true],
+    ['over without a replay, the way on', eventAt(-3, -2, {}, { counts: false }), false],
+  ])('has one strong button: when it is %s', async (_when, step, isTheMark) => {
+    showEvent([FIRST, step, LAST]);
+    expect([isStrong(button('Mark as done')), isStrong(nextLink())]).toEqual([isTheMark, !isTheMark]);
+    await userEvent.click(button('Mark as done'));
+    expect(isStrong(nextLink())).toBe(true);
+  });
+
+  it('has one mark as the last step, and one way to try again after a refusal', async () => {
+    markStep.mockResolvedValue({ ok: false, status: 500, message: 'This did not work', errors: {} });
+    showEvent([FIRST, eventAt(-0.5, 1)]);
+    expect(screen.getByText('This is the last step.')).toBeInTheDocument();
+    await userEvent.click(button('Mark as done'));
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mark as done' })).toBeNull();
+  });
+
+  it('gives each other step one short word in the outline', async () => {
+    const as = (cuid: string, step: ProgramStep) => ({ ...step, cuid, title: cuid, target: { ...step.target, cuid } }) as ProgramStep;
+    const starts = new Date(Date.now() + 24 * HOUR);
+    showEvent([
+      as('soon', eventAt(0, 0, { starts_at: starts, ends_at: new Date(starts.getTime() + HOUR) })),
+      as('running', eventAt(-1, 1)),
+      as('past', eventAt(-3, -2, {}, { counts: false })),
+      as('lost', eventAt(5, 6, { state: 'cancelled' }, { counts: false })),
+      as('course', courseStep(1)),
+      as('all of it', courseStep(3, { done: true })),
+      eventAt(-3, -2, { has_replay: true }),
+    ]);
+    const outline = within(screen.getByRole('navigation', { name: 'Steps of the program' }));
+    await userEvent.click(screen.getByText('Step 5 of 5'));
+    const row = (name: string) => outline.getByRole('link', { name: new RegExp(`^${name}`) }).closest('li');
+    expect(row('soon')).toHaveTextContent(
+      new RegExp(`${new Intl.DateTimeFormat('en-GB', { day: 'numeric' }).format(starts)}\\s\\p{L}+`, 'u'),
+    );
+    expect(row('running')).toHaveTextContent('Now');
+    expect(row('past')).toHaveTextContent('Over');
+    expect(row('lost')).toHaveTextContent('Cancelled');
+    expect(row('course')).toHaveTextContent('1 of 3');
+    expect(row('all of it')).toHaveTextContent(/10\smin/);
   });
 
   it('says that nobody waits for a cancelled one, and offers no mark', () => {
@@ -429,8 +487,130 @@ describe('a step that is a whole space (#1865)', () => {
     markStep.mockResolvedValue({ ok: false, status: 500, message: 'This did not work', errors: {} });
     showSpace([FIRST, SPACE, LAST]);
     await userEvent.click(button('Mark as done'));
-    expect(await screen.findByText('This did not work')).toBeInTheDocument();
+    expect(await screen.findByText(/^Step 2 is not marked as done/)).toBeInTheDocument();
     expect(button('Mark as done')).toBeInTheDocument();
+  });
+
+  it('has the same end as every other step when it is the last one: the words, then the way to the other programs', async () => {
+    showSpace([FIRST, SPACE]);
+    expect(bar().getByText('This is the last step.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^Next:/ })).toBeNull();
+    expect(screen.queryByText(COMPLETED)).toBeNull();
+    // The region is there before its words, so a screen reader says them
+    const [region] = bar().getAllByRole('status');
+    expect(region).toBeEmptyDOMElement();
+    await userEvent.click(button('Mark as done'));
+
+    // On the page, and in no message beside it
+    expect(await screen.findByText(COMPLETED)).toBe(within(region as HTMLElement).getByText(COMPLETED));
+    expect(bar().getByRole('link', { name: 'See the other programs' })).toBeInTheDocument();
+    expect(screen.queryByText('This is the last step.')).toBeNull();
+    expect(await violations()).toEqual([]);
+
+    await userEvent.click(button('Undo'));
+    expect(await screen.findByText('This is the last step.')).toBeInTheDocument();
+    expect(screen.queryByText(COMPLETED)).toBeNull();
+  });
+
+  it('leads back to the first step that is left, and marks nothing on the way', async () => {
+    showSpace([{ ...FIRST, done: false }, { ...LAST, cuid: 'second' }, SPACE]);
+    expect(bar().getByText('This is the last step.').parentElement).toHaveTextContent('2 steps before it are not done yet.');
+    expect(nextLink()).toHaveAccessibleName(/^Go back to: Write one note/);
+    expect(nextLink()).toHaveAttribute('title', expect.stringMatching(/^Go back to: /));
+    expect(nextLink()).not.toHaveAttribute('rel');
+    await userEvent.click(nextLink());
+    expect(markStep).not.toHaveBeenCalled();
+  });
+
+  it('names the closed steps that the way goes past, and says what is open at the end', () => {
+    const closed = closedStepOf('shut', { locked_space: { cuid: 'x', slug: 'x', name: 'Advanced' } as ProgramStep['locked_space'] });
+    const { unmount } = showSpace([FIRST, SPACE, closed, LAST]);
+    expect(bar().getByText('Step 3 is not open for you yet.')).toBeInTheDocument();
+    expect(bar().getByRole('link', { name: /^How to get access/ })).toBeInTheDocument();
+    unmount();
+    const { unmount: again } = showSpace([FIRST, SPACE, closed]);
+    expect(bar().getByText('This is the last step that is open for you.')).toBeInTheDocument();
+    again();
+    showSpace([FIRST, { ...SPACE, done: true }, closed]);
+    expect(bar().getByText('You did everything that is open for you.')).toBeInTheDocument();
+    expect(bar().getAllByText(/Step 3 is not open for you yet\./)).toHaveLength(1);
+    expect(bar().getByRole('link', { name: /^How to get access/ })).toBeInTheDocument();
+  });
+
+  it('shows the end of the program after the last mark, wherever the step is in the path', async () => {
+    showSpace([FIRST, SPACE, { ...LAST, done: true }]);
+    expect(bar().getByText('Only this step is left.')).toBeInTheDocument();
+    await userEvent.click(button('Mark as done'));
+    // In the bar, and in no message beside it. The way on stays, and it is not the main thing any more
+    expect(await screen.findByText(COMPLETED)).toBe(bar().getByText(COMPLETED));
+    expect(bar().getByRole('link', { name: 'See the other programs' })).toBeInTheDocument();
+    expect(isStrong(nextLink())).toBe(false);
+    expect(screen.queryByText('Only this step is left.')).toBeNull();
+    expect(await violations()).toEqual([]);
+
+    await userEvent.click(button('Undo'));
+    expect(await screen.findByText('Only this step is left.')).toBeInTheDocument();
+    expect(screen.queryByText(COMPLETED)).toBeNull();
+  });
+
+  it('stays for the end when the press on the way on came during the last mark', async () => {
+    const give = later();
+    showSpace([FIRST, SPACE, { ...LAST, done: true }]);
+    await userEvent.click(button('Mark as done'));
+    await userEvent.click(nextLink());
+    await give();
+    expect(await screen.findByText(COMPLETED)).toBeInTheDocument();
+    expect(router.visit).not.toHaveBeenCalled();
+    expect(nextLink()).not.toHaveAttribute('aria-busy');
+  });
+
+  it('opens a web address in a new tab, and marks nothing', async () => {
+    showSpace([FIRST, SPACE, LINK]);
+    expect(nextLink()).toHaveAttribute('href', 'https://example.com/read');
+    expect(nextLink()).toHaveAttribute('target', '_blank');
+    expect(nextLink()).toHaveAccessibleName(/\(opens in a new tab\)$/);
+    await userEvent.click(nextLink());
+    expect(markStep).not.toHaveBeenCalled();
+  });
+
+  it('takes a double click as one press, and gives the strong look to the one thing to do', async () => {
+    showSpace([FIRST, SPACE, LAST]);
+    expect([isStrong(button('Mark as done')), isStrong(nextLink())]).toEqual([true, false]);
+    await userEvent.dblClick(button('Mark as done'));
+    expect(await screen.findByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    expect(markStep).toHaveBeenCalledOnce();
+    expect(unmarkStep).not.toHaveBeenCalled();
+    expect(isStrong(nextLink())).toBe(true);
+  });
+
+  it('does not say its own name again, as the step or as the space of the next one', () => {
+    const { unmount } = showSpace([FIRST, { ...SPACE, title: HELLO.name }, LAST]);
+    // The title of the page, and the words that a wide bar shows
+    expect(screen.getAllByText(HELLO.name)).toHaveLength(2);
+    unmount();
+    showEvent([FIRST, eventAt(-0.5, 1), { ...SPACE, cuid: 'chat', title: HELLO.name }]);
+    expect(nextLink()).toHaveAccessibleName(/Welcome chat Chat, 10\smin$/);
+  });
+
+  it('is the page of a whole course as the last step: the words of the end, and no button to mark', () => {
+    const { unmount } = showSpace([FIRST, courseStep(1)], COURSE, ['l1']);
+    expect(bar().getByText('This is the last step.')).toBeInTheDocument();
+    expect(bar().queryByRole('button', { name: /Mark as done|Undo/ })).toBeNull();
+    unmount();
+    showSpace([FIRST, courseStep(3, { done: true })], COURSE, ['l1', 'l2', 'l3']);
+    expect(bar().getByText(COMPLETED)).toBeInTheDocument();
+    expect(bar().queryByRole('button', { name: /Mark as done|Undo/ })).toBeNull();
+  });
+
+  it('keeps the program in the address of each lesson of the course, and in "Continue"', () => {
+    const lessons = () => screen.getAllByRole('link', { name: /Lesson \d|^Continue/ }).map((link) => link.getAttribute('href'));
+    const { unmount } = showSpace([FIRST, courseStep(1), LAST], COURSE, ['l1']);
+    expect(screen.getByRole('link', { name: /^Continue/ })).toHaveAttribute('href', expect.stringMatching(/l2\?program=notes-that-work$/));
+    expect(lessons().length).toBeGreaterThanOrEqual(4);
+    expect(lessons().every((href) => href?.endsWith('?program=notes-that-work'))).toBe(true);
+    unmount();
+    showSpace(null, COURSE, ['l1']);
+    expect(lessons().some((href) => href?.includes('program='))).toBe(false);
   });
 
   it('is the page of a whole course too, without a mark of its own', () => {
@@ -514,6 +694,97 @@ describe('a lesson of a whole course (#1865)', () => {
     unmount();
     showLesson([FIRST, courseStep(2), LAST], 3, ['l1', 'l2']);
     expect(nextLink()).toHaveAccessibleName(/^Done, next: Use a template/);
+  });
+
+  it('marks the last lesson with the same press, and goes to the next step', async () => {
+    showLesson([FIRST, courseStep(2), LAST], 3, ['l1', 'l2']);
+    await userEvent.click(nextLink());
+    expect(complete).toHaveBeenCalledExactlyOnceWith('c1', 'basics', 'l3');
+    await waitFor(() => expect(router.visit).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('page-last'), expect.anything()));
+  });
+
+  it('marks the last lesson when the next step opens in another tab, and only once', async () => {
+    showLesson([FIRST, courseStep(2), LINK], 3, ['l1', 'l2']);
+    expect(nextLink()).toHaveAttribute('target', '_blank');
+    await userEvent.click(nextLink());
+    await userEvent.click(nextLink());
+    expect(complete).toHaveBeenCalledExactlyOnceWith('c1', 'basics', 'l3');
+    expect(router.visit).not.toHaveBeenCalled();
+  });
+
+  it('leads from the last lesson back to a step that is left', () => {
+    showLesson([{ ...FIRST, done: false }, courseStep(2)], 3, ['l1', 'l2']);
+    expect(screen.getByText('This is the last step.').parentElement).toHaveTextContent('1 step before it is not done yet.');
+    expect(nextLink()).toHaveAccessibleName(/^Done, go back to: Write one note/);
+  });
+
+  it('names the closed steps after the last lesson, and not before it', () => {
+    const closed = closedStepOf('shut');
+    const { unmount } = showLesson([FIRST, courseStep(0), closed, LAST], 1, []);
+    expect(screen.queryByText('Step 3 is not open for you yet.')).toBeNull();
+    unmount();
+    const { unmount: again } = showLesson([FIRST, courseStep(2), closed, LAST], 3, ['l1', 'l2']);
+    expect(screen.getByText('Step 3 is not open for you yet.')).toBeInTheDocument();
+    again();
+    showLesson([FIRST, courseStep(2), closed], 3, ['l1', 'l2']);
+    expect(screen.getByText('Step 3 is not open for you yet.')).toBeInTheDocument();
+  });
+
+  it('shows the end after the last lesson that is left, when the page has read the program again', async () => {
+    const done = { ...LAST, done: true };
+    complete.mockResolvedValue({ ok: true, message: 'Done', data: progressOf(['l1', 'l2', 'l3']) });
+    const { rerender } = showLesson([FIRST, courseStep(2), done], 2, ['l1', 'l3']);
+    expect(screen.getByText('Only this step is left.')).toBeInTheDocument();
+    // The way on is there, quiet, and it marks nothing
+    expect(screen.getByRole('link', { name: 'Next: Lesson 3' })).toBeInTheDocument();
+    await userEvent.click(button('Mark as done'));
+    expect(await screen.findByText('Lesson 2 is done')).toBeInTheDocument();
+    expect(router.reload).toHaveBeenCalledOnce();
+    expect(router.visit).not.toHaveBeenCalled();
+    expect(screen.queryByText(COMPLETED)).toBeNull();
+
+    rerender(appOf(lessonPage([FIRST, courseStep(3, { done: true }), done], 2, ['l1', 'l2', 'l3'])));
+    expect(await within(end()).findByText(COMPLETED)).toBeInTheDocument();
+    expect(screen.getAllByText(COMPLETED)).toHaveLength(1);
+    expect(button('Undo')).toHaveFocus();
+    expect(await violations()).toEqual([]);
+  });
+
+  it('does not say that only this step is left while another lesson of the course is', () => {
+    showLesson([FIRST, courseStep(1), { ...LAST, done: true }], 2, ['l1']);
+    expect(screen.queryByText('Only this step is left.')).toBeNull();
+    expect(nextLink()).toHaveAccessibleName(/^Done, next: Lesson 3/);
+  });
+
+  it('says nothing about the program after a lesson that leaves another one', async () => {
+    showLesson([FIRST, courseStep(1), { ...LAST, done: true }], 3, ['l1']);
+    await userEvent.click(button('Mark as done'));
+    expect(await screen.findByText('Lesson 3 is done')).toBeInTheDocument();
+    expect(screen.queryByText(COMPLETED)).toBeNull();
+  });
+
+  it('takes a double click as one press', async () => {
+    showLesson([FIRST, courseStep(0), LAST], 1, []);
+    await userEvent.dblClick(button('Mark as done'));
+    expect(await screen.findByText('Lesson 1 is done')).toBeInTheDocument();
+    expect(complete).toHaveBeenCalledOnce();
+    expect(reopen).not.toHaveBeenCalled();
+  });
+
+  it('says the place of the step only, when the step is one lesson of the course', () => {
+    const one = programStepOf('it', {
+      title: 'Lesson 2',
+      target: { type: 'page', cuid: 'l2', slug: 'l2', space: { cuid: 'basics', slug: 'basics' } },
+    });
+    showLesson([FIRST, one, LAST], 2, ['l1']);
+    expect(screen.getByText('Step 2 of 3')).toBeInTheDocument();
+    expect(screen.queryByText(/lesson 2 of 3/)).toBeNull();
+  });
+
+  it('says no word of the end before the server says that the course is done', () => {
+    showLesson([FIRST, courseStep(2)], 3, ['l1', 'l2']);
+    expect(screen.getByText('This is the last lesson of the course.')).toBeInTheDocument();
+    expect(screen.queryByText(/^You did everything/)).toBeNull();
   });
 
   it('ends the program with the last lesson, when the server says that the course is done', () => {
