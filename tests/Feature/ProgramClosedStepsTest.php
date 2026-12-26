@@ -69,6 +69,7 @@ test('an open step gives its type, its title and the address of its target', fun
 
     expect(programAsReadBy($this->c['member'])['stages'])->toBe([[
         'cuid' => $this->stage->cuid, 'title' => null, 'text' => null, 'result' => 'Ten notes',
+        'counts' => ['steps' => 1, 'minutes' => 10, 'done' => 0], 'has_result' => false,
         'steps' => [[
             'cuid' => $step->cuid, 'type' => $word, 'title' => 'Page zebra', 'minutes' => 10, 'required' => true, 'only_if' => null, 'can_open' => true,
             'target' => ['type' => 'page', 'cuid' => $page->cuid, 'slug' => $page->slug, 'space' => ['cuid' => $page->space->cuid, 'slug' => $page->space->slug]], 'done' => false, 'is_new' => false,
