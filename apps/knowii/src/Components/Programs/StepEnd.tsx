@@ -1,7 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { useRef } from 'react';
 import { Link } from '@inertiajs/react';
-import type { Community, NavigationSpaceGroup, Program, ProgramStep } from '@knowii/common';
+import type { Community, NavigationSpaceGroup, Program, ProgramStage, ProgramStep } from '@knowii/common';
 import { COMMUNITY_ABOUT_URL, PROGRAMS_URL } from '@knowii/common';
 import {
   FaArrowLeft,
@@ -18,8 +18,9 @@ import type { WayOn as WayOnSteps } from './program-steps';
 import {
   aboutOf,
   canMark,
-  eventState,
   endOf,
+  endOfStage,
+  eventState,
   lockedSpaceHref,
   numberOf as numberIn,
   requiredLeft,
@@ -30,7 +31,9 @@ import {
   wayOut,
 } from './program-steps';
 import { dayText, hourText, PROGRAM_WORDS } from './program-words';
+import { ResultMark } from './ResultMark';
 import type { ProgramBeside } from './use-program-beside';
+import type { ProgramFollow } from './use-program-progress';
 import type { StepWay } from './use-step-way';
 import { useStepWay } from './use-step-way';
 
@@ -63,7 +66,7 @@ const OutsideWords = () => <span className="sr-only">(opens in a new tab)</span>
  * An event has a mark of its own, from its start on (#1865): "Next" says nothing about it. The marks: `useMarks`.
  */
 export function StepEnd({ community, spaceGroups, beside, quiz = null }: StepEndProps) {
-  const { program, step } = beside;
+  const { program, step, follow } = beside;
   const box = useRef<HTMLElement>(null);
   const stepWay = useStepWay(beside, box);
   const { here, opened, isAtTheEnd, isEndHere, isDone, refusals, wanted, ask } = stepWay;
@@ -83,7 +86,7 @@ export function StepEnd({ community, spaceGroups, beside, quiz = null }: StepEnd
       <div role="status" className="empty:sr-only">
         {isAtTheEnd && !isEndHere && <EndWords community={community} program={program} />}
       </div>
-      <WayOn community={community} spaceGroups={spaceGroups} program={program} step={step} stepWay={stepWay} quiz={quiz} />
+      <WayOn community={community} spaceGroups={spaceGroups} program={program} step={step} follow={follow} stepWay={stepWay} quiz={quiz} />
 
       <div className="flex flex-wrap items-center gap-y-1">
         {/* One button that keeps its place and its focus when the step changes state */}
@@ -152,9 +155,10 @@ export function WayOn({
   spaceGroups,
   program,
   step,
-  stepWay: { here, opened, way, isAtTheEnd, isEndHere, isDone, refusals, wanted, goingOn, goOn, ask, openOutside },
+  follow,
+  stepWay: { here, opened, way, isAtTheEnd, isEndHere, isFinished, isOnlyLeft, isDone, refusals, wanted, goingOn, goOn, ask, openOutside },
   quiz = null,
-}: Pick<StepEndProps, 'community' | 'spaceGroups' | 'quiz'> & Pick<ProgramBeside, 'program' | 'step'> & { stepWay: StepWay }) {
+}: Pick<StepEndProps, 'community' | 'spaceGroups' | 'quiz'> & Pick<ProgramBeside, 'program' | 'step' | 'follow'> & { stepWay: StepWay }) {
   const zone = useAccountTimeZone();
   const { next, passed, left, goesOn } = way;
   const isBack = next === null;
@@ -164,6 +168,8 @@ export function WayOn({
   const waitsForHand = byHand && !isDone(step) && canMark(step) && eventState(step) !== 'over';
   const marksHere = quizWords === null && !byHand && !isDone(here) && !refusals.includes(here);
   const goLabel = isBack ? PROGRAM_WORDS.goBack : PROGRAM_WORDS.nextLabel;
+  // The way never leads to this page, but a web address of the same stage does not end the stage while this page is still to do
+  const stageEnd = endOfStage(program, here, isFinished || isOnlyLeft(here) ? null : wayOut(program, here).goesOn);
 
   return (
     <>
@@ -175,6 +181,7 @@ export function WayOn({
       {byHand && (!isDone(step) || isEndHere) && (
         <HandMark step={step} isSaving={isDone(step)} isRefused={refusals.includes(step)} onMark={() => ask(step.cuid, true)} />
       )}
+      {stageEnd && <StageEnd {...stageEnd} follow={follow} />}
       {isAtTheEnd ? (
         isEndHere ? (
           <>
@@ -264,6 +271,29 @@ export function WayOn({
       ))}
       {!(isAtTheEnd && !isEndHere) && <Passed community={community} program={program} steps={passed} />}
     </>
+  );
+}
+
+/**
+ * The end of a stage (#1865, design 6.3): its result, in the words of the managers, and the word of the person about it. The way
+ * on is below and waits for nothing here
+ */
+export function StageEnd({ stage, number, follow }: { stage: ProgramStage; number: number; follow: ProgramFollow }) {
+  return (
+    <section
+      aria-label={PROGRAM_WORDS.endOfStage(number)}
+      className="flex flex-col gap-3 rounded-xl border border-border bg-surface px-4 pt-4 pb-2 @md:max-w-xl"
+    >
+      <div className="flex min-w-0 flex-col gap-1 wrap-break-word">
+        <p className="text-sm text-muted">
+          {PROGRAM_WORDS.endOfStage(number)}: <span dir="auto">{stage.title}</span>
+        </p>
+        <p className="text-lg leading-snug font-bold" dir="auto">
+          {stage.result}
+        </p>
+      </div>
+      <ResultMark stage={stage} follow={follow} />
+    </section>
   );
 }
 

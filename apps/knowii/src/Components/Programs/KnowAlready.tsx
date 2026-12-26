@@ -15,6 +15,10 @@ export interface KnowAlreadyProps {
    */
   left: ProgramStep[];
   stageCuid: string;
+  /**
+   * The title of the stage, when the program has several (#1865): it tells the buttons of the page apart
+   */
+  stageTitle?: string | null;
   follow: ProgramFollow;
 }
 
@@ -22,7 +26,7 @@ export interface KnowAlreadyProps {
  * "I know this already" (#1864, design 4.1): marks what is left in one action, after a question that says what happens.
  * "Undo" takes the place of the button and takes back these marks only. One control for both words, so the focus stays on it
  */
-export function KnowAlready({ left, stageCuid, follow }: KnowAlreadyProps) {
+export function KnowAlready({ left, stageCuid, stageTitle, follow }: KnowAlreadyProps) {
   const [asking, setAsking] = useState(false);
   const [marked, setMarked] = useState<StageMarks | null>(null);
   const [undoing, setUndoing] = useState(false);
@@ -51,11 +55,12 @@ export function KnowAlready({ left, stageCuid, follow }: KnowAlreadyProps) {
         onClick={() => (marked === null ? setAsking(true) : void undo(marked))}
       >
         {marked === null ? PROGRAM_WORDS.knowAlready : PROGRAM_WORDS.undo}
+        {stageTitle && <span className="sr-only">: {stageTitle}</span>}
       </Button>
       <ConfirmDialog
         open={asking}
         onClose={() => setAsking(false)}
-        title={PROGRAM_WORDS.knowTitle(left.length)}
+        title={PROGRAM_WORDS.knowTitle(left.length, stageTitle !== undefined)}
         description={PROGRAM_WORDS.knowText}
         confirmLabel={PROGRAM_WORDS.knowConfirm(left.length)}
         confirmVariant="primary"

@@ -5,7 +5,7 @@ import type { ApiResult, Community, NavigationSpaceGroup, Page } from '@knowii/c
 import { PAGE_URL } from '@knowii/common';
 import { FaArrowLeft, FaCheck, FaCircleCheck } from 'react-icons/fa6';
 import { Button, cn, useAccountTimeZone } from '@/Components/ui';
-import { aboutOf, isOver, stepHref, wayOut, withStepDone } from './program-steps';
+import { aboutOf, endOfStage, isOver, stepHref, wayOut, withStepDone } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 import {
   EndAction,
@@ -18,6 +18,7 @@ import {
   quietLink,
   QuietNext,
   spaceNameOf,
+  StageEnd,
   WayOn,
 } from './StepEnd';
 import type { ProgramBeside } from './use-program-beside';
@@ -99,6 +100,7 @@ export function LessonEnd({ community, spaceGroups, beside, course, done: stored
   const isOnlyLesson = !isEnded && isOnlyLeft(step) && lessonsLeft.length === 0;
   // No large way on: it ends here, or this lesson is the only thing that is left
   const isAtTheEnd = isEnded || isOnlyLesson || (!nextLesson && !nextStep);
+  const stageEnd = isAtTheEnd || !nextLesson ? endOfStage(program, step, isAtTheEnd ? null : nextStep) : null;
   const quietNext = nextLesson
     ? { title: nextLesson.title, isOutside: false, href: hrefOf(nextLesson) }
     : way.next && { title: way.next.title, isOutside: way.next.type === 'link', href: stepHref(community, way.next, program) ?? '' };
@@ -112,7 +114,7 @@ export function LessonEnd({ community, spaceGroups, beside, course, done: stored
         {isEnded && <EndWords community={community} program={program} />}
       </div>
       {opened ? (
-        <WayOn community={community} spaceGroups={spaceGroups} program={program} step={step} stepWay={stepWay} />
+        <WayOn community={community} spaceGroups={spaceGroups} program={program} step={step} follow={follow} stepWay={stepWay} />
       ) : (
         <>
           {!isAtTheEnd && nextLesson && isBack && (
@@ -125,6 +127,7 @@ export function LessonEnd({ community, spaceGroups, beside, course, done: stored
               <span className="font-bold">{lastWords(program, way)}</span> {PROGRAM_WORDS.stepsLeft(way.left.length)}
             </p>
           )}
+          {stageEnd && <StageEnd {...stageEnd} follow={follow} />}
           {isAtTheEnd ? null : nextLesson ? (
             <NextButton
               label={label}

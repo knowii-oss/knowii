@@ -82,7 +82,9 @@ import {
   COMMUNITY_API_PARAM_PROGRAM_STAGE,
   COMMUNITY_API_PARAM_PROGRAM_STEP,
   COMMUNITY_PROGRAM_ENROLMENT_API_PATH,
+  COMMUNITY_PROGRAM_FROM_COURSE_API_PATH,
   COMMUNITY_PROGRAM_STAGE_MARKS_API_PATH,
+  COMMUNITY_PROGRAM_STAGE_RESULT_API_PATH,
   COMMUNITY_PROGRAM_STEP_MARK_API_PATH,
   COMMUNITY_PROGRAMS_API_PATH,
   COMMUNITY_MEMBER_TAG_API_PATH,
@@ -344,8 +346,8 @@ const programStepMarkPath = (communityCuid: string, programCuid: string, stepCui
     [COMMUNITY_API_PARAM_PROGRAM]: programCuid,
     [COMMUNITY_API_PARAM_PROGRAM_STEP]: stepCuid,
   });
-const programStageMarksPath = (communityCuid: string, programCuid: string, stageCuid: string) =>
-  apiPath(COMMUNITY_PROGRAM_STAGE_MARKS_API_PATH, {
+const programStagePath = (path: string, communityCuid: string, programCuid: string, stageCuid: string) =>
+  apiPath(path, {
     [SPACE_API_PARAM_COMMUNITY]: communityCuid,
     [COMMUNITY_API_PARAM_PROGRAM]: programCuid,
     [COMMUNITY_API_PARAM_PROGRAM_STAGE]: stageCuid,
@@ -1791,6 +1793,19 @@ export const knowiiApiClient = {
           input,
         ),
       /**
+       * Make a draft from a course (#1865): a stage for each section, a step for each lesson
+       */
+      fromCourse: (communityCuid: string, courseCuid: string): Promise<ApiResult<Program>> =>
+        apiRequest(
+          'post',
+          apiPath(COMMUNITY_PROGRAM_FROM_COURSE_API_PATH, {
+            [SPACE_API_PARAM_COMMUNITY]: communityCuid,
+            [COMMUNITY_API_PARAM_COURSE]: courseCuid,
+          }),
+          programSchema,
+          'Failed to make a program from this course.',
+        ),
+      /**
        * Change the fields. With `expected_version`, a program that another person changed meanwhile is refused (409), and
        * `current` holds the program of now with its path
        */
@@ -1912,7 +1927,7 @@ export const knowiiApiClient = {
       ): Promise<ApiResult<{ data: Program; metadata: { marked: string[]; marked_lessons: string[] } }>> =>
         apiRequestWith(
           'put',
-          programStageMarksPath(communityCuid, programCuid, stageCuid),
+          programStagePath(COMMUNITY_PROGRAM_STAGE_MARKS_API_PATH, communityCuid, programCuid, stageCuid),
           programSchema,
           z.object({ marked: z.array(z.string()), marked_lessons: z.array(z.string()) }),
           'Failed to mark the steps as done.',
@@ -1928,10 +1943,27 @@ export const knowiiApiClient = {
       ): Promise<ApiResult<Program>> =>
         apiRequest(
           'delete',
-          programStageMarksPath(communityCuid, programCuid, stageCuid),
+          programStagePath(COMMUNITY_PROGRAM_STAGE_MARKS_API_PATH, communityCuid, programCuid, stageCuid),
           programSchema,
           'Failed to mark the steps as not done.',
           { steps, lessons },
+        ),
+      /**
+       * "I have the result" of a stage (#1865): the word of the current user about it. It completes nothing
+       */
+      markResult: (communityCuid: string, programCuid: string, stageCuid: string): Promise<ApiResult<Program>> =>
+        apiRequest(
+          'put',
+          programStagePath(COMMUNITY_PROGRAM_STAGE_RESULT_API_PATH, communityCuid, programCuid, stageCuid),
+          programSchema,
+          'Failed to mark the result.',
+        ),
+      unmarkResult: (communityCuid: string, programCuid: string, stageCuid: string): Promise<ApiResult<Program>> =>
+        apiRequest(
+          'delete',
+          programStagePath(COMMUNITY_PROGRAM_STAGE_RESULT_API_PATH, communityCuid, programCuid, stageCuid),
+          programSchema,
+          'Failed to take back the mark of the result.',
         ),
     },
     memberTags: {

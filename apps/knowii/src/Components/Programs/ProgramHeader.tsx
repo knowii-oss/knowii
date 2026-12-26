@@ -2,7 +2,7 @@ import type { Community, Program } from '@knowii/common';
 import { EDIT_PROGRAM_URL } from '@knowii/common';
 import type { BadgeVariant } from '@/Components/ui';
 import { Badge, buttonClasses, cn, LinkButton } from '@/Components/ui';
-import { firstOpenStep, goneStepsOf, stepHost } from './program-steps';
+import { firstOpenStep, goneStepsOf, stepHost, stagesWithResults } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
 import { BeforeStart, ProgramAction } from './ProgramAction';
 import type { ProgramFollow } from './use-program-progress';
@@ -69,7 +69,9 @@ export function ProgramHeader({ community, program, titleId, titleAs: Title = 'h
         </div>
         {program.outcome && (
           <p className="text-xl leading-snug wrap-break-word">
-            <span className="font-bold">{isCompleted ? PROGRAM_WORDS.outcomeReached : PROGRAM_WORDS.outcomeLabel}</span>{' '}
+            <span className="font-bold">
+              {isCompleted && stagesWithResults(program).length === 0 ? PROGRAM_WORDS.outcomeReached : PROGRAM_WORDS.outcomeLabel}
+            </span>{' '}
             <span dir="auto">{program.outcome}</span>
           </p>
         )}

@@ -35,13 +35,10 @@ export interface ProgramStepsProps {
 }
 
 /**
- * The path of a program (#1862, design 6.2): its text, its required steps with their numbers, and the optional ones folded.
- * For a person who started, each number marks its step
+ * The rows of the steps, with what the person did and the marks that are on their way. `mine`: the person started the program
  */
-export function ProgramSteps({ community, stage, program, follow }: ProgramStepsProps) {
+export function useStepItems(community: ProgramStepsProps['community'], program: Program, follow: ProgramFollow | undefined) {
   const { progress } = program;
-  const id = useId();
-  const steps = shownSteps(stage.steps);
   const zone = useAccountTimeZone();
   const mine = progress?.started_at ? follow : undefined;
   const isDone = (step: ProgramStep) => mine?.pending[step.cuid] ?? step.done;
@@ -67,10 +64,23 @@ export function ProgramSteps({ community, stage, program, follow }: ProgramSteps
       hint: done ? undefined : hintOf(step, mine.opened),
     };
   };
+  // What "I know this already" marks
+  const leftOf = (steps: ProgramStep[]) =>
+    steps.filter(
+      (step) => isCounted(step) && !step.done && stepHref(community, step) !== undefined && (step.type === 'course' || canMark(step)),
+    );
+  return { mine, isDone, itemOf, leftOf };
+}
+
+/**
+ * The path of a program (#1862, design 6.2): its text, its required steps with their numbers, and the optional ones folded.
+ * For a person who started, each number marks its step
+ */
+export function ProgramSteps({ community, stage, program, follow }: ProgramStepsProps) {
+  const id = useId();
+  const steps = shownSteps(stage.steps);
+  const { mine, isDone, itemOf, leftOf } = useStepItems(community, program, follow);
   const items = (required: boolean) => steps.filter((step) => step.required === required).map(itemOf);
-  const left = steps.filter(
-    (step) => isCounted(step) && !step.done && stepHref(community, step) !== undefined && (step.type === 'course' || canMark(step)),
-  );
   const didNothing = mine !== undefined && hasOpenStep(program) && mine.opened === null && !steps.some(isDone);
 
   return (
@@ -79,7 +89,7 @@ export function ProgramSteps({ community, stage, program, follow }: ProgramSteps
         <h2 id={id} tabIndex={-1} data-program-steps="" className="text-xl font-extrabold md:text-xl">
           {PROGRAM_WORDS.steps}
         </h2>
-        {mine && <KnowAlready left={left} stageCuid={stage.cuid} follow={mine} />}
+        {mine && <KnowAlready left={leftOf(steps)} stageCuid={stage.cuid} follow={mine} />}
         {stage.text && (
           <p dir="auto" className="col-span-2 wrap-break-word whitespace-pre-line">
             {stage.text}
@@ -126,7 +136,7 @@ const LINE_HEIGHT = 32;
  * line at the place of the last row, else a message too. A screen reader always gets the line. The page never scrolls by
  * itself, and the focus stays on the number that they pressed
  */
-function EndLine({
+export function EndLine({
   ended,
   community,
   outcome,

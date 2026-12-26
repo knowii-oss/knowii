@@ -5,7 +5,8 @@ import { FaCircleCheck } from 'react-icons/fa6';
 import { Button, LinkButton } from '@/Components/ui';
 import { ContinueButton, NextLine } from './ContinueButton';
 import { NextEvent } from './NextEvent';
-import { firstWayIn, hasOpenStep, nextEventOf, nextStepOf } from './program-steps';
+import { ResultMark } from './ResultMark';
+import { firstWayIn, hasOpenStep, nextEventOf, nextStepOf, stagesWithResults } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 import { ProgramProgressBar } from './ProgramProgressBar';
 import type { ProgramFollow } from './use-program-progress';
@@ -59,6 +60,7 @@ export function ProgramAction({ community, program, follow }: ProgramActionProps
             {news.length > 0 && <p>{news.join(' ')}</p>}
           </div>
         </div>
+        <Results program={program} follow={follow} />
         {go ?? (
           <LinkButton
             href={route(PROGRAMS_URL, { communitySlug: community.slug })}
@@ -95,6 +97,25 @@ export function ProgramAction({ community, program, follow }: ProgramActionProps
       <ProgramProgressBar done={done} total={total} />
       {nextEventOf(program)?.cuid !== next?.cuid && <NextEvent community={community} program={program} />}
     </div>
+  );
+}
+
+/**
+ * What the person has now (#1865): the results of the stages, each with their own mark. One that they do not have yet is still
+ * to mark
+ */
+function Results({ program, follow }: Pick<ProgramActionProps, 'program' | 'follow'>) {
+  const stages = stagesWithResults(program);
+  return (
+    stages.length > 0 && (
+      <fieldset className="flex min-w-0 flex-col">
+        <legend className="mb-1 font-bold">{PROGRAM_WORDS.outcomeReached}</legend>
+        {stages.map((stage) => (
+          <ResultMark key={stage.cuid} stage={stage} follow={follow} words="result" className="py-2 md:min-h-0 md:py-1" />
+        ))}
+        <p className="mt-1 text-sm text-muted">{PROGRAM_WORDS.onlyYouSeeThis}</p>
+      </fieldset>
+    )
   );
 }
 

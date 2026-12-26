@@ -6,9 +6,10 @@ import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { LeaveProgram } from '@/Components/Programs/LeaveProgram';
-import { shownSteps } from '@/Components/Programs/program-steps';
+import { hasStages, shownSteps } from '@/Components/Programs/program-steps';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { ProgramHeader } from '@/Components/Programs/ProgramHeader';
+import { ProgramStages } from '@/Components/Programs/ProgramStages';
 import { ProgramSteps } from '@/Components/Programs/ProgramSteps';
 import { useProgramProgress } from '@/Components/Programs/use-program-progress';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
@@ -59,8 +60,11 @@ function TheProgram({ community, spaceGroups, program: loaded }: Props) {
         <article aria-labelledby={titleId} className="readable-width flex flex-col gap-10">
           <ProgramHeader community={community} program={program} titleId={titleId} follow={follow} />
           {/* The facts say that a draft has no steps yet */}
-          {stage && shownSteps(stage.steps).length > 0 && (
-            <ProgramSteps community={community} stage={stage} program={program} follow={follow} />
+          {hasStages(program) ? (
+            <ProgramStages community={community} program={program} follow={follow} />
+          ) : (
+            stage &&
+            shownSteps(stage.steps).length > 0 && <ProgramSteps community={community} stage={stage} program={program} follow={follow} />
           )}
           <LeaveProgram program={program} follow={follow} />
         </article>

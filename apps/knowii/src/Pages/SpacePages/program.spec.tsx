@@ -6,7 +6,7 @@ import { router } from '@inertiajs/react';
 import type { ApiResult, Community, LessonQuiz, NavigationSpaceGroup, Page, Program, ProgramStep, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
-import { closedStepOf, followedOf, programOf, programStepOf } from '@/test-utils/programs';
+import { closedStepOf, followedOf, programOf, programStageOf, programStepOf, stagedOf } from '@/test-utils/programs';
 import SpacePage from './Show';
 
 /*
@@ -1459,5 +1459,79 @@ describe('the line on a page without the program in its address (#1866)', () => 
 
     show([A, B], 'b', [], { inProgram });
     expect(screen.queryByText('Go on there.')).toBeNull();
+  });
+});
+
+describe('the page of a step in a program with stages (#1865)', () => {
+  const inStages = (done: string[], results: string[] = []) => {
+    const stage = (cuid: string, title: string, result: string | null, all: ProgramStep[]) =>
+      programStageOf(cuid, doneOf(all, done), { title, result, has_result: results.includes(cuid) });
+    return followedOf(
+      stagedOf([
+        stage('s1', 'Collect', 'ten notes', [A, B, { ...E, required: false }]),
+        stage('s2', 'Connect', 'ten links', [D, C]),
+        stage('s3', 'Share', null, [F]),
+      ]),
+    );
+  };
+  const showStep = (cuid: string, done: string[] = [], results: string[] = []) => render(pageOf(inStages(done, results), cuid));
+  const stageEnd = (number: number) => screen.queryByRole('region', { name: `The end of stage ${number}` });
+  const folds = () =>
+    [...outline().querySelectorAll('details details')].filter((fold) => fold.querySelector('summary')?.textContent.match(/^\d?Stage/));
+
+  it('has the stages in the outline, each with what is done, and the one of this step is open', async () => {
+    showStep('d', ['a', 'b']);
+    await userEvent.click(outline().querySelector('summary') as HTMLElement);
+    expect(folds().map((fold) => [fold.querySelector('summary')?.textContent.replace(/^\d/, ''), fold.hasAttribute('open')])).toEqual([
+      ['Stage 1: Collect 2 of 2 done', false],
+      ['Stage 2: Connect 0 of 2 done', true],
+      ['Stage 3: Share 0 of 1 done', false],
+    ]);
+    expect(within(outline()).getByRole('link', { name: 'Use a template' })).toHaveAttribute('aria-current', 'page');
+    expect(within(outline()).getByText('Step 3 of 5')).toBeInTheDocument();
+    expect(await violations()).toEqual([]);
+  });
+
+  it('has no fold and no end of a stage when there is one stage only', () => {
+    show([A, B], 'b', ['a']);
+    expect(folds()).toHaveLength(0);
+    expect(screen.queryByRole('region', { name: /^The end of stage/ })).toBeNull();
+  });
+
+  it('says the result at the last step of a stage only, and the way on waits for nothing there', async () => {
+    const { unmount } = showStep('a');
+    expect(stageEnd(1)).toBeNull();
+    unmount();
+
+    const markResult = vi.spyOn(programs, 'markResult').mockResolvedValue(good(inStages(['a'], ['s1'])));
+    showStep('b', ['a']);
+    const box = within(stageEnd(1) as HTMLElement).getByRole('checkbox', { name: 'I have the result: ten notes. Only you see this.' });
+    expect(stageEnd(1)).toHaveTextContent('The end of stage 1: Collectten notes');
+    expect(nextLink()).toHaveAccessibleName(/^Done, next: Use a template/);
+    expect(await violations()).toEqual([]);
+    await userEvent.click(box);
+    expect(markResult).toHaveBeenCalledExactlyOnceWith('c1', 'p1', 's1');
+    await waitFor(() => expect(box).toBeChecked());
+    expect(nextLink()).toHaveAccessibleName(/^Done, next: Use a template/);
+  });
+
+  it('says it past the closed steps of the stage, and not for an optional step or for a stage without a result', () => {
+    // The step after this one is closed, so the way goes on in the third stage
+    const { unmount } = showStep('d', ['a', 'b']);
+    expect(stageEnd(2)).not.toBeNull();
+    expect(nextLink()).toHaveAccessibleName(/^Done, next: Find a note/);
+    unmount();
+    const other = showStep('e', ['a', 'b']);
+    expect(screen.queryByRole('region', { name: /^The end of stage/ })).toBeNull();
+    other.unmount();
+    showStep('f', ['a', 'b', 'd']);
+    expect(screen.queryByRole('region', { name: /^The end of stage/ })).toBeNull();
+  });
+
+  it('says it when the way goes back to a step that is left in another stage', () => {
+    const last = programStageOf('s2', [D], { title: 'Connect', result: 'ten links' });
+    render(pageOf(followedOf(stagedOf([programStageOf('s1', [A, { ...B, done: true }], { title: 'Collect' }), last])), 'd'));
+    expect(nextLink()).toHaveAccessibleName(/^Done, go back to: Write one note/);
+    expect(stageEnd(2)).not.toBeNull();
   });
 });

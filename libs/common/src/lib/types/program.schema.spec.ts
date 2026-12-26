@@ -58,7 +58,17 @@ describe('a program (#1861)', () => {
   it('reads a program of a list, of a member and of a person who writes it', () => {
     expect(programSchema.parse(program)).not.toHaveProperty('stages');
     expect(programSchema.parse({ ...program, published_at: '2026-12-26T10:00:00.000000Z' }).published_at).toBeInstanceOf(Date);
-    const stages = [{ cuid: 'st1', title: null, text: null, result: null, steps: [step] }];
+    const stages = [
+      {
+        cuid: 'st1',
+        title: null,
+        text: null,
+        result: null,
+        counts: { steps: 1, minutes: null, done: 0 },
+        has_result: false,
+        steps: [step],
+      },
+    ];
     expect(programSchema.parse({ ...program, state: 'draft', version: 2, stages })).toMatchObject({ state: 'draft', version: 2, stages });
     expect(programSchema.parse({ ...program, stages, counts: { stages: 1, steps: 4, minutes: 45, closed: 1 } }).counts).toEqual({
       stages: 1,

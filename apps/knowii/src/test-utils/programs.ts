@@ -1,4 +1,4 @@
-import type { Community, Program, ProgramProgress, ProgramStep } from '@knowii/common';
+import type { Community, Program, ProgramCounts, ProgramProgress, ProgramStage, ProgramStep } from '@knowii/common';
 
 export const PROGRAM_COMMUNITY = { cuid: 'c1', name: 'Tests', slug: 'tests', visibility: 'private', is_member: true } as Community;
 
@@ -27,12 +27,34 @@ export const closedStepOf = (cuid: string, changes: Partial<ProgramStep> = {}): 
   return { ...step, title: null, minutes: null, can_open: false, ...changes };
 };
 
+const countingOf = (steps: ProgramStep[]) => steps.filter((step) => step.required && step.gone !== true && step.counts !== false);
+
+const countsOf = (steps: ProgramStep[]): Pick<ProgramCounts, 'steps' | 'minutes'> => {
+  const minutes = countingOf(steps).map((step) => step.minutes);
+  return {
+    steps: minutes.length,
+    minutes: minutes.length === 0 || minutes.includes(null) ? null : minutes.reduce<number>((sum, time) => sum + (time ?? 0), 0),
+  };
+};
+
+/**
+ * A stage, as the server gives it. Its numbers are those of the steps
+ */
+export const programStageOf = (cuid: string, steps: ProgramStep[], changes: Partial<ProgramStage> = {}): ProgramStage => ({
+  cuid,
+  title: null,
+  text: null,
+  result: 'Ten notes',
+  counts: { ...countsOf(steps), done: countingOf(steps).filter((step) => step.done).length },
+  has_result: false,
+  steps,
+  ...changes,
+});
+
 /**
  * A program with one stage, as the server gives it to a member. Its numbers are those of the steps
  */
 export const programOf = (steps: ProgramStep[], changes: Partial<Program> = {}, text: string | null = null): Program => {
-  const counting = steps.filter((step) => step.required && step.gone !== true && step.counts !== false);
-  const minutes = counting.map((step) => step.minutes);
   return {
     cuid: 'p1',
     title: 'Notes that work',
@@ -46,13 +68,20 @@ export const programOf = (steps: ProgramStep[], changes: Partial<Program> = {}, 
     updated_at: new Date('2026-12-20T10:00:00Z'),
     counts: {
       stages: 1,
-      steps: counting.length,
-      minutes: minutes.length === 0 || minutes.includes(null) ? null : minutes.reduce<number>((sum, time) => sum + (time ?? 0), 0),
-      closed: counting.filter((step) => !step.can_open).length,
+      ...countsOf(steps),
+      closed: countingOf(steps).filter((step) => !step.can_open).length,
     },
-    stages: [{ cuid: 's1', title: null, text, result: 'Ten notes', steps }],
+    stages: [programStageOf('s1', steps, { text })],
     ...changes,
   };
+};
+
+/**
+ * A program with several stages
+ */
+export const stagedOf = (stages: ProgramStage[], changes: Partial<Program> = {}): Program => {
+  const program = programOf(stages.flatMap((stage) => stage.steps));
+  return { ...program, counts: { ...program.counts, stages: stages.length }, stages, ...changes };
 };
 
 /**

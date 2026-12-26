@@ -4,10 +4,11 @@ import type { Community, NavigationSpaceGroup } from '@knowii/common';
 import { isolate, PROGRAM_URL } from '@knowii/common';
 import { FaArrowRight, FaArrowUpRightFromSquare, FaCheck, FaChevronDown, FaCircleCheck } from 'react-icons/fa6';
 import { Button, buttonClasses, cn, Spinner, useAccountTimeZone } from '@/Components/ui';
-import { aboutOf, stepHref, wayOut } from './program-steps';
+import { aboutOf, endOfStage, stepHref, wayOut } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 import { OutlineRows, placeOf } from './ProgramOutline';
 import { ProgramProgressBar } from './ProgramProgressBar';
+import { ResultMark } from './ResultMark';
 import { EndAction, EndWords, lastWords, OpenedWords, Passed, spaceNameOf, WayOn } from './StepEnd';
 import type { ProgramBeside } from './use-program-beside';
 import { useStepWay } from './use-step-way';
@@ -29,7 +30,7 @@ export interface StepBarProps {
  * and the end of the program after the last mark. After a web address opened from here, the end of that step is under the bar
  */
 export function StepBar({ spaceName, community, spaceGroups, beside }: StepBarProps) {
-  const { program, step, course } = beside;
+  const { program, step, follow, course } = beside;
   const id = useId();
   const zone = useAccountTimeZone();
   const [open, setOpen] = useState(false);
@@ -45,6 +46,8 @@ export function StepBar({ spaceName, community, spaceGroups, beside }: StepBarPr
   const isLast = isBack || isOnlyLeft(step);
   const done = stepWay.isDone(step);
   const isCourse = step.type === 'course';
+  // After the mark only: a space has no last line to reach. After a web address, the end is the one of that step
+  const stageEnd = done && opened === null ? endOfStage(program, step, isEnded ? null : next) : null;
   const space = next && spaceNameOf(spaceGroups, next, step);
   const nextClasses = cn(
     buttonClasses({ variant: done && !isCourse && !isEnded ? 'primary' : 'secondary' }),
@@ -151,6 +154,17 @@ export function StepBar({ spaceName, community, spaceGroups, beside }: StepBarPr
             </p>
           )}
         </div>
+        {stageEnd && (
+          <div className="flex flex-col gap-1 border-t border-border px-4 pt-3 pb-1 [@media(max-height:28rem)]:hidden">
+            <p className="wrap-break-word">
+              <span className="text-muted">{PROGRAM_WORDS.endOfStage(stageEnd.number)}:</span>{' '}
+              <span dir="auto" className="font-bold">
+                {stageEnd.stage.result}
+              </span>
+            </p>
+            <ResultMark stage={stageEnd.stage} follow={follow} />
+          </div>
+        )}
         {/* There before its words: a screen reader speaks only what comes into a region that it knows. As the words of the step,
             the end leaves when the keyboard of a chat is open. The way on from a web address stays: it is nowhere else */}
         <div role="status" className="empty:sr-only">
@@ -169,7 +183,7 @@ export function StepBar({ spaceName, community, spaceGroups, beside }: StepBarPr
         </div>
         {opened && (
           <div className="flex flex-col gap-3 px-4 pb-4">
-            <WayOn community={community} spaceGroups={spaceGroups} program={program} step={step} stepWay={stepWay} />
+            <WayOn community={community} spaceGroups={spaceGroups} program={program} step={step} follow={follow} stepWay={stepWay} />
           </div>
         )}
         {opened === null && (isLast || isEnded || passed.length > 0) && (

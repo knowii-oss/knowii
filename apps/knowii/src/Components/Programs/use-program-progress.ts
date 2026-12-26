@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import type { ApiResult, Community, Program, ProgramStep } from '@knowii/common';
+import type { ApiResult, Community, Program, ProgramStage, ProgramStep } from '@knowii/common';
 import { knowiiApiClient, PROGRAM_CONTINUE_URL, useAppData } from '@knowii/common';
 import { useFocusAfterRender } from '@/Components/ui';
 import { cameFromHistory } from '@/history-moves';
@@ -57,6 +57,11 @@ export interface ProgramFollow {
    */
   markStage: (stageCuid: string) => Promise<ApiResult<StageMarks>>;
   unmarkStage: (stageCuid: string, marks: StageMarks) => Promise<boolean>;
+  /**
+   * "I have the result" of a stage (#1865). It waits in `pending` under the cuid of the stage. It ends nothing and "Continue"
+   * does not wait for it
+   */
+  markResult: (stage: ProgramStage, has: boolean) => Promise<void>;
   /**
    * Marks a lesson of a whole course (#1865) in the same row of changes: the program is read after it, also by the page that the
    * person opened meanwhile. False: it did not work, and the person has the message
@@ -412,6 +417,31 @@ export function useProgramProgress(
           void showRefusal(showToast, result, refusalToast(result, PROGRAM_WORDS.stepsStillMarked));
         }
         return result.ok;
+      },
+      markResult: async ({ cuid }, has) => {
+        // A second press before the answer changes nothing
+        if (cuid in pending) {
+          return;
+        }
+        setPending((all) => ({ ...all, [cuid]: has }));
+        await run(async () => {
+          const result = await (has ? programs.markResult : programs.unmarkResult)(community.cuid, loaded.cuid, cuid);
+          if (mounted.current) {
+            setPending(({ [cuid]: _answered, ...others }) => others);
+          }
+          if (result.ok) {
+            show(result.data);
+            return;
+          }
+          if (await showLeft(result)) {
+            return;
+          }
+          const toast = refusalToast(result, has ? PROGRAM_WORDS.resultNotMarked : PROGRAM_WORDS.resultStillMarked);
+          void showRefusal(showToast, result, isOutdated(result) ? { severity: 'error', summary: PROGRAM_WORDS.stageGone } : toast);
+          if (isOutdated(result)) {
+            isStale.current = true;
+          }
+        });
       },
       leave: async (forget) => {
         const result = await run(() => programs.leave(community.cuid, loaded.cuid, forget));
