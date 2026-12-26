@@ -123,6 +123,16 @@ describe('the queue of the team (#1394, design 6.4 points 2 to 4)', () => {
     expect(gone).not.toHaveTextContent('No text to preview');
   });
 
+  it('has the space between the title and the text outside of both: each one has its own direction', () => {
+    renderPage('open', [line('m1', { content_title: 'عنوان', excerpt: 'Buy now' })]);
+
+    const title = screen.getByText('عنوان.');
+    expect(title.textContent).toBe('عنوان.');
+    expect(title).toHaveAttribute('dir', 'auto');
+    expect(title.nextSibling?.textContent).toBe(' ');
+    expect(title.nextSibling?.nextSibling).toHaveAttribute('dir', 'auto');
+  });
+
   it('keeps the direction of the name of the space and of the author in the title of a case', () => {
     const author = { cuid: 'u9', name: 'דוד בן', username: 'david', avatar_url: null };
     renderPage('open', [line('m1', { space: { cuid: 's1', slug: 'garden', name: 'الحديقة' }, author })]);

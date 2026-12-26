@@ -161,7 +161,7 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
               <ul className="flex flex-col gap-3">
                 {reports.map((report) => (
                   <li key={report.cuid} className="flex flex-col gap-1 rounded-lg border border-border p-3">
-                    <p className="flex flex-wrap gap-x-2">
+                    <p className="flex flex-wrap items-center gap-x-2">
                       {report.reporter ? (
                         <Link
                           dir="auto"
