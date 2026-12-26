@@ -34,11 +34,17 @@ final class NewReportMailWords
 
     /**
      * When the last report of the line came, in the time zone of the reader, as the line in the application shows it: it tells
-     * two reports with the same reasons and the same space apart. "December 26, 2026 at 01:40"
+     * two reports with the same reasons and the same space apart. "December 26, 2026 at 01:40", and in the hour that comes
+     * twice when the clocks go back, "October 25, 2026 at 02:30 UTC+02:00"
      */
     public static function time(Notification $line, User $reader): string
     {
-        return ($line->updated_at ?? throw new LogicException('A stored line has its dates'))->copy()->setTimezone(NotificationMailChoices::zoneOf($reader))->format('F j, Y \a\t H:i');
+        $at = ($line->updated_at ?? throw new LogicException('A stored line has its dates'))->toImmutable()->setTimezone(NotificationMailChoices::zoneOf($reader));
+        $words = $at->format('F j, Y \a\t H:i');
+        // An hour before or later in time, the same hour on the clock
+        $comesTwice = in_array($words, [$at->subUTCHour()->format('F j, Y \a\t H:i'), $at->addUTCHour()->format('F j, Y \a\t H:i')], true);
+
+        return $comesTwice ? $words.' UTC'.$at->format('P') : $words;
     }
 
     public static function headline(Notification $line, ModerationCase $case): string
