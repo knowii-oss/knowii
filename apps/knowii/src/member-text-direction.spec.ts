@@ -68,6 +68,7 @@ const HELD_TEXTS: Record<string, string[]> = {
 const NOT_OF_A_MEMBER: Record<string, string[]> = {
   'Components/Footer.tsx': ['group.title'],
   'Components/Notifications/NotificationsProvider.tsx': ['message.text'],
+  'Components/Programs/ProgramCheck.tsx': ['line.text'],
   'Components/Programs/SaveBar.tsx': ['line.text'],
   'Pages/Profile/Partials/ConnectedAccountsForm.tsx': ['account.label'],
 };
