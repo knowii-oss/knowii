@@ -246,6 +246,35 @@ final class ProgramTargets
     }
 
     /**
+     * The sections of a course with their lessons, in their order. The lessons before the first section heading are in a
+     * section without a title; a section without a lesson has nothing to add, so it is not in the list
+     *
+     * @param  Space  $course  As `course` gives it
+     * @return list<array{title: string|null, lessons: non-empty-list<Page>}>
+     */
+    public static function sections(Space $course): array
+    {
+        $sections = [];
+        $title = null;
+        $lessons = [];
+        // An end after the last page closes the last section
+        foreach ([...$course->pages, null] as $page) {
+            if ($page !== null && ! $page->isSection()) {
+                $lessons[] = $page;
+
+                continue;
+            }
+            if ($lessons !== []) {
+                $sections[] = ['title' => $title, 'lessons' => $lessons];
+            }
+            $title = $page?->title;
+            $lessons = [];
+        }
+
+        return $sections;
+    }
+
+    /**
      * What is behind an address of the community, by its slugs: a page or a lesson, an event, a resource, a course or another
      * space
      *

@@ -34,7 +34,10 @@ class ProgramTargetCourseResource extends AbstractKnowiiJsonResource
             'lessons_count' => self::lessonsOf($course),
             // The time of its lessons. Null when one of them says none
             'minutes' => self::minutesOf($course),
-            'sections' => $this->when($course->relationLoaded('pages'), static fn (): array => self::sections($course)),
+            'sections' => $this->when($course->relationLoaded('pages'), static fn (): array => array_map(
+                static fn (array $section): array => ['title' => $section['title'], 'lessons' => array_map(static fn (Page $lesson) => $lesson->toResource(ProgramTargetResource::class), $section['lessons'])],
+                ProgramTargets::sections($course),
+            )),
         ];
     }
 
@@ -66,33 +69,5 @@ class ProgramTargetCourseResource extends AbstractKnowiiJsonResource
         }
 
         return $total;
-    }
-
-    /**
-     * The sections of the course with their lessons. The lessons before the first section heading are in a section without a
-     * title; a section without a lesson has nothing to add, so it is not in the list
-     *
-     * @return list<array{title: string|null, lessons: list<ProgramTargetResource>}>
-     */
-    private static function sections(Space $course): array
-    {
-        $sections = [];
-        $title = null;
-        $lessons = [];
-        // An end after the last page closes the last section
-        foreach ([...$course->pages, null] as $page) {
-            if ($page !== null && ! $page->isSection()) {
-                $lessons[] = $page->toResource(ProgramTargetResource::class);
-
-                continue;
-            }
-            if ($lessons !== []) {
-                $sections[] = ['title' => $title, 'lessons' => $lessons];
-            }
-            $title = $page?->title;
-            $lessons = [];
-        }
-
-        return $sections;
     }
 }

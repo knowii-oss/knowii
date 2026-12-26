@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API;
 
 use App\Contracts\Programs\CreatesPrograms;
+use App\Contracts\Programs\CreatesProgramsFromCourses;
 use App\Contracts\Programs\DeletesPrograms;
 use App\Contracts\Programs\PublishesPrograms;
 use App\Contracts\Programs\SavesProgramPaths;
@@ -122,6 +123,26 @@ class ProgramApiController extends Controller
         $program = app(CreatesPrograms::class)->create($user, $community, $request->only(['title', 'emoji', 'outcome', 'description', 'start_here_for', 'stages']));
 
         return self::created(self::withPath($user, $program), 'Program created');
+    }
+
+    /**
+     * Make a program from a course: a draft with the name and the emoji of the course, one stage for each section with its
+     * title, and one step for each lesson. The lessons before the first section heading make a first stage without a title, and
+     * a section without a lesson makes none. A course without sections, or with more than 12, makes one stage. The course does
+     * not change, and the steps point at its lessons. The results of the stages and the outcome are still to write.
+     *
+     * A course that you cannot read, a space that is not a course and a cuid of nothing get the same 404.
+     *
+     * @throws AuthenticationException
+     */
+    #[OpenApiResponse(201, 'The new draft, with its path', type: 'array{status: string, message: string, data: '.ProgramResource::class.'}')]
+    #[OpenApiResponse(403, self::FORBIDDEN.', or without `pages:read`', type: self::MESSAGE)]
+    #[OpenApiResponse(422, 'The course has more than 100 lessons, or none, or the community has 50 programs', type: self::MESSAGE)]
+    final public function storeFromCourse(Request $request, Community $community, string $course): JsonResponse
+    {
+        $user = self::user($request);
+
+        return self::created(self::withPath($user, app(CreatesProgramsFromCourses::class)->create($user, $community, $course)), 'Program created');
     }
 
     /**

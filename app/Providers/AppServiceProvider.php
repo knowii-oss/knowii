@@ -112,6 +112,7 @@ use App\Actions\Posts\DeletePost;
 use App\Actions\Posts\PinPost;
 use App\Actions\Posts\UpdatePost;
 use App\Actions\Programs\CreateProgram;
+use App\Actions\Programs\CreateProgramFromCourse;
 use App\Actions\Programs\DeleteProgram;
 use App\Actions\Programs\FollowProgram;
 use App\Actions\Programs\MarkProgramSteps;
@@ -268,6 +269,7 @@ use App\Contracts\Posts\DeletesPosts;
 use App\Contracts\Posts\PinsPosts;
 use App\Contracts\Posts\UpdatesPosts;
 use App\Contracts\Programs\CreatesPrograms;
+use App\Contracts\Programs\CreatesProgramsFromCourses;
 use App\Contracts\Programs\DeletesPrograms;
 use App\Contracts\Programs\FollowsPrograms;
 use App\Contracts\Programs\MarksProgramSteps;
@@ -509,6 +511,7 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(SetsSpaceGroupAccessGroups::class, SetSpaceGroupAccessGroups::class);
         // Programs (#1861, ADR 0085)
         app()->singleton(CreatesPrograms::class, CreateProgram::class);
+        app()->singleton(CreatesProgramsFromCourses::class, CreateProgramFromCourse::class);
         app()->singleton(UpdatesPrograms::class, UpdateProgram::class);
         app()->singleton(SavesProgramPaths::class, SaveProgramPath::class);
         app()->singleton(PublishesPrograms::class, PublishProgram::class);

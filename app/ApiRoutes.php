@@ -392,6 +392,9 @@ final class ApiRoutes
 
     public const COMMUNITY_PROGRAM_UNPUBLISH = self::COMMUNITY_PROGRAM.'/unpublish';
 
+    // A draft from the lessons of a course (#1865)
+    public const COMMUNITY_PROGRAM_FROM_COURSE = self::COMMUNITY_PROGRAMS.'/from-course/{'.self::PARAM_COURSE.'}';
+
     // What a program can point at (#1863)
     public const COMMUNITY_PROGRAM_TARGETS = self::COMMUNITY.'/program-targets';
 
