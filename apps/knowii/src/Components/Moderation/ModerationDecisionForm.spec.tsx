@@ -260,6 +260,7 @@ describe('the decision of the team on a report (#1394, design 6.4 point 6)', () 
     await chooseRule('Spam');
     await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
     expect(await screen.findByText('The note is too long.')).toHaveAttribute('role', 'alert');
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /Note to Bruno Author/ })).toHaveFocus());
 
     for (const status of [403, 404]) {
       decide.mockResolvedValue({ ok: false, status, message: 'Refused', errors: {} });
@@ -272,6 +273,52 @@ describe('the decision of the team on a report (#1394, design 6.4 point 6)', () 
       await waitFor(() => expect(screen.queryByText('You can no longer decide on this report.')).not.toBeInTheDocument());
     }
     await expectNoAxeViolations();
+  });
+
+  it.each<[string, () => HTMLElement]>([
+    ['content_action', () => screen.getByRole('radio', { name: 'Remove the post' })],
+    ['remove_member', () => screen.getByRole('checkbox', { name: 'Also remove Bruno Author from the community' })],
+    ['delete_replies', () => screen.getByRole('checkbox', { name: /^Also delete / })],
+  ])('gives the focus to the control of "%s" when the server refuses it', async (field, control) => {
+    decideReturns({ ok: false, status: 400, message: 'Invalid', errors: { [field]: ['This choice is not possible.'] } });
+    renderForm({ can_remove_member: true });
+    await userEvent.click(screen.getByRole('radio', { name: 'Remove the post' }));
+    await chooseRule('Spam');
+    await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+
+    expect(await screen.findByText('This choice is not possible.')).toHaveAttribute('role', 'alert');
+    await waitFor(() => expect(control()).toHaveFocus());
+  });
+
+  it.each([
+    ['before the question closes', false],
+    ['after the question closed', true],
+  ])('gives the focus to the refused field after the question about the member: an answer that comes %s', async (_name, late) => {
+    let refuse: () => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities.moderationCases, 'decide').mockReturnValue(
+      new Promise((resolve) => {
+        refuse = () => resolve({ ok: false, status: 400, message: 'Invalid', errors: { note: ['The note is too long.'] } });
+      }),
+    );
+    renderForm({ can_remove_member: true });
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Also remove Bruno Author from the community' }));
+    await chooseRule('Harassment and hate');
+    await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove Bruno Author' }));
+    const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    if (late) {
+      await closed();
+    }
+    await act(async () => refuse());
+    expect(screen.queryByRole('dialog') === null).toBe(late);
+    await closed();
+
+    const note = screen.getByRole('textbox', { name: /Note to Bruno Author/ });
+    await waitFor(() => expect(note).toHaveFocus());
+    // The question gives the focus back once it is closed: that is over too
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(note).toHaveFocus();
   });
 
   it('gives the page the message of a refusal, and shows it next to "Save decision", in view, with the fields as they were', async () => {

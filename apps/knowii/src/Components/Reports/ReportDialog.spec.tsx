@@ -240,6 +240,7 @@ describe('the report dialog (#1394, design 6.2)', () => {
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('The text is too long.');
     expect(within(dialog).getByRole('textbox')).toHaveAccessibleDescription(expect.stringContaining('The text is too long.'));
+    await waitFor(() => expect(within(dialog).getByRole('textbox')).toHaveFocus());
   });
 
   it('says that an item is gone, and then only closes', async () => {

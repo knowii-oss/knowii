@@ -356,6 +356,7 @@ export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, 
             <LeaveGuard when={isDirty && !isSubmitting} />
 
             <fieldset
+              data-invalid={!!(refusals.groups ?? goneRefusal) || undefined}
               aria-describedby={
                 [accessGroups.length > 0 && `${id}-groups-hint`, (refusals.groups ?? goneRefusal) && `${id}-groups-error`]
                   .filter(Boolean)

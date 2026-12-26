@@ -61,6 +61,21 @@ describe('UpdateCommunityForm', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  it('gives the focus to the choice of the visibility when the server refuses it', async () => {
+    vi.spyOn(knowiiApiClient.communities, 'update').mockResolvedValue({
+      ok: false,
+      status: 400,
+      message: 'Invalid',
+      errors: { visibility: ['This visibility is not possible'] },
+    });
+    renderForm();
+    await userEvent.click(screen.getByRole('radio', { name: /Public/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('This visibility is not possible')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Public/ })).toHaveFocus());
+  });
+
   it('shows the field errors of the server (#1129)', async () => {
     vi.spyOn(knowiiApiClient.communities, 'update').mockResolvedValue({
       ok: false,

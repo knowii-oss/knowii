@@ -39,6 +39,32 @@ describe('focusFirstError', () => {
     expect(byId('b')).toHaveFocus();
   });
 
+  it('passes a control that the keyboard cannot reach', () => {
+    focusFirstError(fieldsOf('<div data-invalid="true"><button id="a" tabindex="-1"></button><button id="b"></button></div>'));
+
+    expect(byId('b')).toHaveFocus();
+  });
+
+  it('passes a field that stays hidden', () => {
+    const fields = fieldsOf('<textarea id="a" aria-invalid="true"></textarea><input id="b" aria-invalid="true">');
+    // jsdom measures nothing
+    Object.assign(byId('a') as HTMLElement, { checkVisibility: () => false });
+    Object.assign(byId('b') as HTMLElement, { checkVisibility: () => true });
+
+    focusFirstError(fields);
+
+    expect(byId('b')).toHaveFocus();
+  });
+
+  it('moves the screen once: the focus itself does not scroll', () => {
+    const fields = fieldsOf('<input id="a" aria-invalid="true">');
+    const focus = vi.spyOn(byId('a') as HTMLElement, 'focus');
+
+    focusFirstError(fields);
+
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+  });
+
   it.each<[string, string]>([
     ['the field of the group with the error', '<input id="x"><input id="target" aria-invalid="true">'],
     ['the choice of the group', '<input type="radio" name="r" id="x"><input type="radio" name="r" id="target" checked>'],

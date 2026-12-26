@@ -108,6 +108,7 @@ export function QuizEditor({ open, communityCuid, spaceCuid, pageCuid, quiz, onC
   }, [questions.fields, container]);
 
   const errors = form.formState.errors;
+  const questionsError = listError(errors.questions);
 
   const onSubmit = form.handleSubmit(async (data) => {
     const result = await knowiiApiClient.communities.quizzes.save(communityCuid, spaceCuid, pageCuid, data);
@@ -245,7 +246,7 @@ export function QuizEditor({ open, communityCuid, spaceCuid, pageCuid, quiz, onC
           <InputError className="mt-2" message={errors.pass_mark?.message} />
         </div>
 
-        <ol className="flex flex-col gap-5">
+        <ol data-invalid={!!questionsError || undefined} className="flex flex-col gap-5">
           {questions.fields.map((field, index) => (
             <li key={field.id}>
               <QuestionFields
@@ -266,7 +267,7 @@ export function QuizEditor({ open, communityCuid, spaceCuid, pageCuid, quiz, onC
             </li>
           ))}
         </ol>
-        <InputError message={listError(errors.questions)} />
+        <InputError message={questionsError} />
 
         {questions.fields.length < MAX_QUIZ_QUESTIONS && (
           <div>

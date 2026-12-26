@@ -535,6 +535,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       // Without an answer nothing is sent
       await userEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
       expect(await within(group).findByText('Choose summer time or winter time')).toHaveAttribute('role', 'alert');
+      await waitFor(() => expect(summer).toHaveFocus());
       expect(create).not.toHaveBeenCalled();
 
       await userEvent.click(winter);
@@ -868,6 +869,7 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       await user.click(screen.getByRole('button', { name: 'Save as draft' }));
 
       expect(await screen.findByText('Choose a host')).toHaveAttribute('role', 'alert');
+      await waitFor(() => expect(screen.getByRole('combobox', { name: 'Host' })).toHaveFocus());
       expect(create).not.toHaveBeenCalled();
     });
   });
@@ -1486,6 +1488,25 @@ describe('the form of the host of an event (#1514, design 4.2, 6.3 and 11.1)', {
       // The first one belongs to a group: the focus goes to its choice
       expect(within(visibility()).getByRole('radio', { checked: true })).toHaveFocus();
       expect(shared.visit).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, () => HTMLElement]>([
+      ['cover_upload_cuid', () => screen.getByRole('button', { name: EVENT_WORDS.chooseCover })],
+      ['replay_expected', () => replay()],
+    ])('gives the focus to the control of "%s" when the server refuses it', async (field, control) => {
+      update.mockResolvedValue({
+        ok: false,
+        status: 400,
+        message: 'The provided data is invalid',
+        errors: { [field]: ['This choice is not possible.'] },
+      });
+      renderForm({ event: published() });
+      fill('Limit of places', '50');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      expect(await screen.findByText('This choice is not possible.')).toHaveAttribute('role', 'alert');
+      await waitFor(() => expect(control()).toHaveFocus());
     });
 
     it('shows the limit and the replay choice of a copy: the server copied them (rule 54)', () => {

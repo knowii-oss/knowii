@@ -322,6 +322,20 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     await waitFor(() => expect(inertia.listeners).toHaveLength(0));
   });
 
+  it('gives the focus to the button of the image when the server refuses the image', async () => {
+    update.mockResolvedValue({
+      ok: false,
+      status: 400,
+      message: 'The request is invalid',
+      errors: { image_upload_cuid: ['This image is gone'] },
+    });
+    renderForm(full);
+    await userEvent.click(save());
+
+    expect(await screen.findByText('This image is gone')).toHaveAttribute('role', 'alert');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Change the image' })).toHaveFocus());
+  });
+
   it('shows the errors of the server next to their fields, as alerts, with the focus on the first one', async () => {
     update.mockResolvedValue({
       ok: false,

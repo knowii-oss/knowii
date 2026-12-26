@@ -176,6 +176,31 @@ describe('QuizEditor', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('gives the focus to the first field that is missing, and sends nothing', async () => {
+    const save = vi.spyOn(knowiiApiClient.communities.quizzes, 'save');
+    renderEditor(null);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(within(question(1)).getByLabelText('Question')).toHaveFocus());
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('gives the focus to the questions when the server refuses their list', async () => {
+    vi.spyOn(knowiiApiClient.communities.quizzes, 'save').mockResolvedValue({
+      ok: false,
+      status: 400,
+      message: 'The quiz is not valid.',
+      errors: { questions: ['This quiz has too many questions.'] },
+    });
+    renderEditor(stored);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('This quiz has too many questions.')).toBeInTheDocument();
+    await waitFor(() => expect(question(1)).toContainElement(document.activeElement as HTMLElement));
+  });
+
   it('gives the focus back to Delete when the manager keeps the quiz (#1335)', async () => {
     const remove = vi.spyOn(knowiiApiClient.communities.quizzes, 'delete');
     renderEditor(stored);
