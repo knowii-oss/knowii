@@ -107,6 +107,7 @@ test('a program that the person does not see answers as one that does not exist,
     'change' => ['PATCH', '', ['title' => 'Another title']],
     'save the path' => ['PUT', '/path', ['stages' => []]],
     'publish' => ['POST', '/publish', []],
+    'check' => ['GET', '/check', []],
     'delete' => ['DELETE', '', []],
 ]);
 

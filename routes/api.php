@@ -419,6 +419,8 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::put(ApiRoutes::COMMUNITY_PROGRAM_PATH, [ProgramApiController::class, 'updatePath'])->middleware('ability:programs:write');
             Route::post(ApiRoutes::COMMUNITY_PROGRAM_PUBLISH, [ProgramApiController::class, 'publish'])->middleware('ability:programs:write');
             Route::post(ApiRoutes::COMMUNITY_PROGRAM_UNPUBLISH, [ProgramApiController::class, 'unpublish'])->middleware('ability:programs:write');
+            // It names the groups of the door
+            Route::get(ApiRoutes::COMMUNITY_PROGRAM_CHECK, [ProgramApiController::class, 'check'])->middleware(['ability:programs:write', 'ability:groups:read']);
             // The picker lists what the person reads. A token finds a kind with the ability to read it only (ProgramTargets::canRead)
             Route::get(ApiRoutes::COMMUNITY_PROGRAM_TARGETS, [ProgramTargetApiController::class, 'index'])->middleware('ability:programs:write');
             Route::get(ApiRoutes::COMMUNITY_PROGRAM_TARGETS_AT, [ProgramTargetApiController::class, 'at'])->middleware('ability:programs:write');

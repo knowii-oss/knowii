@@ -1,0 +1,19 @@
+meta {
+  name: Programs - Check
+  type: http
+  seq: 290
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/check
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Says what the managers should know before people start the program, as it is stored (#1867): the groups of its door for whom steps are closed, the steps that members do not see or cannot do now, and the time. Each line has a text, a code, the cuid of its step or null, and asks: true when the editor asks before it publishes. It changes nothing and stops nothing; an empty list means that the check found nothing. A step that the caller cannot open is in the line "unknown" only. Owner, admins, moderators with the manage spaces right. Token abilities: programs:write and groups:read.
+}
