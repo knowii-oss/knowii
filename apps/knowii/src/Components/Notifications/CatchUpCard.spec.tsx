@@ -153,15 +153,48 @@ describe('the "Catch up" card (#1476, design 5.5 and 9.7)', () => {
     catchUp.mockResolvedValue(answer([]));
     render(<CatchUpCard community={community} />);
     await waitFor(() => expect(catchUp).toHaveBeenCalled());
-    expect(screen.queryByRole('region', { name: 'Catch up' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Catch up' })).toBeNull());
   });
 
-  it('shows nothing when the answer fails', async () => {
+  it('holds the place of the lines while they load, without "I am caught up" (#1588)', () => {
+    catchUp.mockReturnValue(new Promise(() => undefined));
+    render(<CatchUpCard community={community} />);
+
+    const region = screen.getByRole('region', { name: 'Catch up' });
+    expect(within(region).getByText('Loading what you missed').closest('[role="status"]')).toBeInTheDocument();
+    expect(within(region).queryByRole('button')).toBeNull();
+  });
+
+  it('says that it did not load, and loads again with "Try again" (#1588)', async () => {
     catchUp.mockResolvedValue({ ok: false, status: 500, message: 'Failed', errors: {} });
     render(<CatchUpCard community={community} />);
 
-    await waitFor(() => expect(catchUp).toHaveBeenCalled());
-    expect(screen.queryByRole('region', { name: 'Catch up' })).toBeNull();
+    const region = screen.getByRole('region', { name: 'Catch up' });
+    expect(await within(region).findByRole('alert')).toHaveTextContent('Catch up did not load.');
+    expect(within(region).queryByRole('button', { name: 'I am caught up' })).toBeNull();
+
+    catchUp.mockResolvedValue(answer([line('announcement', 'Maintenance on Sunday', 'We move the servers.')]));
+    await userEvent.click(within(region).getByRole('button', { name: 'Try again' }));
+
+    expect(await within(region).findByText('Maintenance on Sunday')).toBeInTheDocument();
+    await waitFor(() => expect(within(region).getByRole('heading', { name: 'Catch up' })).toHaveFocus());
+  });
+
+  it('gives the focus to the main heading when the new try finds no line (#1588)', async () => {
+    catchUp.mockResolvedValue({ ok: false, status: 500, message: 'Failed', errors: {} });
+    render(
+      <>
+        <h1>Knowii</h1>
+        <CatchUpCard community={community} />
+      </>,
+    );
+    const button = await screen.findByRole('button', { name: 'Try again' });
+
+    catchUp.mockResolvedValue(answer([]));
+    await userEvent.click(button);
+
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Catch up' })).toBeNull());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Knowii', level: 1 })).toHaveFocus());
   });
 
   it('names the community under the heading when the page holds several cards', async () => {

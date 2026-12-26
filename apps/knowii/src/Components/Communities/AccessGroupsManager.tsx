@@ -25,8 +25,10 @@ import {
   focusTargetClasses,
   InputError,
   InputLabel,
+  LoadError,
   LoadMoreButton,
   neighbourOf,
+  Skeleton,
   Textarea,
   TextInput,
   useFocusAfterRemoval,
@@ -48,6 +50,11 @@ export interface AccessGroupsManagerProps {
    */
   onChanged?: (() => void) | undefined;
 }
+
+/**
+ * A list that loads after the page (#1588). "retrying": the load after a press on "Try again"
+ */
+type LoadState = 'loading' | 'failed' | 'retrying' | 'ready';
 
 type FieldErrors = { name?: string | undefined; description?: string | undefined };
 
@@ -231,6 +238,7 @@ function GroupMembersDialog(props: { communityCuid: string; group: AccessGroup |
   const { communityCuid, group, byEmail, onClose } = props;
   const { showToast } = useAppData();
   const [members, setMembers] = useState<AccessGroupMember[]>([]);
+  const [state, setState] = useState<LoadState>('loading');
   const [pagination, setPagination] = useState<Pagination | null>(null);
   const [who, setWho] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);
@@ -244,6 +252,12 @@ function GroupMembersDialog(props: { communityCuid: string; group: AccessGroup |
     // Another group: "Show more" of the group before is not its business
     setShownGroupCuid(groupCuid);
     setLoadingMore(false);
+    if (groupCuid !== null) {
+      // The members of the group before are not in this one. While the dialog closes, its list stays
+      setMembers([]);
+      setPagination(null);
+      setState('loading');
+    }
   }
   // The number of times the open group changed: an answer that comes after a change was asked for the group before, and
   // is not for the group that is open now
@@ -252,6 +266,12 @@ function GroupMembersDialog(props: { communityCuid: string; group: AccessGroup |
   useEffect(() => {
     groupChanges.current += 1;
   }, [groupCuid]);
+
+  // The members are on the screen: a load that fails after that keeps them, and a toast says so
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = state === 'ready';
+  }, [state]);
 
   const load = useCallback(
     async (offset: number) => {
@@ -272,8 +292,11 @@ function GroupMembersDialog(props: { communityCuid: string; group: AccessGroup |
       if (result.ok) {
         setMembers((current) => (offset === 0 ? result.data.items : [...current, ...result.data.items]));
         setPagination(result.data.pagination);
-      } else {
+        setState('ready');
+      } else if (shown.current) {
         showToast({ severity: 'error', summary: result.message });
+      } else {
+        setState('failed');
       }
     },
     [communityCuid, group, showToast],
@@ -295,10 +318,14 @@ function GroupMembersDialog(props: { communityCuid: string; group: AccessGroup |
     }
     let active = true;
     void knowiiApiClient.communities.accessGroups.members.list(communityCuid, group.cuid, COMMUNITY_MEMBERS_PAGE_SIZE, 0).then((result) => {
-      if (active && result.ok) {
+      if (!active) {
+        return;
+      }
+      if (result.ok) {
         setMembers(result.data.items);
         setPagination(result.data.pagination);
       }
+      setState((current) => (result.ok || current === 'ready' ? 'ready' : 'failed'));
     });
     return () => {
       active = false;
@@ -407,7 +434,23 @@ function GroupMembersDialog(props: { communityCuid: string; group: AccessGroup |
         </Button>
       </form>
 
-      {members.length === 0 ? (
+      {state === 'loading' ? (
+        <div className="mt-4">
+          <Skeleton label="Loading the members of the group" rows={2} avatar />
+        </div>
+      ) : state !== 'ready' ? (
+        <div className="mt-4">
+          <LoadError
+            message="The members of this group did not load."
+            retrying={state === 'retrying'}
+            onRetry={() => {
+              setState('retrying');
+              void load(0);
+            }}
+            focusAfterLoad={() => document.getElementById('access-group-member')}
+          />
+        </div>
+      ) : members.length === 0 ? (
         <p className="mt-4 text-sm text-muted">No members in this group yet.</p>
       ) : (
         <ul className="mt-4 flex flex-col divide-y divide-border" aria-label={`Members of ${group?.name ?? ''}`}>
@@ -449,10 +492,20 @@ function GroupSpaceGroupsDialog(props: { communityCuid: string; group: AccessGro
   const { communityCuid, group, onClose, onSaved } = props;
   const { showToast } = useAppData();
   const [spaceGroups, setSpaceGroups] = useState<SpaceGroup[] | null>(null);
+  const [state, setState] = useState<LoadState>('loading');
+  const legend = useRef<HTMLLegendElement>(null);
   // What the manager changed; null: nothing yet, the dialog shows the current space groups of the group
   const [edited, setEdited] = useState<string[] | null>(null);
   const selected = edited ?? (group?.space_groups ?? []).map((spaceGroup) => spaceGroup.cuid);
   const [saving, setSaving] = useState(false);
+
+  const take = useCallback((result: Awaited<ReturnType<typeof knowiiApiClient.communities.spaceGroups.list>>) => {
+    if (result.ok) {
+      setSpaceGroups(result.data);
+    }
+    // A failed load keeps the list that is there
+    setState((current) => (result.ok || current === 'ready' ? 'ready' : 'failed'));
+  }, []);
 
   useEffect(() => {
     if (!group) {
@@ -461,13 +514,18 @@ function GroupSpaceGroupsDialog(props: { communityCuid: string; group: AccessGro
     let active = true;
     void knowiiApiClient.communities.spaceGroups.list(communityCuid).then((result) => {
       if (active) {
-        setSpaceGroups(result.ok ? result.data : []);
+        take(result);
       }
     });
     return () => {
       active = false;
     };
-  }, [communityCuid, group]);
+  }, [communityCuid, group, take]);
+
+  const retry = async () => {
+    setState('retrying');
+    take(await knowiiApiClient.communities.spaceGroups.list(communityCuid));
+  };
 
   const close = () => {
     setEdited(null);
@@ -516,9 +574,20 @@ function GroupSpaceGroupsDialog(props: { communityCuid: string; group: AccessGro
           void save();
         }}
       >
-        <fieldset aria-busy={spaceGroups === null}>
-          <legend className="block text-sm font-bold text-primary">Space groups that this group opens</legend>
-          {spaceGroups === null ? (
+        <fieldset aria-busy={state === 'loading'}>
+          <legend ref={legend} tabIndex={-1} className="block text-sm font-bold text-primary">
+            Space groups that this group opens
+          </legend>
+          {state === 'failed' || state === 'retrying' ? (
+            <div className="mt-2">
+              <LoadError
+                message="The space groups did not load."
+                retrying={state === 'retrying'}
+                onRetry={() => void retry()}
+                focusAfterLoad={() => legend.current}
+              />
+            </div>
+          ) : spaceGroups === null ? (
             <p className="mt-2 text-sm text-muted">Loading the space groups…</p>
           ) : spaceGroups.length === 0 ? (
             <p className="mt-2 text-sm">This community has no space group yet.</p>
@@ -554,6 +623,7 @@ function GroupSpaceGroupsDialog(props: { communityCuid: string; group: AccessGro
 export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0, onChanged }: AccessGroupsManagerProps) {
   const { showToast } = useAppData();
   const [groups, setGroups] = useState<AccessGroup[] | null>(null);
+  const [state, setState] = useState<LoadState>('loading');
   const [draft, setDraft] = useState<AccessGroupForm>({ name: '', description: '' });
   const [draftErrors, setDraftErrors] = useState<FieldErrors>({});
   const [creating, setCreating] = useState(false);
@@ -566,25 +636,29 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
   const [rulesOf, setRulesOf] = useState<AccessGroup | null>(null);
   const focus = useFocusAfterRemoval(() => document.getElementById('access-groups-title'));
 
-  const reload = useCallback(async () => {
-    const result = await knowiiApiClient.communities.accessGroups.list(communityCuid);
+  const take = useCallback((result: Awaited<ReturnType<typeof knowiiApiClient.communities.accessGroups.list>>) => {
     if (result.ok) {
       setGroups(result.data);
     }
-  }, [communityCuid]);
+    // A failed load keeps the list that is there
+    setState((current) => (result.ok || current === 'ready' ? 'ready' : 'failed'));
+  }, []);
+
+  const reload = useCallback(async () => {
+    take(await knowiiApiClient.communities.accessGroups.list(communityCuid));
+  }, [communityCuid, take]);
 
   useEffect(() => {
     let active = true;
     void knowiiApiClient.communities.accessGroups.list(communityCuid).then((result) => {
       if (active) {
-        // A failed load keeps the list that is there
-        setGroups((current) => (result.ok ? result.data : (current ?? [])));
+        take(result);
       }
     });
     return () => {
       active = false;
     };
-  }, [communityCuid, refreshKey]);
+  }, [communityCuid, refreshKey, take]);
 
   // The page raises `refreshKey` and the list loads again with it; without a page that listens, the list loads itself
   const changed = () => {
@@ -688,10 +762,22 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
           </form>
         )}
 
-        {groups !== null && groups.length === 0 ? (
+        {state === 'loading' ? (
+          <Skeleton label="Loading the access groups" rows={2} />
+        ) : state !== 'ready' ? (
+          <LoadError
+            message="The access groups did not load."
+            retrying={state === 'retrying'}
+            onRetry={() => {
+              setState('retrying');
+              void reload();
+            }}
+            focusAfterLoad={() => document.getElementById('access-groups-title')}
+          />
+        ) : groups !== null && groups.length === 0 ? (
           <EmptyState title="No access groups yet" description="Create a group, add members to it, then give it spaces." />
         ) : (
-          <ul className="flex flex-col divide-y divide-border" aria-label="Access groups" aria-busy={groups === null}>
+          <ul className="flex flex-col divide-y divide-border" aria-label="Access groups">
             {(groups ?? []).map((group) => (
               <li
                 key={group.cuid}

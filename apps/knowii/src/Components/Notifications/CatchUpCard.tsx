@@ -4,8 +4,9 @@ import { Link } from '@inertiajs/react';
 import type { CatchUp, CatchUpLine, Community } from '@knowii/common';
 import { catchUpLineDetail, catchUpLineHeadline, knowiiApiClient, NOTIFICATIONS_URL, useTypedPage } from '@knowii/common';
 import { useRoute } from 'ziggy-js';
-import { Button, RelativeTime, useAccountTimeZone } from '@/Components/ui';
+import { Button, LoadError, RelativeTime, Skeleton, useAccountTimeZone } from '@/Components/ui';
 import { cn } from '@/Components/ui/cn';
+import { pageTitle } from '../../page-title';
 import { clearCatchUp, useActiveCatchUp } from './catch-up-state';
 import { notificationHref } from './notification-link';
 import { useNotificationsOptional } from './NotificationsProvider';
@@ -33,7 +34,10 @@ export interface CatchUpCardProps {
 // The status text stays a few seconds
 const STATUS_MS = 4000;
 
-type CardState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: CatchUp };
+// Fewer rows than a full card: most cards are short
+const SKELETON_ROWS = 3;
+
+type CardState = { status: 'error'; retrying: boolean } | { status: 'ready'; data: CatchUp };
 
 function lineKey(line: CatchUpLine, index: number): string {
   return `${line.kind}-${line.target.post_cuid ?? line.target.chat_message_cuid ?? line.target.resource_cuid ?? line.target.page_slug ?? line.target.event_cuid ?? line.target.decision_cuid ?? line.target.report_cuid ?? line.target.moderation_case_cuid ?? ''}-${index}`;
@@ -41,8 +45,9 @@ function lineKey(line: CatchUpLine, index: number): string {
 
 /**
  * The "Catch up" card (#1476, design 5.5 and 9.7): what a member missed after a week away, in at most 5 lines of 2 lines of
- * text, each one a link. It shows only while the shared prop `catchUp` holds a date and the community has lines (nothing
- * until then, no empty card, and no count of what was missed). It is a region with the heading "Catch up": not a dialog and
+ * text, each one a link. It shows only while the shared prop `catchUp` holds a date, and goes when the community has no line:
+ * no empty card, and no count of what was missed. Grey lines hold its place while it loads, and it says when it did not load
+ * (#1588). It is a region with the heading "Catch up": not a dialog and
  * not a pop-up. "I am caught up" hides it everywhere and clears the lines of "Following".
  */
 export function CatchUpCard({ community, headingLevel = 2, showCommunity = false, onShowAll, onCaughtUp }: CatchUpCardProps) {
@@ -52,7 +57,8 @@ export function CatchUpCard({ community, headingLevel = 2, showCommunity = false
   const zone = useAccountTimeZone();
   const notifications = useNotificationsOptional();
   const since = useActiveCatchUp(page.props.catchUp?.since);
-  const [state, setState] = useState<{ key: string; value: CardState }>({ key: '', value: { status: 'loading' } });
+  const [state, setState] = useState<{ key: string; value: CardState } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [status, setStatus] = useState('');
@@ -72,10 +78,10 @@ export function CatchUpCard({ community, headingLevel = 2, showCommunity = false
       if (controller.signal.aborted) {
         return;
       }
-      setState({ key: requestKey, value: result.ok ? { status: 'ready', data: result.data } : { status: 'error' } });
+      setState({ key: requestKey, value: result.ok ? { status: 'ready', data: result.data } : { status: 'error', retrying: false } });
     });
     return () => controller.abort();
-  }, [community.cuid, since, requestKey]);
+  }, [community.cuid, since, requestKey, attempt]);
 
   useEffect(
     () => () => {
@@ -86,8 +92,14 @@ export function CatchUpCard({ community, headingLevel = 2, showCommunity = false
     [],
   );
 
-  const current = state.key === requestKey ? state.value : null;
+  // Null while the first answer is not there
+  const current = state?.key === requestKey ? state.value : null;
   const lines = current?.status === 'ready' ? current.data.lines : [];
+
+  const retry = () => {
+    setState({ key: requestKey, value: { status: 'error', retrying: true } });
+    setAttempt((count) => count + 1);
+  };
 
   const showAll = (event: MouseEvent) => {
     event.preventDefault();
@@ -124,17 +136,13 @@ export function CatchUpCard({ community, headingLevel = 2, showCommunity = false
       onCaughtUp();
     } else {
       // No list under the card: the focus goes to the main heading of the page
-      const main = document.querySelector<HTMLElement>('h1');
-      if (main) {
-        main.tabIndex = -1;
-        main.focus();
-      }
+      pageTitle()?.focus();
     }
   };
 
   return (
     <>
-      {since && lines.length > 0 && (
+      {since && (current?.status !== 'ready' || lines.length > 0) && (
         <section
           aria-labelledby={showCommunity ? `${headingId} ${communityId}` : headingId}
           data-testid="catch-up-card"
@@ -142,7 +150,7 @@ export function CatchUpCard({ community, headingLevel = 2, showCommunity = false
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
-              <Heading id={headingId} className="text-base font-extrabold">
+              <Heading id={headingId} tabIndex={-1} className="text-base font-extrabold">
                 Catch up
               </Heading>
               {showCommunity && (
@@ -151,57 +159,72 @@ export function CatchUpCard({ community, headingLevel = 2, showCommunity = false
                 </p>
               )}
             </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              aria-disabled={busy || undefined}
-              aria-busy={busy || undefined}
-              onClick={() => void caughtUp()}
-            >
-              I am caught up
-            </Button>
+            {current?.status === 'ready' && (
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-disabled={busy || undefined}
+                aria-busy={busy || undefined}
+                onClick={() => void caughtUp()}
+              >
+                I am caught up
+              </Button>
+            )}
           </div>
 
-          <ul className="flex flex-col">
-            {lines.map((line, index) => {
-              const href = notificationHref({ community, space: line.space, target: line.target }, route);
-              const detail = catchUpLineDetail(line);
-              const body = (
-                <>
-                  {/* The result or the place comes last in a line about a report (#1480): it is never cut */}
-                  <span dir="auto" className={cn('block text-sm font-bold text-primary', line.message ? 'wrap-anywhere' : 'truncate')}>
-                    {catchUpLineHeadline(line, zone)}
-                  </span>
-                  <span dir={detail === null ? undefined : 'auto'} className="block truncate text-sm text-muted">
-                    {detail ?? (
-                      <>
-                        {line.space && (
-                          <>
-                            <span dir="auto">{line.space.name}</span>,{' '}
-                          </>
-                        )}
-                        <RelativeTime date={line.date} />
-                      </>
+          {current === null && <Skeleton label="Loading what you missed" rows={SKELETON_ROWS} />}
+          {current?.status === 'error' && (
+            <LoadError
+              message="Catch up did not load."
+              retrying={current.retrying}
+              onRetry={retry}
+              // The card goes when there is no line
+              focusAfterLoad={() => document.getElementById(headingId) ?? pageTitle()}
+            />
+          )}
+
+          {lines.length > 0 && (
+            <ul className="flex flex-col">
+              {lines.map((line, index) => {
+                const href = notificationHref({ community, space: line.space, target: line.target }, route);
+                const detail = catchUpLineDetail(line);
+                const body = (
+                  <>
+                    {/* The result or the place comes last in a line about a report (#1480): it is never cut */}
+                    <span dir="auto" className={cn('block text-sm font-bold text-primary', line.message ? 'wrap-anywhere' : 'truncate')}>
+                      {catchUpLineHeadline(line, zone)}
+                    </span>
+                    <span dir={detail === null ? undefined : 'auto'} className="block truncate text-sm text-muted">
+                      {detail ?? (
+                        <>
+                          {line.space && (
+                            <>
+                              <span dir="auto">{line.space.name}</span>,{' '}
+                            </>
+                          )}
+                          <RelativeTime date={line.date} />
+                        </>
+                      )}
+                    </span>
+                  </>
+                );
+                return (
+                  <li key={lineKey(line, index)}>
+                    {href ? (
+                      <Link
+                        href={href}
+                        className="block rounded px-2 py-2 hover:bg-overlay/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        {body}
+                      </Link>
+                    ) : (
+                      <div className="px-2 py-2">{body}</div>
                     )}
-                  </span>
-                </>
-              );
-              return (
-                <li key={lineKey(line, index)}>
-                  {href ? (
-                    <Link
-                      href={href}
-                      className="block rounded px-2 py-2 hover:bg-overlay/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                    >
-                      {body}
-                    </Link>
-                  ) : (
-                    <div className="px-2 py-2">{body}</div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
 
           {current?.status === 'ready' && current.data.has_more && (
             <Link

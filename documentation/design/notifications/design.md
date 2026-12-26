@@ -270,7 +270,7 @@ Paul was a member of the community. He did not visit for 6 months. The community
 9. No filter tabs, no Snooze, no Save, no key shortcuts in the first version. The page `/notifications` shows the same list plus "Earlier": the lines that I opened or marked done, for 60 days.
 10. A line that arrives while the panel is open does not enter the list by itself. A button at the top says "2 new. Show".
 11. Direct messages are not in this panel. They live in "Messages", which has its own number today (decision 10).
-12. States. Empty: "Nothing needs you. Everything is quiet. That is fine." Loading: 4 skeleton lines. Error: "We could not load your notifications. Retry." Many: 20 lines per page, "Load older". A group shows 3 names and "and N others". A deleted author shows as "Deleted member".
+12. States. Empty: "Nothing needs you. Everything is quiet. That is fine." Loading: 4 skeleton lines. Error: "We could not load your notifications." with "Try again". Many: 20 lines per page, "Load older". A group shows 3 names and "and N others". A deleted author shows as "Deleted member".
 
 ### 5.2 Markers in the navigation: one truth with the panel
 
@@ -303,6 +303,7 @@ Paul was a member of the community. He did not visit for 6 months. The community
 4. After 30 days away the content is the same. Announcements are never left out because of their age.
 5. "I am caught up" is on the card. It hides the card and the "Following" lines.
 6. The card is a plain region in the page. It is not a dialog and not a pop-up.
+7. Grey lines hold the place of the card while it loads. When it did not load, the card says "Catch up did not load." and has "Try again". When there is no line, there is no card (#1588).
 
 ### 5.6 The notification email
 
@@ -647,7 +648,7 @@ Each row below needs an entry in `config/retention.php`, a step in `retention:pr
 2. On opening, the focus goes to the heading of the panel. Tab leaves the desktop panel. Escape and a click outside close it.
 3. The list is a real list. A line is a list item with a link and real buttons. Button names hold the line: "Done: Anna replied to Notes workflow".
 4. When a line leaves (Done, Stop following, I am caught up), the focus goes to the main control of the next line, else of the line before, else to the heading. The buttons never use `disabled` or `loading`. They use `aria-disabled` or `aria-busy` with a guard.
-5. "Load older" puts the focus on the first new line and says "20 more loaded". The list has `aria-busy` while it loads. On an error the focus goes to "Retry".
+5. "Load older" puts the focus on the first new line and says "20 more loaded". The list has `aria-busy` while it loads. On an error the focus goes to "Try again".
 6. A line is never removed under the focus (6.12).
 7. The address `/notifications` opens the full page with the same rules.
 

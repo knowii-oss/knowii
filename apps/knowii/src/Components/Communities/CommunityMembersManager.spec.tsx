@@ -116,6 +116,69 @@ describe('role hierarchy helpers (#1242)', () => {
 });
 
 describe('CommunityMembersManager', () => {
+  const failure = { ok: false as const, status: 500, message: 'The server failed', errors: {} };
+
+  it('shows a placeholder while the members and the invitations load, never the text of an empty list (#1588)', async () => {
+    vi.spyOn(knowiiApiClient.communities.members, 'list').mockReturnValue(new Promise(() => undefined));
+    vi.spyOn(knowiiApiClient.communities.invitations, 'list').mockReturnValue(new Promise(() => undefined));
+    renderManager('admin');
+
+    const labels = [screen.getByText('Loading the members'), screen.getByText('Loading the pending invitations')];
+    for (const label of labels) {
+      expect(label.closest('[role="status"]')).toBeInTheDocument();
+      // Assistive technology may ignore what a busy element holds
+      expect(label.closest('[aria-busy="true"]')).toBeNull();
+    }
+    expect(screen.queryByText('No members yet')).not.toBeInTheDocument();
+    expect(screen.queryByText('No pending invitations.')).not.toBeInTheDocument();
+  });
+
+  it('says that the members did not load, and loads them again with "Try again" (#1588)', async () => {
+    const list = vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue(failure);
+    renderManager('admin');
+
+    const card = screen.getByText('Members', { selector: '#members-title' }).closest('[aria-labelledby="members-title"]') as HTMLElement;
+    expect(await within(card).findByRole('alert')).toHaveTextContent('The members did not load.');
+    expect(within(card).queryByText('No members yet')).not.toBeInTheDocument();
+
+    const button = within(card).getByRole('button', { name: 'Try again' });
+    await userEvent.click(button);
+    // It failed again: the words change in between, so they are said again
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(within(card).getByRole('alert')).toHaveTextContent('The members did not load.'));
+    expect(button).toHaveFocus();
+
+    list.mockResolvedValue({ ok: true, message: '', data: page(members) });
+    await userEvent.click(button);
+    expect(await within(card).findByText('Olivia')).toBeInTheDocument();
+    await waitFor(() => expect(document.getElementById('members-title')).toHaveFocus());
+  });
+
+  it('keeps the members on the screen when a later load fails (#1588)', async () => {
+    renderManager('admin');
+    await screen.findByText('Olivia');
+    const list = vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue(failure);
+
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search the members' }), 'a');
+    await waitFor(() => expect(list).toHaveBeenCalled());
+
+    expect(screen.getByText('Olivia')).toBeInTheDocument();
+    expect(screen.queryByText('The members did not load.')).not.toBeInTheDocument();
+  });
+
+  it('says that the pending invitations did not load, and loads them again with "Try again" (#1588)', async () => {
+    const list = vi.spyOn(knowiiApiClient.communities.invitations, 'list').mockResolvedValue(failure);
+    renderManager('admin');
+
+    expect(await screen.findByText('The pending invitations did not load.')).toHaveAttribute('role', 'alert');
+    expect(screen.queryByText('No pending invitations.')).not.toBeInTheDocument();
+
+    list.mockResolvedValue({ ok: true, message: '', data: page([invitation]) });
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('grace@example.com')).toBeInTheDocument();
+    await waitFor(() => expect(document.getElementById('invitations-title')).toHaveFocus());
+  });
+
   it('lists the members with their role, and offers controls only below the role of an admin (#1242)', async () => {
     renderManager('admin');
 

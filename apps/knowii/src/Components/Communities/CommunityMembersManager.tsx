@@ -39,9 +39,11 @@ import {
   InputError,
   InputLabel,
   LinkButton,
+  LoadError,
   LoadMoreButton,
   RelativeTime,
   Select,
+  Skeleton,
   TextInput,
   useFocusAfterRender,
   sentence,
@@ -82,6 +84,10 @@ export interface CommunityMembersManagerProps {
 
 const SEARCH_DELAY_MS = 250;
 
+// The rows that hold the place of a list while it loads
+const MEMBERS_SKELETON_ROWS = 4;
+const INVITATIONS_SKELETON_ROWS = 2;
+
 /**
  * Member management (#1242): invite by email, change roles and remove members, within the role hierarchy of ADR 0017.
  * The screen hides what the current user may not do; the API checks every action again.
@@ -100,10 +106,13 @@ export function CommunityMembersManager({
   const canInvite = permissions.canAddCommunityMembers && roles.length > 0;
 
   const [members, setMembers] = useState<CommunityMember[]>([]);
+  // Null until the first members are there: then a failed load takes the place of the list (#1588)
   const [pagination, setPagination] = useState<Pagination | null>(null);
   const [loading, setLoading] = useState(true);
+  const [membersFailed, setMembersFailed] = useState(false);
   const [query, setQuery] = useState('');
   const [invitations, setInvitations] = useState<CommunityInvitation[]>([]);
+  const [invitationsState, setInvitationsState] = useState<'loading' | 'failed' | 'retrying' | 'ready'>('loading');
   // The pending invitations load one page at a time (#1390): a file adds up to 1000 of them
   const [invitationsNext, setInvitationsNext] = useState<number | null>(null);
   const [loadingInvitations, setLoadingInvitations] = useState(false);
@@ -127,6 +136,8 @@ export function CommunityMembersManager({
   // The member whose tags the dialog shows (#1389)
   const [taggedMember, setTaggedMember] = useState<CommunityMember | null>(null);
   const requestId = useRef(0);
+  // The first members came: a load that fails after that keeps them, and a toast says so
+  const hasMembers = useRef(false);
   // The row that gets the focus once the removal dialog is closed, or the title of the list ('title'): the button that
   // opened the dialog is gone with its row
   const focusAfterRemoval = useRef<string | null>(null);
@@ -143,26 +154,35 @@ export function CommunityMembersManager({
         return;
       }
       setLoading(false);
+      setMembersFailed(!result.ok);
       if (!result.ok) {
-        showToast({ severity: 'error', summary: result.message });
+        if (hasMembers.current) {
+          showToast({ severity: 'error', summary: result.message });
+        }
         return;
       }
+      hasMembers.current = true;
       setMembers((current) => (offset === 0 ? result.data.items : [...current, ...result.data.items]));
       setPagination(result.data.pagination);
     },
     [communityCuid, showToast],
   );
 
-  const loadInvitations = useCallback(async () => {
-    if (!permissions.canAddCommunityMembers) {
-      return;
-    }
-    const result = await knowiiApiClient.communities.invitations.list(communityCuid, INVITATIONS_PAGE_SIZE, 0);
+  const takeInvitations = useCallback((result: Awaited<ReturnType<typeof knowiiApiClient.communities.invitations.list>>) => {
     if (result.ok) {
       setInvitations(result.data.items);
       setInvitationsNext(result.data.pagination.nextOffset ?? null);
     }
-  }, [communityCuid, permissions.canAddCommunityMembers]);
+    // A failed load keeps the list that is there
+    setInvitationsState((current) => (result.ok || current === 'ready' ? 'ready' : 'failed'));
+  }, []);
+
+  const loadInvitations = useCallback(async () => {
+    if (!permissions.canAddCommunityMembers) {
+      return;
+    }
+    takeInvitations(await knowiiApiClient.communities.invitations.list(communityCuid, INVITATIONS_PAGE_SIZE, 0));
+  }, [communityCuid, permissions.canAddCommunityMembers, takeInvitations]);
 
   const loadMoreInvitations = async () => {
     if (invitationsNext === null || loadingInvitations) {
@@ -202,15 +222,14 @@ export function CommunityMembersManager({
     }
     let active = true;
     void knowiiApiClient.communities.invitations.list(communityCuid, INVITATIONS_PAGE_SIZE, 0).then((result) => {
-      if (active && result.ok) {
-        setInvitations(result.data.items);
-        setInvitationsNext(result.data.pagination.nextOffset ?? null);
+      if (active) {
+        takeInvitations(result);
       }
     });
     return () => {
       active = false;
     };
-  }, [communityCuid, permissions.canAddCommunityMembers, refreshKey]);
+  }, [communityCuid, permissions.canAddCommunityMembers, refreshKey, takeInvitations]);
 
   // The groups and the tags that an invitation can give (#1390): only for the people who may give them
   useEffect(() => {
@@ -463,7 +482,18 @@ export function CommunityMembersManager({
             />
           </div>
 
-          {!loading && members.length === 0 ? (
+          {pagination === null ? (
+            membersFailed ? (
+              <LoadError
+                message="The members did not load."
+                retrying={loading}
+                onRetry={() => void loadMembers(0, query.trim())}
+                focusAfterLoad={() => titleRef.current}
+              />
+            ) : (
+              <Skeleton label="Loading the members" rows={MEMBERS_SKELETON_ROWS} avatar />
+            )
+          ) : !loading && members.length === 0 ? (
             <EmptyState title={query === '' ? 'No members yet' : 'No member matches this search'} />
           ) : (
             <ul ref={membersRef} className="flex flex-col divide-y divide-border" aria-label="Members" aria-busy={loading}>
@@ -551,9 +581,28 @@ export function CommunityMembersManager({
 
       {permissions.canAddCommunityMembers && (
         <Card aria-labelledby="invitations-title">
-          <CardHeader title={<span id="invitations-title">Pending invitations</span>} icon={<FaUserPlus aria-hidden="true" />} />
+          <CardHeader
+            title={
+              <span id="invitations-title" tabIndex={-1}>
+                Pending invitations
+              </span>
+            }
+            icon={<FaUserPlus aria-hidden="true" />}
+          />
           <CardBody>
-            {invitations.length === 0 ? (
+            {invitationsState === 'loading' ? (
+              <Skeleton label="Loading the pending invitations" rows={INVITATIONS_SKELETON_ROWS} />
+            ) : invitationsState !== 'ready' ? (
+              <LoadError
+                message="The pending invitations did not load."
+                retrying={invitationsState === 'retrying'}
+                onRetry={() => {
+                  setInvitationsState('retrying');
+                  void loadInvitations();
+                }}
+                focusAfterLoad={() => document.getElementById('invitations-title')}
+              />
+            ) : invitations.length === 0 ? (
               <p className="text-sm text-muted">No pending invitations.</p>
             ) : (
               <ul ref={invitationsRef} className="flex flex-col divide-y divide-border" aria-label="Pending invitations">
