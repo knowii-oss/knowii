@@ -484,7 +484,7 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
         replacing={replaced ? titleOf(replaced) : undefined}
         used={new Set(others.flatMap((step) => step.page?.cuid ?? step.target?.cuid ?? []))}
         lessonsUsedOf={new Set(others.flatMap((step) => (step.type === 'lesson' && step.page ? [step.page.space.cuid] : [])))}
-        stageName={stages.length > 1 && picker?.stage ? `stage ${stages.findIndex((stage) => stage.key === picker.stage) + 1}` : undefined}
+        stageNumber={stages.length > 1 && picker?.stage ? stages.findIndex((stage) => stage.key === picker.stage) + 1 : undefined}
         room={MAX_STEPS_PER_PROGRAM - steps.length}
         chosen={chosen}
         onChoose={setChosen}

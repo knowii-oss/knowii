@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { ConfirmDialog, Radio } from '@/Components/ui';
+import { ConfirmDialog, Radio, sentence } from '@/Components/ui';
 import type { EditStage } from './path-editor';
 import { stageBeside, stageName } from './path-editor';
 
@@ -42,7 +42,7 @@ export function DeleteStageDialog({ stage, stages, steps, hasMarks, onClose, onA
       open={stage !== null}
       onClose={close}
       onAfterClose={onAfterClose}
-      title={`Delete ${name}?`}
+      title={sentence`Delete ${name}?`}
       description={
         hasMarks
           ? 'Members who said that they have its result lose that mark. What they did in its steps stays.'
