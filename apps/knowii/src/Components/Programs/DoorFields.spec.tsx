@@ -90,4 +90,21 @@ describe('DoorFields', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Gold deleted' }));
     expect(changed).toHaveBeenLastCalledWith({ groups: [] });
   });
+
+  it('never says "deleted" of a group that came after the list, with the version of another person', async () => {
+    list.mockResolvedValue(answer(groupOf('g1', 'Editors', 1)));
+    const fields = (...groups: DoorDraft['groups']) => (
+      <DoorFields
+        id="p"
+        community={PROGRAM_COMMUNITY}
+        door={{ who: 'groups', groups, offerName: '', offerUrl: '' }}
+        errors={{}}
+        onChange={changed}
+      />
+    );
+    const { rerender } = render(fields());
+    await screen.findByRole('checkbox', { name: 'Editors 1 member' });
+    rerender(fields(GOLD));
+    expect(screen.getByRole('checkbox', { name: 'Gold' })).toBeChecked();
+  });
 });

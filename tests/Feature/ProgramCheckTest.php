@@ -379,6 +379,32 @@ test('a free lesson of a closed space is open for every group: no line and no qu
     expect(checkLines())->toBe([['nobody_completes', 'Nobody who starts by these groups can complete this program: step 2 is closed for them.']]);
 });
 
+test('a manager who cannot open the space reads the free lesson in the check, and nothing of its other lessons', function () {
+    checkDoor($this->gold);
+    $course = ($this->space)('Closed course', more: ['type' => KnowiiSpaceType::Course]);
+    [$free] = checkSteps($course, 1, ['minutes' => null]);
+    Page::query()->whereKey($free->page_id)->update(['free_preview' => true]);
+    $before = checkCall('moderator')->assertOk()->json('data');
+    [$closed] = checkSteps($course, 1, ['minutes' => null]);
+
+    $answer = checkCall('moderator')->assertOk();
+    expect($before)->toBe([['code' => 'no_minutes', 'text' => '1 step has no minutes, so the page shows no total.', 'step' => $free->cuid, 'asks' => false]])
+        ->and($answer->json('data'))->toBe([
+            ['code' => 'unknown', 'text' => 'You cannot open step 2, so this check says nothing about it.', 'step' => $closed->cuid, 'asks' => false],
+            ...$before,
+        ])
+        ->and($answer->content())->not->toContain('Closed course');
+});
+
+test('a free lesson does not open the step of its whole course', function () {
+    checkDoor($this->gold);
+    $course = ($this->space)('Closed course', more: ['type' => KnowiiSpaceType::Course]);
+    Page::factory()->inSpace($course)->create()->forceFill(['free_preview' => true])->save();
+    checkStepTo(KnowiiProgramStepKind::Space, $course);
+
+    expect(checkLines())->toBe([['nobody_completes', 'Nobody who starts by this group can complete this program: step 1 is closed for them.']]);
+});
+
 test('the check takes the same number of queries for each number of steps and of groups', function (string $role, int $most) {
     checkDoor($this->gold);
     $queries = [];
