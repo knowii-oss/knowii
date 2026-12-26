@@ -14,6 +14,10 @@ export interface LeaveGuardProps {
    * The page holds changes that are not saved: give false while they are sent and once they are saved
    */
   when: boolean;
+  /**
+   * "Discard" was the answer: a page that keeps its changes in the tab forgets them
+   */
+  onDiscard?: (() => void) | undefined;
 }
 
 /**
@@ -99,9 +103,9 @@ export function leaveWithoutQuestion(...visit: Parameters<typeof router.visit>):
  *
  * A known limit: the Back and Forward buttons of the browser leave the page without a question. The router changes the
  * page from its history without a "before" event, and the browser sends no `beforeunload` for a step in the history of
- * the same document.
+ * the same document. The editor of a program keeps its changes in the tab for this case (stored-draft.ts).
  */
-export function LeaveGuard({ when }: LeaveGuardProps) {
+export function LeaveGuard({ when, onDiscard }: LeaveGuardProps) {
   // The visit that waits for the answer
   const [pending, setPending] = useState<StoppedVisit | null>(null);
   // "Discard": the next visit goes on without a question
@@ -143,6 +147,7 @@ export function LeaveGuard({ when }: LeaveGuardProps) {
     const visit = pending;
     setPending(null);
     if (visit !== null) {
+      onDiscard?.();
       leaving.current = true;
       discarded.current = true;
       // A visit that ends without leaving (cancelled, or without an answer) keeps the page and its changes: the question

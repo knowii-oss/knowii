@@ -4,16 +4,19 @@ import { closedStepOf, programOf, programStepOf } from '@/test-utils/programs';
 import type { EditStep, PathAction, PathState } from './path-editor';
 import {
   afterSave,
+  asNewProgram,
   changedParts,
   differences,
   draftOf,
   EMPTY_DRAFT,
   inputOf,
+  isSurelyAddress,
   mergeMine,
   missingOf,
   nameOf,
   newStep,
   numbersOf,
+  onRowsOf,
   pathOf,
   pathReducer,
   previewOf,
@@ -21,6 +24,7 @@ import {
   stepErrorOf,
   titleOf,
   webAddressIn,
+  yoursOf,
 } from './path-editor';
 
 const LINK = { type: 'link', url: 'https://example.com/video' } as const;
@@ -141,6 +145,18 @@ describe('the words of a step', () => {
     expect(webAddressIn(text)).toBe(address);
   });
 
+  it.each([
+    ['https://example.com', true],
+    ['www.example.com', true],
+    ['example.com/notes', true],
+    ['example.com:8080', true],
+    ['Node.js', false],
+    ['Obsidian.md', false],
+    ['notes: a list', false],
+  ])('is sure that "%s" is an address: %s', (text, isSure) => {
+    expect(isSurelyAddress(text)).toBe(isSure);
+  });
+
   it('finds what the server would refuse', () => {
     const page = newStep(PAGE);
     const link = newStep({ ...LINK, title: 'The video' });
@@ -165,7 +181,7 @@ describe('the words of a step', () => {
       title: ['y'],
     };
     expect([...refusedSteps(errors, steps)]).toEqual([
-      ['b', { field: 'url', text: 'You cannot add this page' }],
+      ['b', { field: 'target', text: 'You cannot add this page' }],
       ['c', { field: 'minutes', text: 'Too long' }],
     ]);
   });
@@ -248,11 +264,69 @@ describe('after a save', () => {
   });
 });
 
+describe('the undo over a save', () => {
+  const saved = (state: PathState, answer: ProgramStep[]) => {
+    const next = afterSave({ ...EMPTY_DRAFT, steps: state.steps }, { ...EMPTY_DRAFT, steps: state.steps }, draft(answer));
+    return run(state, { do: 'saved', steps: next.now.steps, stored: next.saved.steps });
+  };
+
+  it('takes back a removal that was saved: the step comes back as a new one', () => {
+    const state = saved(run(abc(), { do: 'remove', key: 'b' }), [managed('a'), managed('c')]);
+    expect(state.message).toBe('');
+    const back = run(state, { do: 'undo' });
+    expect(back.steps.map((step) => [step.key, step.cuid])).toEqual([
+      ['a', 'a'],
+      ['b', undefined],
+      ['c', 'c'],
+    ]);
+    expect(back.message).toBe('Undone: removing Step b');
+  });
+
+  it('gives a step that was new its row in every version before', () => {
+    const step = newStep(PAGE);
+    const state = saved(run(abc(), { do: 'add', steps: [step] }, { do: 'place', key: step.key, to: 0 }), [
+      managed('n'),
+      managed('a'),
+      managed('b'),
+      managed('c'),
+    ]);
+    const back = run(state, { do: 'undo' });
+    expect(back.steps.map((one) => one.cuid)).toEqual(['a', 'b', 'c', 'n']);
+  });
+
+  it('offers no undo for the removal of a step that this person cannot open', () => {
+    const start = pathOf(draft([managed('a'), closed('b')]).steps);
+    const state = saved(run(start, { do: 'remove', key: 'b' }), [managed('a')]);
+    expect(state.history).toEqual([]);
+  });
+});
+
+describe('the draft that the tab kept', () => {
+  it('takes the words of the person, and the page of a step as the server gives it today', () => {
+    const kept = draft([managed('a', { own_title: 'Mine' }), managed('gone')]);
+    const again = onRowsOf({ ...kept, steps: [...kept.steps, newStep(PAGE)] }, draft([closed('a', { own_title: 'Theirs' })]));
+    expect(again.steps[0]).toMatchObject({ key: 'a', cuid: 'a', ownTitle: 'Mine', canOpen: false, pageTitle: null });
+    expect(again.steps[0]?.page).toBeUndefined();
+    expect(again.steps[1]).toMatchObject({ key: 'gone', cuid: 'gone' });
+    // A new step of another load of the page: its key is free here
+    expect(again.steps[2]?.key).not.toBe(newStep(PAGE).key);
+    expect(again.steps[2]?.cuid).toBeUndefined();
+  });
+});
+
+describe('a deleted program as a new one', () => {
+  it('has every step without its row, and not the ones without a page', () => {
+    const { draft: again, lost } = asNewProgram(draft([managed('a', { own_title: 'Mine' }), closed('b')]));
+    expect(again.steps.map((step) => [step.cuid, step.ownTitle, step.page?.cuid])).toEqual([[undefined, 'Mine', 'page-a']]);
+    expect(lost).toBe(1);
+  });
+});
+
 describe('what is missing before the members see the program', () => {
   it('has the lines of the server, each with the place to go to', () => {
     expect(missingOf(EMPTY_DRAFT)).toEqual([
       { text: 'Write a title.', at: 'title' },
-      { text: 'Write the outcome.', at: 'outcome' },
+      { text: 'Say what the person has at the end.', at: 'outcome' },
       { text: 'Add a step.', at: 'steps' },
     ]);
     expect(missingOf(draft([managed('a')]))).toEqual([]);
@@ -294,21 +368,33 @@ describe('two managers', () => {
       outcome: null,
     });
     expect(differences(before, now)).toEqual([
-      { what: 'The title', items: [{ text: 'Notes that last', before: 'Notes that work' }] },
-      { what: 'The outcome', items: [{ text: 'Empty now', before: 'a small set of notes that you use each day' }] },
-      // A step that this person cannot open says nothing here too
-      { what: '1 step added', items: [{ text: 'A step that you cannot open' }] },
-      { what: '1 step removed', items: [{ text: 'A step that you cannot open' }] },
+      { part: 'title', what: 'The title', items: [{ text: 'Notes that last', before: 'Notes that work' }] },
       {
+        part: 'outcome',
+        what: "The words after 'At the end'",
+        items: [{ text: 'Empty now', before: 'a small set of notes that you use each day' }],
+      },
+      // A step that this person cannot open says nothing here too
+      { part: 'steps', what: '1 step added', items: [{ text: 'A step that you cannot open' }] },
+      { part: 'steps', what: '1 step removed', items: [{ text: 'A step that you cannot open' }] },
+      {
+        part: 'steps',
         what: '2 steps changed',
         items: [
           { text: 'Step b, minutes: 20', before: '10' },
           { text: 'Start here', before: 'Step a' },
         ],
       },
-      { what: 'The order of the steps', items: [] },
+      { part: 'steps', what: 'The order of the steps', items: [] },
     ]);
     expect(differences(before, before)).toEqual([]);
+  });
+
+  it('has the words of this person, and what they did to the steps', () => {
+    const mine = { words: { ...before.words, title: 'Mine', outcome: '' }, steps: before.steps.slice(1) };
+    expect(yoursOf('title', before, mine)).toEqual(['Mine']);
+    expect(yoursOf('outcome', before, mine)).toEqual(['empty']);
+    expect(yoursOf('steps', before, mine)).toEqual(['1 step removed: Step a']);
   });
 
   it('keeps both when they changed other parts', () => {

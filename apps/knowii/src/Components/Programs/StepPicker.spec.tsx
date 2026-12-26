@@ -5,12 +5,14 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { ApiResult, ProgramTarget, ProgramTargetCourse, ProgramTargets } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
+import { PROGRAM_COMMUNITY } from '@/test-utils/programs';
 import type { StepPickerProps } from './StepPicker';
 import { inCourseOrder, StepPicker } from './StepPicker';
 
 const api = knowiiApiClient.communities.programs;
 const findTargets = vi.spyOn(api, 'findTargets');
 const targetCourse = vi.spyOn(api, 'targetCourse');
+const targetsAt = vi.spyOn(api, 'targetsAt');
 
 const lesson = (at: number, course = 'notes'): ProgramTarget => ({
   type: 'lesson',
@@ -57,7 +59,7 @@ function Picker(props: Partial<StepPickerProps>) {
   const [chosen, setChosen] = useState<ProgramTarget[]>([]);
   return (
     <StepPicker
-      communityCuid="c1"
+      community={PROGRAM_COMMUNITY}
       open
       used={new Set()}
       room={100}
@@ -78,7 +80,7 @@ const addButton = () => screen.getByRole('button', { name: /^Add/ });
 describe('what is there to add', () => {
   it('shows the courses and the last pages first, and keeps the choice after another search', async () => {
     const { user } = open();
-    await user.click(await screen.findByRole('checkbox', { name: 'The guide Page in Guides, 4 min' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'The guide Page in Guides, 4\u00A0min' }));
     expect(screen.getByText('1 chosen')).toBeInTheDocument();
     await user.type(field(), 'notes');
     await user.click(await screen.findByRole('checkbox', { name: /The guide notes/ }));
@@ -96,8 +98,7 @@ describe('what is there to add', () => {
     expect(targetCourse).toHaveBeenCalledExactlyOnceWith('c1', 'notes', expect.any(AbortSignal));
     expect(start.queryByRole('checkbox', { name: /Lesson 2/ })).toBeNull();
     expect(start.getByText('In the program')).toBeInTheDocument();
-    // The time of a video is not known
-    expect(start.getByRole('checkbox', { name: 'Lesson 3 of notes video, no time yet' })).toBeInTheDocument();
+    expect(start.getByRole('checkbox', { name: 'Lesson 3 of notes no time yet' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('checkbox', { name: 'Start (3 lessons)' }));
     const all = screen.getByRole('checkbox', { name: /^All 5 lessons/ });
@@ -160,6 +161,89 @@ describe('a web address', () => {
   });
 });
 
+describe('a title with a dot', () => {
+  it('is searched, and the first result comes before the address', async () => {
+    const { user } = open();
+    await courseButton();
+    await user.type(field(), 'Node.js{Enter}');
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /The guide Node.js/ })).toHaveFocus());
+    expect(findTargets).toHaveBeenLastCalledWith('c1', 'Node.js', expect.any(AbortSignal));
+    await user.keyboard('{ArrowUp}');
+    expect(screen.getByRole('button', { name: 'Add the web address Node.js' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Title of this step' })).toHaveFocus());
+    await user.keyboard('Node{Enter}');
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith([{ type: 'link', url: 'https://node.js/', title: 'Node' }]);
+  });
+
+  it('goes to the address when nothing was found, and offers none for the page of a step', async () => {
+    findTargets.mockResolvedValue(ok({ courses: [], pages: [] }));
+    const { user, unmount } = open();
+    await user.type(field(), 'node.js{Enter}');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add the web address node.js' })).toHaveFocus());
+    unmount();
+    open({ replacing: 'Read the guide' });
+    await user.type(screen.getByRole('textbox', { name: 'Search' }), 'node.js');
+    expect(await screen.findAllByText('Nothing found')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /Add the web address/ })).toBeNull();
+  });
+});
+
+describe('an address of this community', () => {
+  const at = (path: string) => `${window.location.origin}/community/${path}`;
+  const paste = async (address: string, props: Partial<StepPickerProps> = {}) => {
+    const { user } = open(props);
+    await waitFor(() => expect(findTargets).toHaveBeenCalled());
+    await user.click(screen.getByRole('textbox', { name: /^Search/ }));
+    await user.paste(address);
+    return user;
+  };
+
+  it('is the page behind it, and not a link', async () => {
+    targetsAt.mockResolvedValue(ok({ courses: [], pages: [page('Why notes are lost')] }));
+    const user = await paste(at('tests/space/guides/page/why?from=mail#start'));
+    await user.click(await screen.findByRole('checkbox', { name: /Why notes are lost/ }));
+    expect(targetsAt).toHaveBeenCalledExactlyOnceWith('c1', { space: 'guides', page: 'why' }, expect.any(AbortSignal));
+    expect(screen.queryByRole('textbox', { name: 'Title of this step' })).toBeNull();
+    await user.click(addButton());
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith([page('Why notes are lost')]);
+  });
+
+  it('is the course behind it, also for another page of a step', async () => {
+    targetsAt.mockResolvedValue(ok({ courses: [COURSE], pages: [] }));
+    const user = await paste(at('tests/space/notes'), { replacing: 'Read the guide' });
+    await waitFor(() => expect(targetsAt).toHaveBeenCalledExactlyOnceWith('c1', { space: 'notes' }, expect.any(AbortSignal)));
+    await user.click(await courseButton());
+    await user.click(await screen.findByRole('button', { name: /Lesson 2/ }));
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith([lesson(2)]);
+  });
+
+  it('says one thing for a page that this person cannot open and for one that is not there', async () => {
+    targetsAt.mockResolvedValue(no(404, 'Not found'));
+    await paste(at('tests/space/guides/page/secret'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No page that you can open matches');
+    // Not the count of the list before
+    expect(screen.queryByText(/result/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Title of this step' })).toBeNull();
+  });
+
+  it('stays a link for a space without steps in it', async () => {
+    targetsAt.mockResolvedValue(ok({ courses: [], pages: [] }));
+    await paste(at('tests/space/talk'));
+    expect(await screen.findByRole('textbox', { name: 'Title of this step' })).toBeInTheDocument();
+  });
+
+  it.each([at('other/space/guides/page/why'), at('tests/members'), 'https://example.com/community/tests/space/guides'])(
+    'is not %s: that is a link',
+    async (address) => {
+      await paste(address);
+      expect(await screen.findByRole('textbox', { name: 'Title of this step' })).toBeInTheDocument();
+      expect(targetsAt).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe('answers that are late, and answers that do not come', () => {
   it('never shows an older answer over a newer one', async () => {
     const answers = new Map<string, (found: ApiResult<ProgramTargets>) => void>();
@@ -183,6 +267,13 @@ describe('answers that are late, and answers that do not come', () => {
     await waitFor(() => expect(screen.getByRole('checkbox', { name: /The guide notes/ })).toHaveFocus());
     await user.keyboard('{ArrowUp}');
     expect(field()).toHaveFocus();
+  });
+
+  it('cuts a long text between two characters, never in one', async () => {
+    const { user } = open();
+    await user.click(field());
+    await user.paste('🌱'.repeat(101));
+    await waitFor(() => expect(findTargets).toHaveBeenLastCalledWith('c1', '🌱'.repeat(100), expect.any(AbortSignal)));
   });
 
   it('says that the search did not work, keeps the choice, and tries again', async () => {

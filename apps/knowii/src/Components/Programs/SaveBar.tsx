@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import { useEffect, useRef } from 'react';
-import { FaCheck, FaCircleExclamation, FaRotateLeft } from 'react-icons/fa6';
-import { Button } from '@/Components/ui';
+import { Link } from '@inertiajs/react';
+import { FaCheck, FaCircleExclamation, FaCircleInfo, FaRotateLeft } from 'react-icons/fa6';
+import { Button, cn } from '@/Components/ui';
 import type { Missing } from './path-editor';
+import { PROGRAM_WORDS } from './program-words';
 import type { SaveNote } from './use-program-draft';
 
 const lineLink = 'min-h-8 cursor-pointer text-left text-sm text-secondary-text underline underline-offset-2 max-sm:min-h-11';
@@ -38,6 +40,18 @@ export interface SaveBarProps {
    * The person can look at the changes of the other manager again
    */
   onShowConflict: (() => void) | undefined;
+  /**
+   * The program is not there any more
+   */
+  onSaveAsNew: (() => void) | undefined;
+  /**
+   * The page of a program that the members see
+   */
+  programHref: string | undefined;
+  /**
+   * A question about older changes waits for its answer
+   */
+  inert: boolean;
 }
 
 /**
@@ -61,6 +75,9 @@ export function SaveBar(props: SaveBarProps) {
     onSave,
     onPublish,
     onShowConflict,
+    onSaveAsNew,
+    programHref,
+    inert,
   } = props;
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -88,6 +105,8 @@ export function SaveBar(props: SaveBarProps) {
       <>
         {note.kind === 'saved' ? (
           <FaCheck aria-hidden="true" className="mt-1 size-3.5 shrink-0 text-success" />
+        ) : note.kind === 'info' ? (
+          <FaCircleInfo aria-hidden="true" className="mt-1 size-3.5 shrink-0 text-muted" />
         ) : (
           <FaCircleExclamation aria-hidden="true" className="mt-1 size-3.5 shrink-0 text-danger-text" />
         )}
@@ -106,6 +125,7 @@ export function SaveBar(props: SaveBarProps) {
     <div
       ref={bar}
       role="group"
+      inert={inert}
       aria-label="Save the program"
       className="z-20 -mx-4 border-y border-border bg-surface px-4 py-3 sm:mx-0 sm:rounded-xl sm:border-x [@media(min-height:37.5rem)]:sticky [@media(min-height:37.5rem)]:bottom-0"
     >
@@ -127,7 +147,7 @@ export function SaveBar(props: SaveBarProps) {
           </ul>
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 in-[[inert]]:opacity-50">
         <div className="flex min-h-8 min-w-0 grow basis-60 items-center gap-3 text-sm">
           <p role="status" className="flex min-w-0 items-start gap-2 wrap-anywhere">
             {status}
@@ -149,11 +169,22 @@ export function SaveBar(props: SaveBarProps) {
               See what changed
             </button>
           )}
+          {onSaveAsNew !== undefined && (
+            <button type="button" className={`${lineLink} shrink-0`} onClick={onSaveAsNew}>
+              Save as a new program
+            </button>
+          )}
+          {/* With changes, it would ask what to do with them */}
+          {programHref !== undefined && !dirty && (
+            <Link href={programHref} className={cn(lineLink, 'inline-flex shrink-0 items-center', undoText === undefined && 'ml-auto')}>
+              {PROGRAM_WORDS.openProgram}
+            </Link>
+          )}
         </div>
         <div className="flex gap-2 max-sm:w-full">
           <Button
             id={saveId}
-            variant={isPublic ? 'primary' : 'secondary'}
+            variant={isPublic && dirty ? 'primary' : 'secondary'}
             className="h-11 max-sm:grow sm:h-10"
             aria-keyshortcuts="Control+S Meta+S"
             loading={busy === 'save'}

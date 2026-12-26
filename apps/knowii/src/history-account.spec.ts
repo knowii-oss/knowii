@@ -163,6 +163,18 @@ describe('the history of a tab keeps the pages of one account', () => {
     expect(clear).toHaveBeenCalledTimes(1);
   });
 
+  it('forgets the changes of a program that the account before did not save', async () => {
+    const { keepDraft, draftKey, readDraft } = await import('./Components/Programs/stored-draft');
+    const draft = { words: { title: 'Notes', emoji: '', outcome: '', description: '' }, steps: [] };
+    const key = draftKey(ADA, 'c1', 'p1');
+    startHistoryOfOneAccount(propsOf(ADA))();
+    keepDraft(key, { version: 1, state: 'draft', base: draft, draft });
+    startHistoryOfOneAccount(propsOf(ADA))();
+    expect(readDraft(key)).not.toBeNull();
+    startHistoryOfOneAccount(propsOf(GRACE))();
+    expect(readDraft(key)).toBeNull();
+  });
+
   it('works from its memory in a browser that gives no storage', async () => {
     vi.resetModules();
     const withoutStorage = await import('./history-account');

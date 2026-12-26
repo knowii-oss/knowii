@@ -127,6 +127,19 @@ describe('LeaveGuard (#1421, design 6.4 point 7)', () => {
     expect(inertia.visit).not.toHaveBeenCalled();
   });
 
+  it('tells the page that the person chose "Discard", and not "Keep editing"', async () => {
+    const onDiscard = vi.fn();
+    render(<LeaveGuard when={true} onDiscard={onDiscard} />);
+
+    startVisit();
+    await userEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    expect(onDiscard).not.toHaveBeenCalled();
+    startVisit();
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+
+    expect(onDiscard).toHaveBeenCalledOnce();
+  });
+
   it('"Discard" goes on with the same plain link, with its options, and without a second question', async () => {
     render(<LeaveGuard when={true} />);
 

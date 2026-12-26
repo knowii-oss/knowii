@@ -5,13 +5,16 @@ export const countOf = (count: number, one: string): string => `${count} ${count
 
 const TYPES: Record<ProgramStepType, string> = { lesson: 'Lesson', page: 'Page', link: 'Link' };
 
+// A number and its unit stay on one line
+const NO_BREAK = '\u00A0';
+
 /**
  * A time as it is: "12 min", "1 h", "1 h 5 min"
  */
 export function timeText(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  return [...(hours > 0 ? [`${hours} h`] : []), ...(rest > 0 || hours === 0 ? [`${rest} min`] : [])].join(' ');
+  return [...(hours > 0 ? [`${hours}${NO_BREAK}h`] : []), ...(rest > 0 || hours === 0 ? [`${rest}${NO_BREAK}min`] : [])].join(' ');
 }
 
 /**
@@ -75,5 +78,6 @@ export const PROGRAM_WORDS = {
   newProgram: 'New program',
   edit: 'Edit',
   repair: 'Repair it',
+  openProgram: 'Open the program',
   goneSteps: (count: number) => (count === 1 ? '1 step lost its page.' : `${count} steps lost their page.`),
 } as const;

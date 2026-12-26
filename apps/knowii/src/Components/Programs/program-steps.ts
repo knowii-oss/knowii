@@ -34,6 +34,25 @@ export function hostOf(url: string): string | null {
 }
 
 /**
+ * The place behind an address of this application, in this community: a space, or a page of it. Null for every other address
+ */
+export function placeAt(address: string, communitySlug: string): { space: string; page?: string } | null {
+  const { host, pathname } = new URL(address);
+  if (host !== window.location.host) {
+    return null;
+  }
+  try {
+    const [community, space, page] = (/^\/community\/([^/]+)\/space\/([^/]+)(?:\/page\/([^/]+))?\/?$/.exec(pathname) ?? [])
+      .slice(1)
+      .map((part?: string) => (part === undefined ? undefined : decodeURIComponent(part)));
+    return community !== communitySlug || space === undefined ? null : page === undefined ? { space } : { space, page };
+  } catch {
+    // A "%" that is no code
+    return null;
+  }
+}
+
+/**
  * The page of a space that shows itself locked: it says how to get in (ADR 0082)
  */
 export const lockedSpaceHref = (community: CommunityAddress, space: Pick<LockedSpace, 'slug'>): string =>

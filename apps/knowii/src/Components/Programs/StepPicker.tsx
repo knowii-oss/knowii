@@ -1,16 +1,28 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { ProgramTarget, ProgramTargetCourse } from '@knowii/common';
+import type { Community, ProgramTarget, ProgramTargetCourse } from '@knowii/common';
 import { MAX_PROGRAM_TARGET_COURSES, MAX_PROGRAM_TARGETS, MAX_STEPS_PER_PROGRAM } from '@knowii/common';
-import { FaChevronDown, FaMagnifyingGlass } from 'react-icons/fa6';
-import { Button, Checkbox, cn, Dialog, DialogCloseButton, focusInView, InputLabel, Spinner, TextInput } from '@/Components/ui';
+import { FaChevronDown, FaMagnifyingGlass, FaPlus } from 'react-icons/fa6';
+import {
+  Button,
+  Checkbox,
+  cn,
+  Dialog,
+  DialogCloseButton,
+  focusInView,
+  InputLabel,
+  Spinner,
+  TextInput,
+  useFocusAfterRender,
+} from '@/Components/ui';
 import type { PickedTarget } from './path-editor';
-import { webAddressIn } from './path-editor';
-import { countOf } from './program-words';
+import { isSurelyAddress, webAddressIn } from './path-editor';
+import { placeAt } from './program-steps';
+import { countOf, timeText } from './program-words';
 import { useTargetCourses, useTargetSearch } from './use-program-targets';
 
 export interface StepPickerProps {
-  communityCuid: string;
+  community: Pick<Community, 'cuid' | 'slug'>;
   open: boolean;
   /**
    * The title of the step that gets another page: one choice, and the choice is the answer
@@ -59,22 +71,14 @@ export function inCourseOrder(chosen: ProgramTarget[], courses: ProgramTargetCou
  * One field that finds everything that can be a step (#1863): the pages, the lessons and the courses that this person can
  * open, or a web address
  */
-export function StepPicker({
-  communityCuid,
-  open,
-  replacing,
-  used,
-  room,
-  chosen,
-  onChoose,
-  onAdd,
-  onClose,
-  onAfterClose,
-}: StepPickerProps) {
+export function StepPicker({ community, open, replacing, used, room, chosen, onChoose, onAdd, onClose, onAfterClose }: StepPickerProps) {
   const id = useId();
   const [text, setText] = useState('');
   const [openCourse, setOpenCourse] = useState<string | null>(null);
   const [linkTitle, setLinkTitle] = useState('');
+  // The text that the person called a web address
+  const [saidAddress, setSaidAddress] = useState<string | null>(null);
+  const focusAfterRender = useFocusAfterRender();
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   // Enter or the arrow down before the answer came: the first result gets the focus when it is there
@@ -84,13 +88,22 @@ export function StepPicker({
   const goesInto = useRef<string | null>(null);
 
   const single = replacing !== undefined;
-  const address = webAddressIn(text);
-  const { found, loading, error, retry } = useTargetSearch(communityCuid, open && address === null ? text : null);
-  const { courses, load, clear } = useTargetCourses(communityCuid);
+  const typed = webAddressIn(text);
+  const place = typed === null ? null : placeAt(typed, community.slug);
+  // "Node.js" is searched, and becomes an address when the person says so
+  const isOutside = typed !== null && place === null && (isSurelyAddress(text) || saidAddress === text);
+  const { found, loading, error, canRetry, retry } = useTargetSearch(community.cuid, !open || isOutside ? null : (place ?? text));
+  const total = found === null ? 0 : found.courses.length + found.pages.length;
+  // The address of a space without steps in it, as a chat, stays an address
+  const address = isOutside || (place !== null && !loading && error === null && total === 0) ? typed : null;
+  const canBeAddress = typed !== null && place === null && !isOutside && !single;
+  const { courses, load, clear } = useTargetCourses(community.cuid);
 
   const link: PickedTarget | null =
     address !== null && linkTitle.trim() !== '' ? { type: 'link', url: address, title: linkTitle.trim() } : null;
-  const many = chosen.length + (link ? 1 : 0);
+  // A page that became a step after it was chosen is not added a second time
+  const picks = chosen.filter((target) => !used.has(target.cuid));
+  const many = picks.length + (link ? 1 : 0);
   const tooMany = many - room;
   const chosenCuids = new Set(chosen.map((target) => target.cuid));
   const free = (targets: ProgramTarget[]) => targets.filter((target) => !used.has(target.cuid));
@@ -98,13 +111,17 @@ export function StepPicker({
   const startAgain = () => {
     setText('');
     setLinkTitle('');
+    setSaidAddress(null);
     setOpenCourse(null);
     clear();
   };
 
   const rows = () => [...(list.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])];
+  // The first result. Without one, the row that makes the text an address
+  const firstRow = () =>
+    list.current?.querySelector<HTMLElement>('[data-row]:not([data-address])') ?? list.current?.querySelector<HTMLElement>('[data-row]');
   const goToFirst = () => {
-    const first = list.current?.querySelector<HTMLElement>('[data-row]');
+    const first = firstRow();
     if (first) {
       focusInView(first);
     }
@@ -113,7 +130,7 @@ export function StepPicker({
   useEffect(() => {
     if (!loading && goesToFirst.current) {
       goesToFirst.current = false;
-      const first = list.current?.querySelector<HTMLElement>('[data-row]');
+      const first = firstRow();
       if (first && document.activeElement === search.current) {
         focusInView(first);
       }
@@ -137,7 +154,7 @@ export function StepPicker({
       return;
     }
     const loaded = [...courses.values()].flatMap((state) => (state.status === 'ready' ? [state.course] : []));
-    onAdd([...inCourseOrder(chosen, loaded), ...(link ? [link] : [])]);
+    onAdd([...inCourseOrder(picks, loaded), ...(link ? [link] : [])]);
   };
   const toggle = (targets: ProgramTarget[], on: boolean) => {
     const cuids = new Set(targets.map((target) => target.cuid));
@@ -193,7 +210,7 @@ export function StepPicker({
                 {target.type === 'lesson' ? 'Lesson' : 'Page'} in <span dir="auto">{target.space.name}</span>,{' '}
               </>
             )}
-            {target.minutes === null ? 'video, no time yet' : `${target.minutes} min`}
+            {target.minutes === null ? 'no time yet' : timeText(target.minutes)}
           </>
         )}
       </span>
@@ -367,10 +384,17 @@ export function StepPicker({
   };
 
   const hasText = text.trim() !== '';
-  const total = found === null ? 0 : found.courses.length + found.pages.length;
   const heading = 'px-3 pt-3 pb-1 text-xs font-bold tracking-wide text-muted uppercase md:text-xs';
   const status =
-    address !== null ? 'A web address' : loading ? '' : total === 0 ? 'Nothing found' : hasText ? countOf(total, 'result') : '';
+    address !== null
+      ? 'A web address'
+      : loading || error !== null
+        ? ''
+        : total === 0
+          ? 'Nothing found'
+          : hasText
+            ? countOf(total, 'result')
+            : '';
 
   const results = () => {
     if (address !== null) {
@@ -403,17 +427,19 @@ export function StepPicker({
       return (
         <div className="flex flex-col items-center gap-3 px-3 py-8 text-center">
           <p role="alert">{error}</p>
-          <Button
-            data-row
-            variant="secondary"
-            className="h-11 sm:h-10"
-            onClick={() => {
-              search.current?.focus();
-              retry();
-            }}
-          >
-            Try again
-          </Button>
+          {canRetry && (
+            <Button
+              data-row
+              variant="secondary"
+              className="h-11 sm:h-10"
+              onClick={() => {
+                search.current?.focus();
+                retry();
+              }}
+            >
+              Try again
+            </Button>
+          )}
         </div>
       );
     }
@@ -505,7 +531,7 @@ export function StepPicker({
               <p id={`${id}-chosen`} role="status" className={cn(tooMany > 0 && 'font-bold text-danger-text')}>
                 {tooMany > 0 ? limit : many > 0 ? `${many} chosen` : 'Nothing chosen yet'}
               </p>
-              {chosen.length > 0 && (
+              {picks.length > 0 && (
                 <button
                   type="button"
                   className="-my-2 min-h-11 shrink-0 cursor-pointer px-1 text-secondary-text underline underline-offset-2 sm:my-0 sm:min-h-6"
@@ -547,6 +573,21 @@ export function StepPicker({
           onKeyDown={onListKeys}
           className="@container -mx-2 px-1 [@media(min-height:36rem)]:h-[min(27rem,calc(100dvh-16.5rem))] [@media(min-height:36rem)]:overflow-y-auto"
         >
+          {canBeAddress && (
+            <button
+              type="button"
+              data-row
+              data-address
+              className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-overlay/5 focus-visible:-outline-offset-2"
+              onClick={() => {
+                setSaidAddress(text);
+                focusAfterRender(() => document.getElementById(`${id}-link`));
+              }}
+            >
+              <FaPlus aria-hidden="true" className="mx-1.5 size-3 shrink-0" />
+              <span className="min-w-0 wrap-anywhere">Add the web address {text.trim()}</span>
+            </button>
+          )}
           {results()}
         </div>
       </div>

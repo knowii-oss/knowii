@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
 import { forgetTypedTexts } from './Components/Chat/typed-texts';
+import { forgetProgramDrafts } from './Components/Programs/stored-draft';
 import { forgetHistory } from './history-spaces';
 
 /*
@@ -9,7 +10,8 @@ import { forgetHistory } from './history-spaces';
  * be read any more, and "Back" asks the server. So it does not matter how the session ended (a sign-out in another tab, a
  * session that expired, a change of the password on another device) or which tab sees it first.
  *
- * What the member typed in a chat and did not send goes at the same time (typed-texts.ts).
+ * What the member typed in a chat and did not send goes at the same time (typed-texts.ts), and so do the changes of a program that
+ * are not saved (stored-draft.ts).
  *
  * The tab keeps only the cuid of the account of its last page, in memory and in its `sessionStorage`, which also lives
  * through a full load of the page. A tab that makes no request keeps what it shows until its next navigation.
@@ -86,6 +88,7 @@ export function forgetHistoryOfAnotherAccount(props: unknown, clearHistory: () =
 function forgetTheAccount(): void {
   forgetHistory();
   forgetTypedTexts();
+  forgetProgramDrafts();
 }
 
 /**

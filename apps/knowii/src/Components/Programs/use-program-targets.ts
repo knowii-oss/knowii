@@ -16,17 +16,25 @@ export interface TargetSearch {
    * Why the last search did not work
    */
   error: string | null;
+  canRetry: boolean;
   retry: () => void;
 }
 
+// The same for a page that is not there and for one that this person cannot open. WARNING: aligned with SaveProgramPath.php
+const NO_SUCH_PAGE = 'No page that you can open matches';
+
 /**
- * What the person can add, for the text of the search field. An older answer never comes over a newer one. `text` null: no
- * search (the window is closed, or the text is an address)
+ * What the person can add, for the text of the search field, or behind an address of this community. An older answer never
+ * comes over a newer one. Null: no search (the window is closed, or the text is an address outside)
  */
-export function useTargetSearch(communityCuid: string, text: string | null): TargetSearch {
-  const query = text === null ? null : text.trim().slice(0, MAX_LENGTH_PROGRAM_TARGET_SEARCH);
+export function useTargetSearch(communityCuid: string, wanted: string | { space: string; page?: string } | null): TargetSearch {
+  // The limit counts characters: a cut in the middle of an emoji is no text
+  const text = typeof wanted === 'string' ? [...wanted.trim()].slice(0, MAX_LENGTH_PROGRAM_TARGET_SEARCH).join('') : '';
+  const space = wanted !== null && typeof wanted === 'object' ? wanted.space : null;
+  const page = wanted !== null && typeof wanted === 'object' ? wanted.page : undefined;
+  const query = wanted === null ? null : space === null ? text : `at:${space}/${page ?? ''}`;
   const [answer, setAnswer] = useState<{ query: string; found: ProgramTargets } | null>(null);
-  const [failure, setFailure] = useState<{ query: string; text: string } | null>(null);
+  const [failure, setFailure] = useState<{ query: string; text: string; canRetry: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -35,7 +43,10 @@ export function useTargetSearch(communityCuid: string, text: string | null): Tar
     }
     const controller = new AbortController();
     const load = async () => {
-      const result = await programs.findTargets(communityCuid, query, controller.signal);
+      const result =
+        space === null
+          ? await programs.findTargets(communityCuid, text, controller.signal)
+          : await programs.targetsAt(communityCuid, { space, ...(page === undefined ? {} : { page }) }, controller.signal);
       if (controller.signal.aborted) {
         return;
       }
@@ -43,22 +54,28 @@ export function useTargetSearch(communityCuid: string, text: string | null): Tar
         setAnswer({ query, found: result.data });
         setFailure(null);
       } else {
-        setFailure({ query, text: result.status === 0 ? 'No connection. What you chose stays.' : result.message });
+        const isNothing = space !== null && result.status === HttpStatus.NOT_FOUND;
+        setFailure({
+          query,
+          canRetry: !isNothing,
+          text: isNothing ? NO_SUCH_PAGE : result.status === 0 ? 'No connection. What you chose stays.' : result.message,
+        });
       }
     };
     // Not at each key. The first list needs no wait
-    const timer = setTimeout(() => void load(), query === '' ? 0 : SEARCH_DELAY_MS);
+    const timer = setTimeout(() => void load(), query === '' || space !== null ? 0 : SEARCH_DELAY_MS);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [communityCuid, query, attempt]);
+  }, [communityCuid, query, text, space, page, attempt]);
 
   const failed = failure !== null && failure.query === query;
   return {
     found: answer?.found ?? null,
     loading: query !== null && !failed && answer?.query !== query,
     error: failed ? failure.text : null,
+    canRetry: failed && failure.canRetry,
     retry: useCallback(() => {
       setFailure(null);
       setAttempt((count) => count + 1);
