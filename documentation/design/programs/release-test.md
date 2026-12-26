@@ -200,6 +200,23 @@ The program is a draft with one stage and four steps. The community has a course
 | 13   | In the course, "Make a program from this course", Enter                                           | The editor opens on a draft with three stages. It says what was made and what to write now. The course is the same                                       |
 | 14   | As a member, on a chat before a web address that ends a stage, press "Next:"                      | The bar has the address and "The end of stage 2" with its tick. The end of the stage before it is gone                                                   |
 
+### The door, the offer and the check (#1867)
+
+Two access groups, Gold and Silver. A draft with three stages: stage 1 in a space for every member, stage 2 in a space of Gold and Silver, one step in a space of Gold only, and one in a space of neither.
+
+| Step | Do this                                                                          | What must happen                                                                                                                                                               |
+| ---- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1    | As a manager, "Only the people of these access groups", no group, then "Publish" | The bar asks for a group. Enter on the line goes to the first group                                                                                                            |
+| 2    | Choose Gold and Silver, write an offer, then "Every member" and back             | The groups and the words of the offer are still there                                                                                                                          |
+| 3    | "Publish"                                                                        | "Publish it with closed steps?" names the step that is closed for both. After Escape the focus is on that step, and the program is a saved draft                               |
+| 4    | "Publish", then "Publish it"                                                     | The bar says "Published", and "Save" has the focus                                                                                                                             |
+| 5    | In the box of the check, Enter on each line                                      | The focus goes to the step, or to its minutes                                                                                                                                  |
+| 6    | As a moderator who cannot open one of the spaces, open the editor                | One line says that the check says nothing about these steps. No other line has them                                                                                            |
+| 7    | As a member without a group, open the page                                       | "You can already open 4 of the 12 steps.", "Try the first lesson" and the offer beside it. No name of a group is on the page                                                   |
+| 8    | Take the offer away, then load the page of the member again                      | "How to get access" when a space shows its lock, else "Ask the team"                                                                                                           |
+| 9    | As a member of Silver, "Start this program". Take the group away from them       | The program is still there, with its marks and "Continue"                                                                                                                      |
+| 10   | In the settings, "Delete" on Gold, then on Silver                                | The question names the programs. After both, the editor and the catalog say "No group can start this program.", and a new member reads "This program is not open for you yet." |
+
 ## 3. What a person still does
 
 A script cannot do these. Do them before the release of a slice, and write the result in the pull request.
@@ -218,3 +235,4 @@ A script cannot do these. Do them before the release of a slice, and write the r
 12. The bar of a chat at 360 px, 600 px and 1920 px, and with the keyboard of a phone open: the bar never covers the messages or the field, and from 600 px the arrow has the title of the next step. The name of the arrow, read by a screen reader, is complete at each width. At 1280 x 720 and at 1366 x 768, the message field is in the window, and the page does not scroll to the side.
 13. The day and the hour of an event, with an account in another time zone: the row, the end of the event and the picker say the same.
 14. The page of a program with three stages and its editor at 360 px and 1920 px, at 400 % zoom, in both themes and in forced colors: the number of a stage, its check, the tick of the result and the focus are visible. At 360 px the title of a stage, the tick and the menu of a stage are 44 px high. A screen reader says "Stage 2", the title, "(done)" and whether the stage is open, and reads the result with the name of the tick.
+15. The door and the check at 360 px and 1920 px, at 400 % zoom, in both themes and in forced colors: the check is a closed box above the path, or stands beside it. A screen reader finds a region named "Check of the program", reads "not open for you yet" on each closed step, and reads the help and the error of the groups and of the offer with their fields.

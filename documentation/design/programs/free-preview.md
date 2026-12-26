@@ -477,7 +477,7 @@ The amended text of "Who can join", point 7, is in [ADR 0044](../../adr/0044-pub
 | Slice                                          | Size | After     | Can it ship alone                                                                        |
 | ---------------------------------------------- | ---- | --------- | ---------------------------------------------------------------------------------------- |
 | **J**, "Join" from a link (#1883)              | S    | -         | Yes. It goes well with S7                                                                |
-| **S7**, the check, the door, the offer (#1867) | M    | S5        | Yes, with the points below                                                               |
+| **S7**, the check, the door, the offer (#1867) | M    | S5        | Built, with the points below                                                             |
 | **P1**, a free lesson                          | M    | S5        | Yes: the menu of a lesson sets the mark, and a course has free lessons without a program |
 | **P2a**, the member who tries                  | M    | S7 and P1 | Yes                                                                                      |
 | **P2b**, the tools of the creator              | M    | P2a       | Yes. "Without access" shows the page and the label of P2a                                |
