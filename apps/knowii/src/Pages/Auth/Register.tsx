@@ -1,6 +1,7 @@
 import Footer from '@/Components/Footer';
 import OpenIdConnectButton from '@/Components/Auth/OpenIdConnectButton';
 import { ProgramLinkLine } from '@/Components/Auth/ProgramLinkLine';
+import { PROGRAM_LINK_SIGN_IN_ID } from '@/Components/Communities/no-access-texts';
 import { Button, FormField, InputError, TextInput, Turnstile, useFocusOnRefusal } from '@/Components/ui';
 import AuthenticationCard from '@/Components/AuthenticationCard';
 import { Head, Link, useForm } from '@inertiajs/react';
@@ -90,6 +91,9 @@ export default function RegisterPage({ turnstileSiteKey = null, status = null, o
             {(field) => (
               <TextInput
                 {...field}
+                aria-describedby={
+                  [opensProgram && PROGRAM_LINK_SIGN_IN_ID, field['aria-describedby']].filter(Boolean).join(' ') || undefined
+                }
                 icon={<FaUser />}
                 size="lg"
                 type="text"

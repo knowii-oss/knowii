@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ApiResult } from '../api/api-result';
 import type { Community } from './community.schema';
 import { memberTagSchema } from './member-tag.schema';
 import { MAX_ACCESS_GROUPS_PER_COMMUNITY, MAX_MEMBER_TAGS_PER_MEMBER } from '../constants';
@@ -163,6 +164,12 @@ export interface CommunityJoin {
   community: Community;
   metadata: CommunityJoinMetadata;
 }
+
+/**
+ * What a press on "Join" gives. A refusal with `landing` says that the person is a member already, and which page to open
+ * (#1883): the answer of a join can get lost
+ */
+export type CommunityJoinResult = ApiResult<CommunityJoin> | (Extract<ApiResult<CommunityJoin>, { ok: false }> & { landing: string });
 
 export const communityInvitationFormSchema = z.object({
   email: z.email({ error: 'Enter a valid email address' }).max(255),

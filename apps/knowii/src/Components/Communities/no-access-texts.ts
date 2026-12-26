@@ -56,6 +56,7 @@ export const PROGRAM_LINK_NOT_FOUND = 'We did not find the program of this link.
 
 /**
  * The line of the sign-in page and of the sign-up page for a visitor who opened a link to a program. It names no community and
- * no program: it is the same for each of them
+ * no program: it is the same for each of them. The first field, which has the focus at the load, names it as its description
  */
 export const PROGRAM_LINK_SIGN_IN = 'Sign in, or create an account, to open this program.';
+export const PROGRAM_LINK_SIGN_IN_ID = 'program-link';

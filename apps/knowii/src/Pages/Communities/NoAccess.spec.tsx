@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Community } from '@knowii/common';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, isolate, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import NoAccessPage from './NoAccess';
 
@@ -188,6 +188,34 @@ describe('The page of a link to a program of an open community (#1883)', () => {
     expect(screen.getByRole('heading', { level: 1, name: TITLE })).toBeInTheDocument();
     expect(router.reload).not.toHaveBeenCalled();
     expect(router.visit).not.toHaveBeenCalled();
+  });
+
+  it('says after the join that the program was not found, when the server answers another page', async () => {
+    const landing = '/community/writers-club/space/welcome';
+    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { community: community as Community, metadata: { hidden_from_member_list: false, landing } },
+    });
+    renderPage();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Join Writers Club' }));
+
+    expect(await screen.findByText('We did not find the program of this link.')).toBeInTheDocument();
+    expect(router.visit).toHaveBeenCalledWith(landing, expect.anything());
+  });
+
+  it('keeps the direction of a name apart from the words around it', () => {
+    // A name of right-to-left letters: `isolate` adds nothing to another one
+    const name = 'נתיב';
+    render(
+      <AppDataProvider>
+        <NoAccessPage kind="program" community={{ ...open, name }} />
+      </AppDataProvider>,
+    );
+
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(`This link leads to a program of ${isolate(name)}`);
+    expect(isolate(name)).not.toBe(name);
   });
 
   it('leaves the focus where it is on the other pages without access', () => {

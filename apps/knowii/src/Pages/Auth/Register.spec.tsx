@@ -128,6 +128,9 @@ describe('RegisterPage from a link to a program (#1883)', () => {
     render(<RegisterPage opensProgram={opens} />);
 
     const line = screen.getByText(LINE);
+    expect(screen.getByLabelText('Name')).toHaveAccessibleDescription(
+      `${LINE} Shown next to what you write. In a public space, visitors see it too.`,
+    );
     expect(line.compareDocumentPosition(screen.getByLabelText('Email')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

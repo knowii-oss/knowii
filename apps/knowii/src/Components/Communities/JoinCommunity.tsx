@@ -83,12 +83,15 @@ function JoinButton({ community, label, focusAfterJoin, fromProgramLink = false 
     const result = await knowiiApiClient.communities.members.join(community.cuid, from);
     running.current = false;
     setBusy(false);
-    if (!result.ok) {
+    // The answer of a join can get lost: the next press learns that the person is a member, and goes on as after a join (#1883)
+    if (!result.ok && !('landing' in result)) {
       setError(result.message);
       return;
     }
-    const landing = result.data.metadata.landing;
-    showToast(joinToast(community.name, result.data.metadata.hidden_from_member_list, fromProgramLink && landing !== from));
+    const { landing, hidden_from_member_list: hidden } = result.ok
+      ? result.data.metadata
+      : { landing: result.landing, hidden_from_member_list: false };
+    showToast(joinToast(community.name, hidden, fromProgramLink && landing !== from));
     // The page after the join (#1398). The same page: it loads again as the member view, with the spaces of the members,
     // and the focus goes to the element that the page chooses. Another page (the landing space or the community home):
     // a visit, and the focus goes to its title. Inertia shows the new page before onSuccess, so the element to focus is

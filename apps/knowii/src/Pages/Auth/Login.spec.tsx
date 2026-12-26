@@ -143,6 +143,7 @@ describe('LoginPage from a link to a program (#1883)', () => {
     render(<LoginPage canResetPassword status="" opensProgram={opens} />);
 
     const line = screen.getByText(LINE);
+    expect(screen.getByLabelText('Email')).toHaveAccessibleDescription(LINE);
     expect(line.compareDocumentPosition(screen.getByLabelText('Email')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(
       line.compareDocumentPosition(screen.getByRole('link', { name: 'Continue with Example account' })) & Node.DOCUMENT_POSITION_FOLLOWING,
