@@ -127,7 +127,7 @@ export const Followed: Story = {
     await expect(canvas.getByRole('button', { name: 'Undo: Choose your tools' })).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Mark as done: Prepare the soil' }));
     await expect(canvas.getByRole('button', { name: 'Undo: Prepare the soil' })).toHaveFocus();
-    await expect(canvas.getByText('Watch how to sow').closest('li')).toHaveAttribute('aria-current', 'step');
+    await expect(canvas.getByRole('link', { name: /Watch how to sow/ }).closest('li')).toHaveAttribute('aria-current', 'step');
   },
 };
 
