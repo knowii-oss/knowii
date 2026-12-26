@@ -80,4 +80,27 @@ describe('the calls of the programs (#1861, ADR 0085)', () => {
 
     expect(await programs.savePath('c1', 'p1', { stages: [] })).toMatchObject({ ok: false, errors });
   });
+
+  it('takes a program back to draft, and finds what a program can point at (#1863)', async () => {
+    let fetchMock = answer({ message: 'Program taken back to draft', data: program });
+    expect(await programs.unpublish('c1', 'p1')).toMatchObject({ ok: true });
+    expect(callOf(fetchMock)).toEqual(['POST', '/api/v1/communities/c1/programs/p1/unpublish', undefined]);
+
+    const lesson = {
+      type: 'lesson',
+      cuid: 'l1',
+      slug: 'l',
+      title: 'Notes',
+      minutes: null,
+      space: { cuid: 's1', slug: 's', name: 'Course' },
+    };
+    const course = { cuid: 's1', name: 'Course', emoji: '', lessons_count: 1 };
+    fetchMock = answer({ message: 'Targets', data: { courses: [course], pages: [lesson] } });
+    expect(await programs.findTargets('c1', 'a & b')).toMatchObject({ ok: true, data: { courses: [course], pages: [lesson] } });
+    expect(callOf(fetchMock)).toEqual(['GET', '/api/v1/communities/c1/program-targets?search=a%20%26%20b', undefined]);
+
+    fetchMock = answer({ message: 'Course', data: { ...course, sections: [{ title: null, lessons: [lesson] }] } });
+    expect(await programs.targetCourse('c1', 's1')).toMatchObject({ ok: true, data: { sections: [{ title: null, lessons: [lesson] }] } });
+    expect(callOf(fetchMock)).toEqual(['GET', '/api/v1/communities/c1/program-targets/course/s1', undefined]);
+  });
 });

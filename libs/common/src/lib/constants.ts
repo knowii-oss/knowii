@@ -84,6 +84,9 @@ export const MEMBERS_URL = 'members.index';
 // The programs of a community and the page of one (#1862, ADR 0085). WARNING: aligned with routes/web.php
 export const PROGRAMS_URL = 'programs.index';
 export const PROGRAM_URL = 'programs.show';
+// The editor, for the people who write the programs (#1863)
+export const NEW_PROGRAM_URL = 'programs.create';
+export const EDIT_PROGRAM_URL = 'programs.edit';
 // Direct messages (#1186)
 export const MESSAGES_URL = 'messages.index';
 export const CONVERSATION_URL = 'messages.show';
@@ -229,6 +232,9 @@ export const MAX_LENGTH_PROGRAM_STAGE_RESULT = 200;
 export const MAX_LENGTH_PROGRAM_STEP_TITLE = 120;
 export const MAX_LENGTH_PROGRAM_STEP_ONLY_IF = 160;
 export const MAX_PROGRAM_STEP_MINUTES = 1440;
+export const MAX_PROGRAM_TARGETS = 20;
+export const MAX_PROGRAM_TARGET_COURSES = 8;
+export const MAX_LENGTH_PROGRAM_TARGET_SEARCH = 100;
 
 // Posts. WARNING: aligned with Constants.php and SpaceController::POSTS_PER_PAGE
 export const MIN_LENGTH_POST_TITLE = 3;
@@ -575,6 +581,10 @@ export const COMMUNITY_API_PARAM_PROGRAM = '{programCuid}';
 export const COMMUNITY_PROGRAM_API_PATH = `${COMMUNITY_PROGRAMS_API_PATH}/${COMMUNITY_API_PARAM_PROGRAM}`;
 export const COMMUNITY_PROGRAM_PATH_API_PATH = `${COMMUNITY_PROGRAM_API_PATH}/path`;
 export const COMMUNITY_PROGRAM_PUBLISH_API_PATH = `${COMMUNITY_PROGRAM_API_PATH}/publish`;
+export const COMMUNITY_PROGRAM_UNPUBLISH_API_PATH = `${COMMUNITY_PROGRAM_API_PATH}/unpublish`;
+export const COMMUNITY_PROGRAM_TARGETS_API_PATH = `${COMMUNITY_API_PATH}/program-targets`;
+export const COMMUNITY_API_PARAM_COURSE = '{courseCuid}';
+export const COMMUNITY_PROGRAM_TARGET_COURSE_API_PATH = `${COMMUNITY_PROGRAM_TARGETS_API_PATH}/course/${COMMUNITY_API_PARAM_COURSE}`;
 // Member tags (#1389, ADR 0060). WARNING: aligned with ApiRoutes.php and Constants.php
 export const COMMUNITY_MEMBER_TAGS_API_PATH = `${COMMUNITY_API_PATH}/member-tags`;
 export const COMMUNITY_API_PARAM_MEMBER_TAG = '{memberTagCuid}';

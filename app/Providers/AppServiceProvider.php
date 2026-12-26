@@ -115,6 +115,7 @@ use App\Actions\Programs\CreateProgram;
 use App\Actions\Programs\DeleteProgram;
 use App\Actions\Programs\PublishProgram;
 use App\Actions\Programs\SaveProgramPath;
+use App\Actions\Programs\UnpublishProgram;
 use App\Actions\Programs\UpdateProgram;
 use App\Actions\Quizzes\AttemptQuiz;
 use App\Actions\Quizzes\DeleteQuiz;
@@ -267,6 +268,7 @@ use App\Contracts\Programs\CreatesPrograms;
 use App\Contracts\Programs\DeletesPrograms;
 use App\Contracts\Programs\PublishesPrograms;
 use App\Contracts\Programs\SavesProgramPaths;
+use App\Contracts\Programs\UnpublishesPrograms;
 use App\Contracts\Programs\UpdatesPrograms;
 use App\Contracts\Quizzes\AttemptsQuizzes;
 use App\Contracts\Quizzes\DeletesQuizzes;
@@ -497,6 +499,7 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(UpdatesPrograms::class, UpdateProgram::class);
         app()->singleton(SavesProgramPaths::class, SaveProgramPath::class);
         app()->singleton(PublishesPrograms::class, PublishProgram::class);
+        app()->singleton(UnpublishesPrograms::class, UnpublishProgram::class);
         app()->singleton(DeletesPrograms::class, DeleteProgram::class);
         // A program that the reader does not see: the answer of a program that does not exist (ProgramAccess)
         Route::bind(ApiRoutes::PARAM_PROGRAM, ProgramAccess::bindRoute(...));

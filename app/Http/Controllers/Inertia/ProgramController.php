@@ -13,6 +13,7 @@ use App\Support\NoAccess;
 use App\Support\ProgramAccess;
 use App\Support\ProgramPaths;
 use App\Support\SpaceTree;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -23,7 +24,8 @@ use Inertia\Response;
 use Laravel\Jetstream\Jetstream;
 
 /**
- * The pages of the programs (#1862, ADR 0085), to read: the catalog of a community and the page of one program. A person who
+ * The pages of the programs (#1862, ADR 0085): the catalog of a community, the page of one program, and the editor for the
+ * people who write the programs (#1863). A person who
  * is not a member gets the answer of the member directory. A member gets a missing page for a draft, for a program that does
  * not exist and in a personal community.
  *
@@ -87,6 +89,44 @@ class ProgramController extends Controller
     }
 
     /**
+     * The editor with nothing in it. Nothing is stored before the first save, which is the API (`POST .../programs`)
+     */
+    public function create(Request $request, string $communitySlug): Response
+    {
+        [$community, $reader] = self::open($request, $communitySlug);
+        ProgramAccess::ensureListIsVisible($reader, $community);
+        Gate::forUser($reader)->authorize('manage', [Program::class, $community]);
+
+        return self::editor($request, $community, static fn (): ?ProgramResource => null);
+    }
+
+    /**
+     * The editor of one program: a member who does not write the programs gets the missing page of a draft, and 403 for a
+     * program that they can read. A step that this person cannot open is closed here too
+     */
+    public function edit(Request $request, string $communitySlug, string $programSlug): Response
+    {
+        [$community, $reader] = self::open($request, $communitySlug);
+        $program = ProgramAccess::findBySlug($reader, $community, $programSlug);
+        Gate::forUser($reader)->authorize('manage', [Program::class, $community]);
+
+        return self::editor($request, $community, static function () use ($reader, $program): ProgramResource {
+            ProgramPaths::load($reader, new Collection([$program]), true);
+
+            return $program->toResource();
+        });
+    }
+
+    /**
+     * @param  Closure(): (ProgramResource|null)  $program
+     */
+    private static function editor(Request $request, Community $community, Closure $program): Response
+    {
+        // WARNING: aligned with the props of Pages/Programs/Edit.tsx
+        return Jetstream::inertia()->render($request, 'Programs/Edit', [...self::shell($request, $community), 'program' => $program]);
+    }
+
+    /**
      * The community of the address and its reader, after the check that every page of a community makes
      *
      * @return array{Community, User}
@@ -103,7 +143,7 @@ class ProgramController extends Controller
     }
 
     /**
-     * @return array<string, \Closure>
+     * @return array<string, Closure>
      */
     private static function shell(Request $request, Community $community): array
     {

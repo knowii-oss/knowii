@@ -38,6 +38,6 @@ describe('the facts of a program (#1862)', () => {
 
   it('counts one and several', () => {
     expect([1, 2].map(PROGRAM_WORDS.closedSteps)).toEqual(['1 step is not open for you yet', '2 steps are not open for you yet']);
-    expect([1, 2].map(PROGRAM_WORDS.goneSteps)).toEqual(['1 step lost its target.', '2 steps lost their target.']);
+    expect([1, 2].map(PROGRAM_WORDS.goneSteps)).toEqual(['1 step lost its page.', '2 steps lost their page.']);
   });
 });

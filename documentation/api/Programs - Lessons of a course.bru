@@ -1,0 +1,19 @@
+meta {
+  name: Programs - Lessons of a course
+  type: http
+  seq: 279
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/program-targets/course/<space cuid>
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The sections of a course with their lessons, in their order (#1863). A course that the caller cannot read, a space that is not a course and a cuid of nothing get the same 404. Owner, admins, moderators with the manage spaces right. Token ability: programs:write.
+}

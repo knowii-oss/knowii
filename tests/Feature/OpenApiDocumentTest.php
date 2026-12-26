@@ -92,6 +92,8 @@ test('every write operation documents its request body', function () {
         'PUT /v1/communities/{community}/spaces/{space}/pages/{page}/progress',
         // Publish a program (#1861): the program is in the path
         'POST /v1/communities/{community}/programs/{program}/publish',
+        // Take it back to draft (#1863): the program is in the path
+        'POST /v1/communities/{community}/programs/{program}/unpublish',
         // Join an open community (#1486): the person is the signed-in account, the community is in the path
         'POST /v1/communities/{community}/membership',
         // Follow or mute a thread (#1475): the thread is in the path
@@ -165,6 +167,7 @@ test('the routes of the programs document their refusals (#1861)', function (str
     'delete' => ['/{program}', 'delete', [403], []],
     'save the path' => ['/{program}/path', 'put', [400, 403, 409, 422], [400, 422]],
     'publish' => ['/{program}/publish', 'post', [403, 422], [422]],
+    'back to draft' => ['/{program}/unpublish', 'post', [403], []],
 ]);
 
 test('the join routes are documented (#1486)', function () {

@@ -5,7 +5,6 @@ namespace App\Actions\Programs;
 use App\Contracts\Programs\SavesProgramPaths;
 use App\Enums\KnowiiPageKind;
 use App\Enums\KnowiiProgramStepKind;
-use App\Enums\KnowiiSpaceType;
 use App\Events\Programs\ProgramsChanged;
 use App\Exceptions\BusinessException;
 use App\Exceptions\ConflictException;
@@ -13,9 +12,8 @@ use App\Models\Page;
 use App\Models\Program;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
-use App\Models\Space;
 use App\Models\User;
-use App\Support\ReadableSpaces;
+use App\Support\ProgramTargets;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -42,7 +40,8 @@ use Illuminate\Support\Facades\Log;
  */
 class SaveProgramPath implements SavesProgramPaths
 {
-    private const int ATTEMPTS = 3;
+    // A save can meet a delete of a page of the path: it starts again
+    public const int ATTEMPTS = 3;
 
     public const string NOTHING_SAVED = 'The path was not saved';
 
@@ -76,25 +75,10 @@ class SaveProgramPath implements SavesProgramPaths
 
         $saved = DB::transaction(static function () use ($user, $program, $path): Program {
             $stored = ProgramInputRules::lock($program, $path['expected_version']);
-            $stages = ProgramStage::query()->where('program_id', $stored->id)->get()->keyBy('cuid');
-            $steps = ProgramStep::query()->where('program_id', $stored->id)->get()->keyBy('cuid');
-
-            self::ensureStagesExist($path['stages'], $stages);
-            $plan = self::plan($user, $stored, $path['stages'], $steps);
-
-            // The rows that go make room first: two steps can then exchange their pages
-            $kept = array_filter(array_map(static fn (array $planned): ?int => $planned['stored']?->id, $plan));
-            ProgramStep::query()->where('program_id', $stored->id)->whereKeyNot(array_values($kept))->delete();
-            $writtenStages = self::writeStages($stored, $path['stages'], $stages);
-            $stageIds = array_map(static fn (ProgramStage $stage): int => $stage->id, $writtenStages);
-            $writtenSteps = self::writeSteps($stored, $plan, $stageIds);
-            // Last: a step can move out of a stage that goes
-            ProgramStage::query()->where('program_id', $stored->id)->whereKeyNot($stageIds)->delete();
-
+            $changed = self::write($user, $stored, $path['stages']);
             ProgramPublication::ensureStaysPublished($stored);
             // The same path again is no change: another person keeps the version that they read
-            $removed = $steps->whereNotIn('id', $kept)->isNotEmpty() || $stages->whereNotIn('id', $stageIds)->isNotEmpty();
-            if ($removed || array_any([...$writtenStages, ...$writtenSteps], static fn (ProgramStage|ProgramStep $row): bool => $row->wasRecentlyCreated || $row->wasChanged())) {
+            if ($changed) {
                 $stored->version++;
                 $stored->save();
             }
@@ -108,6 +92,36 @@ class SaveProgramPath implements SavesProgramPaths
         }
 
         return $saved;
+    }
+
+    /**
+     * Writes the path of a program that the caller holds locked, in the transaction of the caller: a refusal undoes the words
+     * of the same save too. The caller checked the right, and raises the version
+     *
+     * @param  list<StageEntry>  $entries  From ProgramPathInputRules::validate
+     * @return bool Whether something changed
+     *
+     * @throws BusinessException
+     */
+    public static function write(User $user, Program $stored, array $entries): bool
+    {
+        $stages = ProgramStage::query()->where('program_id', $stored->id)->get()->keyBy('cuid');
+        $steps = ProgramStep::query()->where('program_id', $stored->id)->get()->keyBy('cuid');
+
+        self::ensureStagesExist($entries, $stages);
+        $plan = self::plan($user, $stored, $entries, $steps);
+
+        // The rows that go make room first: two steps can then exchange their pages
+        $kept = array_filter(array_map(static fn (array $planned): ?int => $planned['stored']?->id, $plan));
+        ProgramStep::query()->where('program_id', $stored->id)->whereKeyNot(array_values($kept))->delete();
+        $writtenStages = self::writeStages($stored, $entries, $stages);
+        $stageIds = array_map(static fn (ProgramStage $stage): int => $stage->id, $writtenStages);
+        $writtenSteps = self::writeSteps($stored, $plan, $stageIds);
+        // Last: a step can move out of a stage that goes
+        ProgramStage::query()->where('program_id', $stored->id)->whereKeyNot($stageIds)->delete();
+
+        return $steps->whereNotIn('id', $kept)->isNotEmpty() || $stages->whereNotIn('id', $stageIds)->isNotEmpty()
+            || array_any([...$writtenStages, ...$writtenSteps], static fn (ProgramStage|ProgramStep $row): bool => $row->wasRecentlyCreated || $row->wasChanged());
     }
 
     /**
@@ -202,10 +216,7 @@ class SaveProgramPath implements SavesProgramPaths
             return new Collection;
         }
 
-        $types = array_filter(KnowiiSpaceType::cases(), static fn (KnowiiSpaceType $type): bool => $type->holdsPages());
-        $spaces = Space::query()->where('community_id', $program->community_id)->whereIn('type', $types)->get();
-        $spaces->each(static fn (Space $space) => $space->setRelation('community', $program->community));
-        $readable = ReadableSpaces::among($user, $spaces);
+        $readable = ProgramTargets::spaces($user, $program->community);
 
         return Page::query()->select(Page::LIST_COLUMNS)->where('community_id', $program->community_id)->whereIn('space_id', $readable->modelKeys())->whereIn('cuid', $cuids)
             ->orderBy('id')->lock('for key share')->get()->keyBy('cuid');

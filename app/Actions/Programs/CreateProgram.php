@@ -22,7 +22,7 @@ class CreateProgram implements CreatesPrograms
 
     /**
      * Create a program (#1861, ADR 0085), a draft at the end of the list: the people who manage the spaces of the community.
-     * The title is enough. A person who is not a member gets the answer of a community that does not exist.
+     * The title is enough. With `stages`, the program comes with its path (SaveProgramPath). A person who is not a member gets the answer of a community that does not exist.
      */
     final public function create(User $user, Community $community, array $input): Program
     {
@@ -37,7 +37,9 @@ class CreateProgram implements CreatesPrograms
         /** @var array{title: string, emoji?: string|null, outcome?: string|null, description?: string|null} $validated */
         $validated = Validator::make($input, ProgramInputRules::fields(true))->validate();
 
-        $program = DB::transaction(static function () use ($community, $validated): Program {
+        $stages = array_key_exists('stages', $input) ? ProgramPathInputRules::validate(['stages' => $input['stages']])['stages'] : null;
+
+        $program = DB::transaction(static function () use ($user, $community, $validated, $stages): Program {
             // Two creates at once cannot pass the limit, take one slug or take one place
             Community::query()->whereKey($community->id)->lockForUpdate()->firstOrFail(['id']);
             if ($community->programs()->count() >= Constants::MAX_PROGRAMS_PER_COMMUNITY) {
@@ -46,7 +48,7 @@ class CreateProgram implements CreatesPrograms
             $last = $community->programs()->max('position');
 
             // Every field is set here: the answer holds them all (data rule 7)
-            return $community->programs()->create([
+            $created = $community->programs()->create([
                 'title' => $validated['title'],
                 'emoji' => $validated['emoji'] ?? null,
                 'outcome' => $validated['outcome'] ?? null,
@@ -56,10 +58,16 @@ class CreateProgram implements CreatesPrograms
                 'version' => 1,
                 'published_at' => null,
             ]);
-        });
+            $created->setRelation('community', $community);
+            if ($stages !== null) {
+                SaveProgramPath::write($user, $created, $stages);
+            }
+
+            return $created;
+        }, SaveProgramPath::ATTEMPTS);
 
         Log::info('Program created', ['community' => $community->cuid, 'program' => $program->cuid]);
 
-        return $program->setRelation('community', $community);
+        return $program;
     }
 }

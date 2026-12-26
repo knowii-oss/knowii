@@ -454,9 +454,9 @@ test('a publication says each thing that stops it, then dates the first one only
     [$one, $two] = [pathPage(), pathPage()];
     savePath([pathTo($one, ['required' => false]), pathTo($two, ['required' => false])]);
     $one->delete();
-    expect(refusedWith($publish))->toBe(['stages' => [ProgramPublication::NO_REQUIRED_STEP, '1 step lost its target.']]);
+    expect(refusedWith($publish))->toBe(['stages' => [ProgramPublication::NO_REQUIRED_STEP, '1 step lost its page.']]);
     $two->delete();
-    expect(refusedWith($publish))->toBe(['stages' => [ProgramPublication::NO_REQUIRED_STEP, '2 steps lost their target.']])
+    expect(refusedWith($publish))->toBe(['stages' => [ProgramPublication::NO_REQUIRED_STEP, '2 steps lost their page.']])
         ->and($this->program->fresh()->only(['state', 'published_at']))->toBe(['state' => KnowiiProgramState::Draft, 'published_at' => null]);
 
     savePath([pathTo(pathPage())]);

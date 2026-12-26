@@ -17,6 +17,9 @@ class UpdateProgram implements UpdatesPrograms
      * Change the fields of a program (#1861, ADR 0085): the people who manage the spaces of the community. Only the fields of
      * the request change, and null clears one. The address (the slug) stays after a change of the title. A published program
      * keeps an outcome.
+     *
+     * With `stages`, the request also replaces the path, with the rules of SaveProgramPath: the words and the path are saved
+     * together or not at all, and the version rises once.
      */
     final public function update(User $user, Program $program, array $input): Program
     {
@@ -28,20 +31,23 @@ class UpdateProgram implements UpdatesPrograms
         $expectedVersion = $validated[ProgramInputRules::FIELD_EXPECTED_VERSION] ?? null;
         unset($validated[ProgramInputRules::FIELD_EXPECTED_VERSION]);
 
-        $saved = DB::transaction(static function () use ($program, $validated, $expectedVersion): Program {
+        $stages = array_key_exists('stages', $input) ? ProgramPathInputRules::validate(['stages' => $input['stages']])['stages'] : null;
+
+        $saved = DB::transaction(static function () use ($user, $program, $validated, $expectedVersion, $stages): Program {
             $stored = ProgramInputRules::lock($program, $expectedVersion);
             $stored->fill($validated);
+            $newPath = $stages !== null && SaveProgramPath::write($user, $stored, $stages);
             ProgramPublication::ensureStaysPublished($stored);
             // A request that changes nothing: another person keeps the version that they read
-            if ($stored->isDirty()) {
+            if ($newPath || $stored->isDirty()) {
                 $stored->version++;
                 $stored->save();
             }
 
             return $stored;
-        });
+        }, SaveProgramPath::ATTEMPTS);
 
-        Log::info('Program updated', ['program' => $saved->cuid, 'fields' => array_keys($validated)]);
+        Log::info('Program updated', ['program' => $saved->cuid, 'fields' => [...array_keys($validated), ...($stages === null ? [] : ['stages'])]]);
         if ($saved->wasChanged('version')) {
             ProgramsChanged::announce($saved);
         }

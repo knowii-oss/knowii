@@ -71,7 +71,11 @@ function programVisit(string $role, string $url, array $only = []): TestResponse
         'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
         'X-Requested-With' => 'XMLHttpRequest',
         ...($only === [] ? [] : [
-            'X-Inertia-Partial-Component' => $url === programCatalogUrl() ? 'Programs/Index' : 'Programs/Show',
+            'X-Inertia-Partial-Component' => match (true) {
+                $url === programCatalogUrl() => 'Programs/Index',
+                str_ends_with($url, '/edit') => 'Programs/Edit',
+                default => 'Programs/Show',
+            },
             'X-Inertia-Partial-Data' => implode(',', $only),
         ]),
     ]);
@@ -141,8 +145,9 @@ test('the catalog gives the drafts too, with their state, to the people who writ
         ->and($page['canManage'])->toBeTrue();
 })->with(['owner', 'admin', 'moderator']);
 
-test('a person who is not a member gets the answer of the member directory, for the catalog and for a program', function () {
-    foreach ([programCatalogUrl(), programPageUrl(), programPageUrl($this->draft), programPageUrl('no-such-program')] as $url) {
+test('a person who is not a member gets the answer of the member directory, for the catalog, for a program and for the editor', function () {
+    $new = route('programs.create', ['communitySlug' => $this->community->slug]);
+    foreach ([programCatalogUrl(), programPageUrl(), programPageUrl($this->draft), programPageUrl('no-such-program'), $new, programEditorUrl(), programEditorUrl('no-such-program')] as $url) {
         $directory = route('members.index', ['communitySlug' => $this->community->slug]);
         $answers = array_map(static fn (string $address): array => programVisit('outsider', $address)->assertForbidden()->json(), [$url, $directory]);
         // The address itself is in the props of every page
@@ -155,20 +160,20 @@ test('a person who is not a member gets the answer of the member directory, for 
     }
 });
 
-test('a draft, an address of nothing and a program of another community give a member the same missing page', function (string $role) {
+test('a draft, an address of nothing and a program of another community give a member the same missing page', function (string $role, string $page) {
     // The page of an error, as a person sees it
     configuredInstance();
     app()->detectEnvironment(fn () => 'production');
     $other = Program::factory()->published()->create(['title' => 'A program of others']);
     $answers = [];
     foreach ([$this->draft, 'no-such-program', $other->slug] as $program) {
-        $props = programVisit($role, programPageUrl($program))->assertNotFound()->assertJsonPath('component', 'Error')->json('props');
+        $props = programVisit($role, programPageUrl($program).$page)->assertNotFound()->assertJsonPath('component', 'Error')->json('props');
         unset($props['ziggy']['location']);
         $answers[] = $props;
     }
 
     expect($answers[0])->toEqual($answers[1])->and($answers[2])->toEqual($answers[1]);
-})->with(['member', 'moderator']);
+})->with(['member', 'moderator'])->with(['the page' => '', 'the editor' => '/edit']);
 
 test('two communities can use one address for a program: each page shows its own', function () {
     $other = Community::factory()->create();
@@ -352,3 +357,60 @@ test('the role that an answer kept is not in the next one', function () {
     app(UpdatesCommunityMemberRoles::class)->update($this->c['owner'], $this->community, $moderator->cuid, ['role' => 'moderator']);
     expect($shows())->toBeTrue();
 });
+
+/*
+ * The editor (#1863)
+ */
+
+function programEditorUrl(Program|string|null $program = null): string
+{
+    return programPageUrl($program).'/edit';
+}
+
+test('the editor is for the people who write the programs: 403 for a member who reads the program', function () {
+    $new = route('programs.create', ['communitySlug' => $this->community->slug]);
+    // Without the right, a moderator is a member
+    foreach (['member', 'moderator'] as $role) {
+        programVisit($role, $new)->assertForbidden();
+        programVisit($role, programEditorUrl())->assertForbidden();
+    }
+
+    programPagesModeratorsManage();
+    foreach (['owner', 'admin', 'moderator'] as $role) {
+        programVisit($role, $new)->assertOk()->assertJsonPath('component', 'Programs/Edit')->assertJsonPath('props.program', null);
+        programVisit($role, programEditorUrl($this->draft))->assertOk()->assertJsonPath('component', 'Programs/Edit')->assertJsonPath('props.program.cuid', $this->draft->cuid)
+            ->assertJsonPath('props.program.version', $this->draft->version);
+    }
+});
+
+test('a personal community has no editor, for its owner too', function () {
+    $personal = Community::factory()->create(['owner_id' => $this->c['owner']->id, 'visibility' => KnowiiCommunityVisibility::Personal]);
+
+    programVisit('owner', route('programs.create', ['communitySlug' => $personal->slug]))->assertNotFound();
+});
+
+test('the editor gives nothing of the target of a step that this manager cannot open', function () {
+    programPagesModeratorsManage();
+    programPageStep(['name' => 'Space '.PROGRAM_PAGE_SECRET, 'visibility' => KnowiiSpaceVisibility::Groups, 'show_locked' => false]);
+
+    $answer = programVisit('moderator', programEditorUrl())->assertOk();
+    expect($answer->getContent())->not->toContain(PROGRAM_PAGE_SECRET)
+        ->and($answer->json('props.program.stages.0.steps.0'))->toMatchArray(['title' => null, 'own_title' => null, 'can_open' => false])->not->toHaveKeys(['target', 'locked_space']);
+    expect(programVisit('owner', programEditorUrl())->getContent())->toContain(PROGRAM_PAGE_SECRET);
+});
+
+test('the queries of the editor do not grow with the steps', function (string $role) {
+    programPagesModeratorsManage();
+    $totals = [];
+    programVisit($role, programEditorUrl());
+    foreach ([3, 60] as $steps) {
+        while (ProgramStep::query()->count() < $steps) {
+            programPageStep();
+            programPageStep(['visibility' => KnowiiSpaceVisibility::Groups]);
+            programPageStep(['visibility' => KnowiiSpaceVisibility::Groups, 'show_locked' => true]);
+        }
+        $totals[] = programPageQueries(fn () => programVisit($role, programEditorUrl(), ['program'])->assertOk());
+    }
+
+    expect($totals[1])->toBe($totals[0])->and($totals[0])->toBeLessThanOrEqual(20);
+})->with(['owner', 'moderator']);
