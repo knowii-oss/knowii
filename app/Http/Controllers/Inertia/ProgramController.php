@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Inertia;
 
+use App\Contracts\Programs\FollowsPrograms;
 use App\Enums\KnowiiNoAccessKind;
 use App\Enums\KnowiiProgramState;
 use App\Http\Resources\ProgramResource;
@@ -11,16 +12,20 @@ use App\Models\User;
 use App\Support\CommunityRoles;
 use App\Support\NoAccess;
 use App\Support\ProgramAccess;
+use App\Support\ProgramCompletion;
 use App\Support\ProgramPaths;
+use App\Support\ProgramProgress;
 use App\Support\SpaceTree;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Http\Resources\Json\ResourceCollection;
+use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Gate;
-use Inertia\Response;
+use Inertia\Response as InertiaResponse;
 use Laravel\Jetstream\Jetstream;
 
 /**
@@ -37,7 +42,7 @@ class ProgramController extends Controller
      * The published programs, in the order of the managers, with their numbers and without their steps. The people who write
      * the programs get the drafts too.
      */
-    public function index(Request $request, string $communitySlug): Response
+    public function index(Request $request, string $communitySlug): InertiaResponse
     {
         [$community, $reader] = self::open($request, $communitySlug);
         ProgramAccess::ensureListIsVisible($reader, $community);
@@ -50,11 +55,12 @@ class ProgramController extends Controller
         // WARNING: aligned with the props of Pages/Programs/Index.tsx
         return Jetstream::inertia()->render($request, 'Programs/Index', [
             ...self::shell($request, $community),
-            'programs' => static function () use ($community, $canManage): ResourceCollection {
+            'programs' => static function () use ($community, $reader, $canManage): ResourceCollection {
                 $manages = $canManage();
                 $states = $manages ? [KnowiiProgramState::Published, KnowiiProgramState::Draft] : [KnowiiProgramState::Published];
                 $programs = $community->programs()->whereIn('state', $states)->orderBy('position')->orderBy('id')->get();
                 ProgramPaths::counts($programs);
+                ProgramProgress::dates($reader, $programs);
                 $programs->each(static function (Program $program) use ($manages): void {
                     $program->readerManages = $manages;
                 });
@@ -68,7 +74,7 @@ class ProgramController extends Controller
     /**
      * One program with its path, as this reader gets it: a closed step gives nothing of its target.
      */
-    public function show(Request $request, string $communitySlug, string $programSlug): Response
+    public function show(Request $request, string $communitySlug, string $programSlug): InertiaResponse
     {
         [$community, $reader] = self::open($request, $communitySlug);
         [$manages, $program] = self::find($reader, $community, $programSlug);
@@ -76,8 +82,15 @@ class ProgramController extends Controller
         // WARNING: aligned with the props of Pages/Programs/Show.tsx
         return Jetstream::inertia()->render($request, 'Programs/Show', [
             ...self::shell($request, $community),
-            'program' => static function () use ($reader, $program, $manages): ProgramResource {
-                ProgramPaths::load($reader, new Collection([$program]), $manages);
+            'program' => static function () use ($request, $reader, $program, $manages): ProgramResource {
+                $programs = new Collection([$program]);
+                ProgramPaths::load($reader, $programs, $manages);
+                // The managers can take the last open step out: the program is then complete without a mark (#1864)
+                $progress = $program->progress;
+                if (self::isVisit($request) && $progress?->startedAt !== null && $progress->completedAt === null && $progress->isComplete($program)) {
+                    ProgramCompletion::settleNow($reader, $program->id);
+                    ProgramProgress::load($reader, $programs);
+                }
 
                 return $program->toResource();
             },
@@ -87,7 +100,7 @@ class ProgramController extends Controller
     /**
      * The editor with nothing in it. Nothing is stored before the first save, which is the API (`POST .../programs`)
      */
-    public function create(Request $request, string $communitySlug): Response
+    public function create(Request $request, string $communitySlug): InertiaResponse
     {
         [$community, $reader] = self::open($request, $communitySlug);
         ProgramAccess::ensureListIsVisible($reader, $community);
@@ -100,7 +113,7 @@ class ProgramController extends Controller
      * The editor of one program: a member who does not write the programs gets the missing page of a draft, and 403 for a
      * program that they can read. A step that this person cannot open is closed here too
      */
-    public function edit(Request $request, string $communitySlug, string $programSlug): Response
+    public function edit(Request $request, string $communitySlug, string $programSlug): InertiaResponse
     {
         [$community, $reader] = self::open($request, $communitySlug);
         [, $program] = self::find($reader, $community, $programSlug);
@@ -130,10 +143,37 @@ class ProgramController extends Controller
     /**
      * @param  Closure(): (ProgramResource|null)  $program
      */
-    private static function editor(Request $request, Community $community, Closure $program): Response
+    private static function editor(Request $request, Community $community, Closure $program): InertiaResponse
     {
         // WARNING: aligned with the props of Pages/Programs/Edit.tsx
         return Jetstream::inertia()->render($request, 'Programs/Edit', [...self::shell($request, $community), 'program' => $program]);
+    }
+
+    /**
+     * "Continue" (#1864, design 4.3): the server computes the step at the click, so a page that is open since yesterday and a
+     * bookmark lead to the right one. A step to a web address leads to its row on the page of the program: this route never
+     * leaves the application. Without a start, or with nothing left to open, it leads to the page of the program.
+     */
+    public function continue(Request $request, string $communitySlug, string $programSlug): RedirectResponse
+    {
+        [$community, $reader] = self::open($request, $communitySlug);
+        $program = ProgramAccess::findBySlug($reader, $community, $programSlug);
+        $step = app(FollowsPrograms::class)->next($reader, $program, self::isVisit($request));
+
+        $page = $step?->view?->page;
+        $address = $page !== null
+            ? route('pages.show', ['communitySlug' => $community->slug, 'spaceSlug' => $page->space->slug, 'pageSlug' => $page->slug])
+            : route('programs.show', ['communitySlug' => $community->slug, 'programSlug' => $program->slug]).($step === null ? '' : '#step-'.$step->cuid);
+
+        return redirect()->to($address, Response::HTTP_SEE_OTHER, ['Cache-Control' => 'no-store, private']);
+    }
+
+    /**
+     * A person opened the address. A browser or a client that reads it in advance, and a `HEAD`, write nothing
+     */
+    private static function isVisit(Request $request): bool
+    {
+        return $request->isMethod('GET') && ! $request->prefetch();
     }
 
     /**

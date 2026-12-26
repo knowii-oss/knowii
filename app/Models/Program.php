@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\KnowiiProgramState;
 use App\Http\Resources\ProgramResource;
 use App\Support\ProgramCounts;
+use App\Support\ProgramProgress;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Closure;
@@ -35,6 +36,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $position The order of the list of programs
  * @property int $version One more at each change of the program or of its path
  * @property ?Carbon $published_at The first publication
+ * @property ?string $start_here_for For whom, in the words of the managers. Not null: the program is in the list "Start here"
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Community $community
@@ -75,9 +77,19 @@ class Program extends Model
     public ?ProgramCounts $counts = null;
 
     /**
+     * What the reader of the answer did in the program, never another person. Not a column: ProgramProgress sets it
+     */
+    public ?ProgramProgress $progress = null;
+
+    /**
+     * Whether the reader of the answer can start the program. Not a column: ProgramProgress sets it, with the path only
+     */
+    public ?bool $canStart = null;
+
+    /**
      * @var list<string>
      */
-    protected $fillable = ['cuid', 'community_id', 'title', 'emoji', 'outcome', 'description', 'state', 'position', 'version', 'published_at'];
+    protected $fillable = ['cuid', 'community_id', 'title', 'emoji', 'outcome', 'description', 'state', 'position', 'version', 'published_at', 'start_here_for'];
 
     /**
      * @var list<string>
@@ -113,6 +125,16 @@ class Program extends Model
     final public function stages(): HasMany
     {
         return $this->hasMany(ProgramStage::class)->orderBy('position')->orderBy('id');
+    }
+
+    /**
+     * The starts of the members: each one is private to its person (ProgramProgress)
+     *
+     * @return HasMany<ProgramEnrolment, covariant $this>
+     */
+    final public function enrolments(): HasMany
+    {
+        return $this->hasMany(ProgramEnrolment::class);
     }
 
     final public function isDraft(): bool

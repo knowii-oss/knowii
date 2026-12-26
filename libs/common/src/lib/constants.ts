@@ -87,6 +87,7 @@ export const PROGRAM_URL = 'programs.show';
 // The editor, for the people who write the programs (#1863)
 export const NEW_PROGRAM_URL = 'programs.create';
 export const EDIT_PROGRAM_URL = 'programs.edit';
+export const PROGRAM_CONTINUE_URL = 'programs.continue';
 // Direct messages (#1186)
 export const MESSAGES_URL = 'messages.index';
 export const CONVERSATION_URL = 'messages.show';
@@ -235,6 +236,8 @@ export const MAX_PROGRAM_STEP_MINUTES = 1440;
 export const MAX_PROGRAM_TARGETS = 20;
 export const MAX_PROGRAM_TARGET_COURSES = 8;
 export const MAX_LENGTH_PROGRAM_TARGET_SEARCH = 100;
+export const MAX_PROGRAMS_TO_START_HERE = 3;
+export const MAX_LENGTH_PROGRAM_START_HERE_FOR = 160;
 
 // Posts. WARNING: aligned with Constants.php and SpaceController::POSTS_PER_PAGE
 export const MIN_LENGTH_POST_TITLE = 3;
@@ -586,6 +589,11 @@ export const COMMUNITY_PROGRAM_TARGETS_API_PATH = `${COMMUNITY_API_PATH}/program
 export const COMMUNITY_PROGRAM_TARGETS_AT_API_PATH = `${COMMUNITY_PROGRAM_TARGETS_API_PATH}/at`;
 export const COMMUNITY_API_PARAM_COURSE = '{courseCuid}';
 export const COMMUNITY_PROGRAM_TARGET_COURSE_API_PATH = `${COMMUNITY_PROGRAM_TARGETS_API_PATH}/course/${COMMUNITY_API_PARAM_COURSE}`;
+export const COMMUNITY_PROGRAM_ENROLMENT_API_PATH = `${COMMUNITY_PROGRAM_API_PATH}/enrolment`;
+export const COMMUNITY_API_PARAM_PROGRAM_STEP = '{stepCuid}';
+export const COMMUNITY_PROGRAM_STEP_MARK_API_PATH = `${COMMUNITY_PROGRAM_API_PATH}/steps/${COMMUNITY_API_PARAM_PROGRAM_STEP}/mark`;
+export const COMMUNITY_API_PARAM_PROGRAM_STAGE = '{stageCuid}';
+export const COMMUNITY_PROGRAM_STAGE_MARKS_API_PATH = `${COMMUNITY_PROGRAM_API_PATH}/stages/${COMMUNITY_API_PARAM_PROGRAM_STAGE}/marks`;
 // Member tags (#1389, ADR 0060). WARNING: aligned with ApiRoutes.php and Constants.php
 export const COMMUNITY_MEMBER_TAGS_API_PATH = `${COMMUNITY_API_PATH}/member-tags`;
 export const COMMUNITY_API_PARAM_MEMBER_TAG = '{memberTagCuid}';

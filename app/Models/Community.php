@@ -469,6 +469,9 @@ class Community extends Model
             DB::table('lesson_progress')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
             // Nor their quiz results (#1335, ADR 0038)
             DB::table('quiz_results')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
+            // Nor the programs that they started and what they marked in them (#1864, ADR 0085)
+            DB::table('program_enrolments')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
+            DB::table('program_marks')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
             // Nor their answers to its events (#1515, ADR 0053): a member who comes back starts with none
             DB::table('event_answers')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
             // Nor their notifications (#1474, ADR 0042)

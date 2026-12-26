@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Contracts\Programs;
+
+use App\Models\Program;
+use App\Models\ProgramStep;
+use App\Models\User;
+
+interface FollowsPrograms
+{
+    /**
+     * Start the program (#1864). Idempotent: a second start keeps the date of the first one.
+     */
+    public function start(User $user, Program $program): void;
+
+    /**
+     * Leave the program. What the person marked stays; with `$forget`, the marks on its items go too, and the lessons stay.
+     * Idempotent.
+     */
+    public function leave(User $user, Program $program, bool $forget): void;
+
+    /**
+     * The step that "Continue" opens now, or null: the person did not start the program, or nothing is left that they can
+     * open. With `$opens`, it becomes the step that the person opened last.
+     */
+    public function next(User $user, Program $program, bool $opens): ?ProgramStep;
+}

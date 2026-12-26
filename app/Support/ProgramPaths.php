@@ -26,7 +26,8 @@ final class ProgramPaths
 {
     /**
      * Loads the stages and the steps of the programs, and puts on each step what the reader gets of it (`ProgramStep::$view`).
-     * The page of a closed step is not on its model. A step that lost its target stays for the managers only.
+     * The page of a closed step is not on its model. A step that lost its target stays for the managers only. The progress of
+     * the reader comes with the path (ProgramProgress).
      *
      * @param  Collection<int, Program>  $programs
      * @param  bool  $manages  Whether the reader writes the programs (`ProgramPolicy::manage`) of these communities
@@ -63,6 +64,7 @@ final class ProgramPaths
         foreach ($programs as $program) {
             $program->counts = ProgramCounts::ofPath($program);
         }
+        ProgramProgress::load($reader, $programs);
     }
 
     /**

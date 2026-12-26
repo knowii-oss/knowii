@@ -35,9 +35,14 @@ class ProgramResource extends AbstractKnowiiJsonResource
             'published_at' => $program->published_at,
             'created_at' => $program->created_at,
             'updated_at' => $program->updated_at,
+            // For whom, in the words of the managers. Not null: the program is in the list "Start here"
+            'start_here_for' => $program->start_here_for,
             // `closed` comes with the stages only
             'counts' => $this->when($program->counts !== null, fn () => $program->counts?->toArray()),
             'stages' => $this->whenLoaded('stages', fn (Collection $stages) => $stages->toResourceCollection(ProgramStageResource::class)),
+            // Of the reader of the answer only: nobody reads the progress of another person
+            'can_start' => $this->when($program->canStart !== null, fn () => $program->canStart),
+            'progress' => $this->when($program->progress !== null, fn () => $program->progress?->toArray()),
             // For the people who write the programs only
             'state' => $this->when($program->readerManages, fn () => $program->state->value),
             'version' => $this->when($program->readerManages, fn () => $program->version),

@@ -41,6 +41,7 @@ use App\Http\Controllers\API\PageApiController;
 use App\Http\Controllers\API\PingApiController;
 use App\Http\Controllers\API\PostApiController;
 use App\Http\Controllers\API\ProgramApiController;
+use App\Http\Controllers\API\ProgramProgressApiController;
 use App\Http\Controllers\API\ProgramTargetApiController;
 use App\Http\Controllers\API\QuizApiController;
 use App\Http\Controllers\API\ReactionApiController;
@@ -408,6 +409,13 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::get(ApiRoutes::COMMUNITY_PROGRAM_TARGETS, [ProgramTargetApiController::class, 'index'])->middleware($picks);
             Route::get(ApiRoutes::COMMUNITY_PROGRAM_TARGETS_AT, [ProgramTargetApiController::class, 'at'])->middleware($picks);
             Route::get(ApiRoutes::COMMUNITY_PROGRAM_TARGET_COURSE, [ProgramTargetApiController::class, 'course'])->middleware($picks);
+            // The progress of the person of the token (#1864): their own data, so the ability to read is enough (ADR 0034)
+            Route::put(ApiRoutes::COMMUNITY_PROGRAM_ENROLMENT, [ProgramProgressApiController::class, 'start'])->middleware('ability:programs:read');
+            Route::delete(ApiRoutes::COMMUNITY_PROGRAM_ENROLMENT, [ProgramProgressApiController::class, 'leave'])->middleware('ability:programs:read');
+            Route::put(ApiRoutes::COMMUNITY_PROGRAM_STEP_MARK, [ProgramProgressApiController::class, 'mark'])->middleware('ability:programs:read');
+            Route::delete(ApiRoutes::COMMUNITY_PROGRAM_STEP_MARK, [ProgramProgressApiController::class, 'unmark'])->middleware('ability:programs:read');
+            Route::put(ApiRoutes::COMMUNITY_PROGRAM_STAGE_MARKS, [ProgramProgressApiController::class, 'markStage'])->middleware('ability:programs:read');
+            Route::delete(ApiRoutes::COMMUNITY_PROGRAM_STAGE_MARKS, [ProgramProgressApiController::class, 'unmarkStage'])->middleware('ability:programs:read');
         });
 
         // Invitations (#1242). scopeBindings: an invitation of another community gives a 404

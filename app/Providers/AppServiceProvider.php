@@ -113,6 +113,8 @@ use App\Actions\Posts\PinPost;
 use App\Actions\Posts\UpdatePost;
 use App\Actions\Programs\CreateProgram;
 use App\Actions\Programs\DeleteProgram;
+use App\Actions\Programs\FollowProgram;
+use App\Actions\Programs\MarkProgramSteps;
 use App\Actions\Programs\PublishProgram;
 use App\Actions\Programs\SaveProgramPath;
 use App\Actions\Programs\UnpublishProgram;
@@ -266,6 +268,8 @@ use App\Contracts\Posts\PinsPosts;
 use App\Contracts\Posts\UpdatesPosts;
 use App\Contracts\Programs\CreatesPrograms;
 use App\Contracts\Programs\DeletesPrograms;
+use App\Contracts\Programs\FollowsPrograms;
+use App\Contracts\Programs\MarksProgramSteps;
 use App\Contracts\Programs\PublishesPrograms;
 use App\Contracts\Programs\SavesProgramPaths;
 use App\Contracts\Programs\UnpublishesPrograms;
@@ -501,6 +505,9 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(PublishesPrograms::class, PublishProgram::class);
         app()->singleton(UnpublishesPrograms::class, UnpublishProgram::class);
         app()->singleton(DeletesPrograms::class, DeleteProgram::class);
+        // The progress of a person in a program (#1864)
+        app()->singleton(FollowsPrograms::class, FollowProgram::class);
+        app()->singleton(MarksProgramSteps::class, MarkProgramSteps::class);
         // A program that the reader does not see: the answer of a program that does not exist (ProgramAccess)
         Route::bind(ApiRoutes::PARAM_PROGRAM, ProgramAccess::bindRoute(...));
         app()->singleton(AcceptsCommunityInvitations::class, AcceptCommunityInvitation::class);

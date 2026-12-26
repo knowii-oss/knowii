@@ -5,6 +5,8 @@ namespace App\Actions\Programs;
 use App\Contracts\Programs\DeletesPrograms;
 use App\Events\Programs\ProgramsChanged;
 use App\Models\Program;
+use App\Models\ProgramMark;
+use App\Models\ProgramStep;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -14,7 +16,8 @@ class DeleteProgram implements DeletesPrograms
 {
     /**
      * Delete a program with its path (#1861, ADR 0085): the people who manage the spaces of the community. What the steps
-     * point at stays. Nothing undoes it.
+     * point at stays. The starts of the members go with it (the database), and their marks on a page that no program holds any
+     * more, because no screen shows these. Nothing undoes it.
      */
     final public function delete(User $user, Program $program): void
     {
@@ -23,7 +26,10 @@ class DeleteProgram implements DeletesPrograms
         // The stored state decides who hears of it: another manager can publish the program meanwhile
         $deleted = DB::transaction(static function () use ($program): Program {
             $stored = ProgramInputRules::lock($program);
+            $pages = ProgramStep::query()->where('program_id', $stored->id)->whereNotNull('page_id')->pluck('page_id');
             $stored->delete();
+            ProgramMark::query()->where('community_id', $stored->community_id)->whereIn('page_id', $pages)
+                ->whereNotExists(ProgramStep::query()->whereColumn('program_steps.page_id', 'program_marks.page_id'))->delete();
 
             return $stored;
         });

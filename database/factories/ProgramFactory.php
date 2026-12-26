@@ -32,6 +32,7 @@ class ProgramFactory extends Factory
             'position' => 0,
             'version' => 1,
             'published_at' => null,
+            'start_here_for' => null,
         ];
     }
 
