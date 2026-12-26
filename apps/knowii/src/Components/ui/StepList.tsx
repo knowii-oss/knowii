@@ -1,12 +1,13 @@
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { useId } from 'react';
-import { FaArrowUpRightFromSquare, FaChevronDown, FaChevronRight, FaLock } from 'react-icons/fa6';
+import { FaArrowUpRightFromSquare, FaCheck, FaChevronDown, FaChevronRight, FaCircleCheck, FaLock } from 'react-icons/fa6';
+import { Badge } from './Badge';
 import { cn } from './cn';
 import { useToolkit } from './ToolkitContext';
 
 export interface StepListItem {
   /**
-   * Stable name of the step in the list
+   * Stable name of the step in the list. Its row has the id `step-<id>`, so an address can lead to it
    */
   id: string;
   title: string;
@@ -34,6 +35,30 @@ export interface StepListItem {
    * The page that says how to get a closed step. `of` is what it opens, for a screen reader: several steps can have a way in
    */
   wayIn?: { label: string; of: string; href: string } | undefined;
+  /**
+   * The person did the step: a check stands in the place of the number
+   */
+  done?: boolean | undefined;
+  /**
+   * The step to do now: a mark on the row, and the word "Next"
+   */
+  isNext?: boolean | undefined;
+  /**
+   * The step came after the person started: the word "New"
+   */
+  isNew?: boolean | undefined;
+  /**
+   * The person marks the step as done, or takes it back: the number is a button. Without it, the number is only a number
+   */
+  onMark?: ((done: boolean) => void) | undefined;
+  /**
+   * The person opened a page outside the application: this page stays, and can say what to do after it
+   */
+  onOpen?: (() => void) | undefined;
+  /**
+   * One quiet line for the person, spoken when it comes
+   */
+  hint?: string | undefined;
 }
 
 export interface StepListProps {
@@ -59,13 +84,17 @@ export interface StepListProps {
 const linkFocus = 'rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
 /**
- * A path of steps to open one after the other: what each one is, how long it takes, and whether the person can open it.
+ * A path of steps to open one after the other: what each one is, how long it takes, whether the person can open it, and,
+ * with `onMark`, what they did.
  *
  * Not a list of what is done (`Checklist`), not the parts of one form (`Stepper`), and not a navigation (`NavItem`).
  *
  * Accessibility: an ordered list, so a screen reader gives the place of each step. The title is the one link of a step, and
- * the whole row is its target. A closed step is text, never a disabled control: a lock and words say it. An open row ends
- * with a chevron, or with an arrow when it leaves the application. The numbers and these shapes are hidden from screen readers. The optional steps are in a native `<details>`.
+ * the whole row is its target. With `onMark`, the number is a button of 44 px with its own name ("Mark as done: ..." or
+ * "Undo: ..."), and the target of the link starts 8 px after it. A press keeps the focus on the button. A closed step is
+ * text, never a disabled control: a lock and words say it. An open row ends with a chevron, or with an arrow when it leaves
+ * the application. The numbers and these shapes are hidden from screen readers: words say "done". The optional steps are in
+ * a native `<details>`.
  */
 export function StepList({ items, optionalItems = [], start = 1, 'aria-labelledby': labelledBy, className }: StepListProps) {
   const optionalId = useId();
@@ -104,28 +133,48 @@ export function StepList({ items, optionalItems = [], start = 1, 'aria-labelledb
 }
 
 function StepRow({ item, number }: { item: StepListItem; number: number | null }) {
-  const { title, about, href, note, closedNote, wayIn } = item;
+  const { title, about, href, note, closedNote, wayIn, done = false, isNext = false, isNew = false, onMark, hint } = item;
   const Link = useToolkit().linkComponent;
   const isClosed = href === undefined;
+  const word = isNext ? <Badge variant="info">Next</Badge> : isNew && !done ? <Badge variant="neutral">New</Badge> : null;
 
   return (
-    <li className={cn('relative flex items-start gap-3 px-4 py-3', !isClosed && 'transition-colors hover:bg-overlay/5')}>
-      <span
-        aria-hidden="true"
-        className={cn(
-          'mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-bold',
-          isClosed ? 'text-muted' : number !== null && 'border border-border-strong',
-        )}
-      >
-        {isClosed ? <FaLock className="size-3.5" /> : number}
-      </span>
+    <li
+      id={`step-${item.id}`}
+      aria-current={isNext ? 'step' : undefined}
+      className={cn(
+        'relative flex scroll-mt-24 items-start gap-3 px-4 py-3',
+        // The circle keeps its place: only the target of the link moves away from it
+        onMark && 'gap-4',
+        isNext &&
+          "bg-overlay/5 before:absolute before:inset-y-0 before:left-0 before:border-l-4 before:border-secondary-text before:content-['']",
+        !isClosed && 'transition-colors hover:bg-overlay/5',
+      )}
+    >
+      {onMark ? (
+        <MarkButton title={title} done={done} onMark={onMark}>
+          <Circle item={item} number={number} />
+        </MarkButton>
+      ) : (
+        <span aria-hidden="true" className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-bold">
+          <Circle item={item} number={number} />
+        </span>
+      )}
       {/* A narrow list: the title, what it is, then the notes. A wide one has what it is at the end of the first line */}
       <div className="grid min-w-0 grow grid-cols-1 gap-x-4 gap-y-0.5 pt-0.5 @xl:grid-cols-[minmax(0,1fr)_auto] @xl:items-baseline">
         {/* The direction is on the text, not on the row: a title in Arabic stays beside its number */}
-        <p className={cn('min-w-0 font-bold wrap-break-word', isClosed && 'text-muted')}>
+        <p className={cn('min-w-0 wrap-break-word', !done && 'font-bold', (isClosed || done) && 'text-muted')}>
           {isClosed ? <span dir="auto">{title}</span> : <StepLink item={item} href={href} />}
+          {done && <span className="sr-only"> (done)</span>}
+          {word && <span className="-my-1 ml-2 hidden @xl:inline-block">{word}</span>}
         </p>
-        {about && <p className="min-w-0 text-sm wrap-anywhere text-muted @xl:max-w-64 @xl:text-end">{about}</p>}
+        {/* In a narrow list, the word is before the type: after the title, it would wrap alone */}
+        {(about || word) && (
+          <p className={cn('min-w-0 text-sm wrap-anywhere text-muted @xl:max-w-64 @xl:text-end', !about && '@xl:hidden')}>
+            {word && <span className="mr-2 inline-block @xl:hidden">{word}</span>}
+            {about}
+          </p>
+        )}
         {(note || closedNote || wayIn) && (
           <div className="flex min-w-0 flex-col gap-0.5 text-sm text-muted @xl:col-start-1">
             {note && (
@@ -148,6 +197,12 @@ function StepRow({ item, number }: { item: StepListItem; number: number | null }
             )}
           </div>
         )}
+        {/* There before its words: a screen reader speaks only what comes into a region that it knows */}
+        {onMark && (
+          <p role="status" className="min-w-0 text-sm text-muted empty:hidden @xl:col-span-2">
+            {hint}
+          </p>
+        )}
       </div>
       <span aria-hidden="true" className="mt-0.5 flex h-7 w-3 shrink-0 items-center justify-center text-muted">
         {!isClosed && (item.external ? <FaArrowUpRightFromSquare className="size-3" /> : <FaChevronRight className="size-3" />)}
@@ -157,11 +212,74 @@ function StepRow({ item, number }: { item: StepListItem; number: number | null }
 }
 
 /**
- * The link of an open step. It covers the row, so the whole row is the target, and its name is the title
+ * What stands before the title: a check when the step is done, a lock when it is closed, else its number
+ */
+function Circle({ item, number }: { item: StepListItem; number: number | null }) {
+  if (item.done) {
+    return <FaCircleCheck className="size-7 text-success" />;
+  }
+  if (item.href === undefined) {
+    return <FaLock className="size-3.5 text-muted" />;
+  }
+  if (!item.onMark) {
+    return (
+      <span className={cn('flex size-7 items-center justify-center rounded-full', number !== null && 'border border-border-strong')}>
+        {number}
+      </span>
+    );
+  }
+  return (
+    <span className="flex size-7 items-center justify-center rounded-full border-2 border-border-strong text-sm font-bold transition-colors group-hover/mark:border-success group-hover/mark:text-success group-focus-visible/mark:border-success group-focus-visible/mark:text-success motion-reduce:transition-none">
+      <span className="group-hover/mark:hidden group-focus-visible/mark:hidden">{number}</span>
+      <FaCheck className="hidden size-3.5 group-hover/mark:block group-focus-visible/mark:block" />
+    </span>
+  );
+}
+
+function MarkButton({
+  title,
+  done,
+  onMark,
+  children,
+}: {
+  title: string;
+  done: boolean;
+  onMark: (done: boolean) => void;
+  children: ReactNode;
+}) {
+  const words = done ? 'Undo' : 'Mark as done';
+  const press = (event: MouseEvent) => {
+    // The second click of a double click is not an undo
+    if (event.detail <= 1) {
+      onMark(!done);
+    }
+  };
+  return (
+    <button
+      type="button"
+      title={words}
+      onClick={press}
+      className="group/mark relative z-1 -m-2 -mt-1.5 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+    >
+      <span aria-hidden="true">{children}</span>
+      <span className="sr-only">
+        {words}: <span dir="auto">{title}</span>
+      </span>
+    </button>
+  );
+}
+
+/**
+ * The link of an open step. It covers the row, so the whole row is the target, and its name is the title. A row with a
+ * button starts the target 8 px after the button
  */
 function StepLink({ item, href }: { item: StepListItem; href: string }) {
   const Link = useToolkit().linkComponent;
-  const className = cn("after:absolute after:inset-0 after:content-[''] hover:underline", linkFocus);
+  const className = cn(
+    "after:absolute after:inset-y-0 after:right-0 after:content-[''] hover:underline",
+    item.onMark ? 'after:left-15' : 'after:left-0',
+    linkFocus,
+  );
   if (!item.external) {
     return (
       <Link href={href} dir="auto" className={className}>
@@ -170,7 +288,7 @@ function StepLink({ item, href }: { item: StepListItem; href: string }) {
     );
   }
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+    <a href={href} target="_blank" rel="noopener noreferrer" className={className} onClick={item.onOpen}>
       <span dir="auto">{item.title}</span> <span className="sr-only">(opens in a new tab)</span>
     </a>
   );
