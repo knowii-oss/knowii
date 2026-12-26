@@ -3,6 +3,7 @@ import { http, router } from '@inertiajs/react';
 import { textsOfRoom } from './Components/Chat/typed-texts';
 import { startHistoryOfOneAccount } from './history-account';
 import {
+  forgetFreeLessons,
   forgetHistoryOfOtherCommunities,
   HISTORY_SPACES_KEY,
   isRefusedPage,
@@ -289,6 +290,94 @@ describe('the pages leave the history when the access ends', () => {
     // On a page of no community, every community is another one
     expect(forgetHistoryOfOtherCommunities({})).toBe(true);
     expect(forgetHistoryOfOtherCommunities({})).toBe(false);
+  });
+});
+
+// No navigation says that a free lesson closed: the space of it is not in it, or shows locked, before and after (#1881)
+describe('the pages of the free lessons leave the history when a mark may be gone', () => {
+  const harbour = () => propsOf({ community: 'harbour', spaces: ['plans', 'talk', { locked: 'course' }] });
+  const FIRST = '/community/harbour/space/course/page/first';
+  const SECOND = '/community/harbour/space/course/page/second';
+  const HOME = '/community/harbour';
+  const readBoth = async () => {
+    await visit(FIRST, harbour(), { component: 'SpacePages/Preview' });
+    await visit(SECOND, harbour(), { component: 'SpacePages/Preview' });
+  };
+  // The two marks are taken away: the server gives the lock page
+  const takeMarksAway = () => {
+    for (const url of [FIRST, SECOND]) {
+      answers.set(url, { component: 'Spaces/Locked', status: 403, props: harbour() });
+    }
+  };
+
+  it('keeps them while nothing says that a mark is gone', async () => {
+    await readBoth();
+    await back();
+    expect(order).toContain(`show ${FIRST}`);
+    expect(asked).toEqual([]);
+    expect(router.clearHistory).not.toHaveBeenCalled();
+  });
+
+  it('at a change of the spaces of the community, on another page of it: each "Back" asks the server', async () => {
+    await readBoth();
+    await visit(HOME, harbour());
+    takeMarksAway();
+
+    expect(forgetFreeLessons('harbour')).toBe(true);
+    await back();
+    expect(asked).toEqual([SECOND]);
+    await back();
+    expect(asked).toEqual([FIRST]);
+  });
+
+  it('at each change: the tab goes on knowing that it showed one', async () => {
+    await readBoth();
+    expect(forgetFreeLessons('harbour')).toBe(true);
+    await visit(HOME, harbour());
+    expect(forgetFreeLessons('harbour')).toBe(true);
+    // Not for a community whose free lessons it never showed
+    expect(forgetFreeLessons('library')).toBe(false);
+    expect(forgetFreeLessons('nobody')).toBe(false);
+  });
+
+  it('when the live connection starts, also for the community on the screen', async () => {
+    await readBoth();
+    forgetHistoryOfOtherCommunities(harbour());
+    vi.mocked(router.clearHistory).mockClear();
+
+    expect(forgetHistoryOfOtherCommunities(harbour())).toBe(true);
+    expect(router.clearHistory).toHaveBeenCalledOnce();
+  });
+
+  it('at a lock page of the community, and not at one of another community', async () => {
+    await readBoth();
+    await visit('/community/harbour/space/course', harbour(), { component: 'Spaces/Locked', status: 403 });
+    expect(order[0]).toBe('clear');
+
+    await visit('/community/library/space/vault', propsOf({ community: 'library', spaces: ['books', { locked: 'vault' }] }), {
+      component: 'Spaces/Locked',
+      status: 403,
+    });
+    expect(order).not.toContain('clear');
+  });
+
+  it('at the first page of the community after a page that does not listen to it', async () => {
+    await readBoth();
+    await visit('/dashboard', { auth: { user: { cuid: 'ada' } } }, { component: 'Dashboard' });
+    expect(order).not.toContain('clear');
+    await visit(HOME, harbour());
+    expect(order[0]).toBe('clear');
+    await visit('/community/harbour/space/plans', harbour());
+    expect(order).not.toContain('clear');
+  });
+
+  it('also when "Back" led to that page', async () => {
+    await visit('/dashboard', { auth: { user: { cuid: 'ada' } } }, { component: 'Dashboard' });
+    await visit(FIRST, harbour(), { component: 'SpacePages/Preview' });
+    await back();
+    expect(order).toContain('show /dashboard');
+    await visit(HOME, harbour());
+    expect(order[0]).toBe('clear');
   });
 });
 
