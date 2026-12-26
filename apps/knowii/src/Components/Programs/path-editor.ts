@@ -500,7 +500,8 @@ export const aboutTarget = ({ event, resource_type, lessons }: EditStep): Pick<P
 export function previewOf({ words, steps }: ProgramDraft, stored: Program | null): Program {
   const counting = steps.filter(counts);
   const shown: ProgramStep[] = steps
-    .filter((step) => !step.gone)
+    // The members do not see an event that is a draft (design 4.2)
+    .filter((step) => !step.gone && step.event?.state !== 'draft')
     .map((step) => ({
       cuid: step.key,
       type: step.type,

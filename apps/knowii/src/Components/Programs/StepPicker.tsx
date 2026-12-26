@@ -19,7 +19,7 @@ import {
 import type { CommunityTarget, PickedTarget } from './path-editor';
 import { isSurelyAddress, webAddressIn } from './path-editor';
 import { placeAt, resourceName, whenOf } from './program-steps';
-import { countOf, SPACE_NAMES, timeText } from './program-words';
+import { countOf, PROGRAM_WORDS, SPACE_NAMES, timeText } from './program-words';
 import { useTargetCourses, useTargetSearch } from './use-program-targets';
 
 export interface StepPickerProps {
@@ -267,7 +267,11 @@ export function StepPicker({
             )}
             {/* A space has no time of its own */}
             {target.type !== 'space' &&
-              (target.event ? whenOf(target, { zone }) : target.minutes === null ? 'no time yet' : timeText(target.minutes))}
+              (target.event
+                ? `${target.event.state === 'draft' ? `${PROGRAM_WORDS.states.draft}, ` : ''}${whenOf(target, { zone })}`
+                : target.minutes === null
+                  ? 'no time yet'
+                  : timeText(target.minutes))}
           </>
         )}
       </span>

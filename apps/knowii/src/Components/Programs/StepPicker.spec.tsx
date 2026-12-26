@@ -179,6 +179,14 @@ describe('every kind of target (#1865)', () => {
     expect(onAdd).toHaveBeenCalledExactlyOnceWith([CALL, VIDEO, CHAT]);
   });
 
+  it('says that an event is a draft before the choice', async () => {
+    const draft = { ...CALL, cuid: 'draft', title: 'A secret call', event: { ...CALL.event, state: 'draft' } } as ProgramTarget;
+    findTargets.mockResolvedValue(found({ events: [CALL, draft] }));
+    open();
+    expect(await screen.findByRole('checkbox', { name: /^A secret call Event in Live, Draft, / })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /^The first call/ })).not.toHaveAccessibleName(/Draft/);
+  });
+
   it('adds a whole course as one step: its lessons are in it, and a lesson that was chosen goes', async () => {
     const { user } = open();
     await user.click(await courseButton());

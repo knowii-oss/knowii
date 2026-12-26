@@ -137,6 +137,8 @@ export const PROGRAM_WORDS = {
   // At the end, before the words of the managers, in the place of "At the end:"
   outcomeReached: 'You now have:',
   completed: 'You completed this program.',
+  // In the result of a quiz, after the words of the end
+  toTheEnd: 'Go to the end of this page',
   completedOn: (at: Date | string) => `You completed this program on ${dayText(at)}.`,
   newSteps: (count: number) => `${countOf(count, 'step')} ${count === 1 ? 'is' : 'are'} new since then.`,
   // After the completion, for each cause: the person took back a mark, or a manager made an optional step required
@@ -213,6 +215,7 @@ export const PROGRAM_WORDS = {
   notYourStep: 'This page is not a step of your program any more.',
 
   // An event as a step
+  draftEvent: 'Draft, members do not see it',
   over: 'Over, no replay yet',
   cancelled: 'Cancelled',
   nowUntil: (hour: string) => `Now, until ${hour}`,

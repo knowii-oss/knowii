@@ -91,6 +91,17 @@ describe('the address of a step (#1866)', () => {
   });
 });
 
+describe('the row of an event that is a draft (#1865)', () => {
+  const event = { starts_at: new Date('2027-01-14T18:00:00Z'), ends_at: new Date('2027-01-14T19:00:00Z'), has_replay: false };
+
+  it('says to a person who sees it that the members do not', () => {
+    const row = (state: 'draft' | 'published') =>
+      stepListItem(PROGRAM_COMMUNITY, closedStepOf('a', { title: 'The first call', only_if: 'Only if', event: { ...event, state } }));
+    expect(row('draft').note).toBe('Draft, members do not see it');
+    expect(row('published').note).toBe('Only if');
+  });
+});
+
 describe('the way through a program (#1866)', () => {
   // Two stages: 1 and 2, then 3 and 4 closed, an optional one, 5 a web address, 6
   const elsewhere = { type: 'page', cuid: 'page-six', slug: 'six', space: { cuid: 'guides', slug: 'guides' } } as const;
