@@ -46,7 +46,7 @@ export function ProgramSteps({ community, stage, program, follow }: ProgramSteps
       isNext: step.cuid === progress?.next_step && !done,
       isNew: step.is_new,
       // A closed step that is done: the person can still take their own mark back
-      onMark: step.can_open || done ? (wanted) => mine.mark(step, wanted) : undefined,
+      onMark: step.can_open || done ? (wanted) => void mine.mark(step, wanted) : undefined,
       onOpen: step.type === 'link' ? () => mine.openedLink(step) : undefined,
       hint: mine.opened === step.cuid && !done ? PROGRAM_WORDS.pressThisNumber : undefined,
     };

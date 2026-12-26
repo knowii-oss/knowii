@@ -48,6 +48,7 @@ export * from './sentence';
 export * from './Skeleton';
 export * from './Spinner';
 export * from './StepList';
+export * from './StepOutline';
 export * from './Stepper';
 export * from './Switch';
 export * from './Textarea';
