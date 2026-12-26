@@ -179,6 +179,26 @@ The program has, in this order: a page, a whole course with two lessons, an even
 | 19   | With only an event to come left, open the home of the community                                                 | The card says the day of the event, with its title as a link, and has no "Continue"                                                                                                                          |
 | 20   | As a manager, add an event that is a draft. Then "As a member"                                                  | The picker and the row of the page say "Draft". "As a member" does not show the event                                                                                                                        |
 
+### Several stages (#1865)
+
+The program is a draft with one stage and four steps. The community has a course with three sections.
+
+| Step | Do this                                                                                           | What must happen                                                                                                                                         |
+| ---- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | As a manager, open the editor. On "Add a second stage", Enter. Type a title                       | The focus is in "Title" of stage 2. Stage 1 shows its fields too                                                                                         |
+| 2    | On the last step of stage 1, "Move down", Enter                                                   | The step is the first one of stage 2, the focus stays on its button, and the bar says the new place                                                      |
+| 3    | Open the first step. In "Stage", choose stage 2, then a place in "Place"                          | The step goes to the end of stage 2, then to its place. The focus stays with it                                                                          |
+| 4    | On "Publish", Enter                                                                               | The bar has one line for each thing that a stage needs. Enter on a line goes to its field                                                                |
+| 5    | Write what is missing, then "Publish". As a member, open the page of the program                  | Each stage has its number, its title and "You will have:". Every stage is open                                                                           |
+| 6    | "Start this program", then mark each step of stage 1. Tab to "I have the result", Space           | Stage 1 stays open under the hands. Stage 2 opens. The line says "You now have:"                                                                         |
+| 7    | Load the page again                                                                               | Stage 1 is one line with its result. Enter on its title opens it                                                                                         |
+| 8    | Take back one mark of stage 1. On the page of the last step of stage 1, read the end              | "The end of stage 1", the result and its tick are above "Done, next:". "Done, next:" goes on with and without the tick. In the bar, each stage is a fold |
+| 9    | Do every step                                                                                     | On the page of the program, "You now have:" has the results as one list, each with its tick                                                              |
+| 10   | As a manager, "More for stage 1", then "Delete the stage". Keep its steps, then save              | The question says that the members lose the mark on the result. The steps are at the start of the other stage. As the member, these steps are still done |
+| 11   | "Undo", then save                                                                                 | The stage is back with its words and its steps, and the steps are still done for the member                                                              |
+| 12   | As two managers in two browsers: one moves a stage and saves, the other renames a stage and saves | The dialog says "The order of the stages". Nothing is replaced before an answer                                                                          |
+| 13   | In the course, "Make a program from this course", Enter                                           | The editor opens on a draft with three stages. It says what was made and what to write now. The course is the same                                       |
+
 ## 3. What a person still does
 
 A script cannot do these. Do them before the release of a slice, and write the result in the pull request.
@@ -196,3 +216,4 @@ A script cannot do these. Do them before the release of a slice, and write the r
 11. The page of a step with a screen reader: after a web address opens, the words of its end are read. After "Mark as done", "Step 4 is done" is read once.
 12. The bar of a chat at 360 px, 600 px and 1920 px, and with the keyboard of a phone open: the bar never covers the messages or the field, and from 600 px the arrow has the title of the next step. The name of the arrow, read by a screen reader, is complete at each width. At 1280 x 720 and at 1366 x 768, the message field is in the window, and the page does not scroll to the side.
 13. The day and the hour of an event, with an account in another time zone: the row, the end of the event and the picker say the same.
+14. The page of a program with three stages and its editor at 360 px and 1920 px, at 400 % zoom, in both themes and in forced colors: the number of a stage, its check, the tick of the result and the focus are visible. At 360 px the title of a stage, the tick and the menu of a stage are 44 px high. A screen reader says "Stage 2", the title, "(done)" and whether the stage is open, and reads the result with the name of the tick.
