@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
@@ -338,6 +338,20 @@ describe('a started program (#1864)', () => {
     expect(router.reload).not.toHaveBeenCalled();
   });
 
+  it('does not read again for a mark that is answered after the page', async () => {
+    vi.mocked(router.reload).mockImplementation((options) => options?.onCancelToken?.({ cancel: vi.fn() }));
+    let answer: (result: ApiResult<Program>) => void = () => undefined;
+    vi.spyOn(programs, 'markStep').mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const { unmount } = show(followedOf(programOf(steps)));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    // The mark stops this read, and owes a new one
+    await userEvent.click(markOf('Write one note'));
+    unmount();
+
+    await act(async () => answer(good(followedOf(programOf(doneOf(steps, ['a']))))));
+    expect(router.reload).toHaveBeenCalledTimes(1);
+  });
+
   it('is another page for another program', async () => {
     vi.spyOn(programs, 'markStep').mockReturnValue(new Promise(() => undefined));
     const { rerender } = show(followedOf(programOf(steps)));
@@ -389,6 +403,44 @@ describe('a started program (#1864)', () => {
       expect(await screen.findByText(bad.message)).toBeInTheDocument();
       await waitFor(() => expect(screen.getByRole('link', { name: 'Continue' })).not.toHaveAttribute('aria-busy'));
       expect(router.visit).not.toHaveBeenCalled();
+    });
+
+    it('waits for the last of several marks, also for one that the person presses after it', async () => {
+      const pages = ['a', 'b', 'c', 'd'].map((cuid) => programStepOf(cuid, { title: `Page ${cuid}` }));
+      const answers: ((result: ApiResult<Program>) => void)[] = [];
+      vi.spyOn(programs, 'markStep').mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+      show(followedOf(programOf(pages)));
+      const answer = async (at: number, done: string[]) => {
+        await waitFor(() => expect(answers).toHaveLength(at + 1));
+        await act(async () => {
+          answers[at]?.(good(followedOf(programOf(doneOf(pages, done)))));
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+      };
+
+      await userEvent.click(markOf('Page a'));
+      await userEvent.click(markOf('Page b'));
+      await userEvent.click(screen.getByRole('link', { name: 'Continue' }));
+      await userEvent.click(markOf('Page c'));
+      await answer(0, ['a']);
+      await answer(1, ['a', 'b']);
+      expect(router.visit).not.toHaveBeenCalled();
+      await answer(2, ['a', 'b', 'c']);
+      expect(router.visit).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens nothing after the person left the page', async () => {
+      const answer = await press(['a']);
+      cleanup();
+      await answer();
+      expect(router.visit).not.toHaveBeenCalled();
+    });
+
+    it('opens the step once when it is pressed twice', async () => {
+      const answer = await press(['a']);
+      await userEvent.click(screen.getByRole('link', { name: /Continue/ }));
+      await answer();
+      expect(router.visit).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -455,6 +507,22 @@ describe('"I know this already" (#1864)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Mark 3 steps as done' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('The program changed. Try again.');
+    expect(router.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([404, 403])('says that the program changed when "Undo" gets a %i, and reads it again', async (status) => {
+    vi.spyOn(programs, 'markStage').mockResolvedValue(
+      good({ data: followedOf(programOf(doneOf(steps, ['a', 'b', 'c']))), metadata: { marked: ['a', 'b', 'c'] } }),
+    );
+    vi.spyOn(programs, 'unmarkStage').mockResolvedValue({ ok: false, status, message: 'Not found', errors: {} });
+    show(followedOf(programOf(steps)));
+    await userEvent.click(screen.getByRole('button', { name: 'I know this already' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark 3 steps as done' }));
+    expect(router.reload).not.toHaveBeenCalled();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('The program changed. Try again.')).toBeInTheDocument();
+    expect(screen.queryByText('Not found')).toBeNull();
     expect(router.reload).toHaveBeenCalledTimes(1);
   });
 
@@ -527,6 +595,33 @@ describe('the end of a program (#1864)', () => {
 
     await userEvent.click(undoOf('Write one note'));
     await waitFor(() => expect(says()).toHaveLength(0));
+  });
+
+  it('does not say again that everything open is done, for an optional step after it', async () => {
+    const all = [steps[0] as ProgramStep, closedStepOf('d', { title: 'Read the guide' }), steps[4] as ProgramStep];
+    vi.spyOn(programs, 'markStep').mockResolvedValue(good(followedOf(programOf(doneOf(all, ['a', 'e'])))));
+    show(followedOf(programOf(doneOf(all, ['a']))));
+    // The top says it
+    expect(screen.getAllByText('You did everything that is open for you.')).toHaveLength(1);
+
+    await userEvent.click(screen.getByText('Optional (1)'));
+    await userEvent.click(markOf('On a tablet'));
+    await waitFor(() => expect(router.replaceProp).toHaveBeenCalled());
+    expect(undoOf('On a tablet')).toBeInTheDocument();
+    expect(screen.getAllByText('You did everything that is open for you.')).toHaveLength(1);
+  });
+
+  it('does not say any more that everything open is done when a step opened', async () => {
+    const all = [steps[0] as ProgramStep, closedStepOf('b', { title: 'Link two notes' })];
+    vi.spyOn(programs, 'markStep').mockResolvedValue(good(followedOf(programOf(doneOf(all, ['a'])))));
+    const { rerender } = show(followedOf(programOf(all)));
+    await userEvent.click(markOf('Write one note'));
+    await waitFor(() => expect(screen.getAllByText('You did everything that is open for you.')).toHaveLength(2));
+
+    act(() => void window.dispatchEvent(new Event('focus')));
+    rerender(pageOf(followedOf(programOf(doneOf(steps.slice(0, 2), ['a'])))));
+    expect(markOf('Link two notes')).toBeInTheDocument();
+    expect(screen.queryByText('You did everything that is open for you.')).toBeNull();
   });
 
   it('says nothing for a mark after the end: the program was complete before', async () => {
