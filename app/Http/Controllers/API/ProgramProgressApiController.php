@@ -98,8 +98,9 @@ class ProgramProgressApiController extends Controller
     }
 
     /**
-     * "I know this already": mark every step of a stage that is open for you and not done. `metadata.marked` holds the
-     * `cuid` of each step that this request marked: send this list to take them back.
+     * "I know this already": mark every required step of a stage that is open for you and not done. The optional steps stay
+     * as they are. `metadata.marked` holds the `cuid` of each step that this request marked: send this list to take them
+     * back.
      *
      * @throws AuthenticationException
      */
