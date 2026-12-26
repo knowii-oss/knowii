@@ -190,6 +190,8 @@ describe('"Make a program from this course" (#1865)', () => {
   it('is there for the people who write the programs, in a course with a lesson', () => {
     const { rerender } = render(listOf());
     expect(make()).toBeInTheDocument();
+    // Its words take two lines on a page of 320 px
+    expect(make()).toHaveClass('max-w-full', 'whitespace-normal', 'h-auto');
     expect(
       screen.getByText('A draft with a stage for each section and a step for each lesson. The course stays as it is.'),
     ).toBeInTheDocument();

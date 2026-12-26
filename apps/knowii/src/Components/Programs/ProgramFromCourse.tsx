@@ -28,8 +28,8 @@ export function ProgramFromCourse({ community, course }: { community: Pick<Commu
   };
   return (
     <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1">
-      <Button variant="secondary" loading={busy} onClick={() => void make()}>
-        <FaRoute aria-hidden="true" />
+      <Button variant="secondary" className="h-auto min-h-10 max-w-full py-2 whitespace-normal" loading={busy} onClick={() => void make()}>
+        <FaRoute aria-hidden="true" className="shrink-0" />
         {PROGRAM_WORDS.fromCourse}
       </Button>
       <p className="min-w-0 grow basis-60 text-sm text-muted">{PROGRAM_WORDS.fromCourseHelp}</p>
