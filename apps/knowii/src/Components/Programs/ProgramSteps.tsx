@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from '@inertiajs/react';
 import type { Community, LockedSpace, Program, ProgramStage, ProgramStep } from '@knowii/common';
 import { PROGRAMS_URL, useAppData } from '@knowii/common';
@@ -76,10 +76,20 @@ export function ProgramSteps({ community, stage, program, follow }: ProgramSteps
   );
 }
 
+const isInWindow = (element: Element | null | undefined): boolean => {
+  const place = element?.getBoundingClientRect();
+  return place !== undefined && place.top >= 0 && place.top + LINE_HEIGHT <= window.innerHeight;
+};
+
 /**
- * What the last mark in this list ended: one line at the place of the last row, where the person looks. The page never
- * scrolls by itself, and the focus stays on the number that they pressed. When the line is out of the screen, a message
- * says it too
+ * The height of the first line, which says the end
+ */
+const LINE_HEIGHT = 32;
+
+/**
+ * What the last mark in this list ended. The window says it one time: the action at the top when the person sees it, else one
+ * line at the place of the last row, else a message too. A screen reader always gets the line. The page never scrolls by
+ * itself, and the focus stays on the number that they pressed
  */
 function EndLine({
   ended,
@@ -95,14 +105,21 @@ function EndLine({
   const { showToast } = useAppData();
   const line = useRef<HTMLParagraphElement>(null);
   const words = ended === null ? null : ended === 'program' ? PROGRAM_WORDS.completed : PROGRAM_WORDS.nothingOpen;
-  useEffect(() => {
-    const place = words === null ? undefined : line.current?.getBoundingClientRect();
-    if (words !== null && place && (place.bottom > window.innerHeight || place.top < 0)) {
+  const [isSaidAbove, setSaidAbove] = useState(false);
+  // Before the browser paints: the line never shows for a moment
+  useLayoutEffect(() => {
+    if (words === null) {
+      return;
+    }
+    const isAbove = isInWindow(document.querySelector('[data-program-action]'));
+    setSaidAbove(isAbove);
+    if (!isAbove && !isInWindow(line.current)) {
       showToast({ severity: 'success', summary: words });
     }
   }, [words, showToast]);
-  const link =
-    ended === 'program'
+  const link = isSaidAbove
+    ? null
+    : ended === 'program'
       ? { href: route(PROGRAMS_URL, { communitySlug: community.slug }), text: PROGRAM_WORDS.otherPrograms }
       : ended === 'open' && wayIn !== null
         ? { href: lockedSpaceHref(community, wayIn), text: PROGRAM_WORDS.wayIn }
@@ -110,7 +127,7 @@ function EndLine({
   return (
     <div className="flex flex-col px-4">
       {/* There before its words: a screen reader speaks only what comes into a region that it knows */}
-      <p ref={line} role="status" className="flex items-start gap-3 py-2 empty:hidden">
+      <p ref={line} role="status" className={isSaidAbove ? 'sr-only' : 'flex items-start gap-3 py-2 empty:hidden'}>
         {words !== null && (
           <>
             <FaCircleCheck aria-hidden="true" className="size-7 shrink-0 text-success" />

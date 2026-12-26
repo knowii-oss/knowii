@@ -589,7 +589,17 @@ describe('the end of a program (#1864)', () => {
   const complete = (changes = {}) =>
     followedOf(programOf(doneOf(two, ['a', 'b']), { description: 'For a calm start.' }), { completed_at: day, ...changes });
 
-  it('says it under the list and at the top, keeps the focus on the number, and "Undo" takes it back', async () => {
+  /**
+   * Where the browser shows the action at the top, and the line under the list. jsdom has no layout
+   */
+  const placeOf = (places: { top: number; line: number }) =>
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const top = this.matches('[data-program-action]') ? places.top : places.line;
+      return { top, bottom: top + 40 } as DOMRect;
+    });
+
+  it('says it under the list when the top is out of the window, keeps the focus on the number, and "Undo" takes it back', async () => {
+    placeOf({ top: -900, line: 300 });
     vi.spyOn(programs, 'markStep').mockResolvedValue(good(complete()));
     vi.spyOn(programs, 'unmarkStep').mockResolvedValue(good(followedOf(programOf(doneOf(two, ['a'])))));
     const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
@@ -600,6 +610,7 @@ describe('the end of a program (#1864)', () => {
     const line = (await screen.findByText('You completed this program.')).closest('p') as HTMLElement;
     expect(line).toHaveAttribute('role', 'status');
     expect(line).toHaveTextContent('You completed this program. You now have: a small set of notes that you use each day');
+    expect(line).not.toHaveClass('sr-only');
     expect(screen.getAllByRole('link', { name: 'See the other programs' })).toHaveLength(2);
     expect(rowOf('Link two notes').compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText('You completed this program on 3 March.')).toBeInTheDocument();
@@ -614,14 +625,32 @@ describe('the end of a program (#1864)', () => {
     expect(markOf('Link two notes')).toHaveFocus();
   });
 
-  it('says it in a message too only when the line is out of the screen', async () => {
+  it('says it one time when the top is in the window: under the list for a screen reader only, without a second link', async () => {
+    placeOf({ top: 200, line: 600 });
     vi.spyOn(programs, 'markStep').mockResolvedValue(good(complete()));
-    vi.spyOn(HTMLParagraphElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 5000, bottom: 5040 } as DOMRect);
     show(followedOf(programOf(doneOf(two, ['a']))));
 
     await userEvent.click(markOf('Link two notes'));
 
-    await waitFor(() => expect(screen.getAllByText('You completed this program.')).toHaveLength(2));
+    const line = (await screen.findByText('You completed this program.')).closest('p') as HTMLElement;
+    expect(line).toHaveAttribute('role', 'status');
+    expect(line).toHaveClass('sr-only');
+    expect(screen.getAllByRole('link', { name: 'See the other programs' })).toHaveLength(1);
+    expect(screen.getAllByText('You completed this program.')).toHaveLength(1);
+  });
+
+  it.each([
+    ['neither the top nor the line is in the window', { top: -900, line: 5000 }, 2],
+    ['the line is in the window', { top: -900, line: 300 }, 1],
+    ['the top is in the window', { top: 200, line: 5000 }, 1],
+  ])('says it in a message too only when it must: %s', async (_when, places, times) => {
+    placeOf(places);
+    vi.spyOn(programs, 'markStep').mockResolvedValue(good(complete()));
+    show(followedOf(programOf(doneOf(two, ['a']))));
+
+    await userEvent.click(markOf('Link two notes'));
+
+    await waitFor(() => expect(screen.getAllByText('You completed this program.')).toHaveLength(times));
   });
 
   it('says under the list that everything open is done, with the way to the rest, for the last mark only', async () => {
@@ -629,6 +658,7 @@ describe('the end of a program (#1864)', () => {
       locked_space: { cuid: 'x', name: 'Advanced', slug: 'advanced', emoji: '', type: 'course', space_group_cuid: 'g', locked: true },
     });
     const all = [steps[0] as ProgramStep, locked];
+    placeOf({ top: -900, line: 300 });
     vi.spyOn(programs, 'markStep').mockResolvedValue(good(followedOf(programOf(doneOf(all, ['a'])))));
     vi.spyOn(programs, 'unmarkStep').mockResolvedValue(good(followedOf(programOf(all))));
     show(followedOf(programOf(all)));
