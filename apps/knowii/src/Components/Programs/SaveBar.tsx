@@ -130,7 +130,7 @@ export function SaveBar(props: SaveBarProps) {
       role="group"
       inert={inert}
       aria-label="Save the program"
-      className="z-20 -mx-4 border-y border-border bg-surface px-4 py-3 sm:mx-0 sm:rounded-xl sm:border-x [@media(min-height:37.5rem)]:sticky [@media(min-height:37.5rem)]:bottom-0"
+      className="z-20 col-start-1 -mx-4 max-w-3xl min-w-0 border-y border-border bg-surface px-4 py-3 sm:mx-0 sm:rounded-xl sm:border-x [@media(min-height:37.5rem)]:sticky [@media(min-height:37.5rem)]:bottom-0"
     >
       {missing.length > 0 && (
         <div className="mb-3 max-h-[33dvh] overflow-y-auto border-b border-border pb-3">

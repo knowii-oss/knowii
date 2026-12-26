@@ -114,13 +114,17 @@ export interface UseProgramDraftOptions {
    */
   program: Program | null;
   goTo: (place: EditorPlace) => void;
+  /**
+   * What the check asks before the publication (#1867). False: not now
+   */
+  mayPublish: (saved: Program) => Promise<boolean>;
 }
 
 /**
  * The program while a person changes it (#1863): the words, the path with its history, and the saves. Nothing is sent before
  * the person saves, and what they wrote stays in the page after each refusal and while a save runs.
  */
-export function useProgramDraft({ account, community, program, goTo }: UseProgramDraftOptions) {
+export function useProgramDraft({ account, community, program, goTo, mayPublish }: UseProgramDraftOptions) {
   const { showToast } = useAppData();
   const [base, setBase] = useState<Base>(() => ({ program, draft: program === null ? EMPTY_DRAFT : draftOf(program) }));
   const form = useForm<ProgramWords>({ resolver: zodResolver(programWordsSchema), defaultValues: base.draft.words });
@@ -409,6 +413,10 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     if (stillMissing) {
       setAsked(true);
       fail('Saved, but not published yet.', stillMissing.at);
+      return;
+    }
+    if (!(await mayPublish(saved))) {
+      setNote({ kind: 'saved', text: 'Saved as a draft. Not published yet.' });
       return;
     }
     const published = await programs.publish(community.cuid, saved.cuid);

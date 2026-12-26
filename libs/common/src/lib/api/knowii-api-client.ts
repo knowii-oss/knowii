@@ -74,6 +74,7 @@ import {
   COMMUNITY_API_PARAM_PROGRAM,
   COMMUNITY_PROGRAM_API_PATH,
   COMMUNITY_PROGRAM_PATH_API_PATH,
+  COMMUNITY_PROGRAM_CHECK_API_PATH,
   COMMUNITY_PROGRAM_PUBLISH_API_PATH,
   COMMUNITY_PROGRAM_TARGET_COURSE_API_PATH,
   COMMUNITY_PROGRAM_TARGETS_API_PATH,
@@ -208,13 +209,14 @@ import { memberTagSchema } from '../types/member-tag.schema';
 import type {
   Program,
   ProgramChanges,
+  ProgramCheckLine,
   ProgramInput,
   ProgramPathInput,
   ProgramTargetAddress,
   ProgramTargetCourse,
   ProgramTargets,
 } from '../types/program.schema';
-import { programSchema, programTargetCourseSchema, programTargetsSchema } from '../types/program.schema';
+import { programCheckLineSchema, programSchema, programTargetCourseSchema, programTargetsSchema } from '../types/program.schema';
 import type { ApiReplaceResult, ApiResult } from './api-result';
 import { apiPageRequest, apiPageRequestWith, apiPath, apiReplaceRequest, apiRequest, apiRequestWith, fieldErrors } from './api-result';
 import type { EventRequest, EventScope, EventUpdateRequest } from './communities/event-request.schema';
@@ -1871,6 +1873,16 @@ export const knowiiApiClient = {
           programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_UNPUBLISH_API_PATH),
           programSchema,
           'Failed to take the program back to draft.',
+        ),
+      /**
+       * What the managers should know before people start the program (#1867). It is about the version that is saved
+       */
+      check: (communityCuid: string, programCuid: string): Promise<ApiResult<ProgramCheckLine[]>> =>
+        apiRequest(
+          'get',
+          programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_CHECK_API_PATH),
+          z.array(programCheckLineSchema),
+          'Failed to check the program.',
         ),
       /**
        * What a program can point at, among what the current user reads (#1863). An empty text gives the courses and the

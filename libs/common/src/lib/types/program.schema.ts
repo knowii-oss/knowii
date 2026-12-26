@@ -196,6 +196,30 @@ export const programSchema = baseEntitySchema.extend({
 export type Program = z.infer<typeof programSchema>;
 
 /**
+ * A line of the check of a program (#1867): what its managers should know before people start. `step` is the cuid of the step that
+ * the line leads to. `asks`: the editor asks before the publication. WARNING: aligned with ProgramCheckLineResource.php and
+ * KnowiiProgramCheckCode.php
+ */
+export const programCheckLineSchema = z.object({
+  code: z.enum([
+    'no_group',
+    'nobody_completes',
+    'closed',
+    'unknown',
+    'draft_event',
+    'cancelled_event',
+    'past_event',
+    'empty_course',
+    'no_minutes',
+    'long_start',
+  ]),
+  text: z.string(),
+  step: z.string().nullable(),
+  asks: z.boolean(),
+});
+export type ProgramCheckLine = z.infer<typeof programCheckLineSchema>;
+
+/**
  * The words of a program, as a form holds them: an empty text is no text. WARNING: aligned with ProgramInputRules.php
  */
 export const programWordsSchema = z.object({

@@ -6,6 +6,7 @@ import type {
   ApiReplaceResult,
   Program,
   ProgramChanges,
+  ProgramCheckLine,
   ProgramInput,
   ProgramStage,
   ProgramStep,
@@ -55,6 +56,7 @@ const calls = {
   remove: vi.spyOn(api, 'remove'),
   findTargets: vi.spyOn(api, 'findTargets'),
   targetCourse: vi.spyOn(api, 'targetCourse'),
+  check: vi.spyOn(api, 'check'),
   groups: vi.spyOn(knowiiApiClient.communities.accessGroups, 'list'),
 };
 
@@ -234,6 +236,7 @@ beforeEach(() => {
     return { ok: true, message: '', data: server };
   });
   calls.remove.mockResolvedValue({ ok: true, message: '', data: undefined });
+  calls.check.mockResolvedValue({ ok: true, message: '', data: [] });
   calls.groups.mockResolvedValue({ ok: true, message: '', data: GROUPS });
   calls.findTargets.mockResolvedValue({
     ok: true,
@@ -2254,5 +2257,122 @@ describe('who can start the program', () => {
     open(server);
     await user.click(button('Take them back'));
     expect(await group('Gold')).toBeChecked();
+  });
+});
+
+describe('the check of the program', () => {
+  const line = (code: ProgramCheckLine['code'], text: string, step: string | null = null): ProgramCheckLine => ({
+    code,
+    text,
+    step,
+    asks: code === 'nobody_completes',
+  });
+  const NOBODY = line('nobody_completes', 'Nobody who starts by this group can complete this program: step 2 is closed for them.', 'b');
+  const answerCheck = (...data: ProgramCheckLine[]) => calls.check.mockResolvedValue({ ok: true, message: '', data });
+  const box = () => within(screen.getByRole('complementary', { name: 'Check of the program' }));
+  // The page has the box two times, and CSS shows one of them: beside the path, or above it
+  const lineButton = async (text: string) => (await box().findAllByRole('button', { name: text }))[0] as HTMLElement;
+  const says = (text: string) => waitFor(() => expect(box().getAllByText(text)).not.toHaveLength(0));
+
+  it('runs when the page opens and after each save, and not for a program that is not saved', async () => {
+    const { unmount } = open(null);
+    expect(calls.check).not.toHaveBeenCalled();
+    expect(screen.queryByRole('complementary')).toBeNull();
+    unmount();
+
+    answerCheck(line('no_minutes', '1 step has no minutes, so the page shows no total.', 'c'));
+    const { user } = open(three());
+    await says('1 thing to look at');
+    await says('None of this stops you.');
+    expect(calls.check.mock.calls).toEqual([['c1', 'p1']]);
+    await user.type(title(), ' again');
+    await says('This is about the version that is saved. Save, and the check runs again.');
+    answerCheck();
+    await user.click(button('Save the draft'));
+    await says('The check found nothing');
+    expect(calls.check).toHaveBeenCalledTimes(2);
+    expect(box().queryByText('None of this stops you.')).toBeNull();
+    expect(await violations()).toEqual([]);
+  });
+
+  it('leads each line to its place', async () => {
+    answerCheck(
+      line('no_minutes', 'No minutes', 'c'),
+      line('closed', 'Closed', 'b'),
+      line('no_group', 'No group can start this program.'),
+      line('closed', 'Taken out', 'z'),
+    );
+    const { user } = open(stored([managed('a'), managed('b'), managed('c')], { door: 'groups', access_groups: [], offer: null }));
+    const editors = await screen.findByRole('checkbox', { name: /^Editors/ });
+    await user.click(await lineButton('No minutes'));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /Minutes/ })).toHaveFocus());
+    await user.click(await lineButton('Closed'));
+    await waitFor(() => expect(row('Step b')).toHaveFocus());
+    await user.click(await lineButton('No group can start this program.'));
+    await waitFor(() => expect(editors).toHaveFocus());
+    await user.click(await lineButton('Taken out'));
+    await waitFor(() => expect(button('Add steps')).toHaveFocus());
+  });
+
+  it('asks one time before the publication when nobody can complete it, and goes to the step after a refusal', async () => {
+    answerCheck(NOBODY, line('long_start', 'The first step is long.', 'a'));
+    const { user } = open(three());
+    await says('2 things to look at');
+    await user.click(button('Publish'));
+    const dialog = await screen.findByRole('dialog', { name: 'Publish it with closed steps?' });
+    expect(dialog).toHaveAccessibleDescription(NOBODY.text);
+    expect(await violations()).toEqual([]);
+    await user.click(within(dialog).getByRole('button', { name: 'Go back to the steps' }));
+    await saysOnly('Saved as a draft. Not published yet.');
+    await waitFor(() => expect(row('Step b')).toHaveFocus());
+    expect(calls.update).toHaveBeenCalledTimes(1);
+    expect(calls.publish).not.toHaveBeenCalled();
+
+    await windowIsGone();
+    await user.click(button('Publish'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Publish it' }));
+    await saysOnly('Published');
+    expect(calls.publish).toHaveBeenCalledTimes(1);
+    await windowIsGone();
+    await waitFor(() => expect(button('Save')).toHaveFocus());
+  });
+
+  it('asks nothing for the other lines, nor at a save of a published program', async () => {
+    answerCheck(line('closed', 'Step 2 is not open for Gold.', 'b'));
+    const { user, unmount } = open(three());
+    await user.click(button('Publish'));
+    await saysOnly('Published');
+    unmount();
+
+    answerCheck(NOBODY);
+    const { user: later } = open(stored([managed('a')], { state: 'published' }));
+    await later.type(title(), ' again');
+    await later.click(button('Save'));
+    await saysOnly('Saved');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('says that it did not load, never that it found nothing, and stops no publication', async () => {
+    calls.check.mockResolvedValue(refusal(500, 'No'));
+    const { user } = open(three());
+    await says('The check did not load');
+    expect(box().queryByText('The check found nothing')).toBeNull();
+    await user.click(button('Publish'));
+    await saysOnly('Published');
+    answerCheck();
+    await user.click(await lineButton('Try again'));
+    await says('The check found nothing');
+  });
+
+  it('shows the answer of the last question', async () => {
+    let answerFirst: (value: Awaited<ReturnType<typeof api.check>>) => void = () => undefined;
+    calls.check.mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)));
+    const { user } = open(three());
+    expect(box().getAllByText('Checking the program')).not.toHaveLength(0);
+    await user.type(title(), ' again');
+    await user.click(button('Save the draft'));
+    await says('The check found nothing');
+    await act(async () => answerFirst({ ok: true, message: '', data: [line('closed', 'Old', 'b')] }));
+    await says('The check found nothing');
   });
 });
