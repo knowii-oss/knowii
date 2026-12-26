@@ -263,7 +263,7 @@ A closed step gives: its place, its type, its minutes, whether it is required, i
 Two exceptions, both already known to this person:
 
 1. **Their own data.** A step that they did shows as done. A closed course shows no state, only "You did 8 lessons here."
-2. **A space shown locked.** When `viewLocked` passes for the space, the answer holds `locked_space`, the shape of ADR 0082 and nothing more, and the row has "How to get access", a link to the lock screen. The member sees that space with its lock in the navigation already.
+2. **A space shown locked.** When `viewLocked` passes for the space, the answer holds `locked_space`, the shape of ADR 0082 and nothing more, and the row has "How to get access", a link to the lock screen. The row names the space: "Not open for you yet: it is in Writers circle", and the name of the link is "How to get access: Writers circle". The member sees that space with its lock in the navigation already.
 
 The editor says beside the title of a step: "Everyone who sees this page reads this title, also people who cannot open the step."
 
@@ -294,7 +294,7 @@ An entry "Programs" between Messages and Members, when the person can see a prog
 
 1. The title, under it "Guided paths through this community. Each one ends with something that you can use.", and for the managers "New program" (S3).
 2. "Start here" (S4): the marked programs that the person can start, or that have an offer for them, at most 3. A card starts with the line that says for whom.
-3. The other programs, in the order of the managers, without a title until S4. Under "Start here" the title is "More programs", without the marked ones: no program shows twice. A card has the emoji, the title as its one link, the outcome with a capital, the facts ("3 stages, about 6 h", or "7 steps, about 1 h 30 min" with one stage), and one state when there is one: "Started", "Completed on 3 March", "Not open for you yet".
+3. The other programs, in the order of the managers, without a title until S4. Under "Start here" the title is "More programs", without the marked ones: no program shows twice. A card has the emoji, the title as its one link, under it the facts ("3 stages, about 6 h", or "7 steps, about 1 h 30 min" with one stage), then the outcome with a capital, and one state when there is one: "Started", "Completed on 3 March", "Not open for you yet".
 4. For the managers, "Drafts" and "Archived" (S8), folded. The drafts are open when nothing is published.
 
 No picture, no rating, no number of people, no bar. Empty for a member: "No programs yet. Programs are guided paths through this community. You will find them here." Empty for a manager: "A program is a guided path: a few steps, in order, that point at what this community already has." and "New program". One column at 360 px, two from `lg`.
@@ -314,7 +314,7 @@ From top to bottom:
 
 With one stage there is no number, no stage title and no result: the outcome says it.
 
-**The one action.** There is never more than one primary button. Until S4 it is "Open the first step", with the title and the time of the first required step that is open. S4 replaces it with "Start this program".
+**The one action.** There is never more than one primary button. Until S4 it is "Open the first step", with the title and the time of the first required step that is open. When no required step is open, it is "How to get access", to the lock screen of the first closed step whose space shows locked, with "For the space Writers circle" under it. Without such a space it is "Ask the team", a link to the page "About". A program without steps has no action. S4 replaces "Open the first step" with "Start this program".
 
 | The person                    | The action                                                                                                                                                                            |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -328,7 +328,7 @@ With one stage there is no number, no stage title and no result: the outcome say
 
 The offer never says that it opens the closed steps. Its words come from the managers.
 
-**A step** is one row: a circle with its number, its title as a link, its type and time ("Lesson, 10 min"). A closed step has a lock in the place of the number, and keeps its place in the count. An optional step has no number. From S4 the circle is the control "Mark as done": it shows a check when the pointer or the focus is on it, it is 44 px to touch, and its name is "Mark as done: Read the guide". "Undo" is the same control. A course adds "3 of 8 lessons done", an event its date in the time zone of the person, an optional step its "Only if ..." line. A link opens in a new tab and says so.
+**A step** is one row: a circle with its number, its title as a link, its type and time ("Lesson, 10 min"). A web address has its host in the place of the type ("example.com, 10 min"). An open row ends with a chevron, or with an arrow when it opens in a new tab: both are hidden from screen readers. A closed step has a lock in the place of the number, and keeps its place in the count. An optional step has no number. From S4 the circle is the control "Mark as done": it shows a check when the pointer or the focus is on it, it is 44 px to touch, and its name is "Mark as done: Read the guide". "Undo" is the same control. A course adds "3 of 8 lessons done", an event its date in the time zone of the person, an optional step its "Only if ..." line. A link opens in a new tab and says so.
 
 | State of a step | How it shows                                                         |
 | --------------- | -------------------------------------------------------------------- |
@@ -418,9 +418,10 @@ The whole editor works at 360 px. **The pattern**: one field that finds everythi
 
 1. **Slow**: a page is one answer, so there is no half state and no skeleton. A button that waits is busy (`aria-busy`), keeps the focus and ignores a second press.
 2. **Error**: the page `Error` for a page. For an action, a toast with the message of the server, and the control goes back.
-3. **Offline**: a page that is open stays, and can be read to its end. A press shows "No connection. Nothing was lost: try again." In the editor: "Not saved: no connection. Your changes are still here." Nothing is kept to be sent later. The links of a program use one handler for `onNetworkError` (`LeaveGuard.tsx` has the pattern).
+3. **Offline**: a page that is open stays, and can be read to its end. A press on a link shows the toast of the application, "Could not reach the server. Check your connection, then try again." (`LostConnection`). In the editor: "Not saved: no connection. Your changes are still here." Nothing is kept to be sent later.
 4. **Access lost while a page is open**: the shell does what it does today ("You no longer have access to this page.").
 5. **A manager changes the program**: the page loads it again after the live event. The scroll and the open stages stay.
+6. **A manager deletes the program, or puts it back to draft, while a member reads it** (S8): "This program is not here any more.", then the catalog. It is not the sentence of point 4: the person lost no access.
 
 ### 6.7 Keyboard, screen reader, forced colors, zoom
 
@@ -431,7 +432,7 @@ The whole editor works at 360 px. **The pattern**: one field that finds everythi
 5. "5 of 12 steps done" is a `role="status"` that speaks after a mark, not at the load.
 6. Each state has a shape and a word, also in forced colors. A border is a border, not a shadow.
 7. At 400 % zoom (320 px): one column, no sideways scroll, nothing sticky over the text.
-8. Folds open without a movement when the person asks for reduced motion. Titles have `dir="auto"`. Times come from `Intl`.
+8. Folds open without a movement when the person asks for reduced motion. A title of one line has `dir="auto"` on its words, not on its row: a title in Arabic stays beside its number or its emoji. A text of several lines has it on its block. Times come from `Intl`.
 
 Each slice with a screen adds its lines to `documentation/design/programs/release-test.md`.
 
@@ -449,16 +450,16 @@ Each slice with a screen adds its lines to `documentation/design/programs/releas
 | The lessons done among the lesson steps, the marks, the enrolment                             | 3       |
 | **`ProgramPaths`**                                                                            | **15**  |
 
-| Page (on top of its shell)          | Queries at most                                                                                                                                                 |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Every page of a community           | 1, for the entry "Programs". While no program is published, 2 more for the role of a person who is not the owner                                                |
-| The catalog                         | 4                                                                                                                                                               |
-| The page of a program               | 18: the path, the program, its door, its links                                                                                                                  |
-| A step with the program             | 19: the path, the program, the titles and the state of the lessons of the one open course, the write of the pointer. `CourseProgress` is not read then (2 less) |
-| A lesson without the parameter      | 1                                                                                                                                                               |
-| "Your programs", 10 programs        | 20                                                                                                                                                              |
-| The editor; a search of the picker  | 20; 4                                                                                                                                                           |
-| The card of the home, the dashboard | 2 each                                                                                                                                                          |
+| Page (on top of its shell)          | Queries at most                                                                                                                                                                           |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every page of a community           | 1 for the role of a member who is not the owner, and 1 for the entry "Programs" of a person who does not write the programs. The right to read the reports uses the same read of the role |
+| The catalog                         | 4                                                                                                                                                                                         |
+| The page of a program               | 18: the path, the program, its door, its links                                                                                                                                            |
+| A step with the program             | 19: the path, the program, the titles and the state of the lessons of the one open course, the write of the pointer. `CourseProgress` is not read then (2 less)                           |
+| A lesson without the parameter      | 1                                                                                                                                                                                         |
+| "Your programs", 10 programs        | 20                                                                                                                                                                                        |
+| The editor; a search of the picker  | 20; 4                                                                                                                                                                                     |
+| The card of the home, the dashboard | 2 each                                                                                                                                                                                    |
 
 The numbers do not grow with the steps. Each event gets its space and its community set before its policy is asked, as `SpaceController` does. A test counts the queries for 3 steps and for 60.
 
@@ -605,19 +606,19 @@ Stored states: `draft`, `open` (people can enter), `closed` (nobody new). "Start
 
 ## 12. The slices
 
-One branch each, in this order. **S** is about one part of a day for one builder, **M** one full day. Each has its OpenAPI, its Bruno requests, its rows in the roles and in `documentation/architecture/`, its limits, and the update of the state line of this design.
+One branch each, in this order: S1, S2, S3, S4, S6, S5, S7, S8. S6 comes before S5: the program beside a step is what a member feels at each step, and it works with the kinds of step that exist then (pages, lessons and links). S5 adds its own kinds to the bar. The names of the slices stay. **S** is about one part of a day for one builder, **M** one full day. Each has its OpenAPI, its Bruno requests, its rows in the roles and in `documentation/architecture/`, its limits, and the update of the state line of this design.
 
 0. **The prerequisite** (S), before S4: the progress of the lessons and the results of the quizzes leave the community export (section 8, point 1). Files: `ExportCommunity`, its readme, the runbook, `backend.md`, ADR 0034 and ADR 0038. Tests: `CommunityExportTest`, `UserExportTest`.
 1. **S1, a program by the API** (M): create, save the path, publish, delete and read, with pages, lessons and links, in one stage. Files: one migration, the enums, three models, `ProgramPolicy`, `ReadableSpaces`, `ProgramPaths`, five actions, `ProgramApiController`, three resources, the client library. Tests: rules 1, 2, 4 to 6, 8, 9, 12, 13.
 2. **S2, the page of a program** (S): the page and the catalog, read only, the entry in the navigation, the live event, `programs.json`. Files: `ProgramController`, `Pages/Programs/Index.tsx` and `Show.tsx`, the components of a stage and a step, `CommunityShell`, `ExportCommunity`. Tests: 5.3, `SpaceNavigationCallersTest`, `LiveUpdatePayloadsTest`, `CommunityExportTest`, the stories.
 3. **S3, the small editor** (M): the promise, the path, the picker with several choices, the minutes from the text, the order, publish and back to draft, 409. Files: `Pages/Programs/Edit.tsx`, `PathEditor`, `StepPicker`, the picker routes. Tests: a path of 40 lessons with the keyboard alone, rule 4, the leave guard.
 4. **S4, start and "Continue"** (M): the enrolment, the marks, "I know this already", "Continue", the completion, "Start here", the step in "Getting started", the export of the person, the privacy policy. Files: one migration, the actions, `ProgramCompletion`, `NextStep`, `GettingStarted`, `Community::removeUser`, `ExportUser`, the legal texts. Tests: 4.1 to 4.4 as tables of cases, rules 7, 10, 14 (without the page visit), 15, `HostedLegalTextsTest`, `LegalTemplatesTest`.
-5. **S5, every kind of step, and stages** (M): courses, events, resources, spaces, several stages, the results, "Make a program from this course". Tests: 3.6 and 4.2 for each kind, rules 2, 3, 6 and 13 again, and two that one stage cannot reach: a stage that is in the body twice (422), and a step that moves to another stage and keeps its row, also when its old stage goes.
-6. **S6, the program beside the step** (M): `ProgramContext`, the outline, the bar, "Next", the line without the parameter, the pointer at a visit. Files: the four page controllers and their pages. Tests: rules 11 and 14, the next step in another space, the page without the parameter.
+5. **S6, the program beside the step** (M): `ProgramContext`, the outline, the bar, "Next", the line without the parameter, the pointer at a visit, for the kinds of step that exist (pages, lessons, links). Files: the page controllers and their pages. Tests: rules 11 and 14, the next step in another space, the page without the parameter.
+6. **S5, every kind of step, and stages** (M): the new kinds, also in the bar of S6: courses, events, resources, spaces, several stages, the results, "Make a program from this course". Tests: 3.6 and 4.2 for each kind, rules 2, 3, 6 and 13 again, and two that one stage cannot reach: a stage that is in the body twice (422), and a step that moves to another stage and keeps its row, also when its old stage goes.
 7. **S7, the check, the door and the offer** (M): `ProgramCheck`, `access_group_program`, the page of the person outside. Tests: each line of the check, the names of the groups, the last group of a door.
-8. **S8, "Your programs" and "What comes next"** (S): the page, the card of the home, the dashboard, the main menu, the links, the archive, the order of the catalog. Tests: two communities, a link to a draft is not shown, the queries.
+8. **S8, "Your programs" and "What comes next"** (S): the page, the card of the home, the dashboard, the main menu, the links, the archive, the order of the catalog. The words for a program that goes while its page is open (6.6, point 6). Tests: two communities, a link to a draft is not shown, the queries.
 
-After S4, a team can give one real path to one real member. S1 to S8 are the first version.
+After S4, a team can give one real path to one real member, and after S6 the program goes with them from step to step. S1 to S8 are the first version.
 
 ## 13. Later, and where each attaches
 
