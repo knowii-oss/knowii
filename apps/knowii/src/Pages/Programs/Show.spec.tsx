@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { LockedSpace, Program } from '@knowii/common';
+import { AppDataProvider } from '@knowii/common';
 import { closedStepOf, programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
 import ProgramPage from './Show';
 
@@ -27,7 +28,11 @@ afterAll(() => {
   Object.defineProperty(globalThis, 'route', { value: previousRoute, writable: true });
 });
 
-const pageOf = (program: Program) => <ProgramPage community={PROGRAM_COMMUNITY} spaceGroups={[]} program={program} />;
+const pageOf = (program: Program) => (
+  <AppDataProvider>
+    <ProgramPage community={PROGRAM_COMMUNITY} spaceGroups={[]} program={program} />
+  </AppDataProvider>
+);
 const show = (program: Program) => render(pageOf(program));
 
 const LOCKED: LockedSpace = {

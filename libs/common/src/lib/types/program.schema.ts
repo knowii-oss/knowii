@@ -57,6 +57,9 @@ export const programStepSchema = z.object({
   own_title: z.string().nullable().optional(),
   target_title: z.string().nullable().optional(),
   gone: z.boolean().optional(),
+  // What the reader of the answer did, and whether the step came after their start (#1864)
+  done: z.boolean(),
+  is_new: z.boolean(),
 });
 export type ProgramStep = z.infer<typeof programStepSchema>;
 
@@ -87,6 +90,23 @@ export const programCountsSchema = z.object({
 export type ProgramCounts = z.infer<typeof programCountsSchema>;
 
 /**
+ * What the reader of the answer did in the program (#1864): always their own progress. WARNING: aligned with
+ * ProgramProgress.php
+ */
+export const programProgressSchema = z.object({
+  // Null: the person did not start the program
+  started_at: z.coerce.date().nullable(),
+  completed_at: z.coerce.date().nullable(),
+  // The next three are not in a list. The required steps that are done, also before the start
+  done: z.number().int().optional(),
+  // The cuid of the step that "Continue" opens. Null: nothing is left that the person can open
+  next_step: z.string().nullable().optional(),
+  // The steps to do that came after the day of completion
+  new_steps: z.number().int().optional(),
+});
+export type ProgramProgress = z.infer<typeof programProgressSchema>;
+
+/**
  * A program. WARNING: aligned with ProgramResource.php
  */
 export const programSchema = baseEntitySchema.extend({
@@ -97,9 +117,14 @@ export const programSchema = baseEntitySchema.extend({
   outcome: z.string().nullable(),
   description: z.string().nullable(),
   published_at: z.coerce.date().nullable(),
+  // For whom, in the words of the managers. Not null: the program is in the list "Start here"
+  start_here_for: z.string().nullable(),
   counts: programCountsSchema,
   // Not in a list
   stages: z.array(programStageSchema).optional(),
+  // Whether this person can start it now. Not in a list
+  can_start: z.boolean().optional(),
+  progress: programProgressSchema.optional(),
   // For the people who write the programs only
   state: programStateSchema.optional(),
   version: z.number().int().optional(),
@@ -121,6 +146,20 @@ export const programWordsSchema = z.object({
 export type ProgramWords = z.infer<typeof programWordsSchema>;
 
 /**
+ * The program that a member goes on with, on the community home (#1864). WARNING: aligned with RunningProgramResource.php
+ */
+export const runningProgramSchema = z.object({
+  cuid: z.string(),
+  title: z.string(),
+  slug: z.string(),
+  emoji: z.string(),
+  steps: z.number().int(),
+  done: z.number().int(),
+  next: programStepSchema,
+});
+export type RunningProgram = z.infer<typeof runningProgramSchema>;
+
+/**
  * The fields of a new program: the title is enough
  */
 export interface ProgramInput {
@@ -136,7 +175,7 @@ export interface ProgramInput {
  * A change of the fields: a missing field stays, null clears it. With the version that the client read, a program that
  * another person changed meanwhile is refused (409)
  */
-export type ProgramChanges = Partial<ProgramInput> & { expected_version?: number };
+export type ProgramChanges = Partial<ProgramInput> & { start_here_for?: string | null; expected_version?: number };
 
 /**
  * A step in the body of a path. With its `cuid`, the step keeps its row: a missing field stays, null clears it, and

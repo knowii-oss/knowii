@@ -6,12 +6,14 @@ export type GettingStartedState = (typeof GETTING_STARTED_STATES)[number];
 
 /**
  * A step of the "Getting started" card. Only the step `landing_space` has its space; `can_contribute`: the member may write
- * there
+ * there. The step `program` (#1864) says how many programs are marked "Start here", and names the program when there is one
  */
 export const gettingStartedStepSchema = z.object({
-  key: z.enum(['profile', 'landing_space', 'first_post']),
+  key: z.enum(['profile', 'landing_space', 'program', 'first_post']),
   done: z.boolean(),
   space: z.object({ cuid: z.string(), name: z.string(), slug: z.string(), type: spaceTypeSchema, can_contribute: z.boolean() }).optional(),
+  programs: z.number().int().optional(),
+  program: z.object({ cuid: z.string(), title: z.string(), slug: z.string() }).optional(),
 });
 export type GettingStartedStep = z.infer<typeof gettingStartedStepSchema>;
 

@@ -5,10 +5,12 @@ import { FaRoute } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
+import { LeaveProgram } from '@/Components/Programs/LeaveProgram';
 import { shownSteps } from '@/Components/Programs/program-steps';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { ProgramHeader } from '@/Components/Programs/ProgramHeader';
 import { ProgramSteps } from '@/Components/Programs/ProgramSteps';
+import { useProgramProgress } from '@/Components/Programs/use-program-progress';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 
 interface Props {
@@ -22,10 +24,16 @@ interface Props {
 }
 
 /**
- * The page of a program (#1862, design 6.2), to read. The shell loads the program again after a live event: the scroll and
+ * The page of a program (#1862, design 6.2): what it gives, and what the person did in it (#1864). The shell loads the program again after a live event: the scroll and
  * the open fold stay
  */
-export default function ProgramPage({ community, spaceGroups, program }: Props) {
+export default function ProgramPage({ community, spaceGroups, program: loaded }: Props) {
+  // Another program is another page: Inertia keeps the component when only the address changes
+  return <TheProgram key={loaded.cuid} community={community} spaceGroups={spaceGroups} program={loaded} />;
+}
+
+function TheProgram({ community, spaceGroups, program: loaded }: Props) {
+  const { program, follow } = useProgramProgress(community, loaded);
   const titleId = useId();
   const stage = program.stages?.[0];
   return (
@@ -48,9 +56,12 @@ export default function ProgramPage({ community, spaceGroups, program }: Props) 
     >
       <CommunityShell community={community} spaceGroups={spaceGroups}>
         <article aria-labelledby={titleId} className="readable-width flex flex-col gap-10">
-          <ProgramHeader community={community} program={program} titleId={titleId} />
+          <ProgramHeader community={community} program={program} titleId={titleId} follow={follow} />
           {/* The facts say that a draft has no steps yet */}
-          {stage && shownSteps(stage.steps).length > 0 && <ProgramSteps community={community} stage={stage} />}
+          {stage && shownSteps(stage.steps).length > 0 && (
+            <ProgramSteps community={community} stage={stage} progress={program.progress} follow={follow} />
+          )}
+          <LeaveProgram program={program} follow={follow} />
         </article>
       </CommunityShell>
     </AppLayout>

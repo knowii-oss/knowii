@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PROGRAM_WORDS, roundTimeText, timeText } from './program-words';
+import { dayText, PROGRAM_WORDS, roundTimeText, timeText } from './program-words';
+
+const NO_BREAK = '\u00a0';
 
 // A number stays with its unit on one line
 const joined = (text: string) => text.replace(/(\d+) (h|min)\b/g, '$1\u00A0$2');
@@ -42,5 +44,26 @@ describe('the facts of a program (#1862)', () => {
   it('counts one and several', () => {
     expect([1, 2].map(PROGRAM_WORDS.closedSteps)).toEqual(['1 step is not open for you yet', '2 steps are not open for you yet']);
     expect([1, 2].map(PROGRAM_WORDS.goneSteps)).toEqual(['1 step lost its page.', '2 steps lost their page.']);
+  });
+});
+
+describe('the progress of a person (#1864)', () => {
+  it('says a day without its year in this year, and with it in another one', () => {
+    const today = new Date(2026, 11, 26);
+    expect(dayText(new Date(2026, 2, 3, 12), today).replaceAll(NO_BREAK, ' ')).toBe('3 March');
+    // A prop of a page is a text
+    expect(dayText(new Date(2025, 2, 3, 12).toISOString(), today).replaceAll(NO_BREAK, ' ')).toBe('3 March 2025');
+  });
+
+  it('counts one and several', () => {
+    expect([PROGRAM_WORDS.stepsDone(0, 1), PROGRAM_WORDS.stepsDone(3, 7)]).toEqual(['0 of 1 step done', '3 of 7 steps done']);
+    expect([1, 2].map(PROGRAM_WORDS.newSteps)).toEqual(['1 step is new since then.', '2 steps are new since then.']);
+    expect([1, 2].map(PROGRAM_WORDS.markedAsDone)).toEqual(['1 step marked as done.', '2 steps marked as done.']);
+  });
+
+  it('says that the day goes with a leave after the end', () => {
+    expect(PROGRAM_WORDS.leaveText(new Date(new Date().getFullYear(), 2, 3, 12)).replaceAll(NO_BREAK, ' ')).toBe(
+      'What you marked as done stays. The day you completed it, 3 March, goes.',
+    );
   });
 });

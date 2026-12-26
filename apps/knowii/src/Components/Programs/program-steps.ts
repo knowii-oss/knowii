@@ -110,6 +110,12 @@ export function firstOpenStep(community: CommunityAddress, { stages = [] }: Prog
 }
 
 /**
+ * The step that "Continue" opens for this person, as the server says it (#1864)
+ */
+export const nextStepOf = ({ stages = [], progress }: Program): ProgramStep | null =>
+  stages.flatMap((stage) => stage.steps).find((step) => step.cuid === progress?.next_step) ?? null;
+
+/**
  * The first space that shows itself locked to this person among the closed required steps. Null when none does
  */
 export const firstWayIn = ({ stages = [] }: Program): LockedSpace | null =>

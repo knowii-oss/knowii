@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { programSchema, programStepSchema } from './program.schema';
+import { programSchema, programStepSchema, runningProgramSchema } from './program.schema';
 
-const step = { cuid: 's1', type: 'lesson', title: null, minutes: null, required: true, only_if: null, can_open: false } as const;
+const step = {
+  cuid: 's1',
+  type: 'lesson',
+  title: null,
+  minutes: null,
+  required: true,
+  only_if: null,
+  can_open: false,
+  done: false,
+  is_new: false,
+} as const;
 const space = { cuid: 'sp1', name: 'Course', slug: 'course', emoji: '', type: 'course', space_group_cuid: 'g1', locked: true } as const;
 
 describe('a step of a program (#1861)', () => {
@@ -33,6 +43,7 @@ describe('a program (#1861)', () => {
     outcome: null,
     description: null,
     published_at: null,
+    start_here_for: null,
     created_at: '2026-12-26T10:00:00.000000Z',
     updated_at: '2026-12-26T10:00:00.000000Z',
     counts: { stages: 1, steps: 4, minutes: null },
@@ -50,5 +61,29 @@ describe('a program (#1861)', () => {
       closed: 1,
     });
     expect(programSchema.safeParse({ ...program, state: 'hidden' }).success).toBe(false);
+  });
+
+  it('reads the progress of the reader: the dates in a list, and what is done with the path (#1864)', () => {
+    const at = '2026-12-26T10:00:00.000000Z';
+    const progress = { started_at: at, completed_at: null };
+    expect(programSchema.parse({ ...program, start_here_for: 'You are new', progress })).toMatchObject({
+      start_here_for: 'You are new',
+      progress: { started_at: new Date(at), completed_at: null },
+    });
+    expect(
+      programSchema.parse({ ...program, can_start: true, progress: { ...progress, done: 2, next_step: 's3', new_steps: 0 } }).progress,
+    ).toEqual({
+      started_at: new Date(at),
+      completed_at: null,
+      done: 2,
+      next_step: 's3',
+      new_steps: 0,
+    });
+  });
+
+  it('reads the program of the community home (#1864)', () => {
+    const running = { cuid: 'pr1', title: 'Notes that work', slug: 'notes-that-work', emoji: '', steps: 4, done: 1, next: step };
+    expect(runningProgramSchema.parse(running)).toEqual(running);
+    expect(runningProgramSchema.safeParse({ ...running, next: null }).success).toBe(false);
   });
 });

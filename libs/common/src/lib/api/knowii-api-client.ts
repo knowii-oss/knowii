@@ -79,6 +79,11 @@ import {
   COMMUNITY_PROGRAM_TARGETS_API_PATH,
   COMMUNITY_PROGRAM_TARGETS_AT_API_PATH,
   COMMUNITY_PROGRAM_UNPUBLISH_API_PATH,
+  COMMUNITY_API_PARAM_PROGRAM_STAGE,
+  COMMUNITY_API_PARAM_PROGRAM_STEP,
+  COMMUNITY_PROGRAM_ENROLMENT_API_PATH,
+  COMMUNITY_PROGRAM_STAGE_MARKS_API_PATH,
+  COMMUNITY_PROGRAM_STEP_MARK_API_PATH,
   COMMUNITY_PROGRAMS_API_PATH,
   COMMUNITY_MEMBER_TAG_API_PATH,
   COMMUNITY_MEMBER_TAG_MEMBERS_API_PATH,
@@ -324,6 +329,18 @@ const memberTagPath = (communityCuid: string, tagCuid: string, path = COMMUNITY_
   });
 const programPath = (communityCuid: string, programCuid: string, path = COMMUNITY_PROGRAM_API_PATH) =>
   apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [COMMUNITY_API_PARAM_PROGRAM]: programCuid });
+const programStepMarkPath = (communityCuid: string, programCuid: string, stepCuid: string) =>
+  apiPath(COMMUNITY_PROGRAM_STEP_MARK_API_PATH, {
+    [SPACE_API_PARAM_COMMUNITY]: communityCuid,
+    [COMMUNITY_API_PARAM_PROGRAM]: programCuid,
+    [COMMUNITY_API_PARAM_PROGRAM_STEP]: stepCuid,
+  });
+const programStageMarksPath = (communityCuid: string, programCuid: string, stageCuid: string) =>
+  apiPath(COMMUNITY_PROGRAM_STAGE_MARKS_API_PATH, {
+    [SPACE_API_PARAM_COMMUNITY]: communityCuid,
+    [COMMUNITY_API_PARAM_PROGRAM]: programCuid,
+    [COMMUNITY_API_PARAM_PROGRAM_STAGE]: stageCuid,
+  });
 const inviteLinkPath = (communityCuid: string, linkCuid: string, path = COMMUNITY_INVITE_LINK_API_PATH) =>
   apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [COMMUNITY_API_PARAM_INVITE_LINK]: linkCuid });
 const inviteLinkTokenPath = (token: string, path = INVITE_LINK_API_PATH) => apiPath(path, { [INVITE_LINK_API_PARAM_TOKEN]: token });
@@ -1841,6 +1858,59 @@ export const knowiiApiClient = {
         ),
       remove: (communityCuid: string, programCuid: string): Promise<ApiResult<void>> =>
         apiRequest('delete', programPath(communityCuid, programCuid), null, 'Failed to delete the program.'),
+      /**
+       * The next six are about the progress of the current user (#1864). Start the program: a second start changes nothing
+       */
+      start: (communityCuid: string, programCuid: string): Promise<ApiResult<Program>> =>
+        apiRequest(
+          'put',
+          programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_ENROLMENT_API_PATH),
+          programSchema,
+          'Failed to start the program.',
+        ),
+      /**
+       * Leave the program. With `forget`, the marks on its steps go too, not the lessons that are done
+       */
+      leave: (communityCuid: string, programCuid: string, forget: boolean): Promise<ApiResult<void>> =>
+        apiRequest(
+          'delete',
+          programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_ENROLMENT_API_PATH),
+          null,
+          'Failed to leave the program.',
+          { forget },
+        ),
+      markStep: (communityCuid: string, programCuid: string, stepCuid: string): Promise<ApiResult<Program>> =>
+        apiRequest('put', programStepMarkPath(communityCuid, programCuid, stepCuid), programSchema, 'Failed to mark the step as done.'),
+      unmarkStep: (communityCuid: string, programCuid: string, stepCuid: string): Promise<ApiResult<Program>> =>
+        apiRequest(
+          'delete',
+          programStepMarkPath(communityCuid, programCuid, stepCuid),
+          programSchema,
+          'Failed to mark the step as not done.',
+        ),
+      /**
+       * "I know this already": mark every required step of the stage that is open. `metadata.marked` holds the steps that this call marked
+       */
+      markStage: (
+        communityCuid: string,
+        programCuid: string,
+        stageCuid: string,
+      ): Promise<ApiResult<{ data: Program; metadata: { marked: string[] } }>> =>
+        apiRequestWith(
+          'put',
+          programStageMarksPath(communityCuid, programCuid, stageCuid),
+          programSchema,
+          z.object({ marked: z.array(z.string()) }),
+          'Failed to mark the steps as done.',
+        ),
+      unmarkStage: (communityCuid: string, programCuid: string, stageCuid: string, steps: string[]): Promise<ApiResult<Program>> =>
+        apiRequest(
+          'delete',
+          programStageMarksPath(communityCuid, programCuid, stageCuid),
+          programSchema,
+          'Failed to mark the steps as not done.',
+          { steps },
+        ),
     },
     memberTags: {
       /**

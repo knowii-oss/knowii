@@ -13,7 +13,10 @@ const program = {
   created_at: '2026-12-26T10:00:00.000000Z',
   updated_at: '2026-12-26T10:00:00.000000Z',
   counts: { stages: 0, steps: 0, minutes: null, closed: 0 },
+  start_here_for: null,
   stages: [],
+  can_start: false,
+  progress: { started_at: null, completed_at: null, done: 0, next_step: null, new_steps: 0 },
   state: 'draft',
   version: 3,
 };
@@ -106,5 +109,39 @@ describe('the calls of the programs (#1861, ADR 0085)', () => {
     fetchMock = answer({ message: 'Course', data: { ...course, sections: [{ title: null, lessons: [lesson] }] } });
     expect(await programs.targetCourse('c1', 's1')).toMatchObject({ ok: true, data: { sections: [{ title: null, lessons: [lesson] }] } });
     expect(callOf(fetchMock)).toEqual(['GET', '/api/v1/communities/c1/program-targets/course/s1', undefined]);
+  });
+
+  it('starts, marks and leaves for the person of the session only: no call names another one (#1864)', async () => {
+    const progress = { started_at: '2026-12-26T10:00:00.000000Z', completed_at: null, done: 1, next_step: 's2', new_steps: 0 };
+    const body = { message: 'Done', data: { ...program, progress } };
+    const url = '/api/v1/communities/c1/programs/p1';
+
+    let fetchMock = answer(body);
+    expect(await programs.start('c1', 'p1')).toMatchObject({
+      ok: true,
+      data: { progress: { started_at: new Date(progress.started_at), next_step: 's2' } },
+    });
+    expect(callOf(fetchMock)).toEqual(['PUT', `${url}/enrolment`, undefined]);
+
+    fetchMock = answer(null, 204);
+    expect(await programs.leave('c1', 'p1', true)).toMatchObject({ ok: true });
+    expect(callOf(fetchMock)).toEqual(['DELETE', `${url}/enrolment`, { forget: true }]);
+
+    fetchMock = answer(body);
+    await programs.markStep('c1', 'p1', 's1');
+    expect(callOf(fetchMock)).toEqual(['PUT', `${url}/steps/s1/mark`, undefined]);
+    fetchMock = answer(body);
+    await programs.unmarkStep('c1', 'p1', 's1');
+    expect(callOf(fetchMock)).toEqual(['DELETE', `${url}/steps/s1/mark`, undefined]);
+
+    fetchMock = answer({ ...body, metadata: { marked: ['s2'] } });
+    expect(await programs.markStage('c1', 'p1', 'g1')).toMatchObject({
+      ok: true,
+      data: { data: { cuid: 'p1' }, metadata: { marked: ['s2'] } },
+    });
+    expect(callOf(fetchMock)).toEqual(['PUT', `${url}/stages/g1/marks`, undefined]);
+    fetchMock = answer(body);
+    await programs.unmarkStage('c1', 'p1', 'g1', ['s2']);
+    expect(callOf(fetchMock)).toEqual(['DELETE', `${url}/stages/g1/marks`, { steps: ['s2'] }]);
   });
 });
