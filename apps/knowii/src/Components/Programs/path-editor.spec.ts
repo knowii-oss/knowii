@@ -411,6 +411,25 @@ describe('two managers', () => {
     expect(yoursOf('steps', before, mine)).toEqual(['1 step removed: Step a']);
   });
 
+  it('names the steps that this person moved, as few as explain the new order', () => {
+    const { steps } = draft([...'abcdefgh'].map((cuid) => managed(cuid)));
+    const orderOf = (names: string) => {
+      const now = names.split('').map((name) => steps.find((step) => step.cuid === name) as EditStep);
+      return yoursOf('steps', { ...EMPTY_DRAFT, steps }, { ...EMPTY_DRAFT, steps: now }).map((text) =>
+        text.replace(/[\u2066-\u2069]/g, ''),
+      );
+    };
+    expect(orderOf('abcdefgh')).toEqual([]);
+    expect(orderOf('bcdefgah')).toEqual(['you moved Step a after Step g']);
+    expect(orderOf('gabcdefh')).toEqual(['you moved Step g to the first place']);
+    expect(orderOf('bacdefgh')).toEqual(['you moved Step a after Step b']);
+    expect(orderOf('cdabefhg')).toEqual(['you moved Step a, Step b, and Step g']);
+    expect(orderOf('hgfedcba')).toEqual(['you moved 7 steps']);
+    // What was removed is no move
+    expect(orderOf('bcdefgh')).toEqual(['1 step removed: Step a']);
+    expect(orderOf('cbdefgh')).toEqual(['you moved Step b after Step c', '1 step removed: Step a']);
+  });
+
   it('keeps both when they changed other parts', () => {
     const theirs = draft([managed('b'), managed('a'), closed('c')], { outcome: 'ten notes' });
     const mine = { ...before, words: { ...before.words, title: 'Mine' } };
