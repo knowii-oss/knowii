@@ -138,6 +138,9 @@ export const PROGRAM_WORDS = {
   lastStep: 'This is the last step.',
   lastOpenStep: 'This is the last step that is open for you.',
   stepsLeft: (count: number) => (count === 1 ? '1 step before it is not done yet.' : `${count} steps before it are not done yet.`),
+  // The line on a page that has no program in its address: "Step 4 of Notes that work. Go on there."
+  stepIn: (number: number | null) => (number === null ? 'Optional step of' : `Step ${number} of`),
+  goOnThere: 'Go on there.',
   // After a web address opened from the page of the step before it
   inOtherTab: (place: string) => `${place}, open in another tab`,
   goOnFromHere: 'Did it? Then go on from here.',

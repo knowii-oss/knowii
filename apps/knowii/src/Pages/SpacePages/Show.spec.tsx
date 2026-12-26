@@ -68,6 +68,7 @@ const props = {
   quiz: null,
   pages: null,
   program: null,
+  inProgram: null,
 };
 
 describe('SpacePage', () => {

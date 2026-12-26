@@ -28,6 +28,8 @@ import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { StepEnd } from '@/Components/Programs/StepEnd';
+import type { InProgram } from '@/Components/Programs/InProgramLine';
+import { InProgramLine } from '@/Components/Programs/InProgramLine';
 import { ProgramOutline } from '@/Components/Programs/ProgramOutline';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { useProgramBeside } from '@/Components/Programs/use-program-beside';
@@ -60,6 +62,8 @@ interface Props {
   quiz: LessonQuizData | null;
   // The program that the reader follows from step to step (#1866), when the address has it; null without one
   program: Program | null;
+  // The program that the reader follows and that has this page as a step, when the address has no program
+  inProgram: InProgram | null;
   permissions: { canManagePages: boolean };
 }
 
@@ -263,6 +267,17 @@ export default function SpacePage(props: Props) {
                     Delete
                   </Button>
                 </div>
+              )}
+              {!beside && props.inProgram && (
+                <InProgramLine
+                  inProgram={props.inProgram}
+                  href={route(PAGE_URL, {
+                    communitySlug: community.slug,
+                    spaceSlug: space.slug,
+                    pageSlug: page.slug,
+                    program: props.inProgram.slug,
+                  })}
+                />
               )}
             </header>
             {/* The place under the header, for the path that the page is a part of: the title stays the first thing on a
