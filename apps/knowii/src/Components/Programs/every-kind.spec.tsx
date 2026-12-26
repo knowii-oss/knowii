@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
@@ -50,7 +50,9 @@ vi.mock('@/Components/Spaces/CommunityShell', () => ({
     </div>
   ),
 }));
-vi.mock('@/Components/Spaces/SpaceHeader', () => ({ SpaceHeader: ({ space }: { space: Space }) => <h1>{space.name}</h1> }));
+vi.mock('@/Components/Spaces/SpaceHeader', () => ({
+  SpaceHeader: ({ space, folds }: { space: Space; folds?: boolean | 'low' }) => <h1 data-folds={String(folds)}>{space.name}</h1>,
+}));
 vi.mock('@/Components/Comments/CommentSection', () => ({ CommentSection: () => <p>The comments</p> }));
 vi.mock('@/Components/Chat/ChatSpace', () => ({
   ChatSpace: () => (
@@ -558,7 +560,7 @@ describe('a step that is a whole space (#1865)', () => {
     expect(screen.queryByRole('link', { name: /^Next:/ })).toBeNull();
     expect(screen.queryByText(COMPLETED)).toBeNull();
     // The region is there before its words, so a screen reader says them
-    const [region] = bar().getAllByRole('status');
+    const [, region] = bar().getAllByRole('status');
     expect(region).toBeEmptyDOMElement();
     await userEvent.click(button('Mark as done'));
 
@@ -625,13 +627,103 @@ describe('a step that is a whole space (#1865)', () => {
     expect(nextLink()).not.toHaveAttribute('aria-busy');
   });
 
-  it('opens a web address in a new tab, and marks nothing', async () => {
-    showSpace([FIRST, SPACE, LINK]);
-    expect(nextLink()).toHaveAttribute('href', 'https://example.com/read');
-    expect(nextLink()).toHaveAttribute('target', '_blank');
-    expect(nextLink()).toHaveAccessibleName(/\(opens in a new tab\)$/);
+  describe('with a web address after it', () => {
+    const region = () => bar().getAllByRole('status')[0] as HTMLElement;
+
+    it('opens it in a new tab, marks nothing, and goes on from there as the end of every other step does', async () => {
+      showSpace([FIRST, SPACE, LINK, LAST]);
+      expect(region()).toBeEmptyDOMElement();
+      expect(nextLink()).toHaveAttribute('href', 'https://example.com/read');
+      expect(nextLink()).toHaveAttribute('target', '_blank');
+      expect(nextLink()).toHaveAccessibleName(/\(opens in a new tab\)$/);
+      await userEvent.click(nextLink());
+      expect(markStep).not.toHaveBeenCalled();
+
+      expect(region()).toHaveTextContent('Step 3 of 4, open in another tabRead thisDid it? Then go on from here.');
+      expect(bar().getByRole('link', { name: 'Open it again (opens in a new tab)' })).toHaveAttribute('href', 'https://example.com/read');
+      // One way on, one thing to do, and the focus is on it
+      expect(nextLink()).toHaveAccessibleName(/^Done, next: Use a template/);
+      expect(nextLink()).toHaveFocus();
+      expect([isStrong(button('Mark as done')), isStrong(nextLink())]).toEqual([false, true]);
+      expect(await violations()).toEqual([]);
+
+      await userEvent.click(nextLink());
+      // The web address, and not the chat
+      expect(markStep).toHaveBeenCalledExactlyOnceWith('c1', 'p1', 'web');
+      await waitFor(() => expect(router.visit).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('page-last'), expect.anything()));
+    });
+
+    it('takes a press of the middle button as an opened address, and no other one', () => {
+      showSpace([FIRST, SPACE, LINK, LAST]);
+      fireEvent(nextLink(), new MouseEvent('auxclick', { bubbles: true, button: 2 }));
+      expect(region()).toBeEmptyDOMElement();
+      fireEvent(nextLink(), new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+      expect(region()).toHaveTextContent('Did it? Then go on from here.');
+    });
+
+    it('stays when the mark of the address is refused, says it, and lets the person go on without it', async () => {
+      markStep.mockResolvedValue({ ok: false, status: 500, message: 'This did not work', errors: {} });
+      showSpace([FIRST, SPACE, LINK, LAST]);
+      await userEvent.click(nextLink());
+      await userEvent.click(nextLink());
+      expect(await bar().findByText('Step 3 is not marked as done.')).toBeInTheDocument();
+      expect(button('Try again')).toBeInTheDocument();
+      expect(router.visit).not.toHaveBeenCalled();
+      expect(nextLink()).toHaveAccessibleName(/^Next: Use a template/);
+    });
+
+    it('shows the end of the program after it, in the bar and one time', async () => {
+      showSpace([FIRST, { ...SPACE, done: true }, LINK]);
+      await userEvent.click(nextLink());
+      expect(bar().getByText('This is the last step.')).toBeInTheDocument();
+      await userEvent.click(button('Mark as done'));
+      expect(await screen.findAllByText(COMPLETED)).toHaveLength(1);
+      expect(screen.getByText(COMPLETED).closest('[role="status"]')).not.toBeNull();
+      expect(bar().getByRole('link', { name: 'See the other programs' })).toBeInTheDocument();
+      expect(button('Undo')).toHaveFocus();
+      expect(await violations()).toEqual([]);
+    });
+
+    it('comes back to this step when it is the only one that is left', async () => {
+      showSpace([FIRST, SPACE, LINK]);
+      await userEvent.click(nextLink());
+      const [, markOfTheAddress] = screen.getAllByRole('button', { name: 'Mark as done' });
+      expect(markOfTheAddress).toHaveFocus();
+      await userEvent.click(markOfTheAddress as HTMLElement);
+      expect(markStep).toHaveBeenCalledExactlyOnceWith('c1', 'p1', 'web');
+      expect(await screen.findByText('Only this step is left.')).toBeInTheDocument();
+      expect(region()).toBeEmptyDOMElement();
+      expect(isStrong(button('Mark as done'))).toBe(true);
+      expect(nextLink()).toHaveAccessibleName(/^Next: Read this/);
+    });
+  });
+
+  it('keeps the focus in the bar of a whole course after a web address that ends the program', async () => {
+    showSpace([FIRST, courseStep(3, { done: true }), LINK], COURSE, ['l1', 'l2', 'l3']);
     await userEvent.click(nextLink());
-    expect(markStep).not.toHaveBeenCalled();
+    await userEvent.click(button('Mark as done'));
+    expect(await bar().findByText(COMPLETED)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Step 2 of 3/ })).toHaveFocus();
+  });
+
+  it('cuts the words for a screen reader with the box of the bar, so the page does not scroll to the side', () => {
+    showSpace([FIRST, SPACE, LAST]);
+    // jsdom has no layout: such words are placed from the next box with `relative`, and only a box around them cuts them
+    const hidden = [...nextLink().querySelectorAll('.sr-only')].at(-1);
+    expect(hidden).toHaveTextContent(/^, Page/);
+    expect(hidden?.closest('.relative')).toHaveClass('overflow-hidden');
+    expect(screen.getByRole('navigation')).toContainElement(hidden?.closest('.relative') as HTMLElement);
+  });
+
+  it('folds the header of a chat in a low window too, so the message field stays in it (#1598)', () => {
+    const { unmount } = showSpace([FIRST, SPACE, LAST]);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveAttribute('data-folds', 'low');
+    unmount();
+    const { unmount: again } = showSpace(null);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveAttribute('data-folds', 'true');
+    again();
+    showSpace([FIRST, courseStep(1), LAST], COURSE);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveAttribute('data-folds', 'false');
   });
 
   it('takes a double click as one press, and gives the strong look to the one thing to do', async () => {
@@ -821,7 +913,7 @@ describe('a lesson of a whole course (#1865)', () => {
 
   it('says it for the quiz of the only lesson that is left too', () => {
     showLesson([FIRST, courseStep(2)], 3, ['l1', 'l2'], { quiz: QUIZ });
-    expect(end()).toHaveTextContent('This is the last lesson of the course. You did not do the quiz.');
+    expect(end()).toHaveTextContent('This is the last step. You did not do the quiz.');
     expect(isStrong(button('Mark as done'))).toBe(false);
   });
 
@@ -843,13 +935,44 @@ describe('a lesson of a whole course (#1865)', () => {
     await waitFor(() => expect(router.visit).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('page-last'), expect.anything()));
   });
 
-  it('marks the last lesson when the next step opens in another tab, and only once', async () => {
-    showLesson([FIRST, courseStep(2), LINK], 3, ['l1', 'l2']);
+  it('marks the last lesson when the next step opens in another tab, and goes on from there', async () => {
+    complete.mockResolvedValue({ ok: true, message: 'Done', data: progressOf(['l1', 'l2', 'l3']) });
+    showLesson([FIRST, courseStep(2), LINK, LAST], 3, ['l1', 'l2']);
     expect(nextLink()).toHaveAttribute('target', '_blank');
     await userEvent.click(nextLink());
-    await userEvent.click(nextLink());
     expect(complete).toHaveBeenCalledExactlyOnceWith('c1', 'basics', 'l3');
-    expect(router.visit).not.toHaveBeenCalled();
+    expect(end()).toHaveTextContent('Step 3 of 4, open in another tabRead thisDid it? Then go on from here.');
+    expect(nextLink()).toHaveFocus();
+    expect(await screen.findByText('Lesson 3 is done')).toBeInTheDocument();
+    expect(markStep).not.toHaveBeenCalled();
+    expect(await violations()).toEqual([]);
+
+    expect(nextLink()).toHaveAccessibleName(/^Done, next: Use a template/);
+    await userEvent.click(nextLink());
+    expect(markStep).toHaveBeenCalledExactlyOnceWith('c1', 'p1', 'web');
+    expect(complete).toHaveBeenCalledOnce();
+    await waitFor(() => expect(router.visit).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('page-last'), expect.anything()));
+  });
+
+  it('comes back to the lesson, with the focus on its mark, when only its mark is left after the web address', async () => {
+    complete.mockResolvedValue({ ok: false, status: 500, message: 'This did not work', errors: {} });
+    showLesson([FIRST, courseStep(2), LINK], 3, ['l1', 'l2']);
+    await userEvent.click(nextLink());
+    await waitFor(() => expect(complete).toHaveBeenCalledOnce());
+    const [markOfTheAddress] = within(end()).getAllByRole('button', { name: 'Mark as done' });
+    await userEvent.click(markOfTheAddress as HTMLElement);
+    expect(markStep).toHaveBeenCalledExactlyOnceWith('c1', 'p1', 'web');
+    expect(await within(end()).findByText('Only this step is left.')).toBeInTheDocument();
+    expect(button('Mark as done')).toHaveFocus();
+  });
+
+  it('shows the end after a web address as the last thing to do, one time', async () => {
+    showLesson([FIRST, courseStep(3, { done: true }), LINK], 3, ['l1', 'l2', 'l3']);
+    await userEvent.click(nextLink());
+    await userEvent.click(button('Mark as done'));
+    expect(await within(end()).findByText(COMPLETED)).toBeInTheDocument();
+    expect(screen.getAllByText(COMPLETED)).toHaveLength(1);
+    expect(within(end()).getByRole('link', { name: 'See the other programs' })).toBeInTheDocument();
   });
 
   it('leads from the last lesson back to a step that is left', () => {
@@ -945,7 +1068,9 @@ describe('a lesson of a whole course (#1865)', () => {
 
   it('says no word of the end before the server says that the course is done', () => {
     showLesson([FIRST, courseStep(2)], 3, ['l1', 'l2']);
-    expect(screen.getByText('This is the last lesson of the course.')).toBeInTheDocument();
+    // As every other kind of step says it, and not that only the course ends
+    expect(screen.getByText('This is the last step.')).toBeInTheDocument();
+    expect(screen.queryByText('This is the last lesson of the course.')).toBeNull();
     expect(screen.queryByText(/^You did everything/)).toBeNull();
   });
 
