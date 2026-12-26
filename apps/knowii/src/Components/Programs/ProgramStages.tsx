@@ -4,7 +4,17 @@ import type { Community, Program, ProgramStage } from '@knowii/common';
 import { FaChevronDown, FaCircleCheck } from 'react-icons/fa6';
 import { cn, StepList } from '@/Components/ui';
 import { KnowAlready } from './KnowAlready';
-import { firstWayIn, hasOpenStep, isComplete, isStageDone, nextEventOf, nextStepOf, shownSteps, stageOf } from './program-steps';
+import {
+  firstWayIn,
+  hasOpenStep,
+  isComplete,
+  isStageDone,
+  nextEventOf,
+  nextStepOf,
+  shownSteps,
+  stageOf,
+  takesResult,
+} from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 import { EndLine, useStepItems } from './ProgramSteps';
 import { ResultMark } from './ResultMark';
@@ -165,7 +175,7 @@ function StageRow({ stage, number, open, isCurrent, follow, isEnded, onToggle, c
         />
       </div>
       {open && <div id={`${id}-steps`}>{children(`${id}-title`)}</div>}
-      {follow && result !== null && (open || asks) && (
+      {follow && takesResult(stage) && (open || asks) && (
         <div className="border-t border-border px-4 pt-3 pb-2">
           <ResultMark stage={stage} follow={follow} className="gap-4 pl-0.5" />
         </div>

@@ -16,6 +16,7 @@ import {
   stepHref,
   stepListItem,
   stepOfPage,
+  stagesWithResults,
   stepPlace,
   wayOn,
 } from './program-steps';
@@ -388,5 +389,13 @@ describe('the end of a stage (#1865)', () => {
 
   it('is nothing for a program with one stage', () => {
     expect(endOfStage(stagedOf([first]), b, null)).toBeNull();
+  });
+
+  it('gives no result of a stage whose steps all lost what they point at', () => {
+    const [ends, lost] = [
+      { ...second, result: 'ten links' },
+      programStageOf('s3', [programStepOf('d', { gone: true })], { title: 'Share', result: 'one talk' }),
+    ];
+    expect(stagesWithResults(stagedOf([first, ends, lost])).map((stage) => stage.cuid)).toEqual(['s1', 's2']);
   });
 });
