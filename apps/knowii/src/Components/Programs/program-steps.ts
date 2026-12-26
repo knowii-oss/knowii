@@ -188,7 +188,8 @@ export function stepListItem(community: CommunityAddress, step: ProgramStep, pro
     title: step.title ?? PROGRAM_WORDS.closedStep(step.type),
     // Without a title, the type is in the place of the title
     about: step.title !== null ? aboutOf(step, clock) : step.did_lessons ? PROGRAM_WORDS.didLessons : undefined,
-    note: step.only_if ?? undefined,
+    // Only a person who can see the draft has the step
+    note: step.event?.state === 'draft' ? PROGRAM_WORDS.draftEvent : (step.only_if ?? undefined),
     // A step that nobody can do now has no number
     ...(program ? { number: numberOf(program, step) } : {}),
   };

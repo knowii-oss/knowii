@@ -507,7 +507,6 @@ describe('every kind of target (#1865)', () => {
     ['an event with a replay', { event }, false],
     ['an event over without a replay', { event: { ...event, has_replay: false } }, true],
     ['a cancelled event', { event: { ...event, state: 'cancelled' } }, true],
-    ['a draft event', { event: { ...event, state: 'draft' } }, true],
     ['a course with lessons', { lessons: 1 }, false],
     ['a course without a lesson', { lessons: 0 }, true],
   ])('%s: nobody can do it now, or somebody can', (_what, changes, holds) => {
@@ -517,6 +516,17 @@ describe('every kind of target (#1865)', () => {
     const preview = previewOf({ ...EMPTY_DRAFT, steps: [step] }, null);
     expect(preview.counts.steps).toBe(holds ? 0 : 1);
     expect(preview.stages?.[0]?.steps[0]?.counts).toBe(holds ? false : undefined);
+  });
+
+  it('leaves an event that is a draft out of the view of a member, and keeps its row without a number', () => {
+    const draftEvent = { ...newStep(PAGE), event: { ...event, state: 'draft' as const } };
+    const page = newStep(PAGE);
+    expect(isOnHold(draftEvent)).toBe(true);
+    expect(numbersOf([draftEvent, page])).toEqual([null, 1]);
+    const preview = previewOf({ ...EMPTY_DRAFT, steps: [draftEvent, page] }, null);
+    expect(preview.counts.steps).toBe(1);
+    expect(preview.stages?.[0]?.steps.map((step) => step.cuid)).toEqual([page.key]);
+    expect(previewOf({ ...EMPTY_DRAFT, steps: [draftEvent] }, null).stages).toEqual([]);
   });
 
   it('starts, in the view of a member, with what they can do now: not with an event to come', () => {
