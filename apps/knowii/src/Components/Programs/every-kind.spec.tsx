@@ -372,6 +372,13 @@ describe('a step that is a whole space (#1865)', () => {
     expect(markStep).not.toHaveBeenCalled();
   });
 
+  it('names the space of the next step too, when it is another one', () => {
+    showSpace([FIRST, SPACE, { ...RESOURCE, cuid: 'next', title: 'Watch this' }]);
+    const name = 'Next: Watch this, Video, 10\u00A0min, in Library';
+    expect(nextLink()).toHaveAccessibleName(name);
+    expect(nextLink()).toHaveAttribute('title', name);
+  });
+
   it('opens the steps under the bar, and names the place of this one', async () => {
     showSpace([FIRST, SPACE, LAST]);
     const places = button(`Step 2 of 3 ${SPACE.title}`);

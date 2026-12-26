@@ -1,6 +1,6 @@
 # Programs and cohorts design for the Knowii Platform (2026-12-25)
 
-Status: Accepted (2026-12-25). Built: slice 1, a program by the API (#1861), slice 2, the page of a program and the catalog (#1862), slice 3, the small editor (#1863), slice 4, start and "Continue" (#1864), and slice 6, the program beside the step (#1866), before slice 5. Tracking issue: #1835. Decision record: [ADR 0085](../../adr/0085-a-program-points-at-its-steps-and-opens-nothing.md). Cohorts get their own decision record before their build (section 11).
+Status: Accepted (2026-12-25). Built: slice 1, a program by the API (#1861), slice 2, the page of a program and the catalog (#1862), slice 3, the small editor (#1863), slice 4, start and "Continue" (#1864), slice 6, the program beside the step (#1866), and the first part of slice 5, every kind of step (#1865). The second part of slice 5, several stages with their results, comes next. Tracking issue: #1835. Decision record: [ADR 0085](../../adr/0085-a-program-points-at-its-steps-and-opens-nothing.md). Cohorts get their own decision record before their build (section 11).
 
 A program is a guided path through what a community already has: an outcome, some stages, and in each stage a few steps that point at a course, a lesson, a page, an event, a resource, a space or a link. The first version serves one person: the member who does not know where to start. They open one page, they see the path, and there is always one next step.
 
@@ -123,7 +123,8 @@ Checks: at most one target column is set; each target column is null unless `kin
 
 1. A page is not a section heading. A link space is not a target: its address is a step of kind `link`.
 2. A lesson is not a step when its course is a step of the same program. It would count twice, and have two places.
-3. A new target is one that the caller can read (5.1).
+3. A new target is one that the caller can read (5.1). With a token, one that the token can read too: each kind has its own ability.
+4. A program has 20 whole courses at most: the numbers of a course come from all its lessons.
 
 **A row is one step with one target.** A change of target makes a new row in the same place. The words, the minutes, the order, the stage and "required" keep the row, and so does the correction of the address of a link. The save removes the rows that go before it adds the new ones, in one transaction, so two steps can exchange their targets. This keeps `created_at` true: it says when the content of the step arrived.
 
@@ -175,7 +176,7 @@ Indexes on `(community_id, user_id)`, `(user_id, last_activity_at)` and `program
 | Type                                | Done when                                                                                                           |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `lesson`                            | It has a row in `lesson_progress`: marked from anywhere, or its quiz passed                                         |
-| `course`                            | Every lesson is done now, and there is at least one. Computed                                                       |
+| `course`                            | Every lesson is done now, and there is at least one. Computed. It has no mark of its own                            |
 | `page`, `resource`, `space`, `link` | The person marked it                                                                                                |
 | `event`                             | The person marked it, from its start on: they were there, or watched the replay. Knowii does not record who attends |
 
@@ -243,11 +244,11 @@ In a course step it opens the lesson that was open last there, when it is not do
 
 When there is no candidate, the page says what is true:
 
-| What is left      | The words                                            |
-| ----------------- | ---------------------------------------------------- |
-| Nothing           | "You completed this program."                        |
-| An event to come  | "Next: First live session, 14 January."              |
-| Closed steps only | "You did everything that is open for you: 10 of 12." |
+| What is left      | The words                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------ |
+| Nothing           | "You completed this program."                                                              |
+| An event to come  | "You did everything that you can do now.", then "On 14 January, 18:00: First live session" |
+| Closed steps only | "You did everything that is open for you: 10 of 12."                                       |
 
 The last two are ends too: "What comes next" opens, and the results of the done stages show.
 
@@ -352,7 +353,7 @@ With one stage there is no number, no stage title and no result: the outcome say
 | The person                    | The action                                                                                                                                                                                                                                                                                                                               |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Can start                     | "Start this program", and under it: "The first step takes about 20 min. Only you see your progress." The list shows the steps that the person did already with their check, also after a leave                                                                                                                                           |
-| Started                       | "Continue", "Next:" with the title and the time of the next step, "5 of 12 steps done", and "On 14 January: First live session" when an event is next in the path but did not start                                                                                                                                                      |
+| Started                       | "Continue", "Next:" with the title, the type and the time of the next step (in a course, the lesson, the course and "3 of 8 lessons done"), "5 of 12 steps done", and "On 14 January: First live session" when an event is next in the path but did not start                                                                            |
 | At an end without a candidate | The words of 4.3, then "You now have:" with the results of the done stages as one list, then "What comes next"                                                                                                                                                                                                                           |
 | Completed                     | "You completed this program on 3 March.", the same list and "What comes next". With new steps: "2 steps are new since then." and "Continue". Any other step to do, for example one that the person took back or one that a manager made required, is not new: "1 step is left." With both: "3 steps are left. 1 step is new since then." |
 | Outside the door              | "This program is not open for you yet.", then the offer as a link, or "Ask the team", a link to the page "About". When some steps are open: "You can already open 4 of the 12 steps."                                                                                                                                                    |
@@ -363,15 +364,16 @@ The offer never says that it opens the closed steps. Its words come from the man
 
 **A step** is one row: a circle with its number, its title as a link, its type and time ("Lesson, 10 min"). A web address has its host in the place of the type ("example.com, 10 min"). An open row ends with a chevron, or with an arrow when it opens in a new tab: both are hidden from screen readers. A closed step has a lock in the place of the number, and keeps its place in the count. An optional step has no number. From S4 the circle is the control "Mark as done" for a person who started: it shows a check when the pointer or the focus is on it, it is 44 px to touch with 8 px between it and the link, and its name is "Mark as done: Read the guide". "Undo" is the same control. After a web address opened in its new tab, its row says "Did it? Press its number." When a manager took the step out or closed it meanwhile, a press says so ("This step is not in the program any more."), the page loads the program again, and the focus goes to "Steps". A course adds "3 of 8 lessons done", an event its date in the time zone of the person, an optional step its "Only if ..." line. A link opens in a new tab and says so.
 
-| State of a step | How it shows                                                       |
-| --------------- | ------------------------------------------------------------------ |
-| Next            | The word "Next", a left border, `aria-current="step"`              |
-| Done            | A check, the title stays a link                                    |
-| Closed          | A lock, text and no link: 5.2                                      |
-| New             | The word "New", until it is done                                   |
-| Cancelled, over | The word, and no "Mark as done"                                    |
-| To come         | Its date, and no "Mark as done"                                    |
-| Gone            | Not shown. A manager sees above the title: "1 step lost its page." |
+| State of a step | How it shows                                                                |
+| --------------- | --------------------------------------------------------------------------- |
+| Next            | The word "Next", a left border, `aria-current="step"`                       |
+| Done            | A check, the title stays a link                                             |
+| Closed          | A lock, text and no link: 5.2                                               |
+| New             | The word "New", until it is done                                            |
+| Cancelled       | The word, no number, and no "Mark as done"                                  |
+| Over, no replay | "Over, no replay yet", no number, and "Were you there? Press the circle."   |
+| To come         | Its date, and no "Mark as done"                                             |
+| Gone            | Not shown. A manager sees above the title: "1 step lost what it points at." |
 
 A stage that is done is folded to its title and its result at the next load of the page, never after a press. The stage of the next step is open. When nothing is started, all are open. A stage without a step to show is not shown to a member. When several closed steps follow each other, "Not open for you yet" shows once for them (S7).
 
@@ -381,7 +383,7 @@ One column at 360 px, with the time under the title and the action in the flow: 
 
 ### 6.3 A step with the program beside it (S6)
 
-The links of a program, "Continue" and "Next" add `?program=<slug>` to the address of a page. For a person who started this program, and only then, the page changes. It is the same page: the text, the quiz and the files stay as they are. S6 builds it for the kinds of step that exist then (pages, lessons and links), and S5 adds its own kinds.
+The links of a program, "Continue" and "Next" add `?program=<slug>` to the address of a page. For a person who started this program, and only then, the page changes. It is the same page: the text, the quiz and the files stay as they are. S6 built it for pages, lessons and links, and S5 adds its own kinds.
 
 1. **The header.** The breadcrumb has the program in the place of the space. The line above the title says "Lesson, 10 min" in the place of "Lesson 3 of 4".
 2. **The outline** takes the place of the outline of the course. There is one outline, never two. From 1600 px it is a column beside the text, on the page of each step. Below 1600 px it is a closed bar after the header and before the text, in the code too: "Step 4 of 8: Notes that work". So the title of the page is the first thing on a phone, at 130 px at most from the top of the screen, and the path above it is "..." and the program (`titleInContent`, #1873). It has the title of the program as a link to the page of the program, the count and every step. A closed step keeps its number, and gives what 5.2 allows: the title that the managers wrote for the program with "Not open for you yet", else "Lesson, not open for you yet". The optional steps are in a fold, open when the page is one of them: "Optional step, after step 4". The person can go to any open step there, and this marks nothing.
@@ -395,7 +397,11 @@ The links of a program, "Continue" and "Next" add `?program=<slug>` to the addre
 10. **When a mark does not work**, a toast says what happened in the words of the application (6.6, point 2) and the person stays. The end says "Step 4 is not marked as done.", or "Step 4 is still marked as done." for an undo, with "Try again", also when a web address is open in the other tab. The button becomes "Next:", so a second press goes on without a mark. For a person who is signed out: "Step 4 is not marked as done: you are signed out." with "Sign in", which comes back to this step. Nothing is marked by itself after the sign-in: the person presses again. For a person who left the program in another tab: "You left this program." with "Open the program", and the page is the page of its space.
 11. **What stays on the page keeps the program**: a live update, a passed quiz (the program is read again, because the quiz did the lesson), and the sign-in after a session that ended. When the program goes, the page is the page of its space, and a toast says the true reason, also before any press: "You are signed out." with "Sign in", "You left this program." with "Open the program", or "This page is not a step of your program any more."
 
-An event, a resource and a space get the same bar and the same end in S5. An event says: "Mark it when you were there, or when you watched the replay." The page of a discussion or a chat has all of it in the bar, because its end moves. A course step that is open shows its lessons: "Step 4 of 12, lesson 3 of 8".
+**The other kinds** (S5) use the same marks: one at a time, and each press waits (point 8).
+
+1. **An event and a resource** have the same bar and the same end, before the comments. On an event, "Mark as done" and "Next:" are two buttons, because "Next" never marks it. The line above them says what is true now: "It starts on 14 January at 18:00. You can mark it from then on.", "Mark it when you were there.", "Mark it when you were there, or when you watched the replay.", "It is over and has no replay yet. Were you there? Then mark it. If not, your program does not wait for it." or "This event is cancelled. Your program does not wait for it."
+2. **A whole space** has everything in one bar above it, at each width, because a chat and a discussion have no end: the place, the words of the step, "Mark as done" and the way on. The bar opens to the steps. The way on is an arrow, and from 600 px the arrow has the title of the next step beside it. Its name and its tooltip are complete at each width: "Next: The weekly review, live, Event, 14 January, 18:00, 1 h, in Live sessions". It never says "Done", because it marks nothing.
+3. **A lesson of a whole course** shows both places, "Step 4 of 12, lesson 3 of 8", and the lessons are in the outline under the step of the course. "Done, next:" leads to the next lesson of the course, and marks the lesson, not the step. From the last lesson it leads back to a lesson that is left, then to the next step.
 
 **Without the parameter**, the page is the page of today, with one quiet line of text under the header when a program that the person follows holds it: "Step 4 of Notes that work. Go on there." It has no number for an optional step. With several programs it is the one with the last activity, and a completed program gives no line. A long title is cut, so it takes two lines at most.
 
@@ -417,11 +423,11 @@ An event, a resource and a space get the same bar and the same end in S5. An eve
 
 "New program" opens the editor, empty, with the focus in the title. The first save makes the draft, and the address becomes the one of the program. One page, no tabs, in the look that the members see: **the promise** (emoji, title, outcome, description), **the path**, and later **who it is for** (S7 and S8: who can start, the offer, "Start here" from S4, what comes next). "As a member" shows the page of the program with the words of now, saved or not, as a member sees it who did not start: "Start this program" is there and does nothing.
 
-**Add steps** opens one field that searches by title in what the manager can read, with the type, the space and the time of each result. Without a word it shows the courses and the pages that changed last. Each result has a checkbox: "Add 6 steps". A choice stays while the person searches again. A course opens to its sections and lessons, and one checkbox takes a section or the whole course, in the order of the course. A web address asks for its title only. The address of a page or of a course of this community gives that page or that course, so the step keeps its lock and its progress; an address of another community stays a link. For a page that the manager cannot open and for one that does not exist, the picker says the same: "No page that you can open matches". A title with a dot ("Node.js") is searched, and one row makes an address of it. What is in the program already says so. A program holds 100 steps, and the picker says how many are too many before the choice is added. A course that the manager cannot open answers like one that does not exist.
+**Add steps** opens one field that searches by title in what the manager can read, with the type, the space and the time of each result. Without a word it shows the courses, the pages that changed last, the next events, the newest resources and the spaces, each kind under its own title. Each result has a checkbox: "Add 6 steps". A choice stays while the person searches again. The checkbox of a course adds the whole course as one step. "Lessons" opens it to its sections and lessons, and one checkbox takes a section or all of them, in the order of the course. A lesson and its whole course are never both in a program: the picker says which one is there. A web address asks for its title only. The address of a page, a course, an event, a resource or a space of this community gives that item, so the step keeps its lock and its progress; an address of another community stays a link. For something that the manager cannot open and for something that does not exist, the picker says the same: "Nothing that you can open matches". A title with a dot ("Node.js") is searched, and one row makes an address of it. What is in the program already says so. A program holds 100 steps, and the picker says how many are too many before the choice is added. A course that the manager cannot open answers like one that does not exist.
 
 **"Make a program from this course"** (S5), in the menu of a course, makes a draft: one stage for each section with its title, one step for each lesson.
 
-**A step** is a row that opens in place: its title in the program, minutes, place, optional, "for whom". The title of the page is the example in the empty field. The minutes start with a value from the text, at the rate of fact 15. A lesson with a video starts empty. "Choose another page" keeps the words of the step.
+**A step** is a row that opens in place: its title in the program, minutes, place, optional, "for whom". The title of the page is the example in the empty field. The minutes start with a value from the text, at the rate of fact 15. A lesson with a video starts empty. "Choose another target" keeps the words of the step. The row says when members do not wait for a step: a cancelled event, an event without a replay, a course without a lesson.
 
 **A stage** (S5) has its title, text, result and steps. With one stage there is no title field: "Add a second stage to give your stages names."
 
@@ -503,17 +509,17 @@ Each slice with a screen adds its lines to `documentation/design/programs/releas
 | Page (on top of its shell)          | Queries at most                                                                                                                                                                           |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Every page of a community           | 1 for the role of a member who is not the owner, and 1 for the entry "Programs" of a person who does not write the programs. The right to read the reports uses the same read of the role |
-| The catalog                         | 4                                                                                                                                                                                         |
+| The catalog                         | 5; 10 more at most when a step is on hold (4.2, point 2)                                                                                                                                  |
 | The page of a program               | 18: the path, the program, its door, its links                                                                                                                                            |
 | A step with the program             | 19: the path, the program, the titles and the state of the lessons of the one open course (S5), the write of the pointer after the answer. `CourseProgress` is not read then (2 less)     |
 | A page without the parameter        | 1, also with several programs; 0 for a visitor                                                                                                                                            |
 | "Your programs", 10 programs        | 20                                                                                                                                                                                        |
-| The editor; a search of the picker  | 20; 4                                                                                                                                                                                     |
+| The editor; a search of the picker  | 20; 10                                                                                                                                                                                    |
 | The card of the home, the dashboard | 2 each                                                                                                                                                                                    |
 
 The numbers do not grow with the steps. Each event gets its space and its community set before its policy is asked, as `SpaceController` does. A test counts the queries for 3 steps and for 60.
 
-The catalog counts the steps with one grouped query, without their targets. In S5 the total depends on the reader (4.2, point 2), so S5 raises the limit of the catalog: a card never shows a number that differs from the page.
+The catalog counts the steps with one grouped query. The total depends on the reader (4.2, point 2), so one query more finds the event and course steps that nobody can do now and that the reader did not do (`App\Support\StepsOnHold`). Most communities have none, and it stops there. Else it reads the spaces of these steps, their groups and the roles once. So a card never shows a number that differs from the page.
 
 ## 7. The API
 
