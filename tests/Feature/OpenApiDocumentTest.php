@@ -94,6 +94,10 @@ test('every write operation documents its request body', function () {
         'POST /v1/communities/{community}/programs/{program}/publish',
         // Take it back to draft (#1863): the program is in the path
         'POST /v1/communities/{community}/programs/{program}/unpublish',
+        // Start a program, mark a step, "I know this already" (#1864): the program, the step and the stage are in the path
+        'PUT /v1/communities/{community}/programs/{program}/enrolment',
+        'PUT /v1/communities/{community}/programs/{program}/steps/{step}/mark',
+        'PUT /v1/communities/{community}/programs/{program}/stages/{stage}/marks',
         // Join an open community (#1486): the person is the signed-in account, the community is in the path
         'POST /v1/communities/{community}/membership',
         // Follow or mute a thread (#1475): the thread is in the path
