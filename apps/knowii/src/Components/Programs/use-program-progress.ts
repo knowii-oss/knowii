@@ -5,7 +5,7 @@ import { knowiiApiClient, PROGRAM_CONTINUE_URL, useAppData } from '@knowii/commo
 import { useFocusAfterRender } from '@/Components/ui';
 import { cameFromHistory } from '@/history-moves';
 import { isOutdated, markRefusalToast, refusalText, refusalToast } from './mark-refusal';
-import { nextStepOf } from './program-steps';
+import { isComplete, nextStepOf } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 
 /**
@@ -53,8 +53,6 @@ export interface ProgramFollow {
    */
   leave: (forget: boolean) => Promise<string | undefined>;
 }
-
-const isComplete = (program: Program): boolean => Boolean(program.progress?.completed_at);
 
 /**
  * The person started, the program is not complete, and no step is left that they can open

@@ -130,6 +130,8 @@ export const PROGRAM_WORDS = {
   thisStep: (number: number | null) => (number === null ? 'This step' : `Step ${number}`),
   isDone: (step: string) => `${step} is done`,
   notMarked: (step: string) => `${step} is not marked as done.`,
+  // An undo that did not work
+  stillMarked: (step: string) => `${step} is still marked as done.`,
   tryAgain: 'Try again',
   notOpenYet: (numbers: number[]) =>
     numbers.length === 1

@@ -125,6 +125,9 @@ describe('the way through a program (#1866)', () => {
     ]);
     const optional = programStepOf('x', { required: false });
     expect(stepPlace(programOf([optional, programStepOf('a')]), optional)).toBe('Optional step, before step 1');
+    // An optional step has no number: it does not count for the next one
+    const two = [programStepOf('a'), optional, programStepOf('y', { required: false })];
+    expect(stepPlace(programOf(two), two[2] as ProgramStep)).toBe('Optional step, after step 1');
   });
 
   it('finds the step of a page', () => {

@@ -207,7 +207,7 @@ The screens of events are in `Components/Events` and `Pages/Events`. Their words
 13. `StepList` marks a step at its number with `onMark`: a button of 44 px beside the link, never in it. The focus stays on it after a mark and after an undo. Without `onMark` the number is text.
 14. After a leave the title of the page takes the focus. After a start whose first step is a web address, the button "Continue" takes it.
 15. The program beside a step (#1866, design 6.3): `useProgramBeside` finds the step of the page and gives the program with `useProgramProgress`, or null. Then `Pages/SpacePages/Show.tsx` shows `ProgramOutline` in the place of `CourseOutline`, and `StepEnd` in the place of the mark and of the two links. `wayOn` of `program-steps.ts` is the one function for the next step, the closed ones before it, the page before and what is left. `stepHref` adds `?program=` for a person who started. Without a program the page renders as the page of its space, with `InProgramLine` when the server gives `inProgram`.
-16. `StepEnd` sends one mark for two presses, and opens the next page after the answer. A next step that is a web address is a plain link with `target="_blank"`: its press is never stopped, and the mark runs beside it.
+16. `StepEnd` runs one mark at a time: a press that comes meanwhile waits, the last wish for each step wins, and the next page opens after the answers when none was refused. A next step that is a web address is a plain link with `target="_blank"`: its press is never stopped, and the mark runs beside it.
 17. `StepOutline` of the toolkit: short rows of steps, with `aria-current="page"` on the open one. It has no marks (`StepList` has them).
 18. The test before a release: [release-test.md](../design/programs/release-test.md).
 

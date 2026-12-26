@@ -13,7 +13,7 @@ import {
   FaTriangleExclamation,
 } from 'react-icons/fa6';
 import { Button, buttonClasses, cn, LinkButton, Spinner, useFocusAfterRender } from '@/Components/ui';
-import { lockedSpaceHref, shownSteps, stepHost, stepHref, stepNumber, stepPlace, wayOn } from './program-steps';
+import { isComplete, lockedSpaceHref, pathOf, stepHost, stepHref, stepNumber, stepPlace, wayOn } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 import type { ProgramBeside } from './use-program-beside';
 
@@ -26,7 +26,12 @@ export interface StepEndProps {
   beside: ProgramBeside;
 }
 
-const isComplete = (program: Program): boolean => Boolean(program.progress?.completed_at);
+/**
+ * By the cuid of a step: done, or not done
+ */
+type Wishes = Readonly<Record<string, boolean>>;
+
+const without = (all: Wishes, cuid: string): Wishes => Object.fromEntries(Object.entries(all).filter(([other]) => other !== cuid));
 
 const quietLink =
   'touch-target gap-2 rounded text-muted underline-offset-2 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
@@ -39,13 +44,27 @@ const OutsideWords = () => <span className="sr-only">(opens in a new tab)</span>
  *
  * A step to a web address has no page here. Its page opens in another tab, from this end, and this end then becomes the one of
  * that step. To open it marks nothing.
+ *
+ * One mark at a time: a press that comes while one runs waits for its answer. For each step the last wish of the person wins,
+ * and the page goes on only when nothing was refused.
  */
 export function StepEnd({ community, spaceGroups, beside: { program, step, follow } }: StepEndProps) {
   const { showToast } = useAppData();
   const [openedCuid, setOpenedCuid] = useState<string | null>(null);
-  // The steps whose mark did not work: the way on is open without it
-  const [unmarked, setUnmarked] = useState<readonly string[]>([]);
-  const [goingOn, setGoingOn] = useState(false);
+  // What the person asked for a step, until the answer: the page shows it at once
+  const [wanted, setWanted] = useState<Wishes>({});
+  // What the server refused. The way on is open without the mark
+  const [refused, setRefused] = useState<Wishes>({});
+  // The page goes on after the marks that run. The words of the button stay
+  const [goingOn, setGoingOn] = useState<{ marks: boolean } | null>(null);
+  const waiting = useRef(new Map<string, { step: ProgramStep; done: boolean }>());
+  const isRunning = useRef(false);
+  const goal = useRef<string | null>(null);
+  // The program of the last answer, for the wishes that come between two renders
+  const stored = useRef(program);
+  useEffect(() => {
+    stored.current = program;
+  }, [program]);
   const mounted = useRef(true);
   const box = useRef<HTMLElement>(null);
   const focusAfterRender = useFocusAfterRender();
@@ -56,33 +75,79 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
     };
   }, []);
 
-  const path = (program.stages ?? []).flatMap((stage) => shownSteps(stage.steps));
-  const here = path.find((other) => other.cuid === openedCuid) ?? step;
-  const { next, passed, left } = wayOn(program, here);
+  // The way on from a step, or back to the first one that is left. Never to this same page
+  const wayFrom = (one: ProgramStep) => {
+    const way = wayOn(program, one);
+    return { ...way, goesOn: way.next ?? way.left.find((other) => other.cuid !== step.cuid) ?? null };
+  };
+  const path = pathOf(program);
+  const opened = path.find((other) => other.cuid === openedCuid);
+  // After the web address, this step can be the only one that is left
+  const here = opened === undefined || (opened.done && !step.done && wayFrom(opened).goesOn === null) ? step : opened;
+  const { next, passed, left, goesOn } = wayFrom(here);
   const { previous } = wayOn(program, step);
-  const goesOn = next ?? left[0] ?? null;
   const isBack = next === null;
-  const isDone = (one: ProgramStep) => follow.pending[one.cuid] ?? one.done;
+  const isDone = (one: ProgramStep) => wanted[one.cuid] ?? one.done;
   const numberOf = (one: ProgramStep) => PROGRAM_WORDS.thisStep(one.required ? stepNumber(program, one) : null);
-  const notMarked = path.filter((one) => unmarked.includes(one.cuid) && !one.done);
-  const marksHere = !isDone(here) && !unmarked.includes(here.cuid);
+  // Not when the step got there in another way
+  const refusals = path.filter(({ cuid, done }) => cuid in refused && refused[cuid] !== done);
+  const marksHere = !isDone(here) && !refusals.includes(here);
 
   // The control that had the focus went away with its state: the next one of this place takes it
   const keepFocus = (selector = '[data-next-step], [data-step-control]') =>
     focusAfterRender(() => (document.activeElement === document.body ? box.current?.querySelector<HTMLElement>(selector) : null));
 
-  const mark = async (one: ProgramStep, done: boolean): Promise<boolean> => {
-    const after = await follow.mark(one, done);
-    if (mounted.current) {
-      const isRefused = after === null && done;
-      setUnmarked((all) => [...all.filter((cuid) => cuid !== one.cuid), ...(isRefused ? [one.cuid] : [])]);
-      keepFocus(isRefused ? '[data-step-control]' : undefined);
+  const run = async () => {
+    if (isRunning.current) {
+      return;
     }
-    // The end of the path says it on the page. Anywhere else, the person did the last step that was left
-    if (after !== null && isComplete(after) && !isComplete(program) && wayOn(after, one).next !== null) {
-      showToast({ severity: 'success', summary: PROGRAM_WORDS.completed });
+    isRunning.current = true;
+    for (let [wish] = waiting.current.values(); wish !== undefined; [wish] = waiting.current.values()) {
+      const { step: one, done } = wish;
+      waiting.current.delete(one.cuid);
+      const before = stored.current;
+      const isStored = pathOf(before).some((other) => other.cuid === one.cuid && other.done === done);
+      const after = isStored ? before : await follow.mark(one, done);
+      stored.current = after ?? before;
+      // A newer wish for this step takes the place of this answer
+      if (!waiting.current.has(one.cuid)) {
+        if (after === null) {
+          goal.current = null;
+        }
+        if (mounted.current) {
+          setWanted((all) => without(all, one.cuid));
+          setRefused((all) => (after === null ? { ...all, [one.cuid]: done } : without(all, one.cuid)));
+          keepFocus(after === null ? '[data-step-control]' : undefined);
+        }
+      }
+      // The end of the path says it on the page. Anywhere else, the person did the last step that was left
+      if (after !== null && isComplete(after) && !isComplete(before) && wayOn(after, one).next !== null) {
+        showToast({ severity: 'success', summary: PROGRAM_WORDS.completed });
+      }
     }
-    return after !== null;
+    isRunning.current = false;
+    const href = goal.current;
+    goal.current = null;
+    // The person can go somewhere else before the answer
+    if (!mounted.current) {
+      return;
+    }
+    if (href === null) {
+      setGoingOn(null);
+    } else {
+      router.visit(href, { onFinish: () => mounted.current && setGoingOn(null) });
+    }
+  };
+  const ask = (one: ProgramStep, done: boolean) => {
+    if (!done) {
+      // The person stays with this step
+      goal.current = null;
+      setGoingOn(null);
+      setOpenedCuid(null);
+    }
+    waiting.current.set(one.cuid, { step: one, done });
+    setWanted((all) => ({ ...all, [one.cuid]: done }));
+    void run();
   };
 
   const goOn = (event: MouseEvent, href: string) => {
@@ -90,32 +155,23 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
       event.preventDefault();
       return;
     }
-    if (!marksHere) {
+    if (!marksHere && !isRunning.current) {
       return;
     }
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
-      // The next step opens in another tab, and this page stays
-      void mark(here, true);
-      return;
+    // With a key or the middle button, the next step opens in another tab, and this page stays
+    if (!(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)) {
+      event.preventDefault();
+      goal.current = href;
+      setGoingOn({ marks: marksHere });
     }
-    event.preventDefault();
-    setGoingOn(true);
-    void mark(here, true).then((isMarked) => {
-      // The person can go somewhere else before the answer
-      if (!mounted.current) {
-        return;
-      }
-      if (!isMarked) {
-        setGoingOn(false);
-        return;
-      }
-      router.visit(href, { onFinish: () => mounted.current && setGoingOn(false) });
-    });
+    if (marksHere) {
+      ask(here, true);
+    }
   };
   // The link itself opens the tab, so no browser stops it. The mark runs beside it
   const openOutside = (one: ProgramStep) => {
     if (marksHere) {
-      void mark(here, true);
+      ask(here, true);
     }
     setOpenedCuid(one.cuid);
     keepFocus();
@@ -124,8 +180,7 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
   const nextButton = goesOn && (
     <NextButton
       label={
-        // The words stay while the page goes on
-        marksHere || goingOn
+        (goingOn?.marks ?? marksHere)
           ? isBack
             ? PROGRAM_WORDS.doneBack
             : PROGRAM_WORDS.doneNext
@@ -136,20 +191,22 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
       step={goesOn}
       href={stepHref(community, goesOn, program) ?? ''}
       space={spaceNameOf(spaceGroups, goesOn, step)}
-      waits={goingOn}
+      waits={goingOn !== null}
       onPress={goOn}
       onOpenOutside={() => openOutside(goesOn)}
     />
   );
   const isAtTheEnd = goesOn === null;
-  const isEndHere = isAtTheEnd && !isDone(here);
-  // At the end, and after a mark that did not work, a button above does it
-  const hasMark = isDone(step) || !((isEndHere && here === step) || unmarked.includes(step.cuid));
+  // Until the answer: the end says only what is stored. An optional step does not keep the program from its end
+  const isEndHere = isAtTheEnd && !here.done && !(here === step && requiredLeft(program).length === 0);
+  // At the end, and after a refusal, a button above does it
+  const hasMark = !(isEndHere && here === step) && !refusals.includes(step);
+  const saysDone = hasMark && isDone(step);
 
   return (
     <section ref={box} aria-label={PROGRAM_WORDS.goOn} className="@container mt-4 flex flex-col gap-4 border-t border-border pt-6">
       {/* There before its words: a screen reader speaks only what comes into a region that it knows */}
-      <div role="status" className="flex flex-col gap-1 empty:hidden">
+      <div role="status" className="flex flex-col gap-1 empty:sr-only">
         {here !== step && (
           <>
             <p className="text-sm text-muted">{PROGRAM_WORDS.inOtherTab(stepPlace(program, here))}</p>
@@ -160,16 +217,22 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
           </>
         )}
       </div>
-      <div role="status" className="empty:hidden">
+      <div role="status" className="empty:sr-only">
         {isAtTheEnd && !isEndHere && <EndWords program={program} />}
       </div>
       {isAtTheEnd ? (
         isEndHere ? (
           <>
             <p className="font-bold">{passed.length > 0 ? PROGRAM_WORDS.lastOpenStep : PROGRAM_WORDS.lastStep}</p>
-            {!unmarked.includes(here.cuid) && (
-              <Button size="lg" data-step-control="" className="w-full @md:w-auto @md:self-start" onClick={() => void mark(here, true)}>
-                <FaCheck aria-hidden="true" />
+            {!refusals.includes(here) && (
+              <Button
+                size="lg"
+                data-step-control=""
+                className="w-full @md:w-auto @md:self-start"
+                loading={isDone(here)}
+                leftIcon={<FaCheck aria-hidden="true" />}
+                onClick={() => ask(here, true)}
+              >
                 {PROGRAM_WORDS.markAsDone}
               </Button>
             )}
@@ -197,18 +260,18 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
         </a>
       )}
 
-      {notMarked.map((one) => (
+      {refusals.map((one) => (
         <div key={one.cuid} className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <p className="flex items-center gap-2">
             <FaTriangleExclamation aria-hidden="true" className="shrink-0 text-warning" />
-            {PROGRAM_WORDS.notMarked(numberOf(one))}
+            {one.done ? PROGRAM_WORDS.stillMarked(numberOf(one)) : PROGRAM_WORDS.notMarked(numberOf(one))}
           </p>
           <Button
             variant="secondary"
             data-step-control=""
             className="max-md:h-11"
-            loading={follow.pending[one.cuid] === true && !goingOn}
-            onClick={() => void mark(one, true)}
+            loading={one.cuid in wanted}
+            onClick={() => ask(one, !one.done)}
           >
             {PROGRAM_WORDS.tryAgain}
           </Button>
@@ -219,8 +282,8 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
       <div className="flex flex-wrap items-center gap-y-1">
         {/* One button that keeps its place and its focus when the step changes state */}
         <div className={cn('flex items-center', hasMark && 'mr-6')}>
-          <p role="status" className={cn(isDone(step) && 'mr-2 flex items-center gap-2 font-bold')}>
-            {isDone(step) && (
+          <p role="status" className={cn(saysDone && 'mr-2 flex items-center gap-2 font-bold')}>
+            {saysDone && (
               <>
                 <FaCircleCheck aria-hidden="true" className="shrink-0 text-success" />
                 {PROGRAM_WORDS.isDone(numberOf(step))}
@@ -233,8 +296,9 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
               size={isDone(step) ? 'sm' : 'md'}
               data-step-control=""
               className="max-md:h-11"
-              aria-busy={step.cuid in follow.pending || undefined}
-              onClick={() => void mark(step, !isDone(step))}
+              aria-busy={step.cuid in wanted || undefined}
+              // The second click of a double click is not an undo
+              onClick={(event) => event.detail <= 1 && ask(step, !isDone(step))}
             >
               {!isDone(step) && <FaCheck aria-hidden="true" />}
               {isDone(step) ? PROGRAM_WORDS.undo : PROGRAM_WORDS.markAsDone}
@@ -375,14 +439,16 @@ const WayInWords = ({ space }: { space: string }) => (
   </span>
 );
 
-const closedLeft = ({ stages = [] }: Program): ProgramStep[] =>
-  stages.flatMap((stage) => shownSteps(stage.steps)).filter((step) => step.required && !step.done);
+/**
+ * The required steps that are not done. At the end of the path, they are the closed ones
+ */
+const requiredLeft = (program: Program): ProgramStep[] => pathOf(program).filter((step) => step.required && !step.done);
 
 /**
  * Nothing is left to do: the program is complete, or everything that is open for the person is done
  */
 function EndWords({ program }: { program: Program }) {
-  const closed = closedLeft(program);
+  const closed = requiredLeft(program);
   return (
     <div className="flex items-start gap-3">
       <FaCircleCheck aria-hidden="true" className="size-7 shrink-0 text-success" />
@@ -406,7 +472,7 @@ function EndWords({ program }: { program: Program }) {
 }
 
 function EndAction({ community, program }: { community: StepEndProps['community']; program: Program }) {
-  const closed = closedLeft(program);
+  const closed = requiredLeft(program);
   const space = closed.find((step) => step.locked_space)?.locked_space;
   const className = 'w-full max-md:h-11 @md:w-auto @md:self-start';
   if (closed.length === 0) {
