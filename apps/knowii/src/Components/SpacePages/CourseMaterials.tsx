@@ -1,6 +1,6 @@
 import type { FormEventHandler } from 'react';
 import { useEffect, useId, useState } from 'react';
-import { FaArrowDown, FaArrowUp, FaFileArrowDown, FaLink, FaPen, FaPlus, FaTrash } from 'react-icons/fa6';
+import { FaArrowDown, FaArrowUp, FaFileArrowDown, FaPen, FaPlus, FaTrash } from 'react-icons/fa6';
 import type { CourseMaterial, CourseMaterialKind } from '@knowii/common';
 import {
   COURSE_MATERIAL_EXTENSIONS,
@@ -12,16 +12,14 @@ import {
   MAX_COURSE_MATERIAL_SIZE_BYTES,
   MAX_COURSE_MATERIALS_PER_TARGET,
   MAX_LENGTH_COURSE_MATERIAL_TITLE,
-  safeHttpUrl,
   useAppData,
 } from '@knowii/common';
-import { SignInPrompt, useIsVisitor } from '@/Components/Reader/Reader';
+import { useIsVisitor } from '@/Components/Reader/Reader';
 import {
   Button,
   Card,
   CardBody,
   CardHeader,
-  cn,
   ConfirmDialog,
   Dialog,
   focusTargetClasses,
@@ -32,6 +30,7 @@ import {
   useFocusAfterRemoval,
   sentence,
 } from '@/Components/ui';
+import { MaterialRow } from './LessonMaterials';
 
 /**
  * Where materials go: the whole course (pageCuid null), a section or a lesson
@@ -235,53 +234,15 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
     setMaterials(result.data);
   };
 
-  const row = (target: CourseMaterialTarget, material: CourseMaterial, index: number, count: number) => {
-    const link = material.kind === 'link' ? safeHttpUrl(material.url ?? '') : null;
-    return (
-      <li
-        key={material.cuid}
-        {...focus.rowProps(material.cuid)}
-        className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2', focusTargetClasses)}
-      >
-        {material.kind === 'file' ? (
-          <FaFileArrowDown aria-hidden="true" className="shrink-0 text-muted" />
-        ) : (
-          <FaLink aria-hidden="true" className="shrink-0 text-muted" />
-        )}
-        <span className="flex min-w-0 grow flex-col">
-          {material.kind === 'file' && isVisitor ? (
-            <>
-              <span dir="auto" className="font-bold break-words">
-                {material.title}
-              </span>
-              <SignInPrompt>Sign in to download</SignInPrompt>
-            </>
-          ) : material.kind === 'file' ? (
-            <a
-              href={knowiiApiClient.communities.materials.downloadUrl(communityCuid, spaceCuid, material.cuid)}
-              download={material.file_name ?? true}
-              className="touch-target font-bold break-words hover:underline"
-            >
-              <span dir="auto">{material.title}</span>
-              <span className="sr-only"> (download)</span>
-            </a>
-          ) : link ? (
-            <a href={link} target="_blank" rel="noopener noreferrer" className="touch-target font-bold break-words hover:underline">
-              <span dir="auto">{material.title}</span>
-              <span className="sr-only"> (opens in a new tab)</span>
-            </a>
-          ) : (
-            <span dir="auto" className="font-bold break-words">
-              {material.title}
-            </span>
-          )}
-          <span className="text-xs break-all text-muted">
-            {material.kind === 'file'
-              ? `${material.file_name ?? 'File'}${material.size_bytes === null ? '' : ` · ${formatFileSize(material.size_bytes)}`}`
-              : (material.url ?? '')}
-          </span>
-        </span>
-        {canManage && (
+  const row = (target: CourseMaterialTarget, material: CourseMaterial, index: number, count: number) => (
+    <MaterialRow
+      key={material.cuid}
+      {...focus.rowProps(material.cuid)}
+      className={focusTargetClasses}
+      material={material}
+      fileHref={isVisitor ? null : knowiiApiClient.communities.materials.downloadUrl(communityCuid, spaceCuid, material.cuid)}
+      actions={
+        canManage && (
           <span className="flex shrink-0 items-center">
             <Button
               variant="ghost"
@@ -322,10 +283,10 @@ export function CourseMaterials({ communityCuid, spaceCuid, targets, canManage, 
               <FaTrash aria-hidden="true" />
             </Button>
           </span>
-        )}
-      </li>
-    );
-  };
+        )
+      }
+    />
+  );
 
   return (
     <Card as="section" aria-labelledby={headingId}>

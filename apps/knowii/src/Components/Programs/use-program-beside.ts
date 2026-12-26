@@ -69,8 +69,8 @@ export function useProgramBeside(
       if (!hasLeft) {
         void showWhyGone(showToast, community, lastCuid.current);
       }
-      // The program had the progress of the lesson
-      router.reload({ only: ['progress', 'inProgram'] });
+      // The program had the progress of the lesson, and the own mark of a free one (`done`)
+      router.reload({ only: ['progress', 'done', 'inProgram'] });
       // The outline and the end of the step are gone, with the focus that they had
       if (document.activeElement === document.body) {
         pageTitle()?.focus();
