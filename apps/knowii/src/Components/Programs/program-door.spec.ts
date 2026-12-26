@@ -3,7 +3,7 @@ import { MAX_GROUPS_PER_PROGRAM_DOOR, MAX_LENGTH_PROGRAM_OFFER_NAME, MAX_LENGTH_
 import { programOf } from '@/test-utils/programs';
 import type { DoorDraft } from './program-door';
 import { doorChanges, doorErrorsOf, doorInput, doorOf, isSameDoor, refusedDoor } from './program-door';
-import { missingOf, draftOf } from './path-editor';
+import { afterSave, asNewProgram, draftOf, mergeMine, missingOf, yoursOf } from './path-editor';
 
 const [GOLD, EDITORS] = [
   { cuid: 'g2', name: 'Gold' },
@@ -71,6 +71,19 @@ describe('the door of a program in the editor', () => {
     const line = (saved?: DoorDraft) => missingOf(draft, saved).find(({ at }) => at === 'groups');
     expect(line(door())).toEqual({ at: 'groups', text: 'Choose at least one group, or open the program to every member.' });
     expect(line(draft.door)).toMatchObject({ onlyToPublish: true });
+  });
+
+  it('goes with the rest of the program: into a new one, after a save and over the version of another person', () => {
+    const versionOf = (changes: Partial<DoorDraft> = {}) => ({ ...draftOf(programOf([])), door: door(changes) });
+    const [before, mine, theirs] = [versionOf(), versionOf({ groups: [EDITORS] }), versionOf({ groups: [GOLD, EDITORS] })];
+
+    expect(asNewProgram(mine).draft.door).toEqual(mine.door);
+    // Both changed the door: the one of this person goes on top, and the window says what it is
+    expect(mergeMine(before, mine, theirs).draft.door).toEqual(mine.door);
+    expect(mergeMine(before, before, theirs).draft.door).toEqual(theirs.door);
+    expect(yoursOf('door', before, mine)).toEqual(['Only these access groups: Editors']);
+    // What the person chose while the save ran stays, and is not saved yet
+    expect(afterSave(before, mine, versionOf())).toMatchObject({ saved: { door: before.door }, now: { door: mine.door } });
   });
 
   it('says what changed', () => {

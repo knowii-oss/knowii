@@ -101,9 +101,6 @@ final class ProgramPaths
      */
     public static function counts(User $reader, Collection $programs, bool $manages = false): void
     {
-        if ($manages) {
-            self::loadDoors($programs);
-        }
         $onHold = StepsOnHold::arrayOf(StepsOnHold::among($reader, $programs));
         // As ProgramCounts::countsStep
         $counts = 'program_steps.required AND '.StepsOnHold::there('program_steps').' AND program_steps.id <> ALL(?)';
