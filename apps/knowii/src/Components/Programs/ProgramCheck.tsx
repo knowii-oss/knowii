@@ -206,7 +206,7 @@ export function PublishAnyway({ asked, onAnswer }: { asked: ProgramCheckLine | n
     >
       <p className="text-sm">
         They can start it and do the other steps. To let them complete it, make the closed steps optional, choose others, or open their
-        spaces for these groups.
+        spaces for them.
       </p>
     </ConfirmDialog>
   );
