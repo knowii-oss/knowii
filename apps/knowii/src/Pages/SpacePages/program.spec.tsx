@@ -246,10 +246,15 @@ describe('the header and the outline of the program (#1866)', () => {
   ])('scrolls the list, not the page, to the optional steps that open: %s', async (_case, top, height, scrolled) => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       const isFold = this.matches('.overflow-y-auto details');
-      return (isFold ? { top, height, bottom: top + height } : { top: 100, height: 400, bottom: 500 }) as DOMRect;
+      const isCurrent = this.matches('[aria-current="page"]');
+      const [from, high] = isFold ? [top, height] : isCurrent ? [110, 40] : [100, 400];
+      return { top: from, height: high, bottom: from + high } as DOMRect;
     });
     show([A, B, { ...F, required: false }], 'b');
     const list = outline().querySelector<HTMLElement>('.overflow-y-auto') as HTMLElement;
+    // The bar is open, as for the person who presses the fold
+    const whole = list.closest('details') as HTMLDetailsElement;
+    whole.open = true;
     list.scrollTop = 0;
     const fold = within(outline()).getByText('Optional (1)').closest('details') as HTMLDetailsElement;
     act(() => {
