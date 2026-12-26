@@ -6,8 +6,8 @@ const MARGIN_PX = 12;
 const scrollerOf = (element: Element) => element.closest<HTMLElement>('[data-slot="dialog-scroller"]');
 
 /**
- * Tells the browser how high the sticky actions are: a field that gets the focus then scrolls to a place above them. Gives
- * the function that stops it.
+ * Tells the style sheet how high the actions are (`--dialog-actions`): where they are sticky, a field that gets the focus then
+ * scrolls to a place above them. Gives the function that stops it.
  */
 export function reserveFooterSpace(footer: HTMLElement): (() => void) | undefined {
   const scroller = scrollerOf(footer);
@@ -15,12 +15,12 @@ export function reserveFooterSpace(footer: HTMLElement): (() => void) | undefine
     return undefined;
   }
   const observer = new ResizeObserver(() => {
-    scroller.style.scrollPaddingBottom = `${footer.offsetHeight + MARGIN_PX}px`;
+    scroller.style.setProperty('--dialog-actions', `${footer.offsetHeight + MARGIN_PX}px`);
   });
   observer.observe(footer);
   return () => {
     observer.disconnect();
-    scroller.style.scrollPaddingBottom = '';
+    scroller.style.removeProperty('--dialog-actions');
   };
 }
 
@@ -58,7 +58,8 @@ export function revealNewErrors(panel: HTMLElement): () => void {
     const box = alert.getBoundingClientRect();
     const area = scroller.getBoundingClientRect();
     const top = area.top + MARGIN_PX;
-    const bottom = (footer ? footer.getBoundingClientRect().top : area.bottom) - MARGIN_PX;
+    // In a very low window, the actions are not sticky: they can be under the visible part
+    const bottom = Math.min(footer?.getBoundingClientRect().top ?? area.bottom, area.bottom) - MARGIN_PX;
     if (box.top < top) {
       scroller.scrollTop += box.top - top;
     } else if (box.bottom > bottom) {

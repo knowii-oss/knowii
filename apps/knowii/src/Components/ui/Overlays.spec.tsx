@@ -53,7 +53,7 @@ describe('Dialog: the space of its sticky actions (#1577)', () => {
       const watch = observed.find((entry) => entry.target === footer);
       expect(watch).toBeDefined();
       watch?.run();
-      expect(document.querySelector('[data-slot="dialog-scroller"]')).toHaveStyle({ scrollPaddingBottom: '72px' });
+      expect(document.querySelector('[data-slot="dialog-scroller"]')).toHaveStyle({ '--dialog-actions': '72px' });
 
       disconnect.mockClear();
       unmount();
@@ -66,6 +66,20 @@ describe('Dialog: the space of its sticky actions (#1577)', () => {
 });
 
 describe('Dialog', () => {
+  // jsdom has no layout: the classes are what a test can see
+  it('has sticky actions, but not in a very low window, where they would cover half of it', async () => {
+    render(
+      <Dialog open onClose={() => undefined} title="Title" footer={<Button>Save</Button>}>
+        Content
+      </Dialog>,
+    );
+    await screen.findByRole('dialog');
+    const footer = document.querySelector('[data-slot="dialog-footer"]');
+    expect(footer).toHaveClass('[@media(height>=20rem)]:sticky', '[@media(height>=20rem)]:bottom-0');
+    expect(footer).not.toHaveClass('sticky');
+    expect(document.querySelector('[data-slot="dialog-scroller"]')).toHaveClass('[@media(height>=20rem)]:scroll-pb-(--dialog-actions)');
+  });
+
   it('opens as a named modal dialog and focuses the autofocus field', async () => {
     render(<DialogHarness />);
     await userEvent.click(screen.getByRole('button', { name: 'Open' }));
@@ -200,12 +214,12 @@ describe('Dialog: an error that shows is above the sticky actions (#1577)', () =
   const FOOTER_TOP = 520;
   const rect = (top: number, bottom: number) => ({ top, bottom, height: bottom - top }) as DOMRect;
 
-  async function showErrorAt(top: number, bottom: number) {
+  async function showErrorAt(top: number, bottom: number, footerTop = FOOTER_TOP) {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       if (this.getAttribute('role') === 'alert') {
         return rect(top, bottom);
       }
-      return this.getAttribute('data-slot') === 'dialog-footer' ? rect(FOOTER_TOP, 640) : rect(0, 640);
+      return this.getAttribute('data-slot') === 'dialog-footer' ? rect(footerTop, footerTop + 120) : rect(0, 640);
     });
     const dialog = (error: string | null) => (
       <Dialog open onClose={() => undefined} title="Title" footer={<Button>Save</Button>}>
@@ -237,6 +251,10 @@ describe('Dialog: an error that shows is above the sticky actions (#1577)', () =
 
   it('shows the start of an error that is higher than the free part', async () => {
     expect(await showErrorAt(400, 1200)).toBe(100 + 400 - 12);
+  });
+
+  it('scrolls an error into the window when the actions are under it: they are not sticky in a very low window', async () => {
+    expect(await showErrorAt(700, 720, 800)).toBe(100 + 720 - 640 + 12);
   });
 
   it('does not move for an error that is in view', async () => {

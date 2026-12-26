@@ -62,7 +62,8 @@ const watchFooter = (footer: HTMLElement | null) => (footer ? reserveFooterSpace
  * Modal dialog built on the Headless UI Dialog: focus trap, Escape to close, focus goes back to the trigger.
  * Put autoFocus on the field that must get the focus first. For a question before an action, use `ConfirmDialog`.
  *
- * The footer is sticky. A field that gets the focus and an error (`role="alert"`) that shows scroll to a place above it.
+ * The footer is sticky, but not in a window under 20rem high (a large zoom, a phone on its side with its keyboard): it would
+ * cover half of it. A field that gets the focus and an error (`role="alert"`) that shows scroll to a place above it.
  *
  * A dialog that holds a form with text gives `hasUnsavedChanges` (#1563). Then every close by the person asks first:
  * Escape, a click outside the panel, the close button, and the "Cancel" button of the footer when it is a
@@ -164,7 +165,10 @@ export function Dialog({
           transition
           className="fixed inset-0 bg-black/70 transition-opacity duration-200 ease-out data-closed:opacity-0 motion-reduce:transition-none"
         />
-        <div data-slot="dialog-scroller" className="fixed inset-0 w-screen overflow-y-auto">
+        <div
+          data-slot="dialog-scroller"
+          className="fixed inset-0 w-screen overflow-y-auto [@media(height>=20rem)]:scroll-pb-(--dialog-actions)"
+        >
           <div className="flex min-h-full items-end justify-center sm:items-center sm:p-4">
             <DialogPanel
               ref={watchErrors}
@@ -202,7 +206,8 @@ export function Dialog({
                   ref={watchFooter}
                   data-slot="dialog-footer"
                   className={cn(
-                    'sticky bottom-0 flex flex-col-reverse gap-2 border-border bg-surface px-5 py-4 sm:flex-row sm:justify-end sm:rounded-b-xl',
+                    'flex flex-col-reverse gap-2 border-border bg-surface px-5 py-4 sm:flex-row sm:justify-end sm:rounded-b-xl',
+                    '[@media(height>=20rem)]:sticky [@media(height>=20rem)]:bottom-0',
                     // Each action is 44 px high on a touch screen
                     '[&_:is(a,button)]:touch-target',
                     // Without a body, the line under the title is enough
