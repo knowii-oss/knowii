@@ -164,9 +164,10 @@ export function SaveBar(props: SaveBarProps) {
               aria-keyshortcuts="Control+Z Meta+Z"
               onClick={onUndo}
             >
-              Undo
               {/* Beside an error, the bar does not say the last change any more: "Undo" says what it takes back */}
-              <span className={isError ? 'max-w-60 truncate max-sm:sr-only' : 'sr-only'}>: {undoText}</span>
+              <span className="max-w-72 truncate">
+                Undo<span className={isError ? 'max-sm:sr-only' : 'sr-only'}>: {undoText}</span>
+              </span>
             </Button>
           )}
           {onShowConflict !== undefined && (
