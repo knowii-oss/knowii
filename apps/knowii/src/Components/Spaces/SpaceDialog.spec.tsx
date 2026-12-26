@@ -322,6 +322,37 @@ describe('SpaceDialog public spaces (#1387)', () => {
   });
 });
 
+describe('SpaceDialog for a space with free previews (#1881)', () => {
+  const choose = async (visibility: string) => {
+    await userEvent.click(screen.getByRole('button', { name: /Who can read/ }));
+    await userEvent.click(await screen.findByRole('option', { name: visibility }));
+  };
+  const show = (more: Partial<Space>) =>
+    renderDialog({ cuid: 's1', name: 'Course', type: 'course', visibility: 'groups', space_group_cuid: 'sg1', ...more } as Space);
+  const words = () => screen.getByRole('status').textContent;
+
+  it.each([
+    [3, 'Members only', 'Every member can then open the whole space, so its 3 free previews go.'],
+    [1, 'Public: anyone can read', 'Every member can then open the whole space, so its free preview goes.'],
+    [0, 'Members only', ''],
+  ])('with %i, at the choice "%s"', async (count, visibility, text) => {
+    show({ free_previews_count: count });
+    expect(words()).toBe('');
+    await choose(visibility);
+    expect(words()).toBe(text);
+
+    // The marks stay when the manager comes back to the access groups
+    await choose('Access groups only');
+    expect(words()).toBe('');
+  });
+
+  it('says nothing for a space that every member reads already', async () => {
+    show({ visibility: 'members' });
+    await choose('Public: anyone can read');
+    expect(words()).toBe('');
+  });
+});
+
 describe('SpaceDialog after a create (#1576)', () => {
   function renderWithToaster(space?: Space) {
     const onClose = vi.fn();

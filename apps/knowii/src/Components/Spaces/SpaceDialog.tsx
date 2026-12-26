@@ -21,6 +21,7 @@ import {
 } from '@knowii/common';
 import { useEffect, useMemo, useState } from 'react';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
+import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
 import { PUBLIC_CHAT_SPACE_FORM_NOTE, PUBLIC_SPACE_FORM_WARNING } from './PublicSpaceNotice';
 import {
   Button,
@@ -244,6 +245,8 @@ export function SpaceDialog({
     }
   });
 
+  // The space opens to every member with this save: the server takes the marks away (#1881, UpdateSpace.php)
+  const goingFreePreviews = space?.visibility === 'groups' && visibility !== 'groups' ? (space.free_previews_count ?? 0) : 0;
   const errors = form.formState.errors;
   const hasUnsavedChanges = form.formState.isDirty && !form.formState.isSubmitting;
   const groupOptions = spaceGroups.map((group) => ({ value: group.cuid, label: group.name }));
@@ -429,6 +432,13 @@ export function SpaceDialog({
                 />
               )}
             />
+          </div>
+
+          {/* There before its words, so that a screen reader speaks them after the choice */}
+          <div role="status" className="empty:sr-only sm:col-span-6">
+            {goingFreePreviews > 0 && (
+              <p className="rounded-lg border border-border bg-well p-3 text-sm">{FREE_PREVIEW_WORDS.marksGo(goingFreePreviews)}</p>
+            )}
           </div>
 
           {visibility === 'public' && (
