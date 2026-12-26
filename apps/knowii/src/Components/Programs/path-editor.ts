@@ -1,0 +1,569 @@
+import type {
+  Program,
+  ProgramInput,
+  ProgramStageInput,
+  ProgramStep,
+  ProgramStepInput,
+  ProgramStepType,
+  ProgramTarget,
+  ProgramWords,
+} from '@knowii/common';
+import {
+  characterCount,
+  MAX_LENGTH_PROGRAM_STEP_ONLY_IF,
+  MAX_LENGTH_PROGRAM_STEP_TITLE,
+  MAX_PROGRAM_STEP_MINUTES,
+  MIN_LENGTH_PROGRAM_TITLE,
+  safeHttpUrl,
+} from '@knowii/common';
+import { countOf, PROGRAM_WORDS } from './program-words';
+
+/**
+ * A step while a person edits the program (#1863). The fields of a form are texts: an empty one is no value
+ */
+export interface EditStep {
+  /**
+   * The same for the whole life of the page, also when the first save gives the step its cuid
+   */
+  key: string;
+  /**
+   * The cuid of the server: a step without it is new
+   */
+  cuid?: string;
+  type: ProgramStepType;
+  /**
+   * The page, when the person can open it
+   */
+  page?: { cuid: string; slug: string; space: { cuid: string; slug: string } };
+  /**
+   * The title of the page now. Null for a link, for a page that was deleted and for one that the person cannot open
+   */
+  pageTitle: string | null;
+  url: string;
+  ownTitle: string;
+  minutes: string;
+  /**
+   * For a new step, the time that comes from the text of the page: null for a page with a video
+   */
+  textMinutes?: number | null;
+  required: boolean;
+  onlyIf: string;
+  canOpen: boolean;
+  gone: boolean;
+}
+
+/**
+ * What the picker gives: a page of the community, or a web address with its title
+ */
+export type PickedTarget = ProgramTarget | { type: 'link'; url: string; title: string };
+
+/**
+ * The words that stand for a step in a list, in a button and in a message. A step that this person cannot open gives nothing
+ * of its page
+ */
+export const titleOf = (step: EditStep): string =>
+  step.ownTitle.trim() ||
+  step.pageTitle ||
+  (step.gone ? 'A step without a page' : step.canOpen ? step.url || 'A link without a title' : 'A step that you cannot open');
+
+let made = 0;
+
+export function newStep(target: PickedTarget, words: Partial<Pick<EditStep, 'ownTitle' | 'required' | 'onlyIf'>> = {}): EditStep {
+  const step = { key: `new-${++made}`, required: true, onlyIf: '', canOpen: true, gone: false };
+  return target.type === 'link'
+    ? { ...step, type: 'link', url: target.url, pageTitle: null, ownTitle: target.title, minutes: '', ...words }
+    : {
+        ...step,
+        type: target.type,
+        page: { cuid: target.cuid, slug: target.slug, space: target.space },
+        pageTitle: target.title,
+        url: '',
+        ownTitle: '',
+        minutes: target.minutes === null ? '' : String(target.minutes),
+        textMinutes: target.minutes,
+        ...words,
+      };
+}
+
+const storedStep = (step: ProgramStep): EditStep => ({
+  key: step.cuid,
+  cuid: step.cuid,
+  type: step.type,
+  ...(step.target?.type === 'page' ? { page: { cuid: step.target.cuid, slug: step.target.slug, space: step.target.space } } : {}),
+  pageTitle: step.target_title ?? null,
+  url: step.target?.type === 'link' ? step.target.url : '',
+  ownTitle: step.own_title ?? '',
+  minutes: step.minutes === null ? '' : String(step.minutes),
+  required: step.required,
+  onlyIf: step.only_if ?? '',
+  canOpen: step.can_open,
+  gone: step.gone === true,
+});
+
+/**
+ * A version of the program: its words and its path
+ */
+export interface ProgramDraft {
+  words: ProgramWords;
+  steps: EditStep[];
+}
+
+export const EMPTY_DRAFT: ProgramDraft = { words: { title: '', emoji: '', outcome: '', description: '' }, steps: [] };
+
+export const draftOf = ({ title, emoji, outcome, description, stages = [] }: Program): ProgramDraft => ({
+  words: { title, emoji, outcome: outcome ?? '', description: description ?? '' },
+  steps: stages.flatMap((stage) => stage.steps).map(storedStep),
+});
+
+const WORDS = ['title', 'emoji', 'outcome', 'description'] as const satisfies (keyof ProgramWords)[];
+
+/**
+ * An address that a person typed: with its scheme, or a name with a dot and no space ("example.com/notes"). Null for
+ * another text and for another scheme
+ */
+export function webAddressIn(text: string): string | null {
+  const typed = text.trim();
+  if (/^https?:\/\//i.test(typed)) {
+    return /\s/.test(typed) ? null : safeHttpUrl(typed);
+  }
+  return /^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.\p{L}{2,}(:\d+)?([/?#]\S*)?$/u.test(typed) ? safeHttpUrl(`https://${typed}`) : null;
+}
+
+/**
+ * The fields of a step that the person writes, as the server stores them
+ */
+const contentOf = (step: EditStep) => ({
+  ownTitle: step.ownTitle.trim(),
+  minutes: step.minutes === '' ? '' : String(Number(step.minutes)),
+  required: step.required,
+  onlyIf: step.required ? '' : step.onlyIf.trim(),
+  url: step.url.trim(),
+});
+
+const isSameContent = (one: EditStep, other: EditStep): boolean => JSON.stringify(contentOf(one)) === JSON.stringify(contentOf(other));
+
+/**
+ * Whether two paths are the same path: the same steps with the same words, in the same order
+ */
+export const isSamePath = (one: EditStep[], other: EditStep[]): boolean =>
+  one.length === other.length &&
+  one.every((step, at) => {
+    const same = other[at] as EditStep;
+    return (step.cuid ?? step.key) === (same.cuid ?? same.key) && isSameContent(step, same);
+  });
+
+export type ProgramPart = keyof ProgramWords | 'steps';
+
+/**
+ * The parts of the program that are not the same in two versions
+ */
+export const changedParts = (before: ProgramDraft, now: ProgramDraft): ProgramPart[] => [
+  ...WORDS.filter((word) => before.words[word].trim() !== now.words[word].trim()),
+  ...(isSamePath(before.steps, now.steps) ? [] : (['steps'] as const)),
+];
+
+/**
+ * The body of a save: only the parts that the person changed, so the rest of the program stays as it is on the server
+ */
+export function inputOf(
+  draft: ProgramDraft,
+  parts: ProgramPart[],
+  stageCuid: string | undefined,
+): Omit<ProgramInput, 'title'> & { title?: string } {
+  const words = Object.fromEntries(WORDS.filter((word) => parts.includes(word)).map((word) => [word, draft.words[word].trim() || null]));
+  if (!parts.includes('steps')) {
+    return words;
+  }
+  const stage: ProgramStageInput = { ...(stageCuid === undefined ? {} : { cuid: stageCuid }), steps: draft.steps.map(stepInput) };
+  return { ...words, stages: [stage] };
+}
+
+function stepInput(step: EditStep): ProgramStepInput {
+  const { ownTitle, minutes, required, onlyIf, url } = contentOf(step);
+  // A stored step keeps its page without a target: also the page that this person cannot open, and the one that is gone
+  const target: ProgramStepInput['target'] =
+    step.type === 'link'
+      ? { type: 'link', url: webAddressIn(url) ?? url }
+      : step.cuid === undefined && step.page
+        ? { type: 'page', cuid: step.page.cuid }
+        : undefined;
+  return {
+    ...(step.cuid === undefined ? {} : { cuid: step.cuid }),
+    ...(target === undefined ? {} : { target }),
+    title: ownTitle || null,
+    minutes: minutes === '' ? null : Number(minutes),
+    required,
+    only_if: onlyIf || null,
+  };
+}
+
+/**
+ * After a save: the version of the server, with the keys of the page. What the person wrote while the save ran stays
+ */
+export function afterSave(sent: ProgramDraft, now: ProgramDraft, answer: ProgramDraft): { saved: ProgramDraft; now: ProgramDraft } {
+  // The answer holds the steps in the order in which they were sent, when the path was sent. Else their cuid says which is which
+  const keyOf = new Map(
+    answer.steps.map((step, at) => [
+      step.cuid,
+      sent.steps.find((one) => one.cuid === step.cuid)?.key ??
+        (sent.steps[at]?.cuid === undefined ? sent.steps[at]?.key : undefined) ??
+        step.key,
+    ]),
+  );
+  const steps = answer.steps.map((step) => ({ ...step, key: keyOf.get(step.cuid) ?? step.key }));
+  const saved = { words: answer.words, steps };
+  const stored = new Map(steps.map((step) => [step.key, step]));
+  const before = new Map(sent.steps.map((step) => [step.key, step]));
+  const current = now.steps.map((step) => {
+    const answered = stored.get(step.key);
+    const old = before.get(step.key);
+    if (!answered || !old) {
+      return step;
+    }
+    return isSameContent(step, old)
+      ? answered
+      : { ...answered, ownTitle: step.ownTitle, minutes: step.minutes, required: step.required, onlyIf: step.onlyIf, url: step.url };
+  });
+  const words = Object.fromEntries(
+    WORDS.map((word) => [word, now.words[word] === sent.words[word] ? answer.words[word] : now.words[word]]),
+  ) as unknown as ProgramWords;
+  return { saved, now: { words, steps: isSamePath(sent.steps, now.steps) ? steps : current } };
+}
+
+export interface PathState {
+  steps: EditStep[];
+  /**
+   * The path before each change that "Undo" takes back, with the words of that change
+   */
+  history: { steps: EditStep[]; text: string }[];
+  /**
+   * What the last change did, for the eyes and for a screen reader
+   */
+  message: string;
+  /**
+   * Changes with each message, so that the same words twice are said twice
+   */
+  turn: number;
+}
+
+export type PathAction =
+  | { do: 'add'; steps: EditStep[] }
+  | { do: 'place'; key: string; to: number }
+  | { do: 'remove'; key: string }
+  | { do: 'replace'; key: string; step: EditStep }
+  | { do: 'edit'; key: string; changes: Partial<EditStep> }
+  | { do: 'undo' }
+  | { do: 'load'; steps: EditStep[] };
+
+export const pathOf = (steps: EditStep[]): PathState => ({ steps, history: [], message: '', turn: 0 });
+
+const counts = (step: EditStep): boolean => step.required && !step.gone;
+
+/**
+ * Where a moved step is now: its number when it has one, and the step before it by its name
+ */
+function placeText(steps: EditStep[], at: number): string {
+  const number = numbersOf(steps)[at] ?? null;
+  const before = steps[at - 1];
+  const place = before ? `after: ${titleOf(before)}` : 'the first';
+  return number === null ? `Now ${place}` : `Now step ${number} of ${steps.filter(counts).length}, ${place}`;
+}
+
+const changed = (state: PathState, steps: EditStep[], text: string, message: string): PathState => ({
+  steps,
+  history: [...state.history, { steps: state.steps, text }],
+  message,
+  turn: state.turn + 1,
+});
+
+/**
+ * The changes of the path. An add, a move, a removal and another page can be taken back. The words of a step cannot: the key
+ * that takes back words works in their field
+ */
+export function pathReducer(state: PathState, action: PathAction): PathState {
+  switch (action.do) {
+    case 'add': {
+      const many = countOf(action.steps.length, 'step');
+      return action.steps.length === 0 ? state : changed(state, [...state.steps, ...action.steps], `adding ${many}`, `${many} added`);
+    }
+    case 'undo': {
+      const last = state.history.at(-1);
+      if (!last) {
+        return state;
+      }
+      // The words that the person wrote since then stay
+      const now = new Map(state.steps.map((step) => [step.key, step]));
+      return {
+        steps: last.steps.map((step) => now.get(step.key) ?? step),
+        history: state.history.slice(0, -1),
+        message: `Undone: ${last.text}`,
+        turn: state.turn + 1,
+      };
+    }
+    case 'load':
+      return { ...pathOf(action.steps), turn: state.turn };
+  }
+
+  const at = state.steps.findIndex((step) => step.key === action.key);
+  const step = state.steps[at];
+  if (!step) {
+    return state;
+  }
+  switch (action.do) {
+    case 'place': {
+      if (action.to < 0 || action.to >= state.steps.length || action.to === at) {
+        return state;
+      }
+      const steps = state.steps.toSpliced(at, 1).toSpliced(action.to, 0, step);
+      return changed(state, steps, `moving ${titleOf(step)}`, placeText(steps, action.to));
+    }
+    case 'remove':
+      return changed(state, state.steps.toSpliced(at, 1), `removing ${titleOf(step)}`, `Removed: ${titleOf(step)}`);
+    case 'replace':
+      return changed(
+        state,
+        state.steps.with(at, action.step),
+        `the other page of ${titleOf(step)}`,
+        `Now this step is: ${titleOf(action.step)}`,
+      );
+    case 'edit':
+      return { ...state, steps: state.steps.with(at, { ...step, ...action.changes }) };
+  }
+}
+
+/**
+ * The numbers that a member sees: none for an optional step, and none for a step that lost its page
+ */
+export function numbersOf(steps: EditStep[]): (number | null)[] {
+  let number = 0;
+  return steps.map((step) => (counts(step) ? ++number : null));
+}
+
+/**
+ * The required steps without a time: the members see no total while there is one
+ */
+export const untimedOf = (steps: EditStep[]): EditStep[] => steps.filter((step) => counts(step) && step.minutes === '');
+
+/**
+ * The program as a member sees it with these words and steps, before a save
+ */
+export function previewOf({ words, steps }: ProgramDraft, stored: Program | null): Program {
+  const counting = steps.filter(counts);
+  const shown: ProgramStep[] = steps
+    .filter((step) => !step.gone)
+    .map((step) => ({
+      cuid: step.key,
+      type: step.type,
+      title: step.ownTitle.trim() || step.pageTitle,
+      minutes: step.minutes === '' ? null : Number(step.minutes),
+      required: step.required,
+      only_if: (!step.required && step.onlyIf.trim()) || null,
+      can_open: step.canOpen,
+      ...(step.type === 'link'
+        ? { target: { type: 'link' as const, url: webAddressIn(step.url) ?? '' } }
+        : step.page
+          ? { target: { type: 'page' as const, ...step.page } }
+          : {}),
+    }));
+  return {
+    cuid: stored?.cuid ?? 'new',
+    slug: stored?.slug ?? '',
+    title: words.title.trim() || 'A program without a title',
+    emoji: words.emoji,
+    outcome: words.outcome.trim() || null,
+    description: words.description.trim() || null,
+    published_at: null,
+    created_at: stored?.created_at ?? new Date(),
+    updated_at: stored?.updated_at ?? new Date(),
+    counts: {
+      stages: 1,
+      steps: counting.length,
+      minutes: counting.length === 0 || untimedOf(steps).length > 0 ? null : counting.reduce((sum, step) => sum + Number(step.minutes), 0),
+      closed: counting.filter((step) => !step.canOpen).length,
+    },
+    stages: shown.length === 0 ? [] : [{ cuid: 'stage', title: null, text: null, result: null, steps: shown }],
+  };
+}
+
+/**
+ * A line of what a program needs. `at` is where it is repaired: a field of the words, the steps, or the key of a step
+ */
+export interface Missing {
+  text: string;
+  at: 'title' | 'outcome' | 'steps' | (string & {});
+  /**
+   * A published program is saved with it all the same
+   */
+  onlyToPublish?: boolean;
+}
+
+/**
+ * What a program needs before the members see it. WARNING: aligned with ProgramPublication.php
+ */
+export function missingOf({ words, steps }: ProgramDraft): Missing[] {
+  const lines: Missing[] = [];
+  if (characterCount(words.title.trim()) < MIN_LENGTH_PROGRAM_TITLE) {
+    lines.push({ text: 'Write a title.', at: 'title' });
+  }
+  if (words.outcome.trim() === '') {
+    lines.push({ text: 'Write the outcome.', at: 'outcome' });
+  }
+  const [first] = steps;
+  if (!first) {
+    lines.push({ text: 'Add a step.', at: 'steps' });
+  } else if (!steps.some((step) => step.required)) {
+    lines.push({ text: 'Choose at least one required step.', at: first.key });
+  }
+  const gone = steps.filter((step) => step.gone);
+  if (gone[0]) {
+    lines.push({ text: PROGRAM_WORDS.goneSteps(gone.length), at: gone[0].key, onlyToPublish: true });
+  }
+  return lines;
+}
+
+export type StepField = 'url' | 'title' | 'minutes' | 'onlyIf';
+
+export interface StepError {
+  field: StepField;
+  text: string;
+}
+
+/**
+ * What the server would refuse in a step. WARNING: aligned with ProgramPathInputRules.php
+ */
+export function stepErrorOf(step: EditStep): StepError | null {
+  if (step.type === 'link' && webAddressIn(step.url) === null) {
+    return { field: 'url', text: 'Write a web address, for example https://example.com/notes.' };
+  }
+  if (step.type === 'link' && step.ownTitle.trim() === '') {
+    return { field: 'title', text: 'Write a title: a link has no title of its own.' };
+  }
+  if (characterCount(step.ownTitle) > MAX_LENGTH_PROGRAM_STEP_TITLE) {
+    return { field: 'title', text: 'This title is too long.' };
+  }
+  if (step.minutes !== '' && (Number(step.minutes) < 1 || Number(step.minutes) > MAX_PROGRAM_STEP_MINUTES)) {
+    return { field: 'minutes', text: `Write 1 to ${MAX_PROGRAM_STEP_MINUTES} minutes, or leave it empty.` };
+  }
+  if (!step.required && characterCount(step.onlyIf) > MAX_LENGTH_PROGRAM_STEP_ONLY_IF) {
+    return { field: 'onlyIf', text: 'This text is too long.' };
+  }
+  return null;
+}
+
+const FIELDS: Record<string, StepField> = { target: 'url', title: 'title', minutes: 'minutes', only_if: 'onlyIf' };
+
+/**
+ * The refusals of the server by step: `stages.0.steps.3.target` is the fourth step that was sent
+ */
+export function refusedSteps(errors: Record<string, string[]>, sent: EditStep[]): Map<string, StepError> {
+  const found = new Map<string, StepError>();
+  for (const [name, [text]] of Object.entries(errors)) {
+    const match = /^stages\.\d+\.steps\.(\d+)(?:\.(\w+))?/.exec(name);
+    const step = match ? sent[Number(match[1])] : undefined;
+    if (step && text !== undefined && !found.has(step.key)) {
+      found.set(step.key, { field: FIELDS[match?.[2] ?? ''] ?? 'title', text });
+    }
+  }
+  return found;
+}
+
+/**
+ * One thing that another person changed: the new words, and the ones before them
+ */
+export interface Difference {
+  what: string;
+  items: { text: string; before?: string }[];
+}
+
+const PART_NAMES: Record<ProgramPart, string> = {
+  title: 'The title',
+  emoji: 'The emoji',
+  outcome: 'The outcome',
+  description: 'The description',
+  steps: 'The steps',
+};
+
+export const partNames = (parts: ProgramPart[]): string =>
+  new Intl.ListFormat('en').format(parts.map((part) => PART_NAMES[part].replace('The', 'the')));
+
+const orEmpty = (text: string): string => text.trim() || 'empty';
+
+/**
+ * What changed in a step, each as "Minutes: 12". A step that this person cannot open has the words of the program only
+ */
+function stepChanges(was: EditStep, now: EditStep): Difference['items'] {
+  const [before, after] = [contentOf(was), contentOf(now)];
+  const name = titleOf(now);
+  const pairs: [boolean, string, string, string][] = [
+    [before.ownTitle !== after.ownTitle, 'title', titleOf(now), titleOf(was)],
+    [before.minutes !== after.minutes, 'minutes', orEmpty(after.minutes), orEmpty(before.minutes)],
+    [before.required !== after.required, 'members can leave it out', after.required ? 'no' : 'yes', before.required ? 'no' : 'yes'],
+    [before.onlyIf !== after.onlyIf, 'for whom', orEmpty(after.onlyIf), orEmpty(before.onlyIf)],
+    [before.url !== after.url, 'address', after.url, before.url],
+  ];
+  return pairs
+    .filter(([differs]) => differs)
+    .map(([, field, text, old]) => ({ text: field === 'title' ? text : `${name}, ${field}: ${text}`, before: old }));
+}
+
+/**
+ * What another manager changed since this person loaded the program, from the two versions of the server
+ */
+export function differences(before: ProgramDraft, now: ProgramDraft): Difference[] {
+  const lines: Difference[] = [];
+  for (const word of WORDS) {
+    if (before.words[word] !== now.words[word]) {
+      lines.push({ what: PART_NAMES[word], items: [{ text: now.words[word] || 'Empty now', before: orEmpty(before.words[word]) }] });
+    }
+  }
+  const old = new Map(before.steps.map((step) => [step.cuid, step]));
+  const kept = new Map(now.steps.map((step) => [step.cuid, step]));
+  const named = (steps: EditStep[]) => steps.map((step) => ({ text: titleOf(step) }));
+  const added = now.steps.filter((step) => !old.has(step.cuid));
+  const removed = before.steps.filter((step) => !kept.has(step.cuid));
+  const rewritten = now.steps.flatMap((step) => {
+    const was = old.get(step.cuid);
+    return was && !isSameContent(was, step) ? [stepChanges(was, step)] : [];
+  });
+  for (const [many, word, items] of [
+    [added.length, 'added', named(added)],
+    [removed.length, 'removed', named(removed)],
+    [rewritten.length, 'changed', rewritten.flat()],
+  ] as const) {
+    if (many > 0) {
+      lines.push({ what: `${countOf(many, 'step')} ${word}`, items: [...items] });
+    }
+  }
+  const order = (steps: EditStep[], others: Map<string | undefined, EditStep>) =>
+    steps.flatMap((step) => (others.has(step.cuid) ? [step.cuid] : [])).join();
+  if (order(before.steps, kept) !== order(now.steps, old)) {
+    lines.push({ what: 'The order of the steps', items: [] });
+  }
+  return lines;
+}
+
+/**
+ * The version of the other manager with the changes of this person on top. A step that the other one removed comes back as a
+ * new step with the words that it has here; without a page that this person can open, it cannot
+ */
+export function mergeMine(saved: ProgramDraft, mine: ProgramDraft, theirs: ProgramDraft): { draft: ProgramDraft; lost: EditStep[] } {
+  const parts = changedParts(saved, mine);
+  const words = Object.fromEntries(
+    WORDS.map((word) => [word, parts.includes(word) ? mine.words[word] : theirs.words[word]]),
+  ) as unknown as ProgramWords;
+  if (!parts.includes('steps')) {
+    return { draft: { words, steps: theirs.steps }, lost: [] };
+  }
+  const there = new Set(theirs.steps.map((step) => step.cuid));
+  const goes = (step: EditStep) => step.cuid !== undefined && !there.has(step.cuid) && step.type !== 'link' && step.page === undefined;
+  const steps = mine.steps
+    .filter((step) => !goes(step))
+    .map((step) => {
+      if (step.cuid === undefined || there.has(step.cuid)) {
+        return step;
+      }
+      const { cuid: _gone, ...again } = step;
+      return again;
+    });
+  return { draft: { words, steps }, lost: mine.steps.filter(goes) };
+}

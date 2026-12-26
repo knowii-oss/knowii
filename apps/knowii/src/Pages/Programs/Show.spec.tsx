@@ -185,10 +185,12 @@ describe('the page of a program (#1862)', () => {
     expect(screen.getByText('Published')).toBeInTheDocument();
     expect(screen.getByText('1 step lost its page.')).toBeInTheDocument();
     expect(screen.queryByText('An older guide')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Repair it' })).toHaveAttribute('href', '/programs.edit/tests/notes-that-work');
 
     rerender(pageOf(programOf([], { state: 'draft', version: 1, outcome: null, stages: [] })));
     expect(screen.getByText('Draft')).toBeInTheDocument();
     expect(screen.getByText('Only the team sees it.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/programs.edit/tests/notes-that-work');
     expect(screen.getByText('No steps yet')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
     expect(screen.queryByText('At the end:')).toBeNull();
@@ -201,6 +203,7 @@ describe('the page of a program (#1862)', () => {
     // A member reads nothing of this
     rerender(pageOf(programOf([programStepOf('a')])));
     expect(screen.queryByText(/^(Draft|Published|Archived)$/)).toBeNull();
+    expect(screen.queryByRole('link', { name: /Edit|Repair it/ })).toBeNull();
   });
 
   it('keeps the open fold when the program loads again', async () => {

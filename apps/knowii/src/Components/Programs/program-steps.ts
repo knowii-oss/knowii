@@ -22,7 +22,14 @@ export function stepHref(community: CommunityAddress, { target }: ProgramStep): 
  * Where a web address leads, as a person reads it: "example.com". Null for another step
  */
 export function stepHost({ target }: ProgramStep): string | null {
-  const address = target?.type === 'link' ? safeHttpUrl(target.url) : null;
+  return target?.type === 'link' ? hostOf(target.url) : null;
+}
+
+/**
+ * The host of a web address. Null for an address that is not http or https
+ */
+export function hostOf(url: string): string | null {
+  const address = safeHttpUrl(url);
   return address ? new URL(address).hostname.replace(/^www\./, '') : null;
 }
 

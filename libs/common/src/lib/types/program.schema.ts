@@ -1,4 +1,11 @@
 import { z } from 'zod';
+import {
+  MAX_LENGTH_PROGRAM_DESCRIPTION,
+  MAX_LENGTH_PROGRAM_OUTCOME,
+  MAX_LENGTH_PROGRAM_TITLE,
+  MIN_LENGTH_PROGRAM_TITLE,
+} from '../constants';
+import { characterCount } from './space-lock-screen.schema';
 import { baseEntitySchema } from './base-entity.schema';
 import { lockedSpaceSchema } from './space.schema';
 
@@ -45,8 +52,10 @@ export const programStepSchema = z.object({
   target: programStepTargetSchema.optional(),
   // A closed step in a space that its managers show locked
   locked_space: lockedSpaceSchema.optional(),
-  // For the people who write the programs only: the title as they wrote it, and whether the target was deleted
+  // For the people who write the programs only: the title as they wrote it, the one of the page (null for a link and for a
+  // step that this person cannot open), and whether the target was deleted
   own_title: z.string().nullable().optional(),
+  target_title: z.string().nullable().optional(),
   gone: z.boolean().optional(),
 });
 export type ProgramStep = z.infer<typeof programStepSchema>;
@@ -96,6 +105,20 @@ export const programSchema = baseEntitySchema.extend({
   version: z.number().int().optional(),
 });
 export type Program = z.infer<typeof programSchema>;
+
+/**
+ * The words of a program, as a form holds them: an empty text is no text. WARNING: aligned with ProgramInputRules.php
+ */
+export const programWordsSchema = z.object({
+  title: z
+    .string()
+    .refine((title) => characterCount(title.trim()) >= MIN_LENGTH_PROGRAM_TITLE, 'Write a title.')
+    .refine((title) => characterCount(title) <= MAX_LENGTH_PROGRAM_TITLE, 'This title is too long.'),
+  emoji: z.string(),
+  outcome: z.string().refine((outcome) => characterCount(outcome) <= MAX_LENGTH_PROGRAM_OUTCOME, 'This text is too long.'),
+  description: z.string().refine((text) => characterCount(text) <= MAX_LENGTH_PROGRAM_DESCRIPTION, 'This text is too long.'),
+});
+export type ProgramWords = z.infer<typeof programWordsSchema>;
 
 /**
  * The fields of a new program: the title is enough

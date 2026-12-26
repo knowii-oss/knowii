@@ -41,7 +41,7 @@ function capabilities(props: Props): string[] {
   const { permissions, community, currentRole } = props;
   const items = ['Read the spaces open to members, post, comment and react'];
   if (permissions.canManageSpaces) {
-    items.push('Create, edit, move and delete spaces');
+    items.push('Create, edit, move and delete spaces and programs');
   }
   if (permissions.canAddCommunityMembers) {
     items.push(currentRole === 'owner' ? 'Invite members and give any role' : 'Invite members and change the roles below your own');

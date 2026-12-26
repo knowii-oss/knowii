@@ -1,7 +1,7 @@
 import type { Program, ProgramCounts, ProgramStepType } from '@knowii/common';
 import { sentence } from '@/Components/ui';
 
-const countOf = (count: number, one: string): string => `${count} ${count === 1 ? one : `${one}s`}`;
+export const countOf = (count: number, one: string): string => `${count} ${count === 1 ? one : `${one}s`}`;
 
 const TYPES: Record<ProgramStepType, string> = { lesson: 'Lesson', page: 'Page', link: 'Link' };
 
@@ -72,5 +72,8 @@ export const PROGRAM_WORDS = {
   // For the people who write the programs
   states: { draft: 'Draft', published: 'Published', archived: 'Archived' } satisfies Record<NonNullable<Program['state']>, string>,
   draftNote: 'Only the team sees it.',
+  newProgram: 'New program',
+  edit: 'Edit',
+  repair: 'Repair it',
   goneSteps: (count: number) => (count === 1 ? '1 step lost its page.' : `${count} steps lost their page.`),
 } as const;

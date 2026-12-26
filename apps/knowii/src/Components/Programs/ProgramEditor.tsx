@@ -1,0 +1,318 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import type { Community, Program, ProgramTarget } from '@knowii/common';
+import { MAX_STEPS_PER_PROGRAM } from '@knowii/common';
+import { FaEllipsis } from 'react-icons/fa6';
+import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
+import {
+  Badge,
+  buttonClasses,
+  cn,
+  ConfirmDialog,
+  DropdownMenu,
+  DropdownMenuItem,
+  dropdownMenuItemClasses,
+  SegmentedControl,
+  useFocusAfterRender,
+} from '@/Components/ui';
+import { ConflictDialog } from './ConflictDialog';
+import type { EditStep, PickedTarget } from './path-editor';
+import { newStep, previewOf, titleOf } from './path-editor';
+import { addStepsId, PathEditor } from './PathEditor';
+import { PROGRAM_WORDS } from './program-words';
+import { ProgramHeader } from './ProgramHeader';
+import { ProgramSteps } from './ProgramSteps';
+import { ProgramWordsFields } from './ProgramWordsFields';
+import { SaveBar } from './SaveBar';
+import { stepFieldId, stepMoveId, stepTitleId } from './StepEditor';
+import { StepPicker } from './StepPicker';
+import type { EditorPlace } from './use-program-draft';
+import { useProgramDraft } from './use-program-draft';
+
+export interface ProgramEditorProps {
+  community: Community;
+  /**
+   * With its path, as this person gets it. Null: a new program
+   */
+  program: Program | null;
+}
+
+/**
+ * The editor of a program (#1863, design 6.5): the page that the members see, with its words and its steps in place. One save
+ * for everything, and "Undo" in the place of questions.
+ */
+export function ProgramEditor({ community, program }: ProgramEditorProps) {
+  const id = useId();
+  const [view, setView] = useState<'edit' | 'member'>('edit');
+  const [openStep, setOpenStep] = useState<string | null>(null);
+  const [picker, setPicker] = useState<{ replacing?: string } | null>(null);
+  const [chosen, setChosen] = useState<ProgramTarget[]>([]);
+  const [describes, setDescribes] = useState((program?.description ?? '') !== '');
+  const [deleting, setDeleting] = useState(false);
+  const focusAfterRender = useFocusAfterRender();
+  // The picker is a window: what gets the focus after it waits until it is closed
+  const afterPicker = useRef<string | null>(null);
+
+  const focusOn = (elementId: string) => {
+    focusAfterRender(() => {
+      const element = document.getElementById(elementId);
+      // The bar gets its new height after this render, and can then cover the element
+      requestAnimationFrame(() => requestAnimationFrame(() => element?.scrollIntoView({ block: 'nearest' })));
+      return element;
+    });
+  };
+
+  const goTo = (place: EditorPlace) => {
+    if (typeof place === 'object') {
+      setView('edit');
+      setOpenStep(place.step);
+      focusOn(stepFieldId({ key: place.step }, place.field));
+      return;
+    }
+    if (place === 'save') {
+      focusOn(`${id}-save`);
+      return;
+    }
+    setView('edit');
+    if (place === 'description') {
+      setDescribes(true);
+    }
+    if (place === 'title' || place === 'outcome' || place === 'emoji' || place === 'description') {
+      focusOn(`${id}-${place}`);
+    } else {
+      focusOn(place === 'steps' ? addStepsId(id) : stepTitleId({ key: place }));
+    }
+  };
+
+  const editor = useProgramDraft({ community, program, goTo });
+  const { draft, path, state, isPublic, asked, missing, conflict } = editor;
+  const { steps } = draft;
+  const stored = editor.base.program;
+  const missingAt = (place: string) => (asked ? missing.find((line) => line.at === place)?.text : undefined);
+  const preview = previewOf(draft, stored);
+
+  const undo = () => {
+    const last = path.history.at(-1);
+    if (!last) {
+      return;
+    }
+    const now = new Set(steps.map((step) => step.key));
+    const back = last.steps.find((step) => !now.has(step.key));
+    // The step that comes back, else where the person is, else the button below the list
+    if (back) {
+      focusOn(stepTitleId(back));
+    } else if (path.history.length === 1 || last.steps.length < steps.length) {
+      focusOn(addStepsId(id));
+    }
+    editor.changePath({ do: 'undo' });
+  };
+
+  // The keys that people press by habit. In a field, the browser takes back the words, as everywhere
+  const keys = useRef<{ save: () => void; undo: () => void } | null>(null);
+  useEffect(() => {
+    keys.current = { save: () => void editor.save(false), undo };
+  });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || (key !== 's' && key !== 'z')) {
+        return;
+      }
+      if (document.querySelector('[role=dialog]')) {
+        // A window is open: the page of the browser is not saved either
+        if (key === 's') {
+          event.preventDefault();
+        }
+        return;
+      }
+      if (key === 's') {
+        event.preventDefault();
+        keys.current?.save();
+      } else if (!(event.target instanceof Element && event.target.matches('input:not([type=checkbox], [type=radio]), textarea'))) {
+        event.preventDefault();
+        keys.current?.undo();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const place = (step: EditStep, to: number, by: 'up' | 'down' | 'place') => {
+    focusOn(by === 'place' ? stepTitleId(step) : stepMoveId(step, by));
+    editor.changePath({ do: 'place', key: step.key, to });
+  };
+
+  const remove = (step: EditStep, index: number) => {
+    const next = steps[index + 1] ?? steps[index - 1];
+    setOpenStep(null);
+    focusOn(next ? stepTitleId(next) : addStepsId(id));
+    editor.changePath({ do: 'remove', key: step.key });
+  };
+
+  const replaced = steps.find((step) => step.key === picker?.replacing);
+  const add = (targets: PickedTarget[]) => {
+    const [target] = targets;
+    if (replaced && target) {
+      // The words that say what the step is for stay. The title goes: it named the other page
+      const step = newStep(target, { required: replaced.required, onlyIf: replaced.onlyIf });
+      editor.changePath({ do: 'replace', key: replaced.key, step });
+      afterPicker.current = stepTitleId(step);
+    } else {
+      editor.changePath({ do: 'add', steps: targets.map((one) => newStep(one)) });
+      setChosen([]);
+      // "Add steps", below the new steps: the next Tab is "Undo", then the save
+      afterPicker.current = addStepsId(id);
+    }
+    setPicker(null);
+  };
+
+  return (
+    <div className="readable-width flex flex-col gap-6">
+      <LeaveGuard when={editor.dirty} />
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className="text-xl font-extrabold tracking-normal md:text-xl lg:text-xl">
+            {state === null ? 'New program' : 'Edit the program'}
+          </h1>
+          <p className="flex items-center gap-2 text-sm">
+            <Badge variant={isPublic ? 'success' : 'warning'}>{PROGRAM_WORDS.states[state ?? 'draft']}</Badge>
+            <span className="max-sm:sr-only">{isPublic ? 'Members see each change that you save.' : PROGRAM_WORDS.draftNote}</span>
+          </p>
+        </div>
+        <div className="flex items-center gap-2 max-sm:w-full max-sm:justify-between">
+          {(steps.length > 0 || state !== null) && (
+            <SegmentedControl
+              aria-label="Show the program"
+              options={[
+                { value: 'edit', label: 'Edit' },
+                { value: 'member', label: 'As a member' },
+              ]}
+              value={view}
+              onChange={setView}
+            />
+          )}
+          {state !== null && (
+            <DropdownMenu
+              label="More for this program"
+              trigger={<FaEllipsis aria-hidden="true" />}
+              triggerClassName={cn(buttonClasses({ variant: 'ghost', iconOnly: true }), 'size-11 rounded-lg md:size-10')}
+            >
+              {state === 'published' && (
+                <DropdownMenuItem>
+                  <button type="button" className={dropdownMenuItemClasses} onClick={() => void editor.unpublish()}>
+                    Back to draft
+                  </button>
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem>
+                <button type="button" className={dropdownMenuItemClasses} onClick={() => setDeleting(true)}>
+                  Delete the program
+                </button>
+              </DropdownMenuItem>
+            </DropdownMenu>
+          )}
+        </div>
+      </div>
+
+      {view === 'edit' ? (
+        <div className="flex flex-col gap-10">
+          <ProgramWordsFields
+            id={id}
+            words={draft.words}
+            errors={{
+              title: editor.wordErrors.title?.message ?? missingAt('title'),
+              emoji: editor.wordErrors.emoji?.message,
+              outcome: editor.wordErrors.outcome?.message ?? missingAt('outcome'),
+              description: editor.wordErrors.description?.message,
+            }}
+            isNew={program === null}
+            describes={describes || draft.words.description !== ''}
+            onDescribe={() => goTo('description')}
+            onChange={editor.write}
+          />
+          <PathEditor
+            id={id}
+            community={community}
+            steps={steps}
+            facts={PROGRAM_WORDS.facts(preview.counts)}
+            openStep={openStep}
+            errors={editor.stepErrors}
+            missing={missingAt('steps')}
+            onOpenStep={setOpenStep}
+            onEdit={(step, changes) => editor.changePath({ do: 'edit', key: step.key, changes })}
+            onPlace={place}
+            onRemove={remove}
+            onReplace={(step) => setPicker({ replacing: step.key })}
+            onAdd={() => setPicker({})}
+            onUntimed={(step) => goTo({ step: step.key, field: 'minutes' })}
+          />
+        </div>
+      ) : (
+        <article aria-labelledby={`${id}-preview`} className="flex flex-col gap-10">
+          <ProgramHeader community={community} program={preview} titleId={`${id}-preview`} />
+          {preview.stages?.[0] && <ProgramSteps community={community} stage={preview.stages[0]} />}
+        </article>
+      )}
+
+      <SaveBar
+        isPublic={isPublic}
+        isNew={state === null}
+        dirty={editor.dirty}
+        hasSteps={steps.length > 0}
+        busy={editor.busy}
+        note={editor.note}
+        message={{ text: path.message, turn: path.turn }}
+        missing={asked && !isPublic ? missing : []}
+        undoText={path.history.at(-1)?.text}
+        saveId={`${id}-save`}
+        onUndo={undo}
+        onRepair={(line) => goTo(line.at)}
+        onSave={() => void editor.save(false)}
+        onPublish={() => void editor.save(true)}
+        onShowConflict={conflict.theirs !== null && editor.note?.kind === 'error' ? conflict.show : undefined}
+      />
+
+      <StepPicker
+        communityCuid={community.cuid}
+        open={picker !== null}
+        replacing={replaced ? titleOf(replaced) : undefined}
+        used={new Set(steps.flatMap((step) => (step.page ? [step.page.cuid] : [])))}
+        room={MAX_STEPS_PER_PROGRAM - steps.length}
+        chosen={chosen}
+        onChoose={setChosen}
+        onAdd={add}
+        onClose={() => setPicker(null)}
+        onAfterClose={() => {
+          const wanted = afterPicker.current;
+          afterPicker.current = null;
+          if (wanted !== null) {
+            // The window gives the focus back in this turn. The first "Add steps" is gone then, with the empty list
+            window.setTimeout(() => focusOn(wanted), 0);
+          }
+        }}
+      />
+
+      {stored !== null && conflict.theirs !== null && (
+        <ConflictDialog
+          community={community}
+          program={stored}
+          open={conflict.open}
+          saved={editor.base.draft}
+          mine={draft}
+          theirs={conflict.theirs}
+          onClose={conflict.close}
+          onResolve={(replaces) => void conflict.resolve(replaces)}
+        />
+      )}
+
+      <ConfirmDialog
+        open={deleting}
+        onClose={() => setDeleting(false)}
+        title="Delete this program?"
+        description="The program and the order of its steps are deleted. The pages, the lessons and what the members did in them stay."
+        cannotBeUndone
+        confirmLabel="Delete the program"
+        onConfirm={editor.remove}
+      />
+    </div>
+  );
+}

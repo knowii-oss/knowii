@@ -94,8 +94,8 @@ test('a closed step gives nothing of its target, to a member and to a moderator 
 
     $line = ['type' => $word, 'required' => true, 'only_if' => null, 'can_open' => false];
     expect($answer['stages'][0]['steps'])->toEqual([
-        ['cuid' => $silent->cuid, 'title' => null, 'minutes' => null, ...$line, ...($manages ? ['own_title' => null, 'gone' => false] : [])],
-        ['cuid' => $named->cuid, 'title' => 'Read the guide', 'minutes' => 5, ...$line, ...($manages ? ['own_title' => 'Read the guide', 'gone' => false] : [])],
+        ['cuid' => $silent->cuid, 'title' => null, 'minutes' => null, ...$line, ...($manages ? ['own_title' => null, 'target_title' => null, 'gone' => false] : [])],
+        ['cuid' => $named->cuid, 'title' => 'Read the guide', 'minutes' => 5, ...$line, ...($manages ? ['own_title' => 'Read the guide', 'target_title' => null, 'gone' => false] : [])],
     ]);
 
     // The whole answer: no word, no cuid and no slug of the pages and of the spaces
@@ -133,7 +133,7 @@ test('a step that lost its target is for the people who write the program only',
 
     $managed = programAsReadBy($this->c['admin'], true)['stages'][0]['steps'];
     expect(array_column($managed, 'gone', 'cuid'))->toBe([$first->cuid => false, $gone->cuid => true, $last->cuid => false])
-        ->and($managed[1])->toBe(['cuid' => $gone->cuid, 'type' => 'page', 'title' => 'Read the guide', 'minutes' => null, 'required' => true, 'only_if' => null, 'can_open' => false, 'own_title' => 'Read the guide', 'gone' => true]);
+        ->and($managed[1])->toBe(['cuid' => $gone->cuid, 'type' => 'page', 'title' => 'Read the guide', 'minutes' => null, 'required' => true, 'only_if' => null, 'can_open' => false, 'own_title' => 'Read the guide', 'target_title' => null, 'gone' => true]);
 });
 
 test('the title that shows and the title that the managers wrote are two fields, the second one for them only', function () {
@@ -143,11 +143,14 @@ test('the title that shows and the title that the managers wrote are two fields,
     $managed = programAsReadBy($this->c['owner'], true);
     expect(array_column($managed['stages'][0]['steps'], 'title'))->toBe(['Page zebra', 'Read the guide'])
         ->and(array_column($managed['stages'][0]['steps'], 'own_title'))->toBe([null, 'Read the guide'])
+        // The editor says which title shows when the managers write none
+        ->and(array_column($managed['stages'][0]['steps'], 'target_title'))->toBe(['Page zebra', 'Page zebra'])
         ->and($managed)->toHaveKeys(['state', 'version']);
 
     $member = programAsReadBy($this->c['member']);
     expect(array_column($member['stages'][0]['steps'], 'title'))->toBe(['Page zebra', 'Read the guide'])
         ->and($member['stages'][0]['steps'][0])->not->toHaveKeys(['own_title'])
+        ->and($member['stages'][0]['steps'][0])->not->toHaveKeys(['target_title'])
         ->and($member['stages'][0]['steps'][0])->not->toHaveKeys(['gone'])
         ->and($member)->not->toHaveKeys(['state'])
         ->and($member)->not->toHaveKeys(['version']);

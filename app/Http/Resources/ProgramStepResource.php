@@ -41,8 +41,10 @@ class ProgramStepResource extends AbstractKnowiiJsonResource
             'target' => $this->when($view->isOpen, static fn (): array => $view->page === null ? ['type' => 'link', 'url' => (string) $step->url] : self::pageTarget($view->page)),
             // Only for a space that its managers show locked, to a person who sees it so (ADR 0082)
             'locked_space' => $this->whenNotNull($view->lockedSpace?->toResource(LockedSpaceResource::class)),
-            // For the people who write the programs only: the title as they wrote it, and whether the target was deleted
+            // For the people who write the programs only: the title as they wrote it, the one of an open page (null for a
+            // step that this person cannot open), and whether the target was deleted
             'own_title' => $this->when($step->readerManages, fn () => $step->title),
+            'target_title' => $this->when($step->readerManages, fn () => $view->page?->title),
             'gone' => $this->when($step->readerManages, fn () => $view->isGone),
         ];
     }

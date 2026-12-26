@@ -1,13 +1,13 @@
 import type { Community, NavigationSpaceGroup, Program } from '@knowii/common';
-import { COMMUNITY_URL } from '@knowii/common';
-import { FaRoute } from 'react-icons/fa6';
+import { COMMUNITY_URL, NEW_PROGRAM_URL } from '@knowii/common';
+import { FaPlus, FaRoute } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { ProgramCard } from '@/Components/Programs/ProgramCard';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
-import { Collapsible, EmptyState } from '@/Components/ui';
+import { Collapsible, EmptyState, LinkButton } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with ProgramController::index()
@@ -27,6 +27,12 @@ export default function ProgramsPage({ community, spaceGroups, programs, canMana
   const drafts = programs.filter((program) => program.state === 'draft');
   const published = programs.filter((program) => program.state !== 'draft');
 
+  const newProgram = canManage && (
+    <LinkButton href={route(NEW_PROGRAM_URL, { communitySlug: community.slug })} className="h-11 sm:h-10">
+      <FaPlus aria-hidden="true" className="size-3.5" />
+      {PROGRAM_WORDS.newProgram}
+    </LinkButton>
+  );
   const cards = (shown: Program[], name: string) => (
     <ul aria-label={name} className="grid grid-cols-1 gap-4 @3xl:grid-cols-2">
       {shown.map((program) => (
@@ -50,9 +56,12 @@ export default function ProgramsPage({ community, spaceGroups, programs, canMana
     >
       <CommunityShell community={community} spaceGroups={spaceGroups}>
         <div className="flex flex-col gap-8">
-          <div className="flex flex-col gap-2">
-            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl md:text-3xl lg:text-3xl">{PROGRAM_WORDS.title}</h1>
-            {programs.length > 0 && <p className="text-muted">{PROGRAM_WORDS.introduction}</p>}
+          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+            <div className="flex min-w-0 flex-col gap-2">
+              <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl md:text-3xl lg:text-3xl">{PROGRAM_WORDS.title}</h1>
+              {programs.length > 0 && <p className="text-muted">{PROGRAM_WORDS.introduction}</p>}
+            </div>
+            {programs.length > 0 && newProgram}
           </div>
 
           {programs.length === 0 && (
@@ -60,6 +69,7 @@ export default function ProgramsPage({ community, spaceGroups, programs, canMana
               icon={<FaRoute />}
               title={PROGRAM_WORDS.emptyTitle}
               description={canManage ? PROGRAM_WORDS.emptyForManagers : PROGRAM_WORDS.emptyForMembers}
+              action={newProgram || undefined}
             />
           )}
           {published.length > 0 && cards(published, PROGRAM_WORDS.title)}
