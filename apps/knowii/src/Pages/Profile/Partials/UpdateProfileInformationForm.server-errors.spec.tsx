@@ -124,6 +124,28 @@ describe('the errors of the server in the profile form (#1688)', () => {
     expect(server.requests[0]?.headers['X-Inertia-Error-Bag']).toBe('updateProfileInformation');
   });
 
+  it('gives the focus to the first field with an error after a refused save, also in a closed section, and "Save" works again', async () => {
+    const link = 'Use an address that starts with https://';
+    server.errors = { updateProfileInformation: { social_link_website: link } };
+    renderForm();
+    const field = document.getElementById('social_link_website') as HTMLInputElement;
+    expect(field.closest('details')).not.toHaveAttribute('open');
+
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(field.closest('details')).toHaveAttribute('open');
+    expect(field).toHaveAccessibleDescription(link);
+    expect(saveIsOff()).toBe(false);
+
+    // The headline comes before the links in the page
+    server.errors = { updateProfileInformation: { social_link_website: link, headline: HEADLINE_ERROR } };
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(headlineField()).toHaveFocus());
+    expect(server.requests).toHaveLength(2);
+  });
+
   it('removes the error of the headline when the member changes the headline, and saves again', async () => {
     server.errors = { updateProfileInformation: { headline: HEADLINE_ERROR } };
     renderForm();
@@ -131,16 +153,11 @@ describe('the errors of the server in the profile form (#1688)', () => {
     await userEvent.type(headlineField(), 'Product designer');
     await userEvent.click(saveButton());
     expect(await screen.findByRole('alert')).toHaveTextContent(HEADLINE_ERROR);
-    expect(saveIsOff()).toBe(true);
-
-    // "Save" does nothing while the error is there
-    await userEvent.click(saveButton());
-    expect(server.requests).toHaveLength(1);
+    expect(saveIsOff()).toBe(false);
 
     // The change of another field keeps the error of the headline
     await userEvent.type(screen.getByRole('textbox', { name: 'Bio' }), 'I write');
     expect(screen.getByRole('alert')).toHaveTextContent(HEADLINE_ERROR);
-    expect(saveIsOff()).toBe(true);
 
     await userEvent.type(headlineField(), '!');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -167,7 +184,7 @@ describe('the errors of the server in the profile form (#1688)', () => {
     await userEvent.type(screen.getByLabelText('Current password'), 'the-password');
     await userEvent.click(saveButton());
     expect(await screen.findByRole('alert')).toHaveTextContent(EMAIL_ERROR);
-    expect(saveIsOff()).toBe(true);
+    await waitFor(() => expect(email).toHaveFocus());
 
     await userEvent.clear(email);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -186,7 +203,9 @@ describe('the errors of the server in the profile form (#1688)', () => {
 
     await userEvent.clear(usernameField());
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a username.');
-    expect(saveIsOff()).toBe(true);
+    // The member still types: the focus stays in the field, and "Save" stays usable
+    expect(usernameField()).toHaveFocus();
+    expect(saveIsOff()).toBe(false);
     await userEvent.type(usernameField(), 'ada lovelace');
     expect(screen.getByRole('alert')).toHaveTextContent('Use only the letters a to z, numbers and dashes for the username.');
     expect(server.requests).toHaveLength(0);

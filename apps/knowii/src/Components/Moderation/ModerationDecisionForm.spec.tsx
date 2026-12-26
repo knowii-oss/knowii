@@ -117,11 +117,11 @@ describe('the decision of the team on a report (#1394, design 6.4 point 6)', () 
       /Name the law or the rule, and say why/,
     );
 
-    // The note is required with this rule: the form says it next to the field, and the focus stays on the button
+    // The note is required with this rule: the form says it next to the field, and gives it the focus
     const save = screen.getByRole('button', { name: 'Save decision' });
     await userEvent.click(save);
     expect(await screen.findByText('Name the law or the rule, and say why.')).toHaveAttribute('role', 'alert');
-    expect(save).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: /Note to Bruno Author/ })).toHaveFocus();
     expect(decide).not.toHaveBeenCalled();
     expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
 

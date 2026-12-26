@@ -34,6 +34,11 @@ if (!Element.prototype.getAnimations) {
   Element.prototype.getAnimations = () => [];
 }
 
+// jsdom has no layout, so no scrolling: a test that looks at a scroll puts its own function here
+if (!('scrollIntoView' in Element.prototype)) {
+  Object.defineProperty(Element.prototype, 'scrollIntoView', { value: () => undefined, writable: true, configurable: true });
+}
+
 // Components subscribe to Reverb through useSocket (#1180): a fake Echo, unless a test defines its own
 if (!('Echo' in window)) {
   Object.defineProperty(window, 'Echo', { value: fakeEcho, writable: true, configurable: true });

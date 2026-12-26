@@ -17,6 +17,7 @@ import {
   Select,
   Skeleton,
   useFocusAfterRender,
+  useFocusOnRefusal,
 } from '@/Components/ui';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import { ONBOARDING_WORDS } from './onboarding-texts';
@@ -252,6 +253,7 @@ export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, 
     setSaveState((current) => (current.status === 'saving' ? current : { status: 'idle' }));
   };
 
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
   const save = async (sent: FormValues) => {
     saving.current = true;
     setRefusals(NO_REFUSALS);
@@ -285,8 +287,12 @@ export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, 
         setRefusals(refusalsOf(result, sent.groups));
       }
       setSaveState({ status: 'idle' });
-      // The refusal can come from a change that this page did not see (a deleted group, a new rule, another save)
-      void read().then(take);
+      // The refusal can come from a change that this page did not see (a deleted group, a new rule, another save). The focus
+      // goes to the refused choice after it: a group that a rule feeds now is disabled
+      void read().then((answer) => {
+        take(answer);
+        refused();
+      });
       return;
     }
     follow(valuesOf(result.data), sent);
@@ -341,6 +347,7 @@ export function NewMembersSetting({ communityCuid, spaceGroups, refreshKey = 0, 
 
         {accessGroups !== null && (
           <form
+            ref={fields}
             noValidate
             aria-labelledby={titleId}
             className="flex flex-col gap-6"

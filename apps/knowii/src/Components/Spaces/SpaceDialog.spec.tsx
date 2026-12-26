@@ -97,6 +97,32 @@ describe('SpaceDialog access groups (#1241)', () => {
     );
   });
 
+  it('gives the focus to the field that the server refuses, and "Create" works again (#1393)', async () => {
+    const create = vi.spyOn(knowiiApiClient.communities.spaces, 'create').mockResolvedValue({
+      ok: false,
+      status: 400,
+      message: 'The input is not valid',
+      errors: { access_groups: ['Choose a group of this community'] },
+    });
+    renderDialog();
+    const dialog = await screen.findByRole('dialog', { name: 'New space' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Lounge');
+    await userEvent.click(within(dialog).getByRole('button', { name: /Who can read/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Access groups only' }));
+    await userEvent.click(await within(dialog).findByRole('checkbox', { name: 'Team' }));
+    const save = within(dialog).getByRole('button', { name: 'Create' });
+
+    await userEvent.click(save);
+
+    expect(await within(dialog).findByText('Choose a group of this community')).toBeInTheDocument();
+    // The group of the boxes has the error: the focus goes to its first box
+    const groups = within(dialog).getByRole('group', { name: 'Access groups that can read' });
+    await waitFor(() => expect(within(groups).getAllByRole('checkbox')[0]).toHaveFocus());
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+  });
+
   it('shows the current groups of a space being edited', async () => {
     renderDialog({
       cuid: 's1',

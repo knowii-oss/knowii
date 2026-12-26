@@ -1,4 +1,4 @@
-import type { FormEventHandler, PropsWithChildren, ReactNode } from 'react';
+import type { FormEventHandler, PropsWithChildren, ReactNode, Ref } from 'react';
 import SectionTitle from '@/Components/SectionTitle';
 import { Card, cn } from '@/Components/ui';
 
@@ -7,9 +7,13 @@ interface Props {
   description: string | ReactNode;
   renderActions?(): ReactNode;
   onSubmit: FormEventHandler;
+  /**
+   * The form: `useFocusOnRefusal` finds its fields there
+   */
+  formRef?: Ref<HTMLFormElement>;
 }
 
-export default function FormSection({ onSubmit, renderActions, title, description, children }: PropsWithChildren<Props>) {
+export default function FormSection({ onSubmit, formRef, renderActions, title, description, children }: PropsWithChildren<Props>) {
   const hasActions = !!renderActions;
 
   return (
@@ -18,7 +22,7 @@ export default function FormSection({ onSubmit, renderActions, title, descriptio
 
       <div className="mt-5 md:col-span-2 md:mt-0">
         <Card as="div" className="overflow-hidden">
-          <form onSubmit={onSubmit}>
+          <form ref={formRef} onSubmit={onSubmit}>
             <div className={cn('px-4 py-5 sm:p-6')}>
               <div className="grid grid-cols-6 gap-6">{children}</div>
             </div>

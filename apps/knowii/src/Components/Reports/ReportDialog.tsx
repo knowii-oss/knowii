@@ -12,7 +12,18 @@ import {
   USER_REPORTS_URL,
   useToasts,
 } from '@knowii/common';
-import { Button, CharacterCount, Checkbox, Dialog, DialogCloseButton, InputError, InputLabel, Radio, Textarea } from '@/Components/ui';
+import {
+  Button,
+  CharacterCount,
+  Checkbox,
+  Dialog,
+  DialogCloseButton,
+  InputError,
+  InputLabel,
+  Radio,
+  Textarea,
+  useFocusOnRefusal,
+} from '@/Components/ui';
 import type { ReportTarget } from './report-context';
 import {
   messageWindow,
@@ -91,10 +102,11 @@ function FormDialog({ open, community, target, operator, onClose, onAfterClose, 
   const form = useForm<ReportForm>({
     resolver: zodResolver(reportFormSchema),
     defaultValues: { reason: null, text: '', good_faith: false },
-    // The focus stays on "Send report"; each error is said next to its field
+    // Each error is said next to its field, and the focus goes to the first one
     shouldFocusError: false,
   });
   const { register, handleSubmit, watch, formState, setError } = form;
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [gone, setGone] = useState(false);
@@ -142,7 +154,8 @@ function FormDialog({ open, community, target, operator, onClose, onAfterClose, 
     }
     // A limit, a refusal: the words of the server
     setFailure(onField ? null : result.message);
-  });
+    refused();
+  }, refused);
 
   return (
     <Dialog
@@ -166,7 +179,7 @@ function FormDialog({ open, community, target, operator, onClose, onAfterClose, 
         </>
       }
     >
-      <form id={formId} onSubmit={(event) => void submit(event)} noValidate className="flex flex-col gap-4">
+      <form ref={fields} id={formId} onSubmit={(event) => void submit(event)} noValidate className="flex flex-col gap-4">
         {target.kind === 'direct_message' && (
           <div className="flex flex-col gap-2 text-sm">
             <p>{messageWindow(authorName)}</p>
@@ -175,7 +188,11 @@ function FormDialog({ open, community, target, operator, onClose, onAfterClose, 
         )}
         {!gone && (
           <>
-            <fieldset className="flex flex-col gap-1" aria-describedby={errors.reason ? reasonError : undefined}>
+            <fieldset
+              data-invalid={!!errors.reason || undefined}
+              className="flex flex-col gap-1"
+              aria-describedby={errors.reason ? reasonError : undefined}
+            >
               <legend className="mb-1 font-semibold">{REPORT_WORDS.whyLegend}</legend>
               {REPORT_REASONS.map((value, index) => {
                 const help = REPORT_REASON_HELP[value];

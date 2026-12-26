@@ -10,7 +10,7 @@ import {
   moderationGroundSchema,
 } from '@knowii/common';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
-import { Button, Checkbox, ConfirmDialog, InputError, Radio } from '@/Components/ui';
+import { Button, Checkbox, ConfirmDialog, InputError, Radio, useFocusOnRefusal } from '@/Components/ui';
 import {
   authorName,
   formerMemberText,
@@ -87,8 +87,8 @@ function toDecisionInput(values: FormValues, { kind, offersReplies, canRemoveMem
  * the replies (N)" for a post or a comment that has some, the rule (required), and the note to the author (required for
  * "Illegal content" and "A rule of this community"). "Also remove <name> from the community" for a person who may. A
  * removal of the member asks first. The form sends only the fields of what is chosen: a keep sends no rule, no note and
- * no replies, as the server asks. Errors show next to their fields, a refusal shows next to "Save decision", in view; the
- * focus stays on "Save decision".
+ * no replies, as the server asks. Errors show next to their fields and the focus goes to the first one; a refusal of the
+ * whole decision shows next to "Save decision", in view, and the focus stays there.
  */
 export function ModerationDecisionForm({
   moderationCase,
@@ -133,6 +133,7 @@ export function ModerationDecisionForm({
     shouldFocusError: false,
   });
   const { register, control, handleSubmit, watch, formState, setError } = form;
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
   const [confirming, setConfirming] = useState<ModerationCaseDecisionInput | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -170,6 +171,7 @@ export function ModerationDecisionForm({
         }
       }
       setFailure(Object.keys(result.errors).length === 0 ? result.message : null);
+      refused();
       return;
     }
     if (result.status === 403 || result.status === 404) {
@@ -191,7 +193,7 @@ export function ModerationDecisionForm({
       return;
     }
     void send(input);
-  });
+  }, refused);
 
   const { title, text, confirm } = removeMemberQuestion(name, communityName);
   const errors = formState.errors;
@@ -203,6 +205,7 @@ export function ModerationDecisionForm({
 
   return (
     <form
+      ref={fields}
       onSubmit={(event) => void submit(event)}
       noValidate
       // A name can be long and without a space (#1817): every text of the form breaks inside a word, and a group is never
@@ -213,7 +216,11 @@ export function ModerationDecisionForm({
 
       {formerMember && <p>{formerMemberText(name)}</p>}
 
-      <fieldset className="flex min-w-0 flex-col gap-2" aria-describedby={errors.action ? fieldIds.action : undefined}>
+      <fieldset
+        data-invalid={!!errors.action || undefined}
+        className="flex min-w-0 flex-col gap-2"
+        aria-describedby={errors.action ? fieldIds.action : undefined}
+      >
         <legend className="mb-1 font-semibold">{MODERATION_WORDS.whatDoYouDo}</legend>
         <label className="flex min-h-11 cursor-pointer items-center gap-3 md:min-h-0">
           <Radio value="keep" {...register('action')} />
@@ -233,7 +240,11 @@ export function ModerationDecisionForm({
           <legend className="mb-1 font-semibold">{MODERATION_WORDS.memberLegend}</legend>
           <div className="flex flex-col gap-1">
             <label className="flex min-h-11 cursor-pointer items-center gap-3 md:min-h-0 text-sm">
-              <Checkbox {...register('remove_member')} aria-describedby={errors.remove_member ? fieldIds.member : undefined} />
+              <Checkbox
+                {...register('remove_member')}
+                aria-invalid={!!errors.remove_member || undefined}
+                aria-describedby={errors.remove_member ? fieldIds.member : undefined}
+              />
               <span>{removeMemberLabel(name)}</span>
             </label>
             <InputError id={fieldIds.member} message={errors.remove_member?.message} />
@@ -247,7 +258,11 @@ export function ModerationDecisionForm({
           {removesContent && offersReplies && (
             <div className="flex flex-col gap-1">
               <label className="flex min-h-11 cursor-pointer items-center gap-3 md:min-h-0 text-sm">
-                <Checkbox {...register('delete_replies')} aria-describedby={errors.delete_replies ? fieldIds.replies : undefined} />
+                <Checkbox
+                  {...register('delete_replies')}
+                  aria-invalid={!!errors.delete_replies || undefined}
+                  aria-describedby={errors.delete_replies ? fieldIds.replies : undefined}
+                />
                 <span>{repliesLabel(kind, repliesCount)}</span>
               </label>
               <InputError id={fieldIds.replies} message={errors.delete_replies?.message} />

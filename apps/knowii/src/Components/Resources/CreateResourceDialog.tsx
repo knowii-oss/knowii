@@ -13,7 +13,18 @@ import {
   useAppData,
 } from '@knowii/common';
 import ResourceIcon from '@/Components/Resources/ResourceIcon';
-import { Button, Checkbox, Dialog, DialogCloseButton, InputError, InputLabel, Select, Textarea, TextInput } from '@/Components/ui';
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  DialogCloseButton,
+  InputError,
+  InputLabel,
+  Select,
+  Textarea,
+  TextInput,
+  useFocusOnRefusal,
+} from '@/Components/ui';
 
 const levelOptions = resourceLevelSchemaOptions.map((option) => ({ value: option.level, label: option.name, icon: option.icon }));
 
@@ -53,6 +64,8 @@ export function CreateResourceDialog({ open, communityCuid, space, onClose, onRe
 
   const capture = useWatch({ control: form.control, name: 'capture' }) !== false;
 
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
+
   const onSubmit = form.handleSubmit(async (data) => {
     const result = await knowiiApiClient.resources.create(communityCuid, space.cuid, data);
 
@@ -73,6 +86,7 @@ export function CreateResourceDialog({ open, communityCuid, space, onClose, onRe
         form.setError(field as keyof NewCommunityResource, { message: messages[0] });
       }
     }
+    refused();
     showToast({ severity: 'error', summary: result.message });
   });
 
@@ -109,7 +123,7 @@ export function CreateResourceDialog({ open, communityCuid, space, onClose, onRe
         </>
       }
     >
-      <form id="resource-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      <form ref={fields} id="resource-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <div>
           <InputLabel htmlFor="resource-url">Link</InputLabel>
           <Controller
@@ -191,6 +205,7 @@ export function CreateResourceDialog({ open, communityCuid, space, onClose, onRe
                 options={typeOptions}
                 value={field.value ?? ''}
                 onChange={field.onChange}
+                invalid={!!errors.type}
               />
             )}
           />
@@ -209,6 +224,7 @@ export function CreateResourceDialog({ open, communityCuid, space, onClose, onRe
                 options={levelOptions}
                 value={field.value}
                 onChange={field.onChange}
+                invalid={!!errors.level}
               />
             )}
           />

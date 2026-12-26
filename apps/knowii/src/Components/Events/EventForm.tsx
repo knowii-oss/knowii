@@ -55,6 +55,7 @@ import {
   TextInput,
   useAccountTimeZone,
   useFocusAfterRender,
+  useFocusOnRefusal,
 } from '@/Components/ui';
 import { EVENT_WORDS } from './event-words';
 import { useAfterPress } from './use-after-press';
@@ -233,9 +234,10 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
   const form = useForm<EventFormValues>({
     resolver: zodResolver(eventFormSchema),
     defaultValues: initial,
-    // The errors show after a save, next to their fields: the focus stays where the person is (design 11.1 point 3)
+    // The errors show after a save, next to their fields, and the focus goes to the first one (design 11.1 point 3)
     shouldFocusError: false,
   });
+  const { fields: formFields, refused } = useFocusOnRefusal<HTMLFormElement>();
   const errors = form.formState.errors;
 
   // The zones of the list: the ones that the server accepts, under the names that the browser knows
@@ -473,6 +475,9 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
       setHostError(hostMessage);
       shown = true;
     }
+    if (shown) {
+      refused();
+    }
     return shown;
   };
 
@@ -505,11 +510,13 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
       // A time that the zone skips, a question without an answer, an end before the start: nothing is sent
       setChoiceMissing(true);
       setFormError(EVENT_WORDS.fixTheFields);
+      refused();
       return;
     }
     if (choosesHost && chosenHost === null) {
       setHostError(EVENT_WORDS.hostMissing);
       setFormError(EVENT_WORDS.fixTheFields);
+      refused();
       return;
     }
 
@@ -654,6 +661,7 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
         setChecked(whenOf(form.getValues()));
         setChoiceMissing(true);
         setFormError(EVENT_WORDS.fixTheFields);
+        refused();
       },
     );
 
@@ -683,7 +691,10 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
     const winter = utcOffsetLabel(local.winter.iso, checked.time_zone);
     const answered = choice?.key === key;
     return (
-      <fieldset className="flex flex-col gap-2 rounded-lg border border-border p-3 @2xl:col-span-2">
+      <fieldset
+        data-invalid={(choiceMissing && !answered) || undefined}
+        className="flex flex-col gap-2 rounded-lg border border-border p-3 @2xl:col-span-2"
+      >
         <legend className="px-1 text-sm font-bold">
           <span className="sr-only">{side === 'start' ? EVENT_WORDS.twiceStart : EVENT_WORDS.twiceEnd}:</span>{' '}
           {EVENT_WORDS.twiceQuestion(time, summer, winter)}
@@ -706,6 +717,7 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
 
   return (
     <form
+      ref={formFields}
       onSubmit={(submitEvent) => void submit(isDraft ? 'draft' : 'save')(submitEvent)}
       noValidate
       aria-labelledby="event-form-title"
@@ -774,6 +786,7 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
             ref={coverButton}
             variant="secondary"
             loading={coverBusy}
+            data-invalid={coverError !== null || undefined}
             leftIcon={<FaImage aria-hidden="true" />}
             aria-describedby={describedBy('event-cover-hint', coverError !== null && 'event-cover-error')}
             onClick={() => coverInput.current?.click()}
@@ -947,6 +960,7 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
 
       <fieldset
         className="flex flex-col gap-1"
+        data-invalid={!!errors.location_visibility || undefined}
         aria-describedby={describedBy(
           forGoing && 'event-location-visibility-hint',
           errors.location_visibility && 'event-location-visibility-error',
@@ -1027,6 +1041,7 @@ export function EventForm({ community, space, event, timeZones, permissions, cur
                 checked={field.value}
                 onChange={(changeEvent) => field.onChange(changeEvent.target.checked)}
                 onBlur={field.onBlur}
+                aria-invalid={!!errors.replay_expected || undefined}
                 aria-describedby={describedBy('event-replay-hint', errors.replay_expected && 'event-replay-error')}
               />
             )}

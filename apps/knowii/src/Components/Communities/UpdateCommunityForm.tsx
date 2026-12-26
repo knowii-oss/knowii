@@ -11,7 +11,18 @@ import {
   useAppData,
 } from '@knowii/common';
 import { FaCircleInfo } from 'react-icons/fa6';
-import { Button, Card, CardBody, CardHeader, InputError, InputLabel, SegmentedControl, Textarea, TextInput } from '@/Components/ui';
+import {
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  InputError,
+  InputLabel,
+  SegmentedControl,
+  Textarea,
+  TextInput,
+  useFocusOnRefusal,
+} from '@/Components/ui';
 import CommunityIcon from './CommunityIcon';
 import { CommunityNameStatus } from './CommunityNameStatus';
 import { useCommunityNameAvailability } from './use-community-name-availability';
@@ -50,6 +61,8 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
     form.reset({ name: community.name, description: community.description, visibility: community.visibility });
   }, [community.name, community.description, community.visibility, form]);
 
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
+
   const onSubmit = form.handleSubmit(async (data) => {
     const result = await knowiiApiClient.communities.update(community.cuid, data);
     if (!result.ok) {
@@ -61,7 +74,9 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
           fieldError = true;
         }
       }
-      if (!fieldError) {
+      if (fieldError) {
+        refused();
+      } else {
         showToast({ severity: 'error', summary: result.message });
       }
       return;
@@ -75,7 +90,7 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
     <Card aria-labelledby="community-details-title">
       <CardHeader title={<span id="community-details-title">Community details</span>} icon={<FaCircleInfo aria-hidden="true" />} />
       <CardBody>
-        <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+        <form ref={fields} onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
           <div>
             <InputLabel htmlFor="community-name">Name</InputLabel>
             <Controller
@@ -122,7 +137,7 @@ export function UpdateCommunityForm({ community, onSaved }: UpdateCommunityFormP
             <InputError id="community-description-error" className="mt-2" message={errors.description?.message} />
           </div>
 
-          <div>
+          <div data-invalid={!!errors.visibility || undefined}>
             <InputLabel id="community-visibility-label">Visibility</InputLabel>
             {community.visibility === 'personal' ? (
               <p className="mt-1 text-sm text-muted">Personal. A personal community stays personal.</p>

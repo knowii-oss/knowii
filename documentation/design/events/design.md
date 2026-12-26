@@ -510,7 +510,7 @@ The words change only after the owner approves them (rules.md, Data rule 10: `re
 
 1. Four labelled fields in one `fieldset` with the legend "When": "Start date", "Start time", "End time", "Time zone". Use native `date` and `time` inputs first (keyboard and screen reader friendly, they follow the locale). To check with NVDA and VoiceOver in a real browser (rules.md, Front-end rule 11: jsdom hides focus problems).
 2. The zone field is a labelled select with the host's zone first. 400 zones need search: a combobox, tested by keyboard. To check: `Select.tsx` may not offer typing; a native `select` is the fallback.
-3. Errors are `role="alert"` next to the control, focus stays (notification design 9.6, point 5). The live sentence of 4.2 is a status region that updates on blur, not on each key. Labels never depend on a placeholder.
+3. Errors are `role="alert"` next to the control. After a refused save, the focus goes to the first field with an error: the form is long, and the button can be out of sight of the field. The live sentence of 4.2 is a status region that updates on blur, not on each key. Labels never depend on a placeholder.
 
 ### 11.2 Times read by a screen reader
 

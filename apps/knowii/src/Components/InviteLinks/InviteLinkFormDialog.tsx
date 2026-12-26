@@ -15,7 +15,16 @@ import {
   zonedDateTimeToIso,
 } from '@knowii/common';
 import { FaCopy } from 'react-icons/fa6';
-import { Button, Dialog, DialogCloseButton, InputError, InputLabel, TextInput, useAccountTimeZone } from '@/Components/ui';
+import {
+  Button,
+  Dialog,
+  DialogCloseButton,
+  InputError,
+  InputLabel,
+  TextInput,
+  useAccountTimeZone,
+  useFocusOnRefusal,
+} from '@/Components/ui';
 import type { AccessGroupNote, InvitationGrants } from '@/Components/Communities/InvitationGrantsPicker';
 import { InvitationGrantsPicker, NO_INVITATION_GRANTS } from '@/Components/Communities/InvitationGrantsPicker';
 import { INVITE_LINK_WORDS } from './invite-link-words';
@@ -139,6 +148,7 @@ export function InviteLinkFormDialog({
 
   const form = useForm<FormInput, unknown, FormOutput>({ resolver: zodResolver(formSchema), defaultValues: valuesOf(link, zone) });
   const { errors } = form.formState;
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
 
   const onSubmit = form.handleSubmit(async (values) => {
     let expiresAt: string | null = null;
@@ -151,6 +161,7 @@ export function InviteLinkFormDialog({
         expiresAt = instant.summer.iso;
       } else {
         form.setError('ends_time', { message: INVITE_LINK_WORDS.endsInvalid });
+        refused();
         return;
       }
     }
@@ -208,7 +219,9 @@ export function InviteLinkFormDialog({
           shown = true;
         }
       }
-      if (!shown) {
+      if (shown) {
+        refused();
+      } else {
         showToast({ severity: 'error', summary: result.message });
       }
       return;
@@ -277,7 +290,7 @@ export function InviteLinkFormDialog({
         </>
       }
     >
-      <form id={`${id}-form`} onSubmit={(event) => void onSubmit(event)} noValidate className="flex flex-col gap-5">
+      <form ref={fields} id={`${id}-form`} onSubmit={(event) => void onSubmit(event)} noValidate className="flex flex-col gap-5">
         <div>
           <InputLabel htmlFor={`${id}-name`}>{INVITE_LINK_WORDS.nameLabel}</InputLabel>
           <TextInput
@@ -297,7 +310,7 @@ export function InviteLinkFormDialog({
           <InputError id={`${id}-name-error`} className="mt-2" message={errors.name?.message} />
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div data-invalid={!!grantsError || undefined} className="flex flex-col gap-2">
           <p className="text-sm font-bold">{INVITE_LINK_WORDS.groupsAndTags}</p>
           <InvitationGrantsPicker
             accessGroups={accessGroups}

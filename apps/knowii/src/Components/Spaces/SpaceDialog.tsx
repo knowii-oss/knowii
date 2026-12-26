@@ -34,7 +34,9 @@ import {
   TextInput,
   useToolkit,
   sentence,
+  useFocusOnRefusal,
 } from '@/Components/ui';
+import { hasOnlyServerErrors, SERVER_ERROR } from '../../server-errors';
 
 export interface SpaceDialogProps {
   open: boolean;
@@ -196,6 +198,8 @@ export function SpaceDialog({
     onClose();
   };
 
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
+
   const onSubmit = form.handleSubmit(async (data) => {
     if (moveBlocked) {
       return;
@@ -232,9 +236,10 @@ export function SpaceDialog({
     } else {
       for (const [field, messages] of Object.entries(result.errors)) {
         if (field in data && messages[0]) {
-          form.setError(field as keyof SpaceForm, { message: messages[0] });
+          form.setError(field as keyof SpaceForm, { type: SERVER_ERROR, message: messages[0] });
         }
       }
+      refused();
       showToast({ severity: 'error', summary: result.message });
     }
   });
@@ -257,7 +262,12 @@ export function SpaceDialog({
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>
-          <Button type="submit" form="space-form" disabled={!form.formState.isValid || moveBlocked} loading={form.formState.isSubmitting}>
+          <Button
+            type="submit"
+            form="space-form"
+            disabled={(!form.formState.isValid && !hasOnlyServerErrors(errors)) || moveBlocked}
+            loading={form.formState.isSubmitting}
+          >
             {space ? 'Save' : 'Create'}
           </Button>
         </>
@@ -267,7 +277,7 @@ export function SpaceDialog({
         {/* A visit of the router from the form ("Edit the lock screen") asks first, as a page does (#1421): the question of
           the dialog covers its own close only */}
         <LeaveGuard when={open && hasUnsavedChanges} />
-        <form id="space-form" onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-6">
+        <form ref={fields} id="space-form" onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-6">
           <div className="sm:col-span-5">
             <InputLabel htmlFor="space-name">Name</InputLabel>
             <Controller
@@ -429,7 +439,11 @@ export function SpaceDialog({
           )}
 
           {visibility === 'groups' && (
-            <fieldset className="sm:col-span-6" aria-describedby="space-access-groups-help">
+            <fieldset
+              data-invalid={!!errors.access_groups || undefined}
+              className="sm:col-span-6"
+              aria-describedby="space-access-groups-help"
+            >
               <legend className="block text-sm font-bold text-primary">Access groups that can read</legend>
               <p id="space-access-groups-help" className="text-xs text-muted">
                 The owner and the admins always see the space. The access groups of its space group open it too. Manage the groups in the

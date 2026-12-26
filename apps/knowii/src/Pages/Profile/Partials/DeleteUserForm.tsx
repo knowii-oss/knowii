@@ -6,7 +6,17 @@ import type { AccountDeletionState } from '@knowii/common';
 import { DELETE_USER_URL, OIDC_CONFIRM_DELETION_URL, formatFullDateTime, removeKeptTextsOfAccount, useTypedPage } from '@knowii/common';
 import { FaLock } from 'react-icons/fa';
 import ActionSection from '@/Components/ActionSection';
-import { Button, CANNOT_BE_UNDONE, Checkbox, Dialog, InputError, PasswordInput, TextInput, useAccountTimeZone } from '@/Components/ui';
+import {
+  Button,
+  CANNOT_BE_UNDONE,
+  Checkbox,
+  Dialog,
+  InputError,
+  PasswordInput,
+  TextInput,
+  useAccountTimeZone,
+  useFocusOnRefusal,
+} from '@/Components/ui';
 
 interface DeleteUserFormData {
   password: string;
@@ -61,8 +71,7 @@ export default function DeleteUserForm({ deletion }: Props) {
     code: '',
   });
 
-  const passwordRef = useRef<HTMLInputElement | null>(null);
-  const codeRef = useRef<HTMLInputElement | null>(null);
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>({ busy: form.processing });
   const openButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const confirmUserDeletion = () => {
@@ -81,7 +90,7 @@ export default function DeleteUserForm({ deletion }: Props) {
         }
         closeModal();
       },
-      onError: (errors) => (proof === 'password' && !errors['code'] ? passwordRef.current?.focus() : codeRef.current?.focus()),
+      onError: () => refused(),
       onFinish: () => form.reset('password', 'code'),
     });
   };
@@ -146,7 +155,6 @@ export default function DeleteUserForm({ deletion }: Props) {
       </label>
       <TextInput
         id="delete-user-code"
-        ref={codeRef}
         className="mt-2"
         value={form.data.code}
         onChange={(e) => form.setData('code', e.target.value)}
@@ -173,7 +181,6 @@ export default function DeleteUserForm({ deletion }: Props) {
           <PasswordInput
             id="delete-user-password"
             icon={<FaLock />}
-            ref={passwordRef}
             value={form.data.password}
             onChange={(e) => form.setData('password', e.target.value)}
             autoFocus
@@ -262,7 +269,7 @@ export default function DeleteUserForm({ deletion }: Props) {
             </>
           }
         >
-          <form id="delete-user-form" onSubmit={deleteUser}>
+          <form ref={fields} id="delete-user-form" onSubmit={deleteUser}>
             {body}
             {contentBox}
           </form>

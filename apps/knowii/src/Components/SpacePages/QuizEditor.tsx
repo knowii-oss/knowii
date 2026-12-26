@@ -28,6 +28,7 @@ import {
   SegmentedControl,
   Textarea,
   TextInput,
+  useFocusOnRefusal,
 } from '@/Components/ui';
 
 export interface QuizEditorProps {
@@ -83,14 +84,14 @@ export function QuizEditor({ open, communityCuid, spaceCuid, pageCuid, quiz, onC
     () => (quiz ? quizFormValues(quiz) : { pass_mark: DEFAULT_QUIZ_PASS_MARK, questions: [emptyQuestion()] }),
     [quiz],
   );
-  const form = useForm<QuizForm>({ resolver: zodResolver(quizFormSchema), defaultValues: values });
+  const form = useForm<QuizForm>({ resolver: zodResolver(quizFormSchema), defaultValues: values, shouldFocusError: false });
   const questions = useFieldArray({ control: form.control, name: 'questions' });
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [keptQuiz, setKeptQuiz] = useState(false);
   // The button to focus again after a question moved: React moves its DOM node, and the browser drops the focus
   const movedButton = useRef<string | null>(null);
-  const container = useRef<HTMLFormElement>(null);
+  const { fields: container, refused } = useFocusOnRefusal<HTMLFormElement>();
   const addQuestionButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -104,7 +105,7 @@ export function QuizEditor({ open, communityCuid, spaceCuid, pageCuid, quiz, onC
       container.current?.querySelector<HTMLButtonElement>(`[data-move="${movedButton.current}"]`)?.focus();
       movedButton.current = null;
     }
-  }, [questions.fields]);
+  }, [questions.fields, container]);
 
   const errors = form.formState.errors;
 
@@ -123,8 +124,9 @@ export function QuizEditor({ open, communityCuid, spaceCuid, pageCuid, quiz, onC
         form.setError(field as Path<QuizForm>, { message });
       }
     }
+    refused();
     showToast({ severity: 'error', summary: result.message });
-  });
+  }, refused);
 
   const deleteQuiz = async () => {
     setDeleting(true);
@@ -392,7 +394,12 @@ function QuestionFields({ formId, index, count, fieldId, control, register, setV
         <InputError className="mt-2" message={questionErrors?.prompt?.message} />
       </div>
 
-      <div role="group" aria-labelledby={`${id}-choices`} className="flex flex-col gap-2">
+      <div
+        role="group"
+        aria-labelledby={`${id}-choices`}
+        data-invalid={!!questionErrors?.choices || undefined}
+        className="flex flex-col gap-2"
+      >
         <p id={`${id}-choices`} className="text-sm">
           Choices <span className="text-muted">({kind === 'single' ? 'mark the correct one' : 'mark every correct one'})</span>
         </p>

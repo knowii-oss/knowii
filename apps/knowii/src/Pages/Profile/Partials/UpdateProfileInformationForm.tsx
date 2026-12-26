@@ -30,7 +30,17 @@ import FormSection from '@/Components/FormSection';
 import ConfirmsPassword from '@/Components/ConfirmsPassword';
 import { useNow } from '@/Components/Events/event-state';
 import { FaAt, FaBookReader, FaIdBadge, FaLock, FaMapMarkerAlt, FaPassport, FaPhone, FaUser } from 'react-icons/fa';
-import { Button, Checkbox, Collapsible, InputError, InputLabel, PasswordInput, Textarea, TextInput } from '@/Components/ui';
+import {
+  Button,
+  Checkbox,
+  Collapsible,
+  InputError,
+  InputLabel,
+  PasswordInput,
+  Textarea,
+  TextInput,
+  useFocusOnRefusal,
+} from '@/Components/ui';
 
 interface Props {
   user: CurrentUser;
@@ -103,6 +113,9 @@ export default function UpdateProfileInformationForm(props: Props) {
     field_visibility: resolveProfileFieldVisibility(storedFieldVisibility),
     current_password: '',
   });
+
+  // The form is long: a refused save brings the person to the first field with an error
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>({ busy: form.processing });
 
   // A change of the email address applies after the new address is confirmed (#1706, ADR 0058). The same address in
   // another case is no change. The current password confirms a change when the account has one
@@ -242,6 +255,7 @@ export default function UpdateProfileInformationForm(props: Props) {
       // come under the name of the bag, and no field shows its error
       errorBag: 'updateProfileInformation',
       preserveScroll: true,
+      onError: () => refused(),
       onSuccess: () => {
         // A new address waits for its link (ADR 0058): the same words for every new address
         showToast({
@@ -259,6 +273,7 @@ export default function UpdateProfileInformationForm(props: Props) {
 
   return (
     <FormSection
+      formRef={fields}
       onSubmit={updateProfileInformation}
       title={'Profile Information'}
       description={
@@ -286,7 +301,7 @@ export default function UpdateProfileInformationForm(props: Props) {
           >
             Reset
           </Button>
-          <Button type="submit" loading={form.processing} disabled={form.hasErrors || checkingUsernameAvailability}>
+          <Button type="submit" loading={form.processing} disabled={checkingUsernameAvailability}>
             Save
           </Button>
         </div>
@@ -303,7 +318,7 @@ export default function UpdateProfileInformationForm(props: Props) {
           value={form.data.name}
           onChange={(e) => {
             // A change of a field removes the error of that field, here and below: the member corrects the text and saves
-            // again. Without this, an error of the server keeps "Save" disabled until the page loads again
+            // again
             form.setData('name', e.target.value);
             form.clearErrors('name');
           }}

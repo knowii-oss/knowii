@@ -191,7 +191,7 @@ describe('the report dialog (#1394, design 6.2)', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Send report' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Choose a reason.');
-    expect(within(dialog).getByRole('button', { name: 'Send report' })).toHaveFocus();
+    await waitFor(() => expect(within(dialog).getAllByRole('radio')[0]).toHaveFocus());
 
     await user.click(within(dialog).getByRole('radio', { name: 'Against the law' }));
     expect(dialog).toHaveTextContent('Example Ltd, who runs this platform, also gets your report, without your name.');
@@ -200,6 +200,7 @@ describe('the report dialog (#1394, design 6.2)', () => {
     const goodFaith = within(dialog).getByRole('checkbox', { name: 'I believe that this report is correct and complete.' });
     await waitFor(() => expect(text).toHaveAccessibleDescription(expect.stringContaining('Say what is wrong.')));
     expect(goodFaith).toHaveAccessibleDescription('Confirm that your report is correct and complete.');
+    expect(text).toHaveFocus();
     expect(send).not.toHaveBeenCalled();
     expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
 
