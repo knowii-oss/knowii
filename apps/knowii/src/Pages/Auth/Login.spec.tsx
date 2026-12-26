@@ -60,6 +60,25 @@ describe('LoginPage after a refusal (#1573)', () => {
 
     await waitFor(() => expect(screen.getByLabelText('Email')).toHaveFocus());
   });
+
+  it.each([
+    [false, 'Not correct.'],
+    [true, 'Sign in, or create an account, to open this program. Not correct.'],
+  ])('ties the error to its field (from a link to a program: %s)', async (opensProgram, description) => {
+    page.props = { oidc: null };
+    render(<LoginPage canResetPassword status="" opensProgram={opensProgram} />);
+    await userEvent.type(screen.getByLabelText('Email'), 'ada@example.com');
+    await userEvent.type(screen.getByLabelText('Password', { exact: true }), 'secret');
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
+
+    act(() => {
+      sent.refuse({ email: 'Not correct.' });
+      sent.finish();
+    });
+
+    expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Email')).toHaveAccessibleDescription(description);
+  });
 });
 
 describe('LoginPage with an OpenID Connect provider (#1385)', () => {
