@@ -163,7 +163,7 @@ export function useProgramDraft({ community, program, goTo }: UseProgramDraftOpt
     fail(refusalText(result), field ?? firstOf(steps));
   };
 
-  const send = async (sent: ProgramDraft, from: Base, publish: boolean, savedText: string): Promise<void> => {
+  const send = async (sent: ProgramDraft, from: Base, publish: boolean, savedText: string, isSecond = false): Promise<void> => {
     const parts = changedParts(from.draft, sent);
     const input = inputOf(sent, parts, from.program?.stages?.[0]?.cuid);
     const result: ApiReplaceResult<Program> =
@@ -181,8 +181,12 @@ export function useProgramDraft({ community, program, goTo }: UseProgramDraftOpt
         return;
       }
       if (changedParts(from.draft, draftOf(now)).length === 0) {
-        // The other manager changed something and put it back: there is nothing to choose
-        await send(sent, { program: now, draft: afterSave(from.draft, from.draft, draftOf(now)).saved }, publish, savedText);
+        // The other manager changed something and put it back: there is nothing to choose. One new try, never a loop
+        if (isSecond) {
+          fail('Not saved: another manager is saving this program too. Your changes are still here. Try again.');
+          return;
+        }
+        await send(sent, { program: now, draft: afterSave(from.draft, from.draft, draftOf(now)).saved }, publish, savedText, true);
         return;
       }
       setTheirs(now);
