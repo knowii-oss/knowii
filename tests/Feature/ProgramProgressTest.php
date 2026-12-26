@@ -552,6 +552,27 @@ test('a step that the person takes back after the day of completion is not a new
     expect(progressNow())->toMatchArray(['done' => 2, 'new_steps' => 0]);
 });
 
+test('new is counted from the completion, not from the start, and not from its own second', function () {
+    $first = progressStep('page');
+    progressStart();
+    $this->travel(1)->days();
+    $between = progressStep('page', ['created_at' => now()]);
+    $this->travel(1)->days();
+    progressMark($first);
+    progressMark($between);
+    $day = now()->toJSON();
+    // In the same second nobody knows which came first: the page then says that the step is left, which is true in both cases
+    progressStep('page', ['created_at' => now()]);
+    expect(progressNow())->toMatchArray(['completed_at' => $day, 'done' => 2, 'new_steps' => 0]);
+
+    $this->travel(2)->days();
+    progressUnmark($between);
+    expect(progressNow())->toMatchArray(['completed_at' => $day, 'done' => 1, 'new_steps' => 0]);
+    $this->travel(1)->seconds();
+    progressStep('page', ['created_at' => now()]);
+    expect(progressNow()['new_steps'])->toBe(1);
+});
+
 test('only a step that came after the start is new', function () {
     progressStep('page');
     progressStart();

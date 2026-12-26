@@ -113,11 +113,11 @@ test('without a text: the courses, and the pages outside the courses that change
 })->with([null, '', '   ']);
 
 test('the pages that changed at the same time keep one order, the one that is there the longest first', function () {
-    $first = targetPage($this->guides, 'First', ['updated_at' => '2026-01-01 10:00:00']);
-    targetPage($this->guides, 'Second', ['updated_at' => '2026-01-01 10:00:00']);
+    $second = targetPage($this->guides, 'Second', ['updated_at' => '2026-01-01 10:00:00']);
     targetPage($this->guides, 'Third', ['updated_at' => '2026-01-01 10:00:00']);
-    // A write moves the row in the table, and the order of the answer does not come from there
-    DB::table('pages')->where('id', $first->id)->update(['body' => 'Changed']);
+    // The last row of the table has the first id: the order does not come from the place of the rows
+    $first = targetPage($this->guides, 'First', ['updated_at' => '2026-01-01 10:00:00']);
+    DB::table('pages')->where('id', $first->id)->update(['id' => $second->id - 1_000_000]);
 
     expect(targetTitles('owner'))->toBe(['Better notes', 'First', 'Second', 'Third']);
 });
