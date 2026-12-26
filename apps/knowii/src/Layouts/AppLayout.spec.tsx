@@ -170,6 +170,18 @@ describe('AppLayout for a visitor (#1387)', () => {
 });
 
 describe('the bars of the page on a phone (#1873)', () => {
+  // jsdom has no layout: the classes are what a test can see
+  it.each([
+    ['Knowii home page', ['max-md:min-h-11', 'max-md:min-w-11']],
+    ['Sign in', ['max-md:h-11']],
+    ['Sign up', ['max-md:h-11']],
+  ])('gives the link "%s" of a visitor 44 px', (name, classes) => {
+    page.user = null;
+    renderLayout();
+
+    expect(screen.getAllByRole('link', { name })[0]).toHaveClass(...classes);
+  });
+
   function Probe() {
     const bar = use(TitleBarEndContext);
     return bar?.end ? createPortal(<button type="button">At the end</button>, bar.end) : null;
@@ -197,6 +209,8 @@ describe('the bars of the page on a phone (#1873)', () => {
     expect(path.compareDocumentPosition(action)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(action.compareDocumentPosition(end)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(end.compareDocumentPosition(screen.getByRole('main'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // Under `sm` the row has no room for the actions: the drawer of the spaces has them
+    expect(action.parentElement).toHaveClass('max-sm:hidden', 'max-md:[&>*]:h-11');
     // The page says that it shows its own title
     expect(within(path).getByText('A space').closest('li')).toHaveClass('max-md:sr-only');
   });

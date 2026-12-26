@@ -46,6 +46,14 @@ describe('Online lists in a side panel (#1299)', () => {
     expect(button).toHaveFocus();
   });
 
+  it('gives each link under the navigation 44 px on a phone (#1873)', () => {
+    render(<OnlineMembers communitySlug="tests" members={members.slice(0, 1)} hidden headingId="online" />);
+
+    // jsdom has no layout: the classes are what a test can see
+    expect(screen.getByRole('link', { name: 'Member 00' })).toHaveClass('max-md:size-11');
+    expect(screen.getByRole('link', { name: 'Change it in your profile' })).toHaveClass('touch-target');
+  });
+
   it('turns "and N more" under the navigation into a button that shows everybody', async () => {
     render(<OnlineMembers communitySlug="tests" members={members} hidden={false} headingId="online" />);
 

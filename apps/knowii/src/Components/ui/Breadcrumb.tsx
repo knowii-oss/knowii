@@ -37,6 +37,13 @@ export function Breadcrumb({ items, className, titleInContent = false, linkCompo
   const toolkit = useToolkit();
   const Link = linkComponent ?? toolkit.linkComponent;
   const [expanded, setExpanded] = useState(false);
+  // The layout can stay from one page to the next (`preserveState`): the path of another page is one line again
+  const path = JSON.stringify(items.map(({ label, href }) => [label, href]));
+  const [shownPath, setShownPath] = useState(path);
+  if (path !== shownPath) {
+    setShownPath(path);
+    setExpanded(false);
+  }
   const listRef = useRef<HTMLOListElement>(null);
   // The button goes away with the focus (#1651): the focus moves to the link of the first item that it showed, else to
   // the list itself, never to the page

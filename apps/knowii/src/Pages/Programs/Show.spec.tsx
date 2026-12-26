@@ -193,6 +193,12 @@ describe('the page of a program (#1862)', () => {
     expect([...(header?.children ?? [])].filter((part) => part.classList.contains('max-md:order-first'))).toEqual([
       screen.getByRole('heading', { level: 1 }).closest('header > *'),
     ]);
+    // The emoji shows once: beside the title, or in its first line in a narrow place
+    const emojis = [...(header?.querySelectorAll('[aria-hidden="true"]') ?? [])].filter((part) => part.textContent?.trim() === '🌱');
+    expect(emojis.map((part) => part.className.split(' ').filter((name) => /^(@xl:)?(hidden|block)$/.test(name)))).toEqual([
+      ['hidden', '@xl:block'],
+      ['@xl:hidden'],
+    ]);
     expect(screen.getByText('1 step lost its page.')).toBeInTheDocument();
     expect(screen.queryByText('An older guide')).toBeNull();
     expect(screen.getByRole('link', { name: 'Repair it' })).toHaveAttribute('href', '/programs.edit/tests/notes-that-work');
