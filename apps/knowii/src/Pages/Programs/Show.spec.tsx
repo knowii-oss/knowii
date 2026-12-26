@@ -1,24 +1,11 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { LockedSpace, Program } from '@knowii/common';
-import { AppDataProvider } from '@knowii/common';
-import { Toaster } from '@/Components/ui';
 import { closedStepOf, programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
 import ProgramPage from './Show';
 
-const routerMock = vi.hoisted(() => ({
-  listeners: {} as Record<string, (event: unknown) => unknown>,
-  on: vi.fn((name: string, listener: (event: unknown) => unknown) => {
-    routerMock.listeners[name] = listener;
-    return () => {
-      delete routerMock.listeners[name];
-    };
-  }),
-}));
-
-vi.mock('@inertiajs/react', () => ({ router: routerMock }));
 vi.mock('@/Layouts/AppLayout', () => ({
   default: ({ children, breadcrumbItems }: { children: React.ReactNode; breadcrumbItems: { label: string; href?: string }[] }) => (
     <main data-testid="layout" data-path={breadcrumbItems.map((item) => `${item.label}${item.href ? ` (${item.href})` : ''}`).join(' > ')}>
@@ -39,16 +26,8 @@ beforeAll(() => {
 afterAll(() => {
   Object.defineProperty(globalThis, 'route', { value: previousRoute, writable: true });
 });
-beforeEach(() => {
-  routerMock.listeners = {};
-});
 
-const pageOf = (program: Program) => (
-  <AppDataProvider>
-    <ProgramPage community={PROGRAM_COMMUNITY} spaceGroups={[]} program={program} />
-    <Toaster />
-  </AppDataProvider>
-);
+const pageOf = (program: Program) => <ProgramPage community={PROGRAM_COMMUNITY} spaceGroups={[]} program={program} />;
 const show = (program: Program) => render(pageOf(program));
 
 const LOCKED: LockedSpace = {
@@ -63,7 +42,7 @@ const LOCKED: LockedSpace = {
 const LINK = { type: 'link', url: 'https://example.com/video' } as const;
 
 const steps = [
-  programStepOf('a', { title: 'Write one note' }),
+  programStepOf('a', { title: 'Write one note', minutes: 12 }),
   closedStepOf('b'),
   closedStepOf('c', { title: 'Read the guide', type: 'page', minutes: 5, locked_space: LOCKED }),
   programStepOf('d', { title: 'The video', type: 'link', target: LINK, minutes: 15 }),
@@ -73,12 +52,19 @@ const steps = [
 describe('the page of a program (#1862)', () => {
   it('says what the person has at the end, how long it takes and what to open first, before the rest', async () => {
     show(
-      programOf([programStepOf('a', { title: 'Write one note' }), programStepOf('b')], {
-        description: 'For a calm start.\nNo tool needed.',
-      }),
+      programOf(
+        [programStepOf('a', { title: 'Write one note' }), programStepOf('b')],
+        {
+          description: 'For a calm start.\nNo tool needed.',
+        },
+        'Bring two old notes.',
+      ),
     );
 
     const title = screen.getByRole('heading', { level: 1, name: 'Notes that work' });
+    // The direction is on the words: the title of another script stays beside the emoji
+    expect(title).not.toHaveAttribute('dir');
+    expect(screen.getByText('Notes that work', { selector: 'h1 span' })).toHaveAttribute('dir', 'auto');
     const order = [
       title,
       screen.getByText('a small set of notes that you use each day'),
@@ -86,6 +72,7 @@ describe('the page of a program (#1862)', () => {
       screen.getByRole('link', { name: 'Open the first step' }),
       screen.getByText(/For a calm start/),
       screen.getByRole('heading', { level: 2, name: 'Steps' }),
+      screen.getByText('Bring two old notes.'),
       screen.getByRole('list', { name: 'Steps' }),
     ];
     for (const [index, element] of order.slice(1).entries()) {
@@ -110,20 +97,22 @@ describe('the page of a program (#1862)', () => {
     expect(rows).toHaveLength(4);
     const [open, silent, locked, link] = rows as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
     expect(within(open).getByRole('link', { name: 'Write one note' })).toHaveAttribute('href', '/pages.show/tests/course/page-a');
-    expect(open).toHaveTextContent('Lesson, 10 min');
+    // The time of one step is exact
+    expect(open).toHaveTextContent('Lesson, 12 min');
 
     expect(within(silent).queryByRole('link')).toBeNull();
     expect(silent).toHaveTextContent(/^Lesson, not open for you yet$/);
 
     expect(within(locked).getAllByRole('link')).toHaveLength(1);
-    expect(within(locked).getByRole('link', { name: 'How to get access: Read the guide' })).toHaveAttribute(
+    expect(within(locked).getByRole('link', { name: 'How to get access: Advanced' })).toHaveAttribute(
       'href',
       '/spaces.show/tests/advanced',
     );
     expect(locked).toHaveTextContent('Page, 5 min');
-    expect(locked).toHaveTextContent('Not open for you yet');
+    expect(locked).toHaveTextContent('Not open for you yet: it is in Advanced');
 
     expect(within(link).getByRole('link', { name: 'The video (opens in a new tab)' })).toHaveAttribute('href', 'https://example.com/video');
+    expect(link).toHaveTextContent('example.com, 15 min');
     expect(screen.getByText('2 steps are not open for you yet')).toBeInTheDocument();
 
     await userEvent.click(screen.getByText('Optional (1)'));
@@ -144,13 +133,34 @@ describe('the page of a program (#1862)', () => {
     const action = screen.getByRole('link', { name: 'Open the first step (opens in a new tab)' });
     expect(action).toHaveAttribute('href', LINK.url);
     expect(action).toHaveAttribute('target', '_blank');
+    expect(action.parentElement).toHaveTextContent('The video, example.com, 10 min');
   });
 
-  it('has no action when no step is open, and says why', () => {
-    show(programOf([closedStepOf('a'), programStepOf('b', { required: false })]));
-
+  it('leads to the first space with a way in when no step is open, and else to the people to ask', async () => {
+    const { rerender } = show(
+      programOf([
+        closedStepOf('a'),
+        closedStepOf('b', { locked_space: LOCKED }),
+        closedStepOf('c', { locked_space: { ...LOCKED, slug: 'later' } }),
+      ]),
+    );
     expect(screen.queryByRole('link', { name: /Open the/ })).toBeNull();
-    expect(screen.getByText('1 step is not open for you yet')).toBeInTheDocument();
+    expect(screen.getByText('3 steps are not open for you yet')).toBeInTheDocument();
+    const wayIn = screen.getByRole('link', { name: 'How to get access' });
+    expect(wayIn).toHaveAttribute('href', '/spaces.show/tests/advanced');
+    expect(wayIn.parentElement).toHaveTextContent('For the space Advanced');
+    expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+
+    rerender(pageOf(programOf([closedStepOf('a'), closedStepOf('b', { required: false, locked_space: LOCKED })])));
+    expect(screen.queryByRole('link', { name: 'How to get access' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Ask the team' })).toHaveAttribute('href', '/communities.about/tests');
+  });
+
+  it('says the type of a closed step without a title one time, with its space', () => {
+    show(programOf([programStepOf('a'), closedStepOf('b', { locked_space: LOCKED })]));
+
+    const row = screen.getByText('Lesson, not open for you yet').closest('li') as HTMLElement;
+    expect(row).toHaveTextContent(/^Lesson, not open for you yetIt is in Advanced/);
   });
 
   it('names the one step of a program once', () => {
@@ -183,9 +193,14 @@ describe('the page of a program (#1862)', () => {
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
     expect(screen.queryByText('At the end:')).toBeNull();
 
+    rerender(pageOf(programOf([programStepOf('a')], { state: 'archived', version: 3 })));
+    expect(screen.getByText('Archived')).toBeInTheDocument();
+    expect(screen.queryByText('Published')).toBeNull();
+    expect(screen.queryByText('Only the team sees it.')).toBeNull();
+
     // A member reads nothing of this
     rerender(pageOf(programOf([programStepOf('a')])));
-    expect(screen.queryByText('Published')).toBeNull();
+    expect(screen.queryByText(/^(Draft|Published|Archived)$/)).toBeNull();
   });
 
   it('keeps the open fold when the program loads again', async () => {
@@ -196,19 +211,5 @@ describe('the page of a program (#1862)', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Notes that last' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'On a tablet' })).toBeVisible();
-  });
-
-  it('says that there is no connection after a press on a link, not after a reload in the background', async () => {
-    show(programOf(steps));
-    const visit = (only: string[]) =>
-      act(() => {
-        routerMock.listeners['start']?.({ detail: { visit: { only, except: [] } } });
-        expect(routerMock.listeners['networkError']?.({ detail: {} })).toBe(false);
-      });
-
-    visit(['program']);
-    expect(screen.queryByText('No connection. Nothing was lost: try again.')).toBeNull();
-    visit([]);
-    expect(await screen.findByText('No connection. Nothing was lost: try again.')).toBeInTheDocument();
   });
 });

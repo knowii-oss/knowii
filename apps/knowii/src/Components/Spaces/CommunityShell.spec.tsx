@@ -336,7 +336,7 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
 
     // A step is open or closed with its space
     emitSocketEvent('community.c1', 'community.space_tree.changed', { community_cuid: 'c1' });
-    expect(reload).toHaveBeenLastCalledWith(expect.objectContaining({ only: ['spaceGroups', 'space', 'program'] }));
+    expect(reload).toHaveBeenLastCalledWith(expect.objectContaining({ only: ['spaceGroups', 'space', 'programs', 'program'] }));
   });
 
   it('gives the two links one look', () => {

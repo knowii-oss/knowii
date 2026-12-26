@@ -25,6 +25,30 @@ describe('StepList', () => {
     expect(marks.map((mark) => mark?.querySelector('svg') !== null)).toEqual([false, true, false, false]);
   });
 
+  it('ends an open row with a chevron, a row that leaves the application with an arrow, and a closed one with nothing', () => {
+    show({ items: [open('a'), { ...open('b'), href: 'https://example.com', external: true }, { id: 'c', title: 'Closed' }] });
+
+    const shapes = screen.getAllByRole('listitem').map((row) => row.lastElementChild?.querySelector('path')?.getAttribute('d') ?? null);
+    expect(shapes[0]).toBeTruthy();
+    expect(shapes[1]).toBeTruthy();
+    expect(shapes[1]).not.toBe(shapes[0]);
+    expect(shapes[2]).toBeNull();
+  });
+
+  it('gives a text of a person its direction on the text, never on the line', () => {
+    show({
+      items: [
+        { ...open('a'), note: 'رشته' },
+        { id: 'b', title: 'مغلق', wayIn: { label: 'How to get access', of: 'نادي', href: '/x' } },
+      ],
+    });
+
+    for (const text of ['Step a', 'رشته', 'مغلق', 'نادي']) {
+      expect(screen.getByText(text).closest('[dir="auto"]')?.tagName).not.toBe('P');
+      expect(screen.getByText(text).closest('[dir="auto"]')).not.toBeNull();
+    }
+  });
+
   it('has one link in an open step, whose name is the title, and none in a closed step', () => {
     show({
       items: [
@@ -55,7 +79,7 @@ describe('StepList', () => {
           items={[
             open('a'),
             { ...open('b'), href: 'https://example.com', external: true },
-            { id: 'c', title: 'Closed', wayIn: { label: 'How to get access', href: '/locked' } },
+            { id: 'c', title: 'Closed', wayIn: { label: 'How to get access', of: 'Seed club', href: '/locked' } },
           ]}
         />
       </ToolkitProvider>,

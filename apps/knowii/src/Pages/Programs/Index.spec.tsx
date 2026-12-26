@@ -13,7 +13,6 @@ vi.mock('@inertiajs/react', () => ({
       {children}
     </a>
   ),
-  router: { on: () => () => undefined },
 }));
 vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
 vi.mock('@/Components/Spaces/CommunityShell', () => ({ CommunityShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
@@ -59,7 +58,11 @@ describe('the programs of a community (#1862)', () => {
     expect(within(first).getByRole('link', { name: 'Notes that work' })).toHaveAttribute('href', '/programs.show/tests/one');
     expect(first).toHaveTextContent('a small set of notes that you use each day');
     expect(first).toHaveTextContent('2 steps, about 20 min');
-    expect(second).toHaveTextContent(/4 steps$/);
+    // The time is the second question of a new member: before the outcome, at one height in a row
+    expect(first).toHaveTextContent(/^🌱Notes that work2 steps, about 20 mina small set of notes/);
+    expect(within(first).getByText('a small set of notes that you use each day').parentElement).toHaveClass('first-letter:uppercase');
+    expect(within(first).getByText('a small set of notes that you use each day').parentElement).not.toHaveAttribute('dir');
+    expect(second).toHaveTextContent(/^Read with a pen4 steps/);
     expect(screen.queryByText(/^Drafts/)).toBeNull();
     expect(await violations()).toEqual([]);
   });
@@ -93,6 +96,8 @@ describe('the programs of a community (#1862)', () => {
     await userEvent.click(screen.getByText('Drafts (1)'));
     expect(screen.getByRole('link', { name: 'Still a draft' })).toBeVisible();
     expect(screen.getByText('No steps yet')).toBeVisible();
+    expect(within(screen.getByRole('list', { name: 'Drafts (1)' })).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(screen.getByRole('list', { name: 'Programs' })).getAllByRole('listitem')).toHaveLength(1);
     expect(await violations()).toEqual([]);
   });
 

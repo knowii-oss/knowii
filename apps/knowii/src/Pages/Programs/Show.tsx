@@ -9,7 +9,6 @@ import { shownSteps } from '@/Components/Programs/program-steps';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { ProgramHeader } from '@/Components/Programs/ProgramHeader';
 import { ProgramSteps } from '@/Components/Programs/ProgramSteps';
-import { useOfflineLinks } from '@/Components/Programs/use-offline-links';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 
 interface Props {
@@ -27,7 +26,6 @@ interface Props {
  * the open fold stay
  */
 export default function ProgramPage({ community, spaceGroups, program }: Props) {
-  useOfflineLinks();
   const titleId = useId();
   const stage = program.stages?.[0];
   return (
