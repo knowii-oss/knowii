@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\Community;
 use App\Support\Markdown;
+use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
 // The renderer reads the configuration (app.url)
@@ -9,7 +11,34 @@ uses(TestCase::class);
 it('renders Markdown with GitHub extensions', function () {
     $html = Markdown::render("# Title\n\n**bold** ~~gone~~\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n- [x] done");
 
-    expect($html)->toContain('<h1>Title</h1>', '<strong>bold</strong>', '<del>gone</del>', '<table>', 'type="checkbox"');
+    expect($html)->toContain('<h2>Title</h2>', '<strong>bold</strong>', '<del>gone</del>', '<table>', 'type="checkbox"');
+});
+
+it('moves the headings one level down when the text has a heading of level 1, because the page has its own title (#1889)', function (string $markdown, string $html) {
+    expect(Markdown::render($markdown))->toBe($html)
+        ->and(Markdown::renderWithMentions($markdown, new Community)->html)->toBe($html);
+})->with([
+    'a title and a part' => ["# A\n\n## B", "<h2>A</h2>\n<h3>B</h3>"],
+    'a title after a part' => ["## B\n\n# A", "<h3>B</h3>\n<h2>A</h2>"],
+    'the other way to write a title' => ["A\n===\n\nB\n---", "<h2>A</h2>\n<h3>B</h3>"],
+    'a title in a quote' => ["> # A\n\n## B", "<blockquote>\n<h2>A</h2>\n</blockquote>\n<h3>B</h3>"],
+    'the lowest levels' => ["# A\n\n##### B\n\n###### C", "<h2>A</h2>\n<h6>B</h6>\n<h6>C</h6>"],
+    'no heading of level 1' => ["## B\n\n### C", "<h2>B</h2>\n<h3>C</h3>"],
+    'no heading' => ['#hashtag', '<p>#hashtag</p>'],
+]);
+
+it('keeps the headings of a text that holds the title of its page, for that text only (#1889)', function () {
+    expect(Markdown::render("# A\n\n## B", lowersHeadings: false))->toBe("<h1>A</h1>\n<h2>B</h2>")
+        ->and(Markdown::render('# A'))->toBe('<h2>A</h2>');
+});
+
+it('keeps the headings for the legal pages alone (#1889)', function () {
+    $files = array_filter(
+        array_map(static fn (SplFileInfo $file): string => $file->getPathname(), File::allFiles(app_path())),
+        static fn (string $file): bool => str_contains((string) file_get_contents($file), 'lowersHeadings: '),
+    );
+
+    expect(array_map(basename(...), array_values($files)))->toBe(['LegalPages.php']);
 });
 
 it('escapes raw HTML instead of passing it through', function (string $markdown) {

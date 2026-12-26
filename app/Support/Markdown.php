@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Community;
 use App\Models\User;
 use App\Support\MarkdownGalleries\ImageGalleryExtension;
+use App\Support\MarkdownHeadings\LowerHeadingsExtension;
 use App\Support\MarkdownUploads\UploadImagesExtension;
 use App\Support\MarkdownVideos\VideoEmbedExtension;
 use League\CommonMark\Environment\Environment;
@@ -24,6 +25,7 @@ use League\CommonMark\MarkdownConverter;
  * A YouTube or Vimeo link alone on its line becomes a click-to-load video (#1206, ADR 0031).
  * Images that follow each other form a gallery (#1207, ADR 0039).
  * An image that is an upload of this instance gets its size and its `srcset` (#1207, ADR 0040).
+ * A text has no heading of level 1: the page has its own title (#1889).
  */
 final class Markdown
 {
@@ -65,23 +67,32 @@ final class Markdown
     private static bool $videos = true;
 
     /**
+     * Whether the headings of the current rendering go under the title of the page
+     */
+    private static bool $lowersHeadings = true;
+
+    /**
      * Render without mentions (`@name` stays text).
      *
      * @param  bool  $imageSizes  False to skip the query that finds the uploads of the images (a count of images needs none)
      * @param  bool  $videos  False to keep a video link as a link: the lock screen of a space has no player (#1421, ADR 0082)
+     * @param  bool  $lowersHeadings  False for a text that holds the title of its page: a legal page (#1889)
      */
-    public static function render(string $markdown, bool $imageSizes = true, bool $videos = true): string
+    public static function render(string $markdown, bool $imageSizes = true, bool $videos = true, bool $lowersHeadings = true): string
     {
         $previousImageSizes = self::$imageSizes;
         $previousVideos = self::$videos;
+        $previousLowersHeadings = self::$lowersHeadings;
         self::$imageSizes = $imageSizes;
         self::$videos = $videos;
+        self::$lowersHeadings = $lowersHeadings;
 
         try {
             return trim(self::converter()->convert($markdown)->getContent());
         } finally {
             self::$imageSizes = $previousImageSizes;
             self::$videos = $previousVideos;
+            self::$lowersHeadings = $previousLowersHeadings;
         }
     }
 
@@ -93,6 +104,11 @@ final class Markdown
     public static function videosEnabled(): bool
     {
         return self::$videos;
+    }
+
+    public static function lowersHeadings(): bool
+    {
+        return self::$lowersHeadings;
     }
 
     /**
@@ -208,6 +224,7 @@ final class Markdown
         $environment->addExtension(new VideoEmbedExtension);
         $environment->addExtension(new ImageGalleryExtension);
         $environment->addExtension(new UploadImagesExtension);
+        $environment->addExtension(new LowerHeadingsExtension);
 
         self::$converterHost = $appHost;
 

@@ -51,7 +51,7 @@ test('an admin builds the Start Here space with three ordered pages, and members
         'communitySlug' => $this->c['community']->slug, 'spaceSlug' => $this->space->slug, 'pageSlug' => 'house-rules',
     ]))->assertOk()->assertInertia(fn ($page) => $page->component('SpacePages/Show')
         ->where('page.title', 'House rules')
-        ->where('page.body_html', fn (string $html) => str_contains($html, '<h1>House rules</h1>'))
+        ->where('page.body_html', fn (string $html) => str_contains($html, '<h2>House rules</h2>'))
         ->where('previous.slug', 'welcome')
         ->where('next.slug', 'introduce-yourself')
         ->where('position', ['current' => 2, 'total' => 3])
