@@ -25,7 +25,7 @@ beforeEach(function () {
     $this->community = $this->c['community'];
     $this->community->update(['moderator_permissions' => [...$this->community->moderatorPermissions(), 'manage_spaces' => true]]);
     $this->group = SpaceGroup::factory()->create(['community_id' => $this->community->id]);
-    $this->course = courseSpace(['name' => 'Better notes', 'emoji' => '🌱']);
+    $this->course = courseSpace(['name' => 'Better notes', 'emoji' => '🌱', 'description' => 'Ten notes in two weeks.']);
 });
 
 /**
@@ -77,7 +77,7 @@ test('a course makes a draft: a stage for each section, a step for each lesson',
     $answer = fromCourse($role);
 
     expect(stagesFrom($answer))->toBe([['Collect', ['One idea', 'Two ideas']], ['Connect', ['A link']]])
-        ->and($answer->json('data'))->toMatchArray(['title' => 'Better notes', 'emoji' => '🌱', 'state' => 'draft', 'outcome' => null, 'counts' => ['stages' => 2, 'steps' => 3, 'minutes' => 6, 'closed' => 0]])
+        ->and($answer->json('data'))->toMatchArray(['title' => 'Better notes', 'emoji' => '🌱', 'description' => 'Ten notes in two weeks.', 'state' => 'draft', 'outcome' => null, 'counts' => ['stages' => 2, 'steps' => 3, 'minutes' => 6, 'closed' => 0]])
         // The words of the lesson stay its own: the step shows its title of now
         ->and($answer->json('data.stages.0.steps.0'))->toMatchArray(['type' => 'lesson', 'own_title' => null, 'minutes' => 2, 'required' => true])
         ->and($answer->json('data.stages.0.result'))->toBeNull()
