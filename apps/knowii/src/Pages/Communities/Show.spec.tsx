@@ -7,13 +7,15 @@ import { programStepOf } from '@/test-utils/programs';
 import { gettingStartedFixture } from '@/test-utils/getting-started';
 import { spyOnNotificationApi } from '@/test-utils/notifications';
 import { NotificationsProvider } from '@/Components/Notifications/NotificationsProvider';
+import * as history from '@/history-moves';
+import { router } from '@inertiajs/react';
 import CommunityPage from './Show';
 
 const shared = vi.hoisted(() => ({ props: {} as Record<string, unknown> }));
 
 vi.mock('@inertiajs/react', () => ({
   Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
-  router: { visit: vi.fn() },
+  router: { visit: vi.fn(), reload: vi.fn() },
   usePage: () => ({ props: shared.props, url: '/community/knowii' }),
 }));
 vi.mock('ziggy-js', () => ({
@@ -62,6 +64,36 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     renderHome([], null, { cuid: 'p1', title: 'Notes that work', slug: 'notes-that-work', emoji: '', steps: 7, done: 3, next });
 
     expect(within(screen.getByRole('region', { name: 'Notes that work' })).getByRole('link', { name: 'Continue' })).toBeInTheDocument();
+  });
+
+  it('reads the cards of the member again when the home comes from the history of the tab', () => {
+    vi.mocked(router.reload).mockReset();
+    const { unmount } = renderHome();
+    // The server gave this page now
+    expect(router.reload).not.toHaveBeenCalled();
+    unmount();
+
+    vi.spyOn(history, 'cameFromHistory').mockReturnValue(true);
+    renderHome();
+    expect(router.reload).toHaveBeenCalledTimes(1);
+    expect(router.reload).toHaveBeenCalledWith({ only: ['runningProgram', 'gettingStarted'] });
+  });
+
+  it('shows the program that the member goes on with before "Getting started"', () => {
+    const next = programStepOf('a', { title: 'Link two notes' });
+    renderHome([], gettingStartedFixture(), {
+      cuid: 'p1',
+      title: 'Notes that work',
+      slug: 'notes-that-work',
+      emoji: '',
+      steps: 7,
+      done: 3,
+      next,
+    });
+
+    const program = screen.getByRole('region', { name: 'Notes that work' });
+    const start = screen.getByRole('region', { name: 'Getting started' });
+    expect(program.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('shows the card as the first card of the home, for this community', async () => {
