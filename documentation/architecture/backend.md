@@ -261,6 +261,10 @@ Data flow:
 - Action class > API Controller > ApiResponses > Response
 - OR Action class > Exception > Global Exception Handler > Response
 
+### The author of an item
+
+`AuthorResource` gives the public summary of a member. The resource of an item that a member wrote, hosts or added uses the trait `HasAuthor`: its author gets `can_open` (#1586), true when the reader can open the member page of the author, because both are members of the community now. A reader who is not a member gets no such field. `App\Support\AuthorLinks` is the one place of the rule. A list reads the reader and all its authors with one query, and a page that shows several lists calls `AuthorLinks::preload()` first with all its items. `tests/Feature/AuthorLinksTest.php` checks each page and each answer.
+
 ### OpenAPI
 
 The OpenAPI documentation of the API is generated automatically by [Scramble](https://scramble.dedoc.co/), from the routes, the controllers, the request validation rules, and the API resources. No annotations are needed.
