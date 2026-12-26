@@ -42,10 +42,10 @@ export function placeAt(address: string, communitySlug: string): { space: string
     return null;
   }
   try {
-    const [community, space, page] = (/^\/community\/([^/]+)\/space\/([^/]+)(?:\/page\/([^/]+))?\/?$/.exec(pathname) ?? [])
+    const [community, space, page] = (/^\/community\/([^/]+)\/space\/([^/]+)(?:\/page\/([^/]+))?\/?$/i.exec(pathname) ?? [])
       .slice(1)
       .map((part?: string) => (part === undefined ? undefined : decodeURIComponent(part)));
-    return community !== communitySlug || space === undefined ? null : page === undefined ? { space } : { space, page };
+    return community?.toLowerCase() !== communitySlug || space === undefined ? null : page === undefined ? { space } : { space, page };
   } catch {
     // A "%" that is no code
     return null;

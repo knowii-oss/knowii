@@ -18,7 +18,7 @@ export interface ConflictDialogProps {
    */
   theirs: ProgramDraft;
   /**
-   * What the other manager did to the state: it says who sees the next save, so it comes first
+   * What happened to the state in the other place: it says who sees the next save, so it comes first
    */
   stateText?: string | undefined;
   onClose: () => void;
@@ -26,7 +26,8 @@ export interface ConflictDialogProps {
 }
 
 /**
- * Another manager saved the program first (#1863): what they changed, and what happens to the changes of this person. When the
+ * The program was saved in another place first (#1863), by another manager or by this person in another tab: the server does not
+ * say who. The window says what changed there, and what happens to the changes of this person. When the
  * two changed other parts, both stay. When they changed the same part, the page never chooses for the person.
  */
 export function ConflictDialog({ community, program, open, saved, mine, theirs, stateText, onClose, onResolve }: ConflictDialogProps) {
@@ -49,7 +50,7 @@ export function ConflictDialog({ community, program, open, saved, mine, theirs, 
       open={open}
       onClose={onClose}
       size="lg"
-      title="Another manager changed this program"
+      title="This program was changed in another place"
       description={
         myParts.length === 0
           ? 'You changed nothing, so nothing of yours can be lost.'
@@ -66,7 +67,7 @@ export function ConflictDialog({ community, program, open, saved, mine, theirs, 
             data-autofocus={replaces ? undefined : ''}
             onClick={() => onResolve(replaces)}
           >
-            {replaces ? 'Replace with mine' : myParts.length === 0 ? 'Show their version' : 'Save mine too'}
+            {replaces ? 'Replace with mine' : myParts.length === 0 ? 'Show the new version' : 'Save mine too'}
           </Button>
         </div>
       }
@@ -75,7 +76,7 @@ export function ConflictDialog({ community, program, open, saved, mine, theirs, 
       {lines.length > 0 && (
         <>
           <h3 id="conflict-changes" className="text-base font-bold md:text-base">
-            What they changed
+            What changed
           </h3>
           <ul aria-labelledby="conflict-changes" className="mt-2 flex flex-col gap-3">
             {lines.map((line, index) => (
@@ -118,15 +119,15 @@ export function ConflictDialog({ community, program, open, saved, mine, theirs, 
       </a>
       {replaces ? (
         <>
-          <p className="mt-2 font-bold">You both changed {partNames(both)}</p>
+          <p className="mt-2 font-bold">Changed here and in the other place: {partNames(both)}</p>
           <p className="mt-1">
-            &quot;Replace with mine&quot; keeps yours, and theirs is gone.
-            {both.includes('steps') && ' The steps that they added go, and the steps that they removed come back.'} The rest of their
-            changes stays.
+            &quot;Replace with mine&quot; keeps yours, and the other one is gone.
+            {both.includes('steps') && ' The steps that were added there go, and the steps that were removed there come back.'} The other
+            changes stay.
           </p>
           {lost.length > 0 && (
             <p className="mt-1">
-              You cannot open the page of a step that they removed, so it does not come back: {lost.map(nameOf).join(', ')}.
+              You cannot open the page of a step that was removed there, so it does not come back: {lost.map(nameOf).join(', ')}.
             </p>
           )}
         </>

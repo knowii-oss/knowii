@@ -95,6 +95,9 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
   const missingAt = (place: string) => (asked ? missing.find((line) => line.at === place)?.text : undefined);
   const preview = previewOf(draft, stored);
 
+  // The rest of the page waits for the answer, so the question has the focus. The region, not a button: no key answers by accident
+  const question = useRef<HTMLDivElement>(null);
+  useEffect(() => question.current?.focus(), []);
   const answerKept = (takesBack: boolean) => {
     kept.answer(takesBack);
     if (view === 'edit') {
@@ -183,7 +186,9 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
       <LeaveGuard when={editor.dirty} onDiscard={kept.forget} />
       {kept.isThere && (
         <div
+          ref={question}
           role="region"
+          tabIndex={-1}
           aria-labelledby={`${id}-kept`}
           className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-well p-3"
         >

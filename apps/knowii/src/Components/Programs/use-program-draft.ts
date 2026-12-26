@@ -83,10 +83,11 @@ function refusalText({ status, message }: Extract<ApiResult<never>, { ok: false 
 const stateOf = (program: Program | null): ProgramState | null => (program === null ? null : (program.state ?? 'draft'));
 
 /**
- * What another manager did to the state of the program
+ * What happened to the state of the program. The server does not say who did it: it can be another manager, this person in
+ * another tab, or a request of this page whose answer was lost
  */
 export const stateWords = (state: ProgramState): string =>
-  state === 'draft' ? 'Another manager set this program back to draft.' : 'Another manager published this program.';
+  state === 'draft' ? 'This program was set back to draft in another place.' : 'This program was published in another place.';
 
 function firstOf(errors: ReadonlyMap<string, StepError>): EditorPlace | undefined {
   const [first] = errors;
@@ -147,6 +148,8 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
       { text, kind = 'saved', again }: { text?: string; kind?: SaveNote['kind']; again?: 'saved' | 'loaded' | undefined } = {},
     ) => {
       setBase(next);
+      // The page draws it a moment later, and a request can end before that
+      latest.current = now;
       if (text !== undefined) {
         setNote({ kind, text });
       }
@@ -161,7 +164,9 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
   );
 
   // What the tab kept from the last time, until the person says what to do with it
-  const key = draftKey(account, community.cuid, base.program?.cuid ?? null);
+  // "Save as a new program" while the tab keeps another new program: the changes stay under the program that is gone
+  const [goneCuid, setGoneCuid] = useState<string | null>(null);
+  const key = draftKey(account, community.cuid, base.program?.cuid ?? goneCuid);
   const [kept, setKept] = useState<StoredDraft | null>(() => {
     const found = readDraft(key);
     return found !== null && changedParts(base.draft, found.draft).length > 0 ? found : null;
@@ -217,7 +222,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     );
     setTheirs(now);
     setConflictOpen(true);
-    setNote({ kind: 'error', text: 'Not saved: another manager changed this program. Your changes are on this page.' });
+    setNote({ kind: 'error', text: 'Not saved: this program was changed in another place. Your changes are on this page.' });
   };
 
   /**
@@ -272,7 +277,8 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
       now === shown
         ? { again: 'loaded' }
         : {
-            text: newState !== null && isSame ? stateWords(newState) : 'Another manager changed this program: this is the version of now',
+            text:
+              newState !== null && isSame ? stateWords(newState) : 'This program was changed in another place: this is the version of now',
             again: isSame ? 'loaded' : undefined,
           },
     );
@@ -325,7 +331,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
       if (changedParts(from.draft, draftOf(now)).length === 0 && stateOf(now) === stateOf(from.program)) {
         // The other manager changed something and put it back: there is nothing to choose. One new try, never a loop
         if (isSecond) {
-          fail('Not saved: another manager is saving this program too. Your changes are still here. Try again.');
+          fail('Not saved: this program is being saved in another place too. Your changes are still here. Try again.');
           return;
         }
         await send(sent, { program: now, draft: afterSave(from.draft, from.draft, draftOf(now)).saved }, publish, savedText, true);
@@ -333,7 +339,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
       }
       setTheirs(now);
       setConflictOpen(true);
-      fail('Not saved: another manager changed this program. Your changes are still here.');
+      fail('Not saved: this program was changed in another place. Your changes are still here.');
       return;
     }
 
@@ -345,7 +351,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     show({ program: saved, draft: next.saved }, next.now, { again: 'saved' });
     stayOn(saved);
     if (!publish) {
-      setNote({ kind: 'saved', text: `${savedText}${sinceThen(next.saved)}` });
+      setNote({ kind: 'saved', text: savedWords(savedText, next.saved) });
       return;
     }
     // A page can be deleted since the program was loaded: the answer of the save knows it
@@ -373,7 +379,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     setBase(({ draft: was }) => ({ program: shown, draft: was }));
     stayOn(shown);
     setAsked(false);
-    setNote({ kind: 'saved', text: `Published${sinceThen(next.saved)}` });
+    setNote({ kind: 'saved', text: savedWords('Published', next.saved) });
     showToast({
       severity: 'success',
       summary: 'Published. Every member can see it now.',
@@ -383,9 +389,9 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     goTo('save');
   };
 
-  // What the person wrote while the request ran
-  const sinceThen = (saved: ProgramDraft): string =>
-    changedParts(saved, latest.current).length === 0 ? '' : '. Your last changes are not saved yet';
+  // The words of a save, and whether the person wrote something while it ran
+  const savedWords = (text: string, saved: ProgramDraft): string =>
+    changedParts(saved, latest.current).length === 0 ? text : `${text}${text.endsWith('.') ? '' : '.'} Your last changes are not saved yet`;
 
   const run = async (kind: 'save' | 'publish', task: () => Promise<void>): Promise<void> => {
     if (running.current) {
@@ -465,9 +471,9 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     }
     const { draft: again, lost } = asNewProgram(draft);
     const from: Base = { program: null, draft: EMPTY_DRAFT };
+    setGoneCuid(readDraft(draftKey(account, community.cuid, null)) === null ? null : (base.program?.cuid ?? null));
     setIsDeleted(false);
     show(from, again);
-    latest.current = again;
     const left =
       lost === 0
         ? ''
@@ -490,13 +496,12 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     setConflictOpen(false);
     setTheirs(null);
     show(from, merged);
-    latest.current = merged;
     if (changedParts(theirDraft, merged).length === 0) {
-      setNote({ kind: 'saved', text: 'This is the version of the other manager' });
+      setNote({ kind: 'saved', text: 'This is the version of now' });
       stayOn(theirs);
     } else {
       await run('save', () =>
-        send(merged, from, false, replaces ? 'Saved. Your version replaced theirs' : 'Saved, with the changes of the other manager'),
+        send(merged, from, false, replaces ? 'Saved. Your version replaced the other one' : 'Saved, with the changes from the other place'),
       );
     }
     goTo('save');
@@ -515,6 +520,8 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     const result = await programs.unpublish(community.cuid, stored.cuid);
     running.current = false;
     if (!result.ok) {
+      // A version that came in the meantime is looked at now
+      setBase((was) => ({ ...was }));
       showToast({ severity: 'error', summary: result.status === 0 ? 'No connection. The members still see the program.' : result.message });
       return;
     }
