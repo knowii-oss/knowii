@@ -1,12 +1,22 @@
 import type { ReactNode } from 'react';
 import { useRef, useState } from 'react';
 import type { ProgramWords } from '@knowii/common';
-import { characterCount, MAX_LENGTH_PROGRAM_DESCRIPTION, MAX_LENGTH_PROGRAM_OUTCOME, MAX_LENGTH_PROGRAM_TITLE } from '@knowii/common';
+import {
+  characterCount,
+  MAX_LENGTH_PROGRAM_DESCRIPTION,
+  MAX_LENGTH_PROGRAM_OUTCOME,
+  MAX_LENGTH_PROGRAM_START_HERE_FOR,
+  MAX_LENGTH_PROGRAM_TITLE,
+} from '@knowii/common';
 import { FaFaceSmile, FaPlus } from 'react-icons/fa6';
 import { EmojiPicker } from '@/Components/Emoji/EmojiPicker';
 import { Button, CharacterCount, cn, InputError, InputLabel, Textarea } from '@/Components/ui';
 import { LineField } from './LineField';
 import { PROGRAM_WORDS } from './program-words';
+
+export type OptionalWord = 'description' | 'start_here_for';
+
+export const isOptionalWord = (word: string): word is OptionalWord => word === 'description' || word === 'start_here_for';
 
 export interface ProgramWordsFieldsProps {
   /**
@@ -20,18 +30,19 @@ export interface ProgramWordsFieldsProps {
    */
   isNew: boolean;
   /**
-   * The description shows: it has words, or the person asked for it
+   * The optional fields that the person asked for. One with words always shows
    */
-  describes: boolean;
-  onDescribe: () => void;
+  added: readonly OptionalWord[];
+  onAdd: (word: OptionalWord) => void;
   onChange: (word: keyof ProgramWords, value: string) => void;
 }
 
 /**
  * What the program promises (#1863), in the place and the size that the members see
  */
-export function ProgramWordsFields({ id, words, errors, isNew, describes, onDescribe, onChange }: ProgramWordsFieldsProps) {
+export function ProgramWordsFields({ id, words, errors, isNew, added, onAdd, onChange }: ProgramWordsFieldsProps) {
   const length = characterCount(words.description);
+  const shows = (word: OptionalWord) => words[word] !== '' || added.includes(word);
   return (
     <section aria-label="What the program promises" className="flex flex-col gap-5">
       <div>
@@ -67,7 +78,7 @@ export function ProgramWordsFields({ id, words, errors, isNew, describes, onDesc
         className="text-xl leading-snug"
         onChange={(outcome) => onChange('outcome', outcome)}
       />
-      {describes ? (
+      {shows('description') && (
         <div>
           <InputLabel htmlFor={`${id}-description`}>Description (optional)</InputLabel>
           <Textarea
@@ -91,19 +102,34 @@ export function ProgramWordsFields({ id, words, errors, isNew, describes, onDesc
             className={length < MAX_LENGTH_PROGRAM_DESCRIPTION * 0.8 ? 'sr-only' : undefined}
           />
         </div>
-      ) : (
-        <div>
-          <Button
-            variant="ghost"
-            className="-ml-3 h-11 px-3 @xl:h-10"
-            leftIcon={<FaPlus aria-hidden="true" className="size-3.5" />}
-            onClick={onDescribe}
-          >
-            Add a description
-          </Button>
+      )}
+      {shows('start_here_for') && (
+        <LineField
+          id={`${id}-start_here_for`}
+          label={PROGRAM_WORDS.startHereFor}
+          help={PROGRAM_WORDS.startHereHelp}
+          value={words.start_here_for}
+          max={MAX_LENGTH_PROGRAM_START_HERE_FOR}
+          error={errors.start_here_for}
+          className="text-base"
+          onChange={(text) => onChange('start_here_for', text)}
+        />
+      )}
+      {!(shows('description') && shows('start_here_for')) && (
+        <div className="-ml-3 flex flex-wrap gap-x-2">
+          {!shows('description') && <AddButton onClick={() => onAdd('description')}>Add a description</AddButton>}
+          {!shows('start_here_for') && <AddButton onClick={() => onAdd('start_here_for')}>{PROGRAM_WORDS.markStartHere}</AddButton>}
         </div>
       )}
     </section>
+  );
+}
+
+function AddButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+  return (
+    <Button variant="ghost" className="h-11 px-3 @xl:h-10" leftIcon={<FaPlus aria-hidden="true" className="size-3.5" />} onClick={onClick}>
+      {children}
+    </Button>
   );
 }
 

@@ -21,6 +21,7 @@ import {
   pathReducer,
   refusedSteps,
   stepErrorOf,
+  WORDS,
 } from './path-editor';
 import { countOf } from './program-words';
 import type { StoredDraft } from './stored-draft';
@@ -38,7 +39,7 @@ const programs = knowiiApiClient.communities.programs;
 /**
  * Where the person goes to repair something, or after an action that takes their button away
  */
-export type EditorPlace = Missing['at'] | 'emoji' | 'description' | 'save' | { step: string; field: StepField };
+export type EditorPlace = Missing['at'] | keyof ProgramWords | 'save' | { step: string; field: StepField };
 
 /**
  * What the last save did
@@ -295,7 +296,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
   const refused = (result: Extract<ApiResult<never>, { ok: false }>, sent: ProgramDraft, isNew: boolean) => {
     const steps = refusedSteps(result.errors, sent.steps);
     setStepErrors(steps);
-    const field = (['title', 'emoji', 'outcome', 'description'] as const).find((name) => result.errors[name]?.[0] !== undefined);
+    const field = WORDS.find((name) => result.errors[name]?.[0] !== undefined);
     if (field !== undefined) {
       form.setError(field, { type: 'server', message: field === 'emoji' ? 'Choose another emoji.' : (result.errors[field]?.[0] ?? '') });
     }
@@ -427,9 +428,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
       }
     }
     if (!(await form.trigger())) {
-      const field = (['title', 'emoji', 'outcome', 'description'] as const).find(
-        (name) => programWordsSchema.shape[name].safeParse(words[name]).success === false,
-      );
+      const field = WORDS.find((name) => programWordsSchema.shape[name].safeParse(words[name]).success === false);
       fail(
         field === 'title' && words.title.trim().length < 3 ? 'Not saved: write a title first.' : 'Not saved: a text is too long.',
         field,
@@ -508,12 +507,12 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
   };
 
   /**
-   * Take the program away from the members. What is not saved stays in the page
+   * Take the program away from the members. What is not saved stays in the page. The text is why it did not work
    */
-  const unpublish = async (): Promise<void> => {
+  const unpublish = async (): Promise<string | undefined> => {
     const stored = base.program;
     if (stored === null || running.current) {
-      return;
+      return undefined;
     }
     // A version that the live event brings before the answer waits for it
     running.current = true;
@@ -522,8 +521,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     if (!result.ok) {
       // A version that came in the meantime is looked at now
       setBase((was) => ({ ...was }));
-      showToast({ severity: 'error', summary: result.status === 0 ? 'No connection. The members still see the program.' : result.message });
-      return;
+      return result.status === 0 ? 'No connection. The members still see the program.' : result.message;
     }
     // The state only: another manager can have changed the rest, and the next save says it
     const draftAgain: Program = { ...stored, state: result.data.state ?? 'draft', ...versionAfter(stored, result.data) };
@@ -532,6 +530,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     setNote(null);
     stayOn(draftAgain);
     showToast({ severity: 'success', summary: 'Back to draft. The members do not see it any more.' });
+    return undefined;
   };
 
   /**

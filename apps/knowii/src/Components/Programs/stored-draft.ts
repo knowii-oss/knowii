@@ -27,7 +27,7 @@ const stepSchema = z.object({
   gone: z.boolean(),
 });
 const draftSchema = z.object({
-  words: z.object({ title: z.string(), emoji: z.string(), outcome: z.string(), description: z.string() }),
+  words: z.object({ title: z.string(), emoji: z.string(), outcome: z.string(), description: z.string(), start_here_for: z.string() }),
   steps: z.array(stepSchema),
 });
 const storedSchema = z.object({

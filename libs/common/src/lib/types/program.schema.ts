@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   MAX_LENGTH_PROGRAM_DESCRIPTION,
   MAX_LENGTH_PROGRAM_OUTCOME,
+  MAX_LENGTH_PROGRAM_START_HERE_FOR,
   MAX_LENGTH_PROGRAM_TITLE,
   MIN_LENGTH_PROGRAM_TITLE,
 } from '../constants';
@@ -142,6 +143,7 @@ export const programWordsSchema = z.object({
   emoji: z.string(),
   outcome: z.string().refine((outcome) => characterCount(outcome) <= MAX_LENGTH_PROGRAM_OUTCOME, 'This text is too long.'),
   description: z.string().refine((text) => characterCount(text) <= MAX_LENGTH_PROGRAM_DESCRIPTION, 'This text is too long.'),
+  start_here_for: z.string().refine((text) => characterCount(text) <= MAX_LENGTH_PROGRAM_START_HERE_FOR, 'This text is too long.'),
 });
 export type ProgramWords = z.infer<typeof programWordsSchema>;
 
@@ -167,6 +169,8 @@ export interface ProgramInput {
   emoji?: string | null;
   outcome?: string | null;
   description?: string | null;
+  // For whom. Not null: the program is in the list "Start here"
+  start_here_for?: string | null;
   // The path, saved with the words: both or nothing (#1863)
   stages?: ProgramStageInput[];
 }
@@ -175,7 +179,7 @@ export interface ProgramInput {
  * A change of the fields: a missing field stays, null clears it. With the version that the client read, a program that
  * another person changed meanwhile is refused (409)
  */
-export type ProgramChanges = Partial<ProgramInput> & { start_here_for?: string | null; expected_version?: number };
+export type ProgramChanges = Partial<ProgramInput> & { expected_version?: number };
 
 /**
  * A step in the body of a path. With its `cuid`, the step keeps its row: a missing field stays, null clears it, and
