@@ -61,15 +61,24 @@ describe('a window that gets lower', () => {
     window.innerHeight = HEIGHT;
   });
 
-  const open = (pointer: 'fine' | 'coarse', height: number, place = { top: height - 60, bottom: height - 10 }) => {
+  // The time, for what comes soon after a change of the window and what comes later
+  let time = 0;
+  const scrollAfter = (ms: number) => {
+    time += ms;
+    fireEvent.scroll(window);
+  };
+  const open = (pointer: 'fine' | 'coarse', height: number) => {
+    time = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => time);
+    const place = { top: height - 60, bottom: height - 10 };
     stubPointer(pointer);
     window.innerHeight = height;
     const shown = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
     const { field } = renderComposer({ onCancel: () => undefined });
-    vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(place as DOMRect);
+    vi.spyOn(field, 'getBoundingClientRect').mockImplementation(() => place as DOMRect);
     act(() => field.focus());
     shown.mockClear();
-    return { field, shown };
+    return { field, shown, putAt: (top: number) => Object.assign(place, { top, bottom: top + 50 }) };
   };
 
   it.each([
@@ -97,6 +106,7 @@ describe('a window that gets lower', () => {
     ['the same height, and another width', 'coarse', 400, 400],
     ['the address bar of a phone', 'coarse', 740, 680],
     ['a window of a computer that stays high', 'fine', 1000, 600],
+    ['a window of a computer that stays a little over 480 px', 'fine', 700, 500],
   ] as const)('moves nothing for %s', (_case, pointer, from, to) => {
     const { shown } = open(pointer, from);
     resizeTo(to);
@@ -109,15 +119,47 @@ describe('a window that gets lower', () => {
     expect(shown).not.toHaveBeenCalled();
     resizeTo(630);
     expect(shown).toHaveBeenCalledTimes(1);
-    resizeTo(600);
+  });
+
+  it('shows a field that the layout of the lower window puts far down: a phone that turns with its keyboard open', () => {
+    const { shown, putAt } = open('coarse', 400);
+    putAt(438);
+    resizeTo(190);
     expect(shown).toHaveBeenCalledTimes(1);
   });
 
+  it('follows each further loss, also while the scroll to the field still runs', () => {
+    const { shown, putAt } = open('coarse', 740);
+    resizeTo(640);
+    putAt(700);
+    scrollAfter(60);
+    resizeTo(540);
+    expect(shown).toHaveBeenCalledTimes(2);
+    // A row of words over the keyboard
+    resizeTo(495);
+    expect(shown).toHaveBeenCalledTimes(3);
+  });
+
   it.each([
-    ['under the window', { top: 900, bottom: 950 }],
-    ['above it', { top: -80, bottom: -30 }],
-  ])('leaves the place of a member who scrolled away from the field: %s', (_case, place) => {
-    const { shown } = open('coarse', 740, place);
+    ['the window got higher', () => resizeTo(740)],
+    ['the member scrolled', () => scrollAfter(600)],
+  ])('does not follow a small loss any more when %s', (_case, change) => {
+    const { shown, putAt } = open('coarse', 740);
+    resizeTo(400);
+    putAt(340);
+    change();
+    shown.mockClear();
+    resizeTo(window.innerHeight - 40);
+    expect(shown).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['under the window', 900],
+    ['above it', -80],
+  ])('leaves the place of a member who scrolled away from the field: %s', (_case, top) => {
+    const { shown, putAt } = open('coarse', 740);
+    putAt(top);
+    scrollAfter(600);
     resizeTo(400);
     expect(shown).not.toHaveBeenCalled();
   });
@@ -125,18 +167,21 @@ describe('a window that gets lower', () => {
   it('moves nothing for a member who does not write', () => {
     const { field, shown } = open('coarse', 740);
     act(() => field.blur());
-    resizeTo(400);
+    resizeTo(660);
+    act(() => field.focus());
+    // What the window lost before does not count
+    resizeTo(620);
     expect(shown).not.toHaveBeenCalled();
   });
 
-  it('listens as long as the field is there', () => {
+  it.each(['resize', 'scroll'])('listens as long as the field is there: %s', (event) => {
     const [add, remove] = [vi.spyOn(window, 'addEventListener'), vi.spyOn(window, 'removeEventListener')];
     stubPointer('coarse');
     const { unmount } = renderComposer();
-    const listeners = add.mock.calls.filter(([type]) => type === 'resize').map(([, listener]) => listener);
+    const listeners = add.mock.calls.filter(([type]) => type === event).map(([, listener]) => listener);
     expect(listeners).not.toHaveLength(0);
     unmount();
-    const gone = remove.mock.calls.filter(([type]) => type === 'resize').map(([, listener]) => listener);
+    const gone = remove.mock.calls.filter(([type]) => type === event).map(([, listener]) => listener);
     expect(gone).toEqual(expect.arrayContaining(listeners));
   });
 });
