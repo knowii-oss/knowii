@@ -7,5 +7,8 @@ use App\Models\User;
 
 interface PublishesPrograms
 {
-    public function publish(User $user, Program $program): Program;
+    /**
+     * @param  array<mixed>  $input
+     */
+    public function publish(User $user, Program $program, array $input = []): Program;
 }

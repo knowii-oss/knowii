@@ -81,11 +81,13 @@ describe('DoorFields', () => {
     await waitFor(() => expect(screen.queryByText('The access groups did not load.')).toBeNull());
   });
 
-  it('shows a chosen group that was deleted meanwhile, so the person can take it out', async () => {
+  it('says that a chosen group was deleted meanwhile, so the person can take it out', async () => {
     list.mockResolvedValue(answer(groupOf('g1', 'Editors', 1)));
     render(<Fields groups={[GOLD]} />);
-    await screen.findByRole('checkbox', { name: /Editors/ });
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Gold' }));
+    // Not known before the list is there
+    expect(screen.getByRole('checkbox', { name: 'Gold' })).toBeChecked();
+    expect(await screen.findByRole('checkbox', { name: 'Editors 1 member' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Gold deleted' }));
     expect(changed).toHaveBeenLastCalledWith({ groups: [] });
   });
 });

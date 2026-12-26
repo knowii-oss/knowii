@@ -1855,14 +1855,20 @@ export const knowiiApiClient = {
           input,
         ),
       /**
-       * Show the program to the members. A program that misses something is refused (422), with a line for each thing
+       * Show the program to the members. A program that misses something is refused (422), with a line for each thing. With
+       * `expected_version`, only that version is published: a 409 has the program of now in `current`
        */
-      publish: (communityCuid: string, programCuid: string): Promise<ApiResult<Program>> =>
-        apiRequest(
+      publish: (
+        communityCuid: string,
+        programCuid: string,
+        input: Pick<ProgramChanges, 'expected_version'>,
+      ): Promise<ApiReplaceResult<Program>> =>
+        apiReplaceRequest(
           'post',
           programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_PUBLISH_API_PATH),
           programSchema,
           'Failed to publish the program.',
+          input,
         ),
       /**
        * Take a published program back to draft (#1863): the members no longer see it

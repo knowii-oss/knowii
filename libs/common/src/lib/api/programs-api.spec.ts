@@ -60,8 +60,8 @@ describe('the calls of the programs (#1861, ADR 0085)', () => {
     expect(callOf(fetchMock)).toEqual(['POST', '/api/v1/communities/c1/programs/from-course/s1', undefined]);
 
     fetchMock = answer({ message: 'Program published', data: program });
-    await programs.publish('c1', 'p1');
-    expect(callOf(fetchMock).slice(0, 2)).toEqual(['POST', '/api/v1/communities/c1/programs/p1/publish']);
+    await programs.publish('c1', 'p1', { expected_version: 3 });
+    expect(callOf(fetchMock)).toEqual(['POST', '/api/v1/communities/c1/programs/p1/publish', { expected_version: 3 }]);
 
     fetchMock = answer(null, 204);
     expect(await programs.remove('c1', 'p1')).toMatchObject({ ok: true });
@@ -74,6 +74,9 @@ describe('the calls of the programs (#1861, ADR 0085)', () => {
     const changes = { outcome: null, expected_version: 2 };
     expect(await programs.update('c1', 'p1', changes)).toMatchObject({ ok: false, status: 409, current: { version: 3 } });
     expect(callOf(fetchMock)).toEqual(['PATCH', '/api/v1/communities/c1/programs/p1', changes]);
+
+    fetchMock = answer(refusal, 409);
+    expect(await programs.publish('c1', 'p1', { expected_version: 2 })).toMatchObject({ ok: false, status: 409, current: { version: 3 } });
 
     fetchMock = answer(refusal, 409);
     const path = { expected_version: 2, stages: [{ steps: [{ cuid: 's1' }, { target: { type: 'page' as const, cuid: 'pg1' } }] }] };

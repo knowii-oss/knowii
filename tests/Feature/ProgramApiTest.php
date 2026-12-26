@@ -196,6 +196,18 @@ test('a save of an older version gets a 409 with the program of now', function (
     }
 });
 
+test('a publication names the version that the person read: another one is not published', function () {
+    ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($this->draft)->create())->toPage(Page::factory()->inSpace($this->space)->create())->create();
+    $this->draft->update(['outcome' => 'Ten notes', 'version' => 4]);
+    $publish = fn (array $body): TestResponse => programCall('owner', 'POST', programUrl($this->draft, '/publish'), $body);
+
+    $publish(['expected_version' => 3])->assertConflict()->assertJsonPath('message', ProgramInputRules::CHANGED_MEANWHILE)
+        ->assertJsonPath('data.version', 4)->assertJsonPath('data.state', 'draft');
+    $publish(['expected_version' => 'four'])->assertBadRequest()->assertJsonStructure(['errors' => ['expected_version']]);
+    expect($this->draft->fresh()->isDraft())->toBeTrue();
+    $publish(['expected_version' => 4])->assertOk()->assertJsonPath('data.state', 'published')->assertJsonPath('data.version', 5);
+});
+
 test('a target that the caller cannot read, one of another community and one that does not exist get one answer', function () {
     programModeratorsManage();
     $hidden = Space::factory()->inGroup($this->group)->create(['type' => 'course', 'visibility' => KnowiiSpaceVisibility::Groups, 'show_locked' => true]);
