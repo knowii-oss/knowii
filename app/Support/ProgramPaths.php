@@ -184,7 +184,8 @@ final class ProgramPaths
                 if (! $manages && $target instanceof Event && $target->isDraft() && ($canOpen || ! $gate->allows('manage', [Program::class, $space->community]))) {
                     continue;
                 }
-                $views[$column][$target->id] = $canOpen ? ProgramStepView::open($type, $target) : ProgramStepView::closed($type, $locked->get($space->id));
+                $isSpaceHidden = ! $readable->has($space->id) && ! $locked->has($space->id);
+                $views[$column][$target->id] = $canOpen ? ProgramStepView::open($type, $target, $isSpaceHidden) : ProgramStepView::closed($type, $locked->get($space->id));
             }
         }
 

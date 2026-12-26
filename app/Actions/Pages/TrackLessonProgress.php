@@ -54,11 +54,6 @@ class TrackLessonProgress implements TracksLessonProgress
      */
     final public function takeBack(User $user, Community $community, string $pageCuid): void
     {
-        // An address holds any bytes, and the database reads text only
-        if (preg_match('/^[a-z0-9]+$/D', $pageCuid) !== 1) {
-            return;
-        }
-
         $ofPage = static fn (Builder $page): Builder => $page->where('cuid', $pageCuid);
         $lesson = LessonProgress::query()->where('user_id', $user->id)->where('community_id', $community->id)->whereHas('page', $ofPage)->first(['page_id'])?->page_id;
         $page = ProgramMark::query()->where('user_id', $user->id)->where('community_id', $community->id)->whereHas('page', $ofPage)->first(['page_id'])?->page_id;

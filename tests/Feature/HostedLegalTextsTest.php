@@ -655,7 +655,7 @@ test('the lists of sub-processors name the emails about a decision on a report (
 test('the privacy policy and the data processing agreement tell about the programs that a person started, who reads it and how long it stays (#1864)', function () {
     $collects = 'the programs that you started, the step that you opened last in each, the steps that you marked as done, with the dates, and the day you completed a program, which only you can read,';
     $keeps = 'The programs that you started, and the lessons, pages and steps that you marked as done: while you are a member of the community, or until you take them back.';
-    $processes = 'the programs that they started and what they marked as done in them';
+    $processes = 'the programs that they started, the lessons, pages and steps that they marked as done,';
 
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
         ->where('updated', '2026-12-26')

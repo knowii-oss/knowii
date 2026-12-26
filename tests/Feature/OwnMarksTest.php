@@ -49,16 +49,20 @@ test('the answer is the same with a mark, without one, for a closed lesson, an u
     $elsewhere = Page::factory()->inSpace(Space::factory()->create(['type' => 'course']))->create();
     $elsewhere->community->users()->attach($this->c['member'], ['role' => 'member']);
     ownMark($this->c['member'], $elsewhere);
+    $pageElsewhere = Page::factory()->inSpace(Space::factory()->create(['type' => 'pages', 'community_id' => $elsewhere->community_id]))->create();
+    ProgramMark::query()->create(['user_id' => $this->c['member']->id, 'community_id' => $elsewhere->community_id, 'page_id' => $pageElsewhere->id, 'marked_at' => now()]);
+    ProgramMark::query()->create(['user_id' => $this->insider->id, 'community_id' => $this->community->id, 'page_id' => $this->closedPage->id, 'marked_at' => now()]);
     ownMark($this->c['member'], $this->lesson);
     ownMark($this->insider, $this->closed);
 
     $answers = [];
-    foreach ([$this->lesson->cuid, $this->lesson->cuid, $this->second->cuid, $this->closed->cuid, $elsewhere->cuid, 'unknown', 'a%00b', '%2527'] as $cuid) {
+    foreach ([$this->lesson->cuid, $this->lesson->cuid, $this->second->cuid, $this->closed->cuid, $elsewhere->cuid, $pageElsewhere->cuid, $this->closedPage->cuid, 'unknown', 'a%00b', '%2527'] as $cuid) {
         $answer = previewAsk($this->c['member'], 'DELETE', str_replace('CUID', $cuid, ownMarkPath($this->community, 'CUID')));
         $answers[] = [$answer->getStatusCode(), $answer->getContent()];
     }
 
     expect(array_unique($answers, SORT_REGULAR))->toBe([[204, '']])
         ->and(LessonProgress::query()->orderBy('page_id')->pluck('page_id')->all())->toEqualCanonicalizing([$this->closed->id, $elsewhere->id])
+        ->and(ProgramMark::query()->pluck('page_id')->all())->toEqualCanonicalizing([$pageElsewhere->id, $this->closedPage->id])
         ->and(DB::table('lesson_progress')->where('user_id', $this->insider->id)->count())->toBe(1);
 });

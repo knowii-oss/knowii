@@ -5,6 +5,8 @@ use App\Enums\KnowiiPageKind;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\Page;
+use App\Models\Space;
+use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\PreviewAccess;
 use Illuminate\Database\QueryException;
@@ -89,4 +91,11 @@ test('the list has the order of the navigation, then the one of each space', fun
     $this->course->update(['position' => 1]);
 
     expect(PreviewAccess::readableBy($this->c['member'], $this->community)->pluck('pages.cuid')->all())->toBe([$this->page->cuid, $this->second->cuid, $this->lesson->cuid]);
+
+    // The groups of spaces come first: a group before the one of the course
+    $this->group->update(['position' => 1]);
+    $first = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $this->community->id, 'position' => 0]))
+        ->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Groups, 'position' => 9]);
+    $lesson = Page::factory()->inSpace($first)->create(['free_preview' => true, 'position' => 9]);
+    expect(PreviewAccess::readableBy($this->c['member'], $this->community)->value('pages.cuid'))->toBe($lesson->cuid);
 });

@@ -246,8 +246,18 @@ test('a step to a free lesson is open for a member without access to its space, 
 
     expect(array_column($steps, 'can_open', 'cuid'))->toBe([$free->cuid => true, $closed->cuid => false, $whole->cuid => false])
         ->and($steps[0]['title'])->toBe('Page zebra')
-        ->and($steps[0]['target']['cuid'])->toBe($free->page->cuid)
+        // A hidden space: what the address of the lesson needs, without the identifier of the space
+        ->and($steps[0]['target'])->toBe(['type' => 'page', 'cuid' => $free->page->cuid, 'slug' => $free->page->slug, 'space' => ['slug' => $free->page->space->slug]])
+        ->and(json_encode($answer))->not->toContain($free->page->space->cuid)
         ->and($steps[1])->not->toHaveKey('target')
         ->and($steps[2])->not->toHaveKey('target')
         ->and(json_encode($answer))->not->toContain('The other lesson')->not->toContain($closed->page->cuid);
 })->with([KnowiiSpaceType::Course, KnowiiSpaceType::Pages])->with(['member', 'moderator']);
+
+test('a step to a free lesson names the space by its identifier for a person who sees it, open or locked (#1881, ADR 0086)', function (string $role, bool $isLocked, bool $hasCuid) {
+    $step = programStepTo(KnowiiSpaceType::Course, ['visibility' => KnowiiSpaceVisibility::Groups, 'show_locked' => $isLocked]);
+    Page::query()->toBase()->where('id', $step->page_id)->update(['free_preview' => true]);
+    $space = $step->page->space;
+
+    expect(programAsReadBy($this->c[$role])['stages'][0]['steps'][0]['target']['space'])->toBe([...($hasCuid ? ['cuid' => $space->cuid] : []), 'slug' => $space->slug]);
+})->with([['owner', false, true], ['member', true, true], ['member', false, false]]);

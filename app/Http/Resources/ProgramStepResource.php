@@ -135,7 +135,8 @@ class ProgramStepResource extends AbstractKnowiiJsonResource
             'type' => $target instanceof Page ? 'page' : $view->type->value,
             'cuid' => $target->cuid,
             'slug' => $target->slug,
-            'space' => ['cuid' => $target->space->cuid, 'slug' => $target->space->slug],
+            // A free lesson of a hidden space: the address needs the slug, and nothing else of the space shows (#1881)
+            'space' => [...($view->isSpaceHidden ? [] : ['cuid' => $target->space->cuid]), 'slug' => $target->space->slug],
         ];
     }
 

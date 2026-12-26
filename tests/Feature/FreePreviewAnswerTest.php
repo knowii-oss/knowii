@@ -4,6 +4,7 @@ use App\ApiRoutes;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Models\Page;
 use App\Models\Space;
+use App\Models\SpaceGroup;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -152,6 +153,17 @@ test('a lesson is closed at the next request when the mark goes, and the member 
     expect(previewAsk($this->c['member'], 'GET', previewUrl($this->lesson))->assertOk()->json('props.progress.done'))->toBeTrue();
 });
 
+test('"done" is the own mark of the reader on this lesson', function () {
+    $done = fn (Page $page): array => [
+        previewAsk($this->c['member'], 'GET', previewPath($page))->assertOk()->json('data.done'),
+        previewAsk($this->c['member'], 'GET', previewUrl($page))->assertOk()->json('props.done'),
+    ];
+    previewAsk($this->insider, 'PUT', previewPath($this->lesson, '/done'))->assertOk();
+    previewAsk($this->c['member'], 'PUT', previewPath($this->second, '/done'))->assertOk();
+
+    expect($done($this->lesson))->toBe([false, false])->and($done($this->second))->toBe([true, true]);
+});
+
 test('only a lesson has a mark of its own', function () {
     previewAsk($this->c['member'], 'PUT', previewPath($this->page, '/done'))->assertUnprocessable();
     expect(DB::table('lesson_progress')->count())->toBe(0);
@@ -173,8 +185,26 @@ test('the list gives the free lessons of the community, by page, and of one spac
     // A closed space without a free lesson, one of another community and an unknown one: the same empty list
     Page::query()->toBase()->where('space_id', $this->desk->id)->update(['free_preview' => false]);
     $elsewhere = Space::factory()->create();
-    $answers = array_map(fn (string $cuid): string => (string) previewAsk($this->c['member'], 'GET', $path.'?space='.$cuid)->assertOk()->getContent(), [$this->desk->cuid, $elsewhere->cuid, 'unknown']);
+    $answers = array_map(fn (string $cuid): string => (string) previewAsk($this->c['member'], 'GET', $path.'?space='.$cuid)->assertOk()->getContent(), [$this->desk->cuid, $elsewhere->cuid, 'unknown', '%FF', 'a%00b']);
     expect(array_unique($answers))->toHaveCount(1)->and($answers[0])->toContain('"data":[]');
+});
+
+test('a free lesson has one address: the one of its own community and of its own space', function () {
+    $elsewhere = communityWithMembers()['community'];
+    $elsewhere->users()->attach($this->c['member'], ['role' => 'member']);
+    $group = SpaceGroup::factory()->create(['community_id' => $elsewhere->id]);
+    $far = Page::factory()->inSpace(Space::factory()->inGroup($group)->create(['type' => 'course', 'visibility' => 'groups']))->create(['title' => 'A far lesson', 'free_preview' => true]);
+    $list = ApiRoutes::path(ApiRoutes::COMMUNITY_FREE_PREVIEWS, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]);
+
+    previewAsk($this->c['member'], 'GET', previewPath($far))->assertOk();
+    previewAsk($this->c['member'], 'GET', str_replace($elsewhere->cuid, $this->community->cuid, previewPath($far)))->assertNotFound();
+    expect(previewAsk($this->c['member'], 'GET', $list)->assertOk()->json('data.*.cuid'))->toBe([$this->lesson->cuid, $this->second->cuid, $this->page->cuid]);
+
+    foreach ([$this->page, $far] as $page) {
+        previewAsk($this->c['member'], 'GET', previewUrl($page))->assertOk();
+        $here = route('pages.show', ['communitySlug' => $this->community->slug, 'spaceSlug' => $this->course->slug, 'pageSlug' => $page->slug]);
+        expect(previewAsk($this->c['member'], 'GET', $here)->assertForbidden()->getContent())->not->toContain($page->title);
+    }
 });
 
 test('no cache keeps an answer of the API about a free lesson', function () {
