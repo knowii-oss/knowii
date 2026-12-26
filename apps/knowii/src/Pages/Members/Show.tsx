@@ -79,9 +79,14 @@ export default function MemberPage({ community, spaceGroups, member, memberTags 
   });
 
   return (
-    <AppLayout browserPageTitle={`${member.name} - ${community.name}`} breadcrumbItems={breadcrumbItems} breadcrumbHome={breadcrumbHome()}>
+    <AppLayout
+      browserPageTitle={`${member.name} - ${community.name}`}
+      breadcrumbItems={breadcrumbItems}
+      breadcrumbHome={breadcrumbHome()}
+      titleInContent
+    >
       <CommunityShell community={community} spaceGroups={spaceGroups} contentWidth="readable">
-        <Card as="article" aria-labelledby="member-name" className="flex flex-col gap-4 p-6">
+        <Card as="article" aria-labelledby="member-name" className="flex flex-col gap-4 p-6 max-md:p-3.5">
           <header className="flex items-center gap-4">
             <Avatar name={member.name} imageUrl={member.avatar_url} size="lg" />
             <div className="min-w-0">

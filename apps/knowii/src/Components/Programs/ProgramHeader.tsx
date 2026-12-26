@@ -27,7 +27,8 @@ export interface ProgramHeaderProps {
 
 /**
  * The top of the page of a program (#1862, design 6.2): what the person has at the end, how long it takes and what to open
- * first, in this order. The rest of the text comes after the action.
+ * first, in this order. The rest of the text comes after the action. On a phone, the title comes before the line of the team
+ * (#1873).
  */
 export function ProgramHeader({ community, program, titleId, follow }: ProgramHeaderProps) {
   const closed = program.counts.closed ?? 0;
@@ -36,10 +37,10 @@ export function ProgramHeader({ community, program, titleId, follow }: ProgramHe
   return (
     <header className="flex flex-col gap-6">
       <TeamLine community={community} program={program} />
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4 max-md:order-first">
         <div className="flex flex-col gap-x-4 gap-y-3 @xl:flex-row @xl:items-start">
           {program.emoji !== '' && (
-            <span aria-hidden="true" className="text-4xl leading-none @xl:text-5xl">
+            <span aria-hidden="true" className="hidden text-4xl leading-none @xl:block @xl:text-5xl">
               {program.emoji}
             </span>
           )}
@@ -52,6 +53,12 @@ export function ProgramHeader({ community, program, titleId, follow }: ProgramHe
                 : 'text-3xl leading-tight md:text-4xl md:leading-tight lg:text-4xl lg:leading-tight',
             )}
           >
+            {/* In a narrow place, the emoji is a part of the first line */}
+            {program.emoji !== '' && (
+              <span aria-hidden="true" className="@xl:hidden">
+                {program.emoji}{' '}
+              </span>
+            )}
             <span dir="auto">{program.title}</span>
           </h1>
         </div>

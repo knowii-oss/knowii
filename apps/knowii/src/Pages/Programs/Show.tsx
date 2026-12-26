@@ -53,6 +53,7 @@ function TheProgram({ community, spaceGroups, program: loaded }: Props) {
         { label: program.title },
       ]}
       breadcrumbHome={breadcrumbHome()}
+      titleInContent
     >
       <CommunityShell community={community} spaceGroups={spaceGroups}>
         <article aria-labelledby={titleId} className="readable-width flex flex-col gap-10">

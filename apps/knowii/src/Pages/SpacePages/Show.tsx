@@ -59,7 +59,7 @@ interface Props {
  * A page of a page space (#1179), or a lesson of a course space with its video (#1188): the text, then links to the
  * previous and the next one, so members read them in order. In a course, members mark the lesson as done, and going
  * to the next lesson marks it too (#1304). A lesson can end with a quiz (#1335): passing it marks the lesson as done.
- * The outline of the course (#1592) is a column beside the lesson on a wide screen, and a disclosure above it on a
+ * The outline of the course (#1592) is a column beside the lesson on a wide screen, and a disclosure under its header on a
  * smaller one.
  */
 export default function SpacePage(props: Props) {
@@ -182,18 +182,24 @@ export default function SpacePage(props: Props) {
     <CourseOutline pages={props.pages} currentCuid={page.cuid} progress={progress?.course ?? null} href={pageHref} layout={outlineLayout} />
   );
 
+  const underHeader = outlineLayout === 'disclosure' ? outline : null;
+
   return (
-    <AppLayout browserPageTitle={`${page.title} - ${space.name}`} breadcrumbItems={breadcrumbItems} breadcrumbHome={breadcrumbHome()}>
+    <AppLayout
+      browserPageTitle={`${page.title} - ${space.name}`}
+      breadcrumbItems={breadcrumbItems}
+      breadcrumbHome={breadcrumbHome()}
+      titleInContent
+    >
       <CommunityShell
         community={community}
         spaceGroups={props.spaceGroups}
         activeSpaceCuid={space.cuid}
         contentWidth={outline ? 'wide' : 'readable'}
       >
-        {/* The outline comes before or after the lesson in the code too: the keyboard follows what the eye sees. The lesson
+        {/* The outline comes in the lesson or after it in the code too: the keyboard follows what the eye sees. The lesson
             keeps its place, so a window that changes its width keeps the answers of a quiz */}
         <div className={cn('flex', outlineLayout === 'column' ? 'flex-row items-start gap-8' : 'flex-col gap-4')}>
-          {outlineLayout === 'disclosure' && outline}
           <article className="readable-width flex min-w-0 flex-col gap-4">
             <header className="flex flex-col gap-2">
               <p className="text-sm text-muted">
@@ -201,7 +207,7 @@ export default function SpacePage(props: Props) {
                 {props.section ? ` · ${props.section}` : ''}
                 {progress && ` · ${progress.course.completed} of ${progress.course.total} done`}
               </p>
-              <h1 dir="auto" className="text-2xl font-extrabold">
+              <h1 dir="auto" className="text-2xl font-extrabold max-md:order-first">
                 {page.title}
               </h1>
               <p className="text-xs wrap-anywhere text-muted">
@@ -232,6 +238,10 @@ export default function SpacePage(props: Props) {
                 </div>
               )}
             </header>
+
+            {/* The place under the header, for the path that the page is a part of: the title stays the first thing on a
+                phone (#1873) */}
+            {underHeader}
 
             {page.video && <VideoPlayer video={page.video} title={page.title} />}
 

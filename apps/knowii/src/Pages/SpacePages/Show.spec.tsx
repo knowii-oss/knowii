@@ -358,12 +358,17 @@ describe('SpacePage', () => {
       Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
     });
 
-    it('is a closed disclosure before the lesson on a small screen, and marks the current lesson', async () => {
+    it('is a closed disclosure between the header and the text of the lesson on a small screen, and marks the current lesson', async () => {
       show({ progress: { done: false, course: course(['p1'], 'p2') } });
 
       const outline = screen.getByRole('navigation', { name: 'Course outline' });
       expect(outline.querySelector('details')).not.toHaveAttribute('open');
-      expect(outline.compareDocumentPosition(screen.getByRole('article'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      // The title of the lesson comes first on a phone (#1873), and the keyboard follows what the eye sees
+      const article = screen.getByRole('article');
+      expect(article).toContainElement(outline);
+      expect(article.querySelector('header')?.compareDocumentPosition(outline)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(outline.compareDocumentPosition(article.querySelector('.prose') as HTMLElement)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(within(article).getByRole('heading', { level: 1 })).toHaveClass('max-md:order-first');
 
       await userEvent.click(within(outline).getByText('Lessons (1 of 3 done)'));
       expect(outline.querySelector('details')).toHaveAttribute('open');
