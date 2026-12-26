@@ -47,6 +47,9 @@ const HELD_TEXTS: Record<string, string[]> = {
   'Components/Messages/ConversationList.tsx': ['title'],
   'Components/Messages/ConversationView.tsx': ['title'],
   'Components/Notifications/CatchUpCard.tsx': ['catchUpLineHeadline(line, zone)'],
+  'Components/Programs/ConflictDialog.tsx': ['item.before'],
+  'Components/Programs/StepEditor.tsx': ['title', 'step.onlyIf'],
+  'Components/Programs/StepPicker.tsx': ['target.title', 'name', 'replacing'],
   'Components/Resources/CapturedArticle.tsx': ['excerpt'],
   'Components/Resources/ResourceCard.tsx': ['name', 'description'],
   'Components/Resources/ResourceDetails.tsx': ['name', 'page.name'],
@@ -65,6 +68,7 @@ const HELD_TEXTS: Record<string, string[]> = {
 const NOT_OF_A_MEMBER: Record<string, string[]> = {
   'Components/Footer.tsx': ['group.title'],
   'Components/Notifications/NotificationsProvider.tsx': ['message.text'],
+  'Components/Programs/SaveBar.tsx': ['line.text'],
   'Pages/Profile/Partials/ConnectedAccountsForm.tsx': ['account.label'],
 };
 
