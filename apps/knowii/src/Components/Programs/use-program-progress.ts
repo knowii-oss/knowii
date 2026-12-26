@@ -6,7 +6,7 @@ import { useFocusAfterRender } from '@/Components/ui';
 import { cameFromHistory } from '@/history-moves';
 import type { Refusal } from './mark-refusal';
 import { isOutdated, leftProgram, leftToast, markRefusalToast, refusalText, refusalToast, showRefusal } from './mark-refusal';
-import { isComplete, nextStepOf, stepNumber } from './program-steps';
+import { isComplete, nextStepOf, numberOf } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 
 /**
@@ -59,9 +59,11 @@ export interface ProgramFollow {
   unmarkStage: (stageCuid: string, marks: StageMarks) => Promise<boolean>;
   /**
    * Marks a lesson of a whole course (#1865) in the same row of changes: the program is read after it, also by the page that the
-   * person opened meanwhile. False: it did not work
+   * person opened meanwhile. False: it did not work, and the person has the message
+   *
+   * @param name "Lesson 3"
    */
-  markLesson: (change: () => Promise<boolean>) => Promise<boolean>;
+  markLesson: (name: string, done: boolean, change: () => Promise<ApiResult<unknown>>) => Promise<boolean>;
   /**
    * Gives the message of a refusal
    */
@@ -289,7 +291,7 @@ export function useProgramProgress(
       if (await showLeft(result)) {
         return null;
       }
-      const name = PROGRAM_WORDS.thisStep(step.required ? stepNumber(now.current, step) || null : null);
+      const name = PROGRAM_WORDS.thisStep(numberOf(now.current, step));
       const toast = markRefusalToast(result, done ? PROGRAM_WORDS.notMarked(name) : PROGRAM_WORDS.stillMarked(name));
       void showRefusal(showToast, result, toast);
       if (isOutdated(result)) {
@@ -372,12 +374,16 @@ export function useProgramProgress(
       start,
       mark,
       refresh,
-      markLesson: (change) =>
+      markLesson: (name, done, change) =>
         run(async () => {
-          const worked = await change();
+          const result = await change();
           // The answer is about the lesson: the program is read after it
-          isStale.current ||= worked;
-          return worked;
+          isStale.current ||= result.ok || isOutdated(result);
+          if (!result.ok) {
+            const toast = refusalToast(result, done ? PROGRAM_WORDS.notMarked(name) : PROGRAM_WORDS.stillMarked(name));
+            void showRefusal(showToast, result, isOutdated(result) ? { severity: 'error', summary: PROGRAM_WORDS.lessonGone } : toast);
+          }
+          return result.ok;
         }),
       markStage: async (stageCuid) => {
         const result = await run(() => programs.markStage(community.cuid, loaded.cuid, stageCuid));
