@@ -1210,7 +1210,7 @@ describe('the window of a conflict', () => {
     await user.click(button('Save the draft'));
     const dialog = within(await screen.findByRole('dialog', { name: 'This program was changed in another place' }));
     expect(dialog.getByText('Their title').closest('li')).toHaveTextContent('Yours: Notes that work!');
-    expect(dialog.getByText('1 step removed').closest('li')).toHaveTextContent('Yours: The order of the steps');
+    expect(dialog.getByText('1 step removed').closest('li')).toHaveTextContent('Yours: you moved Step a after Step b');
     expect(dialog.getByText('ten notes').closest('li')).not.toHaveTextContent('Yours');
     expect(await violations()).toEqual([]);
   });

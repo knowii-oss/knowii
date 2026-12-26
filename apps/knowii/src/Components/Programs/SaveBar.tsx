@@ -101,7 +101,7 @@ export function SaveBar(props: SaveBarProps) {
   }, []);
 
   const isError = note?.kind === 'error';
-  // What to do comes after a sentence: on a phone, below it
+  // What to do comes after a sentence: below it
   const wraps = isError || onShowConflict !== undefined;
   const status: ReactNode =
     note !== null ? (
@@ -151,21 +151,25 @@ export function SaveBar(props: SaveBarProps) {
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 in-[[inert]]:opacity-50">
-        <div className={cn('flex min-h-8 min-w-0 grow basis-60 items-center gap-x-3 text-sm', wraps && 'flex-wrap')}>
-          <p role="status" className={cn('flex min-w-0 items-start gap-2 wrap-anywhere', wraps && 'flex-1 basis-40')}>
+        {/* A sentence has its own line from sm up. The buttons are then in one row with "Save" */}
+        <div className={cn('flex min-h-8 min-w-0 grow basis-60 items-center gap-x-3 text-sm', wraps && 'flex-wrap sm:contents')}>
+          <p
+            role="status"
+            className={cn('flex min-w-0 items-start gap-2 wrap-anywhere', wraps && 'flex-1 basis-40 sm:basis-full sm:text-sm')}
+          >
             {status}
           </p>
           {undoText !== undefined && (
             <Button
               size="sm"
               variant="ghost"
-              className="touch-target -my-1.5 ml-auto"
+              className={cn('touch-target -my-1.5 ml-auto', wraps && 'sm:my-0 sm:-ml-3')}
               leftIcon={<FaRotateLeft aria-hidden="true" className="size-3" />}
               aria-keyshortcuts="Control+Z Meta+Z"
               onClick={onUndo}
             >
               {/* Beside an error, the bar does not say the last change any more: "Undo" says what it takes back */}
-              <span className="max-w-72 truncate">
+              <span className={cn('max-w-72 truncate', wraps && 'sm:max-w-96')}>
                 Undo<span className={isError ? 'max-sm:sr-only' : 'sr-only'}>: {undoText}</span>
               </span>
             </Button>
@@ -187,7 +191,7 @@ export function SaveBar(props: SaveBarProps) {
             </Link>
           )}
         </div>
-        <div className="flex gap-2 max-sm:w-full">
+        <div className={cn('flex gap-2 max-sm:w-full', wraps && 'sm:ml-auto')}>
           <Button
             id={saveId}
             variant={isPublic && dirty ? 'primary' : 'secondary'}

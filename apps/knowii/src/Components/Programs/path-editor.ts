@@ -667,11 +667,51 @@ export function differences(before: ProgramDraft, now: ProgramDraft): Difference
  * What this person has for one line of the differences, when both changed that part: the words, or what they did to the steps
  */
 export function yoursOf(part: ProgramPart, saved: ProgramDraft, mine: ProgramDraft): string[] {
-  return part === 'steps'
-    ? differences({ ...saved, words: mine.words }, mine).map(({ what, items }) =>
-        [what, items.map((item) => isolate(item.text)).join(', ')].filter(Boolean).join(': '),
-      )
-    : [orEmpty(mine.words[part])];
+  if (part !== 'steps') {
+    return [orEmpty(mine.words[part])];
+  }
+  const others = differences({ ...saved, words: mine.words }, mine).filter(({ items }) => items.length > 0);
+  return [
+    ...movedText(saved.steps, mine.steps),
+    ...others.map(({ what, items }) => `${what}: ${items.map((item) => isolate(item.text)).join(', ')}`),
+  ];
+}
+
+/**
+ * The fewest steps whose move explains the new order: the longest row of steps that kept their order did not move
+ */
+function movedSteps(before: EditStep[], now: EditStep[]): EditStep[] {
+  const places = new Map(before.map((step, at) => [step.cuid, at]));
+  const kept = now.flatMap((step) => {
+    const was = places.get(step.cuid);
+    return was === undefined ? [] : [{ step, was }];
+  });
+  const longest = (one: typeof kept, other: typeof kept) => (other.length > one.length ? other : one);
+  // For each step, the longest row that ends with it
+  const rows: (typeof kept)[] = [];
+  for (const item of kept) {
+    rows.push([...rows.filter((row) => (row.at(-1)?.was ?? 0) < item.was).reduce(longest, []), item]);
+  }
+  const stayed = new Set(rows.reduce(longest, []));
+  return kept.filter((item) => !stayed.has(item)).map(({ step }) => step);
+}
+
+const MOST_NAMES = 3;
+
+/**
+ * What this person did to the order: "you moved Read the guide after Write one note". Nothing when the order is the same
+ */
+function movedText(before: EditStep[], now: EditStep[]): string[] {
+  const moved = movedSteps(before, now);
+  const [first] = moved;
+  if (first === undefined) {
+    return [];
+  }
+  if (moved.length > 1) {
+    return [`you moved ${moved.length > MOST_NAMES ? countOf(moved.length, 'step') : new Intl.ListFormat('en').format(moved.map(nameOf))}`];
+  }
+  const above = now[now.indexOf(first) - 1];
+  return [`you moved ${nameOf(first)} ${above ? `after ${nameOf(above)}` : 'to the first place'}`];
 }
 
 /**
