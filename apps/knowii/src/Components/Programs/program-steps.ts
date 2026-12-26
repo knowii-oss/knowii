@@ -205,15 +205,36 @@ export function stepListItem(community: CommunityAddress, step: ProgramStep, pro
   if (href !== undefined) {
     return { ...item, href, external: step.type === 'link' };
   }
+  // Without a title, the line says "not open" already
+  const hasTitle = step.title !== null;
   const space = step.locked_space;
   if (!space) {
-    return { ...item, closedNote: step.title === null ? undefined : PROGRAM_WORDS.closedNote };
+    return { ...item, closedNote: hasTitle ? PROGRAM_WORDS.closedNote : undefined };
   }
   return {
     ...item,
-    closedNote: step.title === null ? PROGRAM_WORDS.closedPlace(space.name) : PROGRAM_WORDS.closedNoteIn(space.name),
+    closedNote: PROGRAM_WORDS.closedPlace(space.name),
+    closedAside: hasTitle ? PROGRAM_WORDS.closedAside : undefined,
     wayIn: { label: PROGRAM_WORDS.wayIn, of: space.name, href: lockedSpaceHref(community, space) },
   };
+}
+
+/**
+ * The rows of one list of steps, in their order (#1867). When closed steps follow each other and have the same second line, it
+ * shows once, under the first one. A screen reader gets "not open for you yet" on each row
+ */
+export function closedRuns(items: StepListItem[]): StepListItem[] {
+  // The page of the space is the same for each step of it; without one, the line is a plain text
+  const secondLineOf = (item: StepListItem | undefined): unknown =>
+    item === undefined || item.href !== undefined ? undefined : (item.wayIn?.href ?? item.closedNote);
+  return items.map((item, at) => {
+    const line = secondLineOf(item);
+    if (line === undefined || line !== secondLineOf(items[at - 1])) {
+      return item;
+    }
+    const { closedNote, wayIn, ...row } = item;
+    return closedNote === PROGRAM_WORDS.closedNote ? { ...row, closedAside: PROGRAM_WORDS.closedAside } : row;
+  });
 }
 
 /**

@@ -128,6 +128,36 @@ describe('the programs of a community (#1862)', () => {
     expect(await violations()).toEqual([]);
   });
 
+  it('puts a program that the person cannot start under "Start here" only with an offer or a start, and says that it is not open (#1867)', async () => {
+    const closed = { can_start: false, way_in: null, start_here_for: 'You are new', progress: { started_at: null, completed_at: null } };
+    show([
+      listed('one', 'For Gold only', closed),
+      listed('two', 'With an offer', { ...closed, way_in: { type: 'offer', name: 'See Gold', url: 'https://example.com' } }),
+      listed('three', 'Started before', { ...closed, progress: { started_at: new Date(), completed_at: null } }),
+      listed('four', 'For everybody', { can_start: true, way_in: null }),
+    ]);
+
+    const titlesOf = (name: string) =>
+      within(screen.getByRole('list', { name }))
+        .getAllByRole('listitem')
+        .map((card) => [within(card).getByRole('heading').textContent, card.textContent.endsWith('Not open for you yet')]);
+    expect(titlesOf('Start here')).toEqual([
+      ['With an offer', true],
+      ['Started before', false],
+    ]);
+    expect(titlesOf('More programs')).toEqual([
+      ['For Gold only', true],
+      ['For everybody', false],
+    ]);
+    expect(await violations()).toEqual([]);
+  });
+
+  it('does not say "Not open for you yet" to the people who write the programs, on a draft', () => {
+    show([listed('draft', 'Still a draft', { state: 'draft', can_start: false, way_in: null })], true);
+
+    expect(screen.queryByText('Not open for you yet')).toBeNull();
+  });
+
   it('opens the drafts when nothing is published', () => {
     show([listed('draft', 'Still a draft', { state: 'draft' })], true);
 

@@ -33,9 +33,12 @@ export default function ProgramsPage({ community, spaceGroups, programs, canMana
       {PROGRAM_WORDS.newProgram}
     </LinkButton>
   );
-  // The programs that the managers put first for a new member (#1864). Without one, the list has no groups
-  const first = published.filter((program) => program.start_here_for !== null);
-  const others = published.filter((program) => program.start_here_for === null);
+  // The programs that the managers put first for a new member (#1864), when the person can start them or has a link that says
+  // how (#1867). Without one, the list has no groups
+  const isFirst = (program: Program) =>
+    program.start_here_for !== null && (program.can_start !== false || Boolean(program.way_in) || Boolean(program.progress?.started_at));
+  const first = published.filter(isFirst);
+  const others = published.filter((program) => !isFirst(program));
 
   const cards = (shown: Program[], name: string, level: 2 | 3 = 2) => (
     <ul aria-label={name} className="grid grid-cols-1 gap-4 @3xl:grid-cols-2">

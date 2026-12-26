@@ -144,6 +144,17 @@ export const programProgressSchema = z.object({
 export type ProgramProgress = z.infer<typeof programProgressSchema>;
 
 /**
+ * How a person gets access whom the door of a program does not let in (#1867): the link of the managers, a space that shows
+ * itself locked, or the team. WARNING: aligned with ProgramWayIn.php
+ */
+export const programWayInSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('offer'), name: z.string(), url: z.string() }),
+  z.object({ type: z.literal('locked_space'), space: lockedSpaceSchema }),
+  z.object({ type: z.literal('team') }),
+]);
+export type ProgramWayIn = z.infer<typeof programWayInSchema>;
+
+/**
  * A program. WARNING: aligned with ProgramResource.php
  */
 export const programSchema = baseEntitySchema.extend({
@@ -159,8 +170,10 @@ export const programSchema = baseEntitySchema.extend({
   counts: programCountsSchema,
   // Not in a list
   stages: z.array(programStageSchema).optional(),
-  // Whether this person can start it now. Not in a list
+  // Whether this person can start it now
   can_start: z.boolean().optional(),
+  // For a person whom the door does not let in and who did not start. Null for everybody else. In a list, the offer only
+  way_in: programWayInSchema.nullish(),
   progress: programProgressSchema.optional(),
   // For the people who write the programs only
   state: programStateSchema.optional(),

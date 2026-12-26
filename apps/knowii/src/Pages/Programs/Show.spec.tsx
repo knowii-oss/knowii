@@ -114,7 +114,9 @@ describe('the page of a program (#1862)', () => {
       '/spaces.show/tests/advanced',
     );
     expect(locked).toHaveTextContent('Page, 5 min');
-    expect(locked).toHaveTextContent('Not open for you yet: it is in Advanced');
+    expect(locked).toHaveTextContent('It is in Advanced');
+    // The lock says it to the eye, and these words to a screen reader
+    expect(within(locked).getByText('(not open for you yet)')).toHaveClass('sr-only');
 
     expect(within(link).getByRole('link', { name: 'The video (opens in a new tab)' })).toHaveAttribute('href', 'https://example.com/video');
     expect(link).toHaveTextContent('example.com, 15 min');
@@ -166,6 +168,45 @@ describe('the page of a program (#1862)', () => {
 
     const row = screen.getByText('Lesson, not open for you yet').closest('li') as HTMLElement;
     expect(row).toHaveTextContent(/^Lesson, not open for you yetIt is in Advanced/);
+  });
+
+  it('shows why closed steps are closed once when they follow each other, and says it to a screen reader on each row (#1867)', async () => {
+    const other = { ...LOCKED, name: 'Workshop', slug: 'workshop' };
+    show(
+      programOf([
+        closedStepOf('a', { type: 'page', locked_space: LOCKED }),
+        closedStepOf('b', { type: 'page', locked_space: LOCKED }),
+        closedStepOf('c', { title: 'Read the guide', locked_space: LOCKED }),
+        closedStepOf('d', { title: 'The first call', locked_space: other }),
+        closedStepOf('e', { title: 'A video' }),
+        closedStepOf('f', { title: 'A second video' }),
+        closedStepOf('g', { type: 'event' }),
+        closedStepOf('h', { type: 'event' }),
+        programStepOf('i', { title: 'An open step' }),
+        closedStepOf('j', { title: 'The last video' }),
+      ]),
+    );
+
+    const rows = within(screen.getByRole('list', { name: 'Steps' }))
+      .getAllByRole('listitem')
+      .map((row) => {
+        const shown = row.cloneNode(true) as HTMLElement;
+        shown.querySelectorAll('.sr-only').forEach((words) => words.remove());
+        return [shown.textContent.replace(/\s/g, ' '), /not open for you yet/i.exec(row.textContent) !== null];
+      });
+    expect(rows).toEqual([
+      ['Page, not open for you yetIt is in AdvancedHow to get access', true],
+      ['Page, not open for you yet', true],
+      ['Read the guideLesson', true],
+      ['The first callLessonIt is in WorkshopHow to get access', true],
+      ['A videoLessonNot open for you yet', true],
+      ['A second videoLesson', true],
+      ['Event, not open for you yet', true],
+      ['Event, not open for you yet', true],
+      ['9An open stepLesson, 10 min', false],
+      ['The last videoLessonNot open for you yet', true],
+    ]);
+    expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
   });
 
   it('names the one step of a program once', () => {
@@ -230,5 +271,100 @@ describe('the page of a program (#1862)', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Notes that last' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'On a tablet' })).toBeVisible();
+  });
+});
+
+describe('the page of a person whom the door does not let in (#1867)', () => {
+  const OFFER = { type: 'offer', name: 'See what Gold gives you', url: 'https://example.com/gold' } as const;
+  const outside = (steps: Parameters<typeof programOf>[0], changes: Partial<Program> = {}) =>
+    show(programOf(steps, { can_start: false, way_in: OFFER, progress: { started_at: null, completed_at: null, done: 0 }, ...changes }));
+  const page = (cuid: string, changes = {}) => programStepOf(cuid, { type: 'page', ...changes });
+  const primary = () =>
+    within(screen.getByRole('article'))
+      .getAllByRole('link')
+      .filter((link) => link.className.includes('bg-secondary'));
+
+  it('leads to the first lesson that is open, with the offer of the managers beside it', async () => {
+    outside([programStepOf('a', { title: 'Write one note', minutes: 12 }), programStepOf('b'), closedStepOf('c')]);
+
+    expect(screen.getByText('You can already open 2 of the 3 steps.')).toBeInTheDocument();
+    expect(screen.queryByText(/not open for you yet$/, { selector: 'header *' })).toBeNull();
+    const first = screen.getByRole('link', { name: 'Try the first lesson' });
+    expect(first).toHaveAttribute('href', '/pages.show/tests/course/page-a');
+    expect(first.parentElement).toHaveTextContent('Write one note, 12 min');
+    const offer = screen.getByRole('link', { name: 'See what Gold gives you (opens in a new tab)' });
+    expect(offer).toHaveAttribute('href', OFFER.url);
+    expect(offer).toHaveAttribute('target', '_blank');
+    expect(offer).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.queryByRole('button', { name: /Start this program/ })).toBeNull();
+    // One primary button at any time
+    expect(primary()).toEqual([first]);
+    expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+  });
+
+  it.each([
+    ['a page first', [page('a'), closedStepOf('b')], 'Try the first page'],
+    ['a lesson after a closed step', [closedStepOf('a'), programStepOf('b')], 'Try a free lesson'],
+    ['a page after a web address', [programStepOf('a', { type: 'link', target: LINK }), page('b')], 'Try a free page'],
+    ['some that are done', [programStepOf('a', { done: true }), page('b')], 'Go on with a free page'],
+    ['one that is done after the one to do', [programStepOf('a'), programStepOf('b', { done: true })], 'Go on with a free lesson'],
+    [
+      'another kind of step only',
+      [closedStepOf('a'), programStepOf('b', { type: 'link', target: LINK })],
+      'Open the first step (opens in a new tab)',
+    ],
+  ])('with %s, the button says "%s"', (_, path, name) => {
+    outside(path);
+
+    expect(primary()).toEqual([screen.getByRole('link', { name })]);
+    expect(screen.getByRole('link', { name: /See what Gold gives you/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['lesson', [programStepOf('a', { done: true }), closedStepOf('b')]],
+    ['page', [page('a', { done: true }), closedStepOf('b')]],
+    ['lesson and page', [page('a', { done: true }), programStepOf('c', { done: true }), closedStepOf('b')]],
+  ])('after every free %s, the way in is the one button', (kind, path) => {
+    outside(path);
+
+    expect(screen.getByText(`You did every free ${kind}. What you did stays done.`)).toBeInTheDocument();
+    expect(primary()).toEqual([screen.getByRole('link', { name: /See what Gold gives you/ })]);
+  });
+
+  it('says so when nothing is open, and leads to the offer, to the space or to the team', () => {
+    const closed = [closedStepOf('a'), closedStepOf('b')];
+    const { unmount } = outside(closed);
+    expect(screen.getByText('This program is not open for you yet.')).toBeInTheDocument();
+    expect(primary()).toEqual([screen.getByRole('link', { name: /See what Gold gives you/ })]);
+    unmount();
+
+    const { unmount: unmountSpace } = outside(closed, { way_in: { type: 'locked_space', space: LOCKED } });
+    const space = screen.getByRole('link', { name: 'How to get access' });
+    expect(space).toHaveAttribute('href', '/spaces.show/tests/advanced');
+    expect(space.parentElement).toHaveTextContent('For the space Advanced');
+    unmountSpace();
+
+    outside(closed, { way_in: { type: 'team' } });
+    expect(screen.getByRole('link', { name: 'Ask the team' })).toHaveAttribute('href', '/communities.about/tests');
+  });
+
+  it.each([
+    [[programStepOf('a')], 'You can already open its step.'],
+    [[programStepOf('a'), programStepOf('b')], 'You can already open all 2 steps.'],
+    [[closedStepOf('a'), programStepOf('b', { required: false })], 'You can already open 1 optional step.'],
+    [
+      [closedStepOf('a'), programStepOf('b', { required: false }), programStepOf('c', { required: false })],
+      'You can already open 2 optional steps.',
+    ],
+  ])('says what is open: %#', (path, words) => {
+    outside(path);
+
+    expect(screen.getByText(words)).toBeInTheDocument();
+  });
+
+  it('makes no link of an offer that is not http or https', () => {
+    outside([closedStepOf('a')], { way_in: { ...OFFER, url: 'javascript:alert(1)' } });
+
+    expect(within(screen.getByRole('article')).queryByRole('link')).toBeNull();
   });
 });

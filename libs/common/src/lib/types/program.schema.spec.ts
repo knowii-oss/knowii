@@ -102,6 +102,19 @@ describe('a program (#1861)', () => {
     });
   });
 
+  it('reads the way to get access in its three forms, and null (#1867)', () => {
+    const space = { cuid: 's1', name: 'Writers circle', slug: 'writers', emoji: '', type: 'pages', space_group_cuid: 'g1', locked: true };
+    for (const way_in of [
+      null,
+      { type: 'team' },
+      { type: 'offer', name: 'See Gold', url: 'https://example.com' },
+      { type: 'locked_space', space },
+    ]) {
+      expect(programSchema.parse({ ...program, can_start: false, way_in }).way_in).toEqual(way_in);
+    }
+    expect(programSchema.safeParse({ ...program, way_in: { type: 'offer' } }).success).toBe(false);
+  });
+
   it('reads the program of the community home (#1864)', () => {
     const running = { cuid: 'pr1', title: 'Notes that work', slug: 'notes-that-work', emoji: '', steps: 4, done: 1, next: step };
     expect(runningProgramSchema.parse(running)).toEqual(running);

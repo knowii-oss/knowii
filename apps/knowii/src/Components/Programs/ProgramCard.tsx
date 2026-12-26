@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import type { Community, Program } from '@knowii/common';
 import { PROGRAM_URL } from '@knowii/common';
-import { FaCircleCheck } from 'react-icons/fa6';
+import { FaCircleCheck, FaLock } from 'react-icons/fa6';
 import { PROGRAM_WORDS } from './program-words';
 
 export interface ProgramCardProps {
@@ -15,7 +15,7 @@ export interface ProgramCardProps {
 
 /**
  * A program in a list (#1862): the card answers "is this for me?" and stops: the title, the time, then the outcome. The title is its one link, and the whole card is
- * the target. A program that is marked "Start here" says for whom first, and the last line says what the reader did (#1864). Give it a list.
+ * the target. A program that is marked "Start here" says for whom first, and the last line says what the reader did (#1864), or that the program is not open for them (#1867). Give it a list.
  */
 export function ProgramCard({ community, program, level = 2 }: ProgramCardProps) {
   const Title = level === 2 ? 'h2' : 'h3';
@@ -48,6 +48,12 @@ export function ProgramCard({ community, program, level = 2 }: ProgramCardProps)
           </p>
         )}
         <Mine progress={program.progress} />
+        {program.can_start === false && program.state === undefined && !program.progress?.started_at && (
+          <p className="mt-auto flex items-center gap-1.5 pt-1 text-sm font-bold text-muted">
+            <FaLock aria-hidden="true" className="size-3.5 shrink-0" />
+            {PROGRAM_WORDS.closedNote}
+          </p>
+        )}
       </div>
     </li>
   );

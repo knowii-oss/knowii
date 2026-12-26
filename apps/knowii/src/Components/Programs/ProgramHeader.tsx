@@ -2,11 +2,11 @@ import type { Community, Program } from '@knowii/common';
 import { EDIT_PROGRAM_URL } from '@knowii/common';
 import type { BadgeVariant } from '@/Components/ui';
 import { Badge, buttonClasses, cn, LinkButton } from '@/Components/ui';
-import { firstOpenStep, goneStepsOf, stepHost, stagesWithResults } from './program-steps';
+import { firstOpenStep, goneStepsOf, pathOf, stepHost, stagesWithResults } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
 import { BeforeStart, ProgramAction } from './ProgramAction';
 import type { ProgramFollow } from './use-program-progress';
-import { WayIn } from './WayIn';
+import { OutsideAction, WayIn } from './WayIn';
 
 /**
  * A longer title takes a smaller size, so that the one action stays on the first screen of a phone
@@ -77,10 +77,16 @@ export function ProgramHeader({ community, program, titleId, titleAs: Title = 'h
         )}
         <div className="flex flex-col gap-0.5">
           <p className="font-bold">{PROGRAM_WORDS.facts(program.counts)}</p>
-          {closed > 0 && <p className="text-muted">{PROGRAM_WORDS.closedSteps(closed)}</p>}
+          {program.way_in ? (
+            <p className="text-muted">{openWords(program)}</p>
+          ) : (
+            closed > 0 && <p className="text-muted">{PROGRAM_WORDS.closedSteps(closed)}</p>
+          )}
         </div>
       </div>
-      {isStarted || program.can_start === true ? (
+      {program.way_in ? (
+        <OutsideAction community={community} program={program} wayIn={program.way_in} />
+      ) : isStarted || program.can_start === true ? (
         <div data-program-action="">
           {follow ? (
             <ProgramAction community={community} program={program} follow={follow} />
@@ -98,6 +104,18 @@ export function ProgramHeader({ community, program, titleId, titleAs: Title = 'h
       )}
     </header>
   );
+}
+
+/**
+ * What a person whom the door does not let in can open already. The numbers are those of the facts above it
+ */
+function openWords(program: Program): string {
+  const { steps: total, closed = 0 } = program.counts;
+  if (closed < total) {
+    return PROGRAM_WORDS.canOpenSome(total - closed, total);
+  }
+  const optional = pathOf(program).filter((step) => !step.required && step.can_open).length;
+  return optional > 0 ? PROGRAM_WORDS.canOpenOptional(optional) : PROGRAM_WORDS.notOpenProgram;
 }
 
 const STATE_VARIANTS: Record<NonNullable<Program['state']>, BadgeVariant> = { draft: 'warning', published: 'success', archived: 'neutral' };
