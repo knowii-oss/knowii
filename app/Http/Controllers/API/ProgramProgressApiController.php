@@ -36,6 +36,8 @@ class ProgramProgressApiController extends Controller
 
     private const string NOT_STARTED = 'You did not start the program';
 
+    private const string NO_MARK_YET = 'You did not start the program, the event did not start or is cancelled, or the step is a whole course';
+
     /**
      * Start a published program. What you did before counts at once. A second start changes nothing. `progress` of the answer
      * holds your dates, the number of steps that you did (`done`), and the next step (`next_step`, by its `cuid`).
@@ -75,7 +77,7 @@ class ProgramProgressApiController extends Controller
      * @throws AuthenticationException
      */
     #[OpenApiResponse(403, self::NO_MARK, type: self::MESSAGE)]
-    #[OpenApiResponse(422, self::NOT_STARTED, type: self::MESSAGE)]
+    #[OpenApiResponse(422, self::NO_MARK_YET, type: self::MESSAGE)]
     final public function mark(Request $request, Community $community, Program $program, string $step): JsonResponse
     {
         $user = self::user($request);

@@ -6,12 +6,14 @@ use App\Contracts\Spaces\UpdatesSpaceLockScreens;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiInvitationImportOutcome;
 use App\Enums\KnowiiInvitationImportRefusal;
+use App\Enums\KnowiiProgramStepKind;
 use App\Enums\KnowiiQuizQuestionKind;
 use App\Enums\KnowiiSpaceType;
 use App\Models\AccessGroup;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
+use App\Models\CommunityResource;
 use App\Models\Conversation;
 use App\Models\Event;
 use App\Models\EventAnswer;
@@ -529,6 +531,13 @@ test('the export holds the programs with their whole path, a draft and a step wi
         ProgramStep::factory()->inStage($stage)->create(['position' => 1, 'url' => 'https://example.com/video', 'title' => 'The video', 'required' => false, 'only_if' => 'Only if you use a tablet']),
         ProgramStep::factory()->inStage($stage)->toPage(null)->create(['position' => 2, 'title' => 'An older guide']),
     ];
+    $chat = Space::factory()->inGroup($pages->spaceGroup)->create(['type' => KnowiiSpaceType::Chat]);
+    $event = Event::factory()->inSpace(Space::factory()->inGroup($pages->spaceGroup)->create(['type' => KnowiiSpaceType::Events]))->create();
+    $resource = CommunityResource::factory()->create(['space_id' => Space::factory()->inGroup($pages->spaceGroup)->create(['type' => KnowiiSpaceType::Resources])->id]);
+    foreach ([[KnowiiProgramStepKind::Space, $chat], [KnowiiProgramStepKind::Event, $event], [KnowiiProgramStepKind::Resource, $resource]] as $index => [$kind, $target]) {
+        $steps[] = ProgramStep::factory()->inStage($stage)->to($kind, $target)->create(['position' => 3 + $index, 'title' => null, 'minutes' => null]);
+    }
+    $none = ['page' => null, 'space' => null, 'event' => null, 'resource' => null, 'url' => null, 'title' => null, 'minutes' => null, 'required' => true, 'only_if' => null];
     Program::factory()->create(['community_id' => $f['community']->id, 'title' => 'Still a draft', 'position' => 1]);
     Program::factory()->published()->create(['title' => 'Secret of the other community']);
 
@@ -545,9 +554,12 @@ test('the export holds the programs with their whole path, a draft and a step wi
             'stages' => [[
                 'cuid' => $stage->cuid, 'title' => null, 'text' => null, 'result' => 'Your first note',
                 'steps' => [
-                    ['cuid' => $steps[0]->cuid, 'kind' => 'page', 'page' => $page->cuid, 'url' => null, 'title' => null, 'minutes' => 10, 'required' => true, 'only_if' => null, 'created_at' => $dates($steps[0]->created_at)],
-                    ['cuid' => $steps[1]->cuid, 'kind' => 'link', 'page' => null, 'url' => 'https://example.com/video', 'title' => 'The video', 'minutes' => null, 'required' => false, 'only_if' => 'Only if you use a tablet', 'created_at' => $dates($steps[1]->created_at)],
-                    ['cuid' => $steps[2]->cuid, 'kind' => 'page', 'page' => null, 'url' => null, 'title' => 'An older guide', 'minutes' => null, 'required' => true, 'only_if' => null, 'created_at' => $dates($steps[2]->created_at)],
+                    [...$none, 'cuid' => $steps[0]->cuid, 'kind' => 'page', 'page' => $page->cuid, 'minutes' => 10, 'created_at' => $dates($steps[0]->created_at)],
+                    [...$none, 'cuid' => $steps[1]->cuid, 'kind' => 'link', 'url' => 'https://example.com/video', 'title' => 'The video', 'required' => false, 'only_if' => 'Only if you use a tablet', 'created_at' => $dates($steps[1]->created_at)],
+                    [...$none, 'cuid' => $steps[2]->cuid, 'kind' => 'page', 'title' => 'An older guide', 'created_at' => $dates($steps[2]->created_at)],
+                    [...$none, 'cuid' => $steps[3]->cuid, 'kind' => 'space', 'space' => $chat->cuid, 'created_at' => $dates($steps[3]->created_at)],
+                    [...$none, 'cuid' => $steps[4]->cuid, 'kind' => 'event', 'event' => $event->cuid, 'created_at' => $dates($steps[4]->created_at)],
+                    [...$none, 'cuid' => $steps[5]->cuid, 'kind' => 'resource', 'resource' => $resource->cuid, 'created_at' => $dates($steps[5]->created_at)],
                 ],
             ]],
         ])

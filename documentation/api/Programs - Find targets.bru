@@ -15,5 +15,5 @@ headers {
 }
 
 docs {
-  Finds what a program can point at (#1863), among what the caller reads: the courses, and the pages and lessons, by a part of the title. 20 items at most. Without search: the courses, and the pages that changed last. minutes comes from the text, and is null for a page with a video and for a text in a script without spaces between its words. Owner, admins, moderators with the manage spaces right. Token abilities: programs:write and pages:read.
+  Finds what a program can point at (#1863), among what the caller reads: the courses, the pages and lessons, the events, the resources and the whole spaces, by a part of the title. 20 courses and pages at most, and 8 of each other kind. Without search: the courses, the pages that changed last, the next events, the newest resources and the spaces. minutes comes from the text or from the hours of the event, and is null when nothing says it. Owner, admins, moderators with the manage spaces right. Token ability: programs:write. A kind that the token cannot read gives an empty list: pages:read, events:read, resources:read, communities:read for the spaces.
 }

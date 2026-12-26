@@ -147,11 +147,13 @@ test('a token reads the programs with programs:read and writes them with program
         expect($this->json($method, $url, $body)->status())->not->toBe(403, $method.' '.$url);
     }
 
-    // The picker lists the pages that the person reads: it needs both abilities
+    // The picker needs the ability to write programs, and gives a kind with the ability to read it only (ProgramTargetsTest). A
+    // course has lessons only, so it needs the one of the pages too
     foreach ([['programs:write'], ['pages:read', 'programs:read'], ['programs:write', 'pages:read']] as $abilities) {
         Sanctum::actingAs($this->c['owner'], $abilities);
         foreach (['', '/at?space=no-such-space', '/course/tz4a98xxat96iws9zmbrgj3a'] as $rest) {
-            expect($this->getJson(str_replace('/programs', '/program-targets', $list).$rest)->status() === 403)->toBe(count(array_intersect(['programs:write', 'pages:read'], $abilities)) < 2);
+            $needed = ['programs:write', ...(str_starts_with($rest, '/course') ? ['pages:read'] : [])];
+            expect($this->getJson(str_replace('/programs', '/program-targets', $list).$rest)->status() === 403)->toBe(array_diff($needed, $abilities) !== []);
         }
     }
 

@@ -462,12 +462,14 @@ final class ExportUser implements ExportsUsers
     private function programs(User $user): Generator
     {
         $gate = Gate::forUser($user);
-        foreach (ProgramEnrolment::query()->where('user_id', $user->id)->with(['program.community', 'lastStep'])->lazyById(self::CHUNK) as $enrolment) {
+        foreach (ProgramEnrolment::query()->where('user_id', $user->id)->with(['program.community', 'lastStep', 'lastPage'])->lazyById(self::CHUNK) as $enrolment) {
             yield [
                 ...$this->place($enrolment->community_id, null),
                 'program' => $enrolment->program->cuid,
                 'program_title' => $gate->allows('view', $enrolment->program) ? $enrolment->program->title : null,
                 'last_step' => $enrolment->lastStep?->cuid,
+                // The lesson that was open last, when the step is a whole course (#1865)
+                'last_lesson' => $enrolment->lastPage?->cuid,
                 'started_at' => $this->date($enrolment->started_at),
                 'last_activity_at' => $this->date($enrolment->last_activity_at),
                 'completed_at' => $this->date($enrolment->completed_at),
@@ -476,23 +478,29 @@ final class ExportUser implements ExportsUsers
     }
 
     /**
-     * The pages and the web addresses that the person marked as done in a program (#1864). The title only while the person can
-     * read the page, or see the program of the address
+     * The pages, the events, the resources, the spaces and the web addresses that the person marked as done in a program (#1864,
+     * #1865). The title only while the person can read the item, or see the program of the address
      *
      * @return Generator<int, Row>
      */
     private function programMarks(User $user): Generator
     {
         $gate = Gate::forUser($user);
-        foreach (ProgramMark::query()->where('user_id', $user->id)->with(['page.space.community', 'page.space.accessGroups', 'page.space.spaceGroup.accessGroups', 'step.stage.program.community'])->lazyById(self::CHUNK) as $mark) {
-            [$page, $step] = [$mark->page, $mark->step];
-            $isReadable = $page !== null && $gate->allows('view', $page->space);
+        foreach (ProgramMark::query()->where('user_id', $user->id)->with([...array_merge(...array_map(static fn (string $space): array => [$space.'community', $space.'accessGroups', $space.'spaceGroup.accessGroups'], ['page.space.', 'space.', 'event.space.', 'communityResource.space.'])), 'event.community', 'step.stage.program.community'])->lazyById(self::CHUNK) as $mark) {
+            [$page, $event, $resource, $step] = [$mark->page, $mark->event, $mark->communityResource, $mark->step];
+            $space = $mark->space ?? $page->space ?? $event->space ?? $resource?->space;
+            // The rule of an event is its own: a draft is for few people
+            $isReadable = $space !== null && $gate->allows('view', $space) && ($event === null || $gate->allows('view', $event));
             yield [
-                ...$this->place($mark->community_id, $page?->space, $isReadable),
+                ...$this->place($mark->community_id, $space, $isReadable),
                 'page' => $page?->cuid,
+                'event' => $event?->cuid,
+                'resource' => $resource?->cuid,
+                // The whole space, as a chat: `space` above is also the one of a page, an event or a resource
+                'is_whole_space' => $mark->space !== null,
                 'step' => $step?->cuid,
                 'title' => match (true) {
-                    $page !== null => $isReadable ? $page->title : null,
+                    $space !== null => $isReadable ? $page->title ?? $event->title ?? $resource->name ?? $space->name : null,
                     $step !== null => $gate->allows('view', $step->stage->program) ? $step->title : null,
                     default => null,
                 },

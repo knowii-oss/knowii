@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?Carbon $completed_at A later change of the program does not take it away
  * @property-read Program $program
  * @property-read ?ProgramStep $lastStep
+ * @property-read ?Page $lastPage
  */
 class ProgramEnrolment extends Model
 {
@@ -64,5 +65,13 @@ class ProgramEnrolment extends Model
     final public function lastStep(): BelongsTo
     {
         return $this->belongsTo(ProgramStep::class, 'last_step_id');
+    }
+
+    /**
+     * @return BelongsTo<Page, covariant $this>
+     */
+    final public function lastPage(): BelongsTo
+    {
+        return $this->belongsTo(Page::class, 'last_page_id');
     }
 }

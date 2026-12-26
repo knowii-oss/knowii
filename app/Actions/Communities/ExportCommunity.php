@@ -480,13 +480,13 @@ final class ExportCommunity implements ExportsCommunities
 
     /**
      * The programs with their whole path, the drafts too (#1862, ADR 0085): the words of the managers, and the target of each
-     * step by its cuid (pages.json) or its address. A step whose target was deleted has no page. Never who does a program.
+     * step by its cuid, or its address. A step whose target was deleted has none. Never who does a program.
      *
      * @return Generator<int, Row>
      */
     private function programs(Community $community): Generator
     {
-        foreach (Program::query()->where('community_id', $community->id)->with('stages.steps.page')->lazyById(self::CHUNK) as $program) {
+        foreach (Program::query()->where('community_id', $community->id)->with(['stages.steps.page', 'stages.steps.space', 'stages.steps.event', 'stages.steps.communityResource'])->lazyById(self::CHUNK) as $program) {
             /** @var Program $program */
             yield [
                 'cuid' => $program->cuid,
@@ -510,6 +510,9 @@ final class ExportCommunity implements ExportsCommunities
                         'cuid' => $step->cuid,
                         'kind' => $step->kind->value,
                         'page' => $step->page?->cuid,
+                        'space' => $step->space?->cuid,
+                        'event' => $step->event?->cuid,
+                        'resource' => $step->communityResource?->cuid,
                         'url' => $step->url,
                         'title' => $step->title,
                         'minutes' => $step->minutes,
@@ -912,7 +915,7 @@ final class ExportCommunity implements ExportsCommunities
             'posts.json' => 'the posts (Markdown)',
             'comments.json' => 'the comments on posts, on resources and on events (Markdown)',
             'pages.json' => 'the pages and the lessons (Markdown)',
-            'programs.json' => 'the programs, the drafts too, with their stages and their steps in order: what the managers wrote, and the page, the lesson (by its cuid in pages.json) or the web address of each step; never what a member did in a program',
+            'programs.json' => 'the programs, the drafts too, with their stages and their steps in order: what the managers wrote, and the page, the lesson, the course or the space, the event or the resource of each step by its cuid, or its web address; never what a member did in a program',
             'events.json' => 'the events of the events spaces, with their host and the member who created them, their description (Markdown), times, zone, meeting address and place, and their replay link and notes (Markdown)',
             'chat-messages.json' => 'the messages of the chat spaces',
             'reactions.json' => 'the reactions to posts, comments and messages',
