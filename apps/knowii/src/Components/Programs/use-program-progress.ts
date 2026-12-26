@@ -58,8 +58,8 @@ export interface ProgramFollow {
   markStage: (stageCuid: string) => Promise<ApiResult<StageMarks>>;
   unmarkStage: (stageCuid: string, marks: StageMarks) => Promise<boolean>;
   /**
-   * "I have the result" of a stage (#1865). It waits in `pending` under the cuid of the stage. It ends nothing and "Continue"
-   * does not wait for it
+   * "I have the result" of a stage (#1865). It waits in `pending` under the cuid of the stage. It ends nothing. "Continue"
+   * waits for its answer, as for each change that runs, and goes to the same step with and without it
    */
   markResult: (stage: ProgramStage, has: boolean) => Promise<void>;
   /**

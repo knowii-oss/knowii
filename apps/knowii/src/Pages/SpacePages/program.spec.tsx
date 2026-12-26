@@ -1534,4 +1534,27 @@ describe('the page of a step in a program with stages (#1865)', () => {
     expect(nextLink()).toHaveAccessibleName(/^Done, go back to: Write one note/);
     expect(stageEnd(2)).not.toBeNull();
   });
+
+  it('says it when this step is the only one left, also with done steps of the stage after it', () => {
+    const stages = [
+      programStageOf('s1', [A, { ...B, done: true }], { title: 'Collect', result: 'ten notes' }),
+      programStageOf('s2', [{ ...D, done: true }], { title: 'Connect', result: 'ten links' }),
+    ];
+    render(pageOf(followedOf(stagedOf(stages)), 'a'));
+    expect(stageEnd(1)).not.toBeNull();
+  });
+
+  it('says it for the web address that the person opened from here', async () => {
+    const stages = [
+      programStageOf('s1', [A, B], { title: 'Collect', result: 'ten notes' }),
+      programStageOf('s2', [E], { title: 'Connect', result: 'ten links' }),
+      programStageOf('s3', [F], { title: 'Share', result: 'one talk' }),
+    ];
+    vi.spyOn(programs, 'markStep').mockResolvedValue(good(followedOf(stagedOf(stages))));
+    render(pageOf(followedOf(stagedOf(stages)), 'b', {}));
+    expect(stageEnd(1)).not.toBeNull();
+    await userEvent.click(nextLink());
+    await waitFor(() => expect(stageEnd(2)).not.toBeNull());
+    expect(stageEnd(1)).toBeNull();
+  });
 });

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
@@ -241,6 +241,58 @@ describe('"I have the result"', () => {
     await userEvent.click(box());
     expect(await screen.findByText('This stage is not in the program any more.')).toBeInTheDocument();
     await waitFor(() => expect(router.reload).toHaveBeenCalled());
+  });
+
+  it('takes one press at a time: a second one before the answer asks nothing', async () => {
+    held.done = ['a', 'b'];
+    let answer: (result: ApiResult<Program>) => void = () => undefined;
+    markResult.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    show();
+    await userEvent.click(box());
+    await userEvent.click(box());
+    expect(markResult).toHaveBeenCalledOnce();
+    expect(unmarkResult).not.toHaveBeenCalled();
+    held.results = ['s1'];
+    await act(async () => answer(good(now())));
+    expect(box()).toBeChecked();
+  });
+
+  it('says that the person left the program in another tab', async () => {
+    held.done = ['a', 'b'];
+    markResult.mockResolvedValueOnce(refusal(422));
+    vi.spyOn(programs, 'get').mockResolvedValueOnce(good(read()));
+    show();
+    await userEvent.click(box());
+    expect(await screen.findByText('You left this program.')).toBeInTheDocument();
+    expect(screen.queryByText(/^The result is not marked/)).toBeNull();
+  });
+
+  it('is not asked in a folded stage in which no step counts: it is not done', () => {
+    held.done = ['a'];
+    const [first, second] = stages() as [ProgramStage, ProgramStage];
+    show(followedOf(stagedOf([first, { ...second, steps: second.steps.slice(1), counts: { steps: 0, minutes: null, done: 0 } }])));
+    expect(isOpen('Connect')).toBe(false);
+    expect(fold('Connect')).not.toHaveAccessibleName(/\(done\)$/);
+    expect(row('Connect').queryByRole('checkbox')).toBeNull();
+  });
+
+  it('has the title, the result and the text of a stage in the direction of their own words', () => {
+    show();
+    expect(row('Collect').getByText('Collect')).toHaveAttribute('dir', 'auto');
+    expect(row('Collect').getByText('ten notes', { selector: 'p > span' })).toHaveAttribute('dir', 'auto');
+  });
+
+  it('is not asked for a stage that only the managers see: all its steps lost what they point at', () => {
+    const [first, second] = stages() as [ProgramStage, ProgramStage];
+    const lost = {
+      ...second,
+      steps: second.steps.slice(0, 1).map((one) => ({ ...one, gone: true })),
+      counts: { steps: 0, minutes: null, done: 0 },
+    };
+    show(followedOf(stagedOf([lost, first])));
+    fireEvent.click(fold('Connect').getAttribute('aria-expanded') === 'true' ? fold('Collect') : fold('Connect'));
+    expect(isOpen('Connect')).toBe(true);
+    expect(row('Connect').queryByRole('checkbox')).toBeNull();
   });
 });
 

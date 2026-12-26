@@ -22,7 +22,7 @@ import ResourcePage from '@/Pages/Resources/Show';
 import LessonPage from '@/Pages/SpacePages/Show';
 import SpacePage from '@/Pages/Spaces/Show';
 import { eventFixture } from '@/test-utils/events';
-import { closedStepOf, followedOf, programOf, programStageOf, programStepOf } from '@/test-utils/programs';
+import { closedStepOf, followedOf, programOf, programStageOf, programStepOf, stagedOf } from '@/test-utils/programs';
 
 /*
  * The pages of an event, of a resource, of a whole space and of a course, with the program beside them (#1865, design 6.3).
@@ -1436,6 +1436,22 @@ describe('the end of a stage (#1865)', () => {
   it('is on a resource as on a page', () => {
     inTwo(resourcePage([FIRST, RESOURCE, LAST]));
     expect(screen.getByRole('region', { name: 'The end of stage 1' })).toHaveTextContent('your first words here');
+  });
+
+  it('is in the bar of a space whose mark ends the program, also with done steps of the stage after it', async () => {
+    const stages = (done: boolean) => [
+      programStageOf('s1', [{ ...SPACE, done }, FIRST], { title: 'Begin', result: 'your first words here' }),
+      programStageOf('s2', [{ ...LAST, done: true }], { title: 'Go on', result: 'ten notes' }),
+    ];
+    markStep.mockResolvedValueOnce({
+      ok: true,
+      message: 'Done',
+      data: followedOf(stagedOf(stages(true)), { completed_at: new Date(), next_step: null }),
+    });
+    const page = spacePage([SPACE, FIRST]) as React.ReactElement<{ program: Program | null }>;
+    inApp(<page.type {...page.props} program={followedOf(stagedOf(stages(false)))} />);
+    await userEvent.click(screen.getByRole('button', { name: /^Mark as done/ }));
+    expect(await screen.findByText('The end of stage 1:')).toBeInTheDocument();
   });
 });
 

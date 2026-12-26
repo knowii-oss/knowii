@@ -113,7 +113,7 @@ class Constants
     // The programs that a community marks "Start here" (#1864)
     public const int MAX_PROGRAMS_TO_START_HERE = 3;
 
-    // One stage for now: the body and the answer of a path hold a list of stages already
+    // A program with one stage shows no stage (#1865)
     public const int MAX_STAGES_PER_PROGRAM = 12;
 
     public const int MAX_STEPS_PER_PROGRAM = 100;
