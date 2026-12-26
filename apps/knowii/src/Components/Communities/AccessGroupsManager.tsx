@@ -646,16 +646,26 @@ function ProgramsOfGroup({ programs }: { programs: NonNullable<AccessGroup['prog
         {programs.length === 1 ? 'People of this group can start this program:' : 'People of this group can start these programs:'}
       </p>
       <ul aria-labelledby={id} className="flex flex-col divide-y divide-border rounded-lg border border-border">
-        {programs.map(({ cuid, title, state }) => (
-          <li key={cuid} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-3 font-bold">
-            <span dir="auto" className="min-w-0 wrap-anywhere">
-              {title}
-            </span>{' '}
-            {state === 'draft' && <Badge variant="warning">Draft</Badge>}
+        {programs.map(({ cuid, title, state, has_another_group }) => (
+          <li key={cuid} className="px-4 py-3">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-bold">
+              <span dir="auto" className="min-w-0 wrap-anywhere">
+                {title}
+              </span>{' '}
+              {state === 'draft' && <Badge variant="warning">Draft</Badge>}
+            </p>
+            <p className="text-sm">
+              {has_another_group
+                ? 'The people of its other groups can still start it.'
+                : 'It has no other group. After the delete, nobody new can start it.'}
+            </p>
           </li>
         ))}
       </ul>
-      <p>People who started a program go on with it. Without another group, nobody new can start it until you choose one in its editor.</p>
+      <p>
+        People who started a program go on with it. Without another group, nobody new can start it until you choose a group or open it to
+        every member, in its editor.
+      </p>
     </div>
   );
 }
