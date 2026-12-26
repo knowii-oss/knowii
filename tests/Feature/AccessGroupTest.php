@@ -256,7 +256,7 @@ test('a group says which programs its people can start, to the people who write 
         return collect($this->getJson(accessGroupsPath($community))->assertOk()->json('data'))->firstWhere('cuid', $this->group->cuid);
     };
 
-    $programs = [['cuid' => $first->cuid, 'title' => 'Notes that work', 'slug' => $first->slug, 'state' => 'published'], ['cuid' => $second->cuid, 'title' => 'Still a draft', 'slug' => $second->slug, 'state' => 'draft']];
+    $programs = [['cuid' => $first->cuid, 'title' => 'Notes that work', 'slug' => $first->slug, 'state' => 'published', 'has_another_group' => true], ['cuid' => $second->cuid, 'title' => 'Still a draft', 'slug' => $second->slug, 'state' => 'draft', 'has_another_group' => false]];
     expect($read('owner')['programs'])->toBe($programs)
         ->and($read('owner', ['groups:read', 'programs:read'])['programs'])->toBe($programs)
         ->and($read('owner', ['groups:read']))->not->toHaveKey('programs');

@@ -47,6 +47,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property Carbon $updated_at
  * @property-read Community $community
  * @property-read Collection<int, ProgramStage> $stages
+ * @property-read ?int $access_groups_count
  * @property-read Collection<int, AccessGroup> $accessGroups The groups of the door. For the people who write the programs only
  *
  * @method static \Database\Factories\ProgramFactory factory($count = null, $state = [])

@@ -290,16 +290,21 @@ describe('AccessGroupsManager (#1241)', () => {
 
   it('names the programs that the people of the group can start, before its delete (#1867)', async () => {
     const programs = [
-      { cuid: 'p1', title: 'Notes that work', slug: 'notes', state: 'published' as const },
-      { cuid: 'p2', title: 'A tour', slug: 'tour', state: 'draft' as const },
+      { cuid: 'p1', title: 'Notes that work', slug: 'notes', state: 'published' as const, has_another_group: true },
+      { cuid: 'p2', title: 'A tour', slug: 'tour', state: 'draft' as const, has_another_group: false },
     ];
     vi.spyOn(knowiiApiClient.communities.accessGroups, 'list').mockResolvedValue({ ok: true, message: '', data: [{ ...paid, programs }] });
     renderManager();
     await userEvent.click(await screen.findByRole('button', { name: 'Delete Paid members' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Delete Paid members?' }));
     const list = within(dialog.getByRole('list', { name: 'People of this group can start these programs:' }));
-    expect(list.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Notes that work ', 'A tour Draft']);
-    expect(dialog.getByText(/^People who started a program go on with it/)).toBeVisible();
+    expect(list.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Notes that work The people of its other groups can still start it.',
+      'A tour DraftIt has no other group. After the delete, nobody new can start it.',
+    ]);
+    expect(
+      dialog.getByText(/^People who started a program go on with it.* until you choose a group or open it to every member/),
+    ).toBeVisible();
   });
 
   it('says that nothing undoes the delete, and shows the refusal of the server in the question (#1577)', async () => {
