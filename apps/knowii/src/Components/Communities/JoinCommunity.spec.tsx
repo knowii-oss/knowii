@@ -455,7 +455,7 @@ describe('JoinCommunity from a link to a program (#1883)', () => {
     expect(screen.queryByText(NOT_FOUND)).toBeNull();
   });
 
-  it('says that the person did not join when no answer comes, and the button works again', async () => {
+  it('says that no answer came, and the button works again', async () => {
     page.user = { cuid: 'u9' };
     window.history.replaceState({}, '', PROGRAM);
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
@@ -463,10 +463,44 @@ describe('JoinCommunity from a link to a program (#1883)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('You did not join. Try again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('We got no answer. Try again.');
     const button = screen.getByRole('button', { name: 'Join Atlas Garden' });
     expect(button).toHaveFocus();
     expect(button).toHaveAttribute('aria-busy', 'false');
-    expect(button).toHaveAccessibleDescription(`${JOIN_NOTE} You did not join. Try again.`);
+    expect(button).toHaveAccessibleDescription(`${JOIN_NOTE} We got no answer. Try again.`);
+  });
+
+  // The first press joined, and its answer got lost: the second one learns that the person is a member
+  async function pressTwice(landing: string) {
+    page.user = { cuid: 'u9' };
+    window.history.replaceState({}, '', PROGRAM);
+    vi.spyOn(knowiiApiClient.communities.members, 'join')
+      .mockResolvedValueOnce({ ok: false, status: 0, message: 'We got no answer. Try again.', errors: {} })
+      .mockResolvedValueOnce({ ok: false, status: 422, message: 'You are already a member of this community', errors: {}, landing });
+    renderJoin({ fromProgramLink: true });
+    const button = screen.getByRole('button', { name: 'Join Atlas Garden' });
+
+    await userEvent.click(button);
+    expect(await screen.findByRole('alert')).toHaveTextContent('We got no answer. Try again.');
+    expect(router.reload).not.toHaveBeenCalled();
+    await userEvent.click(button);
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('You joined Atlas Garden'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  }
+
+  it('goes on as after a join when the answer of the join got lost', async () => {
+    await pressTwice(PROGRAM);
+
+    await waitFor(() => expect(router.reload).toHaveBeenCalledOnce());
+    expect(router.visit).not.toHaveBeenCalled();
+    act(() => reloadOptions().onSuccess?.());
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
+  it('says that the program was not found also when the answer of the join got lost', async () => {
+    await pressTwice(WELCOME);
+
+    await waitFor(() => expect(router.visit).toHaveBeenCalledWith(WELCOME, expect.anything()));
+    expect(screen.getByText(NOT_FOUND)).toBeInTheDocument();
   });
 });

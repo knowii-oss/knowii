@@ -7,6 +7,7 @@ use App\Contracts\CommunityMembers\LeavesCommunities;
 use App\Contracts\CommunityMembers\RemovesCommunityMembers;
 use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
 use App\Enums\KnowiiMemberSort;
+use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\MemberWithRoleResource;
 use App\Models\Community;
@@ -101,7 +102,8 @@ class MemberApiController extends Controller
      * Join an open community by yourself, as a member (#1486, ADR 0044). The community must be open (`join_policy`), and
      * your email address verified. You must not be a member yet, and no manager must have removed you: ask the team for an
      * invitation then. Joining gives the access groups that the managers marked for every new member (#1398), and no
-     * other group by itself. Every refusal is a 422 with a message. Returns the community as a
+     * other group by itself. Every refusal is a 422 with a message. When you are a member already, the 422 has
+     * `metadata.landing` too (#1883). Returns the community as a
      * member sees it, `metadata.hidden_from_member_list`: whether the join hid you from the member lists, because an
      * invitation of your address carried that choice (#1396), and `metadata.landing`: the path of the page to open after
      * the join (#1398). That page is `from` when it is a page in a space of this community (not a link space) that you
@@ -119,7 +121,15 @@ class MemberApiController extends Controller
         $from = is_string($input['from'] ?? null) ? $input['from'] : null;
 
         $wasShown = $user->showsInMemberList();
-        $joined = app(JoinsCommunities::class)->join($user, $community);
+        try {
+            $joined = app(JoinsCommunities::class)->join($user, $community);
+        } catch (BusinessException $refusal) {
+            // The answer of a join can get lost, and the person presses "Join" again: they get the page to open too
+            if (! $user->unsetRelation('communities')->belongsToCommunity($community)) {
+                throw $refusal;
+            }
+            throw new BusinessException($refusal->getMessage(), 0, $refusal, [], ['landing' => Landing::afterJoin($user, $community, $from)]);
+        }
 
         return self::created($joined->loadCount('users')->toResource()->withLargeFields(), 'Community joined', [
             'hidden_from_member_list' => $wasShown && ! $user->showsInMemberList(),

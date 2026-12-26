@@ -72,6 +72,20 @@ describe('the joins and the page after a join (#1398)', () => {
     expect((await knowiiApiClient.communities.members.join('c1')).ok).toBe(false);
   });
 
+  it('gives the page to open with the refusal of a member, and only a path of this instance (#1883)', async () => {
+    const refusal = { message: 'You are already a member of this community', errors: {} };
+    const joined = async (metadata: unknown) => {
+      answer({ ...refusal, metadata }, 422);
+      return knowiiApiClient.communities.members.join('c1');
+    };
+
+    const landing = '/community/atlas/program/first-steps';
+    expect(await joined({ landing })).toEqual({ ok: false, status: 422, ...refusal, landing });
+    for (const metadata of [undefined, null, {}, { landing: '//elsewhere.example' }]) {
+      expect(await joined(metadata)).toEqual({ ok: false, status: 422, ...refusal });
+    }
+  });
+
   it('reads the page after the join only as a path of slugs and of the words of the routes', () => {
     const parse = (landing: unknown) => communityJoinMetadataSchema.safeParse({ hidden_from_member_list: false, landing }).success;
 

@@ -37,7 +37,7 @@ use Laravel\Jetstream\Jetstream;
 /**
  * The pages of the programs (#1862, ADR 0085): the catalog of a community, the page of one program, and the editor for the
  * people who write the programs (#1863). A person who
- * is not a member gets the answer of the member directory. A member gets a missing page for a draft, for a program that does
+ * is not a member gets the answer of the member directory, but for the page of one program (#1883). A member gets a missing page for a draft, for a program that does
  * not exist and in a personal community.
  *
  * Every prop is a closure: a reload after a live event builds only the props that it asks for.

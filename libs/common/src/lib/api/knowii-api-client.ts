@@ -271,6 +271,7 @@ import type {
   CommunityInvitationForm,
   CommunityJoin,
   CommunityJoinBlock,
+  CommunityJoinResult,
   CommunityMember,
   MemberSort,
 } from '../types/member.schema';
@@ -1701,20 +1702,24 @@ export const knowiiApiClient = {
       /**
        * The current person joins an open community by themselves, as a member (#1486). Every refusal is a 422 with its message.
        * `from` is the path of the page where the person pressed "Join". Returns the community as a member sees it, whether
-       * the join hid the person from the member lists (#1396), and the path of the page to open after the join (#1398).
+       * the join hid the person from the member lists (#1396), and the path of the page to open after the join (#1398). The
+       * refusal of a person who is a member already holds that path too, in `landing` (#1883).
        */
-      join: async (communityCuid: string, from?: string): Promise<ApiResult<CommunityJoin>> => {
+      join: async (communityCuid: string, from?: string): Promise<CommunityJoinResult> => {
         const result = await apiRequestWith(
           'post',
           communityPath(COMMUNITY_MEMBERSHIP_API_PATH, communityCuid),
           communitySchema,
           communityJoinMetadataSchema,
-          'You did not join. Try again.',
+          'We got no answer. Try again.',
           from === undefined ? undefined : { from },
         );
-        return result.ok
-          ? { ok: true, message: result.message, data: { community: result.data.data, metadata: result.data.metadata } }
-          : result;
+        if (result.ok) {
+          return { ok: true, message: result.message, data: { community: result.data.data, metadata: result.data.metadata } };
+        }
+        const { metadata, ...refusal } = result;
+        const member = communityJoinMetadataSchema.pick({ landing: true }).safeParse(metadata);
+        return member.success ? { ...refusal, landing: member.data.landing } : refusal;
       },
       /**
        * The people whom a manager removed, the most recent first (#1486).

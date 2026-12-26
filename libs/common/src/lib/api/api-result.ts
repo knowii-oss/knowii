@@ -14,6 +14,11 @@ export type ApiResult<T> =
  */
 export type ApiReplaceResult<T> = Extract<ApiResult<T>, { ok: true }> | (Extract<ApiResult<T>, { ok: false }> & { current?: T });
 
+/**
+ * Result of a call whose refusal can hold more than a message: `metadata` is not parsed
+ */
+export type ApiMetadataResult<T> = Extract<ApiResult<T>, { ok: true }> | (Extract<ApiResult<T>, { ok: false }> & { metadata?: unknown });
+
 export type ApiMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
 
 const jsonHeaders: Record<string, string> = {
@@ -155,7 +160,7 @@ export async function apiReplaceRequest<T>(
 
 /**
  * `apiRequest()` for an answer whose `metadata` holds more than nothing (the join of a community, #1396): the result
- * holds the parsed `data` and the parsed `metadata`.
+ * holds the parsed `data` and the parsed `metadata`. A refusal holds its `metadata` as it came.
  */
 export async function apiRequestWith<T, M>(
   method: ApiMethod,
@@ -164,10 +169,10 @@ export async function apiRequestWith<T, M>(
   metadataSchema: z.ZodType<M>,
   failureMessage: string,
   body?: unknown,
-): Promise<ApiResult<{ data: T; metadata: M }>> {
+): Promise<ApiMetadataResult<{ data: T; metadata: M }>> {
   const answer = await callApi(method, url, failureMessage, body);
   if (!answer.ok) {
-    return refusalOf(answer);
+    return { ...refusalOf(answer), metadata: answer.envelope?.['metadata'] };
   }
 
   const data = schema.safeParse(answer.envelope?.['data']);

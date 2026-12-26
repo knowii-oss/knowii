@@ -489,11 +489,13 @@ test('a join from a link to a program that the new member does not see answers t
         afterJoinLandAt(($this->space)('welcome', KnowiiSpaceVisibility::Members));
     }
     $other = Community::query()->where('slug', afterJoinOtherCommunity())->sole();
+    afterJoinProgram('published', 'near-steps');
     $links = [
         'a draft' => afterJoinProgram('draft'),
         'a program that does not exist' => '/community/harbour-of-joins/program/no-such-program',
         'a program of another community' => afterJoinProgram('published', 'far-steps', $other),
         'a program of another community under the slug of this one' => '/community/harbour-of-joins/program/far-steps',
+        'a program of another community with the slug of one of this one' => afterJoinProgram('published', 'near-steps', $other),
         'the catalog' => '/community/harbour-of-joins/programs',
         'the editor' => '/community/harbour-of-joins/program/first-steps/edit',
         '"Continue"' => '/community/harbour-of-joins/program/first-steps/continue',
@@ -505,6 +507,41 @@ test('a join from a link to a program that the new member does not see answers t
         expect($answer->json('metadata.landing'))->toBe($withLanding ? AFTER_JOIN_WELCOME : AFTER_JOIN_HOME, $case);
     }
 })->with(['with a landing space' => true, 'without a landing space' => false]);
+
+test('a member who presses "Join" again gets the refusal with the page to open, and nothing changes (#1883)', function (bool $open) {
+    afterJoinLandAt(($this->space)('welcome', KnowiiSpaceVisibility::Members));
+    $program = afterJoinProgram('published');
+    $draft = afterJoinProgram('draft', 'far-steps');
+    $this->actingAs($this->person)->postJson(afterJoinOpenJoinPath(), ['from' => $program])->assertCreated();
+    $community = Community::query()->where('slug', 'harbour-of-joins')->sole();
+    if (! $open) {
+        $community->forceFill(['join_policy' => KnowiiCommunityJoinPolicy::Invitation])->save();
+    }
+    $members = $community->users()->count();
+
+    foreach ([[$program, $program], [$draft, AFTER_JOIN_WELCOME], [null, AFTER_JOIN_WELCOME]] as [$from, $landing]) {
+        $this->app['auth']->forgetGuards();
+        $this->actingAs(User::query()->findOrFail($this->person->id))->postJson(afterJoinOpenJoinPath(), ['from' => $from])
+            ->assertStatus(422)
+            ->assertJsonPath('metadata', ['landing' => $landing]);
+    }
+
+    expect($community->users()->count())->toBe($members);
+})->with(['an open community' => true, 'a community that is by invitation now' => false]);
+
+test('a refusal of a person who is not a member names no page (#1883)', function () {
+    $program = afterJoinProgram('published');
+    $community = Community::query()->where('slug', 'harbour-of-joins')->sole();
+    $community->joinBlocks()->create(['user_id' => $this->person->id]);
+
+    $removed = $this->actingAs($this->person)->postJson(afterJoinOpenJoinPath(), ['from' => $program])->assertStatus(422);
+    expect($removed->json('message'))->toBe('You cannot join this community by yourself. Ask the team for an invitation.')
+        ->and($removed->json('metadata.landing'))->toBeNull();
+
+    $community->forceFill(['join_policy' => KnowiiCommunityJoinPolicy::Invitation])->save();
+    $closed = $this->actingAs($this->person)->postJson(afterJoinOpenJoinPath(), ['from' => $program])->assertStatus(422);
+    expect($closed->json('metadata.landing'))->toBeNull();
+});
 
 test('an address of another host that has the form of a program gives a path of this instance', function () {
     $program = afterJoinProgram('published');

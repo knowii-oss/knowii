@@ -9,6 +9,7 @@ import { FaTriangleExclamation } from 'react-icons/fa6';
 import Footer from '@/Components/Footer';
 import OpenIdConnectButton from '@/Components/Auth/OpenIdConnectButton';
 import { ProgramLinkLine } from '@/Components/Auth/ProgramLinkLine';
+import { PROGRAM_LINK_SIGN_IN_ID } from '@/Components/Communities/no-access-texts';
 import { Button, Checkbox, FormField, PasswordInput, TextInput, useFocusOnRefusal } from '@/Components/ui';
 
 interface LoginFormData {
@@ -125,6 +126,9 @@ export default function LoginPage({ canResetPassword, status, warning, opensProg
               {(field) => (
                 <TextInput
                   {...field}
+                  aria-describedby={
+                    [opensProgram && PROGRAM_LINK_SIGN_IN_ID, field['aria-describedby']].filter(Boolean).join(' ') || undefined
+                  }
                   icon={<FaAt />}
                   size="lg"
                   type="email"
