@@ -1,9 +1,9 @@
 import { useId, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import type { Community } from '@knowii/common';
+import type { Community, JoinableCommunity, ToastMessage } from '@knowii/common';
 import { knowiiApiClient, LOGIN_URL, REGISTER_URL, USER_PROFILE_URL, useAppData, useTypedPage } from '@knowii/common';
 import { FaDoorOpen } from 'react-icons/fa6';
-import { Button, focusInView, LinkButton, Spinner } from '@/Components/ui';
+import { Button, cn, focusInView, LinkButton, Spinner } from '@/Components/ui';
 import { pageTitle } from '@/page-title';
 import {
   HIDDEN_FROM_MEMBER_LIST,
@@ -14,13 +14,13 @@ import {
   MEMBER_LIST_SETTING_LINK,
   signUpToJoinLabel,
 } from './membership-texts';
-import { NO_ACCESS_BY_INVITATION } from './no-access-texts';
+import { NO_ACCESS_BY_INVITATION, PROGRAM_LINK_NOT_FOUND } from './no-access-texts';
 
 // A label with the name of the community wraps at a phone width
 const WRAPPING_LABEL = 'h-auto min-h-10 max-w-full py-2 text-left whitespace-normal wrap-anywhere';
 
 export interface JoinCommunityProps {
-  community: Community;
+  community: Community | JoinableCommunity;
   /**
    * The label of the button. Default: "Join" and the name of the community (#1578)
    */
@@ -30,6 +30,26 @@ export interface JoinCommunityProps {
    * the title of the page
    */
   focusAfterJoin?: (() => HTMLElement | null | undefined) | undefined;
+  /**
+   * The page is the one of a link to a program (#1883): the button has the full width of a phone, and a join that opens another
+   * page says that the program was not found
+   */
+  fromProgramLink?: boolean | undefined;
+}
+
+/**
+ * The confirmation of a join. A message that says more than "You joined ..." stays until the person closes it, so that they can
+ * read it: a join that hid the person (#1396), with a link to the switch (#1795), and a link to a program that is not there for
+ * them (#1883)
+ */
+function joinToast(communityName: string, hidden: boolean, programNotFound: boolean): ToastMessage {
+  const details = [programNotFound && PROGRAM_LINK_NOT_FOUND, hidden && HIDDEN_FROM_MEMBER_LIST].filter(Boolean);
+  return {
+    severity: 'success',
+    summary: joinedMessage(communityName),
+    ...(details.length > 0 ? { detail: details.join(' '), sticky: true } : {}),
+    ...(hidden ? { action: { label: MEMBER_LIST_SETTING_LINK, href: `${route(USER_PROFILE_URL)}#${MEMBER_LIST_SECTION_ID}` } } : {}),
+  };
 }
 
 /**
@@ -40,7 +60,7 @@ export interface JoinCommunityProps {
  *
  * The button stays enabled while it works (aria-busy and a guard): a disabled button loses the keyboard focus.
  */
-function JoinButton({ community, label, focusAfterJoin }: JoinCommunityProps) {
+function JoinButton({ community, label, focusAfterJoin, fromProgramLink = false }: JoinCommunityProps) {
   const { showToast } = useAppData();
   const id = useId();
   const [busy, setBusy] = useState(false);
@@ -57,8 +77,9 @@ function JoinButton({ community, label, focusAfterJoin }: JoinCommunityProps) {
     running.current = true;
     setBusy(true);
     setError(null);
-    // The page of the person: the server answers it as the page after the join when the member now reads it (#1398)
-    const from = window.location.pathname;
+    // The page of the person: the server answers it as the page after the join when the member now reads it (#1398). The
+    // answer has no slash at its end, but for "/"
+    const from = window.location.pathname.replace(/(?<=.)\/+$/, '');
     const result = await knowiiApiClient.communities.members.join(community.cuid, from);
     running.current = false;
     setBusy(false);
@@ -66,24 +87,12 @@ function JoinButton({ community, label, focusAfterJoin }: JoinCommunityProps) {
       setError(result.message);
       return;
     }
-    // A join that hid the person says so (#1396), with a link to the switch (#1795): the toast stays until it is
-    // dismissed, so that the person can read it
-    showToast(
-      result.data.metadata.hidden_from_member_list
-        ? {
-            severity: 'success',
-            summary: joinedMessage(community.name),
-            detail: HIDDEN_FROM_MEMBER_LIST,
-            sticky: true,
-            action: { label: MEMBER_LIST_SETTING_LINK, href: `${route(USER_PROFILE_URL)}#${MEMBER_LIST_SECTION_ID}` },
-          }
-        : { severity: 'success', summary: joinedMessage(community.name) },
-    );
+    const landing = result.data.metadata.landing;
+    showToast(joinToast(community.name, result.data.metadata.hidden_from_member_list, fromProgramLink && landing !== from));
     // The page after the join (#1398). The same page: it loads again as the member view, with the spaces of the members,
     // and the focus goes to the element that the page chooses. Another page (the landing space or the community home):
     // a visit, and the focus goes to its title. Inertia shows the new page before onSuccess, so the element to focus is
     // there. The toast stays during the visit: the toaster is outside the pages.
-    const landing = result.data.metadata.landing;
     if (landing === from) {
       router.reload({
         onSuccess: () => {
@@ -106,12 +115,12 @@ function JoinButton({ community, label, focusAfterJoin }: JoinCommunityProps) {
   };
 
   return (
-    <div className="flex max-w-full flex-col items-start gap-2">
+    <div className={cn('flex max-w-full flex-col items-start gap-2', fromProgramLink && 'max-sm:w-full')}>
       <Button
         aria-busy={busy}
         aria-describedby={error ? `${noteId} ${errorId}` : noteId}
         onClick={() => void join()}
-        className={WRAPPING_LABEL}
+        className={cn(WRAPPING_LABEL, fromProgramLink && 'max-sm:w-full')}
       >
         {busy ? <Spinner size="sm" label="Joining" /> : <FaDoorOpen aria-hidden="true" className="shrink-0" />}
         {label ?? joinLabel(community.name)}
@@ -137,10 +146,10 @@ function JoinButton({ community, label, focusAfterJoin }: JoinCommunityProps) {
  *
  * A person whom a manager removed also sees "Join"; the server refuses the join, and its message shows under the button.
  */
-export function JoinCommunity({ community, label, focusAfterJoin }: JoinCommunityProps) {
+export function JoinCommunity({ community, label, focusAfterJoin, fromProgramLink }: JoinCommunityProps) {
   const user = useTypedPage().props.auth.user;
 
-  if (community.is_member === true) {
+  if ('is_member' in community && community.is_member === true) {
     return null;
   }
 
@@ -161,5 +170,5 @@ export function JoinCommunity({ community, label, focusAfterJoin }: JoinCommunit
     );
   }
 
-  return <JoinButton community={community} label={label} focusAfterJoin={focusAfterJoin} />;
+  return <JoinButton community={community} label={label} focusAfterJoin={focusAfterJoin} fromProgramLink={fromProgramLink} />;
 }

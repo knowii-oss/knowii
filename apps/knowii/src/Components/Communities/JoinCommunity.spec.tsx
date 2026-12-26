@@ -380,3 +380,93 @@ describe('JoinCommunity in a community by invitation (#1578)', () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+describe('JoinCommunity from a link to a program (#1883)', () => {
+  const PROGRAM = '/community/atlas-garden/program/first-steps';
+  const NOT_FOUND = 'We did not find the program of this link.';
+
+  async function joinFrom(address: string, landing: string, hidden = false, fromProgramLink = true) {
+    page.user = { cuid: 'u9' };
+    window.history.replaceState({}, '', address);
+    const join = vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { community: community(), metadata: { hidden_from_member_list: hidden, landing } },
+    });
+    renderJoin({ fromProgramLink });
+    await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
+    const toast = await screen.findByRole('status');
+    await waitFor(() => expect(toast).toHaveTextContent('You joined Atlas Garden'));
+    return join;
+  }
+
+  it('loads the same address again when the member sees the program, and says nothing more', async () => {
+    const join = await joinFrom(PROGRAM, PROGRAM);
+
+    expect(join).toHaveBeenCalledWith('c1', PROGRAM);
+    await waitFor(() => expect(router.reload).toHaveBeenCalledOnce());
+    expect(router.visit).not.toHaveBeenCalled();
+    expect(screen.queryByText(NOT_FOUND)).toBeNull();
+
+    act(() => reloadOptions().onSuccess?.());
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
+  it('takes an address with a slash at its end as the same address', async () => {
+    const join = await joinFrom(`${PROGRAM}/`, PROGRAM);
+
+    expect(join).toHaveBeenCalledWith('c1', PROGRAM);
+    await waitFor(() => expect(router.reload).toHaveBeenCalledOnce());
+    expect(screen.queryByText(NOT_FOUND)).toBeNull();
+  });
+
+  it('keeps the address "/" as it is', async () => {
+    const join = await joinFrom('/', '/', false, false);
+
+    expect(join).toHaveBeenCalledWith('c1', '/');
+    await waitFor(() => expect(router.reload).toHaveBeenCalledOnce());
+  });
+
+  it('says that the program was not found when the server answers another page, and the message stays', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await joinFrom(PROGRAM, WELCOME);
+
+      await waitFor(() => expect(router.visit).toHaveBeenCalledWith(WELCOME, expect.anything()));
+      expect(screen.getByRole('status')).toHaveTextContent(/You joined Atlas Garden.*We did not find the program of this link\./);
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(screen.getByText(NOT_FOUND)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says both when the join also hid the person', async () => {
+    await joinFrom(PROGRAM, WELCOME, true);
+
+    expect(await screen.findByText(`${NOT_FOUND} ${HIDDEN_FROM_MEMBER_LIST}`)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: MEMBER_LIST_SETTING_LINK })).toBeInTheDocument();
+  });
+
+  it('says nothing of a program on the other pages', async () => {
+    await joinFrom('/community/atlas-garden', WELCOME, false, false);
+
+    await waitFor(() => expect(router.visit).toHaveBeenCalled());
+    expect(screen.queryByText(NOT_FOUND)).toBeNull();
+  });
+
+  it('says that the person did not join when no answer comes, and the button works again', async () => {
+    page.user = { cuid: 'u9' };
+    window.history.replaceState({}, '', PROGRAM);
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    renderJoin({ fromProgramLink: true });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('You did not join. Try again.');
+    const button = screen.getByRole('button', { name: 'Join Atlas Garden' });
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute('aria-busy', 'false');
+    expect(button).toHaveAccessibleDescription(`${JOIN_NOTE} You did not join. Try again.`);
+  });
+});

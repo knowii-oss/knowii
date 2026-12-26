@@ -1709,7 +1709,7 @@ export const knowiiApiClient = {
           communityPath(COMMUNITY_MEMBERSHIP_API_PATH, communityCuid),
           communitySchema,
           communityJoinMetadataSchema,
-          'Failed to join the community.',
+          'You did not join. Try again.',
           from === undefined ? undefined : { from },
         );
         return result.ok

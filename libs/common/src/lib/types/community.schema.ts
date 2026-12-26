@@ -120,23 +120,33 @@ export type Community = z.infer<typeof communitySchema>;
 
 /**
  * The kind of page that a signed-in person who is not a member may not read (#1561): a space (or a post, a page, a
- * resource of it), or a page of the community itself (its home, its details, the page of a member).
+ * resource of it), a page of the community itself (its home, its details, the page of a member), or the address of a program
+ * of an open community (#1883).
  * WARNING: aligned with KnowiiNoAccessKind (back-end)
  */
-export type NoAccessKind = 'space' | 'community';
+export type NoAccessKind = 'space' | 'community' | 'program';
+
+/**
+ * What a person who is not a member reads of an open community on the way in of a link to a program (#1883): what "Join" needs,
+ * and nothing else. No description: without a public page, the managers wrote it for the members.
+ * WARNING: aligned with NoAccessException::joinShape()
+ */
+export type JoinableCommunity = Pick<Community, 'cuid' | 'name' | 'slug'> & { join_policy: 'open' };
 
 /**
  * The props of the page without access (Pages/Communities/NoAccess.tsx, #1561).
  * WARNING: aligned with NoAccessException.php
  */
-export interface NoAccessPageProps {
-  kind: NoAccessKind;
-  /**
-   * The public shape of the community, only when this person may see its public page. Null otherwise: the page then
-   * names nothing of the community.
-   */
-  community: Community | null;
-}
+export type NoAccessPageProps =
+  | {
+      kind: Exclude<NoAccessKind, 'program'>;
+      /**
+       * The public shape of the community, only when this person may see its public page. Null otherwise: the page then
+       * names nothing of the community.
+       */
+      community: Community | null;
+    }
+  | { kind: 'program'; community: JoinableCommunity };
 
 export interface CommunityPermissions {
   // WARNING: The props defined here must remain aligned with the props defined in CommunityController.php

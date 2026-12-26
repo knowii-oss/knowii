@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
-import { FaDoorOpen, FaLock } from 'react-icons/fa6';
+import { FaDoorOpen, FaLock, FaRoute } from 'react-icons/fa6';
 import { Button, buttonClasses } from './Button';
 import { NoAccessPanel } from './NoAccessPanel';
 
@@ -38,6 +38,34 @@ export const OpenToJoin: Story = {
     await expect(canvas.getByText('This space is for the members of Atlas Garden.')).toBeInTheDocument();
     await userEvent.tab();
     await expect(canvas.getByRole('button', { name: 'Join' })).toHaveFocus();
+  },
+};
+
+/**
+ * The page is a way in (#1883): the title says where the link leads, and the button has the full width of a phone
+ */
+export const LinkToAProgram: Story = {
+  args: {
+    icon: <FaRoute />,
+    title: 'This link leads to a program of Atlas Garden',
+    reason: 'Join the community to open it. Anyone with an account can join this community and read its members-only spaces.',
+    children: (
+      <>
+        <Button className="max-sm:w-full">
+          <FaDoorOpen aria-hidden="true" />
+          Join Atlas Garden
+        </Button>
+        <a href="#communities" className="simple-link">
+          Go to your communities
+        </a>
+      </>
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('heading', { level: 1, name: 'This link leads to a program of Atlas Garden' })).toBeInTheDocument();
+    await userEvent.tab();
+    await expect(canvas.getByRole('button', { name: 'Join Atlas Garden' })).toHaveFocus();
   },
 };
 

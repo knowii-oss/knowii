@@ -40,7 +40,10 @@ export function NoAccessPanel({ icon, title, reason, children, className }: NoAc
           {icon}
         </div>
       )}
-      <PageHeading id={headingId}>{title}</PageHeading>
+      {/* A page can give the title the focus at its load, for a screen reader: no ring then, nothing is to press here */}
+      <PageHeading id={headingId} className="text-balance outline-none">
+        {title}
+      </PageHeading>
       <p className="max-w-prose text-base break-words text-muted">{reason}</p>
       {children && <div className="flex max-w-full min-w-0 flex-col items-start gap-3 break-words">{children}</div>}
     </section>
