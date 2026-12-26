@@ -304,15 +304,17 @@ A program is a path of a community to one outcome ([ADR 0085](../adr/0085-a-prog
 
 | Route | What it does |
 | ----- | ------------ |
-| `GET /v1/communities/{community}/programs` | The programs in their order, with `limit` and `offset`, without their steps. A member gets the published ones; the people who write them get all of them, with `state` (`draft`, `published`, `archived`) and `version`. Ability `programs:read` |
+| `GET /v1/communities/{community}/programs` | The programs in their order, with `limit` and `offset`, without their steps. A member gets the published ones; the people who write them get all of them, with `state` (`draft`, `published`, `archived`) and `version`. Each one has its `counts`. Ability `programs:read` |
 | `POST /v1/communities/{community}/programs` | Create a draft at the end of the list: `title` (3 to 100 characters), and optional `emoji`, `outcome` (200), `description` (1000). 201. 50 programs per community at most, none in a personal community (422). Ability `programs:write` |
-| `GET /v1/communities/{community}/programs/{program}` | The program with its `stages` (`cuid`, `title`, `text`, `result`, `steps`). Ability `programs:read` |
+| `GET /v1/communities/{community}/programs/{program}` | The program with its `counts` and its `stages` (`cuid`, `title`, `text`, `result`, `steps`). Ability `programs:read` |
 | `PATCH /v1/communities/{community}/programs/{program}` | Change the fields of the request; null clears one. The `slug` stays. Ability `programs:write` |
 | `PUT /v1/communities/{community}/programs/{program}/path` | Replace the whole path. Ability `programs:write` |
 | `POST /v1/communities/{community}/programs/{program}/publish` | Show the program to the members. It needs an outcome, a step, a required step, and no step that lost its target: the 422 has a line for each thing that is missing. A second publish changes nothing. Ability `programs:write` |
 | `DELETE /v1/communities/{community}/programs/{program}` | Delete the program with its path: 204. The pages stay. Ability `programs:write` |
 
 A step holds `cuid`, `type` (`lesson`, `page` or `link`), `title`, `minutes`, `required`, `only_if` and `can_open`. An open step has `target`: the page (`cuid`, `slug`, and the `cuid` and the `slug` of its `space`) or the address (`url`). A closed step has no `target`, and its `title` is the one that the program gives, or null. When the managers of its space show the space locked to the caller, it also has `locked_space`, the locked shape of "Lock screens". The people who write the programs get two fields more: `own_title`, the title as the program gives it (null: the title of the target shows), and `gone`, true for a step whose target was deleted. The members do not get that step.
+
+`counts` holds the numbers of a program: `stages`, `steps`, `minutes` and, with the path, `closed`. Only the required steps count, without the ones that lost their target. `minutes` is null when one of these steps has no time, and `closed` is the number of them that the caller cannot open.
 
 The body of `PUT .../path` is `{"stages": [{"steps": [...]}]}`, in the order of the path. For now, a program has one stage, without a title, and at most 100 steps.
 
