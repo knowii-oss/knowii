@@ -8,6 +8,7 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\AccessGroupMemberships;
+use App\Support\NotificationAccess;
 use App\Support\ReadableSpaces;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -102,3 +103,14 @@ test('the number of queries does not grow with the spaces', function (string $na
     expect($queries[1])->toBe($queries[0])
         ->and($queries[0])->toBeLessThanOrEqual(7);
 })->with(['owner', 'admin', 'moderator', 'member', 'outsider']);
+
+test('the spaces of a member for the notifications: none for a person who is not a member, also a public one', function () {
+    $f = readableSpacesFixture();
+    $numbers = [];
+    foreach (['owner', 'moderator', 'member', 'outsider'] as $name) {
+        $numbers[$name] = NotificationAccess::viewableSpaces(User::findOrFail($f['users'][$name]->id), $f['community'])->count();
+    }
+
+    // The outsider reads two public spaces of this community
+    expect($numbers)->toBe(['owner' => 6, 'moderator' => 3, 'member' => 5, 'outsider' => 0]);
+});
