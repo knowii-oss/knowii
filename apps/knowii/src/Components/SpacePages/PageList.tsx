@@ -80,7 +80,8 @@ export function PageList({ community, space, pages: initialPages, canManagePages
     // A visitor gets a static page: no connection (#1387)
     enabled: !isVisitor,
     event: ['space.page.created', 'space.page.updated', 'space.page.deleted', 'space.pages.reordered'],
-    callback: () => router.reload({ only: ['pages', 'progress'] }),
+    // The bar of the program says how many lessons are done and left
+    callback: () => router.reload({ only: ['pages', 'progress', ...(program ? ['program'] : [])] }),
   });
 
   const href = (page: Page) =>

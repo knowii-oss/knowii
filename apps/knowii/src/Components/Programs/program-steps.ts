@@ -366,20 +366,16 @@ export const isOver = (program: Program, step: ProgramStep): boolean =>
   wayOut(program, step).goesOn === null && (step.done || requiredLeft(program).length === 0);
 
 /**
- * The program as the server has it after the last lesson of a course that is a step: its answer is about the lesson
+ * The path as it is after the last lesson of a course that is a step: the answer of the server is about the lesson
  */
 export function withStepDone(program: Program, step: ProgramStep): Program {
-  const after = {
+  return {
     ...program,
     stages: (program.stages ?? []).map((stage) => ({
       ...stage,
       steps: stage.steps.map((other) => (other.cuid === step.cuid ? { ...other, done: true } : other)),
     })),
   };
-  const { progress } = program;
-  return progress && requiredLeft(after).length === 0
-    ? { ...after, progress: { ...progress, completed_at: progress.completed_at ?? new Date() } }
-    : after;
 }
 
 /**
