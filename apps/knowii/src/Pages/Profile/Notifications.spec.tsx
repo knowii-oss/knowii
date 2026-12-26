@@ -108,6 +108,9 @@ describe('the notification settings page (#1497)', () => {
     ).toEqual(['notifications-space-s1', 'notifications-space-s2', 'notifications-space-s3', 'notifications-group-g1']);
     expect(within(talk).getByLabelText('Notifications for Open discussion')).toHaveTextContent('Only what is for me');
     expect(within(talk).getByLabelText('Notifications for Lounge')).toBeInTheDocument();
+    // A long name breaks, on a small screen too
+    expect(within(talk).getByText('Lounge').closest('label')).toHaveClass('wrap-anywhere');
+    expect(within(talk).getByText('Talk')).toHaveClass('wrap-anywhere');
     expect(within(talk).getByLabelText('Same for all spaces of this group')).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: 'Learn' })).getByLabelText('Notifications for Notes course')).toHaveTextContent(
       'Muted',

@@ -44,7 +44,13 @@ export function ModerationCaseList({ cases, communitySlug, label, busy = false }
             </h2>
             {(moderationCase.content_title || moderationCase.excerpt !== null) && (
               <p className="whitespace-pre-line text-sm wrap-anywhere">
-                {moderationCase.content_title && <span dir="auto" className="font-semibold">{`${moderationCase.content_title}. `}</span>}
+                {/* The space stands between the two texts: each one has its own direction, and a space at the end of a text goes
+                    to its other side when the directions differ */}
+                {moderationCase.content_title && (
+                  <>
+                    <span dir="auto" className="font-semibold">{`${moderationCase.content_title}.`}</span>{' '}
+                  </>
+                )}
                 <span dir="auto">{moderationCase.excerpt === '' ? NO_TEXT_TO_PREVIEW : moderationCase.excerpt}</span>
               </p>
             )}

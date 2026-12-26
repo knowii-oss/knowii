@@ -203,6 +203,8 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
     expect(within(reports[0]!).getByRole('link', { name: 'Mo Moderator' })).toHaveClass('min-w-0', 'wrap-anywhere');
     expect(reports[0]).toHaveTextContent('Spam');
     expect(reports[0]).toHaveTextContent('You reported this');
+    // The name has a tall touch area on a small screen: the words of the line are at its middle
+    expect(within(reports[0]!).getByRole('link', { name: 'Mo Moderator' }).closest('p')).toHaveClass('items-center');
     expect(reports[1]).toHaveTextContent('Deleted member');
     expect(reports[1]).toHaveTextContent('Something else');
     expect(reports[1]).toHaveTextContent('It sells a scam');
