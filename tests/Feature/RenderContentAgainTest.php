@@ -137,6 +137,19 @@ test('every stored HTML is rendered again from its Markdown, with the srcset of 
     expect(renderAgainHtml('quiz_questions', $rows['quiz prompt'][1], 'prompt_html'))->toBe('<p>Which one?</p>');
 });
 
+test('a stored text with a main title gets its headings under the title of the page (#1889)', function () {
+    $this->markdown = "# Title\n\n## Part";
+    $rows = renderAgainRows();
+    $this->page->forceFill(['body' => $this->markdown])->saveQuietly();
+    DB::table('events')->where('id', $rows['event'][1])->update(['body' => $this->markdown]);
+
+    app(RendersContentAgain::class)->renderAgain();
+
+    foreach (['post', 'comment', 'chat message', 'direct message', 'page', 'event'] as $label) {
+        expect(renderAgainHtml(...$rows[$label]))->toBe("<h2>Title</h2>\n<h3>Part</h3>");
+    }
+});
+
 test('the mention links are rendered as they are today (#1207)', function () {
     $rows = renderAgainRows();
     $expected = '<a class="mention" href="'.route('members.show', ['communitySlug' => $this->c['community']->slug, 'username' => $this->c['admin']->username], false).'">@'.$this->c['admin']->username.'</a>';
