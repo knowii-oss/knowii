@@ -3,6 +3,7 @@ import { Link, router } from '@inertiajs/react';
 import type { Community, CourseProgress, Page, Space } from '@knowii/common';
 import { knowiiApiClient, PAGE_URL, useAppData, useSocket } from '@knowii/common';
 import { FaArrowDown, FaArrowRight, FaArrowUp, FaHeading, FaPen, FaPlus, FaTrash } from 'react-icons/fa6';
+import { ProgramFromCourse } from '@/Components/Programs/ProgramFromCourse';
 import { useIsVisitor } from '@/Components/Reader/Reader';
 import {
   Button,
@@ -25,6 +26,10 @@ export interface PageListProps {
   pages: Page[];
   canManagePages: boolean;
   /**
+   * Whether the reader writes the programs of the community (#1865): a course can become one
+   */
+  canMakeProgram?: boolean;
+  /**
    * Course spaces (#1304): the progress of the member; null for a page space or a reader who is not a member
    */
   progress?: CourseProgress | null;
@@ -41,7 +46,15 @@ export interface PageListProps {
  * renamed and deleted here. In a course, members see a check on each lesson they marked as done, how many they did,
  * and "Continue" to the first lesson that is not done (#1304).
  */
-export function PageList({ community, space, pages: initialPages, canManagePages, progress = null, program }: PageListProps) {
+export function PageList({
+  community,
+  space,
+  pages: initialPages,
+  canManagePages,
+  canMakeProgram = false,
+  progress = null,
+  program,
+}: PageListProps) {
   const { showToast } = useAppData();
   const isVisitor = useIsVisitor();
   const [pages, setPages] = useState<Page[]>(initialPages);
@@ -252,6 +265,8 @@ export function PageList({ community, space, pages: initialPages, canManagePages
           {...(canManagePages ? { actions: rowActions } : {})}
         />
       )}
+
+      {canMakeProgram && isCourse && items.length > 0 && <ProgramFromCourse community={community} course={space} />}
 
       {canManagePages && (
         <PageEditor
