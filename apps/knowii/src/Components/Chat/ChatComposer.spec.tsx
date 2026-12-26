@@ -48,6 +48,21 @@ describe('the button "Send" (#1582)', () => {
   });
 });
 
+describe('a window that gets lower', () => {
+  it('keeps the field in view while the member writes in it, and moves nothing for a member who reads', async () => {
+    const show = vi.fn();
+    const { field } = renderComposer();
+    field.scrollIntoView = show;
+    fireEvent(window, new Event('resize'));
+    expect(show).not.toHaveBeenCalled();
+
+    await userEvent.click(field);
+    show.mockClear();
+    fireEvent(window, new Event('resize'));
+    expect(show).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+  });
+});
+
 describe('the text of the field (#1582)', () => {
   it.each([
     ['after the sent text', ' and two', 'and two'],

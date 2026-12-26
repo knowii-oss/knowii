@@ -98,6 +98,17 @@ export function ChatComposer({
     }
   }, [autoFocus]);
 
+  // The window gets lower while the member writes (a phone that turns, a keyboard that grows): the field stays in it
+  useEffect(() => {
+    const show = () => {
+      if (textarea.current !== null && document.activeElement === textarea.current) {
+        textarea.current.scrollIntoView({ block: 'nearest' });
+      }
+    };
+    window.addEventListener('resize', show);
+    return () => window.removeEventListener('resize', show);
+  }, []);
+
   // The cleanup runs while the field is still in the page, so it sees the focus in it
   useLayoutEffect(() => {
     const element = container.current;
