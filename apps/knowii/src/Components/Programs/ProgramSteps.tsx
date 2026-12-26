@@ -35,7 +35,7 @@ export function ProgramSteps({ community, stage, program, follow }: ProgramSteps
   const isDone = (step: ProgramStep) => mine?.pending[step.cuid] ?? step.done;
 
   const itemOf = (step: ProgramStep): StepListItem => {
-    const item = stepListItem(community, step);
+    const item = stepListItem(community, step, program);
     if (!mine) {
       return item;
     }

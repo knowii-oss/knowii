@@ -152,7 +152,7 @@ class ProgramController extends Controller
 
     /**
      * "Continue" (#1864, design 4.3): the server computes the step at the click, so a page that is open since yesterday and a
-     * bookmark lead to the right one. A step to a web address leads to its row on the page of the program: this route never
+     * bookmark lead to the right one, with the program beside it (#1866). A step to a web address leads to its row on the page of the program: this route never
      * leaves the application. Without a start, or with nothing left to open, it leads to the page of the program.
      */
     public function continue(Request $request, string $communitySlug, string $programSlug): RedirectResponse
@@ -163,7 +163,7 @@ class ProgramController extends Controller
 
         $page = $step?->view?->page;
         $address = $page !== null
-            ? route('pages.show', ['communitySlug' => $community->slug, 'spaceSlug' => $page->space->slug, 'pageSlug' => $page->slug])
+            ? route('pages.show', ['communitySlug' => $community->slug, 'spaceSlug' => $page->space->slug, 'pageSlug' => $page->slug, 'program' => $program->slug])
             : route('programs.show', ['communitySlug' => $community->slug, 'programSlug' => $program->slug]).($step === null ? '' : '#step-'.$step->cuid);
 
         return redirect()->to($address, Response::HTTP_SEE_OTHER, ['Cache-Control' => 'no-store, private']);

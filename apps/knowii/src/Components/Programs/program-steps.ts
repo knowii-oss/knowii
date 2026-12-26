@@ -7,15 +7,25 @@ type CommunityAddress = Pick<Community, 'slug'>;
 
 /**
  * The address of a step: the page or the lesson in its space, or the web address of a link. Undefined for a closed step, and
- * for an address that is not http or https
+ * for an address that is not http or https. For a person who started the program, the page of the step has the program beside
+ * it (#1866)
  */
-export function stepHref(community: CommunityAddress, { target }: ProgramStep): string | undefined {
+export function stepHref(
+  community: CommunityAddress,
+  { target }: ProgramStep,
+  program?: Pick<Program, 'slug' | 'progress'>,
+): string | undefined {
   if (target === undefined) {
     return undefined;
   }
   return target.type === 'link'
     ? (safeHttpUrl(target.url) ?? undefined)
-    : route(PAGE_URL, { communitySlug: community.slug, spaceSlug: target.space.slug, pageSlug: target.slug });
+    : route(PAGE_URL, {
+        communitySlug: community.slug,
+        spaceSlug: target.space.slug,
+        pageSlug: target.slug,
+        ...(program?.progress?.started_at ? { program: program.slug } : {}),
+      });
 }
 
 /**
@@ -61,8 +71,8 @@ export const lockedSpaceHref = (community: CommunityAddress, space: Pick<LockedS
 /**
  * A step as the list of the toolkit shows it. A closed step has the words of the managers or, without them, its type only
  */
-export function stepListItem(community: CommunityAddress, step: ProgramStep): StepListItem {
-  const href = stepHref(community, step);
+export function stepListItem(community: CommunityAddress, step: ProgramStep, program?: Program): StepListItem {
+  const href = stepHref(community, step, program);
   const item: StepListItem = {
     id: step.cuid,
     title: step.title ?? PROGRAM_WORDS.closedStep(step.type),
@@ -95,6 +105,79 @@ export const shownSteps = (steps: ProgramStep[]): ProgramStep[] => steps.filter(
  */
 export const goneStepsOf = ({ stages = [] }: Program): number =>
   stages.flatMap((stage) => stage.steps).filter((step) => step.gone === true).length;
+
+/**
+ * The steps of the path, one stage after the other
+ */
+const pathOf = ({ stages = [] }: Program): ProgramStep[] => stages.flatMap((stage) => shownSteps(stage.steps));
+
+/**
+ * The step whose page this is. Null when the program does not hold it any more
+ */
+export const stepOfPage = (program: Program, pageCuid: string): ProgramStep | null =>
+  pathOf(program).find(({ target }) => target?.type === 'page' && target.cuid === pageCuid) ?? null;
+
+/**
+ * The number of a required step in the whole path. A closed step keeps its number
+ */
+export const stepNumber = (program: Program, step: ProgramStep): number =>
+  pathOf(program)
+    .filter((other) => other.required)
+    .findIndex((other) => other.cuid === step.cuid) + 1;
+
+/**
+ * Where a step is in the path: "Step 4 of 8", or "Optional step, after step 4"
+ */
+export function stepPlace(program: Program, step: ProgramStep): string {
+  const path = pathOf(program);
+  const required = path.filter((other) => other.required);
+  if (step.required) {
+    return PROGRAM_WORDS.stepOf(stepNumber(program, step), required.length);
+  }
+  const at = path.findIndex((other) => other.cuid === step.cuid);
+  return PROGRAM_WORDS.optionalStep(path.slice(0, at).filter((other) => other.required).length);
+}
+
+export interface WayOn {
+  /**
+   * The next step that this person can open, whether it is done or not. An optional one only from an optional one
+   */
+  next: ProgramStep | null;
+  /**
+   * The required steps that the way goes past, because they are closed for this person. Without a next step: those that are left
+   */
+  passed: ProgramStep[];
+  /**
+   * The page of the program before this one. A web address has no page here
+   */
+  previous: ProgramStep | null;
+  /**
+   * The other required steps that are open and not done
+   */
+  left: ProgramStep[];
+}
+
+/**
+ * The way through the path from one step (#1866, design 6.3): to the next space and to the next stage too
+ */
+export function wayOn(program: Program, step: ProgramStep): WayOn {
+  const path = pathOf(program);
+  const at = path.findIndex((other) => other.cuid === step.cuid);
+  const isOnTheWay = (other: ProgramStep) => isOpen(other) && (other.required || !step.required);
+  const after = path.slice(at + 1);
+  const nextAt = after.findIndex(isOnTheWay);
+  return {
+    next: after[nextAt] ?? null,
+    passed: after.slice(0, nextAt < 0 ? undefined : nextAt).filter((other) => other.required && !isOpen(other)),
+    previous: path.slice(0, at).findLast((other) => isOnTheWay(other) && other.type !== 'link') ?? null,
+    left: path.filter((other) => other.required && isOpen(other) && !other.done && other.cuid !== step.cuid),
+  };
+}
+
+/**
+ * A web address that is not http or https opens nothing
+ */
+const isOpen = ({ target }: ProgramStep): boolean => target !== undefined && (target.type !== 'link' || safeHttpUrl(target.url) !== null);
 
 /**
  * Where a person starts: the first required step that is open for them

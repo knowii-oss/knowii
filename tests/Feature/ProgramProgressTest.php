@@ -411,7 +411,7 @@ test('the address of "Continue" leads to the step, and it becomes the step that 
     progressStart();
     $this->travel(2)->hours();
     progressVisit('/continue')->assertStatus(303)
-        ->assertRedirect(route('pages.show', ['communitySlug' => $this->community->slug, 'spaceSlug' => $this->guides->slug, 'pageSlug' => $page->page->slug]))
+        ->assertRedirect(route('pages.show', ['communitySlug' => $this->community->slug, 'spaceSlug' => $this->guides->slug, 'pageSlug' => $page->page->slug, 'program' => $this->program->slug]))
         ->assertHeader('Cache-Control', 'no-store, private');
     expect(progressEnrolment())->last_step_id->toBe($page->id)->last_activity_at->equalTo(now())->toBeTrue();
 

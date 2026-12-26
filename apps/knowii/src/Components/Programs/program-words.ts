@@ -114,6 +114,36 @@ export const PROGRAM_WORDS = {
   didIt: 'Did it?',
   markAsDone: 'Mark as done',
 
+  // The page of a step, with the program beside it (#1866)
+  outline: 'Steps of the program',
+  stepOf: (number: number, total: number) => `Step ${number} of ${total}`,
+  optionalStep: (after: number) => (after === 0 ? 'Optional step, before step 1' : `Optional step, after step ${after}`),
+  goOn: 'Go on',
+  // Before the title of the step that the button opens. "Done" when the press marks this step too
+  doneNext: 'Done, next:',
+  doneBack: 'Done, go back to:',
+  goBack: 'Go back to:',
+  inSpace: (space: string) => sentence`in ${space}`,
+  inNewTab: 'in a new tab',
+  previous: 'Previous',
+  // "Step 4", in a line about its mark
+  thisStep: (number: number | null) => (number === null ? 'This step' : `Step ${number}`),
+  isDone: (step: string) => `${step} is done`,
+  notMarked: (step: string) => `${step} is not marked as done.`,
+  tryAgain: 'Try again',
+  notOpenYet: (numbers: number[]) =>
+    numbers.length === 1
+      ? `Step ${numbers[0]} is not open for you yet.`
+      : `Steps ${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)} are not open for you yet.`,
+  lastStep: 'This is the last step.',
+  lastOpenStep: 'This is the last step that is open for you.',
+  stepsLeft: (count: number) => (count === 1 ? '1 step before it is not done yet.' : `${count} steps before it are not done yet.`),
+  // After a web address opened from the page of the step before it
+  inOtherTab: (place: string) => `${place}, open in another tab`,
+  goOnFromHere: 'Did it? Then go on from here.',
+  openAgain: 'Open it again',
+  notYourStep: 'This page is not a step of your program any more.',
+
   // The marks
   pressTheNumber: 'Did a step? Press its number.',
   pressThisNumber: 'Did it? Press its number.',
