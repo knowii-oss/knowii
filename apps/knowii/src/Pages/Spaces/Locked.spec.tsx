@@ -203,6 +203,9 @@ describe('"Try it first" on the lock page (#1881, free-preview.md 9.6)', () => {
       ['What a note is for', '/pages.show/atlas/advanced-course/b'],
       ['Link two notes', '/pages.show/atlas/advanced-course/a'],
     ]);
+    within(block)
+      .getAllByRole('link')
+      .forEach((link) => expect(link).toHaveClass('min-h-11'));
     expect(screen.getByText('Six weeks.').compareDocumentPosition(block)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(block.compareDocumentPosition(screen.getByRole('region', { name: 'Ways in' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations).toEqual(

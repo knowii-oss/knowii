@@ -379,6 +379,53 @@ describe('the pages of the free lessons leave the history when a mark may be gon
     await visit(HOME, harbour());
     expect(order[0]).toBe('clear');
   });
+
+  it('when "Back" leads from outside to the lesson: only that one shows, and the server gives each other page', async () => {
+    await readBoth();
+    await visit('/dashboard', { auth: { user: { cuid: 'ada' } } }, { component: 'Dashboard' });
+    takeMarksAway();
+
+    // The limit: a page outside the community does not hear of the change
+    await back();
+    expect(order).toContain(`show ${SECOND}`);
+    expect(asked).toEqual([]);
+
+    await visit(HOME, harbour());
+    await back();
+    expect(asked).toEqual([SECOND]);
+    await back();
+    expect(asked).toEqual([FIRST]);
+  });
+
+  it('at the first page of a new document, from what the tab stored', async () => {
+    await readBoth();
+    expect(JSON.parse(window.sessionStorage.getItem(HISTORY_SPACES_KEY) ?? '')).toHaveProperty('harbour.freeLesson', true);
+
+    vi.resetModules();
+    const afterLoad = await import('./history-spaces');
+    const { router: routerOfTheDocument } = await import('@inertiajs/react');
+    const clear = vi.spyOn(routerOfTheDocument, 'clearHistory');
+    afterLoad.startHistoryOfReadableSpaces({ component: 'Spaces/Show', props: harbour() })();
+    expect(clear).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the page that a visit from outside opens', async () => {
+    await visit('/dashboard', { auth: { user: { cuid: 'ada' } } }, { component: 'Dashboard' });
+    await visit(FIRST, harbour(), { component: 'SpacePages/Preview' });
+    await visit(HOME, harbour());
+    await back();
+    expect(order).toContain(`show ${FIRST}`);
+    expect(asked).toEqual([]);
+  });
+
+  it('also a lock page that lists free lessons', async () => {
+    const course = '/community/library/space/vault';
+    const library = propsOf({ community: 'library', spaces: ['books', { locked: 'vault' }] });
+    await visit(course, { ...library, freePreviews: [] }, { component: 'Spaces/Locked', status: 403 });
+    expect(forgetFreeLessons('library')).toBe(false);
+    await visit(course, { ...library, freePreviews: [{ cuid: 'first' }] }, { component: 'Spaces/Locked', status: 403 });
+    expect(forgetFreeLessons('library')).toBe(true);
+  });
 });
 
 describe('the typed texts of a chat go with the access (#1582)', () => {

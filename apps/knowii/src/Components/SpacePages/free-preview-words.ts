@@ -27,6 +27,8 @@ export const FREE_PREVIEW_WORDS = {
   hasQuiz: (kind: FreePreviewKind) => `This ${kind} also has a quiz. It is not in the free preview.`,
   freeOf: (kind: FreePreviewKind, space: string) =>
     kind === 'lesson' ? sentence`This is a free lesson of ${space}.` : sentence`This is a free page of ${space}.`,
+  notMarked: 'This lesson is not marked as done.',
+  stillMarked: 'This lesson is still marked as done.',
   tryFirst: 'Try it first',
   freeFor: (kind: FreePreviewKind, count: number, community: string) => {
     if (kind === 'lesson') {

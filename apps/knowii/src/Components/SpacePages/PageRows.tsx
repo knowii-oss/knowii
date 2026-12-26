@@ -62,6 +62,7 @@ export function PageRows({ pages, href, progress = null, currentCuid, rowProps, 
           );
         }
         const isCurrent = page.cuid === currentCuid;
+        const hasLabel = !isOutline && page.free_preview === true;
         return (
           <li
             key={page.cuid}
@@ -90,13 +91,15 @@ export function PageRows({ pages, href, progress = null, currentCuid, rowProps, 
                 className={cn(
                   'touch-target min-w-0 wrap-anywhere hover:underline',
                   isOutline && 'py-0.5',
+                  // Without the label beside it, the link fills the row
+                  !hasLabel && 'grow',
                   (!isOutline || isCurrent) && 'font-bold',
                 )}
               >
                 <span dir="auto">{page.title}</span>
                 {progress && <span className="sr-only">{done.has(page.cuid) ? ' (done)' : ' (not done)'}</span>}
               </Link>
-              {!isOutline && page.free_preview === true && <Badge variant="info">{FREE_PREVIEW_WORDS.label}</Badge>}
+              {hasLabel && <Badge variant="info">{FREE_PREVIEW_WORDS.label}</Badge>}
             </span>
             {page.video && (
               <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
