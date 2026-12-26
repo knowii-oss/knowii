@@ -6,6 +6,8 @@ use App\Http\Resources\LockedSpaceResource;
 use App\Models\Community;
 use App\Models\Space;
 use App\Models\SpaceLockScreen;
+use App\Models\User;
+use App\Support\PreviewAccess;
 use App\Support\SpaceTree;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -20,7 +22,7 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
  * space. Never for a request that expects JSON: it keeps the answer of before.
  *
  * The props hold the community, the navigation, the locked shape of the space and its lock screen as a member without
- * access reads it (the answer of `GET .../lock-screen`), and nothing else of the space.
+ * access reads it (the answer of `GET .../lock-screen`), its free previews (#1881), and nothing else of the space.
  */
 final class LockedSpaceException extends AccessDeniedHttpException
 {
@@ -34,6 +36,7 @@ final class LockedSpaceException extends AccessDeniedHttpException
         JsonResource::withoutWrapping();
 
         $space = $this->space;
+        $reader = $request->user();
 
         // WARNING: The props passed here must remain aligned with the props expected by the page (Pages/Spaces/Locked.tsx)
         return Jetstream::inertia()->render($request, 'Spaces/Locked', [
@@ -43,6 +46,8 @@ final class LockedSpaceException extends AccessDeniedHttpException
             'space' => $space->toResource(LockedSpaceResource::class),
             // Without the large fields: never the source, the switch or a date, also for a reader who writes it elsewhere
             'lockScreen' => SpaceLockScreen::ofSpace($space)->toResource(),
+            // The free lessons of the space (#1881, ADR 0086): their titles and their addresses, and no word of another one
+            'freePreviews' => $reader instanceof User ? PreviewAccess::ofSpace($reader, $space) : [],
         ])->toResponse($request)->setStatusCode(Response::HTTP_FORBIDDEN);
     }
 }

@@ -23,6 +23,8 @@ use Illuminate\Support\Facades\Gate;
  * Every query that finds a free preview (#1881, ADR 0086). `PagePolicy::preview` is the rule for one page, and
  * `readableBy()` is the same rule for the database. A page that is not free and one that does not exist take the same way
  * here, with the same queries and the same answer.
+ *
+ * @phpstan-type PreviewSpace array{cuid: string, name: string, slug: string, emoji: string, type: KnowiiSpaceType, space_group_cuid: string|null, locked: true}|array{name: string, slug: string, type: KnowiiSpaceType, locked: false}
  */
 final class PreviewAccess
 {
@@ -70,19 +72,20 @@ final class PreviewAccess
      * The items of a list: what an address needs, the title and the space (design 10)
      *
      * @param  Collection<int, Page>  $pages  With their spaces and the access groups of these
-     * @return list<array{cuid: string, slug: string, title: string, type: string, space: array<string, mixed>}>
+     * @return list<array{cuid: string, slug: string, title: string, type: string, space: PreviewSpace}>
      */
     public static function toList(User $reader, Community $community, Collection $pages): array
     {
         return CommunityRoles::withKnownAdmins($community, [$reader->id], static function () use ($reader, $community, $pages): array {
+            /** @var array<int, PreviewSpace> $spaces */
             $spaces = [];
+            $items = [];
             foreach ($pages as $page) {
-                $spaces[$page->space_id] ??= self::spaceFor($reader, $page->space->setRelation('community', $community));
+                $space = $spaces[$page->space_id] ??= self::spaceFor($reader, $page->space->setRelation('community', $community));
+                $items[] = ['cuid' => $page->cuid, 'slug' => $page->slug, 'title' => $page->title, 'type' => self::typeOf($page->space), 'space' => $space];
             }
 
-            return array_values($pages->map(static fn (Page $page): array => [
-                'cuid' => $page->cuid, 'slug' => $page->slug, 'title' => $page->title, 'type' => self::typeOf($page->space), 'space' => $spaces[$page->space_id],
-            ])->all());
+            return $items;
         });
     }
 
@@ -129,7 +132,7 @@ final class PreviewAccess
      * What a reader of a free preview learns of its space (design 5.1): the locked shape when the managers show the space
      * locked to them, else the words that the address of the page holds
      *
-     * @return array{cuid: string, name: string, slug: string, emoji: string, type: KnowiiSpaceType, space_group_cuid: string|null, locked: true}|array{name: string, slug: string, type: KnowiiSpaceType, locked: false}
+     * @return PreviewSpace
      */
     public static function spaceFor(User $reader, Space $space): array
     {
@@ -169,7 +172,6 @@ final class PreviewAccess
             ->groupBy('space_id')->selectRaw('space_id, count(*) AS free')->pluck('free', 'space_id');
         foreach ($spaces as $space) {
             $space->setAttribute('free_previews_count', $counts->get($space->id, 0));
-            $space->syncOriginalAttribute('free_previews_count');
         }
     }
 

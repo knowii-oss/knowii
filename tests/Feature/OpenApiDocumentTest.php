@@ -101,6 +101,9 @@ test('every write operation documents its request body', function () {
         // "I have the result", and a program from a course (#1865): the stage and the course are in the path
         'PUT /v1/communities/{community}/programs/{program}/stages/{stage}/result',
         'POST /v1/communities/{community}/programs/from-course/{course}',
+        // A free preview, and the own mark on it (#1881): the page is in the path
+        'PUT /v1/communities/{community}/spaces/{space}/pages/{page}/free-preview',
+        'PUT /v1/communities/{community}/free-previews/{previewPage}/done',
         // Join an open community (#1486): the person is the signed-in account, the community is in the path
         'POST /v1/communities/{community}/membership',
         // Follow or mute a thread (#1475): the thread is in the path

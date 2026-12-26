@@ -35,6 +35,7 @@ const PAGES: Record<string, boolean> = {
   'Programs/Show': true,
   'Reports/Index': true,
   'Resources/Show': true,
+  'SpacePages/Preview': true,
   'SpacePages/Show': true,
   'Spaces/LockScreenEditor': true,
   'Spaces/Locked': true,

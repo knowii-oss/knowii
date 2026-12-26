@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Inertia;
 
 use App\Contracts\Notifications\TracksSpaceVisits;
 use App\Enums\KnowiiSpaceType;
+use App\Http\Resources\FreePreviewResource;
+use App\Models\Community;
 use App\Models\Page;
 use App\Support\CourseProgress;
 use App\Support\ProgramContext;
@@ -13,22 +15,28 @@ use App\Support\SpaceTree;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Response;
 use Laravel\Jetstream\Jetstream;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
  * A page of a page space (#1179), or a lesson of a course space (#1188), with links to the previous and the next one.
  * Sections are headings: they have no page, and the navigation skips them. A lesson also carries the outline of its
  * course (#1592): the list that the course page shows to the same reader. With a program that the reader started in the address
- * (`?program=`), the program is beside the page, in the place of the course (#1866).
+ * (`?program=`), the program is beside the page, in the place of the course (#1866). A member who does not read the space reads
+ * a free lesson of it in a page of its own (#1881).
  */
 class PageController extends Controller
 {
-    public function show(Request $request, string $communitySlug, string $spaceSlug, string $pageSlug): Response
+    public function show(Request $request, string $communitySlug, string $spaceSlug, string $pageSlug): Response|SymfonyResponse
     {
         // The access to the space comes first: the type of a space that the reader cannot read never leaves
-        [$community, $space] = SpaceAccess::forPage($request, $communitySlug, $spaceSlug);
+        [$community, $space, $free] = SpaceAccess::forPageOfSpace($request, $communitySlug, $spaceSlug, $pageSlug);
+        if ($free !== null) {
+            return $this->preview($request, $community, $free);
+        }
         abort_unless(in_array($space->type, [KnowiiSpaceType::Pages, KnowiiSpaceType::Course], true), 404);
 
         // A member who opens the space has visited it: the dot of the navigation goes (#1476). Before the navigation is built
@@ -47,6 +55,9 @@ class PageController extends Controller
         $section = $rows->takeUntil(fn (Page $row) => $row->id === $found->id)->filter(fn (Page $row) => $row->isSection())->last();
 
         $page = $space->pages()->with('author')->findOrFail($found->id);
+        // PageResource asks who manages the pages of the space: no query for it
+        $rows->each(static fn (Page $row) => $row->setRelation('space', $space));
+        $page->setRelation('space', $space);
         $neighbour = static fn (?Page $other) => $other === null ? null : ['title' => $other->title, 'slug' => $other->slug];
 
         $user = $request->user();
@@ -86,5 +97,34 @@ class PageController extends Controller
                 'canManagePages' => Gate::check('managePages', $space),
             ],
         ]);
+    }
+
+    /**
+     * A free lesson, for a member who does not read its space (#1881, ADR 0086, design 5.1): the lesson, its files and the
+     * program that the reader started, and nothing else of the space. No visit of the space is written
+     */
+    private function preview(Request $request, Community $community, Page $page): SymfonyResponse
+    {
+        $beside = ProgramContext::of($request->user(), $community, $page, $request->query('program'), isPreview: true);
+        $beside->followVisit($request);
+
+        JsonResource::withoutWrapping();
+        $lesson = $page->toResource(FreePreviewResource::class)->resolve($request);
+
+        // WARNING: aligned with the props of the page (Pages/SpacePages/Preview.tsx)
+        $response = Jetstream::inertia()->render($request, 'SpacePages/Preview', [
+            'community' => $community->toResource()->withLargeFields(),
+            'spaceGroups' => SpaceTree::forNavigation($community, $request->user(), $request),
+            'page' => Arr::except($lesson, ['materials', 'has_quiz', 'done', 'space']),
+            'materials' => $lesson['materials'],
+            'hasQuiz' => $lesson['has_quiz'],
+            'done' => $lesson['done'],
+            'space' => $lesson['space'],
+            ...$beside->toProps(),
+        ])->toResponse($request);
+        // Closed again at the next request when the mark goes: no copy stays
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
     }
 }

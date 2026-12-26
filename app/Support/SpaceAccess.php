@@ -7,7 +7,9 @@ use App\Enums\KnowiiNoAccessKind;
 use App\Exceptions\LockedSpaceException;
 use App\Exceptions\NoAccessException;
 use App\Models\Community;
+use App\Models\Page;
 use App\Models\Space;
+use App\Policies\PagePolicy;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
@@ -26,6 +28,8 @@ use Illuminate\Support\Facades\Gate;
  *    that the space exists, never what is in it. When the managers show the space locked (`SpacePolicy::viewLocked`,
  *    #1421, ADR 0082), the refusal of a page is the lock page (`LockedSpaceException`), and `{lockedSpace}` lets the member
  *    read the lock screen. The API under `{space}` and a request that expects JSON keep the refusal.
+ * 3. One thing of a closed space can be open: a free preview, at the address of its page (`forPageOfSpace`, #1881, ADR 0086)
+ *    and under `/free-previews` in the API (PreviewAccess). The space stays closed.
  */
 final class SpaceAccess
 {
@@ -92,6 +96,35 @@ final class SpaceAccess
         $community = Community::query()->where('slug', $communitySlug)->firstOrFail();
 
         return [$community, self::readable($request, $community, $community->spaces()->where('slug', $spaceSlug)->first(), $spaceSlug, page: true)];
+    }
+
+    /**
+     * As forPage(), for the page of a lesson or of a page (#1881, ADR 0086, design 5.2): the third value is the page itself
+     * when a member who does not read the space reads this one as a free preview, else null. A page that is not free and one
+     * that does not exist go on to the answer of forPage(), with the same queries
+     *
+     * @return array{0: Community, 1: Space, 2: Page|null}
+     *
+     * @throws AuthorizationException
+     */
+    public static function forPageOfSpace(Request $request, string $communitySlug, string $spaceSlug, string $pageSlug): array
+    {
+        $community = Community::query()->where('slug', $communitySlug)->firstOrFail();
+        $space = $community->spaces()->where('slug', $spaceSlug)->first();
+        $reader = $request->user();
+
+        if ($space !== null && $reader !== null) {
+            $space->setRelation('community', $community);
+            if (PagePolicy::canHoldPreviews($space)) {
+                // Who reads the space gets the page of the space, also for a free one
+                $free = Gate::forUser($reader)->allows('view', $space) ? null : PreviewAccess::bySlug($reader, $space, $pageSlug);
+                if ($free !== null) {
+                    return [$community, $space, $free];
+                }
+            }
+        }
+
+        return [$community, self::readable($request, $community, $space, $spaceSlug, page: true), null];
     }
 
     /**
