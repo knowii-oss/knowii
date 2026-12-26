@@ -1,6 +1,6 @@
 import type { MouseEvent } from 'react';
 import { Link } from '@inertiajs/react';
-import type { Community, NavigationSpaceGroup, Page } from '@knowii/common';
+import type { ApiResult, Community, NavigationSpaceGroup, Page } from '@knowii/common';
 import { PAGE_URL } from '@knowii/common';
 import { FaArrowLeft, FaCheck, FaCircleCheck } from 'react-icons/fa6';
 import { Button, cn, useAccountTimeZone } from '@/Components/ui';
@@ -21,9 +21,9 @@ export interface LessonEndProps {
    */
   done: boolean;
   /**
-   * Marks the lesson. False: it did not work, and the person has the message
+   * Marks the lesson. The end gives the message when it did not work
    */
-  onMark: (done: boolean) => Promise<boolean>;
+  onMark: (done: boolean) => Promise<ApiResult<unknown>>;
   /**
    * What the person still has to do in the quiz of this lesson. Null: nothing, or there is no quiz
    */
@@ -38,7 +38,7 @@ export interface LessonEndProps {
 export function LessonEnd({
   community,
   spaceGroups,
-  beside: { program, step },
+  beside: { program, step, follow },
   course,
   done: stored,
   onMark,
@@ -50,9 +50,12 @@ export function LessonEnd({
   const at = lessons.findIndex((lesson) => lesson.cuid === course.current);
   const lessonsLeft = lessons.filter((other, index) => index !== at && !course.completed.includes(other.cuid));
   const { wanted, goingOn, ask, goOn } = useMarks(async (_lesson, wish) => {
-    const worked = await onMark(wish);
-    // The answer is about the lesson: the last one makes the step done
-    return worked && wish && lessonsLeft.length === 0 && settle(program, withStepDone(program, step)) ? 'stay' : worked;
+    const worked = await follow.markLesson(PROGRAM_WORDS.thisLesson(at + 1), wish, () => onMark(wish));
+    // The answer is about the lesson: the last one makes the step done. When it is the last mark, the end has no large way on
+    if (worked && wish && lessonsLeft.length === 0) {
+      settle(program, withStepDone(program, step));
+    }
+    return worked;
   });
   const { target } = step;
   const lesson = lessons[at];

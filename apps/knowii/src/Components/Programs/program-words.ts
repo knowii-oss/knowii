@@ -145,6 +145,7 @@ export const PROGRAM_WORDS = {
 
   // Somebody changed the program while the person marked a step
   stepGone: 'This step is not in the program any more.',
+  lessonGone: 'You cannot open this lesson any more.',
   stepClosed: 'This step is not open for you any more.',
   programChanged: 'The program changed. Try again.',
   // Why something did not work, for each answer of the server that says nothing to a person

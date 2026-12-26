@@ -46,7 +46,15 @@ vi.mock('@/Layouts/AppLayout', () => ({
 vi.mock('@/Components/Spaces/CommunityShell', () => ({ CommunityShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock('@/Components/Spaces/SpaceHeader', () => ({ SpaceHeader: ({ space }: { space: Space }) => <h1>{space.name}</h1> }));
 vi.mock('@/Components/Comments/CommentSection', () => ({ CommentSection: () => <p>The comments</p> }));
-vi.mock('@/Components/Chat/ChatSpace', () => ({ ChatSpace: () => <p>The chat</p> }));
+vi.mock('@/Components/Chat/ChatSpace', () => ({
+  ChatSpace: () => (
+    <>
+      <p>The chat</p>
+      <input aria-label="Message" />
+    </>
+  ),
+}));
+vi.mock('@/Components/SpacePages/LessonQuiz', () => ({ LessonQuiz: () => <p>The quiz</p> }));
 vi.mock('@/Components/SpacePages/CourseMaterials', () => ({ CourseMaterials: () => null }));
 
 Element.prototype.scrollIntoView = () => undefined;
@@ -146,64 +154,62 @@ const program = (all: ProgramStep[]) => {
 };
 const LINE = { title: 'Notes that work', slug: 'notes-that-work', step: 2 };
 
-const showEvent = (all: ProgramStep[] | null) =>
-  inApp(
-    <EventPage
-      community={community}
-      space={LIVE}
-      spaceGroups={spaceGroups}
-      event={eventFixture('call', 'The first call')}
-      {...noComments}
-      permissions={
-        { canComment: false, canModerate: false, canUpdate: false, canDelete: false } as React.ComponentProps<
-          typeof EventPage
-        >['permissions']
-      }
-      deleteReaderName={null}
-      program={all && program(all)}
-      inProgram={all ? null : LINE}
-    />,
-  );
-const showResource = (all: ProgramStep[] | null) =>
-  inApp(
-    <ResourcePage
-      community={community}
-      space={LIBRARY}
-      spaceGroups={spaceGroups}
-      resource={
-        {
-          cuid: 'talk',
-          slug: 'talk',
-          name: 'A talk',
-          curator: null,
-          resource: { name: 'A talk', excerpt: null, url: 'https://example.com/talk', keywords: [], description: null, published_at: null },
-        } as unknown as CommunityResource
-      }
-      {...noComments}
-      article={null}
-      permissions={{ canComment: false, canModerate: false, canCapture: false, canUpdate: false, canDelete: false }}
-      program={all && program(all)}
-      inProgram={all ? null : LINE}
-    />,
-  );
-const showSpace = (all: ProgramStep[] | null, space = HELLO, lessonsDone: string[] | null = null) =>
-  inApp(
-    <SpacePage
-      community={community}
-      space={space}
-      spaceGroups={spaceGroups}
-      permissions={{ canManageSpaces: false } as React.ComponentProps<typeof SpacePage>['permissions']}
-      posts={null}
-      resources={null}
-      events={null}
-      eventsScope={null}
-      pages={lessonsDone && LESSONS}
-      progress={lessonsDone && progressOf(lessonsDone)}
-      chat={space === HELLO ? { messages: [], has_more: false, first_unread_cuid: null } : null}
-      program={all && program(all)}
-      inProgram={all ? null : LINE}
-    />,
-  );
+const eventPage = (all: ProgramStep[] | null) => (
+  <EventPage
+    community={community}
+    space={LIVE}
+    spaceGroups={spaceGroups}
+    event={eventFixture('call', 'The first call')}
+    {...noComments}
+    permissions={
+      { canComment: false, canModerate: false, canUpdate: false, canDelete: false } as React.ComponentProps<typeof EventPage>['permissions']
+    }
+    deleteReaderName={null}
+    program={all && program(all)}
+    inProgram={all ? null : LINE}
+  />
+);
+const showEvent = (...args: Parameters<typeof eventPage>) => inApp(eventPage(...args));
+const resourcePage = (all: ProgramStep[] | null) => (
+  <ResourcePage
+    community={community}
+    space={LIBRARY}
+    spaceGroups={spaceGroups}
+    resource={
+      {
+        cuid: 'talk',
+        slug: 'talk',
+        name: 'A talk',
+        curator: null,
+        resource: { name: 'A talk', excerpt: null, url: 'https://example.com/talk', keywords: [], description: null, published_at: null },
+      } as unknown as CommunityResource
+    }
+    {...noComments}
+    article={null}
+    permissions={{ canComment: false, canModerate: false, canCapture: false, canUpdate: false, canDelete: false }}
+    program={all && program(all)}
+    inProgram={all ? null : LINE}
+  />
+);
+const showResource = (...args: Parameters<typeof resourcePage>) => inApp(resourcePage(...args));
+const spacePage = (all: ProgramStep[] | null, space = HELLO, lessonsDone: string[] | null = null) => (
+  <SpacePage
+    community={community}
+    space={space}
+    spaceGroups={spaceGroups}
+    permissions={{ canManageSpaces: false } as React.ComponentProps<typeof SpacePage>['permissions']}
+    posts={null}
+    resources={null}
+    events={null}
+    eventsScope={null}
+    pages={lessonsDone && LESSONS}
+    progress={lessonsDone && progressOf(lessonsDone)}
+    chat={space === HELLO ? { messages: [], has_more: false, first_unread_cuid: null } : null}
+    program={all && program(all)}
+    inProgram={all ? null : LINE}
+  />
+);
+const showSpace = (...args: Parameters<typeof spacePage>) => inApp(spacePage(...args));
 const LESSONS = [1, 2, 3].map((at) => ({ cuid: `l${at}`, slug: `l${at}`, title: `Lesson ${at}`, kind: 'page' })) as unknown as Page[];
 const progressOf = (done: string[]): CourseProgress =>
   ({
@@ -243,6 +249,7 @@ const LINK = programStepOf('web', {
 /** The strong look of the one thing to do. The others have the quiet one */
 const isStrong = (control: HTMLElement) => control.classList.contains('bg-secondary');
 const COMPLETED = 'You completed this program.';
+const NOTHING_NOW = 'You did everything that you can do now.';
 const button = (name: string) => screen.getByRole('button', { name });
 const violations = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations;
 /** A mark whose answer comes when the test says it */
@@ -487,7 +494,7 @@ describe('a step that is a whole space (#1865)', () => {
     markStep.mockResolvedValue({ ok: false, status: 500, message: 'This did not work', errors: {} });
     showSpace([FIRST, SPACE, LAST]);
     await userEvent.click(button('Mark as done'));
-    expect(await screen.findByText(/^Step 2 is not marked as done/)).toBeInTheDocument();
+    expect(await screen.findByText('This did not work. Try again in a moment.')).toBeInTheDocument();
     expect(button('Mark as done')).toBeInTheDocument();
   });
 
@@ -539,7 +546,7 @@ describe('a step that is a whole space (#1865)', () => {
 
   it('shows the end of the program after the last mark, wherever the step is in the path', async () => {
     showSpace([FIRST, SPACE, { ...LAST, done: true }]);
-    expect(bar().getByText('Only this step is left.')).toBeInTheDocument();
+    expect(bar().getByText('Only this step is left.').parentElement).toHaveTextContent(/^Only this step is left\.$/);
     await userEvent.click(button('Mark as done'));
     // In the bar, and in no message beside it. The way on stays, and it is not the main thing any more
     expect(await screen.findByText(COMPLETED)).toBe(bar().getByText(COMPLETED));
@@ -676,13 +683,58 @@ describe('a lesson of a whole course (#1865)', () => {
     expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['program', 'progress'] }));
   });
 
-  it('stays when the mark is refused', async () => {
-    complete.mockResolvedValue({ ok: false, status: 500, message: 'This did not work', errors: {} });
+  it.each([
+    [401, 'Lesson 1 is not marked as done: you are signed out.'],
+    [403, 'You cannot open this lesson any more.'],
+    [404, 'You cannot open this lesson any more.'],
+    [500, 'This did not work. Try again in a moment.'],
+  ])('stays when the mark is refused with a %i, and says why', async (status, words) => {
+    const ask = vi.fn().mockResolvedValue(new Response(''));
+    vi.stubGlobal('fetch', ask);
+    complete.mockResolvedValue({ ok: false, status, message: 'The text of the server', errors: {} });
     showLesson([FIRST, courseStep(0), LAST], 1, []);
     await userEvent.click(nextLink());
-    expect(await screen.findByText('This did not work')).toBeInTheDocument();
+    expect(await screen.findByText(words)).toBeInTheDocument();
+    expect(screen.queryByText('The text of the server')).toBeNull();
     expect(router.visit).not.toHaveBeenCalled();
     expect(button('Mark as done')).toBeInTheDocument();
+    // The page is asked for once, so the sign-in comes back to it
+    expect(ask).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+    expect(screen.queryAllByRole('link', { name: 'Sign in' })).toHaveLength(status === 401 ? 1 : 0);
+    // The lesson went away or closed: the program is read again
+    expect(router.reload).toHaveBeenCalledTimes([403, 404].includes(status) ? 1 : 0);
+  });
+
+  it('says for an undo that the lesson is still marked', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('')));
+    reopen.mockResolvedValue({ ok: false, status: 401, message: 'Unauthenticated.', errors: {} });
+    showLesson([FIRST, courseStep(1), LAST], 1, ['l1']);
+    await userEvent.click(button('Undo'));
+    expect(await screen.findByText('Lesson 1 is still marked as done: you are signed out.')).toBeInTheDocument();
+  });
+
+  it('has a quiet "Next" that marks nothing until the quiz is passed, also after a mark by hand', async () => {
+    const quiz = { quiz: { cuid: 'q', updated_at: new Date(0) }, result: null } as unknown as React.ComponentProps<
+      typeof LessonPage
+    >['quiz'];
+    complete.mockResolvedValue({ ok: true, message: 'Done', data: progressOf(['l1']) });
+    showLesson([FIRST, courseStep(0), LAST], 1, [], { quiz });
+    const next = () => screen.getByRole('link', { name: /^You did not do the quiz\. Next: Lesson 2/ });
+    expect(isStrong(next())).toBe(false);
+    await userEvent.click(next());
+    expect(complete).not.toHaveBeenCalled();
+    await userEvent.click(button('Mark as done'));
+    expect(await screen.findByText('Lesson 1 is done')).toBeInTheDocument();
+    expect(isStrong(next())).toBe(false);
+  });
+
+  it('says it for the quiz of the only lesson that is left too', () => {
+    const quiz = { quiz: { cuid: 'q', updated_at: new Date(0) }, result: null } as unknown as React.ComponentProps<
+      typeof LessonPage
+    >['quiz'];
+    showLesson([FIRST, courseStep(2)], 3, ['l1', 'l2'], { quiz });
+    expect(end()).toHaveTextContent('This is the last lesson of the course. You did not do the quiz.');
+    expect(isStrong(button('Mark as done'))).toBe(false);
   });
 
   it('leads from the last lesson back to one that is left, and to the next step when none is', async () => {
@@ -750,6 +802,28 @@ describe('a lesson of a whole course (#1865)', () => {
     expect(await violations()).toEqual([]);
   });
 
+  it.each([
+    ['a message about the end after the last lesson', ['l1', 'l3'], 1],
+    ['no message for a lesson that leaves another one', ['l1'], 0],
+  ])('gives %s, when the person is on another page', async (_what, done, messages) => {
+    let give: () => void = () => undefined;
+    complete.mockImplementationOnce(
+      () => new Promise((resolve) => (give = () => resolve({ ok: true, message: 'Done', data: progressOf([...done, 'l2']) }))),
+    );
+    const { rerender } = showLesson([FIRST, courseStep(done.length), { ...LAST, done: true }], 2, done);
+    await userEvent.click(button('Mark as done'));
+    rerender(appOf(<p>Another page</p>));
+    await act(async () => give());
+    expect(complete).toHaveBeenCalledOnce();
+    expect(screen.queryAllByText(COMPLETED)).toHaveLength(messages);
+  });
+
+  it('names the closed steps when the only lesson that is left is not the last one', () => {
+    showLesson([FIRST, courseStep(2), closedStepOf('shut'), { ...LAST, done: true }], 2, ['l1', 'l3']);
+    expect(screen.getByText('Only this step is left of the ones that are open for you.')).toBeInTheDocument();
+    expect(end()).toHaveTextContent('Step 3 is not open for you yet.');
+  });
+
   it('does not say that only this step is left while another lesson of the course is', () => {
     showLesson([FIRST, courseStep(1), { ...LAST, done: true }], 2, ['l1']);
     expect(screen.queryByText('Only this step is left.')).toBeNull();
@@ -803,5 +877,167 @@ describe('a lesson of a whole course (#1865)', () => {
     await userEvent.click(button('Undo'));
     expect(reopen).toHaveBeenCalledExactlyOnceWith('c1', 'basics', 'l1');
     await waitFor(() => expect(button('Mark as done')).toBeInTheDocument());
+  });
+});
+
+const DONE = { ...LAST, done: true };
+const LATER = { ...eventAt(24, 25), cuid: 'later', title: 'The second call' };
+const NOW = eventAt(-0.5, 1);
+
+describe.each([
+  ['an event', NOW, eventPage],
+  ['a resource', RESOURCE, resourcePage],
+  ['a space', SPACE, spacePage],
+])('the end of the program on the page of %s (#1865)', (kind, step, page) => {
+  it('shows where the last mark was made, wherever the step is in the path', async () => {
+    inApp(page([FIRST, step, DONE]));
+    expect(screen.getByText('Only this step is left.')).toBeInTheDocument();
+    // One button for the mark, and a quiet way on
+    expect(screen.getAllByRole('button', { name: 'Mark as done' })).toHaveLength(1);
+    expect(isStrong(button('Mark as done'))).toBe(true);
+    expect(nextLink()).toHaveAccessibleName(/^Next: Use a template/);
+    expect(isStrong(nextLink())).toBe(false);
+
+    await userEvent.click(button('Mark as done'));
+    expect(await screen.findAllByText(COMPLETED)).toHaveLength(1);
+    // A screen reader speaks it: the region was there before
+    expect(screen.getByText(COMPLETED).closest('[role="status"]')).not.toBeNull();
+    expect(screen.getByRole('link', { name: 'See the other programs' })).toBeInTheDocument();
+    expect(screen.queryByText('Only this step is left.')).toBeNull();
+    expect(nextLink()).toHaveAccessibleName(/^Next: Use a template/);
+    expect(isStrong(nextLink())).toBe(false);
+    expect(button('Undo')).toHaveFocus();
+    expect(router.visit).not.toHaveBeenCalled();
+    expect(await violations()).toEqual([]);
+
+    await userEvent.click(button('Undo'));
+    expect(await screen.findByText('Only this step is left.')).toBeInTheDocument();
+    expect(screen.queryByText(COMPLETED)).toBeNull();
+  });
+
+  it('says that nothing is left now, and not that the program is complete, when an event to come is left', async () => {
+    inApp(page([FIRST, step, LATER, DONE]));
+    expect(screen.getByText('Only this step is left.')).toBeInTheDocument();
+    await userEvent.click(button('Mark as done'));
+    expect(await screen.findByText(NOTHING_NOW)).toBeInTheDocument();
+    expect(screen.queryByText(COMPLETED)).toBeNull();
+  });
+
+  it('is a message when the person opened a page without the program before the answer', async () => {
+    const give = later();
+    const { rerender } = inApp(page([FIRST, step, DONE]));
+    await userEvent.click(button('Mark as done'));
+    rerender(appOf(<p>Another page</p>));
+    await give();
+    expect(await screen.findByText(COMPLETED)).toBeInTheDocument();
+  });
+
+  it('is not there again on a page that the person reads later', () => {
+    inApp(page([FIRST, { ...step, done: true }, DONE]));
+    expect(screen.queryByText(COMPLETED)).toBeNull();
+    expect(nextLink()).toHaveAccessibleName(/^Next: Use a template/);
+  });
+
+  it('gives the way to sign in when a mark is refused for it, with this page in its address', async () => {
+    const ask = vi.fn().mockResolvedValue(new Response(''));
+    vi.stubGlobal('fetch', ask);
+    window.history.replaceState(null, '', '/here?program=notes-that-work');
+    markStep.mockResolvedValue({ ok: false, status: 401, message: 'Unauthenticated.', errors: {} });
+    inApp(page([FIRST, step, LAST]));
+    await userEvent.click(button('Mark as done'));
+    expect(await screen.findByText('Step 2 is not marked as done: you are signed out.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    expect(ask).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('?program=notes-that-work'), { headers: { Accept: 'text/html' } });
+  });
+
+  it.each([
+    ['signed out', 'You are signed out.', 'Sign in', '/login'],
+    ['left the program', 'You left this program.', 'Open the program', '/programs.show/notes-that-work'],
+  ])('says that the person %s in another tab, before any press', async (what, words, link, href) => {
+    const ask = vi.fn().mockResolvedValue(new Response(''));
+    vi.stubGlobal('fetch', ask);
+    window.history.replaceState(null, '', '/here?program=notes-that-work');
+    const get = vi
+      .spyOn(programs, 'get')
+      .mockResolvedValue(
+        what === 'signed out'
+          ? { ok: false, status: 401, message: 'Unauthenticated.', errors: {} }
+          : { ok: true, message: '', data: programOf([FIRST, step, LAST], { can_start: true }) },
+      );
+    const { rerender } = inApp(page([FIRST, step, LAST]));
+    const field = screen.queryByRole('textbox', { name: 'Message' });
+    if (field) {
+      await userEvent.type(field, 'Hello ev');
+    }
+    rerender(appOf(page(null)));
+
+    expect(await screen.findByText(words)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: link })).toHaveAttribute('href', href);
+    expect(get).toHaveBeenCalledOnce();
+    expect(ask).toHaveBeenCalledTimes(what === 'signed out' ? 1 : 0);
+    expect(screen.queryByRole('navigation', { name: 'Steps of the program' })).toBeNull();
+    // What the person wrote in a chat stays
+    expect(screen.queryByRole('textbox', { name: 'Message' })).toBe(field);
+    expect(field === null).toBe(kind !== 'a space');
+    if (field) {
+      expect(field).toHaveValue('Hello ev');
+    }
+  });
+});
+
+it('keeps the one button of the mark busy until the answer, when an event is the only step that is left', async () => {
+  const give = later();
+  inApp(eventPage([FIRST, NOW, DONE]));
+  await userEvent.click(button('Mark as done'));
+  const busy = screen.getByRole('button', { name: /Mark as done$/ });
+  expect(busy).toHaveAttribute('aria-busy', 'true');
+  expect(busy).toHaveFocus();
+  expect(screen.queryByText(COMPLETED)).toBeNull();
+  await give();
+  expect(await screen.findByText(COMPLETED)).toBeInTheDocument();
+});
+
+describe('an event that starts while its page is open (#1865)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('is then the only step that is left, and its mark ends the program', async () => {
+    const event = eventAt(1, 2);
+    const { rerender } = inApp(eventPage([FIRST, event, DONE]));
+    expect(screen.queryByText('Only this step is left.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mark as done' })).toBeNull();
+
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1.5 * HOUR });
+    rerender(appOf(eventPage([FIRST, event, DONE])));
+    expect(screen.getByText('Only this step is left.')).toBeInTheDocument();
+    await userEvent.click(button('Mark as done'));
+    expect(await screen.findByText(COMPLETED)).toBeInTheDocument();
+  });
+});
+
+describe('the folds of the optional steps (#1865)', () => {
+  const scroll = vi.fn();
+  const open = (fold: Element | null) => {
+    (fold as HTMLDetailsElement).open = true;
+    fold?.dispatchEvent(new Event('toggle'));
+  };
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = scroll;
+  });
+  afterEach(() => {
+    Element.prototype.scrollIntoView = () => undefined;
+  });
+
+  it('come into view in the bar of a space too', async () => {
+    showSpace([FIRST, SPACE, { ...LAST, required: false }]);
+    await userEvent.click(screen.getByRole('button', { name: /^Step 2 of 2/ }));
+    open(screen.getByRole('navigation', { name: 'Steps of the program' }).querySelector('details'));
+    expect(scroll).toHaveBeenCalledOnce();
+  });
+
+  it('stay where they are when the open lesson is in one', () => {
+    showLesson([FIRST, courseStep(0, { required: false }), LAST], 1, []);
+    const current = screen.getByText('Lesson 1', { selector: '[aria-current="page"] *, [aria-current="page"]' });
+    open(current.closest('details details'));
+    expect(scroll).not.toHaveBeenCalled();
   });
 });

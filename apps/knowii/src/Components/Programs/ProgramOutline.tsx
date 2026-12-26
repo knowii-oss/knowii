@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { Link } from '@inertiajs/react';
 import type { Community, Program, ProgramStep } from '@knowii/common';
 import { PAGE_URL, PROGRAM_URL } from '@knowii/common';
@@ -42,6 +42,14 @@ function showFold({ target: fold }: Event) {
 }
 
 /**
+ * The event of a fold does not go up: the list hears it on its way down
+ */
+function hearFolds(rows: HTMLDivElement) {
+  rows.addEventListener('toggle', showFold, true);
+  return () => rows.removeEventListener('toggle', showFold, true);
+}
+
+/**
  * The program beside the page of a step (#1866, design 6.3): where the person is, what they did, and a way to every other step.
  * Nothing here marks a step
  */
@@ -60,12 +68,6 @@ export function ProgramOutline({ community, program, step, layout, course }: Pro
       showCurrent();
     }
   }, [layout, step.cuid]);
-  // The event of a fold does not go up: the list hears it on its way down
-  useEffect(() => {
-    const box = list.current;
-    box?.addEventListener('toggle', showFold, true);
-    return () => box?.removeEventListener('toggle', showFold, true);
-  }, [layout]);
 
   const place = placeOf(program, step, course);
   const progress = <ProgramProgressBar done={program.progress?.done ?? 0} total={program.counts.steps} />;
@@ -151,7 +153,7 @@ export function placeOf(program: Program, step: ProgramStep, course: ProgramBesi
 }
 
 /**
- * The rows of the path, with the lessons under the open course (#1865)
+ * The rows of the path, with the lessons under the open course (#1865), in the outline and in the bar of a space
  */
 export function OutlineRows({
   community,
@@ -168,7 +170,11 @@ export function OutlineRows({
         ...outlineItem(community, program, other, zone),
         ...(other.cuid === step.cuid && course ? { parts: lessonsOf(community, program, other, course) } : {}),
       }));
-  return <StepOutline items={itemsOf(true)} optionalItems={itemsOf(false)} currentId={step.cuid} flush={flush} />;
+  return (
+    <div ref={hearFolds}>
+      <StepOutline items={itemsOf(true)} optionalItems={itemsOf(false)} currentId={step.cuid} flush={flush} />
+    </div>
+  );
 }
 
 const lessonsOf = (

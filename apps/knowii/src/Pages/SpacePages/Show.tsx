@@ -170,18 +170,23 @@ export default function SpacePage(props: Props) {
     return undefined;
   };
 
-  const setDone = async (done: boolean): Promise<boolean> => {
+  // Beside a program, the end of the lesson says why a mark did not work
+  const sendDone = async (done: boolean) => {
     setSavingProgress(true);
     const result = done
       ? await knowiiApiClient.communities.pages.complete(community.cuid, space.cuid, page.cuid)
       : await knowiiApiClient.communities.pages.reopen(community.cuid, space.cuid, page.cuid);
     setSavingProgress(false);
+    if (result.ok) {
+      setProgress({ done, course: result.data });
+    }
+    return result;
+  };
+  const setDone = async (done: boolean) => {
+    const result = await sendDone(done);
     if (!result.ok) {
       showToast({ severity: 'error', summary: result.message });
-      return false;
     }
-    setProgress({ done, course: result.data });
-    return true;
   };
 
   // Going to the next lesson marks this one as done (#1304); a click that opens a new tab only marks it
@@ -354,7 +359,7 @@ export default function SpacePage(props: Props) {
                 course={beside.course}
                 done={progress?.done ?? false}
                 quiz={quizToDo}
-                onMark={(done) => beside.follow.markLesson(() => setDone(done))}
+                onMark={sendDone}
               />
             ) : (
               beside && <StepEnd community={community} spaceGroups={props.spaceGroups} beside={beside} quiz={quizToDo} />
