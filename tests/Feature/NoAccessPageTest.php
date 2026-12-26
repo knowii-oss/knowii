@@ -2,6 +2,7 @@
 
 use App\ApiRoutes;
 use App\Enums\KnowiiCommunityJoinPolicy;
+use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -9,9 +10,13 @@ use App\Models\AccessGroup;
 use App\Models\CommunityResource;
 use App\Models\Page;
 use App\Models\Post;
+use App\Models\Program;
 use App\Models\Space;
 use App\Models\SpaceGroup;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Laravel\Sanctum\Sanctum;
 
 /*
  * The page without access (#1561): a signed-in person who is not a member opens a page of a community that is for its
@@ -334,3 +339,226 @@ test('after a join, the same address answers the content', function () {
 
     $this->actingAs($this->c['outsider'])->get($url)->assertOk()->assertInertia(fn ($inertia) => $inertia->component('Spaces/Show'));
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A link to a program (#1883, ADR 0044, "Who can join", point 7)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * A community without a public page (or with one), open or by invitation, with a published program, a draft and an archived
+ * one. Returns the slug of each, and one of nothing
+ *
+ * @return array<string, string>
+ */
+function noAccessPrograms(KnowiiCommunityJoinPolicy $policy, bool $publicPage = false): array
+{
+    noAccessCommunity($publicPage ? 'open' : 'none');
+    $community = test()->c['community'];
+    $community->forceFill(['join_policy' => $policy, 'description' => 'SECRET-DESCRIPTION'])->save();
+    $make = static fn (string $state): Program => ($state === 'draft' ? Program::factory() : Program::factory()->{$state}())
+        ->create(['community_id' => $community->id, 'title' => 'SECRET-PROGRAM '.$state, 'outcome' => 'SECRET-OUTCOME']);
+    test()->programs = ['published' => $make('published'), 'draft' => $make('draft'), 'archived' => $make('archived')];
+
+    return [...array_map(static fn (Program $program): string => $program->slug, test()->programs), 'unknown' => 'no-such-program'];
+}
+
+function noAccessProgramUrl(string $program): string
+{
+    return route('programs.show', ['communitySlug' => test()->c['community']->slug, 'programSlug' => $program]);
+}
+
+/**
+ * The page as this person gets it, without the address, and the number of queries of the request. A fresh person: nothing is
+ * known of the requests before
+ *
+ * @return array{status: int, page: array<string, mixed>, queries: int}
+ */
+function noAccessProgramAnswer(string $url, ?User $reader = null): array
+{
+    app('auth')->forgetGuards();
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $response = test()->actingAs(User::query()->findOrFail(($reader ?? test()->c['outsider'])->id))->get($url);
+    DB::disableQueryLog();
+    $page = $response->inertiaPage();
+    unset($page['url'], $page['props']['ziggy']['location']);
+
+    return ['status' => $response->status(), 'page' => $page, 'queries' => count(DB::getQueryLog())];
+}
+
+test('an outsider who opens a link to a program of an open community gets the four fields that "Join" needs, and nothing else', function (bool $publicPage) {
+    $programs = noAccessPrograms(KnowiiCommunityJoinPolicy::Open, $publicPage);
+    $community = $this->c['community'];
+
+    foreach ($programs as $name => $slug) {
+        $response = $this->actingAs($this->c['outsider'])->get(noAccessProgramUrl($slug));
+
+        $response->assertForbidden()
+            ->assertInertia(fn ($inertia) => $inertia->component(NO_ACCESS_COMPONENT))
+            ->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+        expect(noAccessPageProps($response->viewData('page')['props']))->toBe([
+            'kind' => 'program',
+            'community' => [
+                'cuid' => $community->cuid,
+                'name' => NO_ACCESS_COMMUNITY_NAME,
+                'slug' => $community->slug,
+                'join_policy' => 'open',
+            ],
+        ], "the props for the program {$name}");
+        noAccessAssertNoSecret($response);
+        expect((string) $response->getContent())->not->toContain('SECRET-PROGRAM')->not->toContain('SECRET-OUTCOME')->not->toContain('SECRET-DESCRIPTION');
+    }
+})->with(['without a public page' => false, 'with a public page' => true]);
+
+test('before the join, a published program, a draft, an archived one and an unknown one give the same page with the same queries', function (KnowiiCommunityJoinPolicy $policy, bool $publicPage) {
+    $programs = noAccessPrograms($policy, $publicPage);
+    noAccessProgramAnswer(noAccessProgramUrl('warm-up'));
+
+    $unknown = noAccessProgramAnswer(noAccessProgramUrl($programs['unknown']));
+    expect($unknown['status'])->toBe(403);
+    foreach (['published', 'draft', 'archived'] as $state) {
+        expect(noAccessProgramAnswer(noAccessProgramUrl($programs[$state])))->toBe($unknown, $state);
+    }
+    foreach (DB::getQueryLog() as $query) {
+        expect($query['query'])->not->toContain('"programs"');
+    }
+})->with([
+    'an open community' => [KnowiiCommunityJoinPolicy::Open],
+    'a community by invitation' => [KnowiiCommunityJoinPolicy::Invitation],
+])->with(['without a public page' => false, 'with a public page' => true]);
+
+test('in the API, each program and an unknown one give a person outside the same 404 with the same queries', function (KnowiiCommunityJoinPolicy $policy) {
+    noAccessPrograms($policy);
+    $answer = function (string $cuid): array {
+        app('auth')->forgetGuards();
+        Sanctum::actingAs(User::query()->findOrFail($this->c['outsider']->id), ['*']);
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $response = $this->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAM, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_PROGRAM => $cuid]));
+        DB::disableQueryLog();
+
+        return ['status' => $response->status(), 'body' => $response->getContent(), 'queries' => array_column(DB::getQueryLog(), 'query')];
+    };
+    $answer('abcdefghijklmnopqrstuvwx');
+
+    $unknown = $answer('abcdefghijklmnopqrstuvwx');
+    expect($unknown['status'])->toBe(404)
+        ->and(implode(' ', $unknown['queries']))->not->toContain('"programs"');
+    foreach ($this->programs as $state => $program) {
+        expect($answer($program->cuid))->toBe($unknown, $state);
+    }
+})->with([
+    'an open community' => [KnowiiCommunityJoinPolicy::Open],
+    'a community by invitation' => [KnowiiCommunityJoinPolicy::Invitation],
+]);
+
+test('a link to a program of a community that is not open answers as the other pages of the community', function (bool $publicPage) {
+    $programs = noAccessPrograms(KnowiiCommunityJoinPolicy::Invitation, $publicPage);
+    $about = noAccessProgramAnswer(route('communities.about', ['communitySlug' => $this->c['community']->slug]));
+
+    foreach ($programs as $state => $slug) {
+        $answer = noAccessProgramAnswer(noAccessProgramUrl($slug));
+        expect($answer['status'])->toBe(403)
+            ->and($answer['page'])->toBe($about['page'], $state)
+            ->and($answer['page']['props']['kind'])->toBe('community')
+            ->and($answer['page']['props']['community'] === null)->toBe(! $publicPage);
+    }
+})->with(['without a public page' => false, 'with a public page' => true]);
+
+test('an invitation that waits for the person changes nothing on a link to a program', function () {
+    $programs = noAccessPrograms(KnowiiCommunityJoinPolicy::Invitation);
+    noAccessProgramAnswer(noAccessProgramUrl('warm-up'));
+    $before = noAccessProgramAnswer(noAccessProgramUrl($programs['published']));
+    $this->c['community']->communityInvitations()->create(['email' => $this->c['outsider']->email, 'role' => 'member']);
+
+    expect(noAccessProgramAnswer(noAccessProgramUrl($programs['published'])))->toBe($before);
+});
+
+test('a personal community names nothing on a link to a program, whatever its stored setting', function () {
+    noAccessPrograms(KnowiiCommunityJoinPolicy::Open);
+    $this->c['community']->forceFill(['visibility' => KnowiiCommunityVisibility::Personal])->save();
+
+    $answer = noAccessProgramAnswer(noAccessProgramUrl('no-such-program'));
+
+    expect($answer['status'])->toBe(403)
+        ->and(noAccessPageProps($answer['page']['props']))->toBe(['kind' => 'community', 'community' => null]);
+});
+
+test('a link to a program of a community that does not exist gives the missing page', function () {
+    $this->c = communityWithMembers();
+
+    $this->actingAs($this->c['outsider'])->get(route('programs.show', ['communitySlug' => 'no-such-community', 'programSlug' => 'first-steps']))->assertNotFound();
+});
+
+test('the catalog, the editor and "Continue" of an open community answer a person outside as before', function () {
+    $programs = noAccessPrograms(KnowiiCommunityJoinPolicy::Open);
+    $community = ['communitySlug' => $this->c['community']->slug];
+    $about = noAccessProgramAnswer(route('communities.about', $community))['page'];
+    expect(noAccessPageProps($about['props']))->toBe(['kind' => 'community', 'community' => null]);
+
+    foreach ([
+        route('programs.index', $community),
+        route('programs.create', $community),
+        route('programs.edit', [...$community, 'programSlug' => $programs['published']]),
+        route('programs.continue', [...$community, 'programSlug' => $programs['published']]),
+    ] as $url) {
+        $answer = noAccessProgramAnswer($url);
+        expect($answer['status'])->toBe(403)->and($answer['page'])->toBe($about, $url);
+    }
+});
+
+test('a request for JSON of the page of a program gets no name of the community', function () {
+    $programs = noAccessPrograms(KnowiiCommunityJoinPolicy::Open);
+    $answers = [];
+    foreach ($programs as $slug) {
+        $response = $this->actingAs($this->c['outsider'])->getJson(noAccessProgramUrl($slug));
+        expect((string) $response->getContent())->not->toContain(NO_ACCESS_COMMUNITY_NAME)->not->toContain(NO_ACCESS_COMPONENT);
+        $answers[] = [$response->status(), $response->json('message')];
+    }
+
+    expect(array_unique($answers, SORT_REGULAR))->toHaveCount(1);
+});
+
+test('a visitor of a link to a program gets the sign-in page with the reason, the same for each community and each program', function (string $page) {
+    $programs = noAccessPrograms(KnowiiCommunityJoinPolicy::Open);
+    $links = array_map(noAccessProgramUrl(...), $programs);
+    $links['unknown community'] = route('programs.show', ['communitySlug' => 'no-such-community', 'programSlug' => 'first-steps']);
+    $visit = function (string $link) use ($page): array {
+        app('auth')->forgetGuards();
+        $this->flushSession();
+        $this->get($link)->assertRedirect(route('login'))->assertSessionHas('url.intended', $link);
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $response = $this->get(route($page))->assertOk();
+        DB::disableQueryLog();
+        expect((string) $response->getContent())->not->toContain(NO_ACCESS_COMMUNITY_NAME)->not->toContain($this->c['community']->slug);
+
+        return ['props' => $response->inertiaProps(), 'queries' => count(DB::getQueryLog())];
+    };
+    $visit($links['unknown']);
+
+    $expected = $visit($links['unknown']);
+    expect($expected['props']['opensProgram'])->toBeTrue();
+    foreach ($links as $case => $link) {
+        expect($visit($link))->toBe($expected, $case);
+    }
+    $this->c['community']->forceFill(['join_policy' => KnowiiCommunityJoinPolicy::Invitation])->save();
+    expect($visit($links['published']))->toBe($expected);
+})->with(['the sign-in page' => 'login', 'the sign-up page' => 'register']);
+
+test('the sign-in page and the sign-up page say nothing of a program without a link to one', function (?string $path) {
+    noAccessPrograms(KnowiiCommunityJoinPolicy::Open);
+    if ($path !== null) {
+        $this->get(str_replace('{c}', $this->c['community']->slug, $path));
+    }
+
+    foreach (['login', 'register'] as $page) {
+        $this->get(route($page))->assertOk()->assertInertia(fn ($inertia) => $inertia->where('opensProgram', false));
+    }
+})->with([
+    'no address waits' => [null],
+    'the dashboard' => ['/dashboard'],
+    'the catalog' => ['/community/{c}/programs'],
+    'the editor' => ['/community/{c}/program/first-steps/edit'],
+    'a space' => ['/community/{c}/space/open-talk'],
+]);

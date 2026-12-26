@@ -18,6 +18,7 @@ use App\Models\Community;
 use App\Models\CommunityInvitation;
 use App\Models\InviteLink;
 use App\Models\Post;
+use App\Models\Program;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
@@ -453,3 +454,62 @@ test('the join through an invite link answers the page after the join', function
         ->assertCreated()
         ->assertJsonPath('metadata.landing', $withLanding ? AFTER_JOIN_WELCOME : AFTER_JOIN_HOME);
 })->with(['with a landing space' => true, 'without a landing space' => false]);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// From a link to a program (#1883)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * A program of a community, at a fixed address
+ */
+function afterJoinProgram(string $state, string $slug = 'first-steps', ?Community $community = null): string
+{
+    $community ??= test()->community;
+    $factory = $state === 'draft' ? Program::factory() : Program::factory()->{$state}();
+    $factory->create(['community_id' => $community->id, 'title' => 'First steps', 'slug' => $slug]);
+
+    return "/community/{$community->slug}/program/{$slug}";
+}
+
+test('a join from a link to a program answers the page of the program, which then opens', function (string $state) {
+    afterJoinLandAt(($this->space)('welcome', KnowiiSpaceVisibility::Members));
+    $program = afterJoinProgram($state);
+    $this->actingAs($this->person)->get($program)->assertForbidden();
+
+    $this->actingAs($this->person)->postJson(afterJoinOpenJoinPath(), ['from' => $program])
+        ->assertCreated()
+        ->assertJsonPath('metadata.landing', $program);
+
+    $this->app['auth']->forgetGuards();
+    $this->actingAs(User::query()->findOrFail($this->person->id))->get($program)->assertOk()->assertInertia(fn ($page) => $page->component('Programs/Show'));
+})->with(['published', 'archived']);
+
+test('a join from a link to a program that the new member does not see answers the landing space, else the home, the same for each', function (bool $withLanding) {
+    if ($withLanding) {
+        afterJoinLandAt(($this->space)('welcome', KnowiiSpaceVisibility::Members));
+    }
+    $other = Community::query()->where('slug', afterJoinOtherCommunity())->sole();
+    $links = [
+        'a draft' => afterJoinProgram('draft'),
+        'a program that does not exist' => '/community/harbour-of-joins/program/no-such-program',
+        'a program of another community' => afterJoinProgram('published', 'far-steps', $other),
+        'a program of another community under the slug of this one' => '/community/harbour-of-joins/program/far-steps',
+        'the catalog' => '/community/harbour-of-joins/programs',
+        'the editor' => '/community/harbour-of-joins/program/first-steps/edit',
+        '"Continue"' => '/community/harbour-of-joins/program/first-steps/continue',
+    ];
+
+    foreach ($links as $case => $from) {
+        $person = User::factory()->withUserProfile()->create();
+        $answer = $this->actingAs($person)->postJson(afterJoinOpenJoinPath(), ['from' => $from])->assertCreated();
+        expect($answer->json('metadata.landing'))->toBe($withLanding ? AFTER_JOIN_WELCOME : AFTER_JOIN_HOME, $case);
+    }
+})->with(['with a landing space' => true, 'without a landing space' => false]);
+
+test('an address of another host that has the form of a program gives a path of this instance', function () {
+    $program = afterJoinProgram('published');
+    afterJoinBy('an open join', $this->person);
+
+    expect(afterJoinTarget($this->person, 'https://elsewhere.example'.$program.'?next=//elsewhere.example#x'))->toBe($program)
+        ->and(afterJoinTarget($this->person, '//elsewhere.example'.$program))->toBe($program);
+});

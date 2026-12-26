@@ -19,6 +19,11 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
  * The page names the community only when this person may see its public page (the rule of `PublicCommunity`), and then
  * sends only the public shape of the community, as the public page does. Else the props hold nothing of the community.
  * Never the name of the space, the post, the page, the resource or a member.
+ *
+ * The address of a program (`programs.show`, #1883, ADR 0044, "Who can join", point 7) is a way in to an open community, also
+ * without a public page: the page then gets the four fields that "Join" needs, and nothing else. The caller reads no program
+ * before: a published program, a draft and an unknown one give the same page. A community that is not open answers as for its
+ * other pages.
  */
 final class NoAccessException extends AccessDeniedHttpException
 {
@@ -31,12 +36,38 @@ final class NoAccessException extends AccessDeniedHttpException
     {
         JsonResource::withoutWrapping();
 
-        $showsCommunity = PublicCommunity::showsPublicPage($request->user(), $this->community);
-
         // WARNING: The props passed here must remain aligned with NoAccessPageProps (community.schema.ts)
-        return Jetstream::inertia()->render($request, 'Communities/NoAccess', [
-            'kind' => $this->kind->value,
-            'community' => $showsCommunity ? $this->community->toResource() : null,
+        return Jetstream::inertia()->render($request, 'Communities/NoAccess', $this->offersJoin() ? [
+            'kind' => KnowiiNoAccessKind::Program->value,
+            'community' => $this->joinShape(),
+        ] : [
+            'kind' => ($this->kind === KnowiiNoAccessKind::Program ? KnowiiNoAccessKind::Community : $this->kind)->value,
+            'community' => PublicCommunity::showsPublicPage($request->user(), $this->community) ? $this->community->toResource() : null,
         ])->toResponse($request)->setStatusCode(Response::HTTP_FORBIDDEN);
+    }
+
+    /**
+     * Whether the page is the way in of a link to a program: the community is shared and open
+     */
+    private function offersJoin(): bool
+    {
+        return $this->kind === KnowiiNoAccessKind::Program && $this->community->isOpen();
+    }
+
+    /**
+     * What a person who is not a member reads of an open community on the way in of a link to a program. The list is built from
+     * nothing: a new field of the community is never in it by itself. No description, no picture, no count and no team: the
+     * managers of a community without a public page wrote them for its members
+     *
+     * @return array{cuid: string, name: string, slug: string, join_policy: string}
+     */
+    private function joinShape(): array
+    {
+        return [
+            'cuid' => $this->community->cuid,
+            'name' => $this->community->name,
+            'slug' => $this->community->slug,
+            'join_policy' => $this->community->joinPolicy()->value,
+        ];
     }
 }

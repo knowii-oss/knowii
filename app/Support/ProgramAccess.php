@@ -20,7 +20,8 @@ final class ProgramAccess
 {
     /**
      * The binding of `{program}`: the program of the community of the route, when this reader sees it. The explicit bindings
-     * run before the implicit ones, so nothing of the program is read before this check. A person who started a program can
+     * run before the implicit ones, so nothing of the program is read before this check. The membership comes first: for a
+     * person who is not a member, each program and an address of nothing take the same queries (#1883). A person who started a program can
      * leave it whatever its state: their start and their marks are their own, also while it is a draft again (#1864)
      *
      * @throws ModelNotFoundException<Program>
@@ -28,14 +29,16 @@ final class ProgramAccess
     public static function bindRoute(string $cuid, Route $route): Program
     {
         // The community of the route is still its cuid here
-        $community = $route->parameter(ApiRoutes::PARAM_COMMUNITY);
-        $communityCuid = $community instanceof Community ? $community->cuid : $community;
+        $parameter = $route->parameter(ApiRoutes::PARAM_COMMUNITY);
+        $community = is_string($parameter) ? Community::query()->where('cuid', $parameter)->first() : $parameter;
         $reader = request()->user();
 
-        $program = is_string($communityCuid)
-            ? Program::query()->where('cuid', $cuid)->whereRelation('community', 'cuid', $communityCuid)->with('community')->first()
-            : null;
-        if ($program === null || $reader === null || ! (Gate::forUser($reader)->allows('view', $program) || self::leavesTheirStart($reader, $program, $route))) {
+        if (! $community instanceof Community || $reader === null || ! $reader->belongsToCommunity($community)) {
+            throw (new ModelNotFoundException)->setModel(Program::class, [$cuid]);
+        }
+
+        $program = Program::query()->where('community_id', $community->id)->where('cuid', $cuid)->first()?->setRelation('community', $community);
+        if ($program === null || ! (Gate::forUser($reader)->allows('view', $program) || self::leavesTheirStart($reader, $program, $route))) {
             throw (new ModelNotFoundException)->setModel(Program::class, [$cuid]);
         }
 

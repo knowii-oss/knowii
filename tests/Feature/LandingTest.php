@@ -48,6 +48,7 @@ const LANDING_HOME = '/community/harbour-of-landings';
 const LANDING_SPACE = '/community/harbour-of-landings/space/open-talk';
 const LANDING_POST = '/community/harbour-of-landings/space/open-talk/post/a-first-post';
 const LANDING_MEMBERS_SPACE = '/community/harbour-of-landings/space/members-talk';
+const LANDING_PROGRAM = '/community/harbour-of-landings/program/first-steps';
 const LANDING_GROUPS_SPACE = '/community/harbour-of-landings/space/members-room';
 // Where the session keeps the landing of a sign-in link during the challenge of the second factor
 const LANDING_HELD = 'login.landing';
@@ -1427,3 +1428,165 @@ test('a landing of the cache that is not a page of this instance is not followed
     'the settings of the community' => [LANDING_HOME.'/settings'],
     'an address without a scheme' => ['//other.example'],
 ]);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A link to a program (#1883, ADR 0044, "Who can join", point 7): each row of the path, person by person
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * The page of a link to a program for a person who is not a member of an open community. Nobody joined
+ */
+function landingAssertOffersJoin(User $person, Community $community, string $url = LANDING_PROGRAM): void
+{
+    app('auth')->forgetGuards();
+    test()->actingAs(User::query()->findOrFail($person->id))->get($url)->assertForbidden()
+        ->assertInertia(fn ($page) => $page->component('Communities/NoAccess')->where('kind', 'program')->where('community.cuid', $community->cuid));
+    expect(landingIsMember($person, $community))->toBeFalse();
+}
+
+test('the pages that offer "Join" are a list of their own: signed-in pages of a community, each parameter a slug', function () {
+    expect(Landing::JOIN_ROUTES)->toBe(['programs.show'])
+        ->and(array_intersect(Landing::JOIN_ROUTES, Landing::ROUTES))->toBe([]);
+
+    foreach (Landing::JOIN_ROUTES as $name) {
+        $route = Route::getRoutes()->getByName($name);
+        assert($route !== null);
+        expect($route->gatherMiddleware())->toContain('auth:sanctum')->toContain('verified')->not->toContain('auth.optional')
+            ->and($route->parameterNames()[0])->toBe('communitySlug');
+
+        $path = route($name, array_fill_keys($route->parameterNames(), 'a-slug-2'), false);
+        expect(Landing::pathOf($path))->toBe($path)
+            ->and(Landing::pathOf('https://other.example'.$path.'?next=https://other.example#x'))->toBe($path)
+            ->and(Landing::pathOfLinkValue(Landing::linkValueOf($path)))->toBe($path);
+    }
+});
+
+test('another address of the programs is no landing, nor a text that is not the plain address of a program', function (string $address) {
+    expect(Landing::pathOf($address))->toBeNull()
+        ->and(Landing::linkValueOf($address))->toBeNull();
+})->with([
+    'the catalog' => [LANDING_HOME.'/programs'],
+    'the new program' => [LANDING_HOME.'/programs/new'],
+    'the editor' => [LANDING_PROGRAM.'/edit'],
+    '"Continue"' => [LANDING_PROGRAM.'/continue'],
+    'a path that goes up' => [LANDING_PROGRAM.'/../../../dashboard'],
+    'an encoded slash' => [LANDING_PROGRAM.'%2Fedit'],
+    'an encoded line break' => [LANDING_PROGRAM.'%0Ax'],
+    'a capital letter' => [LANDING_HOME.'/program/First-steps'],
+    'a slug that is too long' => [LANDING_HOME.'/program/'.str_repeat('x', Constants::MAX_LENGTH_SLUG + 21)],
+    'an address of the API' => ['/api/v1/communities/x/programs/y'],
+]);
+
+test('a visitor with an account signs in and comes back to the link to the program', function (string $how) {
+    $c = landingCommunity(publicPage: false);
+    $secret = $how === 'with the second factor' ? landingSecondFactor($c['outsider']) : null;
+
+    landingNewBrowser();
+    $this->get(LANDING_PROGRAM)->assertRedirect(route('login'));
+    if ($how === 'with a sign-in link in the same browser') {
+        $this->post('/login/link', ['email' => $c['outsider']->email])->assertRedirect(route('login'));
+        $answer = $this->post('/login/link/'.landingTokenOfTheMail());
+    } else {
+        $answer = $this->post('/login', ['email' => $c['outsider']->email, 'password' => 'password']);
+    }
+    if ($secret !== null) {
+        $answer->assertRedirect(route('two-factor.login'));
+        $answer = $this->post('/two-factor-challenge', ['code' => (new Google2FA)->getCurrentOtp($secret)]);
+    }
+
+    $answer->assertRedirect(URL::to(LANDING_PROGRAM));
+    $this->assertAuthenticatedAs($c['outsider']);
+    landingAssertOffersJoin($c['outsider'], $c['community']);
+})->with(['with a password', 'with the second factor', 'with a sign-in link in the same browser']);
+
+test('a visitor without an account signs up and comes back to the link to the program, in the same browser and in another one: nothing joins by itself', function (bool $sameBrowser) {
+    $c = landingCommunity(publicPage: false);
+
+    landingNewBrowser();
+    $this->get(LANDING_PROGRAM)->assertRedirect(route('login'));
+    $token = landingSignUp();
+    if (! $sameBrowser) {
+        landingNewBrowser();
+    }
+    landingFinishSignUp($token)->assertRedirect(URL::to(LANDING_PROGRAM));
+
+    $grace = User::query()->where('email', 'grace@example.com')->sole();
+    expect($grace->hasVerifiedEmail())->toBeTrue();
+    landingAssertOffersJoin($grace, $c['community']);
+})->with(['in the same browser' => true, 'in another browser' => false]);
+
+test('a person whose address is not verified gets the page of the address check, then comes back to the link to the program', function (bool $sameBrowser) {
+    $c = landingCommunity(publicPage: false);
+    $grace = landingGrace();
+
+    $this->actingAs($grace)->get(LANDING_PROGRAM)->assertRedirect(route('verification.notice'));
+    $notice = $this->get(route('verification.notice'))->assertOk();
+    expect((string) $notice->getContent())->not->toContain('Harbour Of Landings');
+    $this->post('/email/verification-notification')->assertSessionHasNoErrors();
+    $link = landingLinkOfTheMail();
+    expect(landingOfTheLink($link))->toBe(LANDING_PROGRAM);
+
+    if (! $sameBrowser) {
+        landingNewBrowser();
+    }
+    $this->actingAs($grace)->get($link)->assertRedirect(URL::to(LANDING_PROGRAM));
+    expect($grace->fresh()?->hasVerifiedEmail())->toBeTrue();
+    landingAssertOffersJoin($grace, $c['community']);
+})->with(['in the same browser' => true, 'in another browser' => false]);
+
+test('the link of a mail with a program gives the address for a member and in an open community, also for a program that does not exist, else the home', function (string $case, string $target) {
+    $c = landingCommunity(publicPage: false);
+    $grace = landingGrace();
+    if ($case !== 'an open community') {
+        $c['community']->forceFill(['join_policy' => KnowiiCommunityJoinPolicy::Invitation])->save();
+    }
+    if ($case === 'a member of a community by invitation') {
+        $c['community']->users()->attach($grace, ['role' => KnowiiCommunityMemberRole::Member]);
+    }
+
+    $this->actingAs($grace)->get(landingLink($grace, LANDING_PROGRAM))->assertRedirect($target);
+})->with([
+    'an open community' => ['an open community', LANDING_PROGRAM],
+    'a member of a community by invitation' => ['a member of a community by invitation', LANDING_PROGRAM],
+    'a community by invitation' => ['a community by invitation', LANDING_HOME],
+]);
+
+test('the link of a mail with a program of a personal community or of no community lands on the dashboard', function (string $case) {
+    $c = landingCommunity(publicPage: false);
+    $grace = landingGrace();
+    if ($case === 'a personal community') {
+        $c['community']->forceFill(['visibility' => KnowiiCommunityVisibility::Personal])->save();
+    }
+    $landing = $case === 'a personal community' ? LANDING_PROGRAM : '/community/no-such-community/program/first-steps';
+
+    $this->actingAs($grace)->get(landingLink($grace, $landing))->assertRedirect(route('dashboard', absolute: false).'?verified=1');
+})->with(['a personal community', 'no community']);
+
+test('a sign-in link in another browser keeps the program for a member only', function (string $who, bool $keeps, bool $withSecondFactor) {
+    $c = landingCommunity(publicPage: false);
+    $secret = $withSecondFactor ? landingSecondFactor($c[$who]) : null;
+
+    landingNewBrowser();
+    $this->get(LANDING_PROGRAM)->assertRedirect(route('login'));
+    $this->post('/login/link', ['email' => $c[$who]->email])->assertRedirect(route('login'));
+    $token = landingTokenOfTheMail();
+
+    landingNewBrowser();
+    $answer = $this->post('/login/link/'.$token);
+    if ($secret !== null) {
+        $answer->assertRedirect(route('two-factor.login'));
+        $answer = $this->post('/two-factor-challenge', ['code' => (new Google2FA)->getCurrentOtp($secret)]);
+    }
+    $answer->assertRedirect($keeps ? URL::to(LANDING_PROGRAM) : route('dashboard'));
+})->with([
+    'a member' => ['member', true],
+    'the owner' => ['owner', true],
+    'a person who is not a member' => ['outsider', false],
+])->with(['with the second factor' => true, 'without the second factor' => false]);
+
+test('a session that holds a link to a program wins over the landing of a link of a mail', function () {
+    landingCommunity();
+    $grace = landingGrace();
+
+    $this->actingAs($grace)->withSession(['url.intended' => URL::to(LANDING_PROGRAM)])->get(landingLink($grace, LANDING_POST))->assertRedirect(URL::to(LANDING_PROGRAM));
+});

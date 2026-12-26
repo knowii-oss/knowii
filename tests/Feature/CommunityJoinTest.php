@@ -23,6 +23,7 @@ use App\Models\AccessGroupRule;
 use App\Models\Community;
 use App\Models\CommunityJoinBlock;
 use App\Models\InviteLink;
+use App\Models\Program;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
@@ -307,6 +308,63 @@ test('a person whom a manager removed cannot join by themselves, with a neutral 
 
     expect(joinCommunityIsMember($this->c['member'], $community))->toBeFalse();
     Event::assertNotDispatched(CommunityMembersChanged::class);
+});
+
+test('a person whom a manager removed gets the page of a link to a program as everybody, and the press adds no member (#1883)', function () {
+    joinCommunityOpen();
+    $community = $this->c['community'];
+    $program = Program::factory()->published()->create(['community_id' => $community->id]);
+    $link = route('programs.show', ['communitySlug' => $community->slug, 'programSlug' => $program->slug]);
+    $this->actingAs($this->c['admin'])->deleteJson(joinCommunityMemberPath($community, $this->c['member']))->assertNoContent();
+    $rows = $community->users()->count();
+    $props = function (User $reader) use ($link): array {
+        $this->app['auth']->forgetGuards();
+        $props = $this->actingAs(User::query()->findOrFail($reader->id))->get($link)->assertForbidden()->inertiaProps();
+
+        return ['kind' => $props['kind'], 'community' => $props['community']];
+    };
+
+    expect($props($this->c['member']))->toBe($props($this->c['outsider']))
+        ->and($props($this->c['member'])['community']['join_policy'])->toBe('open');
+
+    $this->app['auth']->forgetGuards();
+    $this->actingAs(User::query()->findOrFail($this->c['member']->id))
+        ->postJson(joinCommunityPath($community), ['from' => (string) parse_url($link, PHP_URL_PATH)])
+        ->assertStatus(422)
+        ->assertJsonPath('message', JOIN_BLOCKED_MESSAGE)
+        ->assertJsonMissingPath('metadata.landing');
+
+    expect($community->users()->count())->toBe($rows)
+        ->and(joinCommunityIsMember($this->c['member'], $community))->toBeFalse();
+});
+
+test('a person who left by themselves joins again from a link to a program (#1883)', function () {
+    joinCommunityOpen();
+    $community = $this->c['community'];
+    $program = Program::factory()->published()->create(['community_id' => $community->id]);
+    $link = route('programs.show', ['communitySlug' => $community->slug, 'programSlug' => $program->slug], false);
+    app(LeavesCommunities::class)->leave($this->c['member'], $community);
+
+    $this->app['auth']->forgetGuards();
+    $this->actingAs(User::query()->findOrFail($this->c['member']->id))->get($link)->assertForbidden()
+        ->assertInertia(fn ($page) => $page->where('kind', 'program')->where('community.cuid', $community->cuid));
+    $this->postJson(joinCommunityPath($community), ['from' => $link])->assertCreated()->assertJsonPath('metadata.landing', $link);
+
+    expect(joinCommunityIsMember($this->c['member'], $community))->toBeTrue();
+});
+
+test('a community that stops being open before the press adds no member, and its link names nothing (#1883)', function () {
+    joinCommunityOpen();
+    $community = $this->c['community'];
+    $link = route('programs.show', ['communitySlug' => $community->slug, 'programSlug' => 'first-steps'], false);
+    $this->actingAs($this->c['outsider'])->get($link)->assertForbidden()->assertInertia(fn ($page) => $page->where('kind', 'program'));
+    $community->update(['join_policy' => KnowiiCommunityJoinPolicy::Invitation]);
+
+    $this->postJson(joinCommunityPath($community), ['from' => $link])->assertStatus(422)
+        ->assertJsonPath('message', 'This community is by invitation only. Ask the team for an invitation.');
+    $this->get($link)->assertForbidden()->assertInertia(fn ($page) => $page->where('kind', 'community')->where('community', null));
+
+    expect(joinCommunityIsMember($this->c['outsider'], $community))->toBeFalse();
 });
 
 test('an unverified address cannot join: the API refuses it, and so does the action (#1486)', function () {

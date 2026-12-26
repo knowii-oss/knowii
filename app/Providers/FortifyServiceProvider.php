@@ -25,6 +25,7 @@ use App\Http\Responses\TwoFactorLoginResponse;
 use App\Http\Responses\VerifyEmailResponse;
 use App\Models\User;
 use App\Support\EndedSession;
+use App\Support\Landing;
 use App\Support\OpenIdConnect;
 use App\Support\Turnstile;
 use App\Support\TwoFactorAuthenticationProvider;
@@ -120,10 +121,11 @@ class FortifyServiceProvider extends ServiceProvider
 
         // The sign-up page shows the Turnstile widget when the instance has its keys (#737), and the answer of the form.
         // Replaces the view of Jetstream, which boots before this provider
-        Fortify::registerView(fn () => Inertia::render('Auth/Register', [
+        Fortify::registerView(fn (Request $request) => Inertia::render('Auth/Register', [
             'turnstileSiteKey' => Turnstile::siteKey(),
             // "Check your inbox" after the form, in the place of the form (ADR 0065)
             'status' => session('status'),
+            'opensProgram' => Landing::waitsForProgram($request),
         ]));
         // The sign-in page: `?provider=1` goes straight to the OpenID Connect provider when the instance has one (#1385).
         // Replaces the view of Jetstream. The page gets the provider (button, error) from the shared props
@@ -137,6 +139,8 @@ class FortifyServiceProvider extends ServiceProvider
                 'status' => session('status'),
                 // The words of a session that the server ended, for one request: the page shows them as a warning
                 'warning' => session(EndedSession::WARNING_KEY),
+                // The person comes from a link to a program (#1883): the page says it, and names nothing
+                'opensProgram' => Landing::waitsForProgram($request),
             ]);
         });
         Fortify::updateUserProfileInformationUsing(UpdateUserProfileInformation::class);
