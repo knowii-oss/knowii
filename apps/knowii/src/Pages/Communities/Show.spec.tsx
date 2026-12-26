@@ -45,6 +45,7 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
           nextEvents={nextEvents}
           spaceGroups={[]}
           gettingStarted={gettingStarted}
+          runningProgram={null}
         />
       </NotificationsProvider>,
     );
@@ -146,6 +147,7 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
           nextEvents={[]}
           spaceGroups={[]}
           gettingStarted={gettingStarted}
+          runningProgram={null}
         />
       </NotificationsProvider>
     );
