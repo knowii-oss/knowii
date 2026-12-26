@@ -1,6 +1,6 @@
 # Free preview of a program, and "Join" from a link to a program (2026-12-26)
 
-Status: Accepted (2026-12-26). Nothing is built. Tracking issues: #1881 (free preview) and #1883 ("Join" from a link), part of #1835. Decision records: [ADR 0086](../../adr/0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md) for the preview, and an amendment of [ADR 0044](../../adr/0044-public-spaces-for-visitors.md) ("Who can join", point 7) for the join. It adds to the [design of the programs](design.md).
+Status: Accepted (2026-12-26). Built: slice J, "Join" from a link (#1883). Tracking issues: #1881 (free preview) and #1883 ("Join" from a link), part of #1835. Decision records: [ADR 0086](../../adr/0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md) for the preview, and an amendment of [ADR 0044](../../adr/0044-public-spaces-for-visitors.md) ("Who can join", point 7) for the join. It adds to the [design of the programs](design.md).
 
 A person who cannot start a program can try some of its lessons before they ask for access. The creator of the program chooses which ones. And a link to a program of an open community is a way in: the person joins, and arrives at the program.
 
@@ -440,18 +440,19 @@ The page without access has a third form, for `programs.show` of an open shared 
 3. "Join" is the button of today, with its states: busy, refused with the message at the button, offline with "You did not join. Try again."
 4. The focus is on the title at the load, and after the join on the title of the program. At 360 px the button has the full width and is on the first screen.
 5. Nobody joins without a press, also after a sign-up.
+6. The path at the top names the community without a link. "We did not find the program of this link." stays on the screen until the person closes it.
 
 A community with a public page gets the same page for this address, in the place of the general one.
 
 ### 13.4 The code and the API
 
-1. `NoAccessException` gets the kind `program`, and builds the shape of 13.3, point 2, from an empty list, only when `join_policy` is `open` and the community is shared.
+1. `NoAccessException` gets the kind `program`, and builds the shape of 13.3, point 2, from an empty list, only when `join_policy` is `open` and the community is shared. For each other community the kind is `community`, the page without access of today.
 2. `Landing` gets a second list beside `ROUTES`: `JOIN_ROUTES`, with `programs.show`. The link of a sign-up and of an address check keeps such an address, and the target is the address itself when the person is a member or the community is open and shared, else the home rule of today. A sign-in link in another browser keeps it for a member only, as each landing. `LandingTest` goes on comparing `ROUTES` with the group `auth.optional`.
 3. `Landing::afterJoin` accepts a `from` of `JOIN_ROUTES`: the program when the new member passes `ProgramPolicy::view`, else the landing space, else the home.
 4. The sign-in page and the sign-up page show the line "Sign in, or create an account, to open this program." when the waiting address has the form of `programs.show`. It is the same line for every community and every program, also for one that does not exist.
 5. After the join, `JoinCommunity.tsx` decides the message: when the page has the kind `program` and `metadata.landing` is another address than the open one, it adds "We did not find the program of this link."
 6. Only `programs.show` changes. The catalog, the editor and "Continue" keep the page without access of today for a person outside.
-7. **The API does not change its answers before the join**: `GET /programs/{program}` is the same 404 for each program for a person who is not a member. `POST .../membership` with `from` returns the program as `metadata.landing`, and the text of `from` names the address of a program too.
+7. **The API does not change its answers before the join**: `GET /programs/{program}` is the same 404 for each program for a person who is not a member, and the membership is read before the program. `POST .../membership` with `from` returns the program as `metadata.landing`, and the text of `from` names the address of a program too.
 
 ### 13.5 The tests
 
