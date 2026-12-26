@@ -188,6 +188,11 @@ describe('the page of a program (#1862)', () => {
     const gone = closedStepOf('g', { title: 'An older guide', own_title: 'An older guide', gone: true });
     const { rerender } = show(programOf([programStepOf('a', { gone: false }), gone], { state: 'published', version: 2 }));
     expect(screen.getByText('Published')).toBeInTheDocument();
+    // On a phone, the title comes before the line of the team (#1873)
+    const header = screen.getByRole('heading', { level: 1 }).closest('header');
+    expect([...(header?.children ?? [])].filter((part) => part.classList.contains('max-md:order-first'))).toEqual([
+      screen.getByRole('heading', { level: 1 }).closest('header > *'),
+    ]);
     expect(screen.getByText('1 step lost its page.')).toBeInTheDocument();
     expect(screen.queryByText('An older guide')).toBeNull();
     expect(screen.getByRole('link', { name: 'Repair it' })).toHaveAttribute('href', '/programs.edit/tests/notes-that-work');

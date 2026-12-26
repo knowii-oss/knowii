@@ -212,7 +212,12 @@ export default function PostPage(props: Props) {
   };
 
   return (
-    <AppLayout browserPageTitle={`${postTitle} - ${space.name}`} breadcrumbItems={breadcrumbItems} breadcrumbHome={breadcrumbHome()}>
+    <AppLayout
+      browserPageTitle={`${postTitle} - ${space.name}`}
+      breadcrumbItems={breadcrumbItems}
+      breadcrumbHome={breadcrumbHome()}
+      titleInContent
+    >
       <CommunityShell community={community} spaceGroups={props.spaceGroups} activeSpaceCuid={space.cuid} contentWidth="readable">
         <article aria-labelledby="post-title" className="flex flex-col gap-4">
           <header className="flex flex-col gap-2 border-b border-border pb-4">
@@ -222,8 +227,9 @@ export default function PostPage(props: Props) {
                 Pinned
               </p>
             )}
-            {/* The focus goes to the title of the marker after the delete (#1565) */}
-            <div className="flex items-start justify-between gap-2">
+            {/* The focus goes to the title of the marker after the delete (#1565). On a phone the title is the first line, before
+                "Pinned" (#1873) */}
+            <div className="flex items-start justify-between gap-2 max-md:order-first">
               <h1
                 id="post-title"
                 dir="auto"

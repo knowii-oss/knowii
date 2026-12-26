@@ -123,6 +123,15 @@ function renderPage(
   );
 }
 
+describe('the post page on a phone (#1873)', () => {
+  it('shows the title before "Pinned"', () => {
+    renderPage([], author, { ...post, is_pinned: true });
+
+    expect(screen.getByRole('heading', { level: 1 }).closest('header > *')).toHaveClass('max-md:order-first');
+    expect(screen.getByText('Pinned').closest('header > *')).not.toHaveClass('max-md:order-first');
+  });
+});
+
 async function openDeleteDialog() {
   await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
   return screen.findByRole('dialog', { name: 'Delete this post?' });
