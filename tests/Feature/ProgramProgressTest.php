@@ -714,6 +714,8 @@ test('each change of one person leaves the rows of the others, and their own row
 test('an error of a query on a progress has no values and no address of a person in the log', function () {
     $file = storage_path('logs/progress-error-'.getmypid().'.log');
     config()->set(['logging.channels.progress_error' => ['driver' => 'single', 'path' => $file], 'logging.default' => 'progress_error']);
+    // The framework adds the person of the request to an error that it reports itself
+    $this->actingAs(User::findOrFail($this->c['member']->id), 'web');
     $words = '';
     foreach ([
         fn () => ProgramMark::query()->insertOrIgnore([['user_id' => 424242, 'community_id' => 515151, 'page_id' => 616161, 'program_step_id' => null, 'marked_at' => now()]]),
@@ -733,7 +735,7 @@ test('an error of a query on a progress has no values and no address of a person
     $log = (string) file_get_contents($file);
     unlink($file);
 
-    expect($log)->toContain('SQLSTATE[23503]')->toContain('SQLSTATE[42703]');
+    expect($log)->toContain('SQLSTATE[23503]')->toContain('SQLSTATE[42703]')->toContain('program_marks_user_id_foreign')->not->toContain('userId');
     foreach ([$log, $words] as $text) {
         expect($text)->not->toMatch('/424242|515151|616161|no_column|insert into|update "|select \\*/i');
     }
