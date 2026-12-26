@@ -197,7 +197,7 @@ One class gives one total for one reader, and every number on every screen comes
 
 A stage is done when its counting steps are done and it has one. The tick "I have the result" is the word of the person about the result. It does not decide on the stage.
 
-A program is completed when all counting steps are done and there is one. `App\Support\ProgramCompletion::settle` writes the date once, `WHERE completed_at IS NULL`. It runs after a mark, a lesson done and a passed quiz, for the enrolments that hold the item, and at a page load of the program by a person who started it. A read through the API writes nothing. No later change of the program takes the date away. When the person takes back the mark that completed the program, the date goes with it: a wrong press on the last step can be undone. An older mark never takes it away.
+A program is completed when all counting steps are done and there is one. `App\Support\ProgramCompletion::settle` writes the date once, `WHERE completed_at IS NULL`. It runs after a mark, a lesson done and a passed quiz, for the enrolments that hold the item, and at a page load of the program by a person who started it. A read through the API writes nothing. No later change of the program takes the date away. When the person takes back the mark that completed the program within 24 hours, the date goes with it: a wrong press on the last step can be undone. After a day, the mark goes and the date stays. An older mark never takes it away.
 
 ### 4.3 "Continue"
 
@@ -219,7 +219,7 @@ When there is no candidate, the page says what is true:
 
 The last two are ends too: "What comes next" opens, and the results of the done stages show.
 
-**The address.** The button is a link to `/community/{communitySlug}/program/{programSlug}/continue`. The server computes the step at the click and redirects. So it is right on a page that is open since yesterday and in a bookmark, and the other pages do not compute the path. It leads to the page of the program when there is nothing to open or when the program is not started. For a link step it leads to that row on the page of the program: the platform never redirects to another site.
+**The address.** The button is a link to `/community/{communitySlug}/program/{programSlug}/continue`. The server computes the step at the click and redirects. So it is right on a page that is open since yesterday and in a bookmark, and the other pages do not compute the path. A press while a mark is on its way waits for it: the button is busy, then the step after it opens. It leads to the page of the program when there is nothing to open or when the program is not started. For a link step it leads to that row on the page of the program: the platform never redirects to another site.
 
 **The last step** is one pointer per program, replaced each time. The redirect of "Continue" writes it, and a full visit of the page of a step with the program in its address (S6), after the answer. A mark does not write it, so to take a mark back gives the same next step as before. A partial reload (`X-Inertia-Partial-Component`) never writes it, so an old tab does not move the person. A prefetch of a browser or of the application, and a `HEAD`, write nothing either. There is no list of what the person opened, no time spent and no position in a video.
 
@@ -228,7 +228,8 @@ The last two are ends too: "What comes next" opens, and the results of the done 
 1. "Start this program" makes the enrolment and opens the first step. What the person did before counts at once. Twice makes one enrolment.
 2. The door is asked at the start only.
 3. "Leave this program", at the end of its page, deletes the enrolment and keeps the marks: starting again finds them. One checkbox, off: "Also forget what I marked in this program". It removes the marks on the items of this program that are in no other program of the person, and the marks on items that no program holds any more. The lessons done stay.
-4. A start and a mark lock the row of the membership `FOR KEY SHARE` in their transaction (the row of the community for the owner), so `removeUser` leaves nothing behind.
+4. Each change locks the community `FOR KEY SHARE`, then the person `FOR NO KEY UPDATE` in its transaction: the row of the membership, or the row of the account for the owner. So the changes of one person come one after the other, and `removeUser` leaves nothing behind.
+5. The leave answers for a person who started, whatever the state of the program: a program that is a draft again is still theirs to leave. Everybody else gets the answer of a program that does not exist.
 
 ## 5. Who sees what
 
@@ -328,7 +329,7 @@ With one stage there is no number, no stage title and no result: the outcome say
 
 The offer never says that it opens the closed steps. Its words come from the managers.
 
-**A step** is one row: a circle with its number, its title as a link, its type and time ("Lesson, 10 min"). A web address has its host in the place of the type ("example.com, 10 min"). An open row ends with a chevron, or with an arrow when it opens in a new tab: both are hidden from screen readers. A closed step has a lock in the place of the number, and keeps its place in the count. An optional step has no number. From S4 the circle is the control "Mark as done" for a person who started: it shows a check when the pointer or the focus is on it, it is 44 px to touch with 8 px between it and the link, and its name is "Mark as done: Read the guide". "Undo" is the same control. After a web address opened in its new tab, its row says "Did it? Press its number." A course adds "3 of 8 lessons done", an event its date in the time zone of the person, an optional step its "Only if ..." line. A link opens in a new tab and says so.
+**A step** is one row: a circle with its number, its title as a link, its type and time ("Lesson, 10 min"). A web address has its host in the place of the type ("example.com, 10 min"). An open row ends with a chevron, or with an arrow when it opens in a new tab: both are hidden from screen readers. A closed step has a lock in the place of the number, and keeps its place in the count. An optional step has no number. From S4 the circle is the control "Mark as done" for a person who started: it shows a check when the pointer or the focus is on it, it is 44 px to touch with 8 px between it and the link, and its name is "Mark as done: Read the guide". "Undo" is the same control. After a web address opened in its new tab, its row says "Did it? Press its number." When a manager took the step out or closed it meanwhile, a press says so ("This step is not in the program any more."), the page loads the program again, and the focus goes to "Steps". A course adds "3 of 8 lessons done", an event its date in the time zone of the person, an optional step its "Only if ..." line. A link opens in a new tab and says so.
 
 | State of a step | How it shows                                                       |
 | --------------- | ------------------------------------------------------------------ |
@@ -368,11 +369,11 @@ When the mark of "Next" fails, a toast has the message of the server and the per
 
 **"Getting started"** (S4) gets one more step, after the landing space: "Start with Notes that work", with the line for whom. It is there when the community has a marked program that this member can start: the first one, in the order of the managers. It ticks when the member started any marked program. With several marked programs it says "Choose where to start" and leads to the catalog. `GettingStarted::steps` is the one place for it, so the home, the dashboard and the API have it. A card that is finished stays finished.
 
-**The home** (S4) has one card above the events, for a person who started a program here: its title, the next step, "4 of 7 steps done" and "Continue". It is the program that they used last, while a step is there to go on with. S8 adds the rest: when it is completed, the first program of "What comes next" takes its place. A person who started none has the step above, the entry in the navigation and "Start here": the home has no second card about it.
+**The home** (S4) has one card above the events, for a person who started a program here: its title, the next step, "4 of 7 steps done" and "Continue". It is the program that they used last, while a step is there to go on with. After a web address opened from the card, it asks "Did it?" with "Mark as done", and goes on to the next step. S8 adds the rest: when it is completed, the first program of "What comes next" takes its place. A person who started none has the step above, the entry in the navigation and "Start here": the home has no second card about it.
 
 **The dashboard** (S8) has the 3 programs of the last activity, with "Continue".
 
-**"Your programs"** (`/programs`, S8) is a page across communities, like "My events", with an entry in the main menu for a person who started a program. The last activity comes first: the title, the community when there are several, "5 of 12 steps done", the next step, "Continue". Then "Completed", folded. Empty: "You did not start a program yet. A program is a guided path through a community.", and the communities of the person that have one. One column at each width.
+**"Your programs"** (`/programs`, S8) is a page across communities, like "My events", with an entry in the main menu for a person who started a program. The last activity comes first: the title, the community when there are several, "5 of 12 steps done", the next step, "Continue". A program that is a draft again shows here with "This program is not here any more." and "Leave" only, without a word of its content: it is the one place to leave it. Then "Completed", folded. Empty: "You did not start a program yet. A program is a guided path through a community.", and the communities of the person that have one. One column at each width.
 
 **The pattern**: the newest first, one press to go on. **Calmer**: no "overdue" and no word about a pause.
 
@@ -411,7 +412,9 @@ When the mark of "Next" fails, a toast has the message of the server and the per
 
 The access is computed for each group of the door alone: a step is open for a group when its space is public or for the members, or when the space or its space group has this group. For a step that the manager cannot open there is one line and no reason: "You cannot open step 4, so this check says nothing about it." The check runs at each opening of the editor.
 
-**A published program** changes at once with a save. The save is refused when it takes away what the publication needs, except the line about a step that lost its target. "Back to draft" and "Delete the program" are in the menu beside the state. From S4 on, a program goes back to draft only while nobody started it. After that, the archive is the way (S8). The question of a delete says: "The people who started this program lose it from Your programs. The lessons that they did stay done."
+**A published program** changes at once with a save. The save is refused when it takes away what the publication needs, except the line about a step that lost its target. "Back to draft" and "Delete the program" are in the menu beside the state. Both ask first, with the same words for each program (14, point 21). "Back to draft": "The members do not see it any more. People who started it cannot open it until you publish it again. Their progress stays." The delete: "The pages and the lessons stay. People who started it lose it, and the lessons that they did stay done."
+
+**"Start here"** (S4) is a field after the description, behind a button of its own. It holds the line that says for whom, and an empty field takes the program out. The refusal of a fourth program is at the field.
 
 | State                         | The screen                                                                                    |
 | ----------------------------- | --------------------------------------------------------------------------------------------- |
@@ -675,7 +678,8 @@ Decided here. The owner can overrule each one.
 19. Visitors and counts come after the first version (section 13).
 20. The time shows only when every counting step has one (6.2).
 21. "Back to draft" is possible when people started. The question always has the same words, so it tells nobody that somebody did: "People who started it cannot open it until you publish it again. Their progress stays." (3.6, #1864)
-22. The end shows twice on the page: at the top with the day, and under the list as "You completed this program." for the person who makes the last mark there. The page does not scroll, and the focus stays on the number (6.2, #1864).
+22. The end shows twice on the page: at the top with the day, and under the list for the person who makes the last mark there: "You completed this program. You now have: ..." with "See the other programs", or "You did everything that is open for you." with "How to get access". The page does not scroll, and the focus stays on the number (6.2, #1864).
+23. An undo takes the day of the completion back within 24 hours only (4.2, #1864). Refused: at any time, because a person who takes a mark back a year later would lose the day.
 
 ## 15. The existing issues
 
