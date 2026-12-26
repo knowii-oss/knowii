@@ -6,6 +6,7 @@ import type { Comment, CommentPage, Community } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { startHistoryMoves } from '../../history-moves';
 import { CommentSection } from './CommentSection';
+import { Toaster } from '@/Components/ui';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
 import { WithModerationRules } from '@/test-utils/moderation-rules';
 
@@ -74,6 +75,7 @@ function renderSection(overrides: Partial<Parameters<typeof CommentSection>[0]> 
         onCountChange={onCountChange}
         {...overrides}
       />
+      <Toaster />
     </AppDataProvider>,
     { wrapper: WithModerationRules },
   );
@@ -986,6 +988,40 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
     await waitFor(() => expect(list).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByRole('button', { name: 'Delete' })).not.toHaveAttribute('aria-busy', 'true'));
     expect(screen.getByRole('dialog', { name: 'Delete this comment?' })).toBeInTheDocument();
+  });
+
+  it('puts the focus on the neighbour from the moment when the question opened (#1585)', async () => {
+    const three = ['c1', 'c2', 'c3'].map((cuid) => comment(cuid, ada, `Text ${cuid}`));
+    renderSection({ initialComments: three });
+    await openDeleteDialog('c2');
+
+    // The list of now does not hold the comment any more: it cannot tell what was next to it
+    await goesElsewhere(three.filter((item) => item.cuid !== 'c2'));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(document.getElementById('comment-c3')).toHaveFocus());
+  });
+
+  // The server refuses the delete of the first comment, and its list has these comments then
+  const refuses = async (message: string, left: Comment[]) => {
+    vi.spyOn(knowiiApiClient.communities.comments, 'delete').mockResolvedValue({ ok: false, status: 403, message, errors: {} });
+    vi.spyOn(knowiiApiClient.communities.comments, 'list').mockResolvedValue({ ok: true, message: '', data: onePage(left) });
+    renderSection();
+    await userEvent.click(within(await openDeleteDialog('c1')).getByRole('button', { name: 'Delete' }));
+  };
+
+  it('shows the words of a refusal when the comment is still there', async () => {
+    await refuses('The server refused this', initial);
+
+    expect(await screen.findByText('The server refused this')).toBeInTheDocument();
+    expect(screen.queryByText('This comment was deleted already')).not.toBeInTheDocument();
+  });
+
+  it('does not show the words of a refusal when the comment is gone: it was deleted already', async () => {
+    await refuses('The server refused this', [comment('c2', bob, 'Second')]);
+
+    expect(await screen.findByText('This comment was deleted already')).toBeInTheDocument();
+    expect(screen.queryByText('The server refused this')).not.toBeInTheDocument();
   });
 
   it('puts the focus on the comment that a deleted reply answered', async () => {

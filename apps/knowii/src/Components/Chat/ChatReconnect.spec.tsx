@@ -304,6 +304,22 @@ describe('the messages that were there are those of the server (#1849)', () => {
 });
 
 describe('after a very long time without a connection (#1849)', () => {
+  it('gives the focus to the field after the delete of a message that left the list, not to the oldest message (#1585)', async () => {
+    server = [message(1), message(2), message(3, {}, 'me')];
+    vi.spyOn(chat, 'delete').mockResolvedValue(ok(undefined));
+    render(room());
+    await userEvent.click(inMessage('message-m3').getByRole('button', { name: 'Delete the message by Me' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete this message?' });
+    server = [...server, ...range(4, 61)];
+    await reconnect();
+    expect(document.getElementById('message-m3')).toBeNull();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(field()).toHaveFocus());
+  });
+
   it('says "at least" also when the member sent a message before the page knew of the loss', async () => {
     render(room());
     server = [...range(1, 61), message(62, {}, 'me')];
