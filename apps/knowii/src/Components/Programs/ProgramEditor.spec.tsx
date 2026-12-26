@@ -166,6 +166,12 @@ const rowTitles = () => rows().map((item) => item.querySelector('button[aria-exp
 const violations = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations;
 const stepsSent = (call: ProgramInput | ProgramChanges | undefined) => call?.stages?.[0]?.steps;
 
+async function backToDraft(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(button('More for this program'));
+  await user.click(await screen.findByRole('menuitem', { name: 'Back to draft' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Back to draft' }));
+}
+
 describe('a first program', () => {
   it('is made with the keyboard alone, and nothing is sent before the save', async () => {
     const { user } = open(null);
@@ -174,7 +180,7 @@ describe('a first program', () => {
     await user.keyboard('Notes that work');
     await user.tab();
     expect(outcome()).toHaveFocus();
-    await user.keyboard('ten notes{Tab}{Tab}');
+    await user.keyboard('ten notes{Tab}{Tab}{Tab}');
     expect(button('Add steps')).toHaveFocus();
     await user.keyboard('{Enter}');
 
@@ -601,13 +607,87 @@ describe('two managers', () => {
   });
 });
 
+describe('"Start here"', () => {
+  const forWhom = () => screen.getByLabelText('Start here: for whom (optional)');
+
+  it('is a field that the person asks for, and goes with the first save of a new program', async () => {
+    const { user } = open(null);
+    expect(screen.queryByLabelText('Start here: for whom (optional)')).toBeNull();
+    await user.type(title(), 'Notes that work');
+    await user.click(button('Mark it "Start here"'));
+    await waitFor(() => expect(forWhom()).toHaveFocus());
+    expect(forWhom()).toHaveAccessibleDescription(expect.stringContaining('A community has 3 at most, drafts too.'));
+    await user.type(forWhom(), 'You are new{Enter} to notes ');
+    await user.click(button('Save the draft'));
+    await waitFor(() =>
+      expect(calls.create).toHaveBeenCalledWith(expect.anything(), { title: 'Notes that work', start_here_for: 'You are new to notes' }),
+    );
+  });
+
+  it('is empty to take the program out, and that is the one thing that the save sends', async () => {
+    const { user } = open(stored([managed('a')], { start_here_for: 'You are new to notes' }));
+    expect(forWhom()).toHaveValue('You are new to notes');
+    await user.clear(forWhom());
+    await user.click(button('Save the draft'));
+    await waitFor(() => expect(calls.update).toHaveBeenCalledOnce());
+    expect(calls.update.mock.calls[0]?.[2]).toEqual({ start_here_for: null, expected_version: 4 });
+  });
+
+  it('shows the refusal of the server at the field, with the focus', async () => {
+    const { user } = open(three());
+    await user.click(button('Mark it "Start here"'));
+    await user.type(forWhom(), 'You read a lot');
+    const words = '"Start here" has 3 programs already. Take one out first';
+    calls.update.mockResolvedValueOnce(refusal(422, words, { start_here_for: [words] }));
+    await user.click(button('Save the draft'));
+    await waitFor(() => expect(forWhom()).toHaveFocus());
+    expect(forWhom()).toBeInvalid();
+    expect(forWhom()).toHaveAccessibleDescription(expect.stringContaining(words));
+    expect(forWhom()).toHaveValue('You read a lot');
+  });
+
+  it('is in the window of a conflict, in the changes that the tab keeps and in the question before the page is left', async () => {
+    const before = stored([managed('a')], { start_here_for: 'You are new' });
+    const { user, unmount } = open(before);
+    await user.type(forWhom(), ' to notes');
+    expect(readDraft(draftKey('u1', PROGRAM_COMMUNITY.cuid, before.cuid))?.draft.words.start_here_for).toBe('You are new to notes');
+    server = { ...before, start_here_for: 'You read a lot', version: 5 };
+    await user.click(button('Save the draft'));
+    const conflict = await screen.findByRole('dialog', { name: 'This program was changed in another place' });
+    expect(conflict).toHaveTextContent("The words of 'Start here'");
+    expect(conflict).toHaveTextContent('You read a lotBefore: You are newYours: You are new to notes');
+    unmount();
+
+    render(pageOf(before));
+    await user.click(button('Take them back'));
+    await waitFor(() => expect(forWhom()).toHaveValue('You are new to notes'));
+  });
+});
+
 describe('the life of a program', () => {
+  it('asks before it goes back to draft, with the same words for each program, and says why it did not work', async () => {
+    const { user } = open(stored([managed('a')], { state: 'published' }));
+    calls.unpublish.mockResolvedValueOnce(refusal(0, ''));
+    await user.click(button('More for this program'));
+    await user.click(await screen.findByRole('menuitem', { name: 'Back to draft' }));
+    const question = await screen.findByRole('dialog', { name: 'Take this program back to draft?' });
+    expect(question).toHaveAccessibleDescription(
+      'The members do not see it any more. People who started it cannot open it until you publish it again. Their progress stays.',
+    );
+    expect(calls.unpublish).not.toHaveBeenCalled();
+
+    await user.click(within(question).getByRole('button', { name: 'Back to draft' }));
+    expect(await within(question).findByText('No connection. The members still see the program.')).toBeInTheDocument();
+    await user.click(within(question).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByText('Members see each change that you save.')).toBeInTheDocument();
+  });
+
   it('goes back to draft, and what is not saved stays', async () => {
     const { user } = open(stored([managed('a')], { state: 'published' }));
     expect(screen.getByText('Members see each change that you save.')).toBeInTheDocument();
     await user.type(title(), '!');
-    await user.click(button('More for this program'));
-    await user.click(await screen.findByRole('menuitem', { name: 'Back to draft' }));
+    await backToDraft(user);
     expect(await screen.findByText('Back to draft. The members do not see it any more.')).toBeInTheDocument();
     expect(button('Publish')).toBeInTheDocument();
     expect(title()).toHaveValue('Notes that work!');
@@ -794,8 +874,7 @@ describe('a live version at a bad moment', () => {
   ])('waits for the end of "Back to draft" that %s', async (_what, works) => {
     const { user, rerender } = open(published([managed('a')]));
     const answer = late(calls.unpublish, () => (works ? { ok: true, message: '', data: theirs('draft') } : refusal(0, '')));
-    await user.click(button('More for this program'));
-    await user.click(await screen.findByRole('menuitem', { name: 'Back to draft' }));
+    await backToDraft(user);
     rerender(pageOf(theirs('draft')));
     expect(title()).toHaveValue('Notes that work');
     await answer();
@@ -868,8 +947,7 @@ describe('the state, when another manager changes it', () => {
   it('takes the state only from "Back to draft": the changes of another manager wait for the next save', async () => {
     const { user } = open(published([managed('a')]));
     server = { ...server, title: 'Another title', version: 5 };
-    await user.click(button('More for this program'));
-    await user.click(await screen.findByRole('menuitem', { name: 'Back to draft' }));
+    await backToDraft(user);
     await waitFor(() => expect(button('Publish')).toBeInTheDocument());
     expect(title()).toHaveValue('Notes that work');
     await user.type(outcome(), '!');
@@ -879,8 +957,7 @@ describe('the state, when another manager changes it', () => {
 
   it('lets the next save of the same person go after a publication and after "Back to draft"', async () => {
     const { user } = open(published([managed('a')]));
-    await user.click(button('More for this program'));
-    await user.click(await screen.findByRole('menuitem', { name: 'Back to draft' }));
+    await backToDraft(user);
     await waitFor(() => expect(button('Publish')).toBeInTheDocument());
     await user.type(title(), '!');
     await user.click(button('Save the draft'));

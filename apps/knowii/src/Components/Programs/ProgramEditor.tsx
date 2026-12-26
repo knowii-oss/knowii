@@ -17,12 +17,13 @@ import {
 } from '@/Components/ui';
 import { ConflictDialog } from './ConflictDialog';
 import type { EditStep, PickedTarget } from './path-editor';
-import { newStep, previewOf, titleOf } from './path-editor';
+import { isWord, newStep, previewOf, titleOf } from './path-editor';
 import { addStepsId, PathEditor } from './PathEditor';
 import { PROGRAM_WORDS } from './program-words';
 import { ProgramHeader } from './ProgramHeader';
 import { ProgramSteps } from './ProgramSteps';
-import { ProgramWordsFields } from './ProgramWordsFields';
+import type { OptionalWord } from './ProgramWordsFields';
+import { isOptionalWord, ProgramWordsFields } from './ProgramWordsFields';
 import { SaveBar } from './SaveBar';
 import { stepFieldId, stepMoveId, stepTitleId } from './StepEditor';
 import { StepPicker } from './StepPicker';
@@ -51,8 +52,10 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
   const [openStep, setOpenStep] = useState<string | null>(null);
   const [picker, setPicker] = useState<{ replacing?: string } | null>(null);
   const [chosen, setChosen] = useState<ProgramTarget[]>([]);
-  const [describes, setDescribes] = useState((program?.description ?? '') !== '');
+  // The optional fields show when they have words, or when the person asked for them
+  const [added, setAdded] = useState<OptionalWord[]>([]);
   const [deleting, setDeleting] = useState(false);
+  const [unpublishing, setUnpublishing] = useState(false);
   const focusAfterRender = useFocusAfterRender();
   // The picker is a window: what gets the focus after it waits until it is closed
   const afterPicker = useRef<string | null>(null);
@@ -78,10 +81,10 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
       return;
     }
     setView('edit');
-    if (place === 'description') {
-      setDescribes(true);
+    if (isOptionalWord(place)) {
+      setAdded((all) => [...all, place]);
     }
-    if (place === 'title' || place === 'outcome' || place === 'emoji' || place === 'description') {
+    if (isWord(place)) {
       focusOn(`${id}-${place}`);
     } else {
       focusOn(place === 'steps' ? addStepsId(id) : stepTitleId({ key: place }));
@@ -236,8 +239,8 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
             >
               {state === 'published' && (
                 <DropdownMenuItem>
-                  <button type="button" className={dropdownMenuItemClasses} onClick={() => void editor.unpublish()}>
-                    Back to draft
+                  <button type="button" className={dropdownMenuItemClasses} onClick={() => setUnpublishing(true)}>
+                    {PROGRAM_WORDS.backToDraft}
                   </button>
                 </DropdownMenuItem>
               )}
@@ -261,10 +264,11 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
               emoji: editor.wordErrors.emoji?.message,
               outcome: editor.wordErrors.outcome?.message ?? missingAt('outcome'),
               description: editor.wordErrors.description?.message,
+              start_here_for: editor.wordErrors.start_here_for?.message,
             }}
             isNew={program === null}
-            describes={describes || draft.words.description !== ''}
-            onDescribe={() => goTo('description')}
+            added={added}
+            onAdd={goTo}
             onChange={editor.write}
           />
           <PathEditor
@@ -287,7 +291,7 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
       ) : (
         <article aria-labelledby={`${id}-preview`} className="flex flex-col gap-10">
           <ProgramHeader community={community} program={preview} titleId={`${id}-preview`} />
-          {preview.stages?.[0] && <ProgramSteps community={community} stage={preview.stages[0]} />}
+          {preview.stages?.[0] && <ProgramSteps community={community} stage={preview.stages[0]} program={preview} />}
         </article>
       )}
 
@@ -349,10 +353,27 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
       )}
 
       <ConfirmDialog
+        // Another manager can take it back meanwhile
+        open={unpublishing && state === 'published'}
+        onClose={() => setUnpublishing(false)}
+        title={PROGRAM_WORDS.backToDraftTitle}
+        description={PROGRAM_WORDS.backToDraftText}
+        confirmLabel={PROGRAM_WORDS.backToDraft}
+        confirmVariant="primary"
+        onConfirm={async () => {
+          const error = await editor.unpublish();
+          if (error === undefined) {
+            setUnpublishing(false);
+          }
+          return error;
+        }}
+      />
+
+      <ConfirmDialog
         open={deleting}
         onClose={() => setDeleting(false)}
         title="Delete this program?"
-        description="The program and the order of its steps are deleted. The pages, the lessons and what the members did in them stay."
+        description={PROGRAM_WORDS.deleteText}
         cannotBeUndone
         confirmLabel="Delete the program"
         onConfirm={editor.remove}

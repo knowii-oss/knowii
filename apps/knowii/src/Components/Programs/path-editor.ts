@@ -116,14 +116,19 @@ export interface ProgramDraft {
   steps: EditStep[];
 }
 
-export const EMPTY_DRAFT: ProgramDraft = { words: { title: '', emoji: '', outcome: '', description: '' }, steps: [] };
+export const EMPTY_DRAFT: ProgramDraft = { words: { title: '', emoji: '', outcome: '', description: '', start_here_for: '' }, steps: [] };
 
-export const draftOf = ({ title, emoji, outcome, description, stages = [] }: Program): ProgramDraft => ({
-  words: { title, emoji, outcome: outcome ?? '', description: description ?? '' },
+export const draftOf = ({ title, emoji, outcome, description, start_here_for, stages = [] }: Program): ProgramDraft => ({
+  words: { title, emoji, outcome: outcome ?? '', description: description ?? '', start_here_for: start_here_for ?? '' },
   steps: stages.flatMap((stage) => stage.steps).map(storedStep),
 });
 
-const WORDS = ['title', 'emoji', 'outcome', 'description'] as const satisfies (keyof ProgramWords)[];
+/**
+ * In the order of the page
+ */
+export const WORDS = ['title', 'emoji', 'outcome', 'description', 'start_here_for'] as const satisfies (keyof ProgramWords)[];
+
+export const isWord = (place: string): place is keyof ProgramWords => (WORDS as readonly string[]).includes(place);
 
 /**
  * An address that a person typed: with its scheme, or a name with a dot and no space ("example.com/notes"). Null for
@@ -438,6 +443,8 @@ export function previewOf({ words, steps }: ProgramDraft, stored: Program | null
       required: step.required,
       only_if: (!step.required && step.onlyIf.trim()) || null,
       can_open: step.canOpen,
+      done: false,
+      is_new: false,
       ...(step.type === 'link'
         ? { target: { type: 'link' as const, url: webAddressIn(step.url) ?? '' } }
         : step.page
@@ -451,6 +458,7 @@ export function previewOf({ words, steps }: ProgramDraft, stored: Program | null
     emoji: words.emoji,
     outcome: words.outcome.trim() || null,
     description: words.description.trim() || null,
+    start_here_for: words.start_here_for.trim() || null,
     published_at: null,
     created_at: stored?.created_at ?? new Date(),
     updated_at: stored?.updated_at ?? new Date(),
@@ -564,6 +572,7 @@ const PART_NAMES: Record<ProgramPart, string> = {
   emoji: 'The emoji',
   outcome: "The words after 'At the end'",
   description: 'The description',
+  start_here_for: "The words of 'Start here'",
   steps: 'The steps',
 };
 
