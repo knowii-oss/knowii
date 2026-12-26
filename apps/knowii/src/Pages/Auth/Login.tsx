@@ -8,6 +8,7 @@ import { FaAt, FaLock } from 'react-icons/fa';
 import { FaTriangleExclamation } from 'react-icons/fa6';
 import Footer from '@/Components/Footer';
 import OpenIdConnectButton from '@/Components/Auth/OpenIdConnectButton';
+import { ProgramLinkLine } from '@/Components/Auth/ProgramLinkLine';
 import { Button, Checkbox, FormField, PasswordInput, TextInput, useFocusOnRefusal } from '@/Components/ui';
 
 interface LoginFormData {
@@ -27,9 +28,13 @@ interface Props {
    * another device. Sign in again.". A warning, never a success
    */
   warning?: string | null;
+  /**
+   * The person comes from a link to a program (#1883)
+   */
+  opensProgram?: boolean;
 }
 
-export default function LoginPage({ canResetPassword, status, warning }: Props) {
+export default function LoginPage({ canResetPassword, status, warning, opensProgram = false }: Props) {
   const route = useRoute();
 
   const form = useForm<LoginFormData>({
@@ -64,6 +69,7 @@ export default function LoginPage({ canResetPassword, status, warning }: Props) 
     <>
       <Head title="Log in" />
       <AuthenticationCard title="Log in">
+        {opensProgram && <ProgramLinkLine />}
         {warning && (
           <p
             role="alert"

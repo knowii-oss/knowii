@@ -133,3 +133,27 @@ describe('LoginPage after the end of a session', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Your new password is saved. Sign in with it.');
   });
 });
+
+describe('LoginPage from a link to a program (#1883)', () => {
+  const LINE = 'Sign in, or create an account, to open this program.';
+
+  it('says why the person is there, before the provider and the form', () => {
+    page.props = { oidc: { label: 'Example account', error: null, status: null } };
+    const opens = true;
+    render(<LoginPage canResetPassword status="" opensProgram={opens} />);
+
+    const line = screen.getByText(LINE);
+    expect(line.compareDocumentPosition(screen.getByLabelText('Email')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      line.compareDocumentPosition(screen.getByRole('link', { name: 'Continue with Example account' })) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('says nothing of a program without one', () => {
+    page.props = { oidc: { label: 'Example account', error: null, status: null } };
+    const opens = false;
+    render(<LoginPage canResetPassword status="" opensProgram={opens} />);
+
+    expect(screen.queryByText(LINE)).toBeNull();
+  });
+});

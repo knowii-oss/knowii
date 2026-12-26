@@ -119,3 +119,22 @@ describe('RegisterPage', () => {
     expect(document.querySelector('[aria-hidden="true"] input[name="website"]')).not.toBeNull();
   });
 });
+
+describe('RegisterPage from a link to a program (#1883)', () => {
+  const LINE = 'Sign in, or create an account, to open this program.';
+
+  it('says why the person is there, before the form', () => {
+    const opens = true;
+    render(<RegisterPage opensProgram={opens} />);
+
+    const line = screen.getByText(LINE);
+    expect(line.compareDocumentPosition(screen.getByLabelText('Email')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('says nothing of a program without one', () => {
+    const opens = false;
+    render(<RegisterPage opensProgram={opens} />);
+
+    expect(screen.queryByText(LINE)).toBeNull();
+  });
+});

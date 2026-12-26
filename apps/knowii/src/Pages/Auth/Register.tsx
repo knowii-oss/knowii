@@ -1,5 +1,6 @@
 import Footer from '@/Components/Footer';
 import OpenIdConnectButton from '@/Components/Auth/OpenIdConnectButton';
+import { ProgramLinkLine } from '@/Components/Auth/ProgramLinkLine';
 import { Button, FormField, InputError, TextInput, Turnstile, useFocusOnRefusal } from '@/Components/ui';
 import AuthenticationCard from '@/Components/AuthenticationCard';
 import { Head, Link, useForm } from '@inertiajs/react';
@@ -21,13 +22,15 @@ interface Props {
   turnstileSiteKey?: string | null;
   // The answer of the form, the same for every address (ADR 0065): it shows in the place of the form
   status?: string | null;
+  // The person comes from a link to a program (#1883)
+  opensProgram?: boolean;
 }
 
 /**
  * The sign-up form (ADR 0065): the name and the address. The answer is the same for every address: the mail has the next
  * step. The password and the box of the terms are on the page of the link of the mail (Auth/FinishSignUp).
  */
-export default function RegisterPage({ turnstileSiteKey = null, status = null }: Props) {
+export default function RegisterPage({ turnstileSiteKey = null, status = null, opensProgram = false }: Props) {
   const route = useRoute();
 
   const form = useForm<RegisterFormData>({
@@ -74,6 +77,7 @@ export default function RegisterPage({ turnstileSiteKey = null, status = null }:
     <>
       <Head title="Register" />
       <AuthenticationCard title="Register">
+        {opensProgram && <ProgramLinkLine />}
         <OpenIdConnectButton />
         <form ref={fields} onSubmit={submit}>
           {/* Name */}

@@ -1,10 +1,13 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { Community } from '@knowii/common';
-import { AppDataProvider } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
 import NoAccessPage from './NoAccess';
 
 const layout = vi.hoisted(() => ({ title: '', breadcrumb: [] as Array<{ label: string; href?: string }> }));
+const router = vi.hoisted(() => ({ visit: vi.fn(), reload: vi.fn() }));
 
 vi.mock('@inertiajs/react', () => ({
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
@@ -13,7 +16,7 @@ vi.mock('@inertiajs/react', () => ({
     </a>
   ),
   Head: () => null,
-  router: { visit: vi.fn(), reload: vi.fn() },
+  router,
 }));
 
 vi.mock('@knowii/common', async () => ({
@@ -43,6 +46,7 @@ beforeAll(() => {
     value: (name: string, params?: Record<string, string>) => `/${name}${params ? `/${Object.values(params).join('/')}` : ''}`,
     writable: true,
   });
+  Element.prototype.scrollIntoView = vi.fn();
 });
 
 const community = {
@@ -113,5 +117,82 @@ describe('The page without access (#1561)', () => {
     expect(screen.queryByRole('button')).toBeNull();
     expect(container.textContent).not.toContain('Atlas Garden');
     expect(layout.breadcrumb).toEqual([{ label: 'You do not have access to this page' }]);
+  });
+});
+
+describe('The page of a link to a program of an open community (#1883)', () => {
+  // The four fields that the server sends
+  const open = { cuid: 'c1', name: 'Writers Club', slug: 'writers-club', join_policy: 'open' } as const;
+  const TITLE = 'This link leads to a program of Writers Club';
+  const PROGRAM = '/community/writers-club/program/first-steps';
+
+  function renderPage() {
+    window.history.replaceState({}, '', PROGRAM);
+    return render(
+      <AppDataProvider>
+        <main>
+          <NoAccessPage kind="program" community={open} />
+        </main>
+        <Toaster />
+      </AppDataProvider>,
+    );
+  }
+
+  it('says where the link leads, what to do, what a join does, and the way out, in this order', () => {
+    const { container } = renderPage();
+
+    expect(screen.getByRole('heading', { level: 1, name: TITLE })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Join Writers Club' })).toHaveAccessibleDescription(
+      'Members see your name and profile. You can leave at any time.',
+    );
+    expect(screen.getByRole('link', { name: 'Go to your communities' })).toHaveAttribute('href', '/dashboard');
+    expect(container.querySelector('section')?.textContent).toBe(
+      `${TITLE}Join the community to open it. Anyone with an account can join this community and read its members-only spaces.` +
+        'Join Writers ClubMembers see your name and profile. You can leave at any time.Go to your communities',
+    );
+    expect(layout.title).toBe(TITLE);
+  });
+
+  it('names the community at the top without a link: its page is not for this person yet', () => {
+    renderPage();
+
+    expect(layout.breadcrumb).toEqual([{ label: 'Writers Club' }]);
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('gives the focus to the title at the load, and Tab goes to "Join"', async () => {
+    renderPage();
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Join Writers Club' })).toHaveFocus();
+  });
+
+  it('joins only after a press', async () => {
+    const join = vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+      ok: false,
+      status: 422,
+      message: 'You cannot join this community by yourself. Ask the team for an invitation.',
+      errors: {},
+    });
+    renderPage();
+    expect(join).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Join Writers Club' }));
+
+    expect(join).toHaveBeenCalledExactlyOnceWith('c1', PROGRAM);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'You cannot join this community by yourself. Ask the team for an invitation.',
+    );
+    expect(screen.getByRole('heading', { level: 1, name: TITLE })).toBeInTheDocument();
+    expect(router.reload).not.toHaveBeenCalled();
+    expect(router.visit).not.toHaveBeenCalled();
+  });
+
+  it('leaves the focus where it is on the other pages without access', () => {
+    render(<NoAccessPage kind="community" community={null} />);
+
+    expect(document.body).toHaveFocus();
   });
 });
