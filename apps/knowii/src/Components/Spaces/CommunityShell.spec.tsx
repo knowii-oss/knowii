@@ -10,6 +10,7 @@ import { router } from '@inertiajs/react';
 import { emitChannelRefused, emitConnectionState, emitSocketEvent, fakeEcho, resetFakeEcho } from '@/test-utils/fake-echo';
 import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { Toaster } from '@/Components/ui';
+import { forgetHistory, forgetHistoryOfClosedSpaces } from '@/history-spaces';
 import { SPACE_CONTENT_ID } from '@/Components/SkipLink';
 import { TitleBarEndContext } from '@/Layouts/title-bar-end';
 import { CommunityShell, SHELL_RELOAD_GAP_MS } from './CommunityShell';
@@ -646,6 +647,20 @@ describe('the shell loads its props again when the access of the member may have
 
     expect(reload).toHaveBeenCalledOnce();
     expect(lastReload()?.only).toEqual(SHELL_PROPS);
+  });
+
+  it('forgets the free lessons that the tab showed at a change of the spaces, before the answer (#1881)', () => {
+    const clearHistory = vi.mocked(router.clearHistory).mockClear();
+    const props = { community: { cuid: 'c1' }, spaceGroups: [] };
+    renderSpace();
+    emitSocketEvent('community.c1', 'community.space_tree.changed', {});
+    expect(clearHistory).not.toHaveBeenCalled();
+
+    forgetHistoryOfClosedSpaces({ component: 'SpacePages/Preview', props });
+    emitSocketEvent('community.c1', 'community.space_tree.changed', {});
+    expect(clearHistory).toHaveBeenCalledOnce();
+    expect(lastReload()?.only).toContain('freePreviews');
+    forgetHistory();
   });
 
   it('does not load again at the first connection', () => {

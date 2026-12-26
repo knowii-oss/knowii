@@ -30,6 +30,7 @@ import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
 import { ModerationRulesProvider } from '@/Components/Moderation/ModerationRules';
 import { ReportDialogProvider } from '@/Components/Reports/ReportDialogProvider';
+import { forgetFreeLessons } from '@/history-spaces';
 import type { RefusedAnswer } from './refused-reload';
 import { isPlainRefusal, isServerFailure, LOST_ACCESS_TEXT, LOST_ACCESS_TOAST_LIFE, NOT_REFRESHED_TEXT } from './refused-reload';
 import { SpaceNavigation } from './SpaceNavigation';
@@ -250,8 +251,10 @@ export function CommunityShell({
   // The steps of a program, and the numbers of its card, follow the spaces of their pages (#1862), and the lock page lists the
   // free lessons of now (#1881). Inertia ignores a prop that the page does not have.
   const reloadSpaceTree = useCallback(() => {
+    // A free lesson that this tab showed may be closed now: "Back" asks the server (#1881)
+    forgetFreeLessons(community.cuid);
     reloadProps(['spaceGroups', 'space', 'programs', 'program', 'freePreviews']);
-  }, [reloadProps]);
+  }, [community.cuid, reloadProps]);
 
   useSocket({
     channel,
