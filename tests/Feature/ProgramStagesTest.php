@@ -28,6 +28,7 @@ use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\ProgramPaths;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 
 /*
@@ -94,6 +95,25 @@ function stageNamed(string $title): ProgramStage
 function stepNamed(string $title): ProgramStep
 {
     return ProgramStep::query()->where('program_id', test()->program->id)->where('title', $title)->sole();
+}
+
+/**
+ * Stored stages with this number of steps each
+ *
+ * @return list<ProgramStage>
+ */
+function stagesInARow(int $count, int $steps = 1): array
+{
+    $stages = [];
+    for ($at = 0; $at < $count; $at++) {
+        $stage = ProgramStage::factory()->ofProgram(test()->program)->create(['position' => $at, 'title' => 'Stage '.$at, 'result' => 'Result '.$at]);
+        for ($step = 0; $step < $steps; $step++) {
+            ProgramStep::factory()->inStage($stage)->create(['position' => $step]);
+        }
+        $stages[] = $stage;
+    }
+
+    return $stages;
 }
 
 /**
@@ -307,3 +327,89 @@ test('a stage without a step to show is for the managers only, and the numbers o
     'its step is taken out' => [fn () => stageNamed('Connect')->steps()->delete()],
     'its event is a draft' => [fn (Event $event) => $event->update(['state' => KnowiiEventState::Draft])],
 ]);
+
+/**
+ * The bodies that the editor sends: path-stages.spec.ts holds that the editor makes these very ones
+ */
+test('the server takes each body of the editor, for a draft and for a published program', function (string $name, array $stored, array $after, KnowiiProgramState $state) {
+    $file = dirname(__DIR__, 2).'/apps/knowii/src/Components/Programs/editor-bodies.json';
+    $bodies = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+    $this->program->update(['state' => $state, 'published_at' => now()]);
+    foreach ([['stageaaaaaaaaaaaaaaaaaaa', 'Collect', 'Ten notes'], ['stagebbbbbbbbbbbbbbbbbbb', 'Connect', 'Five links']] as $at => [$cuid, $title, $result]) {
+        if (array_key_exists($at, $stored)) {
+            $stage = ProgramStage::factory()->ofProgram($this->program)->create(['cuid' => $cuid, 'position' => $at, 'title' => count($stored) > 1 ? $title : null, 'result' => $result]);
+            foreach ($stored[$at] as $position => [$step, $word]) {
+                ProgramStep::factory()->inStage($stage)->create(['cuid' => $step, 'position' => $position, 'title' => $word, 'url' => 'https://example.com/'.$word]);
+            }
+        }
+    }
+    Sanctum::actingAs(User::findOrFail($this->c['owner']->id), ['*']);
+
+    $this->patchJson(ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAM, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid, ApiRoutes::PARAM_PROGRAM => $this->program->cuid]), [...$bodies[$name], 'expected_version' => $this->program->version])->assertOk();
+
+    expect(storedStages())->toBe($after)->and(array_keys($bodies))->toHaveCount(4);
+})->with([
+    'one stage' => ['one stage', [[['stepaaaaaaaaaaaaaaaaaaaa', 'One'], ['stepbbbbbbbbbbbbbbbbbbbb', 'Two']]], [[null, ['One', 'Two']]]],
+    'two stages' => ['two stages', [[['stepaaaaaaaaaaaaaaaaaaaa', 'One']], [['stepbbbbbbbbbbbbbbbbbbbb', 'Two']]], [['Collect', ['One']], ['Connect', ['Two']]]],
+    'two stages that became one' => ['two stages that became one', [[['stepaaaaaaaaaaaaaaaaaaaa', 'One']], [['stepbbbbbbbbbbbbbbbbbbbb', 'Two']]], [[null, ['One', 'Two']]]],
+    'one stage that became two' => ['one stage that became two', [[['stepaaaaaaaaaaaaaaaaaaaa', 'One'], ['stepbbbbbbbbbbbbbbbbbbbb', 'Two']]], [['Collect', ['One']], ['Connect', ['Two']]]],
+])->with([KnowiiProgramState::Draft, KnowiiProgramState::Published]);
+
+test('a path takes the same number of queries for 1 stage and for 12, with their results', function (string $role) {
+    $queries = [];
+    foreach ([1, Constants::MAX_STAGES_PER_PROGRAM] as $total) {
+        ProgramStage::query()->where('program_id', $this->program->id)->delete();
+        stagesInARow($total, 5);
+        $reader = User::findOrFail($this->c[$role]->id);
+        $count = static function (Closure $read): int {
+            $programs = Program::query()->whereKey(test()->program->id)->with('community')->get();
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $read($programs);
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+        $queries[] = [
+            $count(fn (Collection $programs) => ProgramPaths::load($reader, $programs, $role === 'owner')),
+            $count(fn (Collection $programs) => ProgramPaths::counts($reader, $programs, $role === 'owner')),
+        ];
+    }
+
+    expect($queries[1])->toBe($queries[0])->and($queries[0][0])->toBeLessThanOrEqual(15);
+})->with(['member', 'owner']);
+
+test('the delete of a stage without a step raises the version', function () {
+    [$first, $second] = stagesInARow(2);
+    $second->steps()->delete();
+
+    // The stage that stays is the first one still: only the delete is a change
+    $saved = saveStages([['cuid' => $first->cuid, 'steps' => [['cuid' => $first->steps()->sole()->cuid]]]]);
+
+    expect($saved->version)->toBe($this->program->version + 1)->and($this->program->stages()->count())->toBe(1);
+});
+
+test('"Continue" and the end pass the stages in which nothing can be done', function () {
+    $this->program->update(['state' => KnowiiProgramState::Published, 'published_at' => now()]);
+    [$optional, $toCome, $closed, $last] = stagesInARow(4, 0);
+    $space = fn (string $type, string $visibility = 'members'): Space => Space::factory()->inGroup($this->group)->create(['type' => $type, 'visibility' => $visibility]);
+    $event = Event::factory()->inSpace($space('events'))->hostedBy($this->c['owner'])->create(['starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHour()]);
+    ProgramStep::factory()->inStage($optional)->create(['required' => false, 'position' => 0]);
+    ProgramStep::factory()->inStage($toCome)->to(KnowiiProgramStepKind::Event, $event)->create(['position' => 1]);
+    ProgramStep::factory()->inStage($closed)->toPage(Page::factory()->inSpace($space('pages', 'groups'))->create())->create(['position' => 2]);
+    $open = ProgramStep::factory()->inStage($last)->create(['position' => 3]);
+    $member = User::findOrFail($this->c['member']->id);
+    app(FollowsPrograms::class)->start($member, $this->program->fresh(['community']));
+    $read = function () use ($member): array {
+        app('auth')->forgetGuards();
+        Sanctum::actingAs($member, ['*']);
+        $data = test()->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAM, [ApiRoutes::PARAM_COMMUNITY => test()->community->cuid, ApiRoutes::PARAM_PROGRAM => test()->program->cuid]))->assertOk()->json('data');
+
+        return [$data['progress']['next_step'], $data['progress']['done'], $data['counts']['steps'], $data['progress']['completed_at'] !== null, array_map(static fn (array $stage): array => [$stage['counts']['steps'], $stage['counts']['done']], $data['stages'])];
+    };
+    expect($read())->toBe([$open->cuid, 0, 3, false, [[0, 0], [1, 0], [1, 0], [1, 0]]]);
+
+    app(MarksProgramSteps::class)->mark($member, $this->program->fresh(['community']), $open->cuid);
+    // The event to come and the closed step stay: nothing to do now, and no end
+    expect($read())->toBe([null, 1, 3, false, [[0, 0], [1, 0], [1, 0], [1, 1]]]);
+});

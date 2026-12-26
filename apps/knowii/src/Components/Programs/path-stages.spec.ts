@@ -25,6 +25,7 @@ import {
   undoneSteps,
   yoursOf,
 } from './path-editor';
+import bodies from './editor-bodies.json';
 
 /*
  * The changes of a path with several stages (#1865)
@@ -296,6 +297,73 @@ describe('after a save with several stages', () => {
     const next = afterSave({ ...before, ...removed }, { ...before, ...removed }, answer);
     const back = run(removed, { do: 'saved', path: next.now, stored: next.saved }, { do: 'undo' });
     expect(back.stages.map((stage) => stage.title)).toEqual(['Collect', 'Connect']);
+  });
+});
+
+describe('a path that goes back to one stage', () => {
+  it.each([true, false])('sends no title for it (the steps stay: %s), and the undo has the title again', (keeps) => {
+    const before = draftOf(stagedOf([collect, connect]));
+    const gone = run(pathOf(before), { do: 'remove stage', stage: 's2', keeps });
+    expect(gone.stages).toHaveLength(1);
+    expect(inputOf({ ...before, ...gone }, ['steps']).stages?.map((stage) => stage.title)).toEqual([null]);
+    expect(inputOf({ ...before, ...run(gone, { do: 'undo' }) }, ['steps']).stages?.map((stage) => stage.title)).toEqual([
+      'Collect',
+      'Connect',
+    ]);
+  });
+
+  it('sends no title for the only stage of a new program made from it', () => {
+    const before = three();
+    const one = { ...before, stages: before.stages.slice(0, 1), steps: before.steps.slice(0, 1) };
+    expect(inputOf(asNewProgram(one).draft, ['steps']).stages?.[0]?.title).toBeNull();
+  });
+
+  it('is not a changed title for the other person: only the stage that went is a change', () => {
+    const before = draftOf(stagedOf([collect, connect]));
+    const theirs = draftOf(stagedOf([{ ...collect, title: null, steps: [managed('a'), managed('b'), managed('c')] }]));
+    const what = differences(before, theirs).map((line) => line.what);
+    expect(what).toContain('1 stage removed');
+    expect(what).not.toContain('1 stage changed');
+  });
+});
+
+/*
+ * The bodies of the editor, as the server gets them: ProgramStagesTest.php sends the same file
+ */
+describe('the body of a save', () => {
+  const link = (cuid: string, title: string) =>
+    managed(cuid, {
+      type: 'link',
+      title,
+      own_title: title,
+      target_title: null,
+      target: { type: 'link', url: `https://example.com/${title}` },
+    });
+  const [one, two] = [link('stepaaaaaaaaaaaaaaaaaaaa', 'One'), link('stepbbbbbbbbbbbbbbbbbbbb', 'Two')];
+  const [first, second] = [
+    stageOf('stageaaaaaaaaaaaaaaaaaaa', 'Collect', [one], { result: 'Ten notes' }),
+    stageOf('stagebbbbbbbbbbbbbbbbbbb', 'Connect', [two], { result: 'Five links' }),
+  ];
+  const body = (draft: ProgramDraft) => JSON.parse(JSON.stringify(inputOf(draft, ['steps']))) as unknown;
+  const both = draftOf(stagedOf([first, second]));
+
+  it.each<[keyof typeof bodies, ProgramDraft]>([
+    ['one stage', draftOf(stagedOf([{ ...first, title: null, steps: [one, two] }]))],
+    ['two stages', both],
+    ['two stages that became one', { ...both, ...run(pathOf(both), { do: 'remove stage', stage: second.cuid, keeps: true }) }],
+    [
+      'one stage that became two',
+      {
+        ...both,
+        ...run(
+          pathOf(draftOf(stagedOf([{ ...first, title: null, steps: [one, two] }]))),
+          { do: 'split', key: two.cuid, stage: { ...fresh(), title: 'Connect', result: 'Five links' } },
+          { do: 'edit stage', stage: first.cuid, changes: { title: 'Collect' } },
+        ),
+      },
+    ],
+  ])('%s', (name, draft) => {
+    expect(body(draft)).toEqual(bodies[name]);
   });
 });
 

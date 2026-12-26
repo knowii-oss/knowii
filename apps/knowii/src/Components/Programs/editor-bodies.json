@@ -1,0 +1,153 @@
+{
+  "one stage": {
+    "stages": [
+      {
+        "cuid": "stageaaaaaaaaaaaaaaaaaaa",
+        "title": null,
+        "text": null,
+        "result": "Ten notes",
+        "steps": [
+          {
+            "cuid": "stepaaaaaaaaaaaaaaaaaaaa",
+            "target": {
+              "type": "link",
+              "url": "https://example.com/One"
+            },
+            "title": "One",
+            "minutes": 10,
+            "required": true,
+            "only_if": null
+          },
+          {
+            "cuid": "stepbbbbbbbbbbbbbbbbbbbb",
+            "target": {
+              "type": "link",
+              "url": "https://example.com/Two"
+            },
+            "title": "Two",
+            "minutes": 10,
+            "required": true,
+            "only_if": null
+          }
+        ]
+      }
+    ]
+  },
+  "two stages": {
+    "stages": [
+      {
+        "cuid": "stageaaaaaaaaaaaaaaaaaaa",
+        "title": "Collect",
+        "text": null,
+        "result": "Ten notes",
+        "steps": [
+          {
+            "cuid": "stepaaaaaaaaaaaaaaaaaaaa",
+            "target": {
+              "type": "link",
+              "url": "https://example.com/One"
+            },
+            "title": "One",
+            "minutes": 10,
+            "required": true,
+            "only_if": null
+          }
+        ]
+      },
+      {
+        "cuid": "stagebbbbbbbbbbbbbbbbbbb",
+        "title": "Connect",
+        "text": null,
+        "result": "Five links",
+        "steps": [
+          {
+            "cuid": "stepbbbbbbbbbbbbbbbbbbbb",
+            "target": {
+              "type": "link",
+              "url": "https://example.com/Two"
+            },
+            "title": "Two",
+            "minutes": 10,
+            "required": true,
+            "only_if": null
+          }
+        ]
+      }
+    ]
+  },
+  "two stages that became one": {
+    "stages": [
+      {
+        "cuid": "stageaaaaaaaaaaaaaaaaaaa",
+        "title": null,
+        "text": null,
+        "result": "Ten notes",
+        "steps": [
+          {
+            "cuid": "stepaaaaaaaaaaaaaaaaaaaa",
+            "target": {
+              "type": "link",
+              "url": "https://example.com/One"
+            },
+            "title": "One",
+            "minutes": 10,
+            "required": true,
+            "only_if": null
+          },
+          {
+            "cuid": "stepbbbbbbbbbbbbbbbbbbbb",
+            "target": {
+              "type": "link",
+              "url": "https://example.com/Two"
+            },
+            "title": "Two",
+            "minutes": 10,
+            "required": true,
+            "only_if": null
+          }
+        ]
+      }
+    ]
+  },
+  "one stage that became two": {
+    "stages": [
+      {
+        "cuid": "stageaaaaaaaaaaaaaaaaaaa",
+        "title": "Collect",
+        "text": null,
+        "result": "Ten notes",
+        "steps": [
+          {
+            "cuid": "stepaaaaaaaaaaaaaaaaaaaa",
+            "target": {
+              "type": "link",
+              "url": "https://example.com/One"
+            },
+            "title": "One",
+            "minutes": 10,
+            "required": true,
+            "only_if": null
+          }
+        ]
+      },
+      {
+        "title": "Connect",
+        "text": null,
+        "result": "Five links",
+        "steps": [
+          {
+            "cuid": "stepbbbbbbbbbbbbbbbbbbbb",
+            "target": {
+              "type": "link",
+              "url": "https://example.com/Two"
+            },
+            "title": "Two",
+            "minutes": 10,
+            "required": true,
+            "only_if": null
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -69,7 +69,14 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
   const id = useId();
   const [view, setView] = useState<'edit' | 'member'>('edit');
   // The page that made it says so one time: the address loses it at the first save
-  const [madeFromCourse] = useState(() => new URLSearchParams(window.location.search).get('made') === 'from-course');
+  // What was made, in the words of that moment: a stage that comes later was not a section
+  const [madeFromCourse] = useState(() =>
+    new URLSearchParams(window.location.search).get('made') !== 'from-course'
+      ? null
+      : (program?.stages?.length ?? 0) > 1
+        ? PROGRAM_WORDS.madeWithStages
+        : PROGRAM_WORDS.madeWithoutStages,
+  );
   const [openStep, setOpenStep] = useState<string | null>(null);
   const [picker, setPicker] = useState<{ replacing?: string; stage?: string } | null>(null);
   const [deletingStage, setDeletingStage] = useState<EditStage | null>(null);
@@ -366,11 +373,7 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
         </div>
       </div>
 
-      {madeFromCourse && state === 'draft' && view === 'edit' && (
-        <Callout title={PROGRAM_WORDS.madeFromCourse}>
-          {stages.length > 1 ? PROGRAM_WORDS.madeWithStages : PROGRAM_WORDS.madeWithoutStages}
-        </Callout>
-      )}
+      {madeFromCourse && state === 'draft' && view === 'edit' && <Callout title={PROGRAM_WORDS.madeFromCourse}>{madeFromCourse}</Callout>}
 
       {view === 'edit' ? (
         <div inert={kept.isThere} className="flex flex-col gap-10 inert:opacity-50">
@@ -465,7 +468,8 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
         stage={deletingStage}
         stages={stages}
         steps={deletingStage ? stepsIn(steps, deletingStage.key).length : 0}
-        hasMarks={deletingStage?.cuid !== undefined && isPublic}
+        // A draft that was published once has members who started it
+        hasMarks={deletingStage?.cuid !== undefined && (isPublic || Boolean(stored?.published_at))}
         onClose={() => setDeletingStage(null)}
         onAfterClose={() => {
           const wanted = afterDelete.current;

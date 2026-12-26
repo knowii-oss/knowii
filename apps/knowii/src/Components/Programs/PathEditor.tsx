@@ -149,7 +149,12 @@ export function PathEditor(props: PathEditorProps) {
         <button
           type="button"
           className="sr-only focus:not-sr-only focus:self-start focus:rounded focus:px-2 focus:py-1 focus:underline"
-          onClick={() => document.getElementById(isOne && firstStage ? addStepsId(id, firstStage.key) : addStageId(id))?.focus()}
+          onClick={() => {
+            // With as many stages as a program can have, there is no "Add a stage": the end is "Add steps" of the last one
+            const last = stages.at(-1);
+            const isFull = stages.length >= MAX_STAGES_PER_PROGRAM;
+            document.getElementById(last && (isOne || isFull) ? addStepsId(id, last.key) : addStageId(id))?.focus();
+          }}
         >
           Go past the {steps.length} steps
         </button>
