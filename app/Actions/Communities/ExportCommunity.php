@@ -22,6 +22,9 @@ use App\Models\MemberTag;
 use App\Models\ModerationCase;
 use App\Models\Page;
 use App\Models\Post;
+use App\Models\Program;
+use App\Models\ProgramStage;
+use App\Models\ProgramStep;
 use App\Models\Quiz;
 use App\Models\Reaction;
 use App\Models\Report;
@@ -101,6 +104,7 @@ final class ExportCommunity implements ExportsCommunities
                 'posts.json' => [[], ['posts' => $this->posts($community)]],
                 'comments.json' => [[], ['comments' => $this->comments($community)]],
                 'pages.json' => [[], ['pages' => $this->pages($community)]],
+                'programs.json' => [[], ['programs' => $this->programs($community)]],
                 'events.json' => [[], ['events' => $this->events($community)]],
                 'chat-messages.json' => [[], ['chat_messages' => $this->chatMessages($community)]],
                 'reactions.json' => [[], ['reactions' => $this->reactions($community, $withDirectMessages)]],
@@ -470,6 +474,49 @@ final class ExportCommunity implements ExportsCommunities
                 'position' => $page->position,
                 'created_at' => $this->date($page->created_at),
                 'updated_at' => $this->date($page->updated_at),
+            ];
+        }
+    }
+
+    /**
+     * The programs with their whole path, the drafts too (#1862, ADR 0085): the words of the managers, and the target of each
+     * step by its cuid (pages.json) or its address. A step whose target was deleted has no page. Never who does a program.
+     *
+     * @return Generator<int, Row>
+     */
+    private function programs(Community $community): Generator
+    {
+        foreach (Program::query()->where('community_id', $community->id)->with('stages.steps.page')->lazyById(self::CHUNK) as $program) {
+            /** @var Program $program */
+            yield [
+                'cuid' => $program->cuid,
+                'title' => $program->title,
+                'slug' => $program->slug,
+                'emoji' => $program->emoji,
+                'outcome' => $program->outcome,
+                'description' => $program->description,
+                'state' => $program->state->value,
+                'position' => $program->position,
+                'published_at' => $this->date($program->published_at),
+                'created_at' => $this->date($program->created_at),
+                'updated_at' => $this->date($program->updated_at),
+                'stages' => $program->stages->map(fn (ProgramStage $stage): array => [
+                    'cuid' => $stage->cuid,
+                    'title' => $stage->title,
+                    'text' => $stage->text,
+                    'result' => $stage->result,
+                    'steps' => $stage->steps->map(fn (ProgramStep $step): array => [
+                        'cuid' => $step->cuid,
+                        'kind' => $step->kind->value,
+                        'page' => $step->page?->cuid,
+                        'url' => $step->url,
+                        'title' => $step->title,
+                        'minutes' => $step->minutes,
+                        'required' => $step->required,
+                        'only_if' => $step->only_if,
+                        'created_at' => $this->date($step->created_at),
+                    ])->values()->all(),
+                ])->values()->all(),
             ];
         }
     }
@@ -864,6 +911,7 @@ final class ExportCommunity implements ExportsCommunities
             'posts.json' => 'the posts (Markdown)',
             'comments.json' => 'the comments on posts, on resources and on events (Markdown)',
             'pages.json' => 'the pages and the lessons (Markdown)',
+            'programs.json' => 'the programs, the drafts too, with their stages and their steps in order: what the managers wrote, and the page, the lesson (by its cuid in pages.json) or the web address of each step; never what a member did in a program',
             'events.json' => 'the events of the events spaces, with their host and the member who created them, their description (Markdown), times, zone, meeting address and place, and their replay link and notes (Markdown)',
             'chat-messages.json' => 'the messages of the chat spaces',
             'reactions.json' => 'the reactions to posts, comments and messages',
