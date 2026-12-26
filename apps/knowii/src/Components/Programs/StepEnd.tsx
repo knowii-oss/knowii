@@ -13,7 +13,7 @@ import {
   FaTriangleExclamation,
 } from 'react-icons/fa6';
 import { Button, buttonClasses, cn, LinkButton, Spinner, useFocusAfterRender } from '@/Components/ui';
-import { isComplete, lockedSpaceHref, pathOf, stepHost, stepHref, stepNumber, stepPlace, wayOn } from './program-steps';
+import { isComplete, lockedSpaceHref, openLeft, pathOf, stepHost, stepHref, stepNumber, stepPlace, wayOn } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 import type { ProgramBeside } from './use-program-beside';
 
@@ -24,6 +24,10 @@ export interface StepEndProps {
    */
   spaceGroups: readonly NavigationSpaceGroup[];
   beside: ProgramBeside;
+  /**
+   * What the person still has to do in the quiz of this lesson. Null: nothing, or there is no quiz
+   */
+  quiz?: keyof typeof PROGRAM_WORDS.quiz | null;
 }
 
 /**
@@ -45,10 +49,13 @@ const OutsideWords = () => <span className="sr-only">(opens in a new tab)</span>
  * A step to a web address has no page here. Its page opens in another tab, from this end, and this end then becomes the one of
  * that step. To open it marks nothing.
  *
+ * When the last step that is left is done here, this page shows the end of the program, wherever the step is in the path. Until
+ * a quiz is passed, its button is the main one, and "Next:" is quiet and marks nothing.
+ *
  * One mark at a time: a press that comes while one runs waits for its answer. For each step the last wish of the person wins,
  * and the page goes on only when nothing was refused.
  */
-export function StepEnd({ community, spaceGroups, beside: { program, step, follow } }: StepEndProps) {
+export function StepEnd({ community, spaceGroups, beside: { program, step, follow }, quiz = null }: StepEndProps) {
   const { showToast } = useAppData();
   const [openedCuid, setOpenedCuid] = useState<string | null>(null);
   // What the person asked for a step, until the answer: the page shows it at once
@@ -84,8 +91,16 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
   };
   const path = pathOf(program);
   const opened = path.find((other) => other.cuid === openedCuid);
+  const toDo = openLeft(program);
+  const isOnlyLeft = (one: ProgramStep) => toDo.length === 1 && toDo[0]?.cuid === one.cuid;
+  // Not on each page that the person reads again after the end: only where a step was left before
+  const [hadToDo, setHadToDo] = useState(toDo.length > 0);
+  if (toDo.length > 0 && !hadToDo) {
+    setHadToDo(true);
+  }
+  const isFinished = hadToDo && toDo.length === 0;
   // After the web address, this step can be the only one that is left
-  const here = opened === undefined || (opened.done && !step.done && wayFrom(opened).goesOn === null) ? step : opened;
+  const here = opened === undefined || (opened.done && !step.done && (wayFrom(opened).goesOn === null || isOnlyLeft(step))) ? step : opened;
   const { next, passed, left, goesOn } = wayFrom(here);
   const { previous } = wayOn(program, step);
   const isBack = next === null;
@@ -93,7 +108,8 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
   const numberOf = (one: ProgramStep) => PROGRAM_WORDS.thisStep(one.required ? stepNumber(program, one) : null);
   // Not when the step got there in another way
   const refusals = path.filter(({ cuid, done }) => cuid in refused && refused[cuid] !== done);
-  const marksHere = !isDone(here) && !refusals.includes(here);
+  const quizWords = quiz !== null && here === step && !isDone(step) ? PROGRAM_WORDS.quiz[quiz] : null;
+  const marksHere = quizWords === null && !isDone(here) && !refusals.includes(here);
 
   // The control that had the focus went away with its state: the next one of this place takes it
   const keepFocus = (selector = '[data-next-step], [data-step-control]') =>
@@ -122,9 +138,12 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
           keepFocus(after === null ? '[data-step-control]' : undefined);
         }
       }
-      // The end of the path says it on the page. Anywhere else, the person did the last step that was left
-      if (after !== null && isComplete(after) && !isComplete(before) && wayOn(after, one).next !== null) {
-        showToast({ severity: 'success', summary: PROGRAM_WORDS.completed });
+      if (after !== null && openLeft(after).length === 0 && openLeft(before).length > 0) {
+        // The page shows the end. A person who opened another page meanwhile gets a message
+        goal.current = null;
+        if (!mounted.current && isComplete(after)) {
+          showToast({ severity: 'success', summary: PROGRAM_WORDS.completed });
+        }
       }
     }
     isRunning.current = false;
@@ -190,6 +209,7 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
     keepFocus();
   };
 
+  const goLabel = isBack ? PROGRAM_WORDS.goBack : PROGRAM_WORDS.nextLabel;
   const nextButton = goesOn && (
     <NextButton
       label={
@@ -197,10 +217,11 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
           ? isBack
             ? PROGRAM_WORDS.doneBack
             : PROGRAM_WORDS.doneNext
-          : isBack
-            ? PROGRAM_WORDS.goBack
-            : PROGRAM_WORDS.nextLabel
+          : quizWords === null
+            ? goLabel
+            : `${quizWords} ${goLabel}`
       }
+      quiet={quizWords !== null}
       step={goesOn}
       href={stepHref(community, goesOn, program) ?? ''}
       space={spaceNameOf(spaceGroups, goesOn, step)}
@@ -209,9 +230,9 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
       onOpenOutside={() => openOutside(goesOn)}
     />
   );
-  const isAtTheEnd = goesOn === null;
+  const isAtTheEnd = goesOn === null || isFinished || isOnlyLeft(here);
   // Until the answer: the end says only what is stored. An optional step does not keep the program from its end
-  const isEndHere = isAtTheEnd && !here.done && !(here === step && requiredLeft(program).length === 0);
+  const isEndHere = isAtTheEnd && !isFinished && !here.done && !(here === step && requiredLeft(program).length === 0);
   // At the end, and after a refusal, a button above does it
   const hasMark = !(isEndHere && here === step) && !refusals.includes(step);
   const saysDone = hasMark && isDone(step);
@@ -236,10 +257,18 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
       {isAtTheEnd ? (
         isEndHere ? (
           <>
-            <p className="font-bold">{passed.length > 0 ? PROGRAM_WORDS.lastOpenStep : PROGRAM_WORDS.lastStep}</p>
+            <p className="font-bold">
+              {!isBack
+                ? PROGRAM_WORDS.onlyStepLeft(requiredLeft(program).length > 1)
+                : passed.length > 0
+                  ? PROGRAM_WORDS.lastOpenStep
+                  : PROGRAM_WORDS.lastStep}
+            </p>
+            {quizWords !== null && <p>{quizWords}</p>}
             {!refusals.includes(here) && (
               <Button
                 size="lg"
+                variant={quizWords === null ? 'primary' : 'secondary'}
                 data-step-control=""
                 className="w-full @md:w-auto @md:self-start"
                 loading={isDone(here)}
@@ -264,6 +293,7 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
           {nextButton}
         </>
       )}
+      {isAtTheEnd && next && <QuietNext step={next} href={stepHref(community, next, program) ?? ''} />}
       {here !== step && (
         <a href={stepHref(community, here)} target="_blank" rel="noopener noreferrer" className={cn(quietLink, 'self-start')}>
           <FaArrowUpRightFromSquare aria-hidden="true" className="size-3" />
@@ -346,11 +376,42 @@ function spaceNameOf(groups: readonly NavigationSpaceGroup[], step: ProgramStep,
 }
 
 /**
+ * The way on beside the end of the program: to a step that the person did already. It marks nothing
+ */
+function QuietNext({ step, href }: { step: ProgramStep; href: string }) {
+  const isOutside = step.type === 'link';
+  const words = (
+    <span className="min-w-0 wrap-break-word">
+      {PROGRAM_WORDS.nextLabel} <span dir="auto">{step.title}</span>
+      {isOutside && (
+        <>
+          {' '}
+          <OutsideWords />
+        </>
+      )}
+    </span>
+  );
+  const className = cn(quietLink, 'max-w-full self-start');
+  return isOutside ? (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+      {words}
+      <FaArrowUpRightFromSquare aria-hidden="true" className="size-3 shrink-0" />
+    </a>
+  ) : (
+    <Link href={href} rel="next" className={className}>
+      {words}
+      <FaArrowRight aria-hidden="true" className="size-3 shrink-0" />
+    </Link>
+  );
+}
+
+/**
  * The one large action: what it does to this step, where it goes, how long that takes and in which other space
  */
 function NextButton({
   label,
   step,
+  quiet = false,
   href,
   space,
   waits,
@@ -359,6 +420,10 @@ function NextButton({
 }: {
   label: string;
   step: ProgramStep;
+  /**
+   * Another button of the page is the main one
+   */
+  quiet?: boolean;
   href: string;
   space: string | null;
   waits: boolean;
@@ -367,7 +432,7 @@ function NextButton({
 }) {
   const isOutside = step.type === 'link';
   const className = cn(
-    buttonClasses(),
+    buttonClasses(quiet ? { variant: 'secondary' } : {}),
     'h-auto min-h-16 w-full justify-between gap-4 rounded-xl px-5 py-3 text-left whitespace-normal @md:w-auto @md:max-w-xl @md:min-w-96 @md:self-start',
   );
   const words = (end: ReactNode) => (

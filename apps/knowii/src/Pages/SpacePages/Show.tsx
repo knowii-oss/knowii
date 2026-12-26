@@ -8,6 +8,7 @@ import type {
   Page,
   PageNeighbour,
   Program,
+  QuizResult,
   Space,
   SpaceContentPayload,
   NavigationSpaceGroup,
@@ -92,6 +93,10 @@ export default function SpacePage(props: Props) {
   const quizChanged = useRef(false);
   // A saved quiz starts again: its card is a new one
   const quizKey = props.quiz ? `${props.quiz.quiz.cuid}:${String(props.quiz.quiz.updated_at)}` : null;
+  // The answer of the last attempt on this page, newer than the props
+  const [answered, setAnswered] = useState<{ key: string | null; result: QuizResult | null } | null>(null);
+  const quizResult = answered?.key === quizKey ? answered?.result : props.quiz?.result;
+  const quizToDo = !props.quiz || quizResult?.passed ? null : quizResult ? 'not passed' : 'not done';
 
   // After a save or a delete, the button that opened the editor is gone: "Add a quiz" becomes "Edit the quiz" (and
   // back), and a saved quiz gets a new card. The focus goes to the button that replaced it, unless the manager
@@ -252,17 +257,17 @@ export default function SpacePage(props: Props) {
               </p>
               {props.permissions.canManagePages && (
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
+                  <Button variant="secondary" size="sm" className="touch-target" onClick={() => setEditing(true)}>
                     <FaPen aria-hidden="true" />
                     Edit
                   </Button>
                   {isCourse && !props.quiz && (
-                    <Button ref={addQuizButton} variant="secondary" size="sm" onClick={() => setEditingQuiz(true)}>
+                    <Button ref={addQuizButton} variant="secondary" size="sm" className="touch-target" onClick={() => setEditingQuiz(true)}>
                       <FaListCheck aria-hidden="true" />
                       Add a quiz
                     </Button>
                   )}
-                  <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(true)}>
+                  <Button variant="ghost" size="sm" className="touch-target" onClick={() => setConfirmDelete(true)}>
                     <FaTrash aria-hidden="true" />
                     Delete
                   </Button>
@@ -308,14 +313,23 @@ export default function SpacePage(props: Props) {
                 pageCuid={page.cuid}
                 quiz={props.quiz}
                 canAnswer={progress !== null || beside !== null}
-                onAnswered={(attempt) =>
-                  beside
-                    ? beside.follow.refresh()
-                    : setProgress({ done: attempt.progress.completed_lessons.includes(page.cuid), course: attempt.progress })
-                }
+                onAnswered={(attempt) => {
+                  setAnswered({ key: quizKey, result: attempt.result });
+                  if (beside) {
+                    beside.follow.refresh();
+                  } else {
+                    setProgress({ done: attempt.progress.completed_lessons.includes(page.cuid), course: attempt.progress });
+                  }
+                }}
                 actions={
                   props.permissions.canManagePages && (
-                    <Button ref={editQuizButton} variant="secondary" size="sm" onClick={() => setEditingQuiz(true)}>
+                    <Button
+                      ref={editQuizButton}
+                      variant="secondary"
+                      size="sm"
+                      className="touch-target"
+                      onClick={() => setEditingQuiz(true)}
+                    >
                       <FaPen aria-hidden="true" />
                       Edit the quiz
                     </Button>
@@ -324,7 +338,7 @@ export default function SpacePage(props: Props) {
               />
             )}
 
-            {beside && <StepEnd community={community} spaceGroups={props.spaceGroups} beside={beside} />}
+            {beside && <StepEnd community={community} spaceGroups={props.spaceGroups} beside={beside} quiz={quizToDo} />}
             {!beside && progress && (
               // One button that keeps its place and its focus when the lesson changes state (#1304)
               <div className="flex flex-wrap items-center">

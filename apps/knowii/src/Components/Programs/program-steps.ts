@@ -163,6 +163,11 @@ export interface WayOn {
 }
 
 /**
+ * What is left to do for this person now: the required steps that are open and not done
+ */
+export const openLeft = (program: Program): ProgramStep[] => pathOf(program).filter((step) => step.required && isOpen(step) && !step.done);
+
+/**
  * The way through the path from one step (#1866, design 6.3): to the next space and to the next stage too
  */
 export function wayOn(program: Program, step: ProgramStep): WayOn {
@@ -175,7 +180,7 @@ export function wayOn(program: Program, step: ProgramStep): WayOn {
     next: after[nextAt] ?? null,
     passed: after.slice(0, nextAt < 0 ? undefined : nextAt).filter((other) => other.required && !isOpen(other)),
     previous: path.slice(0, at).findLast((other) => isOnTheWay(other) && other.type !== 'link') ?? null,
-    left: path.filter((other) => other.required && isOpen(other) && !other.done && other.cuid !== step.cuid),
+    left: openLeft(program).filter((other) => other.cuid !== step.cuid),
   };
 }
 
