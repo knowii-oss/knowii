@@ -158,6 +158,18 @@ describe('LessonQuiz', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
+  it('has the line of the page under the result, outside its live region, and not during a new attempt (#1865)', async () => {
+    const props = { communityCuid: 'c1', spaceCuid: 's1', pageCuid: 'p1', canAnswer: true, afterResult: <p>The end</p> };
+    const { rerender } = render(<LessonQuiz {...props} quiz={quiz(70, result(100, true))} />);
+    const line = screen.getByText('The end');
+    expect(screen.getByRole('status').nextElementSibling).toBe(line);
+    expect(line.closest('[role="status"], [aria-live]')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.queryByText('The end')).toBeNull();
+    rerender(<LessonQuiz {...props} key="new" quiz={quiz()} />);
+    expect(screen.queryByText('The end')).toBeNull();
+  });
+
   it('says "passed" in words, and only the score for a self-check (#1335)', () => {
     renderQuiz(quiz(70, result(100, true, 2)));
     expect(screen.getByRole('status')).toHaveTextContent('You passed with 100%.');
