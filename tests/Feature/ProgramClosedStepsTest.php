@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\KnowiiProgramStepKind;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\Community;
@@ -233,3 +234,20 @@ test('several programs of several communities load in the same number of queries
 
     expect($queries())->toBe($one);
 });
+
+test('a step to a free lesson is open for a member without access to its space, and its neighbour without the mark stays closed (#1881, ADR 0086)', function (KnowiiSpaceType $type, string $role) {
+    $free = programStepTo($type, ['visibility' => KnowiiSpaceVisibility::Groups]);
+    $closed = ProgramStep::factory()->inStage($this->stage)->toPage(Page::factory()->inSpace($free->page->space)->create(['title' => 'The other lesson']))->create(['position' => 1]);
+    $whole = ProgramStep::factory()->inStage($this->stage)->to(KnowiiProgramStepKind::Space, $free->page->space)->create(['position' => 2]);
+    Page::query()->toBase()->where('id', $free->page_id)->update(['free_preview' => true]);
+
+    $answer = programAsReadBy($this->c[$role]);
+    $steps = $answer['stages'][0]['steps'];
+
+    expect(array_column($steps, 'can_open', 'cuid'))->toBe([$free->cuid => true, $closed->cuid => false, $whole->cuid => false])
+        ->and($steps[0]['title'])->toBe('Page zebra')
+        ->and($steps[0]['target']['cuid'])->toBe($free->page->cuid)
+        ->and($steps[1])->not->toHaveKey('target')
+        ->and($steps[2])->not->toHaveKey('target')
+        ->and(json_encode($answer))->not->toContain('The other lesson')->not->toContain($closed->page->cuid);
+})->with([KnowiiSpaceType::Course, KnowiiSpaceType::Pages])->with(['member', 'moderator']);

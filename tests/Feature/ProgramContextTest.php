@@ -3,9 +3,11 @@
 use App\Contracts\Programs\FollowsPrograms;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiProgramState;
+use App\Enums\KnowiiProgramStepKind;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\AccessGroup;
 use App\Models\Page;
 use App\Models\Program;
 use App\Models\ProgramEnrolment;
@@ -472,3 +474,48 @@ test('the program costs one query to a page without it, whatever the person star
         app(FollowsPrograms::class)->leave($this->c[$role], $this->program, false);
     }
 })->with(['owner', 'member']);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The program beside a free lesson (#1881, ADR 0086, design 5.3)
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('a program is beside a free lesson when the lesson is the step, for a person who started it', function () {
+    Page::query()->toBase()->where('id', $this->shut->page_id)->update(['free_preview' => true]);
+    $page = $this->shut->page;
+
+    // Not started: the parameter gives nothing
+    $before = besideVisit(besideUrl($page))->assertOk();
+    expect([$before->json('component'), $before->json('props.program'), $before->json('props.inProgram')])->toBe(['SpacePages/Preview', null, null]);
+
+    besideStart();
+    expect(besideVisit(besideUrl($page, []))->assertOk()->json('props.inProgram.slug'))->toBe('notes-that-work')
+        ->and(besideEnrolment()->last_step_id)->toBeNull();
+    $with = besideVisit(besideUrl($page))->assertOk();
+    expect($with->json('component'))->toBe('SpacePages/Preview')
+        ->and($with->json('props.program.slug'))->toBe('notes-that-work')
+        ->and($with->json('props.program.stages.0.steps.2.can_open'))->toBeTrue()
+        ->and(besideEnrolment()->last_step_id)->toBe($this->shut->id);
+});
+
+test('a program with the whole closed course as a step is not beside a free lesson of it', function (bool $hasParameter) {
+    $lesson = Page::factory()->inSpace($this->closed)->create(['title' => 'The free one', 'position' => 5]);
+    Page::query()->toBase()->where('id', $lesson->id)->update(['free_preview' => true]);
+    $program = Program::factory()->published()->create(['community_id' => $this->community->id, 'slug' => 'whole-course', 'title' => 'The whole course']);
+    $stage = ProgramStage::factory()->ofProgram($program)->create();
+    ProgramStep::factory()->inStage($stage)->to(KnowiiProgramStepKind::Space, $this->closed)->create();
+    besideStart($program);
+
+    $answer = besideVisit(besideUrl($lesson, $hasParameter ? ['program' => 'whole-course'] : []))->assertOk();
+
+    expect($answer->json('component'))->toBe('SpacePages/Preview')
+        ->and([$answer->json('props.program'), $answer->json('props.inProgram')])->toBe([null, null])
+        ->and([besideEnrolment($program)->last_step_id, besideEnrolment($program)->last_page_id])->toBe([null, null])
+        ->and($answer->getContent())->not->toContain(BESIDE_SECRET)->not->toContain('The whole course');
+
+    // The control: with the access, the program is beside the lesson
+    $group = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Staff']);
+    $this->closed->accessGroups()->attach($group);
+    $group->members()->attach($this->c['member']);
+    $open = besideVisit(besideUrl($lesson, ['program' => 'whole-course']))->assertOk();
+    expect($open->json('component'))->toBe('SpacePages/Show')->and($open->json('props.program.slug'))->toBe('whole-course');
+})->with([true, false]);

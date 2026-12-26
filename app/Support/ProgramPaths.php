@@ -174,8 +174,13 @@ final class ProgramPaths
                     default => KnowiiProgramStepType::Page,
                 };
                 $target->setRelation('space', $space);
-                // The rule of an event holds the one of its space, and more: a draft is for few people
-                $canOpen = $target instanceof Event ? $gate->allows('view', $target->setRelation('community', $space->community)) : $readable->has($space->id);
+                // The rule of an event holds the one of its space, and more: a draft is for few people. A page has a rule of its own
+                // too: a free preview is open for every member (#1881, ADR 0086)
+                $canOpen = match (true) {
+                    $target instanceof Event => $gate->allows('view', $target->setRelation('community', $space->community)),
+                    $target instanceof Page => $gate->allows('view', $target),
+                    default => $readable->has($space->id),
+                };
                 if (! $manages && $target instanceof Event && $target->isDraft() && ($canOpen || ! $gate->allows('manage', [Program::class, $space->community]))) {
                     continue;
                 }
