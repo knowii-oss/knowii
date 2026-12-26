@@ -6,20 +6,24 @@ import { Button, useFocusAfterRender } from '@/Components/ui';
 import { pageTitle } from '@/page-title';
 import { ContinueButton, NextLine } from './ContinueButton';
 import { isOutdated, leftProgram, leftToast, markRefusalToast, showRefusal } from './mark-refusal';
+import { EventLine } from './NextEvent';
+import { eventState, hrefOfTarget } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 import { ProgramProgressBar } from './ProgramProgressBar';
 
 export interface RunningProgramCardProps {
   community: Pick<Community, 'cuid' | 'slug'>;
   /**
-   * The program that the member used last and did not complete. Null: no card
+   * The program that the member used last and did not complete. Its next step is an event to come when nothing else is left to
+   * do now. Null: no card
    */
   program: RunningProgram | null;
 }
 
 /**
  * The program that a member goes on with, on the community home (#1864): what comes next, and one press to open it. After a web
- * address, one more press marks it as done, so the card goes on to the next step
+ * address, one more press marks it as done, so the card goes on to the next step. Between two live events, it says the day of the
+ * next one (#1865)
  */
 export function RunningProgramCard({ community, program }: RunningProgramCardProps) {
   // Here, because the card of the program goes away with its last step
@@ -49,6 +53,7 @@ function TheCard({
   const [opened, setOpened] = useState<string | null>(null);
   const [marking, setMarking] = useState(false);
   const { next } = program;
+  const waits = eventState(next) === 'to come';
   const mark = async () => {
     setMarking(true);
     const result = await knowiiApiClient.communities.programs.markStep(community.cuid, program.cuid, next.cuid);
@@ -78,7 +83,7 @@ function TheCard({
     <section data-running-program="" aria-labelledby={id} className="@container flex rounded-xl border border-border bg-surface p-5">
       <div className="flex min-w-0 grow flex-col gap-4">
         <div className="flex flex-col gap-1">
-          <h2 id={id} className="text-lg leading-tight font-extrabold wrap-break-word md:text-lg">
+          <h2 id={id} className="mb-1 text-lg leading-tight font-extrabold wrap-break-word md:text-lg">
             <Link
               href={route(PROGRAM_URL, { communitySlug: community.slug, programSlug: program.slug })}
               className="-my-2.5 inline-flex min-h-11 max-w-full items-center gap-2 rounded hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
@@ -93,11 +98,15 @@ function TheCard({
               </span>
             </Link>
           </h2>
-          <NextLine step={next} />
+          {waits ? (
+            <EventLine step={next} href={next.target ? hrefOfTarget(community, next.target, { program: program.slug }) : undefined} />
+          ) : (
+            <NextLine step={next} />
+          )}
         </div>
         <div className="flex flex-col gap-4 @xl:flex-row @xl:items-center @xl:justify-between">
           <ProgramProgressBar done={program.done} total={program.steps} />
-          <ContinueButton community={community} program={program} next={next} onOpenLink={(step) => setOpened(step.cuid)} />
+          {!waits && <ContinueButton community={community} program={program} next={next} onOpenLink={(step) => setOpened(step.cuid)} />}
         </div>
         <div role="status" className="empty:hidden">
           {opened === next.cuid && (

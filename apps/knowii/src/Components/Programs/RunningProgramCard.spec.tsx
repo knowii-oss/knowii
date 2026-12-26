@@ -75,6 +75,37 @@ describe('the program of a member on the community home (#1864)', () => {
     expect(screen.getByText('Next:').parentElement).toHaveTextContent('example.com, 10 min');
   });
 
+  it('says the day of an event to come, when nothing else is left to do now (#1865)', async () => {
+    const eventAt = (from: number) =>
+      programStepOf('live', {
+        title: 'The weekly review',
+        type: 'event',
+        target: { type: 'event', cuid: 'e', slug: 'review', space: { cuid: 'l', slug: 'live' } },
+        event: {
+          starts_at: new Date(Date.now() + from * 3_600_000),
+          ends_at: new Date(Date.now() + (from + 1) * 3_600_000),
+          state: 'published',
+          has_replay: false,
+        },
+      });
+    const { rerender } = render(cardOf({ ...running, done: 6, next: eventAt(48) }));
+    const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' }).format(new Date(Date.now() + 48 * 3_600_000));
+    const event = screen.getByRole('link', { name: 'The weekly review' });
+    expect(event.closest('p')).toHaveTextContent(new RegExp(`^On ${day}, \\d\\d:\\d\\d: The weekly review$`));
+    // With the program beside it
+    expect(event).toHaveAttribute('href', '/events.show/tests/live/review/notes-that-work');
+    expect(screen.getByText('6 of 7 steps done')).toBeInTheDocument();
+    // Nothing to do now
+    expect(screen.queryByRole('link', { name: /Continue/ })).toBeNull();
+    expect(screen.queryByText('Next:')).toBeNull();
+    expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+
+    // It started: it is a step to do
+    rerender(cardOf({ ...running, done: 6, next: eventAt(-0.5) }));
+    expect(screen.getByRole('link', { name: 'Continue' })).toBeInTheDocument();
+    expect(screen.getByText('Next:')).toBeInTheDocument();
+  });
+
   it('is not there without a program', () => {
     const { container } = render(<RunningProgramCard community={PROGRAM_COMMUNITY} program={null} />);
 

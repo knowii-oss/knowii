@@ -178,7 +178,8 @@ export const programWordsSchema = z.object({
 export type ProgramWords = z.infer<typeof programWordsSchema>;
 
 /**
- * The program that a member goes on with, on the community home (#1864). WARNING: aligned with RunningProgramResource.php
+ * The program that a member goes on with, on the community home (#1864). `next` is an event to come when nothing else is left to
+ * do now. WARNING: aligned with RunningProgramResource.php
  */
 export const runningProgramSchema = z.object({
   cuid: z.string(),

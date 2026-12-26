@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import type { Community, Program } from '@knowii/common';
+import type { Community, Program, ProgramStep } from '@knowii/common';
 import { FaRegCalendar } from 'react-icons/fa6';
 import { useAccountTimeZone } from '@/Components/ui';
 import { eventState, nextEventOf, stepHref } from './program-steps';
@@ -9,10 +9,16 @@ import { dayText, hourText, PROGRAM_WORDS } from './program-words';
  * The event of the program that comes first in time (#1865, design 6.2): a date does not wait until its step is the next one
  */
 export function NextEvent({ community, program }: { community: Pick<Community, 'slug'>; program: Program }) {
-  const zone = useAccountTimeZone();
   const step = nextEventOf(program);
-  const href = step && stepHref(community, step, program);
-  if (!step?.event || !href) {
+  return step && <EventLine step={step} href={stepHref(community, step, program)} />;
+}
+
+/**
+ * "On 14 January, 18:00: First live session"
+ */
+export function EventLine({ step, href }: { step: ProgramStep; href: string | undefined }) {
+  const zone = useAccountTimeZone();
+  if (!step.event || href === undefined) {
     return null;
   }
   const { starts_at, ends_at } = step.event;

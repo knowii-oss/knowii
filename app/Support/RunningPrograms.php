@@ -20,8 +20,9 @@ final class RunningPrograms
     private const int LOOKS_AT = 3;
 
     /**
-     * The published program that the person used last and did not complete, when a step is there to go on with. One query for
-     * a person who has none; with one, the queries of one path (ProgramPaths)
+     * The published program that the person used last and did not complete, when a step is there to go on with. Without one, the
+     * last one that waits for an event to come (#1865). One query for a person who has none; with one, the queries of one path
+     * (ProgramPaths)
      */
     public static function latest(User $member, Community $community): ?Program
     {
@@ -35,6 +36,7 @@ final class RunningPrograms
         $programs = new Collection($enrolments->map(static fn (ProgramEnrolment $enrolment): Program => $enrolment->program->setRelation('community', $community))->all());
         ProgramPaths::load($member, $programs, false);
 
-        return $programs->first(static fn (Program $program): bool => $program->progress?->next !== null);
+        return $programs->first(static fn (Program $program): bool => $program->progress?->next !== null)
+            ?? $programs->first(static fn (Program $program): bool => ProgramProgress::nextEvent($program) !== null);
     }
 }

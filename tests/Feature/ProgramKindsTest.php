@@ -7,6 +7,7 @@ use App\Contracts\Programs\FollowsPrograms;
 use App\Contracts\Programs\MarksProgramSteps;
 use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiPageKind;
+use App\Enums\KnowiiProgramState;
 use App\Enums\KnowiiProgramStepKind;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
@@ -815,6 +816,44 @@ test('"Continue" goes on with the lesson that was open last, and with the first 
     expect(ProgramEnrolment::query()->sole()->last_page_id)->toBe($second->id);
     $second->delete();
     expect(ProgramEnrolment::query()->sole())->last_page_id->toBeNull()->last_step_id->toBe($step->id);
+});
+
+test('the home has the program that waits for an event to come, with the event that is first in time', function () {
+    $page = kindStep('page');
+    $later = kindStep('event', 'to come');
+    $first = kindStep('event', 'to come');
+    Event::query()->whereKey($first->event_id)->update(['starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour()]);
+    // None of them is a day to wait for: optional, cancelled, a draft, closed
+    foreach ([['to come', true, ['required' => false]], ['cancelled', true, []], ['draft', true, []], ['to come', false, []]] as [$state, $open, $more]) {
+        $other = kindStep('event', $state, $open, $more);
+        Event::query()->whereKey($other->event_id)->update(['starts_at' => now()->addHour(), 'ends_at' => now()->addHours(2)]);
+    }
+    kindStart();
+    $home = function (): ?array {
+        app('auth')->forgetGuards();
+
+        return $this->withoutVite()->actingAs(kindMember(), 'web')->get('/community/'.$this->community->slug, ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())])
+            ->assertOk()->json('props.runningProgram');
+    };
+    // A step to do comes first
+    expect($home())->toHaveKey('next.cuid', $page->cuid);
+    kindDone($page);
+    expect($home())->toHaveKey('next.cuid', $first->cuid)->toHaveKey('next.event.state', 'published')->toHaveKey('next.target.type', 'event');
+
+    // A program with a step to do comes before the one that waits, whatever the person used last
+    $busy = Program::factory()->published()->create(['community_id' => $this->community->id]);
+    ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($busy)->create())->create();
+    app(FollowsPrograms::class)->start(kindMember(), $busy);
+    DB::table('program_enrolments')->where('program_id', $this->program->id)->update(['last_activity_at' => now()->addMinute()]);
+    expect($home()['cuid'])->toBe($busy->cuid);
+    $busy->update(['state' => KnowiiProgramState::Draft]);
+
+    foreach ([$first, $later] as $step) {
+        expect($home())->toHaveKey('next.cuid', $step->cuid);
+        Event::query()->whereKey($step->event_id)->update(['state' => KnowiiEventState::Cancelled]);
+    }
+    // Only a closed event is left: it says nothing of its day
+    expect($home())->toBeNull();
 });
 
 test('"Continue" passes an event to come, also when the person opened it last', function () {
