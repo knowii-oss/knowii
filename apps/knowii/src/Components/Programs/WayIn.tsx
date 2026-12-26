@@ -78,7 +78,13 @@ export function OutsideAction({ community, program, wayIn }: WayInProps & { wayI
   const steps = pathOf(program).filter(isCounted);
   const texts = steps.filter((step) => step.can_open && (step.type === 'lesson' || step.type === 'page'));
   const left = texts.find((step) => !step.done);
-  const other = left ?? (texts.length === 0 ? firstOpenStep(community, program)?.step : undefined);
+  // An optional step is the one to open only when no required one is
+  const other =
+    left ??
+    (texts.length === 0
+      ? (firstOpenStep(community, program)?.step ??
+        pathOf(program).find((step) => !step.required && step.can_open && step.counts !== false))
+      : undefined);
   const href = other && stepHref(community, other);
   const didAll = texts.length > 0 && left === undefined;
   const forSpace = wayIn.type === 'locked_space' && <Under>{PROGRAM_WORDS.forTheSpace(wayIn.space.name)}</Under>;

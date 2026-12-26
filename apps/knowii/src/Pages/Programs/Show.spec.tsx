@@ -313,6 +313,13 @@ describe('the page of a person whom the door does not let in (#1867)', () => {
       [closedStepOf('a'), programStepOf('b', { type: 'link', target: LINK })],
       'Open the first step (opens in a new tab)',
     ],
+    ['an optional lesson only', [closedStepOf('a'), programStepOf('b', { required: false })], 'Open the first step'],
+    [
+      'an optional step that nobody can do now before one to open',
+      [closedStepOf('a'), programStepOf('b', { required: false, counts: false }), programStepOf('c', { required: false })],
+      'Open the first step',
+    ],
+    ['an optional lesson before a page', [programStepOf('a', { required: false }), page('b')], 'Try the first page'],
   ])('with %s, the button says "%s"', (_, path, name) => {
     outside(path);
 
@@ -355,6 +362,11 @@ describe('the page of a person whom the door does not let in (#1867)', () => {
     [
       [closedStepOf('a'), programStepOf('b', { required: false }), programStepOf('c', { required: false })],
       'You can already open 2 optional steps.',
+    ],
+    // A required step that nobody can do now is no optional one
+    [
+      [closedStepOf('a'), programStepOf('b', { counts: false }), programStepOf('c', { required: false })],
+      'You can already open 1 optional step.',
     ],
   ])('says what is open: %#', (path, words) => {
     outside(path);
