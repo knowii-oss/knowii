@@ -45,6 +45,8 @@ class ProgramResource extends AbstractKnowiiJsonResource
             'stages' => $this->whenLoaded('stages', fn (Collection $stages) => $stages->toResourceCollection(ProgramStageResource::class)),
             // Of the reader of the answer only: nobody reads the progress of another person
             'can_start' => $this->when($program->canStart !== null, fn () => $program->canStart),
+            // How a person gets access whom the door does not let in (#1867), null for the others. In a list, the offer only
+            'way_in' => $this->when($program->canStart !== null, fn () => $program->wayIn?->toArray()),
             'progress' => $this->when($program->progress !== null, fn () => $program->progress?->toArray()),
             // For the people who write the programs only
             'state' => $this->when($program->readerManages, fn () => $program->state->value),

@@ -7,6 +7,7 @@ use App\Enums\KnowiiProgramState;
 use App\Http\Resources\ProgramResource;
 use App\Support\ProgramCounts;
 use App\Support\ProgramProgress;
+use App\Support\ProgramWayIn;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Closure;
@@ -88,9 +89,15 @@ class Program extends Model
     public ?ProgramProgress $progress = null;
 
     /**
-     * Whether the reader of the answer can start the program. Not a column: ProgramProgress sets it, with the path only
+     * Whether the reader of the answer can start the program. Not a column: ProgramProgress sets it with the path, and
+     * ProgramWayIn for a list
      */
     public ?bool $canStart = null;
+
+    /**
+     * How the reader gets access when the door does not let them in (#1867). Null for everybody else. Not a column
+     */
+    public ?ProgramWayIn $wayIn = null;
 
     /**
      * @var list<string>
@@ -152,6 +159,19 @@ class Program extends Model
     final public function enrolments(): HasMany
     {
         return $this->hasMany(ProgramEnrolment::class);
+    }
+
+    /**
+     * The programs whose door lets the person in, for a query. The same rule as ProgramPolicy::start has for a member, without
+     * the people who write the programs
+     *
+     * @param  Builder<Program>  $programs
+     * @return Builder<Program>
+     */
+    final public function scopeLetsIn(Builder $programs, User $user): Builder
+    {
+        return $programs->where(static fn (Builder $door): Builder => $door->where('programs.door', KnowiiProgramDoor::Members)
+            ->orWhereHas('accessGroups.members', static fn (Builder $member): Builder => $member->whereKey($user->id)));
     }
 
     /**

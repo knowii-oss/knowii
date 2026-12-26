@@ -183,7 +183,7 @@ final class GettingStarted
     }
 
     /**
-     * Start a program. The step is there while one is marked "Start here", and it is done when the member started any program of
+     * Start a program. The step is there while one is marked "Start here" whose door lets the member in (#1867), and it is done when the member started any program of
      * the community: they chose. It names the program when one is marked, unless the member started another one instead, and
      * says how many are marked; with a token, only with `programs:read`, as every answer about the programs. One query
      *
@@ -195,7 +195,7 @@ final class GettingStarted
             return null;
         }
         $started = ProgramEnrolment::query()->where('user_id', $member->id)->where('community_id', $community->id);
-        $programs = Program::query()->where('community_id', $community->id)->where('state', KnowiiProgramState::Published)->whereNotNull('start_here_for')
+        $programs = Program::query()->where('community_id', $community->id)->where('state', KnowiiProgramState::Published)->whereNotNull('start_here_for')->letsIn($member)
             ->orderBy('position')->orderBy('id')
             ->select(['id', 'title', 'slug', 'cuid'])
             ->selectSub($started->clone()->selectRaw('count(*) > 0'), 'started_any')

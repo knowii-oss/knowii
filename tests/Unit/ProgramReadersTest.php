@@ -62,6 +62,8 @@ test('only these classes read the steps of a program', function () {
         'app/Support/ProgramLocks.php',
         'app/Support/ProgramPaths.php',
         'app/Support/ProgramProgress.php',
+        // The space of the first closed step that shows its lock
+        'app/Support/ProgramWayIn.php',
         // The steps that nobody can do now, for the numbers of a list
         'app/Support/StepsOnHold.php',
     ]);

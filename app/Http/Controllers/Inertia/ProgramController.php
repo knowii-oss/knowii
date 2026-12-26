@@ -20,6 +20,7 @@ use App\Support\ProgramAccess;
 use App\Support\ProgramCompletion;
 use App\Support\ProgramPaths;
 use App\Support\ProgramProgress;
+use App\Support\ProgramWayIn;
 use App\Support\SpaceTree;
 use App\Support\Visit;
 use Closure;
@@ -68,6 +69,7 @@ class ProgramController extends Controller
                 $programs->each(static fn (Program $program) => $program->setRelation('community', $community));
                 ProgramPaths::counts($reader, $programs, $manages);
                 ProgramProgress::dates($reader, $programs);
+                ProgramWayIn::loadList($reader, $community, $programs);
                 $programs->each(static function (Program $program) use ($manages): void {
                     $program->readerManages = $manages;
                 });

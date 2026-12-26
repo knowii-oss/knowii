@@ -72,20 +72,23 @@ final class ProgramPaths
             }
         }
 
-        // One read of the role for every space: the reading rule and the locked shape ask for it
-        CommunityRoles::withKnownAdminsIn($communities, [$reader->id], static function () use ($reader, $stages, $ids, $communities, $manages): void {
+        // One read of the role for every space and every door: the reading rule, the locked shape and the start ask for it
+        CommunityRoles::withKnownAdminsIn($communities, [$reader->id], static function () use ($reader, $programs, $stages, $ids, $communities, $manages): void {
             $views = self::viewsOf($reader, $ids, $communities, $manages);
             foreach ($stages as $stage) {
                 self::show($reader, $stage, $views, $manages);
             }
-        });
-        foreach ($manages ? [] : $programs as $program) {
-            if ($program->stages->count() > 1) {
-                $program->setRelation('stages', $program->stages->filter(static fn (ProgramStage $stage): bool => $stage->steps->isNotEmpty())->values());
+            foreach ($manages ? [] : $programs as $program) {
+                if ($program->stages->count() > 1) {
+                    $program->setRelation('stages', $program->stages->filter(static fn (ProgramStage $stage): bool => $stage->steps->isNotEmpty())->values());
+                }
             }
-        }
 
-        ProgramProgress::load($reader, $programs);
+            ProgramProgress::load($reader, $programs);
+            foreach ($programs as $program) {
+                $program->wayIn = ProgramWayIn::of($reader, $program);
+            }
+        });
     }
 
     /**
@@ -132,7 +135,7 @@ final class ProgramPaths
      *
      * @param  Collection<int, Program>  $programs
      */
-    private static function loadDoors(Collection $programs): void
+    public static function loadDoors(Collection $programs): void
     {
         $programs->filter(static fn (Program $program): bool => $program->door === KnowiiProgramDoor::Groups)->loadMissing('accessGroups');
     }
