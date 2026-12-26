@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Inertia;
 
 use App\Contracts\Notifications\TracksSpaceVisits;
 use App\Enums\KnowiiSpaceType;
+use App\Http\Resources\ProgramResource;
 use App\Models\Page;
 use App\Support\CourseProgress;
+use App\Support\ProgramContext;
 use App\Support\Quizzes;
 use App\Support\SpaceAccess;
 use App\Support\SpaceTree;
@@ -19,7 +21,8 @@ use Laravel\Jetstream\Jetstream;
 /**
  * A page of a page space (#1179), or a lesson of a course space (#1188), with links to the previous and the next one.
  * Sections are headings: they have no page, and the navigation skips them. A lesson also carries the outline of its
- * course (#1592): the list that the course page shows to the same reader.
+ * course (#1592): the list that the course page shows to the same reader. With a program that the reader started in the address
+ * (`?program=`), the program is beside the page, in the place of the course (#1866).
  */
 class PageController extends Controller
 {
@@ -47,10 +50,13 @@ class PageController extends Controller
         $page = $space->pages()->with('author')->findOrFail($found->id);
         $neighbour = static fn (?Page $other) => $other === null ? null : ['title' => $other->title, 'slug' => $other->slug];
 
-        // Lessons of a course: whether the member marked it as done, and their progress in the course (#1304)
         $user = $request->user();
+        $beside = ProgramContext::of($user, $community, $page, $request->query('program'));
+
+        // Lessons of a course: whether the member marked it as done, and their progress in the course (#1304). The program has
+        // its own progress
         $progress = null;
-        if ($space->type === KnowiiSpaceType::Course && $user !== null && Gate::check('trackProgress', $space)) {
+        if ($beside->program === null && $space->type === KnowiiSpaceType::Course && $user !== null && Gate::check('trackProgress', $space)) {
             $course = CourseProgress::for($user, $space);
             $progress = ['done' => in_array($page->cuid, $course['completed_lessons'], true), 'course' => $course];
         }
@@ -74,6 +80,10 @@ class PageController extends Controller
             // Lessons of a course (#1335): the quiz as this reader may see it, with their result; null without a quiz, and for
             // a visitor: the quiz is for signed-in people (#1387)
             'quiz' => $space->type === KnowiiSpaceType::Course && $user !== null ? Quizzes::for($user, $page) : null,
+            // The program that the reader follows from step to step, with its path (#1866). A closure: a live event asks for it alone
+            'program' => static fn (): ?ProgramResource => $beside->toResource(),
+            // Without it: the started program that holds this page
+            'inProgram' => $beside->line,
             'permissions' => [
                 'canManagePages' => Gate::check('managePages', $space),
             ],
