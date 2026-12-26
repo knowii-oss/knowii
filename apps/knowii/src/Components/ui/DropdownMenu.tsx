@@ -44,7 +44,7 @@ export function DropdownMenu({ trigger, label, children, header, triggerClassNam
           anchor={{ to: align === 'end' ? 'bottom end' : 'bottom start', gap: 8 }}
           transition
           className={cn(
-            'z-50 min-w-60 rounded-xl border border-border bg-surface-elevated p-1 text-primary shadow-2xl focus:outline-none',
+            'z-50 min-w-64 rounded-xl border border-border bg-surface-elevated p-1 text-primary shadow-2xl focus:outline-none',
             'origin-top transition duration-100 ease-out data-closed:scale-95 data-closed:opacity-0 motion-reduce:transition-none',
           )}
         >
@@ -62,6 +62,6 @@ export function DropdownMenu({ trigger, label, children, header, triggerClassNam
  * (an Inertia <Link> or a <button>). Forced colors show no fill: the entry under the cursor gets an outline there.
  */
 export const dropdownMenuItemClasses =
-  'flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-primary data-focus:bg-overlay/10 forced-colors:data-focus:outline-2 forced-colors:data-focus:-outline-offset-2';
+  'flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 max-md:min-h-11 text-left text-sm font-medium text-primary data-focus:bg-overlay/10 forced-colors:data-focus:outline-2 forced-colors:data-focus:-outline-offset-2';
 
 export { MenuItem as DropdownMenuItem, MenuSeparator as DropdownMenuSeparator } from '@headlessui/react';

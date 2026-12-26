@@ -72,6 +72,14 @@ describe('the entries', () => {
     expect(await entries()).toEqual(wanted);
   });
 
+  it('are 44 px high on a phone', async () => {
+    render(menuOf({ page: free }));
+    await entries();
+    for (const entry of screen.getAllByRole('menuitem')) {
+      expect(entry).toHaveClass('max-md:min-h-11');
+    }
+  });
+
   it('asks the page to delete', async () => {
     render(menuOf());
     await pick('Delete');
@@ -132,6 +140,8 @@ describe('after the press', () => {
 
     await user.tab();
     expect(screen.getByRole('button', { name: 'Copy the link' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Copy the link' })).toHaveClass('touch-target');
+    expect(screen.getByRole('button', { name: 'Undo' })).toHaveClass('touch-target');
     await user.keyboard('{Enter}');
     // The address of the lesson, without the program of the page
     expect(writeText).toHaveBeenCalledExactlyOnceWith('https://knowii.example/writers/writing/first');

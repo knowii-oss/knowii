@@ -14,7 +14,7 @@ import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from './Components/
  *    communities, so it forgets their pages (forgetHistoryOfOtherCommunities, called by NotificationsProvider).
  *
  * A free lesson is a page of a space that the member cannot read (#1881, ADR 0086), so no navigation says that it closed. The tab
- * remembers that it showed one, by community, and forgets its history at each sign of a change: a change of the spaces of this
+ * remembers that it showed one, or a lock page that lists some, by community, and forgets its history at each sign of a change: a change of the spaces of this
  * community (forgetFreeLessons, called by CommunityShell), a new live connection, a refusal, a lock page of this community, and
  * the first page of this community after a page that does not listen to it.
  *
@@ -36,8 +36,8 @@ import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from './Components/
  *   nothing;
  * - a page that opens while the connection is down does not load its navigation again when the connection comes back: its
  *   own community is compared at the next page;
- * - a page outside a community (the dashboard) does not hear that a free lesson of it closed: "Back" from there to the lesson
- *   shows it, until the next page of the community.
+ * - a page outside the community (the dashboard, another community) does not hear that a free lesson of it closed: "Back" from
+ *   there to the lesson shows this one page, until the next page. The server gives every other page.
  */
 
 export const HISTORY_SPACES_KEY = 'knowii:history-spaces';
@@ -111,6 +111,14 @@ export function isRefusedPage({ component, props }: ShownPage): boolean {
 
   return component === 'Error' && isRecord(props) && (props['status'] === 403 || props['status'] === 404);
 }
+
+const communityOf = ({ props }: ShownPage): string | null => readableSpacesOf(props)?.community ?? null;
+
+/**
+ * Whether the page is a lock page with the titles of free lessons (LockedSpaceException.php)
+ */
+const listsFreeLessons = ({ component, props }: ShownPage): boolean =>
+  component === LOCK_PAGE && isRecord(props) && Array.isArray(props['freePreviews']) && props['freePreviews'].length > 0;
 
 /**
  * The address (slug) of the community of a page whose reader is not a member of it: the page without access, the public page
@@ -211,7 +219,7 @@ export function forgetHistoryOfClosedSpaces(page: ShownPage): boolean {
     forgetHistory();
   }
   forgetTextsOfClosedSpaces(shown.community, open);
-  const showsFreeLesson = before.freeLesson === true || page.component === FREE_LESSON_PAGE;
+  const showsFreeLesson = before.freeLesson === true || page.component === FREE_LESSON_PAGE || listsFreeLessons(page);
   remember({
     ...remembered(),
     [shown.community]: { spaces: shown.spaces, publicChats, ...(showsFreeLesson ? { freeLesson: true } : {}) },
@@ -247,14 +255,21 @@ export function forgetHistoryOfOtherCommunities(props: unknown): boolean {
 export function startHistoryOfReadableSpaces(initialPage: ShownPage): () => void {
   onScreen = null;
   forgetHistoryOfClosedSpaces(initialPage);
+  onScreen = communityOf(initialPage);
 
   const stops = [
     router.on('beforeUpdate', (event) => {
       forgetHistoryOfClosedSpaces(event.detail.page);
+      onScreen = communityOf(event.detail.page);
     }),
-    // Also after "Back", which brings a page of the history without `beforeUpdate`
+    // "Back" brings a page of the history without `beforeUpdate`. From a page outside the community, it can be a free lesson that
+    // closed meanwhile: this one shows, and the server gives every other page
     router.on('navigate', (event) => {
-      onScreen = readableSpacesOf(event.detail.page.props)?.community ?? null;
+      const community = communityOf(event.detail.page);
+      if (community !== null && community !== onScreen) {
+        forgetFreeLessons(community);
+      }
+      onScreen = community;
     }),
   ];
 

@@ -1,9 +1,10 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { ApiResult, Community, FreePreview, Program } from '@knowii/common';
 import { AppDataProvider, freePreviewSchema, knowiiApiClient } from '@knowii/common';
+import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { Toaster } from '@/Components/ui';
 import { followedOf, programOf, programStepOf } from '@/test-utils/programs';
 import FreePreviewPage from './Preview';
@@ -14,7 +15,8 @@ import FreePreviewPage from './Preview';
 const shell = vi.hoisted(() => ({
   active: undefined as string | undefined,
   width: '',
-  breadcrumb: [] as { label: string; href?: string }[],
+  title: '',
+  breadcrumb: [] as { label: string; href?: string; icon?: React.ReactNode }[],
 }));
 
 vi.mock('@inertiajs/react', () => ({
@@ -27,8 +29,17 @@ vi.mock('@inertiajs/react', () => ({
   usePage: () => ({ props: { auth: { user: { cuid: 'u1' } } }, url: '/' }),
 }));
 vi.mock('@/Layouts/AppLayout', () => ({
-  default: ({ children, breadcrumbItems }: { children: React.ReactNode; breadcrumbItems: { label: string; href?: string }[] }) => {
-    shell.breadcrumb = breadcrumbItems.map(({ label, href }) => (href === undefined ? { label } : { label, href }));
+  default: ({
+    children,
+    browserPageTitle,
+    breadcrumbItems,
+  }: {
+    children: React.ReactNode;
+    browserPageTitle: string;
+    breadcrumbItems: typeof shell.breadcrumb;
+  }) => {
+    shell.title = browserPageTitle;
+    shell.breadcrumb = breadcrumbItems;
     return <main>{children}</main>;
   },
 }));
@@ -138,6 +149,8 @@ describe('The page of a free lesson', () => {
     expect(screen.getByText(/This is a free lesson of/).textContent).toContain('Writing course');
     expect(screen.getByRole('link', { name: 'How to get access' }).getAttribute('href')).toBe('/spaces.show/writers/writing');
     expect(shell.active).toBe('s1');
+    expect(shell.title).toBe('What a text is for - Writers Club');
+    expect(render(shell.breadcrumb[1]?.icon).container.textContent).toBe('✍️');
     expect((await axe.run(container, { rules: { region: { enabled: false } } })).violations).toEqual([]);
   });
 
@@ -172,15 +185,54 @@ describe('The page of a free lesson', () => {
     expect(screen.getByRole('button', { name: 'Mark as done' })).toBe(button);
   });
 
-  it('says that the lesson is not free any more, and gives each other message of the server', async () => {
+  it('sends one request for two presses, and is busy meanwhile', async () => {
+    let answer: (result: ApiResult<{ done: boolean }>) => void = () => undefined;
+    const markDone = vi.spyOn(knowiiApiClient.communities.freePreviews, 'markDone').mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    renderPage();
+    const button = screen.getByRole('button', { name: 'Mark as done' });
+    await userEvent.click(button);
+    await userEvent.click(button);
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(markDone).toHaveBeenCalledOnce();
+
+    answer({ ok: true, message: '', data: { done: true } });
+    await waitFor(() => expect(button).toHaveTextContent('Undo'));
+    expect(button).not.toHaveAttribute('aria-busy');
+  });
+
+  it('shows the video of the lesson', () => {
+    renderPage({ video: { provider: 'youtube', id: 'dQw4w9WgXcQ', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' } as never });
+    expect(screen.getByRole('button', { name: /Play the video/ })).toBeTruthy();
+  });
+
+  it('on a phone: the title first, and targets of 44 px', () => {
+    renderPage();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveClass('max-md:order-first');
+    expect(screen.getByRole('button', { name: 'Mark as done' })).toHaveClass('max-md:h-11');
+    expect(screen.getByRole('link', { name: 'How to get access' })).toHaveClass('max-md:h-11');
+  });
+
+  it('says that the lesson is not free any more, and why each other mark did not work, in the words of the application', async () => {
     const markDone = vi.spyOn(knowiiApiClient.communities.freePreviews, 'markDone').mockResolvedValueOnce(refused(404, 'Not found'));
     renderPage();
     await userEvent.click(screen.getByRole('button', { name: 'Mark as done' }));
     expect(await screen.findByText('This lesson is not free any more.')).toBeTruthy();
 
-    markDone.mockResolvedValueOnce(refused(429, 'Too many requests'));
-    await userEvent.click(screen.getByRole('button', { name: 'Mark as done' }));
-    expect(await screen.findByText('Too many requests')).toBeTruthy();
+    for (const [status, words] of [
+      [0, 'Could not reach the server'],
+      [401, 'This lesson is not marked as done: you are signed out.'],
+      [429, PROGRAM_WORDS.tooMany],
+      [500, PROGRAM_WORDS.didNotWork],
+    ] as const) {
+      markDone.mockResolvedValueOnce(refused(status, 'The text of the server'));
+      await userEvent.click(screen.getByRole('button', { name: 'Mark as done' }));
+      expect(await screen.findByText(words)).toBeTruthy();
+    }
+    expect(screen.queryByText('The text of the server')).toBeNull();
     expect(screen.getByRole('button', { name: 'Mark as done' })).toBeTruthy();
   });
 
@@ -255,6 +307,15 @@ describe('A free lesson with the program beside it, for a person who started', (
     expect(screen.getAllByRole('button', { name: 'Mark as done' })).toHaveLength(1);
     expect(screen.queryByText(/This is a free lesson of/)).toBeNull();
     expect((await axe.run(container, { rules: { region: { enabled: false } } })).violations).toEqual([]);
+  });
+
+  it('has the steps beside the lesson on a wide screen, after it in the code', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    renderPage({}, { program, inProgram: { title: 'Notes that work', slug: 'notes-that-work', step: 1 } });
+    const steps = screen.getByRole('navigation', { name: 'Steps of the program' });
+    expect(screen.getByRole('article').compareDocumentPosition(steps)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // The program is here already: no line leads to it
+    expect(screen.queryByRole('link', { name: 'Go on there.' })).toBeNull();
   });
 
   it('marks the step, not the lesson alone', async () => {

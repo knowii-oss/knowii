@@ -165,6 +165,20 @@ describe('SpacePage', () => {
     write.mockRestore();
   });
 
+  it('gives the change of the free preview to the people who may, not to each person who writes the pages (#1881)', async () => {
+    render(
+      <AppDataProvider>
+        <SpacePage
+          {...props}
+          space={{ ...props.space, visibility: 'groups' } as Space}
+          permissions={{ canManagePages: true, canManageFreePreview: false }}
+        />
+      </AppDataProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: `More for: ${isolate('House rules')}` }));
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Delete']);
+  });
+
   it('stays busy after the delete, until the space is there (#1577)', async () => {
     vi.mocked(router.visit).mockClear();
     const remove = vi.spyOn(knowiiApiClient.communities.pages, 'delete').mockResolvedValue({ ok: true, message: '', data: undefined });

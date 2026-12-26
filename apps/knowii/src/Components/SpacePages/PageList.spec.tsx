@@ -74,7 +74,11 @@ describe('PageList', () => {
     ]);
     expect(screen.getByRole('link', { name: 'Welcome' })).not.toHaveTextContent('Free preview');
 
+    // A row without the label is a link up to its end, as wide as before
+    expect(screen.getByRole('link', { name: 'House rules' })).toHaveClass('grow');
+
     rerender(<PageRows pages={list} href={() => '#'} currentCuid="welcome" />);
+    expect(screen.getByRole('link', { name: 'Welcome' })).toHaveClass('grow');
     expect(screen.queryByText('Free preview')).toBeNull();
   });
 
