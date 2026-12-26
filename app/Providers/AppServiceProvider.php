@@ -323,6 +323,7 @@ use App\Support\EmailChangeBudget;
 use App\Support\LeakedPasswordCheck;
 use App\Support\MailSettings;
 use App\Support\MemberTagsOfMembers;
+use App\Support\PrivatePostgresConnection;
 use App\Support\ProgramAccess;
 use App\Support\ProviderRemovals;
 use App\Support\RequestCredential;
@@ -331,6 +332,7 @@ use App\Support\ReverbLiveConnections;
 use App\Support\ReverbPresenceChannels;
 use App\Support\SpaceAccess;
 use Barryvdh\LaravelIdeHelper\IdeHelperServiceProvider;
+use Closure;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\Operation;
 use Dedoc\Scramble\Support\Generator\Response as OpenApiResponse;
@@ -340,6 +342,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Validation\UncompromisedVerifier;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Middleware\TrustProxies;
@@ -356,6 +359,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use LogicException;
+use PDO;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -367,6 +371,9 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->isLocal()) {
             $this->app->register(IdeHelperServiceProvider::class);
         }
+
+        // An error of a query on the progress of a person has no values (#1864)
+        Connection::resolverFor('pgsql', static fn (PDO|Closure $pdo, string $database, string $prefix, array $config): Connection => new PrivatePostgresConnection($pdo, $database, $prefix, $config));
 
         // The session middleware keeps no address that holds a link token or a signature as the previous address (ADR 0062,
         // ADR 0064). Bound in place of the middleware of the framework, built as the framework builds it (one instance, with
