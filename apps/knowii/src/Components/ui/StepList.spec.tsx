@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { StepListItem } from './StepList';
 import { StepList } from './StepList';
 import type { ToolkitLinkProps } from './ToolkitContext';
@@ -94,5 +95,51 @@ describe('StepList', () => {
     rerender(<StepList items={[]} optionalItems={[open('b')]} aria-labelledby="heading" />);
     expect(container.querySelector('ol')).toBeNull();
     expect(container.querySelector('details')).not.toHaveAttribute('open');
+  });
+
+  it('marks a step at its number: a button beside the link, never in it, whose name says what a press does', async () => {
+    const onMark = vi.fn();
+    show({
+      items: [
+        { ...open('a'), onMark },
+        { ...open('b'), done: true, onMark },
+        { id: 'c', title: 'Closed', done: true, onMark },
+      ],
+    });
+
+    const mark = screen.getByRole('button', { name: 'Mark as done: Step a' });
+    expect(mark.closest('a')).toBeNull();
+    expect(mark).toHaveClass('size-11');
+    await userEvent.dblClick(mark);
+    expect(onMark.mock.calls).toEqual([[true]]);
+    await userEvent.click(screen.getByRole('button', { name: 'Undo: Step b' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Undo: Closed' }));
+    expect(onMark.mock.calls).toEqual([[true], [false], [false]]);
+    expect(screen.getByRole('link', { name: 'Step b' }).closest('li')).toHaveTextContent('Step b (done)');
+  });
+
+  it('says the next step and a new one with a word, and a done step is not new any more', () => {
+    show({
+      items: [
+        { ...open('a'), isNext: true, isNew: true },
+        { ...open('b'), isNew: true },
+        { ...open('c'), isNew: true, done: true },
+      ],
+    });
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows.map((row) => row.getAttribute('aria-current'))).toEqual(['step', null, null]);
+    expect(rows.map((row) => /Next|New/.exec(row.textContent)?.[0])).toEqual(['Next', 'New', undefined]);
+    expect(rows.map((row) => row.id)).toEqual(['step-a', 'step-b', 'step-c']);
+  });
+
+  it('has the place of a hint before its words, so that a screen reader speaks them', () => {
+    const { rerender } = render(<StepList items={[{ ...open('a'), onMark: () => undefined }]} aria-labelledby="heading" />);
+    const place = screen.getByRole('status');
+    expect(place).toBeEmptyDOMElement();
+
+    rerender(<StepList items={[{ ...open('a'), onMark: () => undefined, hint: 'Did it?' }]} aria-labelledby="heading" />);
+    expect(screen.getByRole('status')).toBe(place);
+    expect(place).toHaveTextContent('Did it?');
   });
 });

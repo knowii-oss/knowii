@@ -1,4 +1,5 @@
 import type { ComponentProps } from 'react';
+import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
 import { StepList } from './StepList';
@@ -10,7 +11,7 @@ import { StepList } from './StepList';
  * Not a list of what is done (`Checklist`), not the parts of one form (`Stepper`), and not a navigation (`NavItem`).
  *
  * Accessibility: an ordered list, named by the heading above it, so a screen reader gives the place of each step. The title
- * is the one link of a step, and the whole row is its target. A closed step is text, never a disabled control: a lock and
+ * is the one link of a step, and the whole row is its target. With `onMark`, the number is a button with its own name. A closed step is text, never a disabled control: a lock and
  * words say it. An open row ends with a chevron, or with an arrow when it leaves the application. The numbers and these
  * shapes are hidden from screen readers. The optional steps are in a native `<details>`.
  */
@@ -96,6 +97,37 @@ export const WithOptionalSteps: Story = {
     await expect(canvas.getByRole('link', { name: 'Grow on a balcony' })).toBeVisible();
     await expect(canvas.getByText('Only if you have no garden')).toBeVisible();
     await expect(canvas.getByRole('list', { name: 'Optional (2)' })).toBeVisible();
+  },
+};
+
+/**
+ * A person who follows the path marks each step at its number, and takes it back at the same place
+ */
+export const Followed: Story = {
+  render: function Render(args) {
+    const [done, setDone] = useState<string[]>(['tools']);
+    const items = args.items.map((item) => ({
+      ...item,
+      done: done.includes(item.id),
+      isNew: item.id === 'sow',
+      onMark: (marked: boolean) => setDone(marked ? [...done, item.id] : done.filter((id) => id !== item.id)),
+    }));
+    const next = items.find((item) => !item.done)?.id;
+    return (
+      <section className="flex max-w-3xl flex-col gap-3">
+        <h2 id="garden-steps" className="text-xl font-extrabold">
+          Steps
+        </h2>
+        <StepList {...args} items={items.map((item) => ({ ...item, isNext: item.id === next }))} />
+      </section>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('button', { name: 'Undo: Choose your tools' })).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Mark as done: Prepare the soil' }));
+    await expect(canvas.getByRole('button', { name: 'Undo: Prepare the soil' })).toHaveFocus();
+    await expect(canvas.getByText('Watch how to sow').closest('li')).toHaveAttribute('aria-current', 'step');
   },
 };
 
