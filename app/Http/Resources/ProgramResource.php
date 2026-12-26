@@ -2,7 +2,10 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\KnowiiProgramDoor;
+use App\Models\AccessGroup;
 use App\Models\Program;
+use App\Support\InvitationGrants;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 
@@ -46,6 +49,25 @@ class ProgramResource extends AbstractKnowiiJsonResource
             // For the people who write the programs only
             'state' => $this->when($program->readerManages, fn () => $program->state->value),
             'version' => $this->when($program->readerManages, fn () => $program->version),
+            // Who can start it, and the link for the others (#1867). The names of the groups are in no answer to a member
+            'door' => $this->when($program->readerManages, fn () => $program->door->value),
+            'access_groups' => $this->when($program->readerManages, static fn (): ?array => self::groups($program, $request)),
+            'offer' => $this->when($program->readerManages, static fn (): ?array => $program->offer_name === null ? null : ['name' => $program->offer_name, 'url' => $program->offer_url]),
         ];
+    }
+
+    /**
+     * The groups of the door. Null for a token that cannot read the groups
+     *
+     * @return list<array{cuid: string, name: string}>|null
+     */
+    private static function groups(Program $program, Request $request): ?array
+    {
+        $reader = $request->user();
+        if ($reader === null || ! InvitationGrants::tokenAllows($reader, 'groups:read')) {
+            return null;
+        }
+
+        return $program->door === KnowiiProgramDoor::Members ? [] : array_values($program->accessGroups->map(static fn (AccessGroup $group): array => ['cuid' => $group->cuid, 'name' => $group->name])->all());
     }
 }

@@ -137,6 +137,12 @@ class Constants
 
     public const int MAX_LENGTH_PROGRAM_START_HERE_FOR = 160;
 
+    // The access groups of the door of a program, and the words of the link for the people outside it (#1867). Its web address
+    // has MAX_LENGTH_SPACE_URL at most
+    public const int MAX_GROUPS_PER_PROGRAM_DOOR = 20;
+
+    public const int MAX_LENGTH_PROGRAM_OFFER_NAME = 80;
+
     public const int MAX_LENGTH_PROGRAM_STAGE_TITLE = 100;
 
     public const int MAX_LENGTH_PROGRAM_STAGE_TEXT = 500;

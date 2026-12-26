@@ -5,6 +5,7 @@ namespace App\Actions\Programs;
 use App\Constants;
 use App\Contracts\Programs\CreatesPrograms;
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiProgramDoor;
 use App\Enums\KnowiiProgramState;
 use App\Exceptions\BusinessException;
 use App\Models\Community;
@@ -23,7 +24,7 @@ class CreateProgram implements CreatesPrograms
     /**
      * Create a program (#1861, ADR 0085), a draft at the end of the list: the people who manage the spaces of the community.
      * The title is enough. With `stages`, the program comes with its path (SaveProgramPath), and with `start_here_for` it takes a
-     * place in "Start here". A person who is not a member gets the answer of a community that does not exist.
+     * place in "Start here". Without `door`, every member can start it (#1867). A person who is not a member gets the answer of a community that does not exist.
      */
     final public function create(User $user, Community $community, array $input): Program
     {
@@ -35,7 +36,7 @@ class CreateProgram implements CreatesPrograms
         Gate::forUser($user)->authorize('manage', [Program::class, $community]);
 
         ProgramInputRules::clean($input);
-        /** @var array{title: string, emoji?: string|null, outcome?: string|null, description?: string|null, start_here_for?: string|null} $validated */
+        /** @var array{title: string, emoji?: string|null, outcome?: string|null, description?: string|null, start_here_for?: string|null, door?: string, access_groups?: list<string>, offer_name?: string|null, offer_url?: string|null} $validated */
         $validated = Validator::make($input, ProgramInputRules::fields(true))->validate();
 
         $stages = array_key_exists('stages', $input) ? ProgramPathInputRules::validate(['stages' => $input['stages']])['stages'] : null;
@@ -52,18 +53,24 @@ class CreateProgram implements CreatesPrograms
             $last = $community->programs()->max('position');
 
             // Every field is set here: the answer holds them all (data rule 7)
-            $created = $community->programs()->create([
+            $created = $community->programs()->make([
                 'title' => $validated['title'],
                 'emoji' => $validated['emoji'] ?? null,
                 'outcome' => $validated['outcome'] ?? null,
                 'description' => $validated['description'] ?? null,
                 'start_here_for' => $validated['start_here_for'] ?? null,
+                'door' => KnowiiProgramDoor::from($validated['door'] ?? KnowiiProgramDoor::Members->value),
+                'offer_name' => $validated['offer_name'] ?? null,
+                'offer_url' => $validated['offer_url'] ?? null,
                 'state' => KnowiiProgramState::Draft,
                 'position' => is_numeric($last) ? (int) $last + 1 : 0,
                 'version' => 1,
                 'published_at' => null,
             ]);
+            ProgramDoor::setOffer($created);
+            $created->save();
             $created->setRelation('community', $community);
+            ProgramDoor::writeGroups($created, $validated['access_groups'] ?? null);
             if ($stages !== null) {
                 SaveProgramPath::write($user, $created, $stages);
             }

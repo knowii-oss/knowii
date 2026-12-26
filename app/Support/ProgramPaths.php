@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\KnowiiProgramDoor;
 use App\Enums\KnowiiProgramStepKind;
 use App\Enums\KnowiiProgramStepType;
 use App\Enums\KnowiiSpaceType;
@@ -51,6 +52,7 @@ final class ProgramPaths
     {
         $programs->load('stages.steps');
         $programs->loadMissing('community');
+        self::loadDoors($programs);
 
         $communities = [];
         $stages = [];
@@ -96,6 +98,9 @@ final class ProgramPaths
      */
     public static function counts(User $reader, Collection $programs, bool $manages = false): void
     {
+        if ($manages) {
+            self::loadDoors($programs);
+        }
         $onHold = StepsOnHold::arrayOf(StepsOnHold::among($reader, $programs));
         // As ProgramCounts::countsStep
         $counts = 'program_steps.required AND '.StepsOnHold::there('program_steps').' AND program_steps.id <> ALL(?)';
@@ -119,6 +124,17 @@ final class ProgramPaths
             $stages = $number($row, 'stages') ?? 0;
             $program->counts = new ProgramCounts($manages || $stages < 2 ? $stages : $number($row, 'shown_stages') ?? 0, $number($row, 'steps') ?? 0, $number($row, 'minutes'));
         }
+    }
+
+    /**
+     * The groups of the doors (#1867): one query, and none while every program is for every member. ProgramPolicy::start reads
+     * them, and the answer gives them to the people who write the programs only
+     *
+     * @param  Collection<int, Program>  $programs
+     */
+    private static function loadDoors(Collection $programs): void
+    {
+        $programs->filter(static fn (Program $program): bool => $program->door === KnowiiProgramDoor::Groups)->loadMissing('accessGroups');
     }
 
     /**

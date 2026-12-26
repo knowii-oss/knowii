@@ -31,6 +31,10 @@ final class ProgramPublication
 
     public const string NO_REQUIRED_STEP = 'Choose at least one required step.';
 
+    public const string NO_GROUP = 'Choose at least one group, or open the program to every member.';
+
+    public const string KEEPS_A_GROUP = 'A published program keeps a group that can start it, or opens to every member. Nothing was saved';
+
     /**
      * @throws BusinessException
      */
@@ -38,6 +42,9 @@ final class ProgramPublication
     {
         /** @var array<string, list<string>> $errors */
         $errors = self::missing($program);
+        if ($program->hasDoorWithoutGroup()) {
+            $errors['access_groups'][] = self::NO_GROUP;
+        }
         $gone = ProgramStep::query()->where('program_id', $program->id)->get()->filter(static fn (ProgramStep $step): bool => $step->hasLostItsTarget());
         if ($gone->isNotEmpty()) {
             $pagesOnly = $gone->every(static fn (ProgramStep $step): bool => $step->kind === KnowiiProgramStepKind::Page);
@@ -63,6 +70,19 @@ final class ProgramPublication
         $errors = $program->isDraft() ? [] : self::missing($program);
         if ($errors !== []) {
             throw new BusinessException($program->stages()->count() > 1 ? self::STAGES_STAY_COMPLETE : self::STAYS_PUBLISHED, errors: $errors);
+        }
+    }
+
+    /**
+     * A save does not take the last group out of the door of a published program (#1867). A group that was deleted leaves by
+     * itself, and stops no other change: the caller asks only when somebody could start the program before the save
+     *
+     * @throws BusinessException
+     */
+    public static function ensureKeepsAGroup(Program $program): void
+    {
+        if (! $program->isDraft() && $program->hasDoorWithoutGroup()) {
+            throw new BusinessException(self::KEEPS_A_GROUP, errors: ['access_groups' => [self::NO_GROUP]]);
         }
     }
 
