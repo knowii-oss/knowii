@@ -31,8 +31,9 @@ interface FollowsPrograms
      * person left the program or the community meanwhile, when the program is a draft again, or when the step left it.
      *
      * @param  int  $stepId  The id of a step of the program
+     * @param  int|null  $lessonId  The id of the lesson of this page, when the step is a whole course (#1865)
      *
      * @throws ProgressQueryException A failure says nothing of the person, of the program or of the step
      */
-    public function visited(User $user, Program $program, int $stepId): void;
+    public function visited(User $user, Program $program, int $stepId, ?int $lessonId = null): void;
 }

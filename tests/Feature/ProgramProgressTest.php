@@ -623,13 +623,13 @@ test('the person takes the completion back with the mark that made it, and with 
     $this->travel(1)->minutes();
     progressMark($optional);
     $marked = app(MarksProgramSteps::class)->markStage($this->c['member'], $this->program, $this->stage->cuid);
-    expect($marked)->toBe([$last->cuid]);
+    expect($marked)->toBe(['steps' => [$last->cuid], 'lessons' => []]);
     $this->travel(1)->minutes();
 
     match ($way) {
         'the mark that made it' => progressUnmark($last),
         'the page of the lesson' => app(TracksLessonProgress::class)->reopen($this->c['member'], $last->page),
-        'the whole stage' => app(MarksProgramSteps::class)->unmarkStage($this->c['member'], $this->program, $this->stage->cuid, ['steps' => $marked]),
+        'the whole stage' => app(MarksProgramSteps::class)->unmarkStage($this->c['member'], $this->program, $this->stage->cuid, $marked),
         'an older mark' => progressUnmark($first),
         'an optional step of the same moment' => progressUnmark($optional),
     };
@@ -982,8 +982,9 @@ test('each change of a progress takes its locks in one order: community, person,
     ['mark', ['spaces', 'pages', 'item', 'enrolment']],
     ['mark a stage', ['spaces', 'pages', 'item', 'enrolment']],
     ['unmark', ['item', 'enrolment']],
-    ['a page load', ['enrolment']],
-    ['the page of the lesson', ['spaces', 'pages', 'item', 'enrolment']],
+    ['a page load', []],
+    // The day is written only when the program is complete
+    ['the page of the lesson', ['spaces', 'pages', 'item']],
 ])->with(['member', 'owner']);
 
 test('the programs of a mark are locked in the order of the id', function () {
@@ -1044,6 +1045,8 @@ test('a change of a progress starts again after a deadlock', function (string $c
         [$follows, $marks] = [app(FollowsPrograms::class), app(MarksProgramSteps::class)];
         $change === 'start' || $follows->start($member, $program);
         $change === 'unmark' && $marks->mark($member, $program, $step->cuid);
+        // Complete without a mark of this moment, so the page load writes the day
+        $change === 'a page load' && DB::table('program_marks')->insert(['user_id' => $member->id, 'community_id' => $community->id, 'program_step_id' => $step->id, 'marked_at' => now()]);
         $ended = deadlockOnce($at);
 
         match ($change) {
@@ -1060,7 +1063,7 @@ test('a change of a progress starts again after a deadlock', function (string $c
         expect(count($ended))->toBe(1)
             ->and($enrolment === null)->toBe($change === 'leave')
             ->and($enrolment?->last_step_id)->toBe(in_array($change, ['continue', 'a visit'], true) ? $step->id : null)
-            ->and(ProgramMark::query()->count())->toBe($change === 'mark' ? 1 : 0);
+            ->and(ProgramMark::query()->count())->toBe(in_array($change, ['mark', 'a page load'], true) ? 1 : 0);
     });
 })->with([
     ['start', 'insert into "program_enrolments"'],

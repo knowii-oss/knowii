@@ -1,0 +1,731 @@
+<?php
+
+use App\Actions\Programs\MarkProgramSteps;
+use App\ApiRoutes;
+use App\Contracts\Pages\TracksLessonProgress;
+use App\Contracts\Programs\FollowsPrograms;
+use App\Contracts\Programs\MarksProgramSteps;
+use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiPageKind;
+use App\Enums\KnowiiProgramStepKind;
+use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\CommunityResource;
+use App\Models\Event;
+use App\Models\LessonProgress;
+use App\Models\Page;
+use App\Models\Program;
+use App\Models\ProgramEnrolment;
+use App\Models\ProgramMark;
+use App\Models\ProgramStage;
+use App\Models\ProgramStep;
+use App\Models\Space;
+use App\Models\SpaceGroup;
+use App\Models\User;
+use App\Support\ProgramCompletion;
+use App\Support\ProgramPaths;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
+use Laravel\Sanctum\Sanctum;
+
+/*
+ * Courses, events, resources and whole spaces as steps of a program (#1865, ADR 0085, design 3.6, 4 and 5.2). The person of
+ * the tests is the member of the community.
+ */
+
+beforeEach(function () {
+    $this->c = communityWithMembers();
+    $this->community = $this->c['community'];
+    $this->group = SpaceGroup::factory()->create(['community_id' => $this->community->id]);
+    $this->program = Program::factory()->published()->create(['community_id' => $this->community->id]);
+    $this->stage = ProgramStage::factory()->ofProgram($this->program)->create();
+    $this->travelTo(now()->startOfSecond());
+    // The moderator writes the programs too
+    $this->community->update(['moderator_permissions' => [...$this->community->moderatorPermissions(), 'manage_spaces' => true]]);
+});
+
+/**
+ * The word that no answer about a closed step holds: it is in the target and in its space
+ */
+const KIND_SECRET = 'zebra';
+
+function kindSpace(KnowiiSpaceType $type, bool $open = true, array $more = []): Space
+{
+    return Space::factory()->inGroup(test()->group)->create(['type' => $type, 'visibility' => $open ? KnowiiSpaceVisibility::Members : KnowiiSpaceVisibility::Groups, 'name' => 'Space '.KIND_SECRET, 'description' => 'About the '.KIND_SECRET, ...$more]);
+}
+
+/**
+ * The dates and the state of an event, by the word of the table of cases
+ *
+ * @return array<string, mixed>
+ */
+function kindEvent(string $state): array
+{
+    return match ($state) {
+        'to come' => ['starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHour()],
+        'now' => ['starts_at' => now(), 'ends_at' => now()->addHour()],
+        'replay' => ['starts_at' => now()->subWeek(), 'ends_at' => now()->subWeek()->addHour(), 'replay_url' => 'https://example.com/'.KIND_SECRET],
+        'over' => ['starts_at' => now()->subWeek(), 'ends_at' => now()->subWeek()->addHour()],
+        'cancelled' => ['starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHour(), 'state' => KnowiiEventState::Cancelled],
+        'draft', 'deleted' => ['starts_at' => now()->subWeek(), 'ends_at' => now()->subWeek()->addHour(), 'state' => $state === 'draft' ? KnowiiEventState::Draft : KnowiiEventState::Published],
+        default => ['starts_at' => now(), 'ends_at' => now()->addHour()],
+    };
+}
+
+/**
+ * A step at the end of the stage, of this kind and with a target in this state
+ *
+ * @param  array<string, mixed>  $more
+ * @param  array<string, mixed>  $space
+ */
+function kindStep(string $kind, string $state = 'there', bool $open = true, array $more = [], array $space = []): ProgramStep
+{
+    [$of, $target] = match ($kind) {
+        'page' => [KnowiiProgramStepKind::Page, Page::factory()->inSpace(kindSpace(KnowiiSpaceType::Pages, $open, $space))->create(['title' => 'Page '.KIND_SECRET])],
+        'lesson' => [KnowiiProgramStepKind::Page, Page::factory()->inSpace(kindSpace(KnowiiSpaceType::Course, $open, $space))->create(['title' => 'Lesson '.KIND_SECRET])],
+        'resource' => [KnowiiProgramStepKind::Resource, CommunityResource::factory()->create(['space_id' => kindSpace(KnowiiSpaceType::Resources, $open, $space)->id, 'name' => 'Resource '.KIND_SECRET])],
+        'event' => [KnowiiProgramStepKind::Event, Event::factory()->inSpace(kindSpace(KnowiiSpaceType::Events, $open, $space))->hostedBy(test()->c['owner'])->create(['title' => 'Event '.KIND_SECRET, ...kindEvent($state)])],
+        'space' => [KnowiiProgramStepKind::Space, kindSpace(KnowiiSpaceType::Discussion, $open, $space)],
+        'course' => [KnowiiProgramStepKind::Space, kindSpace(KnowiiSpaceType::Course, $open, $space)],
+    };
+    if ($kind === 'course' && $state !== 'without a lesson') {
+        // A section heading is no lesson
+        foreach ([KnowiiPageKind::Section, KnowiiPageKind::Page, KnowiiPageKind::Page] as $position => $pageKind) {
+            Page::factory()->inSpace($target)->create(['kind' => $pageKind, 'position' => $position, 'title' => 'Lesson '.$position, 'created_at' => now()->subMonth()])->setRelation('space', $target);
+        }
+    }
+    $step = ProgramStep::factory()->inStage(test()->stage)->to($of, $target)->create(['position' => ProgramStep::query()->count(), 'minutes' => 10, 'created_at' => now()->subDay(), ...$more]);
+    if ($state === 'deleted') {
+        $target->delete();
+    }
+
+    return $step->refresh();
+}
+
+function kindMember(string $role = 'member'): User
+{
+    return User::findOrFail(test()->c[$role]->id);
+}
+
+/**
+ * The person did the item, whatever happened to it since
+ */
+function kindDone(ProgramStep $step, string $role = 'member'): void
+{
+    $space = $step->space;
+    if ($space?->type === KnowiiSpaceType::Course) {
+        foreach (kindLessons($step) as $lesson) {
+            kindLessonDone($lesson, $role);
+        }
+
+        return;
+    }
+    DB::table('program_marks')->insert(['user_id' => test()->c[$role]->id, 'community_id' => test()->community->id, (string) $step->kind->column() => $step->targetId(), 'marked_at' => now()->subHour()]);
+}
+
+function kindLessonDone(Page $lesson, string $role = 'member'): void
+{
+    DB::table('lesson_progress')->insert(['user_id' => test()->c[$role]->id, 'community_id' => $lesson->community_id, 'space_id' => $lesson->space_id, 'page_id' => $lesson->id, 'completed_at' => now()->subHour(), 'created_at' => now(), 'updated_at' => now()]);
+}
+
+/**
+ * @return Collection<int, Page> In their order
+ */
+function kindLessons(ProgramStep $step): Collection
+{
+    return Page::query()->with('space.community')->where('space_id', $step->space_id)->where('kind', KnowiiPageKind::Page)->orderBy('position')->get();
+}
+
+/**
+ * @param  array<string, mixed>  $body
+ * @param  list<string>  $abilities
+ */
+function kindCall(string $method, string $rest = '', array $body = [], string $role = 'member', array $abilities = ['*']): TestResponse
+{
+    app('auth')->forgetGuards();
+    Sanctum::actingAs(kindMember($role), $abilities);
+    $program = ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAM, [ApiRoutes::PARAM_COMMUNITY => test()->community->cuid, ApiRoutes::PARAM_PROGRAM => test()->program->cuid]);
+
+    return test()->json($method, $program.$rest, $body);
+}
+
+/**
+ * The steps of the program, as an answer gives them to this person, by their cuid
+ *
+ * @return array<string, array<string, mixed>>
+ */
+function kindSteps(string $role = 'member'): array
+{
+    return collect(kindCall('GET', role: $role)->assertOk()->json('data.stages.0.steps'))->keyBy('cuid')->all();
+}
+
+function kindStart(string $role = 'member'): void
+{
+    app(FollowsPrograms::class)->start(kindMember($role), test()->program);
+}
+
+/**
+ * The cases of the design (4.2). The screens read the same file (program-steps.spec.ts)
+ *
+ * @return array<string, array{array<string, mixed>}>
+ */
+function programStepCases(): array
+{
+    /** @var list<array<string, mixed>> $cases */
+    $cases = json_decode((string) file_get_contents(dirname(__DIR__, 2).'/apps/knowii/src/Components/Programs/step-cases.json'), true, flags: JSON_THROW_ON_ERROR);
+
+    return array_combine(array_column($cases, 'case'), array_map(static fn (array $case): array => [$case], $cases));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// What counts, what "Continue" opens and what completes a program: one table
+
+test('the design has the table of cases that the tests read', function () {
+    $word = static fn (?bool $value): string => $value === null ? '-' : ($value ? 'yes' : 'no');
+    $rows = array_map(static fn (array $of): string => '| '.implode(' | ', [$of[0]['case'], ...array_map($word, [$of[0]['shown'], $of[0]['counts'], $of[0]['continue'], $of[0]['next'], $of[0]['mark']])]).' |', array_values(programStepCases()));
+    $design = (string) preg_replace('/ +/', ' ', (string) file_get_contents(base_path('documentation/design/programs/design.md')));
+
+    expect($design)->toContain(implode("\n", $rows));
+});
+
+test('a step counts, is opened and completes the program as the table says', function (array $case) {
+    $step = kindStep($case['kind'], $case['state'], $case['open']);
+    if ($case['done']) {
+        kindDone($step);
+    }
+    // Another step, which is done: a program with nothing that counts is never complete
+    kindDone(kindStep('page'));
+
+    $programs = Program::query()->whereKey($this->program->id)->get();
+    ProgramPaths::load(kindMember(), $programs, false);
+    $program = $programs->sole();
+    $shown = $program->stages->sole()->steps->firstWhere('id', $step->id);
+    // A closed course has no state: whether it is done says how many lessons it has now
+    $isDone = $case['done'] && $case['shown'];
+    $steps = $case['counts'] ? 2 : 1;
+
+    expect($shown !== null)->toBe($case['shown'])
+        ->and($program->counts->steps)->toBe($steps)
+        ->and($program->counts->minutes)->toBe($steps * 10)
+        ->and($program->progress->done)->toBe($isDone ? 2 : 1)
+        ->and($program->progress->next?->id)->toBe($case['continue'] ? $step->id : null);
+    if ($shown !== null) {
+        $answer = $shown->toResource()->resolve();
+        // Only an open step says that nobody can do it now
+        expect(array_key_exists('counts', $answer))->toBe(! $case['counts']);
+    }
+
+    // A list of programs says the same numbers, without the path
+    $list = Program::query()->whereKey($this->program->id)->get();
+    ProgramPaths::counts(kindMember(), $list, false);
+    expect($list->sole()->counts->steps)->toBe($steps)->and($list->sole()->counts->minutes)->toBe($steps * 10);
+
+    // The day of the completion: nothing that counts is left
+    kindStart();
+    expect(ProgramEnrolment::query()->sole()->completed_at !== null)->toBe(! $case['counts'] || $isDone);
+
+    if ($case['mark'] !== null) {
+        $status = kindCall('PUT', '/steps/'.$step->cuid.'/mark')->status();
+        expect($status)->toBe(match (true) {
+            $case['mark'] => 200,
+            ! $case['shown'] => 404,
+            ! $case['open'] => 403,
+            default => 422,
+        });
+    }
+})->with(fn (): array => programStepCases());
+
+test('a mark never makes the progress go back: what a person did counts, whatever happens to the event', function () {
+    $event = kindStep('event', 'now');
+    kindStep('page');
+    kindStart();
+    kindCall('PUT', '/steps/'.$event->cuid.'/mark')->assertOk();
+    $progress = fn (): array => [kindCall('GET')->json('data.progress.done'), kindCall('GET')->json('data.counts.steps')];
+    expect($progress())->toBe([1, 2]);
+
+    // Over without a replay, then cancelled
+    $this->travel(2)->hours();
+    expect($progress())->toBe([1, 2]);
+    $event->event->update(['state' => KnowiiEventState::Cancelled]);
+    expect($progress())->toBe([1, 2]);
+    // The mark is there already: a second press is no error
+    kindCall('PUT', '/steps/'.$event->cuid.'/mark')->assertOk();
+
+    // Taken back, nobody can do it any more
+    kindCall('DELETE', '/steps/'.$event->cuid.'/mark')->assertOk();
+    expect($progress())->toBe([0, 1]);
+});
+
+test('an event that gets its replay is a step again, and a completed program stays completed', function () {
+    $event = kindStep('event', 'over');
+    $page = kindStep('page');
+    kindStart();
+    kindCall('PUT', '/steps/'.$page->cuid.'/mark')->assertOk()->assertJsonPath('data.progress.next_step', null);
+    expect(kindCall('GET')->json('data.progress.completed_at'))->not->toBeNull();
+
+    $event->event->update(['replay_url' => 'https://example.com/replay']);
+
+    $program = kindCall('GET')->assertJsonPath('data.counts.steps', 2)->assertJsonPath('data.progress.next_step', $event->cuid);
+    expect($program->json('data.progress.completed_at'))->not->toBeNull()
+        ->and($program->json('data.progress.new_steps'))->toBe(1);
+});
+
+test('a page load writes the day when time makes the last step impossible', function () {
+    kindStep('event', 'now');
+    kindDone(kindStep('page'));
+    kindStart();
+    expect(ProgramEnrolment::query()->sole()->completed_at)->toBeNull();
+
+    $this->travel(2)->hours();
+    ProgramCompletion::settleNow(kindMember(), $this->program);
+
+    expect(ProgramEnrolment::query()->sole()->completed_at?->toISOString())->toBe(now()->toISOString());
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// What an answer says of a step
+
+test('an open step of each kind gives its type, its title and what its address needs', function () {
+    $course = kindStep('course');
+    $event = kindStep('event', 'replay');
+    $resource = kindStep('resource');
+    $space = kindStep('space', more: ['title' => 'Say hello']);
+    $steps = kindSteps();
+    $line = ['minutes' => 10, 'required' => true, 'only_if' => null, 'can_open' => true];
+    $mine = ['done' => false, 'is_new' => false];
+    $in = static fn (Space $of): array => ['cuid' => $of->cuid, 'slug' => $of->slug];
+
+    expect($steps[$course->cuid])->toEqual(['cuid' => $course->cuid, 'type' => 'course', 'title' => 'Space zebra', ...$line, ...$mine,
+        'target' => ['type' => 'course', ...$in($course->space), 'lesson' => ['slug' => kindLessons($course)->first()->slug, 'title' => 'Lesson 1']],
+        'course' => ['lessons' => 2, 'done' => 0, 'new_lessons' => 0]])
+        ->and($steps[$event->cuid])->toEqual(['cuid' => $event->cuid, 'type' => 'event', 'title' => 'Event zebra', ...$line, ...$mine,
+            'target' => ['type' => 'event', 'cuid' => $event->event->cuid, 'slug' => $event->event->slug, 'space' => $in($event->event->space)],
+            // The address of the replay is on the page of the event
+            'event' => ['starts_at' => $event->event->starts_at->toJSON(), 'ends_at' => $event->event->ends_at->toJSON(), 'state' => 'published', 'has_replay' => true]])
+        ->and($steps[$resource->cuid])->toEqual(['cuid' => $resource->cuid, 'type' => 'resource', 'title' => 'Resource zebra', ...$line, ...$mine,
+            'target' => ['type' => 'resource', 'cuid' => $resource->communityResource->cuid, 'slug' => $resource->communityResource->slug, 'space' => $in($resource->communityResource->space)],
+            'resource_type' => 'article'])
+        ->and($steps[$space->cuid])->toEqual(['cuid' => $space->cuid, 'type' => 'space', 'title' => 'Say hello', ...$line, ...$mine,
+            'target' => ['type' => 'space', ...$in($space->space), 'space_type' => 'discussion']]);
+});
+
+test('a closed step of each kind gives nothing of its target, to a member and to a moderator who writes the program', function (string $kind, bool $locked, string $role) {
+    $step = kindStep($kind, $kind === 'event' ? 'replay' : 'there', open: false, space: $locked ? ['name' => 'Advanced', 'show_locked' => true] : []);
+
+    $answer = kindCall('GET', role: $role)->assertOk();
+    $space = Space::query()->sole();
+    $shown = $answer->json('data.stages.0.steps.0');
+    expect($shown)->toEqual([
+        'cuid' => $step->cuid, 'type' => $kind, 'title' => null, 'minutes' => 10, 'required' => true, 'only_if' => null, 'can_open' => false, 'done' => false, 'is_new' => false,
+        ...($locked ? ['locked_space' => ['cuid' => $space->cuid, 'name' => 'Advanced', 'slug' => $space->slug, 'emoji' => $space->emoji ?? '', 'type' => $space->type->value, 'space_group_cuid' => $this->group->cuid, 'locked' => true]] : []),
+        ...($role === 'moderator' ? ['own_title' => null, 'target_title' => null, 'gone' => false] : []),
+    ]);
+    $target = $step->event ?? $step->communityResource;
+    $secrets = [KIND_SECRET, ...($target === null ? [] : [$target->cuid, $target->slug]), ...($locked ? [] : [$space->cuid, $space->slug])];
+    foreach ($secrets as $secret) {
+        expect($answer->getContent())->not->toContain($secret);
+    }
+})->with(['course', 'event', 'resource', 'space'])->with(['hidden' => false, 'shown locked' => true])->with(['member', 'moderator']);
+
+test('a closed event and a closed course answer the same whatever happens to them, and the total does not move (rule 3)', function (string $kind, array $states) {
+    $step = kindStep($kind, $states[0], open: false);
+    kindStep('page');
+    kindStart();
+    $answers = [];
+    foreach ($states as $state) {
+        if ($kind === 'event') {
+            $step->event->update(['state' => KnowiiEventState::Published, 'replay_url' => null, ...kindEvent($state)]);
+        } elseif ($state === 'without a lesson') {
+            Page::query()->where('space_id', $step->space_id)->delete();
+        }
+        $answers[] = kindCall('GET')->assertOk()->assertJsonPath('data.counts.steps', 2)->json('data');
+        $list = Program::query()->whereKey($this->program->id)->get();
+        ProgramPaths::counts(kindMember(), $list, false);
+        expect($list->sole()->counts->steps)->toBe(2);
+    }
+
+    expect(array_unique($answers, SORT_REGULAR))->toHaveCount(1);
+})->with([
+    ['event', ['to come', 'now', 'replay', 'over', 'cancelled']],
+    ['course', ['with lessons', 'without a lesson']],
+]);
+
+test('a closed course says how many lessons the person did there, and nothing about the course', function () {
+    $step = kindStep('course', open: false);
+    kindLessonDone(kindLessons($step)->first());
+
+    $shown = kindSteps()[$step->cuid];
+    expect($shown['lessons_done'])->toBe(1)->and($shown['done'])->toBeFalse()->and($shown)->not->toHaveKeys(['course']);
+    expect($shown)->not->toHaveKeys(['target']);
+
+    // Every lesson that it has: the answer does not say so
+    kindDone(kindStep('page'));
+    $last = kindLessons($step)->last();
+    kindLessonDone($last);
+    expect(kindSteps()[$step->cuid])->lessons_done->toBe(2)->done->toBeFalse();
+});
+
+test('an event that is a draft is for the people who can see it and write the program', function (string $role, ?array $expected) {
+    $draft = kindStep('event', 'draft');
+    kindStep('page');
+    $shown = kindSteps($role)[$draft->cuid] ?? null;
+
+    // A moderator writes the program and does not see the drafts of others: the step is closed, without a reason, and it counts
+    expect($shown === null ? null : ['open' => $shown['can_open'], 'state' => $shown['event']['state'] ?? null, 'counts' => $shown['counts'] ?? true])->toBe($expected);
+    if ($role !== 'owner') {
+        expect(kindCall('GET', role: $role)->getContent())->not->toContain('Event '.KIND_SECRET)->not->toContain($draft->event->cuid);
+    }
+    // The list gives the numbers of the page
+    $list = Program::query()->whereKey($this->program->id)->get();
+    ProgramPaths::counts(kindMember($role), $list, $role !== 'member');
+    expect($list->sole()->counts->steps)->toBe($role === 'moderator' ? 2 : 1)
+        ->and(kindCall('GET', role: $role)->json('data.counts.steps'))->toBe($role === 'moderator' ? 2 : 1);
+})->with([
+    ['member', null],
+    ['moderator', ['open' => false, 'state' => null, 'counts' => true]],
+    ['owner', ['open' => true, 'state' => 'draft', 'counts' => false]],
+]);
+
+test('a target that was deleted leaves its step to the managers, with the word for its kind', function (string $kind, string $type) {
+    $step = kindStep($kind, 'deleted', more: ['title' => 'The third step']);
+
+    expect(kindSteps())->toBe([])
+        ->and(kindSteps('owner')[$step->cuid])->toEqual(['cuid' => $step->cuid, 'type' => $type, 'title' => 'The third step', 'minutes' => 10, 'required' => true, 'only_if' => null, 'can_open' => false, 'done' => false, 'is_new' => false, 'own_title' => 'The third step', 'target_title' => null, 'gone' => true]);
+})->with([['course', 'space'], ['event', 'event'], ['resource', 'resource'], ['space', 'space']]);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The marks
+
+test('a mark on each kind is of the item: it is there in every program, and the person takes it back', function (string $kind) {
+    $step = kindStep($kind, $kind === 'event' ? 'now' : 'there');
+    $twin = ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram(Program::factory()->published()->create(['community_id' => $this->community->id]))->create())->to($step->kind, $step->event ?? $step->communityResource ?? $step->space)->create();
+    kindStart();
+    app(FollowsPrograms::class)->start(kindMember(), Program::findOrFail($twin->program_id));
+
+    kindCall('PUT', '/steps/'.$step->cuid.'/mark')->assertOk()->assertJsonPath('data.stages.0.steps.0.done', true);
+    // Both programs are complete with it
+    expect(ProgramMark::query()->sole()->{$step->kind->column()})->toBe($step->targetId())
+        ->and(ProgramEnrolment::query()->whereNotNull('completed_at')->count())->toBe(2);
+
+    kindCall('DELETE', '/steps/'.$step->cuid.'/mark')->assertOk()->assertJsonPath('data.stages.0.steps.0.done', false);
+    expect(ProgramMark::query()->count())->toBe(0)
+        ->and(ProgramEnrolment::query()->whereNotNull('completed_at')->count())->toBe(0);
+})->with(['event', 'resource', 'space']);
+
+test('a person takes back their mark on a step that closed since', function (string $kind) {
+    $step = kindStep($kind, $kind === 'event' ? 'now' : 'there', open: false);
+    kindDone($step);
+    kindStart();
+
+    kindCall('PUT', '/steps/'.$step->cuid.'/mark')->assertForbidden()->assertJsonPath('message', MarkProgramSteps::CLOSED);
+    kindCall('DELETE', '/steps/'.$step->cuid.'/mark')->assertOk();
+    expect(ProgramMark::query()->count())->toBe(0);
+})->with(['event', 'resource', 'space']);
+
+test('an event is marked from its start on, and a course by its lessons only', function () {
+    $event = kindStep('event', 'to come');
+    $cancelled = kindStep('event', 'cancelled');
+    $course = kindStep('course');
+    kindStart();
+
+    kindCall('PUT', '/steps/'.$event->cuid.'/mark')->assertUnprocessable()->assertJsonPath('message', MarkProgramSteps::NOT_STARTED_YET);
+    kindCall('PUT', '/steps/'.$cancelled->cuid.'/mark')->assertUnprocessable()->assertJsonPath('message', MarkProgramSteps::CANCELLED);
+    foreach (['PUT', 'DELETE'] as $method) {
+        kindCall($method, '/steps/'.$course->cuid.'/mark')->assertUnprocessable()->assertJsonPath('message', MarkProgramSteps::BY_ITS_LESSONS);
+    }
+    expect(ProgramMark::query()->count())->toBe(0);
+
+    $this->travelTo($event->event->starts_at);
+    kindCall('PUT', '/steps/'.$event->cuid.'/mark')->assertOk();
+});
+
+test('a course is done when each lesson is done, on whatever page the person does it', function () {
+    $step = kindStep('course');
+    kindStart();
+    [$first, $second] = kindLessons($step)->all();
+    $track = app(TracksLessonProgress::class);
+
+    $track->complete(kindMember(), $first);
+    expect(kindSteps()[$step->cuid])->done->toBeFalse()
+        ->course->toBe(['lessons' => 2, 'done' => 1, 'new_lessons' => 0])
+        ->target->lesson->toBe(['slug' => $second->slug, 'title' => 'Lesson 2']);
+
+    $track->complete(kindMember(), $second);
+    expect(kindSteps()[$step->cuid])->done->toBeTrue()->target->lesson->toBeNull()
+        ->and(ProgramEnrolment::query()->sole()->completed_at)->not->toBeNull();
+
+    $track->reopen(kindMember(), $second);
+    expect(kindSteps()[$step->cuid])->done->toBeFalse()
+        ->and(ProgramEnrolment::query()->sole()->completed_at)->toBeNull();
+});
+
+test('a course that gets a lesson is open again, and the lesson is new only for a person who did all the others', function (int $done, int $new) {
+    $step = kindStep('course');
+    kindStart();
+    foreach (kindLessons($step)->take($done) as $lesson) {
+        app(TracksLessonProgress::class)->complete(kindMember(), $lesson);
+    }
+    $this->travel(1)->day();
+    Page::factory()->inSpace($step->space)->create(['position' => 9, 'title' => 'The new one']);
+
+    $program = kindCall('GET')->json('data');
+    expect($program['stages'][0]['steps'][0])->done->toBeFalse()->course->toBe(['lessons' => 3, 'done' => $done, 'new_lessons' => $new])
+        ->and($program['progress'])->next_step->toBe($step->cuid)->done->toBe(0)
+        // The day stays
+        ->and($program['progress']['completed_at'] !== null)->toBe($done === 2)
+        ->and($program['progress']['new_steps'])->toBe($done === 2 ? 1 : 0);
+})->with([[0, 0], [1, 0], [2, 1]]);
+
+test('"I know this already" marks each kind that a person can do now and each lesson of the courses, and its undo takes back these only', function () {
+    $course = kindStep('course');
+    $others = [kindStep('resource'), kindStep('space'), kindStep('event', 'replay')];
+    // Left as they are
+    kindStep('event', 'to come');
+    kindStep('event', 'over');
+    kindStep('event', 'cancelled');
+    kindStep('course', 'without a lesson');
+    kindStep('space', more: ['required' => false]);
+    kindStep('resource', open: false);
+    kindStart();
+    [$before, $left] = kindLessons($course)->all();
+    app(TracksLessonProgress::class)->complete(kindMember(), $before);
+
+    $marked = kindCall('PUT', '/stages/'.$this->stage->cuid.'/marks')->assertOk()->json('metadata');
+    expect($marked)->toBe(['marked' => array_map(static fn (ProgramStep $step): string => $step->cuid, [$course, ...$others]), 'marked_lessons' => [$left->cuid]])
+        ->and(ProgramMark::query()->count())->toBe(3)
+        ->and(LessonProgress::query()->count())->toBe(2);
+
+    // A lesson of a course that is not one of the steps stays
+    $foreign = Page::factory()->inSpace(kindSpace(KnowiiSpaceType::Course))->create();
+    app(TracksLessonProgress::class)->complete(kindMember(), $foreign);
+    kindCall('DELETE', '/stages/'.$this->stage->cuid.'/marks', ['steps' => $marked['marked'], 'lessons' => [...$marked['marked_lessons'], $foreign->cuid]])->assertOk();
+    expect(ProgramMark::query()->count())->toBe(0)
+        ->and(LessonProgress::query()->orderBy('id')->pluck('page_id')->all())->toBe([$before->id, $foreign->id]);
+});
+
+test('a token marks the lessons of a course only with the ability to read pages', function () {
+    kindStep('course');
+    kindStep('resource');
+    kindStart();
+
+    kindCall('PUT', '/stages/'.$this->stage->cuid.'/marks', abilities: ['programs:read'])->assertForbidden();
+    expect(ProgramMark::query()->count() + LessonProgress::query()->count())->toBe(0);
+    kindCall('PUT', '/stages/'.$this->stage->cuid.'/marks', abilities: ['programs:read', 'pages:read'])->assertOk();
+    expect(LessonProgress::query()->count())->toBe(2);
+});
+
+test('an item that somebody deletes during the mark is not found', function (string $kind) {
+    $step = kindStep($kind, $kind === 'event' ? 'now' : 'there');
+    kindStart();
+    $table = ['event' => 'events', 'resource' => 'community_resources', 'space' => 'spaces'][$kind];
+    $deleted = false;
+    DB::listen(function ($query) use (&$deleted, $table, $step) {
+        // After the read of the path, and before the lock of the item
+        if (! $deleted && str_contains($query->sql, 'from "programs" where "id" in')) {
+            $deleted = true;
+            DB::table($table)->where('id', $step->targetId())->delete();
+        }
+    });
+
+    kindCall('PUT', '/steps/'.$step->cuid.'/mark')->assertNotFound();
+    expect($deleted)->toBeTrue()->and(ProgramMark::query()->count())->toBe(0);
+})->with(['event', 'resource', 'space']);
+
+test('a leave that forgets takes the marks of each kind, but not the ones on an item of another program of the person', function () {
+    $steps = [kindStep('event', 'now'), kindStep('resource'), kindStep('space')];
+    $other = Program::factory()->published()->create(['community_id' => $this->community->id]);
+    ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($other)->create())->to(KnowiiProgramStepKind::Resource, $steps[1]->communityResource)->create();
+    kindStart();
+    app(FollowsPrograms::class)->start(kindMember(), $other);
+    app(MarksProgramSteps::class)->markStage(kindMember(), $this->program, $this->stage->cuid);
+    expect(ProgramMark::query()->count())->toBe(3);
+
+    kindCall('DELETE', '/enrolment', ['forget' => true])->assertNoContent();
+    expect(ProgramMark::query()->sole()->community_resource_id)->toBe($steps[1]->community_resource_id);
+});
+
+test('a deleted program takes the marks on the items that no other program holds', function () {
+    $steps = [kindStep('event', 'now'), kindStep('resource'), kindStep('space')];
+    ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram(Program::factory()->create(['community_id' => $this->community->id]))->create())->to(KnowiiProgramStepKind::Space, $steps[2]->space)->create();
+    array_map(kindDone(...), $steps);
+
+    kindCall('DELETE', role: 'owner')->assertNoContent();
+    expect(ProgramMark::query()->sole()->space_id)->toBe($steps[2]->space_id);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// "Continue"
+
+test('"Continue" leads to the page of each kind, with its program in the address', function (string $kind) {
+    $step = kindStep($kind, $kind === 'event' ? 'now' : 'there');
+    kindStart();
+    $address = '/community/'.$this->community->slug.'/space/'.match ($kind) {
+        'event' => $step->event?->space->slug.'/event/'.$step->event?->slug,
+        'resource' => $step->communityResource?->space->slug.'/resource/'.$step->communityResource?->slug,
+        'space' => $step->space?->slug,
+        // The lesson to go on with, without a stop on the page of the course
+        'course' => $step->space?->slug.'/page/'.kindLessons($step)->first()?->slug,
+    };
+
+    app('auth')->forgetGuards();
+    $this->actingAs(kindMember(), 'web')->get('/community/'.$this->community->slug.'/program/'.$this->program->slug.'/continue')
+        ->assertRedirect(url($address).'?program='.$this->program->slug);
+})->with(['course', 'event', 'resource', 'space']);
+
+test('"Continue" goes on with the lesson that was open last, and with the first one that is left when it is done', function () {
+    $step = kindStep('course');
+    kindStart();
+    [$first, $second] = kindLessons($step)->all();
+    $lesson = fn (): string => kindSteps()[$step->cuid]['target']['lesson']['slug'];
+
+    app(FollowsPrograms::class)->visited(kindMember(), $this->program, $step->id, $second->id);
+    expect($lesson())->toBe($second->slug);
+    app(TracksLessonProgress::class)->complete(kindMember(), $second);
+    expect($lesson())->toBe($first->slug);
+
+    // Another step keeps it
+    app(FollowsPrograms::class)->visited(kindMember(), $this->program, $step->id);
+    expect(ProgramEnrolment::query()->sole()->last_page_id)->toBe($second->id);
+    $second->delete();
+    expect(ProgramEnrolment::query()->sole())->last_page_id->toBeNull()->last_step_id->toBe($step->id);
+});
+
+test('"Continue" passes an event to come, also when the person opened it last', function () {
+    $page = kindStep('page');
+    $event = kindStep('event', 'to come');
+    kindStart();
+    app(FollowsPrograms::class)->visited(kindMember(), $this->program, $event->id);
+
+    expect(kindCall('GET')->json('data.progress.next_step'))->toBe($page->cuid);
+    $this->travelTo($event->event->starts_at);
+    expect(kindCall('GET')->json('data.progress.next_step'))->toBe($event->cuid);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The program beside the page of each kind (design 6.3)
+
+/**
+ * The page of the target of a step, with the program in its address or not
+ */
+function kindPageUrl(ProgramStep $step, bool $withProgram = true): string
+{
+    $community = test()->community->slug;
+    $query = $withProgram ? ['program' => test()->program->slug] : [];
+    $target = $step->event ?? $step->communityResource ?? $step->page;
+
+    return match (true) {
+        $step->event !== null => route('events.show', ['communitySlug' => $community, 'spaceSlug' => $target->space->slug, 'eventSlug' => $target->slug, ...$query]),
+        $step->communityResource !== null => route('resources.show', ['communitySlug' => $community, 'spaceSlug' => $target->space->slug, 'resourceSlug' => $target->slug, ...$query]),
+        $step->page !== null => route('pages.show', ['communitySlug' => $community, 'spaceSlug' => $target->space->slug, 'pageSlug' => $target->slug, ...$query]),
+        default => route('spaces.show', ['communitySlug' => $community, 'spaceSlug' => $step->space->slug, ...$query]),
+    };
+}
+
+/**
+ * The props of a page, as a link of the application asks for it
+ */
+function kindVisit(string $url, string $role = 'member'): TestResponse
+{
+    test()->withoutVite();
+    app('auth')->forgetGuards();
+    test()->actingAs(kindMember($role), 'web');
+
+    return test()->get($url, ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())]);
+}
+
+test('the page of each kind carries the program of its address, and becomes the step that was open last', function (string $kind) {
+    $step = kindStep($kind, $kind === 'event' ? 'now' : 'there');
+    kindStart();
+
+    $answer = kindVisit(kindPageUrl($step))->assertOk();
+    expect($answer->json('props.program.slug'))->toBe($this->program->slug)
+        ->and($answer->json('props.program.stages.0.steps.0.cuid'))->toBe($step->cuid)
+        ->and($answer->json('props.inProgram'))->toBeNull()
+        ->and(ProgramEnrolment::query()->sole())->last_step_id->toBe($step->id)->last_page_id->toBeNull();
+})->with(['event', 'resource', 'space', 'course']);
+
+test('without the parameter, and for a person who did not start it, the page of each kind is the one of today', function (string $kind) {
+    $step = kindStep($kind, $kind === 'event' ? 'now' : 'there');
+    kindStart();
+
+    $line = ['title' => $this->program->title, 'slug' => $this->program->slug, 'step' => 1];
+    expect(kindVisit(kindPageUrl($step, false))->assertOk()->json('props'))->program->toBeNull()->inProgram->toBe($line)
+        ->and(kindVisit(kindPageUrl($step), 'owner')->assertOk()->json('props'))->program->toBeNull()->inProgram->toBeNull()
+        ->and(ProgramEnrolment::query()->sole()->last_step_id)->toBeNull();
+})->with(['event', 'resource', 'space', 'course']);
+
+test('a lesson of a whole course carries the program, with the progress of the course, and "Continue" comes back to it', function () {
+    kindStep('page');
+    $step = kindStep('course');
+    kindStart();
+    [, $second] = kindLessons($step)->all();
+    $url = static fn (array $query): string => route('pages.show', ['communitySlug' => test()->community->slug, 'spaceSlug' => $step->space->slug, 'pageSlug' => $second->slug, ...$query]);
+
+    expect(kindVisit($url([]))->assertOk()->json('props.inProgram.step'))->toBe(2);
+    $answer = kindVisit($url(['program' => $this->program->slug]))->assertOk();
+    expect($answer->json('props.program.progress.next_step'))->toBeString()
+        ->and($answer->json('props.progress.done'))->toBeFalse()
+        ->and($answer->json('props.progress.course.total'))->toBe(2)
+        ->and(ProgramEnrolment::query()->sole())->last_step_id->toBe($step->id)->last_page_id->toBe($second->id)
+        ->and(kindSteps()[$step->cuid]['target']['lesson']['slug'])->toBe($second->slug);
+
+    // A page of a space that is no course is no part of its step
+    $pages = kindSpace(KnowiiSpaceType::Pages);
+    ProgramStep::factory()->inStage($this->stage)->to(KnowiiProgramStepKind::Space, $pages)->create(['position' => 9]);
+    $page = Page::factory()->inSpace($pages)->create();
+    expect(kindVisit(route('pages.show', ['communitySlug' => $this->community->slug, 'spaceSlug' => $pages->slug, 'pageSlug' => $page->slug, 'program' => $this->program->slug]))->assertOk()->json('props'))->program->toBeNull()->inProgram->toBeNull();
+});
+
+test('the number of a step in the line is the one of the path: a step that does not count has none and moves no other', function () {
+    $draft = kindStep('event', 'draft');
+    $over = kindStep('event', 'over');
+    kindStep('event', 'over', open: false);
+    kindStep('course', 'without a lesson');
+    kindStep('space', more: ['required' => false]);
+    $resource = kindStep('resource');
+    kindStart();
+    $number = static fn (ProgramStep $step): ?int => kindVisit(kindPageUrl($step, false))->assertOk()->json('props.inProgram.step');
+
+    // The closed one, then the resource
+    expect($number($resource))->toBe(2)
+        ->and($number($over))->toBeNull();
+    kindCall('PUT', '/steps/'.$over->cuid.'/mark')->assertOk();
+    expect($number($resource))->toBe(3)->and($number($over))->toBe(1);
+
+    // The host sees the draft, which is no step of theirs as a member
+    kindStart('owner');
+    expect(kindVisit(kindPageUrl($draft), 'owner')->assertOk()->json('props'))->program->toBeNull()->inProgram->toBeNull();
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The queries (rule 13)
+
+test('a path takes the same number of queries for 3 steps and for 60, with every kind in every state', function (string $role) {
+    $queries = [];
+    foreach ([1, 6] as $rounds) {
+        for ($round = ProgramStep::query()->count() / 11; $round < $rounds; $round++) {
+            array_map(static fn (string $kind) => kindStep($kind), ['page', 'lesson', 'resource', 'space', 'course']);
+            kindStep('course', 'without a lesson');
+            foreach (['now', 'over', 'cancelled', 'draft'] as $state) {
+                kindStep('event', $state);
+            }
+            kindStep('event', 'over', open: false);
+        }
+        $count = static function (Closure $read): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $read(Program::query()->whereKey(test()->program->id)->with('community')->get());
+            DB::disableQueryLog();
+
+            // Not the read of the program itself, with its community
+            return count(DB::getQueryLog()) - 2;
+        };
+        $queries[] = [$count(fn (Collection $programs) => ProgramPaths::load(kindMember($role), $programs, $role !== 'member')), $count(fn (Collection $programs) => ProgramPaths::counts(kindMember($role), $programs, $role !== 'member'))];
+    }
+
+    expect($queries[1])->toBe($queries[0]);
+    // The account is read by the test
+    expect($queries[0][0] - 1)->toBeLessThanOrEqual(15)->and($queries[0][1] - 1)->toBeLessThanOrEqual(10);
+})->with(['member', 'moderator', 'owner']);

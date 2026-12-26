@@ -3,55 +3,45 @@
 namespace App\Support;
 
 use App\Models\LessonProgress;
-use App\Models\Page;
 use App\Models\ProgramMark;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
  * What a member did: the one writer of `lesson_progress` and of `program_marks` (#1864, ADR 0085, point 10). A lesson goes to
- * the first table, a page and the step of a web address to the second one, so an item has one state for every program. Each
- * change also writes, or takes back, the day of completion of the programs that hold the item.
+ * the first table, every other item to the second one, so an item has one state for every program. Each change also writes, or
+ * takes back, the day of completion of the programs that hold the item.
  *
  * The caller checks what the person may mark. To take back asks nothing: the rows are the person's own.
  */
 final class DoneItems
 {
     /**
-     * Mark these items as done. An item that is done already keeps its date. A page that somebody deleted meanwhile is left
+     * Mark these items as done. An item that is done already keeps its date. An item that somebody deleted meanwhile is left
      * out
      *
-     * @param  list<Page>  $lessons  Pages of a course space
-     * @param  list<int>  $pageIds  Pages of another space
-     * @param  list<int>  $stepIds  Steps of web addresses. The caller holds their programs (ProgramLocks), so they stay
-     * @return list<int> The ids of the pages, lessons too, that are done now
+     * @param  DoableItems  $items  The caller holds the programs of the steps of web addresses (ProgramLocks), so these stay
+     * @return DoableItems The ones that are done now
      */
-    public static function add(User $user, int $communityId, array $lessons, array $pageIds = [], array $stepIds = []): array
+    public static function add(User $user, int $communityId, DoableItems $items): DoableItems
     {
-        return DB::transaction(static function () use ($user, $communityId, $lessons, $pageIds, $stepIds): array {
+        return DB::transaction(static function () use ($user, $communityId, $items): DoableItems {
             ProgramLocks::member($user, $communityId);
-            $lessonIds = array_map(static fn (Page $lesson): int => $lesson->id, $lessons);
-            $programs = ProgramLocks::startedWith($user, [...$lessonIds, ...$pageIds], $stepIds);
-            $left = ProgramLocks::pages([...$lessonIds, ...$pageIds]);
-            $lessons = array_values(array_filter($lessons, static fn (Page $lesson): bool => in_array($lesson->id, $left, true)));
-            $pageIds = array_values(array_intersect($pageIds, $left));
+            $programs = ProgramLocks::startedWith($user, $items);
+            [$left, $spaceOfLesson] = ProgramLocks::items($items);
 
             $at = now()->startOfSecond();
             $owner = ['user_id' => $user->id, 'community_id' => $communityId];
-            if ($lessons !== []) {
-                LessonProgress::query()->insertOrIgnore(array_map(static fn (Page $lesson): array => [
-                    ...$owner, 'space_id' => $lesson->space_id, 'page_id' => $lesson->id, 'completed_at' => $at, 'created_at' => $at, 'updated_at' => $at,
-                ], $lessons));
+            if ($left->lessons !== []) {
+                LessonProgress::query()->insertOrIgnore(array_map(static fn (int $id): array => [
+                    ...$owner, 'space_id' => $spaceOfLesson[$id], 'page_id' => $id, 'completed_at' => $at, 'created_at' => $at, 'updated_at' => $at,
+                ], $left->lessons));
             }
-            $marks = [
-                ...array_map(static fn (int $id): array => [...$owner, 'page_id' => $id, 'program_step_id' => null, 'marked_at' => $at], $pageIds),
-                ...array_map(static fn (int $id): array => [...$owner, 'page_id' => null, 'program_step_id' => $id, 'marked_at' => $at], $stepIds),
-            ];
-            if ($marks !== []) {
-                ProgramMark::query()->insertOrIgnore($marks);
+            foreach ($left->marks as $column => $ids) {
+                ProgramMark::query()->insertOrIgnore(array_map(static fn (int $id): array => [...$owner, $column => $id, 'marked_at' => $at], $ids));
             }
-
             ProgramCompletion::settle($user, $programs, $at);
 
             return $left;
@@ -59,26 +49,29 @@ final class DoneItems
     }
 
     /**
-     * Take back these items: the person's own rows, also for a lesson or a page that is closed for them now
-     *
-     * @param  list<int>  $lessonIds
-     * @param  list<int>  $pageIds
-     * @param  list<int>  $stepIds
+     * Take back these items: the person's own rows, also for an item that is closed for them now
      */
-    public static function remove(User $user, int $communityId, array $lessonIds, array $pageIds = [], array $stepIds = []): void
+    public static function remove(User $user, int $communityId, DoableItems $items): void
     {
-        DB::transaction(static function () use ($user, $communityId, $lessonIds, $pageIds, $stepIds): void {
-            ProgramLocks::member($user, $communityId);
-            $programs = ProgramLocks::startedWith($user, [...$lessonIds, ...$pageIds], $stepIds);
+        if ($items->isEmpty()) {
+            return;
+        }
 
-            $lessons = LessonProgress::query()->where('user_id', $user->id)->whereIn('page_id', $lessonIds);
-            $marks = ProgramMark::query()->where('user_id', $user->id)
-                ->where(static fn ($mark) => $mark->whereIn('page_id', $pageIds)->orWhereIn('program_step_id', $stepIds));
+        DB::transaction(static function () use ($user, $communityId, $items): void {
+            ProgramLocks::member($user, $communityId);
+            $programs = ProgramLocks::startedWith($user, $items);
+            $lessons = LessonProgress::query()->where('user_id', $user->id)->whereIn('page_id', $items->lessons);
+            $marks = ProgramMark::query()->where('user_id', $user->id)->where(static function (Builder $mark) use ($items): void {
+                $mark->whereRaw('false');
+                foreach ($items->marks as $column => $ids) {
+                    $mark->orWhereIn($column, $ids);
+                }
+            });
             /** @var Collection<int, string> $moments */
             $moments = (clone $lessons)->toBase()->pluck('completed_at')->merge((clone $marks)->toBase()->pluck('marked_at'))->unique()->values();
+
             $lessons->delete();
             $marks->delete();
-
             ProgramCompletion::takeBack($user, $programs, array_values($moments->all()));
         }, ProgramLocks::ATTEMPTS);
     }

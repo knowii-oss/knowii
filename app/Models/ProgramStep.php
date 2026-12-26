@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\KnowiiProgramStepKind;
 use App\Http\Resources\ProgramStepResource;
+use App\Support\CourseStepProgress;
 use App\Support\ProgramStepView;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
@@ -69,6 +70,11 @@ class ProgramStep extends Model
     public ?bool $isDone = null;
 
     public bool $isNew = false;
+
+    /**
+     * The lessons of a course that is a step, for the reader of the answer. Not a column: ProgramProgress sets it (#1865)
+     */
+    public ?CourseStepProgress $course = null;
 
     /**
      * @var list<string>
@@ -154,6 +160,17 @@ class ProgramStep extends Model
     final public function hasLostItsTarget(): bool
     {
         return $this->kind !== KnowiiProgramStepKind::Link && $this->targetId() === null;
+    }
+
+    /**
+     * An open step that nobody can do now, and that the reader did not do: a cancelled event, an event that is over without a
+     * replay, a course without a lesson (#1865, design 4.2). It does not count, until it can be done or is marked. A closed
+     * step is never on hold: its answer says nothing of its target
+     */
+    final public function isOnHold(): bool
+    {
+        return $this->isDone !== true && $this->view?->isOpen === true
+            && ($this->view->isLostEvent() || $this->course?->lessons === 0);
     }
 
     final public function getRouteKeyName(): string

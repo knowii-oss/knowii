@@ -7,6 +7,7 @@ use App\Enums\KnowiiSpaceType;
 use App\Exceptions\BusinessException;
 use App\Models\Page;
 use App\Models\User;
+use App\Support\DoableItems;
 use App\Support\DoneItems;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -27,7 +28,7 @@ class TrackLessonProgress implements TracksLessonProgress
     {
         $this->authorize($user, $page);
 
-        if (DoneItems::add($user, $page->space->community_id, [$page]) === []) {
+        if (DoneItems::add($user, $page->space->community_id, new DoableItems([$page->id]))->isEmpty()) {
             // Somebody deleted the lesson meanwhile
             throw (new ModelNotFoundException)->setModel(Page::class, [$page->cuid]);
         }
@@ -41,7 +42,7 @@ class TrackLessonProgress implements TracksLessonProgress
     {
         $this->authorize($user, $page);
 
-        DoneItems::remove($user, $page->space->community_id, [$page->id]);
+        DoneItems::remove($user, $page->space->community_id, new DoableItems([$page->id]));
     }
 
     /**

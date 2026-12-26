@@ -3,10 +3,13 @@
 namespace App\Actions\Programs;
 
 use App\Contracts\Programs\FollowsPrograms;
+use App\Enums\KnowiiProgramStepKind;
 use App\Exceptions\ProgressQueryException;
+use App\Models\Page;
 use App\Models\Program;
 use App\Models\ProgramEnrolment;
 use App\Models\ProgramMark;
+use App\Models\ProgramStage;
 use App\Models\ProgramStep;
 use App\Models\User;
 use App\Support\ProgramCompletion;
@@ -82,14 +85,14 @@ class FollowProgram implements FollowsPrograms
         }, ProgramLocks::ATTEMPTS);
     }
 
-    final public function visited(User $user, Program $program, int $stepId): void
+    final public function visited(User $user, Program $program, int $stepId, ?int $lessonId = null): void
     {
         try {
-            DB::transaction(static function () use ($user, $program, $stepId): void {
+            DB::transaction(static function () use ($user, $program, $stepId, $lessonId): void {
                 ProgramLocks::member($user, $program->community_id);
                 $stored = ProgramLocks::program($program);
                 if (! $stored->isDraft() && ProgramStep::query()->whereKey($stepId)->where('program_id', $stored->id)->exists()) {
-                    self::open($user, $stored, $stepId);
+                    self::open($user, $stored, $stepId, $lessonId);
                 }
             }, ProgramLocks::ATTEMPTS);
         } catch (ModelNotFoundException) {
@@ -103,10 +106,15 @@ class FollowProgram implements FollowsPrograms
     /**
      * Nothing for a person who did not start the program
      */
-    private static function open(User $user, Program $program, int $stepId): void
+    private static function open(User $user, Program $program, int $stepId, ?int $lessonId = null): void
     {
         ProgramEnrolment::query()->where('user_id', $user->id)->where('program_id', $program->id)
-            ->update(['last_step_id' => $stepId, 'last_activity_at' => now()]);
+            ->update([
+                'last_step_id' => $stepId,
+                'last_activity_at' => now(),
+                // A lesson that somebody deleted since the answer is not there to point at
+                ...($lessonId !== null && Page::query()->whereKey($lessonId)->where('community_id', $program->community_id)->exists() ? ['last_page_id' => $lessonId] : []),
+            ]);
     }
 
     private static function nextOf(User $user, Program $program): ?ProgramStep
@@ -117,22 +125,25 @@ class FollowProgram implements FollowsPrograms
     }
 
     /**
-     * The marks on the steps of this program, and on its pages that no other program of the person holds. The marks on a page
+     * The marks on the steps of this program, and on its items that no other program of the person holds. The marks on an item
      * that no program holds any more go too: the person has no other place to take them back
      */
     private static function forget(User $user, Program $program): void
     {
         $others = ProgramEnrolment::query()->where('user_id', $user->id)->select('program_id');
-
-        ProgramMark::query()->where('user_id', $user->id)->where('community_id', $program->community_id)
-            ->where(static fn (Builder $mark): Builder => $mark
-                ->whereIn('program_step_id', ProgramStep::query()->where('program_id', $program->id)->select('id'))
-                ->orWhere(static fn (Builder $page): Builder => $page
-                    ->whereNotNull('page_id')
-                    ->whereNotExists(ProgramStep::query()->whereColumn('program_steps.page_id', 'program_marks.page_id')->whereIn('program_id', $others))
+        $ofThisProgram = static function (Builder $mark) use ($program, $others): void {
+            $mark->whereIn('program_step_id', ProgramStep::query()->where('program_id', $program->id)->select('id'))
+                ->orWhereIn('program_stage_id', ProgramStage::query()->where('program_id', $program->id)->select('id'));
+            foreach (KnowiiProgramStepKind::columns() as $column) {
+                $holders = static fn (): Builder => ProgramStep::query()->whereColumn('program_steps.'.$column, 'program_marks.'.$column);
+                $mark->orWhere(static fn (Builder $item): Builder => $item
+                    ->whereNotNull($column)
+                    ->whereNotExists($holders()->whereIn('program_id', $others))
                     ->where(static fn (Builder $held): Builder => $held
-                        ->whereExists(ProgramStep::query()->whereColumn('program_steps.page_id', 'program_marks.page_id')->where('program_id', $program->id))
-                        ->orWhereNotExists(ProgramStep::query()->whereColumn('program_steps.page_id', 'program_marks.page_id')))))
-            ->delete();
+                        ->whereExists($holders()->where('program_id', $program->id))
+                        ->orWhereNotExists($holders())));
+            }
+        };
+        ProgramMark::query()->where('user_id', $user->id)->where('community_id', $program->community_id)->where($ofThisProgram)->delete();
     }
 }

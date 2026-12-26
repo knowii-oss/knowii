@@ -14,6 +14,7 @@ use App\Support\CourseProgress;
 use App\Support\EventAnswers;
 use App\Support\ItemDeleteRights;
 use App\Support\Pagination;
+use App\Support\ProgramContext;
 use App\Support\SpaceAccess;
 use App\Support\SpaceTree;
 use App\Support\UpcomingEvents;
@@ -107,6 +108,9 @@ class SpaceController extends Controller
             ? CourseProgress::for($user, $space)
             : null;
 
+        $beside = ProgramContext::of($user, $community, $space, $request->query('program'));
+        $beside->followVisit($request);
+
         // WARNING: The props passed here must remain aligned with the props expected by the page (Pages/Spaces/Show.tsx)
         return Jetstream::inertia()->render($request, 'Spaces/Show', [
             'posts' => $posts,
@@ -116,6 +120,7 @@ class SpaceController extends Controller
             'pages' => $pages,
             'progress' => $progress,
             'chat' => $chat,
+            ...$beside->toProps(),
             'community' => $community->toResource()->withLargeFields(),
             'space' => $space->toResource()->withLargeFields(),
             'spaceGroups' => SpaceTree::forNavigation($community, $request->user(), $request),

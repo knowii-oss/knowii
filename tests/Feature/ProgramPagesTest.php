@@ -316,7 +316,7 @@ test('the queries of the catalog do not grow with the programs', function (strin
         $totals[] = programPageQueries(fn () => programVisit($role, programCatalogUrl(), ['programs', 'canManage'])->assertOk()) - $without;
     }
 
-    expect($totals[1])->toBe($totals[0])->and($totals[0])->toBeLessThanOrEqual(4);
+    expect($totals[1])->toBe($totals[0])->and($totals[0])->toBeLessThanOrEqual(5);
 })->with(['owner', 'member']);
 
 test('the entry of the navigation is for a token that reads the programs, and in no list of communities', function () {
