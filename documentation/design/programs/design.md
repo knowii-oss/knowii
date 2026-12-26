@@ -6,7 +6,7 @@ A program is a guided path through what a community already has: an outcome, som
 
 Sections 1 to 10 are complete and ready to build. Section 11 has the model of cohorts and rooms only, deep enough to show that the first version blocks nothing of them.
 
-Two parts have their own design, [Free preview, and "Join" from a link](free-preview.md) (accepted 2026-12-26; "Join" from a link is built, and the server of a free lesson; the screens and the person who tries are not): some lessons that a person can try without access (#1881), and the way from a link to a program into an open community (#1883). A line that starts with "With the free preview" or "With #1883" below says what they change here: #1883 now, the free preview once it is built.
+Two parts have their own design, [Free preview, and "Join" from a link](free-preview.md) (accepted 2026-12-26; "Join" from a link and a free lesson are built; the person who tries and the tools of the creator are not): some lessons that a person can try without access (#1881), and the way from a link to a program into an open community (#1883). A line that starts with "With the free preview" or "With #1883" below says what they change here: #1883 now, the free preview once it is built.
 
 Decided by the owner, and respected here:
 
