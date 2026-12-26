@@ -158,7 +158,9 @@ export function WayOn({
   follow,
   stepWay: { here, opened, way, isAtTheEnd, isEndHere, isFinished, isOnlyLeft, isDone, refusals, wanted, goingOn, goOn, ask, openOutside },
   quiz = null,
-}: Pick<StepEndProps, 'community' | 'spaceGroups' | 'quiz'> & Pick<ProgramBeside, 'program' | 'step' | 'follow'> & { stepWay: StepWay }) {
+  stageClassName = '',
+}: Pick<StepEndProps, 'community' | 'spaceGroups' | 'quiz'> &
+  Pick<ProgramBeside, 'program' | 'step' | 'follow'> & { stepWay: StepWay; stageClassName?: string }) {
   const zone = useAccountTimeZone();
   const { next, passed, left, goesOn } = way;
   const isBack = next === null;
@@ -181,7 +183,7 @@ export function WayOn({
       {byHand && (!isDone(step) || isEndHere) && (
         <HandMark step={step} isSaving={isDone(step)} isRefused={refusals.includes(step)} onMark={() => ask(step.cuid, true)} />
       )}
-      {stageEnd && <StageEnd {...stageEnd} follow={follow} />}
+      {stageEnd && <StageEnd {...stageEnd} follow={follow} className={stageClassName} />}
       {isAtTheEnd ? (
         isEndHere ? (
           <>
@@ -278,11 +280,21 @@ export function WayOn({
  * The end of a stage (#1865, design 6.3): its result, in the words of the managers, and the word of the person about it. The way
  * on is below and waits for nothing here
  */
-export function StageEnd({ stage, number, follow }: { stage: ProgramStage; number: number; follow: ProgramFollow }) {
+export function StageEnd({
+  stage,
+  number,
+  follow,
+  className = '',
+}: {
+  stage: ProgramStage;
+  number: number;
+  follow: ProgramFollow;
+  className?: string;
+}) {
   return (
     <section
       aria-label={PROGRAM_WORDS.endOfStage(number)}
-      className="flex flex-col gap-3 rounded-xl border border-border bg-surface px-4 pt-4 pb-2 @md:max-w-xl"
+      className={cn('flex flex-col gap-3 rounded-xl border border-border bg-surface px-4 pt-4 pb-2 @md:max-w-xl', className)}
     >
       <div className="flex min-w-0 flex-col gap-1 wrap-break-word">
         <p className="text-sm text-muted">

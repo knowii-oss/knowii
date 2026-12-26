@@ -183,7 +183,16 @@ export function StepBar({ spaceName, community, spaceGroups, beside }: StepBarPr
         </div>
         {opened && (
           <div className="flex flex-col gap-3 px-4 pb-4">
-            <WayOn community={community} spaceGroups={spaceGroups} program={program} step={step} follow={follow} stepWay={stepWay} />
+            <WayOn
+              community={community}
+              spaceGroups={spaceGroups}
+              program={program}
+              step={step}
+              follow={follow}
+              stepWay={stepWay}
+              // It leaves when the keyboard of a chat is open, as before the web address
+              stageClassName="[@media(max-height:28rem)]:hidden"
+            />
           </div>
         )}
         {opened === null && (isLast || isEnded || passed.length > 0) && (

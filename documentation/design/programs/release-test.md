@@ -198,6 +198,7 @@ The program is a draft with one stage and four steps. The community has a course
 | 11   | "Undo", then save                                                                                 | The stage is back with its words and its steps, and the steps are still done for the member                                                              |
 | 12   | As two managers in two browsers: one moves a stage and saves, the other renames a stage and saves | The dialog says "The order of the stages". Nothing is replaced before an answer                                                                          |
 | 13   | In the course, "Make a program from this course", Enter                                           | The editor opens on a draft with three stages. It says what was made and what to write now. The course is the same                                       |
+| 14   | As a member, on a chat before a web address that ends a stage, press "Next:"                      | The bar has the address and "The end of stage 2" with its tick. The end of the stage before it is gone                                                   |
 
 ## 3. What a person still does
 

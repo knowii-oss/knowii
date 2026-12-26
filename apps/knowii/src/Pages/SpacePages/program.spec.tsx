@@ -1535,13 +1535,53 @@ describe('the page of a step in a program with stages (#1865)', () => {
     expect(stageEnd(2)).not.toBeNull();
   });
 
-  it('says it when this step is the only one left, also with done steps of the stage after it', () => {
-    const stages = [
-      programStageOf('s1', [A, { ...B, done: true }], { title: 'Collect', result: 'ten notes' }),
-      programStageOf('s2', [{ ...D, done: true }], { title: 'Connect', result: 'ten links' }),
-    ];
-    render(pageOf(followedOf(stagedOf(stages)), 'a'));
+  it('says it when this step is the only one left, also with done steps of the stage after it, and after its mark', async () => {
+    const stages = (done: boolean) =>
+      followedOf(
+        stagedOf([
+          programStageOf(
+            's1',
+            [
+              { ...A, done },
+              { ...B, done: true },
+            ],
+            { title: 'Collect', result: 'ten notes' },
+          ),
+          programStageOf('s2', [{ ...D, done: true }], { title: 'Connect', result: 'ten links' }),
+        ]),
+      );
+    vi.spyOn(programs, 'markStep').mockResolvedValue(good(stages(true)));
+    render(pageOf(stages(false), 'a'));
     expect(stageEnd(1)).not.toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Mark as done' }));
+    expect(await within(end()).findByText('You completed this program.')).toBeInTheDocument();
+    expect(stageEnd(1)).not.toBeNull();
+  });
+
+  it('says it before and after the quiz that ends the stage, and the result of the quiz has a line for the program only', async () => {
+    const quiz = { quiz: { cuid: 'q', updated_at: now }, result: null } as unknown as LessonQuiz;
+    const { rerender, unmount } = render(pageOf(inStages(['a']), 'b', { quiz }));
+    expect(stageEnd(1)).not.toBeNull();
+    expect(screen.getByRole('link', { name: /^You did not do the quiz\. Next: Use a template/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Pass the quiz' }));
+    rerender(pageOf(inStages(['a', 'b']), 'b', { quiz }));
+    expect(stageEnd(1)).toHaveTextContent('ten notes');
+    expect(nextLink()).toHaveAccessibleName(/^Next: Use a template/);
+    expect(screen.getByTestId('after-result')).toBeEmptyDOMElement();
+    unmount();
+
+    const stages = (done: string[]) =>
+      followedOf(
+        stagedOf([
+          programStageOf('s1', doneOf([A], done), { title: 'Collect', result: 'ten notes' }),
+          programStageOf('s2', doneOf([B], done), { title: 'Connect', result: 'ten links' }),
+        ]),
+      );
+    const last = render(pageOf(stages(['a']), 'b', { quiz }));
+    await userEvent.click(screen.getByRole('button', { name: 'Pass the quiz' }));
+    last.rerender(pageOf(stages(['a', 'b']), 'b', { quiz }));
+    expect(screen.getByTestId('after-result')).toHaveTextContent('You completed this program.');
+    expect(stageEnd(2)).toHaveTextContent('ten links');
   });
 
   it('says it for the web address that the person opened from here', async () => {
