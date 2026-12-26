@@ -286,7 +286,7 @@ Paul was a member of the community. He did not visit for 6 months. The community
 
 1. A pop-up shows only for a level 1 line, only when the tab is visible, and never for the thread or the conversation that is open.
 2. One at a time. A second one within 30 seconds replaces the first with "3 new for you".
-3. It stays 8 seconds plus 1 second per 20 characters, 20 seconds at most. The timer stops while the pointer is on it and while the tab is hidden.
+3. It stays 8 seconds plus 1 second per 20 characters, 20 seconds at most. The timer stops while the pointer is on it and while the tab is hidden. It goes with its line: a line that is deleted or done elsewhere has no pop-up.
 4. It has a close button with a name. It never takes the focus. It holds no action that the panel does not hold.
 5. The account has a switch "Show pop-ups: on or off".
 
@@ -414,7 +414,7 @@ From Sébastien
 4. The preview is text made from the real settings: "A reply to you: in the app at once, and one email if you are away. A new post in Open discussion: a dot in the menu and the weekly summary. An important announcement: one email, 2 a month at most. No email from 22:00 to 08:00, Paris time."
 5. "More settings" opens the rest: "Email me when I am away" (Soon, then together / Twice a day, 08:00 and 17:00 / Never), the weekly summary (daily, weekly, off, day and hour, communities included), "Important news" per community, quiet hours, time zone, "Show pop-ups", "Pause all email" (2 weeks or 1 month), "Your spaces", and later "Devices".
 6. "Your spaces": one group per space group, one choice per space with the three words, and "Same for all spaces of this group".
-7. Account mail is listed as text with its reason ("Required for the safety of your account"). It is not a switch.
+7. Account mail is listed as text with its reason ("Required for the safety of your account"). It is not a switch. Under the groups, one sentence says that a person who decides on reports also gets an email about new reports, without a switch ([ADR 0081](../../adr/0081-a-report-opens-a-moderation-case-per-item.md), point 39).
 8. A change is saved at once and the page says "Saved". On an error the old value stays and the page says "Not saved. Retry."
 9. An address that bounced: a box says "We cannot reach <address>. Fix your address." The email choices are shown as not available, with the reason as text.
 
