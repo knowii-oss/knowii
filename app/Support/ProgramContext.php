@@ -48,8 +48,9 @@ final readonly class ProgramContext
      * or not started gives the same answer as no program.
      *
      * @param  array<array-key, array<array-key, string>|string|null>|string|null  $slug  The address, as the person wrote it
+     * @param  bool  $isPreview  The person reads the page as a free preview only: the course of the lesson is closed (#1881)
      */
-    public static function of(?User $reader, Community $community, Page|Event|CommunityResource|Space $item, array|string|null $slug): self
+    public static function of(?User $reader, Community $community, Page|Event|CommunityResource|Space $item, array|string|null $slug, bool $isPreview = false): self
     {
         if ($reader === null || $community->visibility === KnowiiCommunityVisibility::Personal || ($item instanceof Event && $item->isDraft())) {
             return new self;
@@ -61,7 +62,7 @@ final readonly class ProgramContext
             ->join('program_steps', 'program_steps.program_id', '=', 'programs.id')
             ->join('program_stages', 'program_stages.id', '=', 'program_steps.program_stage_id')
             ->join('program_enrolments', static fn (JoinClause $join) => $join->on('program_enrolments.program_id', '=', 'programs.id')->where('program_enrolments.user_id', $reader->id))
-            ->where(static fn (Builder $step): Builder => self::holds($step, $item))
+            ->where(static fn (Builder $step): Builder => self::holds($step, $item, $isPreview))
             ->whereIn('programs.state', [KnowiiProgramState::Published, KnowiiProgramState::Archived])
             // A completed program shows when the person opens it, and says nothing by itself
             ->where(static fn (Builder $program): Builder => $program->whereNull('program_enrolments.completed_at')->orWhere('programs.slug', $asked))
@@ -125,17 +126,19 @@ final readonly class ProgramContext
     }
 
     /**
-     * The steps that are this item. A lesson is also a part of its whole course
+     * The steps that are this item. A lesson is also a part of its whole course, but not for a reader of the free preview: a
+     * step that is a closed course is not beside its free lesson (ADR 0086, design 5.3)
      *
      * @param  Builder<Program>  $step
      * @return Builder<Program>
      */
-    private static function holds(Builder $step, Page|Event|CommunityResource|Space $item): Builder
+    private static function holds(Builder $step, Page|Event|CommunityResource|Space $item, bool $isPreview): Builder
     {
         return match (true) {
             $item instanceof Event => $step->where('program_steps.event_id', $item->id),
             $item instanceof CommunityResource => $step->where('program_steps.community_resource_id', $item->id),
             $item instanceof Space => $step->where('program_steps.space_id', $item->id),
+            $isPreview => $step->where('program_steps.page_id', $item->id),
             default => $step->where('program_steps.page_id', $item->id)
                 ->orWhereIn('program_steps.space_id', Space::query()->whereKey($item->space_id)->where('type', KnowiiSpaceType::Course)->select('id')),
         };

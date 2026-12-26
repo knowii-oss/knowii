@@ -304,6 +304,19 @@ test('the queries of the page do not grow with the steps', function (string $rol
     expect($totals[1])->toBe($totals[0])->and($totals[0])->toBeLessThanOrEqual(18);
 })->with(['owner', 'member']);
 
+test('free steps cost no query more than closed ones (#1881, ADR 0086)', function (string $role) {
+    foreach (range(1, 10) as $ignored) {
+        programPageStep(['visibility' => KnowiiSpaceVisibility::Groups, 'show_locked' => $ignored % 2 === 0]);
+    }
+    programVisit($role, programPageUrl());
+    $visit = fn (): int => programPageQueries(fn () => programVisit($role, programPageUrl(), ['program'])->assertOk());
+    $closed = $visit();
+    Page::query()->toBase()->update(['free_preview' => true]);
+
+    expect($visit())->toBeLessThanOrEqual($closed)
+        ->and(array_unique(array_column(programVisit($role, programPageUrl(), ['program'])->json('props.program.stages.0.steps'), 'can_open')))->toBe([true]);
+})->with(['owner', 'member']);
+
 test('the queries of the catalog do not grow with the programs', function (string $role) {
     $totals = [];
     // The first visit of the day writes its date
