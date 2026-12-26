@@ -415,6 +415,8 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::delete(ApiRoutes::COMMUNITY_PROGRAM_STEP_MARK, [ProgramProgressApiController::class, 'unmark'])->middleware('ability:programs:read');
             Route::put(ApiRoutes::COMMUNITY_PROGRAM_STAGE_MARKS, [ProgramProgressApiController::class, 'markStage'])->middleware('ability:programs:read');
             Route::delete(ApiRoutes::COMMUNITY_PROGRAM_STAGE_MARKS, [ProgramProgressApiController::class, 'unmarkStage'])->middleware('ability:programs:read');
+            Route::put(ApiRoutes::COMMUNITY_PROGRAM_STAGE_RESULT, [ProgramProgressApiController::class, 'markResult'])->middleware('ability:programs:read');
+            Route::delete(ApiRoutes::COMMUNITY_PROGRAM_STAGE_RESULT, [ProgramProgressApiController::class, 'unmarkResult'])->middleware('ability:programs:read');
         });
 
         // Invitations (#1242). scopeBindings: an invitation of another community gives a 404

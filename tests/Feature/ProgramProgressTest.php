@@ -1102,7 +1102,7 @@ test('only one class writes what is done, and only two the starts', function () 
     // Community::removeUser and DeleteProgram only delete
     expect($writers('ProgramMark', 'program_marks'))->toBe(['Community', 'DeleteProgram', 'DoneItems', 'FollowProgram'])
         ->and($writers('LessonProgress', 'lesson_progress'))->toBe(['Community', 'DoneItems'])
-        ->and($writers('ProgramEnrolment', 'program_enrolments'))->toBe(['Community', 'FollowProgram', 'MarkProgramSteps']);
+        ->and($writers('ProgramEnrolment', 'program_enrolments'))->toBe(['Community', 'FollowProgram', 'StartedProgram']);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

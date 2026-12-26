@@ -1,0 +1,19 @@
+meta {
+  name: Programs - Take back a result
+  type: http
+  seq: 288
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/stages/<stage cuid>/result
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Takes back "I have the result" of a stage (#1865), also after a leave. Token ability: programs:read.
+}

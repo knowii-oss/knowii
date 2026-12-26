@@ -59,7 +59,7 @@ final class ProgramLocks
 
     /**
      * The programs that the person started and that hold one of these items: their paths stay as they are until the commit. A
-     * program with a whole course holds each of its lessons
+     * program with a whole course holds each of its lessons. The result of a stage is no step: it completes nothing
      *
      * @return list<int> The ids of the programs
      */
@@ -112,7 +112,9 @@ final class ProgramLocks
         $left = [
             'page_id' => array_values(array_filter($items->of('page_id'), static fn (int $id): bool => isset($spaceOfPage[$id]))),
             'space_id' => array_values(array_intersect($items->of('space_id'), $spaces)),
+            // The caller holds their programs
             'program_step_id' => $items->of('program_step_id'),
+            'program_stage_id' => $items->of('program_stage_id'),
         ];
         foreach (['event_id' => Event::class, 'community_resource_id' => CommunityResource::class] as $column => $model) {
             $ids = $items->of($column);

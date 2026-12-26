@@ -407,6 +407,9 @@ final class ApiRoutes
 
     public const COMMUNITY_PROGRAM_STAGE_MARKS = self::COMMUNITY_PROGRAM.'/stages/{'.self::PARAM_PROGRAM_STAGE.'}/marks';
 
+    // "I have the result" of a stage (#1865)
+    public const COMMUNITY_PROGRAM_STAGE_RESULT = self::COMMUNITY_PROGRAM.'/stages/{'.self::PARAM_PROGRAM_STAGE.'}/result';
+
     // Invite links (#1391, ADR 0062): the routes of the managers, then the routes of the person who opens a link
     public const COMMUNITY_INVITE_LINKS = self::COMMUNITY.'/invite-links';
 

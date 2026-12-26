@@ -161,14 +161,15 @@ test('a token reads the programs with programs:read and writes them with program
         ->and(Jetstream::$permissions)->toContain('programs:read', 'programs:write');
 });
 
-test('a token starts a program and marks its steps with programs:read: the progress is of the person of the token (#1864)', function () {
+test('a token starts a program, marks its steps and its results with programs:read: the progress is of the person of the token (#1864)', function () {
     $program = Program::factory()->published()->create(['community_id' => $this->c['community']->id]);
-    $stage = ProgramStage::factory()->ofProgram($program)->create();
+    $stage = ProgramStage::factory()->ofProgram($program)->create(['result' => 'Ten notes']);
     $step = ProgramStep::factory()->inStage($stage)->create();
     $one = ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAMS, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid]).'/'.$program->cuid;
     $routes = [
         ['PUT', '/enrolment', []], ['PUT', '/steps/'.$step->cuid.'/mark', []], ['DELETE', '/steps/'.$step->cuid.'/mark', []],
-        ['PUT', '/stages/'.$stage->cuid.'/marks', []], ['DELETE', '/stages/'.$stage->cuid.'/marks', ['steps' => [$step->cuid]]], ['DELETE', '/enrolment', []],
+        ['PUT', '/stages/'.$stage->cuid.'/marks', []], ['DELETE', '/stages/'.$stage->cuid.'/marks', ['steps' => [$step->cuid]]],
+        ['PUT', '/stages/'.$stage->cuid.'/result', []], ['DELETE', '/stages/'.$stage->cuid.'/result', []], ['DELETE', '/enrolment', []],
     ];
 
     foreach ([[['programs:write', 'pages:read', 'user:write'], false], [['programs:read'], true]] as [$abilities, $isAllowed]) {

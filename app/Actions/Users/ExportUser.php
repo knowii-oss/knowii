@@ -479,15 +479,16 @@ final class ExportUser implements ExportsUsers
 
     /**
      * The pages, the events, the resources, the spaces and the web addresses that the person marked as done in a program (#1864,
-     * #1865). The title only while the person can read the item, or see the program of the address
+     * #1865), and the stages whose result they said they have. The title only while the person can read the item, or see the
+     * program of the address or of the stage. The title of a stage is its result
      *
      * @return Generator<int, Row>
      */
     private function programMarks(User $user): Generator
     {
         $gate = Gate::forUser($user);
-        foreach (ProgramMark::query()->where('user_id', $user->id)->with([...array_merge(...array_map(static fn (string $space): array => [$space.'community', $space.'accessGroups', $space.'spaceGroup.accessGroups'], ['page.space.', 'space.', 'event.space.', 'communityResource.space.'])), 'event.community', 'step.stage.program.community'])->lazyById(self::CHUNK) as $mark) {
-            [$page, $event, $resource, $step] = [$mark->page, $mark->event, $mark->communityResource, $mark->step];
+        foreach (ProgramMark::query()->where('user_id', $user->id)->with([...array_merge(...array_map(static fn (string $space): array => [$space.'community', $space.'accessGroups', $space.'spaceGroup.accessGroups'], ['page.space.', 'space.', 'event.space.', 'communityResource.space.'])), 'event.community', 'step.stage.program.community', 'stage.program.community'])->lazyById(self::CHUNK) as $mark) {
+            [$page, $event, $resource, $step, $stage] = [$mark->page, $mark->event, $mark->communityResource, $mark->step, $mark->stage];
             $space = $mark->space ?? $page->space ?? $event->space ?? $resource?->space;
             // The rule of an event is its own: a draft is for few people
             $isReadable = $space !== null && $gate->allows('view', $space) && ($event === null || $gate->allows('view', $event));
@@ -499,9 +500,11 @@ final class ExportUser implements ExportsUsers
                 // The whole space, as a chat: `space` above is also the one of a page, an event or a resource
                 'is_whole_space' => $mark->space !== null,
                 'step' => $step?->cuid,
+                'stage' => $stage?->cuid,
                 'title' => match (true) {
                     $space !== null => $isReadable ? $page->title ?? $event->title ?? $resource->name ?? $space->name : null,
                     $step !== null => $gate->allows('view', $step->stage->program) ? $step->title : null,
+                    $stage !== null => $gate->allows('view', $stage->program) ? $stage->result : null,
                     default => null,
                 },
                 'marked_at' => $this->date($mark->marked_at),
@@ -1370,7 +1373,7 @@ final class ExportUser implements ExportsUsers
         $descriptions = [
             'account.json' => 'your account and your profile, with the choice of who sees each profile field, and the accounts of other providers that you connected to sign in (the provider, your identifier there and the dates), with the entitlement keys that the provider reported for you and the date of the last check, your time zone, the date of your last visit (a date, no hour), your choice to be in the member lists and your choice of pop-ups, whether the notification emails to your address are stopped after a report of our mail provider (the reason, the date, the address and the count of temporary failures), the groups of notification emails that you stopped (and when, for a stop with the link of an email), the communities whose notification emails you stopped (and when), and when you get notification emails (the rhythm, the quiet hours and the end of a pause)',
             'memberships.json' => 'your communities, your role and the state of your "Getting started" card in each (`getting_started`: open, hidden by you, or done; empty without a card), the communities you own, your access groups (and whether you were added by hand or by an entitlement rule), the tags that the managers of a community put on you (the name, who sees it: the members or the managers only, and the date), the invitations sent to your email address (with the access groups and the member tags that each gives when you join, whether it hides you from the member lists when you join, and whether our mail provider reported that the invitation email could not be delivered), the rows of the imports of invitations from a file with your address (the community, the date, whether the invitation hides you from the member lists, whether the invitation went out and why a row was refused), the communities where a manager removed you and where you cannot join again by yourself, and the invite links through which you joined a community (the community, the cuid and the name of the link, and the date)',
-            'activity.json' => 'the lessons you marked as done, your quiz results, the programs that you started (with the step that you opened last and the dates) and the steps that you marked as done in them, your answers to events (the event by its identifier and its title, and your answer: yes, replay only or no), what you read in chat spaces and conversations, the members you blocked, where you were mentioned, your notifications (kind, community, the items by identifier, with the report that you sent or the decision about you, only the community for a new report that you could decide on, and the dates, never a text), the threads that you follow or muted and the level that you chose for each space, the date when you last visited each space, your API tokens, your sessions, the invitation emails that you sent in the last days (the community and the time), and the record of each email that we sent you (its kind, its state, its dates, the number that our mail provider gave it and the identifiers of the notifications and the conversations that it held, without its subject or its text)',
+            'activity.json' => 'the lessons you marked as done, your quiz results, the programs that you started (with the step that you opened last and the dates), the steps that you marked as done in them, and the stages whose result you said you have, your answers to events (the event by its identifier and its title, and your answer: yes, replay only or no), what you read in chat spaces and conversations, the members you blocked, where you were mentioned, your notifications (kind, community, the items by identifier, with the report that you sent or the decision about you, only the community for a new report that you could decide on, and the dates, never a text), the threads that you follow or muted and the level that you chose for each space, the date when you last visited each space, your API tokens, your sessions, the invitation emails that you sent in the last days (the community and the time), and the record of each email that we sent you (its kind, its state, its dates, the number that our mail provider gave it and the identifiers of the notifications and the conversations that it held, without its subject or its text)',
             'posts.json' => 'your posts (Markdown)',
             'comments.json' => 'your comments (Markdown) on posts, resources and events, with the cuid and the title of what they answer',
             'pages.json' => 'the pages and lessons you wrote (Markdown)',

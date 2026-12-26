@@ -4,6 +4,7 @@ namespace App\Http\Controllers\API;
 
 use App\Contracts\Programs\FollowsPrograms;
 use App\Contracts\Programs\MarksProgramSteps;
+use App\Contracts\Programs\MarksStageResults;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ProgramResource;
 use App\Models\Community;
@@ -135,6 +136,37 @@ class ProgramProgressApiController extends Controller
         app(MarksProgramSteps::class)->unmarkStage($user, $program, $stage, $request->only(['steps', 'lessons']));
 
         return self::success('Steps marked as not done', null, self::now($user, $program));
+    }
+
+    /**
+     * "I have the result": say that you have the result of a stage of a program that you started. It is your own word:
+     * `has_result` of the stage gives it to you, nobody else gets it, and it completes nothing. The steps of the stage do not
+     * have to be done. A second mark changes nothing.
+     *
+     * @throws AuthenticationException
+     */
+    #[OpenApiResponse(403, self::NO_ABILITY, type: self::MESSAGE)]
+    #[OpenApiResponse(422, 'You did not start the program, or the stage has no result', type: self::MESSAGE)]
+    final public function markResult(Request $request, Community $community, Program $program, string $stage): JsonResponse
+    {
+        $user = self::user($request);
+        app(MarksStageResults::class)->mark($user, $program, $stage);
+
+        return self::success('Result marked', null, self::now($user, $program));
+    }
+
+    /**
+     * Take back "I have the result" of a stage. It works also when you left the program.
+     *
+     * @throws AuthenticationException
+     */
+    #[OpenApiResponse(403, self::NO_ABILITY, type: self::MESSAGE)]
+    final public function unmarkResult(Request $request, Community $community, Program $program, string $stage): JsonResponse
+    {
+        $user = self::user($request);
+        app(MarksStageResults::class)->unmark($user, $program, $stage);
+
+        return self::success('Mark of the result taken back', null, self::now($user, $program));
     }
 
     /**

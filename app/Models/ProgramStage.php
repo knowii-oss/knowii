@@ -48,6 +48,11 @@ class ProgramStage extends Model
     public int $done = 0;
 
     /**
+     * Whether the reader said that they have the result (#1865). Set by ProgramPaths::load
+     */
+    public bool $hasResult = false;
+
+    /**
      * @var list<string>
      */
     protected $fillable = ['cuid', 'community_id', 'program_id', 'position', 'title', 'text', 'result'];

@@ -8,7 +8,7 @@ use App\Models\ProgramStep;
 
 /**
  * Items that a person marks as done, or takes back, together (#1864, #1865): the ids of the lessons, and the ids of the others
- * by the column of their mark. A whole course is no item: its lessons are.
+ * by the column of their mark: the result of a stage too. A whole course is no item: its lessons are.
  */
 final readonly class DoableItems
 {

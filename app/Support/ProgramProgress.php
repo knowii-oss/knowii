@@ -10,6 +10,7 @@ use App\Models\Page;
 use App\Models\Program;
 use App\Models\ProgramEnrolment;
 use App\Models\ProgramMark;
+use App\Models\ProgramStage;
 use App\Models\ProgramStep;
 use App\Models\User;
 use Carbon\Carbon;
@@ -151,7 +152,8 @@ final readonly class ProgramProgress
     }
 
     /**
-     * Whether this person did the item of each step (`ProgramStep::$isDone`), and what they did in each course. A closed step
+     * Whether this person did the item of each step (`ProgramStep::$isDone`), and what they did in each course, and whether
+     * they said that they have the result of each stage (`ProgramStage::$hasResult`). A closed step
      * too: it is their own data. But not for a closed course: whether it is done says how many lessons it has now
      *
      * @param  Collection<int, Program>  $programs
@@ -160,9 +162,12 @@ final readonly class ProgramProgress
     private static function loadDoneSteps(User $reader, Collection $programs, Collection $enrolments): void
     {
         $steps = array_merge(...array_values($programs->map(self::stepsOf(...))->all()));
+        $stages = $programs->flatMap(static fn (Program $program): Collection => $program->stages);
         $lessons = [];
         $courses = [];
-        $marked = [];
+        // "I have the result" is in the same read (#1865). A stage without a result has nothing to mark
+        $results = array_values($stages->filter(static fn (ProgramStage $stage): bool => $stage->result !== null)->map(static fn (ProgramStage $stage): int => $stage->id)->all());
+        $marked = $results === [] ? [] : ['program_stage_id' => $results];
         foreach ($steps as $step) {
             $id = $step->targetId();
             if ($step->kind === KnowiiProgramStepKind::Link) {
@@ -179,6 +184,9 @@ final readonly class ProgramProgress
         $done = self::marksOf($reader, $marked);
         if ($lessons !== []) {
             $done['lesson'] = LessonProgress::query()->where('user_id', $reader->id)->whereIn('page_id', $lessons)->pluck('page_id')->flip()->all();
+        }
+        foreach ($stages as $stage) {
+            $stage->hasResult = isset($done['program_stage_id'][$stage->id]);
         }
         $progress = self::coursesOf($reader, $courses, array_values(array_filter($enrolments->pluck('last_page_id')->all(), is_int(...))));
 
