@@ -144,6 +144,15 @@ export const programProgressSchema = z.object({
 export type ProgramProgress = z.infer<typeof programProgressSchema>;
 
 /**
+ * Who can start a program (#1867): every member, or the people of its access groups. WARNING: aligned with KnowiiProgramDoor.php
+ */
+export const programDoorSchema = z.enum(['members', 'groups']);
+export type ProgramDoor = z.infer<typeof programDoorSchema>;
+
+const programDoorGroupSchema = z.object({ cuid: z.string(), name: z.string() });
+export type ProgramDoorGroup = z.infer<typeof programDoorGroupSchema>;
+
+/**
  * How a person gets access whom the door of a program does not let in (#1867): the link of the managers, a space that shows
  * itself locked, or the team. WARNING: aligned with ProgramWayIn.php
  */
@@ -175,7 +184,12 @@ export const programSchema = baseEntitySchema.extend({
   // For a person whom the door does not let in and who did not start. Null for everybody else. In a list, the offer only
   way_in: programWayInSchema.nullish(),
   progress: programProgressSchema.optional(),
-  // For the people who write the programs only
+  // The next three are for the people who write the programs only, as the state is
+  door: programDoorSchema.optional(),
+  // Null for a token that does not read the access groups
+  access_groups: z.array(programDoorGroupSchema).nullish(),
+  // The link for the people outside the groups
+  offer: z.object({ name: z.string(), url: z.string() }).nullish(),
   state: programStateSchema.optional(),
   version: z.number().int().optional(),
 });
@@ -221,6 +235,13 @@ export interface ProgramInput {
   description?: string | null;
   // For whom. Not null: the program is in the list "Start here"
   start_here_for?: string | null;
+  // Who can start it (#1867). With `members`, the groups and the link are cleared
+  door?: ProgramDoor;
+  // The cuids of all its groups
+  access_groups?: string[];
+  // The link for the others: both or none
+  offer_name?: string | null;
+  offer_url?: string | null;
   // The path, saved with the words: both or nothing (#1863)
   stages?: ProgramStageInput[];
 }

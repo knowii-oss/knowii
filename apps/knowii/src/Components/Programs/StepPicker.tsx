@@ -17,7 +17,7 @@ import {
   useFocusAfterRender,
 } from '@/Components/ui';
 import type { CommunityTarget, PickedTarget } from './path-editor';
-import { isSurelyAddress, webAddressIn } from './path-editor';
+import { isSurelyAddress, webAddressIn } from './web-address';
 import { placeAt, resourceName, whenOf } from './program-steps';
 import { countOf, PROGRAM_WORDS, SPACE_NAMES, timeText } from './program-words';
 import { useTargetCourses, useTargetSearch } from './use-program-targets';

@@ -21,10 +21,12 @@ import {
   MAX_PROGRAM_STEP_MINUTES,
   MAX_STAGES_PER_PROGRAM,
   MIN_LENGTH_PROGRAM_TITLE,
-  safeHttpUrl,
 } from '@knowii/common';
+import type { DoorDraft } from './program-door';
+import { DOOR_FOR_ALL, doorChanges, doorInput, doorOf, hasNobody, isSameDoor } from './program-door';
 import { eventState } from './program-steps';
 import { countOf, PROGRAM_WORDS } from './program-words';
+import { webAddressIn } from './web-address';
 
 /**
  * A step while a person edits the program (#1863). The fields of a form are texts: an empty one is no value
@@ -188,10 +190,11 @@ export interface EditPath {
 }
 
 /**
- * A version of the program: its words and its path
+ * A version of the program: its words, its path and who can start it
  */
 export interface ProgramDraft extends EditPath {
   words: ProgramWords;
+  door: DoorDraft;
 }
 
 export const newStage = (): EditStage => ({ key: newKey(), title: '', text: '', result: '' });
@@ -203,18 +206,23 @@ const FIRST_STAGE: EditStage = { key: 'first', title: '', text: '', result: '' }
 
 export const EMPTY_DRAFT: ProgramDraft = {
   words: { title: '', emoji: '', outcome: '', description: '', start_here_for: '' },
+  door: DOOR_FOR_ALL,
   stages: [FIRST_STAGE],
   steps: [],
 };
 
-export const draftOf = ({ title, emoji, outcome, description, start_here_for, stages = [] }: Program): ProgramDraft => ({
-  words: { title, emoji, outcome: outcome ?? '', description: description ?? '', start_here_for: start_here_for ?? '' },
-  stages:
-    stages.length === 0
-      ? [FIRST_STAGE]
-      : stages.map(({ cuid, title, text, result }) => ({ key: cuid, cuid, title: title ?? '', text: text ?? '', result: result ?? '' })),
-  steps: stages.flatMap((stage) => stage.steps.map((step) => storedStep(step, stage.cuid))),
-});
+export const draftOf = (program: Program): ProgramDraft => {
+  const { title, emoji, outcome, description, start_here_for, stages = [] } = program;
+  return {
+    words: { title, emoji, outcome: outcome ?? '', description: description ?? '', start_here_for: start_here_for ?? '' },
+    door: doorOf(program),
+    stages:
+      stages.length === 0
+        ? [FIRST_STAGE]
+        : stages.map(({ cuid, title, text, result }) => ({ key: cuid, cuid, title: title ?? '', text: text ?? '', result: result ?? '' })),
+    steps: stages.flatMap((stage) => stage.steps.map((step) => storedStep(step, stage.cuid))),
+  };
+};
 
 /**
  * In the order of the page
@@ -222,24 +230,6 @@ export const draftOf = ({ title, emoji, outcome, description, start_here_for, st
 export const WORDS = ['title', 'emoji', 'outcome', 'description', 'start_here_for'] as const satisfies (keyof ProgramWords)[];
 
 export const isWord = (place: string): place is keyof ProgramWords => (WORDS as readonly string[]).includes(place);
-
-/**
- * An address that a person typed: with its scheme, or a name with a dot and no space ("example.com/notes"). Null for
- * another text and for another scheme
- */
-export function webAddressIn(text: string): string | null {
-  const typed = text.trim();
-  if (/^https?:\/\//i.test(typed)) {
-    return /\s/.test(typed) ? null : safeHttpUrl(typed);
-  }
-  return /^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.\p{L}{2,}(:\d+)?([/?#]\S*)?$/u.test(typed) ? safeHttpUrl(`https://${typed}`) : null;
-}
-
-/**
- * Whether a text is an address and nothing else: a scheme, "www.", a path or a port says it. "Node.js" has the form of an
- * address too, and is a title more often: the picker searches for it
- */
-export const isSurelyAddress = (text: string): boolean => webAddressIn(text) !== null && /^(https?:\/\/|www\.)|[/?#:]/i.test(text.trim());
 
 /**
  * The fields of a step that the person writes, as the server stores them
@@ -293,7 +283,7 @@ export const isSamePath = (one: EditPath, other: EditPath): boolean => {
 
 const stagePlaces = ({ stages }: EditPath): Map<string, number> => new Map(stages.map((stage, at) => [stage.key, at]));
 
-export type ProgramPart = keyof ProgramWords | 'steps';
+export type ProgramPart = keyof ProgramWords | 'steps' | 'door';
 
 /**
  * The parts of the program that are not the same in two versions
@@ -301,13 +291,17 @@ export type ProgramPart = keyof ProgramWords | 'steps';
 export const changedParts = (before: ProgramDraft, now: ProgramDraft): ProgramPart[] => [
   ...WORDS.filter((word) => before.words[word].trim() !== now.words[word].trim()),
   ...(isSamePath(before, now) ? [] : (['steps'] as const)),
+  ...(isSameDoor(before.door, now.door) ? [] : (['door'] as const)),
 ];
 
 /**
  * The body of a save: only the parts that the person changed, so the rest of the program stays as it is on the server
  */
 export function inputOf(draft: ProgramDraft, parts: ProgramPart[]): Omit<ProgramInput, 'title'> & { title?: string } {
-  const words = Object.fromEntries(WORDS.filter((word) => parts.includes(word)).map((word) => [word, draft.words[word].trim() || null]));
+  const words = {
+    ...Object.fromEntries(WORDS.filter((word) => parts.includes(word)).map((word) => [word, draft.words[word].trim() || null])),
+    ...(parts.includes('door') ? doorInput(draft.door) : {}),
+  };
   if (!parts.includes('steps')) {
     return words;
   }
@@ -362,7 +356,7 @@ export function afterSave(sent: ProgramDraft, now: ProgramDraft, answer: Program
     return { ...step, key, stage: stageKeyOf.get(step.stage) ?? step.stage, ...(textMinutes === undefined ? {} : { textMinutes }) };
   });
   const stages = answer.stages.map((stage) => ({ ...stage, key: stageKeyOf.get(stage.key) ?? stage.key }));
-  const saved = { words: answer.words, stages, steps };
+  const saved = { words: answer.words, door: answer.door, stages, steps };
   const stored = new Map(steps.map((step) => [step.key, step]));
   const current = now.steps.map((step) => {
     const answered = stored.get(step.key);
@@ -384,7 +378,8 @@ export function afterSave(sent: ProgramDraft, now: ProgramDraft, answer: Program
   const words = Object.fromEntries(
     WORDS.map((word) => [word, now.words[word] === sent.words[word] ? answer.words[word] : now.words[word]]),
   ) as unknown as ProgramWords;
-  return { saved, now: { words, ...(isSamePath(sent, now) ? { stages, steps } : { stages: currentStages, steps: current }) } };
+  const door = now.door === sent.door ? answer.door : now.door;
+  return { saved, now: { words, door, ...(isSamePath(sent, now) ? { stages, steps } : { stages: currentStages, steps: current }) } };
 }
 
 /**
@@ -420,22 +415,23 @@ function withoutRow<Row extends { cuid?: string }>(row: Row): Omit<Row, 'cuid'> 
 /**
  * The same program again, as a new one: every stage and every step is new
  */
-export function asNewProgram({ words, stages, steps }: ProgramDraft): { draft: ProgramDraft; lost: number } {
+export function asNewProgram({ words, door, stages, steps }: ProgramDraft): { draft: ProgramDraft; lost: number } {
   const again = steps.flatMap((step) => asNewStep(step) ?? []);
-  return { draft: { words, stages: stages.map(withoutRow), steps: again }, lost: steps.length - again.length };
+  return { draft: { words, door, stages: stages.map(withoutRow), steps: again }, lost: steps.length - again.length };
 }
 
 /**
  * A draft that the tab kept, on the version of now: the words of the person, and the rest of each step as the server gives it
  * today, so a step that was closed since then is closed here too
  */
-export const onRowsOf = ({ words, stages, steps }: ProgramDraft, now: ProgramDraft): ProgramDraft => {
+export const onRowsOf = ({ words, door, stages, steps }: ProgramDraft, now: ProgramDraft): ProgramDraft => {
   const rows = new Map(now.steps.map((step) => [step.cuid, step]));
   // The keys of the last page can be the ones of this page too
   const keys = new Map(stages.map((stage) => [stage.key, stage.cuid ?? (stage.key === FIRST_STAGE.key ? stage.key : newKey())]));
   const keyOf = (stage: string): string => keys.get(stage) ?? stage;
   return {
     words,
+    door,
     stages: stages.map((stage) => ({ ...stage, key: keyOf(stage.key) })),
     steps: steps.map((step) => {
       const stage = keyOf(step.stage);
@@ -822,7 +818,7 @@ export const isStageField = (place: string): boolean => STAGE_WORDS.some((word) 
  */
 export interface Missing {
   text: string;
-  at: 'title' | 'outcome' | 'steps' | (string & {});
+  at: 'title' | 'outcome' | 'steps' | 'groups' | (string & {});
   /**
    * A published program is saved with it all the same
    */
@@ -830,9 +826,10 @@ export interface Missing {
 }
 
 /**
- * What a program needs before the members see it. WARNING: aligned with ProgramPublication.php
+ * What a program needs before the members see it. `saved` is the door on the server: when its last group was deleted, the rest of
+ * a published program is saved all the same. WARNING: aligned with ProgramPublication.php
  */
-export function missingOf({ words, stages, steps }: ProgramDraft): Missing[] {
+export function missingOf({ words, door, stages, steps }: ProgramDraft, saved: DoorDraft = DOOR_FOR_ALL): Missing[] {
   const lines: Missing[] = [];
   if (characterCount(words.title.trim()) < MIN_LENGTH_PROGRAM_TITLE) {
     lines.push({ text: 'Write a title.', at: 'title' });
@@ -851,6 +848,9 @@ export function missingOf({ words, stages, steps }: ProgramDraft): Missing[] {
   const gone = steps.filter((step) => step.gone);
   if (gone[0]) {
     lines.push({ text: PROGRAM_WORDS.goneSteps(gone.length), at: gone[0].key, onlyToPublish: true });
+  }
+  if (hasNobody(door)) {
+    lines.push({ text: PROGRAM_WORDS.chooseGroup, at: 'groups', ...(hasNobody(saved) ? { onlyToPublish: true } : {}) });
   }
   return lines;
 }
@@ -978,6 +978,7 @@ const PART_NAMES: Record<ProgramPart, string> = {
   description: 'The description',
   start_here_for: "The words of 'Start here'",
   steps: 'The steps',
+  door: "The part 'Who can start it'",
 };
 
 export const partNames = (parts: ProgramPart[]): string =>
@@ -1132,6 +1133,10 @@ export function differences(before: ProgramDraft, now: ProgramDraft): Difference
       lines.push({ part: 'steps', what: noun === 'step' || noun === 'stage' ? `${countOf(many, noun)} ${word}` : noun, items: [...items] });
     }
   }
+  const door = doorChanges(before.door, now.door);
+  if (door.length > 0) {
+    lines.push({ part: 'door', what: PART_NAMES.door, items: door });
+  }
   return lines;
 }
 
@@ -1144,10 +1149,13 @@ const nameIn = (stages: EditStage[], stage: EditStage): string => `Stage ${stage
  * What this person has for one line of the differences, when both changed that part: the words, or what they did to the steps
  */
 export function yoursOf(part: ProgramPart, saved: ProgramDraft, mine: ProgramDraft): string[] {
+  if (part === 'door') {
+    return doorChanges(saved.door, mine.door).map(({ text }) => text);
+  }
   if (part !== 'steps') {
     return [orEmpty(mine.words[part])];
   }
-  const others = differences({ ...saved, words: mine.words }, mine).filter(({ items }) => items.length > 0);
+  const others = differences({ ...saved, words: mine.words, door: mine.door }, mine).filter(({ items }) => items.length > 0);
   return [
     ...(stageDifferences(saved, mine).isMoved ? ['you moved a stage'] : []),
     ...movedText(saved, mine),
@@ -1242,15 +1250,16 @@ export function mergeMine(saved: ProgramDraft, mine: ProgramDraft, theirs: Progr
   const words = Object.fromEntries(
     WORDS.map((word) => [word, parts.includes(word) ? mine.words[word] : theirs.words[word]]),
   ) as unknown as ProgramWords;
+  const door = parts.includes('door') ? mine.door : theirs.door;
   if (!parts.includes('steps')) {
-    return { draft: { words, stages: theirs.stages, steps: theirs.steps }, lost: [] };
+    return { draft: { words, door, stages: theirs.stages, steps: theirs.steps }, lost: [] };
   }
   const there = new Set(theirs.steps.map((step) => step.cuid));
   const stagesThere = new Set(theirs.stages.map((stage) => stage.cuid));
   const stages = mine.stages.map((stage) => (stagesThere.has(stage.cuid) ? stage : withoutRow(stage)));
   const comes = (step: EditStep) => (step.cuid === undefined || there.has(step.cuid) ? step : asNewStep(step));
   return {
-    draft: { words, stages, steps: mine.steps.flatMap((step) => comes(step) ?? []) },
+    draft: { words, door, stages, steps: mine.steps.flatMap((step) => comes(step) ?? []) },
     lost: mine.steps.filter((step) => comes(step) === null),
   };
 }
