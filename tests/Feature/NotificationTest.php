@@ -681,6 +681,17 @@ test('the pages share the number of communities of the member, for the bell (#14
     $this->actingAs($this->author)->get('/dashboard')->assertInertia(fn ($page) => $page->where('communityCount', 2));
 });
 
+test('the number of communities counts each one that the member owns, once (#1484)', function () {
+    $owned = Community::factory()->create(['owner_id' => $this->author->id]);
+
+    $this->actingAs($this->author)->get('/dashboard')->assertInertia(fn ($page) => $page->where('communityCount', 2));
+
+    // An owner who has a row of member in the same community
+    $owned->users()->attach($this->author, ['role' => 'member']);
+
+    $this->actingAs($this->author->fresh())->get('/dashboard')->assertInertia(fn ($page) => $page->where('communityCount', 2));
+});
+
 test('the list is paginated 20 by 20, newest news first, and filters by community and age', function () {
     $post = ntfPost($this->author, $this->space);
     $comments = collect(range(1, 23))->map(fn () => Comment::factory()->onPost($post)->create(['author_id' => $this->replier->id]));

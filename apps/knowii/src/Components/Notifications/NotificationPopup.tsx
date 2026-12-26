@@ -19,6 +19,8 @@ export interface NotificationPopupProps {
   text: string;
   // Where the sentence leads: the item of the line, or the page "Notifications" for several lines
   href: string | null;
+  // What it speaks about does not exist any more: it closes at once, or when the focus leaves it
+  gone?: boolean;
   // The link was followed
   onOpen: () => void;
   onClose: () => void;
@@ -30,9 +32,10 @@ export interface NotificationPopupProps {
  *
  * The timer stops while the pointer is on it, while the focus is in it and while the tab is hidden. Escape closes it only
  * when the focus is in it. It sits at the top, so that it covers neither a composer nor the bottom navigation, and it does
- * not slide with `prefers-reduced-motion`.
+ * not slide with `prefers-reduced-motion`. A pop-up whose lines are `gone` closes; the focus is never lost with it, so it
+ * waits while the focus is in it.
  */
-export function NotificationPopup({ text, href, onOpen, onClose }: NotificationPopupProps) {
+export function NotificationPopup({ text, href, gone = false, onOpen, onClose }: NotificationPopupProps) {
   const visible = useTabVisible();
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -56,6 +59,12 @@ export function NotificationPopup({ text, href, onOpen, onClose }: NotificationP
       remaining.current = Math.max(0, remaining.current - (Date.now() - startedAt));
     };
   }, [running]);
+
+  useEffect(() => {
+    if (gone && !focused) {
+      closeRef.current();
+    }
+  }, [gone, focused]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // The event comes from inside the pop-up: the focus is in it

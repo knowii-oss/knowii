@@ -118,9 +118,11 @@ class HandleInertiaRequests extends Middleware
             // The profile is read without becoming a relation of the account
             $userProfile = UserProfile::query()->where('user_id', $user->id)->first();
             $retVal['userProfile'] = $userProfile === null ? null : static fn () => UserProfileResource::make($userProfile)->resolve($request);
-            // The bell shows the name of the community on each notification when the member is in more than one (#1484).
+            // The bell shows the name of the community on each notification when the member is in more than one (#1484). The owner
+            // of a community has no row of member there, and counts once also with one
             // The closure keeps the user of this moment: a later middleware can change who the request answers for
-            $retVal['communityCount'] = fn () => $user->communities()->count();
+            $retVal['communityCount'] = fn () => $user->ownedCommunities()->pluck('communities.id')
+                ->merge($user->communities()->pluck('communities.id'))->unique()->count();
         }
 
         return $retVal;

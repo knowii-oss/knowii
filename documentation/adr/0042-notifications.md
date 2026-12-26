@@ -60,7 +60,7 @@ The first slice: It has one table, one action and three kinds of notification. T
 ### API
 
 24. Routes under `/api/v1/notifications`, for the signed-in member only, across all communities. List (20 per page, filter by community cuid, `older`), count, mark a list as seen, mark one row as read, open it again. A row of another member gives 404. No endpoint deletes a row. The token abilities are `notifications:read` and `notifications:write`, not in the default set of a new token: a token for a bot does not read who writes to a member.
-25. The event `NotificationsChanged` goes to the private channel `user.{cuid}`, on the queue `broadcasts`, with the cuid of the notification (null when several rows changed) and the cuid of the community. It is sent when a row is written, bundled, seen, read or deleted, so the other tabs follow.
+25. The event `NotificationsChanged` goes to the private channel `user.{cuid}`, on the queue `broadcasts`, with the cuid of the notification (null when several rows changed) and the cuid of the community. It is sent when a row is written, bundled, seen, read or deleted, so the other tabs follow. The event holds no name and no text: the bell and the pop-up ask for the list again, and a line that changed or left follows there.
 
 ### Queues
 

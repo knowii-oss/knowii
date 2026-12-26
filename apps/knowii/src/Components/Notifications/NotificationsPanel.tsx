@@ -246,7 +246,8 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
   }, [unseenKey, main.status, refreshCount]);
 
   // The server changed something (an event, a reconnection): lines that arrived wait behind "N new. Show"; a line that
-  // left (done on another device, deleted) goes, unless the focus is on it
+  // left (done on another device, deleted) goes, unless the focus is on it; a line that says something else now changes in its
+  // place
   const applyChange = useCallback(
     async (_change: NotificationsChange) => {
       const shown = itemsRef.current;
@@ -264,6 +265,7 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
         return !isOwn(item.cuid) && (!known || known.updated_at.getTime() < item.updated_at.getTime());
       });
       setIncoming(added.length > 0 ? { items: added, fresh, nextOffset: result.data.pagination.nextOffset } : null);
+      main.refreshKnown(fresh, isOwn);
 
       const kept = new Set(fresh.map((item) => item.cuid));
       const left = itemsRef.current.filter((item) => !kept.has(item.cuid) && !isOwn(item.cuid));
@@ -280,15 +282,41 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
     },
     [main],
   );
+
+  // "Following" never announces a new line. The lines that it shows change and leave as the lines of "Needs you" do
+  const applyChangeToFollowing = async () => {
+    const shown = following.items;
+    if (shown.length === 0) {
+      return;
+    }
+    const result = await knowiiApiClient.notifications.listFollowing({
+      limit: Math.min(100, Math.max(NOTIFICATIONS_PER_PAGE, shown.length)),
+    });
+    if (!result.ok) {
+      return;
+    }
+    const isOwn = (cuid: string) => Date.now() - (ownChanges.current.get(cuid) ?? -Infinity) < OWN_CHANGE_MS;
+    following.refreshKnown(result.data.items, isOwn);
+    const kept = new Set(result.data.items.map((item) => item.cuid));
+    shown
+      .slice(0, 100)
+      .filter((item) => !kept.has(item.cuid) && !isOwn(item.cuid) && !lineElements.current.get(item.cuid)?.contains(document.activeElement))
+      .forEach((item) => following.remove(item.cuid));
+  };
   const applyChangeRef = useRef(applyChange);
+  const applyChangeToFollowingRef = useRef(applyChangeToFollowing);
   useEffect(() => {
     applyChangeRef.current = applyChange;
+    applyChangeToFollowingRef.current = applyChangeToFollowing;
   });
   useEffect(() => {
     if (main.status !== 'ready') {
       return;
     }
-    return subscribe((change) => void applyChangeRef.current(change));
+    return subscribe((change) => {
+      void applyChangeRef.current(change);
+      void applyChangeToFollowingRef.current();
+    });
   }, [main.status, subscribe]);
 
   const showIncoming = () => {
