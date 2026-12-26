@@ -1,6 +1,6 @@
 # Programs and cohorts design for the Knowii Platform (2026-12-25)
 
-Status: Accepted (2026-12-25). Built: slice 1, a program by the API (#1861), slice 2, the page of a program and the catalog (#1862), and slice 3, the small editor (#1863). Tracking issue: #1835. Decision record: [ADR 0085](../../adr/0085-a-program-points-at-its-steps-and-opens-nothing.md). Cohorts get their own decision record before their build (section 11).
+Status: Accepted (2026-12-25). Built: slice 1, a program by the API (#1861), slice 2, the page of a program and the catalog (#1862), slice 3, the small editor (#1863), and slice 4, start and "Continue" (#1864). Tracking issue: #1835. Decision record: [ADR 0085](../../adr/0085-a-program-points-at-its-steps-and-opens-nothing.md). Cohorts get their own decision record before their build (section 11).
 
 A program is a guided path through what a community already has: an outcome, some stages, and in each stage a few steps that point at a course, a lesson, a page, an event, a resource, a space or a link. The first version serves one person: the member who does not know where to start. They open one page, they see the path, and there is always one next step.
 
@@ -181,9 +181,9 @@ Indexes on `(community_id, user_id)`, `(user_id, last_activity_at)` and `program
 
 Three ways to mark, for a person who started the program:
 
-1. **On the step.** "Mark as done" at the end of its page (S6), and in its row on the page of the program, for every open step but a course.
+1. **On the step.** "Mark as done" at the end of its page (S6), and at its number on the page of the program, for every open step but a course. The same place takes it back.
 2. **"Next".** For a lesson, a page and a resource it marks the step and goes on, and its text says so: "Done, next: Your first ten notes". For an event and a space it never marks.
-3. **"I know this already"**, on a stage. After one question that says how many ("Mark 5 steps of this stage as done?"), one request marks every open step of the stage, and every lesson of its courses. It leaves out the events that did not start. The toast has "Undo".
+3. **"I know this already"**, on a stage. After one question that says how many ("Mark 5 steps as done?", with several stages "Mark 5 steps of this stage as done?"), one request marks every required step of the stage that is open, and every lesson of its courses. It leaves out the optional steps and the events that did not start. "5 steps marked as done." and "Undo" take the place of the button until the person leaves the page. It shows from two such steps on: one step has its number to press.
 
 To open a step never marks it. To take a mark away asks for one thing: that it is the person's own. It works without an enrolment, and when the step is closed.
 
@@ -197,7 +197,7 @@ One class gives one total for one reader, and every number on every screen comes
 
 A stage is done when its counting steps are done and it has one. The tick "I have the result" is the word of the person about the result. It does not decide on the stage.
 
-A program is completed when all counting steps are done and there is one. `App\Support\ProgramCompletion::settle` writes the date once, `WHERE completed_at IS NULL`. It runs after a mark, a lesson done and a passed quiz, for the enrolments that hold the item, and at a page load of the program by a person who started it. A read through the API writes nothing. No later change takes the date away.
+A program is completed when all counting steps are done and there is one. `App\Support\ProgramCompletion::settle` writes the date once, `WHERE completed_at IS NULL`. It runs after a mark, a lesson done and a passed quiz, for the enrolments that hold the item, and at a page load of the program by a person who started it. A read through the API writes nothing. No later change of the program takes the date away. When the person takes back the mark that completed the program, the date goes with it: a wrong press on the last step can be undone. An older mark never takes it away.
 
 ### 4.3 "Continue"
 
@@ -221,13 +221,13 @@ The last two are ends too: "What comes next" opens, and the results of the done 
 
 **The address.** The button is a link to `/community/{communitySlug}/program/{programSlug}/continue`. The server computes the step at the click and redirects. So it is right on a page that is open since yesterday and in a bookmark, and the other pages do not compute the path. It leads to the page of the program when there is nothing to open or when the program is not started. For a link step it leads to that row on the page of the program: the platform never redirects to another site.
 
-**The last step** is one pointer per program, replaced each time. A mark writes it, the redirect of "Continue" writes it, and a full visit of the page of a step with the program in its address (S6), after the answer. A partial reload (`X-Inertia-Partial-Component`) never writes it, so an old tab does not move the person. The application uses no prefetch (`apps/knowii/src/prefetch.spec.ts`). There is no list of what the person opened, no time spent and no position in a video.
+**The last step** is one pointer per program, replaced each time. The redirect of "Continue" writes it, and a full visit of the page of a step with the program in its address (S6), after the answer. A mark does not write it, so to take a mark back gives the same next step as before. A partial reload (`X-Inertia-Partial-Component`) never writes it, so an old tab does not move the person. A prefetch of a browser or of the application, and a `HEAD`, write nothing either. There is no list of what the person opened, no time spent and no position in a video.
 
 ### 4.4 To start and to leave
 
 1. "Start this program" makes the enrolment and opens the first step. What the person did before counts at once. Twice makes one enrolment.
 2. The door is asked at the start only.
-3. "Remove from Your programs" deletes the enrolment and keeps the marks: starting again finds them. One checkbox, off: "Also forget what I marked in this program". It removes the marks on the items of this program that are in no other program of the person, and the marks on items that no program holds any more. The lessons done stay.
+3. "Leave this program", at the end of its page, deletes the enrolment and keeps the marks: starting again finds them. One checkbox, off: "Also forget what I marked in this program". It removes the marks on the items of this program that are in no other program of the person, and the marks on items that no program holds any more. The lessons done stay.
 4. A start and a mark lock the row of the membership `FOR KEY SHARE` in their transaction (the row of the community for the owner), so `removeUser` leaves nothing behind.
 
 ## 5. Who sees what
@@ -319,7 +319,7 @@ With one stage there is no number, no stage title and no result: the outcome say
 | The person                    | The action                                                                                                                                                                            |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Can start                     | "Start this program", and under it: "The first step takes about 20 min. Only you see your progress."                                                                                  |
-| Started                       | "Continue", the title of the next step, "5 of 12 steps done", and "On 14 January: First live session" when an event is next in the path but did not start                             |
+| Started                       | "Continue", "Next:" with the title and the time of the next step, "5 of 12 steps done", and "On 14 January: First live session" when an event is next in the path but did not start   |
 | At an end without a candidate | The words of 4.3, then "You now have:" with the results of the done stages as one list, then "What comes next"                                                                        |
 | Completed                     | "You completed this program on 3 March.", the same list and "What comes next". With new steps: "2 steps are new since then." and "Continue"                                           |
 | Outside the door              | "This program is not open for you yet.", then the offer as a link, or "Ask the team", a link to the page "About". When some steps are open: "You can already open 4 of the 12 steps." |
@@ -328,7 +328,7 @@ With one stage there is no number, no stage title and no result: the outcome say
 
 The offer never says that it opens the closed steps. Its words come from the managers.
 
-**A step** is one row: a circle with its number, its title as a link, its type and time ("Lesson, 10 min"). A web address has its host in the place of the type ("example.com, 10 min"). An open row ends with a chevron, or with an arrow when it opens in a new tab: both are hidden from screen readers. A closed step has a lock in the place of the number, and keeps its place in the count. An optional step has no number. From S4 the circle is the control "Mark as done": it shows a check when the pointer or the focus is on it, it is 44 px to touch, and its name is "Mark as done: Read the guide". "Undo" is the same control. A course adds "3 of 8 lessons done", an event its date in the time zone of the person, an optional step its "Only if ..." line. A link opens in a new tab and says so.
+**A step** is one row: a circle with its number, its title as a link, its type and time ("Lesson, 10 min"). A web address has its host in the place of the type ("example.com, 10 min"). An open row ends with a chevron, or with an arrow when it opens in a new tab: both are hidden from screen readers. A closed step has a lock in the place of the number, and keeps its place in the count. An optional step has no number. From S4 the circle is the control "Mark as done" for a person who started: it shows a check when the pointer or the focus is on it, it is 44 px to touch with 8 px between it and the link, and its name is "Mark as done: Read the guide". "Undo" is the same control. After a web address opened in its new tab, its row says "Did it? Press its number." A course adds "3 of 8 lessons done", an event its date in the time zone of the person, an optional step its "Only if ..." line. A link opens in a new tab and says so.
 
 | State of a step | How it shows                                                       |
 | --------------- | ------------------------------------------------------------------ |
@@ -368,7 +368,7 @@ When the mark of "Next" fails, a toast has the message of the server and the per
 
 **"Getting started"** (S4) gets one more step, after the landing space: "Start with Notes that work", with the line for whom. It is there when the community has a marked program that this member can start: the first one, in the order of the managers. It ticks when the member started any marked program. With several marked programs it says "Choose where to start" and leads to the catalog. `GettingStarted::steps` is the one place for it, so the home, the dashboard and the API have it. A card that is finished stays finished.
 
-**The home** (S8) has one card above the events, for a person who started a program here: "Continue: Notes that work". When it is completed, the first program of "What comes next" takes its place. A person who started none has the step above, the entry in the navigation and "Start here": the home has no second card about it.
+**The home** (S4) has one card above the events, for a person who started a program here: its title, the next step, "4 of 7 steps done" and "Continue". It is the program that they used last, while a step is there to go on with. S8 adds the rest: when it is completed, the first program of "What comes next" takes its place. A person who started none has the step above, the entry in the navigation and "Start here": the home has no second card about it.
 
 **The dashboard** (S8) has the 3 programs of the last activity, with "Continue".
 
@@ -478,26 +478,26 @@ The catalog counts the steps with one grouped query, without their targets. In S
 
 Paths are under `/api/v1/communities/{community}`, with cuids.
 
-| Route                                                            | Ability          | What                                                                                                       | Slice |
-| ---------------------------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------- | ----- |
-| `GET /programs`                                                  | `programs:read`  | The programs that the caller sees, paginated, without steps                                                | S1    |
-| `POST /programs`                                                 | `programs:write` | 201. The title is enough. `stages` optional (S3)                                                           | S1    |
-| `GET /programs/{program}`                                        | `programs:read`  | The program with its path, as the caller sees it                                                           | S1    |
-| `PATCH /programs/{program}`                                      | `programs:write` | The fields, and with `stages` the whole path (S3). `expected_version` optional                             | S1    |
-| `PUT /programs/{program}/path`                                   | `programs:write` | The whole path (3.3). An entry with a `cuid` keeps its row. `expected_version` optional                    | S1    |
-| `POST /programs/{program}/publish`, `DELETE /programs/{program}` | `programs:write` | 422 with the lines that stop it; 204                                                                       | S1    |
-| `POST /programs/{program}/unpublish`                             | `programs:write` | Back to draft. Like `publish`, it raises the version                                                       | S3    |
-| `GET /program-targets?search=`                                   | `programs:write` | The picker: at most 20 items that the caller reads (8 of them courses), with the minutes from the text     | S3    |
-| `GET /program-targets/at?space=&page=`                           | `programs:write` | The page, the lesson or the course behind an address of the community                                      | S3    |
-| `GET /program-targets/course/{space}`                            | `programs:write` | The sections and lessons of a course                                                                       | S3    |
-| `PUT`, `DELETE /programs/{program}/enrolment`                    | `programs:read`  | Start; leave, with `forget`                                                                                | S4    |
-| `PUT`, `DELETE /programs/{program}/steps/{step}/mark`            | `programs:read`  | For a lesson, the server marks the lesson. For a course, 422: "A course is done when its lessons are done" | S4    |
-| `PUT`, `DELETE /programs/{program}/stages/{stage}/marks`         | `programs:read`  | "I know this already". The answer lists what it marked, and the `DELETE` takes this list                   | S4    |
-| `PUT`, `DELETE /programs/{program}/stages/{stage}/result`        | `programs:read`  | "I have the result"                                                                                        | S5    |
-| `POST /programs/from-course/{space}`                             | `programs:write` | 201, a draft                                                                                               | S5    |
-| `GET /programs/{program}/check`                                  | `programs:write` | The lines, each with a code, a step or a stage, and a text                                                 | S7    |
-| `POST /programs/{program}/archive`, `POST /programs/reorder`     | `programs:write` | The archive; the order of the catalog                                                                      | S8    |
-| `GET /api/v1/user/programs`                                      | `programs:read`  | "Your programs"                                                                                            | S8    |
+| Route                                                            | Ability          | What                                                                                                                                                  | Slice |
+| ---------------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `GET /programs`                                                  | `programs:read`  | The programs that the caller sees, paginated, without steps                                                                                           | S1    |
+| `POST /programs`                                                 | `programs:write` | 201. The title is enough. `stages` optional (S3)                                                                                                      | S1    |
+| `GET /programs/{program}`                                        | `programs:read`  | The program with its path, as the caller sees it                                                                                                      | S1    |
+| `PATCH /programs/{program}`                                      | `programs:write` | The fields, and with `stages` the whole path (S3). `expected_version` optional                                                                        | S1    |
+| `PUT /programs/{program}/path`                                   | `programs:write` | The whole path (3.3). An entry with a `cuid` keeps its row. `expected_version` optional                                                               | S1    |
+| `POST /programs/{program}/publish`, `DELETE /programs/{program}` | `programs:write` | 422 with the lines that stop it; 204                                                                                                                  | S1    |
+| `POST /programs/{program}/unpublish`                             | `programs:write` | Back to draft. Like `publish`, it raises the version                                                                                                  | S3    |
+| `GET /program-targets?search=`                                   | `programs:write` | The picker: at most 20 items that the caller reads (8 of them courses), with the minutes from the text                                                | S3    |
+| `GET /program-targets/at?space=&page=`                           | `programs:write` | The page, the lesson or the course behind an address of the community                                                                                 | S3    |
+| `GET /program-targets/course/{space}`                            | `programs:write` | The sections and lessons of a course                                                                                                                  | S3    |
+| `PUT`, `DELETE /programs/{program}/enrolment`                    | `programs:read`  | Start; leave, with `forget`                                                                                                                           | S4    |
+| `PUT`, `DELETE /programs/{program}/steps/{step}/mark`            | `programs:read`  | 422 before a start, 403 for a closed step. For a lesson, the server marks the lesson. For a course, 422: "A course is done when its lessons are done" | S4    |
+| `PUT`, `DELETE /programs/{program}/stages/{stage}/marks`         | `programs:read`  | "I know this already". The answer lists what it marked, and the `DELETE` takes this list                                                              | S4    |
+| `PUT`, `DELETE /programs/{program}/stages/{stage}/result`        | `programs:read`  | "I have the result"                                                                                                                                   | S5    |
+| `POST /programs/from-course/{space}`                             | `programs:write` | 201, a draft                                                                                                                                          | S5    |
+| `GET /programs/{program}/check`                                  | `programs:write` | The lines, each with a code, a step or a stage, and a text                                                                                            | S7    |
+| `POST /programs/{program}/archive`, `POST /programs/reorder`     | `programs:write` | The archive; the order of the catalog                                                                                                                 | S8    |
+| `GET /api/v1/user/programs`                                      | `programs:read`  | "Your programs"                                                                                                                                       | S8    |
 
 1. **Abilities.** `programs:read` is in the default set of a token, `programs:write` is not. The own progress needs the read ability only (ADR 0034, point 5). Marking lessons also needs `pages:read`. The picker needs `programs:write` and `pages:read`.
 2. **Status codes.** 404 for a program that the caller cannot see, 403 for a member without `manage`, 400 for the shape of a body, 422 for a rule, 409 for a version. A target that the caller cannot read and one that does not exist get the same 422.
@@ -666,6 +666,7 @@ Decided here. The owner can overrule each one.
 11. The program is in the address of a step (6.3). Refused: guess it from the enrolments, because a lesson can be in two programs. A line points at it.
 12. "Next" marks a lesson, a page and a resource, and says so. It never marks an event or a space (4.1).
 13. "I know this already" is a mark like any other: the person decides what they know (4.1).
+    So its lessons count as lessons done for the notifications of a new lesson too, as a mark on the page of the lesson does.
 14. An event that is a draft is not shown at all (3.6). Refused: a closed step that no offer can open.
 15. A change of target is a new step (3.3).
 16. At most 3 programs are marked "Start here" (section 7). The home has no card for the people who started none (6.4).
@@ -673,6 +674,8 @@ Decided here. The owner can overrule each one.
 18. No new right: the people who manage the spaces write the programs (5.1).
 19. Visitors and counts come after the first version (section 13).
 20. The time shows only when every counting step has one (6.2).
+21. "Back to draft" is possible when people started. The question always has the same words, so it tells nobody that somebody did: "People who started it cannot open it until you publish it again. Their progress stays." (3.6, #1864)
+22. The end shows twice on the page: at the top with the day, and under the list as "You completed this program." for the person who makes the last mark there. The page does not scroll, and the focus stays on the number (6.2, #1864).
 
 ## 15. The existing issues
 

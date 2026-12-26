@@ -1,0 +1,26 @@
+meta {
+  name: Programs - Take back several marks
+  type: http
+  seq: 286
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/stages/<stage cuid>/marks
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "steps": ["<step cuid>"]
+  }
+}
+
+docs {
+  Takes back several steps of a stage (#1864): the list that "I know this already" gave. A step that left the stage meanwhile is left out. Token abilities: programs:read, and pages:read when one of the steps is a lesson.
+}

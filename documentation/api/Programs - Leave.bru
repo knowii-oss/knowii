@@ -1,0 +1,26 @@
+meta {
+  name: Programs - Leave
+  type: http
+  seq: 282
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/enrolment
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "forget": false
+  }
+}
+
+docs {
+  Leaves a program (#1864): 204, also when it was not started. The marks stay, and a new start finds them. With forget, the marks on the steps of this program go too, but for a page that is in another program that the member started. The lessons done stay. Token ability: programs:read.
+}

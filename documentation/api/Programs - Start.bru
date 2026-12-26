@@ -1,0 +1,19 @@
+meta {
+  name: Programs - Start
+  type: http
+  seq: 281
+}
+
+put {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/enrolment
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Starts a published program for the current member (#1864). What the member did before counts at once, and a second start changes nothing. The answer is the program with the progress of the member, which nobody else reads. 403 for a draft that the caller writes and for an archived program. Token ability: programs:read.
+}
