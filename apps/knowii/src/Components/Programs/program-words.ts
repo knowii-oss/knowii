@@ -92,6 +92,8 @@ export const PROGRAM_WORDS = {
   // "The first step takes 5 min." Before the start, "next" when the person did a step already
   firstStepTakes: (minutes: number, didSome: boolean) => `${didSome ? 'The next step' : 'The first step'} takes ${timeText(minutes)}.`,
   onlyYou: 'Only you see your progress.',
+  // "Start this program", as the editor shows it: for a screen reader
+  startInView: 'In this view, the button does nothing.',
   didAlready: (done: number, total: number) => `You did ${done} of ${total === 1 ? 'this 1 step' : `these ${total} steps`} already.`,
   continue: 'Continue',
   nextLabel: 'Next:',

@@ -222,9 +222,10 @@ describe('a first program', () => {
     // "Publish" is gone, and the page is now the page of this program
     await waitFor(() => expect(button('Save')).toHaveFocus());
     expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
-    // In the message that goes away, and in the bar, where it stays
+    // The bar says it, and no message covers the bar
     expect(bar().getByRole('link', { name: 'Open the program' })).toHaveAttribute('href', '/programs.show/tests/notes-that-work');
-    expect(screen.getAllByRole('link', { name: 'Open the program' })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: 'Open the program' })).toHaveLength(1);
+    expect(screen.queryByText(/Every member can see it/)).toBeNull();
     // The new address is still this page, with what the person typed in it
     expect(newAddress).toHaveBeenNthCalledWith(1, expect.any(String), '/programs.edit/tests/notes-that-work');
     expect(routerMock.replace).toHaveBeenLastCalledWith(
@@ -435,9 +436,24 @@ describe('the steps', () => {
     const page = within(screen.getByRole('article', { name: 'Notes that work for you' }));
     expect(page.getAllByRole('listitem')).toHaveLength(1);
     expect(page.queryByText('Draft')).toBeNull();
+    // A member who did not start: the start is there, and does nothing here
+    expect(page.getByText(/Only you see your progress/)).toHaveTextContent('The first step takes 10 min. Only you see your progress.');
+    expect(page.queryByRole('link', { name: /Open the/ })).toBeNull();
+    const start = page.getByRole('button', { name: 'Start this program' });
+    expect(start).toHaveAccessibleDescription('In this view, the button does nothing.');
+    await user.click(start);
+    expect(routerMock.visit).not.toHaveBeenCalled();
     expect(await violations()).toEqual([]);
     await user.click(screen.getByRole('radio', { name: 'Edit' }));
     expect(title()).toHaveValue('Notes that work for you');
+  });
+
+  it('shows the way in as a member sees it when no step is open', async () => {
+    const { user } = open(stored([closed('x')]));
+    await user.click(screen.getByRole('radio', { name: 'As a member' }));
+    const page = within(screen.getByRole('article', { name: 'Notes that work' }));
+    expect(page.getByRole('link', { name: 'Ask the team' })).toBeInTheDocument();
+    expect(page.queryByRole('button', { name: 'Start this program' })).toBeNull();
   });
 });
 

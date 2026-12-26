@@ -4,7 +4,7 @@ import type { BadgeVariant } from '@/Components/ui';
 import { Badge, buttonClasses, cn, LinkButton } from '@/Components/ui';
 import { firstOpenStep, goneStepsOf, stepHost } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
-import { ProgramAction } from './ProgramAction';
+import { BeforeStart, ProgramAction } from './ProgramAction';
 import type { ProgramFollow } from './use-program-progress';
 import { WayIn } from './WayIn';
 
@@ -21,7 +21,7 @@ export interface ProgramHeaderProps {
    */
   titleId: string;
   /**
-   * What the person does with the program (#1864). Without it, or when they cannot start it, the page is only to read
+   * What the person does with the program (#1864). Without it, the page is only to read: the editor shows the start all the same
    */
   follow?: ProgramFollow | undefined;
 }
@@ -34,7 +34,7 @@ export interface ProgramHeaderProps {
 export function ProgramHeader({ community, program, titleId, follow }: ProgramHeaderProps) {
   const closed = program.counts.closed ?? 0;
   const isCompleted = Boolean(program.progress?.completed_at);
-  const followsIt = follow !== undefined && (program.can_start === true || Boolean(program.progress?.started_at));
+  const isStarted = follow !== undefined && Boolean(program.progress?.started_at);
   return (
     <header className="flex flex-col gap-6">
       <TeamLine community={community} program={program} />
@@ -74,9 +74,13 @@ export function ProgramHeader({ community, program, titleId, follow }: ProgramHe
           {closed > 0 && <p className="text-muted">{PROGRAM_WORDS.closedSteps(closed)}</p>}
         </div>
       </div>
-      {followsIt ? (
+      {isStarted || program.can_start === true ? (
         <div data-program-action="">
-          <ProgramAction community={community} program={program} follow={follow} />
+          {follow ? (
+            <ProgramAction community={community} program={program} follow={follow} />
+          ) : (
+            <BeforeStart community={community} program={program} />
+          )}
         </div>
       ) : (
         <FirstAction community={community} program={program} />

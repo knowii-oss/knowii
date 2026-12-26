@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState }
 import { zodResolver } from '@hookform/resolvers/zod';
 import { router } from '@inertiajs/react';
 import type { ApiReplaceResult, ApiResult, Community, Program, ProgramState, ProgramWords } from '@knowii/common';
-import { EDIT_PROGRAM_URL, HttpStatus, knowiiApiClient, PROGRAM_URL, PROGRAMS_URL, programWordsSchema, useAppData } from '@knowii/common';
+import { EDIT_PROGRAM_URL, HttpStatus, knowiiApiClient, PROGRAMS_URL, programWordsSchema, useAppData } from '@knowii/common';
 import { useForm, useWatch } from 'react-hook-form';
 import { leaveWithoutQuestion } from '@/Components/LeaveGuard/LeaveGuard';
 import { addressOfNewItem } from '@/same-page';
@@ -381,12 +381,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     stayOn(shown);
     setAsked(false);
     setNote({ kind: 'saved', text: savedWords('Published', next.saved) });
-    showToast({
-      severity: 'success',
-      summary: 'Published. Every member can see it now.',
-      action: { label: 'Open the program', href: route(PROGRAM_URL, { communitySlug: community.slug, programSlug: saved.slug }) },
-    });
-    // "Publish" goes away: "Save" takes its place
+    // The bar has the word and the way to the page: a message would cover it. "Publish" goes away: "Save" takes its place
     goTo('save');
   };
 
