@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Community;
 use App\Models\Space;
 use App\Models\SpaceGroup;
+use App\Support\PreviewAccess;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Illuminate\Auth\AuthenticationException;
@@ -108,6 +109,8 @@ class SpaceApiController extends Controller
         $input = $request->only(['space_cuids']);
 
         $spaces = app(ReordersSpaces::class)->reorder($request->user() ?? throw new AuthenticationException, $spaceGroup, $input);
+        // One query for the free previews of all of them (#1881)
+        PreviewAccess::loadCounts($spaces->each(static fn (Space $space) => $space->setRelation('community', $community)));
 
         return self::success('Spaces reordered successfully', null, $spaces->toResourceCollection());
     }

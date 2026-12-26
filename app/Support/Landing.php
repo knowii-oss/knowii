@@ -96,6 +96,8 @@ final class Landing
 
     private const string SPACE_PARAMETER = 'spaceSlug';
 
+    private const string PAGE_PARAMETER = 'pageSlug';
+
     private const string PROGRAM_PARAMETER = 'programSlug';
 
     /**
@@ -257,7 +259,8 @@ final class Landing
      * 4. The home of the community is the target.
      * 5. A page of JOIN_ROUTES is the target when the person is a member, or when the community is open: the page offers "Join"
      *    then (#1883). Else the home of the community. The program is not read.
-     * 6. A page in a space is the target when the space exists and the person may read it. Else the home of the community.
+     * 6. A page in a space is the target when the space exists and the person may read it or sees it locked, or when the page
+     *    is a free lesson for them (#1881). Else the home of the community.
      *
      * "It stops" means the landing of before: the address of the session when it has one, else the dashboard.
      */
@@ -349,8 +352,9 @@ final class Landing
         if ($page['name'] !== self::HOME_ROUTE && $spaceSlug !== null) {
             $space = $community->spaces()->where('slug', $spaceSlug)->first();
 
-            // A member who sees the space locked lands on its lock page (#1421)
-            if ($space !== null && Gate::forUser($user)->any(['view', 'viewLocked'], $space)) {
+            // A member who sees the space locked lands on its lock page (#1421), and a member who reads a free lesson of a
+            // space that is hidden for them on this lesson (#1881, ADR 0086)
+            if ($space !== null && (Gate::forUser($user)->any(['view', 'viewLocked'], $space) || PreviewAccess::bySlug($user, $space->setRelation('community', $community), $page['parameters'][self::PAGE_PARAMETER] ?? '') !== null)) {
                 $target = route($page['name'], $page['parameters']);
             }
         }

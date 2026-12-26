@@ -16,7 +16,9 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Laravel\Sanctum\Sanctum;
 
 /*
  * The mark "Free preview" of a lesson (#1881, ADR 0086, design 4 and 6): who sets it, its limits, and what it leaves as it is.
@@ -60,9 +62,20 @@ test('the people who manage the spaces and read this one set the mark and take i
     ['a member of the group', false], ['member', false], ['outsider', false], ['visitor', false],
 ]);
 
-test('the action asks for the right before it writes', function () {
+test('the action asks for the right before it writes, also before its log line', function () {
+    Log::spy();
     expect(fn () => app(SetsFreePreviews::class)->set($this->insider, $this->closed, true))->toThrow(AuthorizationException::class)
         ->and(previewIsFree($this->closed))->toBeFalse();
+    Log::shouldNotHaveReceived('info');
+
+    // The right on the spaces is not enough: the person reads this one too
+    $this->community->update(['moderator_permissions' => [KnowiiModeratorPermission::ManageSpaces->value => true]]);
+    $moderator = $this->c['moderator']->fresh();
+    expect(fn () => app(SetsFreePreviews::class)->set($moderator, $this->closed->fresh(), true))->toThrow(AuthorizationException::class)
+        ->and(previewIsFree($this->closed))->toBeFalse();
+    $this->staff->members()->attach($moderator);
+    app(SetsFreePreviews::class)->set($moderator->fresh(), $this->closed->fresh(), true);
+    expect(previewIsFree($this->closed))->toBeTrue();
 });
 
 test('the create and the update of a page ignore the mark', function () {
@@ -82,6 +95,11 @@ test('a change sends one event, and a repeat changes nothing and sends none', fu
         previewAsk($this->c['owner'], $method, previewMarkPath($this->closed))->assertOk()->assertJsonPath('data.free_preview', $method === 'PUT');
         Event::assertDispatchedTimes(SpaceTreeChanged::class, $events);
     }
+    // The stored mark decides, not the one that the caller read before
+    $before = Page::query()->findOrFail($this->closed->id);
+    app(SetsFreePreviews::class)->set($this->c['owner'], $before, true);
+    app(SetsFreePreviews::class)->set($this->c['owner'], $before, true);
+    Event::assertDispatchedTimes(SpaceTreeChanged::class, 3);
     Event::assertDispatched(SpaceTreeChanged::class, fn (SpaceTreeChanged $event): bool => $event->broadcastWith() === ['community_cuid' => $this->community->cuid]);
 });
 
@@ -153,6 +171,27 @@ test('a space that leaves the access groups has no free preview, and none comes 
         ->and(previewIsFree($this->page))->toBeTrue();
     previewAsk($this->c['member'], 'GET', previewPath($this->lesson))->assertNotFound();
 })->with(['members', 'public']);
+
+test('the marks go in the transaction of the visibility', function () {
+    $outside = DB::transactionLevel();
+    $level = null;
+    DB::listen(function ($query) use (&$level) {
+        if (str_starts_with($query->sql, 'update "pages" set "free_preview"')) {
+            $level = DB::transactionLevel();
+        }
+    });
+    app(UpdatesSpaces::class)->update($this->c['owner'], $this->course->fresh(), ['visibility' => 'members']);
+
+    expect($level)->toBe($outside + 1);
+});
+
+test('a token sets the mark with communities:write, and not with pages:write', function (string $method) {
+    foreach ([['communities:write'], ['pages:read', 'pages:write', 'communities:read']] as $index => $abilities) {
+        newBrowser();
+        Sanctum::actingAs($this->c['owner']->fresh(), $abilities);
+        expect($this->json($method, previewMarkPath($this->closed))->status())->toBe($index === 0 ? 200 : 403);
+    }
+})->with(['PUT', 'DELETE']);
 
 /**
  * Two people act at the same moment, each on a real connection to the database. The first one holds its transaction open; the
@@ -279,6 +318,26 @@ test('the numbers of the free previews are for the people who manage the spaces'
     previewAsk($this->insider, 'GET', $path)->assertOk()->assertJsonMissingPath('data.free_previews_count');
     $tree = previewAsk($this->c['admin'], 'GET', "/api/v1/communities/{$this->community->cuid}/space-groups")->assertOk()->json('data.*.spaces.*');
     expect(array_column($tree, 'free_previews_count', 'cuid'))->toEqual([$this->course->cuid => 2, $this->desk->cuid => 1, $open->cuid => 0]);
+
+    // The answer of a new order has them too, with one query for all the spaces
+    $reorder = "/api/v1/communities/{$this->community->cuid}/space-groups/{$this->group->cuid}/spaces/reorder";
+    $spaces = previewAsk($this->c['owner'], 'POST', $reorder, ['space_cuids' => [$open->cuid, $this->desk->cuid, $this->course->cuid]])->assertOk()->json('data');
+    expect(array_column($spaces, 'free_previews_count', 'cuid'))->toEqual([$open->cuid => 0, $this->desk->cuid => 1, $this->course->cuid => 2]);
+});
+
+test('the numbers of the free previews of the navigation cost one query, whatever the number of spaces', function () {
+    $count = function (): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        previewAsk($this->c['owner'], 'GET', "/api/v1/communities/{$this->community->cuid}/space-groups")->assertOk();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    $few = $count();
+    Space::factory()->inGroup($this->group)->count(6)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Groups]);
+
+    expect($count())->toBe($few);
 });
 
 test('the mark is in the answers for the people who manage the pages, and in no other', function () {

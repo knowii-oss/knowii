@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Program, ProgramStep } from '@knowii/common';
+import type { NavigationSpaceGroup, Program, ProgramStep } from '@knowii/common';
 import { EVENT_URL, PAGE_URL, RESOURCE_URL, SPACE_URL } from '@knowii/common';
 import { closedStepOf, followedOf, programOf, PROGRAM_COMMUNITY, programStageOf, programStepOf, stagedOf } from '@/test-utils/programs';
+import { spaceNameOf } from './StepEnd';
 import type { Place } from './program-steps';
 import {
   aboutOf,
@@ -102,6 +103,18 @@ describe('the row of an event that is a draft (#1865)', () => {
     expect(row('draft').note).toBe('Draft, members do not see it');
     expect(row('published').note).toBe('Only if');
   });
+});
+
+it('gives no name for the hidden space of a free lesson, and the name of a space that shows (#1881)', () => {
+  const inSpace = (cuid: string, space: { cuid?: string; slug: string }) =>
+    programStepOf(cuid, { target: { type: 'page', cuid, slug: cuid, space } });
+  const groups = [
+    { cuid: 'g', name: 'Write', spaces: [{ cuid: 'guides', name: 'Guides', slug: 'guides' }] },
+  ] as unknown as NavigationSpaceGroup[];
+  const [free, open] = [inSpace('a', { slug: 'hidden' }), inSpace('b', { cuid: 'guides', slug: 'guides' })];
+
+  expect(spaceNameOf(groups, free, open)).toBeNull();
+  expect(spaceNameOf(groups, open, free)).toBe('Guides');
 });
 
 describe('the way through a program (#1866)', () => {

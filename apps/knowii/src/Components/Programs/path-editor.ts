@@ -56,7 +56,7 @@ export interface EditStep {
   /**
    * The page, when the person can open it
    */
-  page?: { cuid: string; slug: string; space: { cuid: string; slug: string } };
+  page?: { cuid: string; slug: string; space: { cuid?: string | undefined; slug: string } };
   /**
    * The title of the target now. Null for a link, for a target that was deleted and for one that the person cannot open
    */

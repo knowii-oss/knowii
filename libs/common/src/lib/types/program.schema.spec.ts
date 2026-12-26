@@ -19,6 +19,11 @@ describe('a step of a program (#1861)', () => {
     const page = { type: 'page', cuid: 'p1', slug: 'the-guide', space: { cuid: 'sp1', slug: 'guides' } } as const;
     expect(programStepSchema.parse({ ...step, can_open: true, title: 'The guide', target: page }).target).toEqual(page);
 
+    // A free lesson of a hidden space (#1881). The space of an event always has its cuid
+    const free = { ...page, space: { slug: 'guides' } };
+    expect(programStepSchema.parse({ ...step, can_open: true, target: free }).target).toEqual(free);
+    expect(programStepSchema.safeParse({ ...step, type: 'event', can_open: true, target: { ...free, type: 'event' } }).success).toBe(false);
+
     const link = { type: 'link', url: 'https://example.com' } as const;
     expect(programStepSchema.parse({ ...step, type: 'link', can_open: true, title: 'The video', target: link }).target).toEqual(link);
   });

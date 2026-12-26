@@ -331,7 +331,7 @@ export function spaceNameOf(groups: readonly NavigationSpaceGroup[], step: Progr
 }
 
 const spaceOf = ({ target }: ProgramStep): string | null =>
-  !target || target.type === 'link' ? null : 'space' in target ? target.space.cuid : target.cuid;
+  !target || target.type === 'link' ? null : 'space' in target ? (target.space.cuid ?? null) : target.cuid;
 
 /**
  * The mark of an event (#1865, design 4.1): the person says it, from its start on

@@ -42,7 +42,8 @@ const targetSpaceSchema = z.object({ cuid: z.string(), slug: z.string() });
  * address (use `safeHttpUrl()` before a link)
  */
 export const programStepTargetSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('page'), cuid: z.string(), slug: z.string(), space: targetSpaceSchema }),
+  // A free lesson of a space that is hidden for the reader has the slug of the space only (#1881, ADR 0086)
+  z.object({ type: z.literal('page'), cuid: z.string(), slug: z.string(), space: targetSpaceSchema.partial({ cuid: true }) }),
   z.object({ type: z.literal('link'), url: z.string() }),
   // A whole course (#1865): `lesson` is the one that the person goes on with. Null: the course has no lesson
   z.object({

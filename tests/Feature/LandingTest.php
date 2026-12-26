@@ -13,6 +13,7 @@ use App\Http\Requests\TwoFactorLoginRequest;
 use App\Http\Responses\TwoFactorLoginResponse;
 use App\Http\Responses\VerifyEmailResponse;
 use App\Models\Community;
+use App\Models\Page;
 use App\Models\Post;
 use App\Models\Space;
 use App\Models\SpaceGroup;
@@ -1311,6 +1312,21 @@ test('a sign-in link of a member who sees the space locked lands on the address,
     'a post that does not exist, shown locked' => ['a post that does not exist', true],
     'a post that exists, hidden' => ['a post that exists', false],
 ]);
+
+test('a sign-in link of a member lands on a free lesson of a hidden space, and not on another lesson (#1881, ADR 0086)', function (bool $isFree) {
+    $c = landingCommunity();
+    $group = SpaceGroup::query()->where('community_id', $c['community']->id)->firstOrFail();
+    $space = Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Groups, 'name' => 'Members room', 'slug' => 'members-room']);
+    $address = LANDING_GROUPS_SPACE.'/page/'.Page::factory()->inSpace($space)->create(['free_preview' => $isFree])->slug;
+
+    landingNewBrowser();
+    $this->get($address)->assertRedirect(route('login'));
+    $this->post('/login/link', ['email' => $c['member']->email])->assertRedirect(route('login'));
+    $token = landingTokenOfTheMail();
+
+    landingNewBrowser();
+    $this->post('/login/link/'.$token)->assertRedirect(URL::to($isFree ? $address : LANDING_HOME));
+})->with([true, false]);
 
 test('a session that holds a page of a community wins over the landing of the sign-in link', function () {
     $c = landingCommunity();

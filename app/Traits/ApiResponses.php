@@ -5,6 +5,7 @@ namespace App\Traits;
 use App\Enums\KnowiiApiResponseCategory;
 use App\Enums\KnowiiApiResponseType;
 use App\Http\Controllers\API\KnowiiApiResponse;
+use BackedEnum;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Http\Response;
@@ -49,11 +50,12 @@ trait ApiResponses
      * Success with a list of plain items: an empty list is the JSON list `[]`. `success()` sends an empty array as the
      * JSON object `{}`, which a client that expects a list cannot read.
      *
-     * @param  array<int, array<string, bool|int|string|null>>  $items  the keys are dropped
+     * @param  array<int, array<string, array<string, BackedEnum|bool|string|null>|bool|int|string|null>>  $items  the keys are dropped
+     * @param  array<string, array<string, int|null>>|null  $metadata  the pagination
      */
-    final public static function successList(string $message, array $items): JsonResponse
+    final public static function successList(string $message, array $items, ?array $metadata = null): JsonResponse
     {
-        $knowiiResponse = new KnowiiApiResponse(KnowiiApiResponseCategory::Business, KnowiiApiResponseType::Success, $message, null, array_values($items), null)->asList();
+        $knowiiResponse = new KnowiiApiResponse(KnowiiApiResponseCategory::Business, KnowiiApiResponseType::Success, $message, $metadata, array_values($items), null)->asList();
 
         return response()->json($knowiiResponse->jsonSerialize());
     }

@@ -25,11 +25,13 @@ final readonly class ProgramStepView
         public Page|Space|Event|CommunityResource|null $target = null,
         // The space of a closed step, for its locked shape only
         public ?Space $lockedSpace = null,
+        // An open step to a free lesson of a space that is hidden for the reader (#1881, ADR 0086)
+        public bool $isSpaceHidden = false,
     ) {}
 
-    public static function open(KnowiiProgramStepType $type, Page|Space|Event|CommunityResource $target): self
+    public static function open(KnowiiProgramStepType $type, Page|Space|Event|CommunityResource $target, bool $isSpaceHidden = false): self
     {
-        return new self($type, isOpen: true, target: $target);
+        return new self($type, isOpen: true, target: $target, isSpaceHidden: $isSpaceHidden);
     }
 
     public static function link(): self

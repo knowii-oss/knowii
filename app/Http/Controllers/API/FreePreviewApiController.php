@@ -18,7 +18,6 @@ use Dedoc\Scramble\Attributes\QueryParameter;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\JsonResource;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -49,12 +48,12 @@ class FreePreviewApiController extends Controller
         $space = $request->query('space');
         $query = PreviewAccess::readableBy($user, $community)->with(['space.accessGroups', 'space.spaceGroup.accessGroups']);
         if (is_string($space) && $space !== '') {
-            $query->where('spaces.cuid', $space);
+            // Bytes that are not text are the cuid of no space
+            $query->where('spaces.cuid', mb_check_encoding($space, 'UTF-8') ? $space : '');
         }
         $page = Pagination::fromRequest($request)->apply($query);
 
-        // A resource: an empty list stays a list
-        return self::uncached(self::success('Free previews', $page['metadata'], new JsonResource(PreviewAccess::toList($user, $community, $page['items']))));
+        return self::uncached(self::successList('Free previews', PreviewAccess::toList($user, $community, $page['items']), $page['metadata']));
     }
 
     /**

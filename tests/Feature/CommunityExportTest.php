@@ -216,7 +216,8 @@ test('the export has no internal id, password, derived HTML or data of another c
 test('the export holds the quizzes with their questions, and no progress or quiz result of a member (#1860)', function (bool $withDirectMessages) {
     $f = communityExportFixture();
     $course = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $f['community']->id]))->create(['type' => KnowiiSpaceType::Course]);
-    $lesson = Page::factory()->inSpace($course)->create(['title' => 'The first lesson']);
+    $lesson = Page::factory()->inSpace($course)->create(['title' => 'The first lesson', 'position' => 0]);
+    Page::factory()->inSpace($course)->create(['title' => 'A free lesson', 'position' => 1, 'free_preview' => true]);
     $quiz = Quiz::query()->create(['community_id' => $f['community']->id, 'page_id' => $lesson->id, 'pass_mark' => 70]);
     $question = $quiz->questions()->create(['position' => 0, 'kind' => KnowiiQuizQuestionKind::Single, 'prompt' => 'What is 2 + 2?', 'prompt_html' => '<p>What is 2 + 2?</p>']);
     $choice = $question->choices()->create(['position' => 0, 'label' => 'Four', 'is_correct' => true]);
@@ -232,7 +233,7 @@ test('the export holds the quizzes with their questions, and no progress or quiz
 
     expect($files)->not->toHaveKey('lesson-progress.json')
         ->and($files)->not->toHaveKey('quiz-results.json')
-        ->and(json_decode($files['pages.json'], true)['pages'][0])->toMatchArray(['title' => 'The first lesson', 'free_preview' => false]);
+        ->and(array_column(json_decode($files['pages.json'], true)['pages'], 'free_preview', 'title'))->toBe(['The first lesson' => false, 'A free lesson' => true]);
 
     $quizzes = json_decode($files['quizzes.json'], true)['quizzes'];
     expect($quizzes)->toHaveCount(1)

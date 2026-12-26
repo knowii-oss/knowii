@@ -153,7 +153,7 @@ class ProgramApiController extends Controller
      *
      * A program opens nothing: `can_open` says whether you can read the target of the step. An open step has `target`: the
      * page (`cuid`, `slug`, and the `space`) or the address (`url`), and its `title` is the one of the program, else the one
-     * of the page. A closed step has no `target`, and a `title` only when the program gives one. It has `locked_space` when
+     * of the page. `space` has a `cuid` and a `slug`, and the `slug` only for a free preview of a space that is hidden for you. A closed step has no `target`, and a `title` only when the program gives one. It has `locked_space` when
      * the managers of its space show the space locked to you.
      *
      * `counts` also has `closed`: the required steps that you cannot open. An optional step and a step whose target was
