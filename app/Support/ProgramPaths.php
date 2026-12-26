@@ -73,7 +73,7 @@ final class ProgramPaths
         CommunityRoles::withKnownAdminsIn($communities, [$reader->id], static function () use ($reader, $stages, $ids, $communities, $manages): void {
             $views = self::viewsOf($reader, $ids, $communities, $manages);
             foreach ($stages as $stage) {
-                self::show($stage, $views, $manages);
+                self::show($reader, $stage, $views, $manages);
             }
         });
 
@@ -82,8 +82,8 @@ final class ProgramPaths
 
     /**
      * Puts the numbers of a list on its programs (`Program::$counts`), without the steps. They are the numbers that `load`
-     * gives to the same reader, but for how many steps are closed. One query for the numbers and one for the steps on hold;
-     * the spaces are read only when such a step exists (StepsOnHold)
+     * gives to the same reader, but for how many steps are closed. One query for the numbers and one for the steps on hold,
+     * and the rights of the reader when a step is an event or a course (StepsOnHold)
      *
      * @param  Collection<int, Program>  $programs
      * @param  bool  $manages  As for `load`
@@ -163,8 +163,8 @@ final class ProgramPaths
                     default => KnowiiProgramStepType::Page,
                 };
                 $target->setRelation('space', $space);
-                // The rule of an event is more than the one of its space: a draft is for few people
-                $canOpen = $readable->has($space->id) && ($target instanceof Event ? $gate->allows('view', $target->setRelation('community', $space->community)) : true);
+                // The rule of an event holds the one of its space, and more: a draft is for few people
+                $canOpen = $target instanceof Event ? $gate->allows('view', $target->setRelation('community', $space->community)) : $readable->has($space->id);
                 $views[$column][$target->id] = $canOpen ? ProgramStepView::open($type, $target) : ProgramStepView::closed($type, $locked->get($space->id));
             }
         }
@@ -175,7 +175,7 @@ final class ProgramPaths
     /**
      * @param  array<string, array<int, ProgramStepView>>  $views  By the column and the id of the target
      */
-    private static function show(ProgramStage $stage, array $views, bool $manages): void
+    private static function show(User $reader, ProgramStage $stage, array $views, bool $manages): void
     {
         foreach ($stage->steps as $step) {
             $step->readerManages = $manages;
@@ -184,6 +184,7 @@ final class ProgramPaths
                 ? ProgramStepView::link()
                 // The target can go between the read of the step and the read of the target
                 : $views[$column][$step->targetId() ?? 0] ?? ProgramStepView::gone($step->kind);
+            $step->readerReadsKind = ProgramTargets::canRead($reader, $step->view->type);
             // Nothing of a closed target stays on the model
             $target = $step->view->target;
             foreach (self::RELATIONS as $relationColumn => $relation) {

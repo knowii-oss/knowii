@@ -43,8 +43,8 @@ final readonly class ProgramContext
     ) {}
 
     /**
-     * One query, whatever the person started, and none for a visitor; a few more when a step before this one cannot be done
-     * now (StepsOnHold). A program that is unknown, a draft, of another community
+     * One query, whatever the person started, and none for a visitor; a few more when this step or one before it is an
+     * event or a space (StepsOnHold). A program that is unknown, a draft, of another community
      * or not started gives the same answer as no program.
      *
      * @param  array<array-key, array<array-key, string>|string|null>|string|null  $slug  The address, as the person wrote it
@@ -69,7 +69,7 @@ final readonly class ProgramContext
             ->orderByDesc('program_enrolments.last_activity_at')->orderByDesc('program_enrolments.id')
             ->select(['programs.*', 'program_steps.id AS step_id', 'program_steps.required AS step_required', 'program_steps.space_id AS step_space_id'])
             ->selectRaw('ARRAY('.self::upTo().' AND '.StepsOnHold::shown('other').') AS steps_until')
-            ->selectRaw('ARRAY('.self::upTo().' AND '.StepsOnHold::holding('other').') AS steps_on_hold', StepsOnHold::bindings($reader))
+            ->selectRaw('ARRAY('.self::upTo().' AND (other.event_id IS NOT NULL OR other.space_id IS NOT NULL)) AS steps_with_a_state')
             ->first();
         if ($found === null || Gate::forUser($reader)->denies('view', $found->setRelation('community', $community))) {
             return new self;
@@ -160,9 +160,9 @@ final readonly class ProgramContext
     private static function numberOf(User $reader, Program $found, int $stepId): ?int
     {
         $ids = static fn (string $column): array => is_string($list = $found->getAttribute($column)) ? array_map(intval(...), array_filter(explode(',', trim($list, '{}')))) : [];
-        // Only then more queries: most programs have no such step
-        $open = StepsOnHold::open($reader, $found->community, array_values($ids('steps_on_hold')));
-        $counting = array_diff($ids('steps_until'), $open);
+        // More queries only for these kinds. StepsOnHold keeps the ones that nobody can do now
+        $onHold = StepsOnHold::of($reader, $found->community, array_values($ids('steps_with_a_state')));
+        $counting = array_diff($ids('steps_until'), $onHold);
 
         return in_array($stepId, $counting, true) ? count($counting) : null;
     }

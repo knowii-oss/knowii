@@ -32,7 +32,7 @@ class ProgramProgressApiController extends Controller
 
     private const string NO_ABILITY = 'A token without the ability `programs:read`';
 
-    private const string NO_MARK = 'The step is not open for you, or the token cannot mark it: a lesson also needs the ability `pages:read`';
+    private const string NO_MARK = 'The step is not open for you, or the token cannot mark it: a lesson also needs the ability `pages:read`, and an event `events:read`';
 
     private const string NOT_STARTED = 'You did not start the program';
 
@@ -92,7 +92,7 @@ class ProgramProgressApiController extends Controller
      *
      * @throws AuthenticationException
      */
-    #[OpenApiResponse(403, 'The token cannot change this step: a lesson also needs the ability `pages:read`', type: self::MESSAGE)]
+    #[OpenApiResponse(403, 'The token cannot change this step: a lesson also needs the ability `pages:read`, and an event `events:read`', type: self::MESSAGE)]
     final public function unmark(Request $request, Community $community, Program $program, string $step): JsonResponse
     {
         $user = self::user($request);
@@ -109,7 +109,7 @@ class ProgramProgressApiController extends Controller
      *
      * @throws AuthenticationException
      */
-    #[OpenApiResponse(403, 'The token cannot mark a step of the stage: a lesson also needs the ability `pages:read`. Nothing is marked', type: self::MESSAGE)]
+    #[OpenApiResponse(403, 'The token cannot mark a step of the stage: a lesson and a whole course also need the ability `pages:read`, and an event `events:read`. Nothing is marked', type: self::MESSAGE)]
     #[OpenApiResponse(422, self::NOT_STARTED, type: self::MESSAGE)]
     final public function markStage(Request $request, Community $community, Program $program, string $stage): JsonResponse
     {
@@ -128,7 +128,7 @@ class ProgramProgressApiController extends Controller
     #[BodyParameter('steps', description: 'The `cuid` of each step to take back', required: true, type: 'list<string>')]
     #[BodyParameter('lessons', description: 'The `cuid` of each lesson to take back, of the steps that are a whole course', type: 'list<string>')]
     #[OpenApiResponse(400, 'A field has another shape: `errors` holds the messages by field', type: 'array{message: string, errors: array<string, list<string>>}')]
-    #[OpenApiResponse(403, 'The token cannot change a step of the list: a lesson also needs the ability `pages:read`', type: self::MESSAGE)]
+    #[OpenApiResponse(403, 'The token cannot change a step of the list: a lesson and a whole course also need the ability `pages:read`, and an event `events:read`', type: self::MESSAGE)]
     final public function unmarkStage(Request $request, Community $community, Program $program, string $stage): JsonResponse
     {
         $user = self::user($request);

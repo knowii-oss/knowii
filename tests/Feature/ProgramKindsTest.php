@@ -94,7 +94,7 @@ function kindStep(string $kind, string $state = 'there', bool $open = true, arra
     };
     if ($kind === 'course' && $state !== 'without a lesson') {
         // A section heading is no lesson
-        foreach ([KnowiiPageKind::Section, KnowiiPageKind::Page, KnowiiPageKind::Page] as $position => $pageKind) {
+        foreach ($state === 'with a heading only' ? [KnowiiPageKind::Section] : [KnowiiPageKind::Section, KnowiiPageKind::Page, KnowiiPageKind::Page] as $position => $pageKind) {
             Page::factory()->inSpace($target)->create(['kind' => $pageKind, 'position' => $position, 'title' => 'Lesson '.$position, 'created_at' => now()->subMonth()])->setRelation('space', $target);
         }
     }
@@ -197,8 +197,9 @@ test('a step counts, is opened and completes the program as the table says', fun
     if ($case['done']) {
         kindDone($step);
     }
-    // Another step, which is done: a program with nothing that counts is never complete
-    kindDone(kindStep('page'));
+    // Another step, which is left: "Continue" goes there when it passes this one
+    kindDone($other = kindStep('page'));
+    DB::table('program_marks')->where('page_id', $other->page_id)->delete();
 
     $programs = Program::query()->whereKey($this->program->id)->get();
     ProgramPaths::load(kindMember(), $programs, false);
@@ -211,8 +212,8 @@ test('a step counts, is opened and completes the program as the table says', fun
     expect($shown !== null)->toBe($case['shown'])
         ->and($program->counts->steps)->toBe($steps)
         ->and($program->counts->minutes)->toBe($steps * 10)
-        ->and($program->progress->done)->toBe($isDone ? 2 : 1)
-        ->and($program->progress->next?->id)->toBe($case['continue'] ? $step->id : null);
+        ->and($program->progress->done)->toBe($isDone ? 1 : 0)
+        ->and($program->progress->next?->id)->toBe($case['continue'] ? $step->id : $other->id);
     if ($shown !== null) {
         $answer = $shown->toResource()->resolve();
         // Only an open step says that nobody can do it now
@@ -224,7 +225,8 @@ test('a step counts, is opened and completes the program as the table says', fun
     ProgramPaths::counts(kindMember(), $list, false);
     expect($list->sole()->counts->steps)->toBe($steps)->and($list->sole()->counts->minutes)->toBe($steps * 10);
 
-    // The day of the completion: nothing that counts is left
+    // The day of the completion: nothing that counts is left, and the other step is done
+    kindDone($other);
     kindStart();
     expect(ProgramEnrolment::query()->sole()->completed_at !== null)->toBe(! $case['counts'] || $isDone);
 
@@ -273,6 +275,34 @@ test('an event that gets its replay is a step again, and a completed program sta
     expect($program->json('data.progress.completed_at'))->not->toBeNull()
         // Left, not new: the step was there before the day
         ->and($program->json('data.progress.new_steps'))->toBe(0);
+});
+
+test('an undo takes the day back when nothing that counts is left', function () {
+    $event = kindStep('event', 'over');
+    kindStart();
+    kindCall('PUT', '/steps/'.$event->cuid.'/mark')->assertOk();
+    expect(kindCall('GET')->json('data.progress.completed_at'))->not->toBeNull();
+
+    $program = kindCall('DELETE', '/steps/'.$event->cuid.'/mark')->assertOk()->assertJsonPath('data.counts.steps', 0);
+    expect($program->json('data.progress'))->completed_at->toBeNull()->done->toBe(0);
+});
+
+test('"Continue" passes a draft for the people who write the program too, whatever its hours', function (string $state) {
+    $draft = kindStep('event', $state);
+    $draft->event->update(['state' => KnowiiEventState::Draft]);
+    $page = kindStep('page');
+    kindStart('owner');
+
+    expect(kindSteps('owner')[$draft->cuid])->can_open->toBeTrue()->counts->toBeFalse()
+        ->and(kindCall('GET', role: 'owner')->json('data.progress.next_step'))->toBe($page->cuid);
+})->with(['to come', 'now', 'replay', 'over']);
+
+test('a course with a section heading only does not count, in the path and in a list', function () {
+    $step = kindStep('course', 'with a heading only');
+    expect(kindSteps()[$step->cuid])->counts->toBeFalse()->course->toBe(['lessons' => 0, 'done' => 0, 'new_lessons' => 0]);
+    $list = Program::query()->whereKey($this->program->id)->get();
+    ProgramPaths::counts(kindMember(), $list, false);
+    expect($list->sole()->counts->steps)->toBe(0);
 });
 
 test('a page load writes the day when time makes the last step impossible', function () {
@@ -355,19 +385,17 @@ test('a closed event and a closed course answer the same whatever happens to the
     ['course', ['with lessons', 'without a lesson']],
 ]);
 
-test('a closed course says how many lessons the person did there, and nothing about the course', function () {
+test('a closed course says that the person did lessons there, without a number and with nothing about the course', function () {
     $step = kindStep('course', open: false);
+    expect(kindSteps()[$step->cuid])->not->toHaveKey('did_lessons');
     kindLessonDone(kindLessons($step)->first());
 
     $shown = kindSteps()[$step->cuid];
-    expect($shown['lessons_done'])->toBe(1)->and($shown['done'])->toBeFalse()->and($shown)->not->toHaveKeys(['course']);
-    expect($shown)->not->toHaveKeys(['target']);
+    expect($shown)->did_lessons->toBeTrue()->done->toBeFalse()->not->toHaveKeys(['course', 'target']);
 
-    // Every lesson that it has: the answer does not say so
-    kindDone(kindStep('page'));
-    $last = kindLessons($step)->last();
-    kindLessonDone($last);
-    expect(kindSteps()[$step->cuid])->lessons_done->toBe(2)->done->toBeFalse();
+    // One lesson or every one that it has: the same answer
+    kindLessonDone(kindLessons($step)->last());
+    expect(kindSteps()[$step->cuid])->toBe($shown);
 });
 
 test('an event that is a draft is for the people who can see it and write the program', function (string $role, ?array $expected) {
@@ -390,6 +418,84 @@ test('an event that is a draft is for the people who can see it and write the pr
     ['moderator', ['open' => false, 'state' => null, 'counts' => true]],
     ['owner', ['open' => true, 'state' => 'draft', 'counts' => false]],
 ]);
+
+test('the draft of a host who cannot open its space any more is a closed step for them', function () {
+    $draft = kindStep('event', 'draft', open: false);
+    $draft->event->update(['host_id' => $this->c['moderator']->id]);
+
+    expect(kindSteps('moderator')[$draft->cuid])->can_open->toBeFalse()->title->toBeNull()->not->toHaveKeys(['counts', 'event', 'target'])
+        ->and(kindCall('GET', role: 'moderator')->json('data.counts.steps'))->toBe(1);
+    $list = Program::query()->whereKey($this->program->id)->get();
+    ProgramPaths::counts(kindMember('moderator'), $list, true);
+    expect($list->sole()->counts->steps)->toBe(1);
+});
+
+/**
+ * A step of this kind whose target exists, with its target field and with what its answer has only for a reader of the kind
+ */
+dataset('kinds with their ability', [
+    'page' => ['page', 'pages:read', []],
+    'lesson' => ['lesson', 'pages:read', []],
+    'course' => ['course', 'pages:read', ['course']],
+    'event' => ['event', 'events:read', ['event']],
+    'resource' => ['resource', 'resources:read', ['resource_type']],
+    'space' => ['space', 'communities:read', []],
+]);
+
+test('a token gets the facts of a target with the ability to read its kind only', function (string $kind, string $ability, array $facts) {
+    $step = kindStep($kind, $kind === 'event' ? 'replay' : 'there');
+    $all = ['pages:read', 'events:read', 'resources:read', 'communities:read'];
+    $read = static fn (array $abilities, string $role = 'member'): array => kindCall('GET', role: $role, abilities: ['programs:read', ...$abilities])->assertOk()->json('data.stages.0.steps.0');
+    $full = $read($all);
+    expect($full['title'])->toContain(KIND_SECRET)->and($full)->toHaveKeys(['target', ...$facts])->and($read([$ability]))->toBe($full);
+
+    // The words of the program, and what the person did
+    $without = ['cuid' => $step->cuid, 'type' => $kind, 'title' => null, 'minutes' => 10, 'required' => true, 'only_if' => null, 'can_open' => true, 'target' => null, ...array_fill_keys($facts, null), 'done' => false, 'is_new' => false];
+    $others = array_values(array_diff($all, [$ability]));
+    expect($read($others))->toBe($without);
+    foreach (['owner', 'moderator'] as $role) {
+        expect($read($others, $role))->toBe([...$without, 'own_title' => null, 'target_title' => null, 'gone' => false]);
+    }
+
+    $step->update(['title' => 'Do this']);
+    $kind === 'lesson' ? kindLessonDone($step->page) : kindDone($step);
+    expect($read($others))->toBe([...$without, 'title' => 'Do this', 'done' => true]);
+})->with('kinds with their ability');
+
+test('without the ability, a token gets the same step whatever happens to the target', function (string $kind, array $states) {
+    $answers = [];
+    foreach ($states as $state) {
+        $step = kindStep($kind, $state, open: $state !== 'closed', space: $state === 'closed' ? ['name' => 'Advanced', 'show_locked' => true] : []);
+        if ($state === 'closed') {
+            kindLessonDone(kindLessons($step)->first());
+        }
+        $answer = collect(kindCall('GET', abilities: ['programs:read'])->assertOk()->json('data.stages.0.steps'))->firstWhere('cuid', $step->cuid);
+        unset($answer['cuid'], $answer['can_open']);
+        $answers[] = $answer;
+    }
+    expect(array_unique($answers, SORT_REGULAR))->toHaveCount(1);
+})->with([
+    ['event', ['to come', 'now', 'replay', 'over', 'cancelled']],
+    ['course', ['with lessons', 'without a lesson', 'closed']],
+]);
+
+test('a web address is a part of the program: a token needs no other ability for it', function () {
+    ProgramStep::factory()->inStage($this->stage)->create(['kind' => KnowiiProgramStepKind::Link, 'url' => 'https://example.com/read', 'title' => 'Read this']);
+    expect(kindCall('GET', abilities: ['programs:read'])->json('data.stages.0.steps.0'))->title->toBe('Read this')->target->toBe(['type' => 'link', 'url' => 'https://example.com/read']);
+});
+
+test('every answer with steps has the rule of the tokens: also the one of a mark and of a save', function () {
+    $step = kindStep('resource');
+    kindStart();
+    kindStart('owner');
+    $abilities = ['programs:read', 'programs:write', 'user:read'];
+    $marked = kindCall('PUT', '/steps/'.$step->cuid.'/mark', abilities: $abilities)->assertOk();
+    $saved = kindCall('PUT', '/path', ['stages' => [['cuid' => $this->stage->cuid, 'steps' => [['cuid' => $step->cuid]]]]], 'owner', $abilities)->assertOk();
+    foreach ([$marked, $saved] as $answer) {
+        expect($answer->json('data.stages.0.steps.0'))->target->toBeNull()->title->toBeNull()
+            ->and($answer->getContent())->not->toContain(KIND_SECRET);
+    }
+});
 
 test('a target that was deleted leaves its step to the managers, with the word for its kind', function (string $kind, string $type) {
     $step = kindStep($kind, 'deleted', more: ['title' => 'The third step']);
@@ -520,6 +626,45 @@ test('a token marks the lessons of a course only with the ability to read pages'
     expect(LessonProgress::query()->count())->toBe(2);
 });
 
+test('a token marks an event only with the ability to read events, and gets one answer whatever its state', function () {
+    $steps = array_map(static fn (string $state): ProgramStep => kindStep('event', $state), ['to come', 'now', 'over', 'cancelled']);
+    kindStart();
+    $messages = [];
+    foreach ($steps as $step) {
+        foreach (['PUT', 'DELETE'] as $method) {
+            $messages[] = kindCall($method, '/steps/'.$step->cuid.'/mark', abilities: ['programs:read', 'pages:read'])->assertForbidden()->json('message');
+        }
+    }
+    expect(array_unique($messages))->toBe(['This token cannot mark this step: it needs the ability events:read']);
+
+    // Also a stage whose events cannot be marked now
+    $steps[1]->delete();
+    kindCall('PUT', '/stages/'.$this->stage->cuid.'/marks', abilities: ['programs:read'])->assertForbidden();
+    kindCall('PUT', '/steps/'.$steps[2]->cuid.'/mark', abilities: ['programs:read', 'events:read'])->assertOk();
+});
+
+test('a mark locks the space of its item, then the item, then writes', function (string $kind) {
+    $step = kindStep($kind, $kind === 'event' ? 'now' : 'there');
+    kindStart();
+    $table = ['event' => 'events', 'resource' => 'community_resources'][$kind];
+    $locks = [];
+    DB::listen(function ($query) use (&$locks, $table, $step) {
+        $name = match (1) {
+            preg_match('/from "spaces" .* order by "id" asc for key share$/', $query->sql) => 'space',
+            preg_match('/from "'.$table.'" .* order by "id" asc for key share$/', $query->sql) => 'item',
+            preg_match('/^insert into "program_marks"/', $query->sql) => 'mark',
+            default => null,
+        };
+        if ($name !== null) {
+            $locks[] = $name;
+            expect($query->toRawSql())->toMatch('/\b'.$step->targetId().'\b/');
+        }
+    });
+    kindCall('PUT', '/steps/'.$step->cuid.'/mark')->assertOk();
+
+    expect($locks)->toBe(['space', 'item', 'mark']);
+})->with(['event', 'resource']);
+
 test('an item that somebody deletes during the mark is not found', function (string $kind) {
     $step = kindStep($kind, $kind === 'event' ? 'now' : 'there');
     kindStart();
@@ -582,12 +727,14 @@ test('"Continue" goes on with the lesson that was open last, and with the first 
     $step = kindStep('course');
     kindStart();
     [$first, $second] = kindLessons($step)->all();
-    $lesson = fn (): string => kindSteps()[$step->cuid]['target']['lesson']['slug'];
+    $lesson = fn (): array => kindSteps()[$step->cuid]['target']['lesson'];
+    // The words say the lesson that opens
+    $of = static fn (Page $page): array => ['slug' => $page->slug, 'title' => $page->title];
 
     app(FollowsPrograms::class)->visited(kindMember(), $this->program, $step->id, $second->id);
-    expect($lesson())->toBe($second->slug);
+    expect($lesson())->toBe($of($second));
     app(TracksLessonProgress::class)->complete(kindMember(), $second);
-    expect($lesson())->toBe($first->slug);
+    expect($lesson())->toBe($of($first));
 
     // Another step keeps it
     app(FollowsPrograms::class)->visited(kindMember(), $this->program, $step->id);
@@ -733,6 +880,43 @@ test('a path takes the same number of queries for 3 steps and for 60, with every
     // The account is read by the test
     expect($queries[0][0] - 1)->toBeLessThanOrEqual(15)->and($queries[0][1] - 1)->toBeLessThanOrEqual(4);
 })->with(['member', 'moderator', 'owner']);
+
+test('a closed event and a closed course take the same queries in each state, in the path, in a list and in the line of a page', function (string $kind, array $states, string $role) {
+    // The first step of its kind in the program, and no other that asks for the rights of the reader
+    $step = kindStep($kind, $states[0], open: false);
+    $page = kindStep('page');
+    kindStart($role);
+    $count = static function (Closure $read): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $read();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    // The first visit of the day writes its date
+    kindVisit(kindPageUrl($page, false), $role);
+
+    $queries = [];
+    foreach ($states as $state) {
+        if ($kind === 'event') {
+            $step->event->update(['state' => KnowiiEventState::Published, 'replay_url' => null, ...kindEvent($state)]);
+        } elseif ($state === 'without a lesson') {
+            Page::query()->where('space_id', $step->space_id)->delete();
+        }
+        $programs = static fn (): Collection => Program::query()->whereKey(test()->program->id)->with('community')->get();
+        $queries[] = [
+            $count(fn () => ProgramPaths::load(kindMember($role), $programs(), $role !== 'member')),
+            $count(fn () => ProgramPaths::counts(kindMember($role), $programs(), $role !== 'member')),
+            $count(fn () => kindVisit(kindPageUrl($page, false), $role)->assertOk()->assertJsonPath('props.inProgram.step', 2)),
+        ];
+    }
+
+    expect(array_unique($queries, SORT_REGULAR))->toHaveCount(1);
+})->with([
+    ['event', ['to come', 'now', 'replay', 'over', 'cancelled']],
+    ['course', ['with lessons', 'without a lesson']],
+])->with(['member', 'moderator']);
 
 /**
  * A program with one step on hold of each kind: in a space of every member, in one that a group opens, in one whose space group

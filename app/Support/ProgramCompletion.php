@@ -33,7 +33,7 @@ final class ProgramCompletion
         // A draft waits: the next page load after its publication writes the day
         $open = self::enrolments($user, $programIds)->whereNull('completed_at')
             ->whereIn('program_id', DB::table('programs')->where('state', '!=', KnowiiProgramState::Draft)->select('id'));
-        $complete = self::among($user, $open, static fn (Program $program): bool => $program->progress?->isComplete($program) === true);
+        $complete = self::among($user, $open, self::isComplete(...));
         if ($complete !== []) {
             self::enrolments($user, $complete)->whereNull('completed_at')->update(['completed_at' => $at]);
         }
@@ -51,8 +51,8 @@ final class ProgramCompletion
     }
 
     /**
-     * The person took back the marks of these moments: the day that one of them wrote goes with it, when a step is left to
-     * do now. An older or a newer mark never takes the day away, and no mark does it after a day: the person completed the
+     * The person took back the marks of these moments: the day that one of them wrote goes with it, when the program is not
+     * complete any more. An older or a newer mark never takes the day away, and no mark does it after a day: the person completed the
      * program then. The caller holds the person and the programs (ProgramLocks)
      *
      * @param  list<int>  $programIds
@@ -65,8 +65,13 @@ final class ProgramCompletion
         }
 
         $undone = self::enrolments($user, $programIds)->whereIn('completed_at', $moments)->where('completed_at', '>', now()->subHours(self::UNDO_HOURS));
-        $stay = self::among($user, clone $undone, static fn (Program $program): bool => $program->progress?->done === $program->counts?->steps);
+        $stay = self::among($user, clone $undone, self::isComplete(...));
         $undone->whereNotIn('program_id', $stay)->update(['completed_at' => null]);
+    }
+
+    private static function isComplete(Program $program): bool
+    {
+        return $program->progress?->isComplete($program) === true;
     }
 
     /**

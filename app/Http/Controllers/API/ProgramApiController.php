@@ -61,7 +61,7 @@ class ProgramApiController extends Controller
 
     private const string WRONG_FIELD = 'A field has another shape: `errors` holds the messages by field';
 
-    private const string STAGES_TYPE = 'list<array{cuid?: string, title?: string|null, text?: string|null, result?: string|null, steps: list<array{cuid?: string, target?: array{type: "page"|"link", cuid?: string, url?: string}, title?: string|null, minutes?: int|null, required?: bool, only_if?: string|null}>}>';
+    private const string STAGES_TYPE = 'list<array{cuid?: string, title?: string|null, text?: string|null, result?: string|null, steps: list<array{cuid?: string, target?: array{type: "page"|"course"|"event"|"resource"|"space"|"link", cuid?: string, url?: string}, title?: string|null, minutes?: int|null, required?: bool, only_if?: string|null}>}>';
 
     private const string STAGES_WITH_WORDS = 'The path, with the words of the program in one save: the body of `PUT .../path`, with its rules. Without it, the path stays';
 
@@ -142,10 +142,12 @@ class ProgramApiController extends Controller
      * `is_new` when it came after your start. `can_start` says whether you can start the program.
      *
      * The people who write the programs also get `state`, `version`, and for each step `own_title` (the title as the program
-     * gives it, or null), `target_title` (the title of the page; null for a link and a step that you cannot open) and `gone` (the target was deleted; the members do not get this step).
+     * gives it, or null), `target_title` (the title of the target; null for a link and a step that you cannot open) and `gone` (the target was deleted; the members do not get this step).
      *
-     * `programs:read` is enough for the titles and the addresses of what the open steps point at. The content needs the
-     * ability of its kind.
+     * A token gets what a step points at with the ability to read its kind only: `pages:read` for a page, a lesson and a
+     * course, `events:read`, `resources:read`, and `communities:read` for a space. Without it, `target`, `event`, `course` and
+     * `resource_type` are null, and `title` is the one that the program gives, or null. The place, the type, the time and your
+     * own `done` are always there. A web address is a part of the program.
      *
      * @throws AuthenticationException
      */

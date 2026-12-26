@@ -226,7 +226,7 @@ One table holds every case, for a required step. The tests of the count, of the 
 | A closed course                              | yes   | yes    | no                  | no                 | no                     |
 | A closed course without a lesson             | yes   | yes    | no                  | no                 | no                     |
 
-A closed course has no state for the person who did all its lessons: "done" would say how many lessons it has now. The page says "You did 8 lessons here."
+A closed course has no state for the person who did all its lessons: "done" would say how many lessons it has now. The page says "You did lessons here.", without a number.
 
 A stage is done when its counting steps are done and it has one. The tick "I have the result" is the word of the person about the result. It does not decide on the stage.
 
@@ -240,7 +240,7 @@ A step is a candidate when it is open, not done, and can be done now: it is not 
 2. The first required candidate of the stage of that step, then of the later stages, then of the earlier ones.
 3. Without a last step: the first required candidate of the path.
 
-In a course step it opens the lesson that was open last there, when it is not done, else the first lesson that is not done.
+In a course step it opens the lesson that the person opened last in this program, when it is in this course and not done, else the first lesson that is not done. The last lesson is one pointer per program, not one per course.
 
 When there is no candidate, the page says what is true:
 
@@ -296,8 +296,10 @@ A closed step gives: its place, its type, its minutes, whether it is required, i
 
 Two exceptions, both already known to this person:
 
-1. **Their own data.** A step that they did shows as done. A closed course shows no state, only "You did 8 lessons here."
+1. **Their own data.** A step that they did shows as done. A closed course shows no state and no number, only "You did lessons here.": one lesson or all of them give the same line.
 2. **A space shown locked.** When `viewLocked` passes for the space, the answer holds `locked_space`, the shape of ADR 0082 and nothing more, and the row has "How to get access", a link to the lock screen. The row names the space: "Not open for you yet: it is in Writers circle", and the name of the link is "How to get access: Writers circle". The member sees that space with its lock in the navigation already.
+
+**A token.** A token gets the facts of a target only with the ability to read its kind: `pages:read` for a page, a lesson and a course, `events:read`, `resources:read`, and `communities:read` for a space. The facts are the title, the address, the dates, the state, the replay, the lessons and the type of a resource. Without the ability, a step has its place, its type, its minutes, its own title from the program, and whether the person did it. The other fields are null. A web address is a part of the program, so it needs no other ability. The session of the application has every ability. `ProgramTargets::canRead` is the one place of this rule, and `ProgramStepResource` applies it to every answer that has steps.
 
 The editor says beside the title of a step: "Everyone who sees this page reads this title, also people who cannot open the step."
 
@@ -400,10 +402,10 @@ The links of a program, "Continue" and "Next" add `?program=<slug>` to the addre
 **The other kinds** (S5) use the same marks: one at a time, and each press waits (point 8).
 
 1. **An event and a resource** have the same bar under their title and the same end before the comments. At 320 and 360 px the title starts at most 130 px under the top of the window, also before the picture of a resource. On an event, "Mark as done" and "Next:" are two buttons, because "Next" never marks it. The line above them says what is true now: "It starts on 14 January at 18:00. You can mark it from then on.", "Mark it when you were there.", "Mark it when you were there, or when you watched the replay.", "It is over and has no replay yet. Were you there? Then mark it. If not, your program does not wait for it." or "This event is cancelled. Your program does not wait for it."
-2. **A whole space** has everything in one bar above it, at each width, because a chat and a discussion have no end: the place, the words of the step, "Mark as done" and the way on. The bar opens to the steps. The way on is an arrow, and from 600 px the arrow has the title of the next step beside it. Its name and its tooltip are complete at each width: "Next: The weekly review, live, Event, 14 January, 18:00, 1 h, in Live sessions". It never says "Done", because it marks nothing.
-3. **A lesson of a whole course** shows both places, "Step 4 of 12, lesson 3 of 8", and the lessons are in the outline under the step of the course. "Done, next:" leads to the next lesson of the course, and marks the lesson, not the step. From the last lesson it leads back to a lesson that is left, then to the next step.
+2. **A whole space** has everything in one bar above it, at each width, because a chat and a discussion have no end: the place, the words of the step, "Mark as done" and the way on. As the last step, the bar has the words and the button of the end of every other step (points 4 and 6): "This is the last step.", "Go back to:" with the first step that is left, or "You completed this program." with "See the other programs". The bar opens to the steps. The way on is an arrow, and from 600 px the arrow has the title of the next step beside it. Its name and its tooltip are complete at each width: "Next: The weekly review, live, Event, 14 January, 18:00, 1 h, in Live sessions". It never says "Done", because it marks nothing.
+3. **A lesson of a whole course** shows both places, "Step 4 of 12, lesson 3 of 8", and the lessons are in the outline under the step of the course. "Done, next:" leads to the next lesson of the course, and marks the lesson, not the step. From the last lesson it leads back to a lesson that is left, then to the next step. The page of the course keeps the program in the address of each lesson.
 
-**Without the parameter**, the page is the page of today, with one quiet line of text under the header when a program that the person follows holds it: "Step 4 of Notes that work. Go on there." It has no number for an optional step. With several programs it is the one with the last activity, and a completed program gives no line. A long title is cut, so it takes two lines at most.
+**Without the parameter**, the page is the page of today, with one quiet line of text under the header when a program that the person follows holds it: "Step 4 of Notes that work. Go on there." An optional step, and one that nobody can do now, has no number: "A step of Notes that work." With several programs it is the one with the last activity, and a completed program gives no line. A long title is cut, so it takes two lines at most.
 
 **The pattern**: the outline beside the text, and the end of one thing leads to the next. **Calmer**: nothing starts by itself, and there is no countdown.
 
@@ -476,7 +478,7 @@ The whole editor works at 360 px. **The pattern**: one field that finds everythi
 2. **Error**: the page `Error` for a page. For an action, a toast in the words of the application, and the control goes back: signed out (with "Sign in"), closed or gone, a page that is too old, too many changes at once, and "This did not work. Try again in a moment." The message of the server shows only for a rule that the server alone knows.
 3. **Offline**: a page that is open stays, and can be read to its end. A press on a link shows the toast of the application, "Could not reach the server. Check your connection, then try again." (`LostConnection`). In the editor: "Not saved: no connection. Your changes are still here." Nothing is kept to be sent later.
 4. **Access lost while a page is open**: the shell does what it does today ("You no longer have access to this page.").
-5. **A manager changes the program**: the page loads it again after the live event. The scroll and the open stages stay.
+5. **A manager changes the program**: the page loads it again after the live event. The scroll and the open stages stay. A change of a target alone (the hours of an event, a new replay) shows at the next load of the page: the live event is about the programs and the spaces.
 6. **A manager deletes the program, or puts it back to draft, while a member reads it** (S8): "This program is not here any more.", then the catalog. It is not the sentence of point 4: the person lost no access.
 
 ### 6.7 Keyboard, screen reader, forced colors, zoom
@@ -546,10 +548,10 @@ Paths are under `/api/v1/communities/{community}`, with cuids.
 | `POST /programs/{program}/archive`, `POST /programs/reorder`     | `programs:write` | The archive; the order of the catalog                                                                                                                 | S8    |
 | `GET /api/v1/user/programs`                                      | `programs:read`  | "Your programs"                                                                                                                                       | S8    |
 
-1. **Abilities.** `programs:read` is in the default set of a token, `programs:write` is not. The own progress needs the read ability only (ADR 0034, point 5). Marking lessons also needs `pages:read`. The picker needs `programs:write` and `pages:read`.
+1. **Abilities.** `programs:read` is in the default set of a token, `programs:write` is not. The own progress needs the read ability only (ADR 0034, point 5). The facts of a target, and the mark of a lesson and of an event, also need the ability to read the kind (5.2). The picker needs `programs:write`, and gives a kind with the ability to read it only.
 2. **Status codes.** 404 for a program that the caller cannot see, 403 for a member without `manage`, 400 for the shape of a body, 422 for a rule, 409 for a version. A target that the caller cannot read and one that does not exist get the same 422.
 3. **A target** is `{ "type": "page", "cuid": "..." }` or `{ "type": "link", "url": "..." }`. An entry with its `cuid` and without `target` keeps its target, so a manager can save a path with a step that they cannot open. A `cuid` that is not in the program gives a 422. In an entry with its `cuid`, each missing field keeps the stored value, and null clears it. An entry with a new target takes only the words of the request.
-4. **`ProgramStepResource`**: `cuid`, `type`, `title`, `minutes`, `required`, `only_if`, `can_open`, and for a person who started `done`, `is_new`. With `can_open`: `target` (cuid and slugs), the dates and the state of an event, the two numbers of a course. Without: `locked_space` or nothing. For a manager: `gone`, and `own_title`, the title of the program alone (null: the title of the target shows). To keep the title of the target, a client sends `own_title` back as `title`, or no `title`. For a manager: `own_title`, `gone`, and with `can_open` also `target_title`, the title of the page (S3).
+4. **`ProgramStepResource`**: `cuid`, `type`, `title`, `minutes`, `required`, `only_if`, `can_open`, and for a person who started `done`, `is_new`. With `can_open`: `target` (cuid and slugs), the dates and the state of an event, the two numbers of a course. Without: `locked_space` or nothing, and `did_lessons` for a closed course where the person did a lesson. For a token without the ability of the kind, the fields of the target are null (5.2). For a manager: `gone`, and `own_title`, the title of the program alone (null: the title of the target shows). To keep the title of the target, a client sends `own_title` back as `title`, or no `title`. For a manager: `own_title`, `gone`, and with `can_open` also `target_title`, the title of the page (S3).
 5. **`ProgramResource`**: the fields that the page shows, `can_start`, `counts`, and `progress` of the caller or null. For a manager: `state`, `door`, `access_groups`, `version`.
 6. Each route has its OpenAPI text, its Bruno request, its mirror in `libs/common/src/lib/constants.ts` and its row in `ApiTokenAbilitiesTest`, in its slice. The parameters `program`, `step` and `stage` go in the list of `SecretAddressesTest`.
 

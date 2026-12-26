@@ -340,6 +340,12 @@ test('a search finds the events, the resources and the spaces too, each with wha
     targetCall('owner', '/at', ['space' => $library->slug, 'event' => $event->slug])->assertNotFound();
 });
 
+test('an event of a day at most gives its minutes, a longer one gives none', function (int $minutes, ?int $given) {
+    targetEvent(targetSpace(['name' => 'Calendar', 'type' => KnowiiSpaceType::Events]), 'Notes camp', ['starts_at' => now()->startOfHour(), 'ends_at' => now()->startOfHour()->addMinutes($minutes)]);
+
+    expect(targetCall('owner', query: ['search' => 'camp'])->json('data.events.0.minutes'))->toBe($given);
+})->with([[1440, 1440], [1441, null], [3 * 1440, null]]);
+
 test('without a text the next events come first, then the ones that were last', function () {
     $calendar = targetSpace(['name' => 'Calendar', 'type' => KnowiiSpaceType::Events]);
     foreach (['Next month' => 30, 'Long ago' => -30, 'Tomorrow' => 1, 'Yesterday' => -1] as $title => $days) {
