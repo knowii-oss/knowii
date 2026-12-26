@@ -40,7 +40,7 @@ return new class extends Migration
             $table->string('state', 16)->default('draft');
             // The order of the list of programs
             $table->integer('position');
-            // One more at each save of the program or of its path
+            // One more at each change of the program or of its path
             $table->integer('version')->default(1);
             // Null while the program was never published
             $table->timestamp('published_at')->nullable();

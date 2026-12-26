@@ -173,6 +173,28 @@ test('a new target is a new row with the words of the request only, and a new ad
         ->and(array_intersect([$a->id, $b->id], [$new->id, $link->id]))->toBe([]);
 });
 
+test('null clears the minutes and the "only if" line of a step that stays', function () {
+    savePath([pathTo(pathPage(), ['title' => 'Read the guide', 'minutes' => 5, 'required' => false, 'only_if' => 'Only if you use a tablet'])]);
+    $step = storedPath()[0];
+
+    savePath([['cuid' => $step->cuid, 'minutes' => null, 'only_if' => null]]);
+
+    expect($step->refresh()->only(['title', 'minutes', 'required', 'only_if']))->toBe(['title' => 'Read the guide', 'minutes' => null, 'required' => false, 'only_if' => null]);
+});
+
+test('a save changes the stages and the steps of its own program only', function () {
+    $other = ProgramStage::factory()->ofProgram(Program::factory()->create(['community_id' => $this->community->id]))->create();
+    $step = ProgramStep::factory()->inStage($other)->create();
+    savePath([pathTo(pathPage()), pathTo(pathPage())]);
+
+    savePath([]);
+    app(SavesProgramPaths::class)->save($this->c['owner'], $this->program, ['stages' => []]);
+
+    expect($this->program->stages()->count() + count(storedPath()))->toBe(0)
+        ->and(ProgramStage::query()->pluck('id')->all())->toBe([$other->id])
+        ->and(ProgramStep::query()->pluck('id')->all())->toBe([$step->id]);
+});
+
 test('two steps can exchange their pages', function () {
     [$one, $two] = [pathPage(), pathPage()];
     savePath([pathTo($one), pathTo($two)]);
@@ -333,7 +355,36 @@ test('of two saves of one version, the second one changes nothing', function () 
 
     // The version of now, and no version at all
     expect(savePath([], version: 2)->version)->toBe(3)
-        ->and(savePath([])->version)->toBe(4);
+        ->and(savePath([pathTo(pathPage())])->version)->toBe(4);
+});
+
+test('a save that changes nothing keeps the version, and each kind of change raises it', function () {
+    $page = pathPage();
+    savePath([pathTo($page, ['title' => 'First', 'minutes' => 5]), pathTo(pathPage())], ['text' => 'Why'], version: 1);
+    [$first, $second] = array_map(static fn (ProgramStep $step): string => $step->cuid, storedPath());
+    $version = fn (): int => $this->program->fresh()->version;
+
+    // The entries alone, and with every value that is stored already
+    expect(savePath([['cuid' => $first], ['cuid' => $second]], version: 2)->version)->toBe(2)
+        ->and(savePath([['cuid' => $first, ...pathTo($page, ['title' => 'First', 'minutes' => 5, 'required' => true, 'only_if' => null])], ['cuid' => $second]], ['text' => 'Why'], version: 2)->version)->toBe(2)
+        ->and($version())->toBe(2);
+
+    savePath([['cuid' => $second], ['cuid' => $first]]);
+    expect($version())->toBe(3);
+    savePath([['cuid' => $second], ['cuid' => $first]], ['text' => 'Why now']);
+    expect($version())->toBe(4);
+    savePath([['cuid' => $second], ['cuid' => $first], pathTo(pathPage())]);
+    expect($version())->toBe(5);
+    savePath([['cuid' => $second], ['cuid' => $first]]);
+    expect($version())->toBe(6);
+    savePath([]);
+    app(SavesProgramPaths::class)->save($this->c['owner'], $this->program, ['stages' => []]);
+    expect($version())->toBe(8);
+
+    foreach ([[], ['title' => $this->program->title, 'outcome' => null, 'expected_version' => 8]] as $input) {
+        expect(app(UpdatesPrograms::class)->update($this->c['owner'], $this->program, $input)->version)->toBe(8);
+    }
+    expect(app(UpdatesPrograms::class)->update($this->c['owner'], $this->program, ['outcome' => 'Ten notes'])->version)->toBe(9);
 });
 
 test('the locks come in one order: the community, the program, the pages by their id, then the steps', function () {
@@ -398,6 +449,43 @@ test('a publication says each thing that stops it, then dates the first one only
     $this->travel(5)->minutes();
     expect($publish()->published_at->equalTo($date))->toBeTrue()
         ->and($this->program->fresh()->published_at->equalTo($date))->toBeTrue();
+});
+
+test('a second publication changes nothing, also when a step lost its page since the first one', function () {
+    $page = pathPage();
+    savePath([pathTo($page)]);
+    app(UpdatesPrograms::class)->update($this->c['owner'], $this->program, ['outcome' => 'Ten notes']);
+    $first = app(PublishesPrograms::class)->publish($this->c['owner'], $this->program);
+    $page->delete();
+    $this->travel(5)->minutes();
+
+    expect(app(PublishesPrograms::class)->publish($this->c['owner'], $this->program)->getAttributes())->toBe($first->fresh()->getAttributes());
+});
+
+test('a program that was published before keeps the date of the first publication', function (string $state) {
+    $date = now()->startOfSecond()->subWeek();
+    $this->program->update(['outcome' => 'Ten notes', 'state' => $state, 'published_at' => $date]);
+    savePath([pathTo(pathPage())]);
+
+    $published = app(PublishesPrograms::class)->publish($this->c['owner'], $this->program);
+
+    expect($published->state)->toBe(KnowiiProgramState::Published)
+        ->and($published->published_at->equalTo($date))->toBeTrue()
+        ->and($this->program->fresh()->published_at->equalTo($date))->toBeTrue();
+})->with(['draft', 'archived']);
+
+test('a create locks the community before it counts the programs and reads the last place', function () {
+    $statements = [];
+    DB::listen(function (QueryExecuted $query) use (&$statements) {
+        $statements[] = strtolower($query->sql);
+    });
+    app(CreatesPrograms::class)->create($this->c['owner'], $this->community, ['title' => 'Notes that work']);
+
+    $first = static fn (string $pattern): int => array_key_first(preg_grep($pattern, $statements)) ?? -1;
+    $order = [$first('/from "communities".* for update$/'), $first('/^select count\(\*\).* from "programs"/'), $first('/^select max\("position"\).* from "programs"/'), $first('/^insert into "programs"/')];
+    $sorted = $order;
+    sort($sorted);
+    expect($order)->not->toContain(-1)->toBe($sorted);
 });
 
 test('a new program is a draft at the end of the list, and its address stays', function () {

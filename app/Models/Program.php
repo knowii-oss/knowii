@@ -32,7 +32,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?string $description Plain text of several lines
  * @property KnowiiProgramState $state
  * @property int $position The order of the list of programs
- * @property int $version One more at each save of the program or of its path
+ * @property int $version One more at each change of the program or of its path
  * @property ?Carbon $published_at The first publication
  * @property Carbon $created_at
  * @property Carbon $updated_at
