@@ -11,6 +11,7 @@ use App\Enums\KnowiiMailKind;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
 use App\Models\AccessGroup;
 use App\Models\ChatMessage;
 use App\Models\Comment;
@@ -32,6 +33,11 @@ use App\Models\NotificationFollow;
 use App\Models\NotificationSpaceLevel;
 use App\Models\Page;
 use App\Models\Post;
+use App\Models\Program;
+use App\Models\ProgramEnrolment;
+use App\Models\ProgramMark;
+use App\Models\ProgramStage;
+use App\Models\ProgramStep;
 use App\Models\Quiz;
 use App\Models\QuizResult;
 use App\Models\Reaction;
@@ -254,6 +260,39 @@ test('the export holds the lessons that the member marked as done and their quiz
         ->and($activity['quiz_results'][0]['quiz'])->toBe($quiz->cuid)
         ->and($activity['quiz_results'][0]['best_score'])->toBe(100)
         ->and($files['README.txt'])->toContain('the lessons you marked as done, your quiz results');
+});
+
+test('the export holds the programs that the member started and their marks, and none of another member (#1864)', function () {
+    $f = userExportFixture();
+    $group = SpaceGroup::factory()->create(['community_id' => $f['community']->id]);
+    $open = Page::factory()->inSpace(Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Pages]))->create(['title' => 'The open guide']);
+    $closed = Page::factory()->inSpace(Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Pages, 'visibility' => KnowiiSpaceVisibility::Groups]))->create(['title' => 'The closed guide']);
+    $program = Program::factory()->published()->create(['community_id' => $f['community']->id, 'title' => 'Notes that work']);
+    $draft = Program::factory()->create(['community_id' => $f['community']->id, 'title' => 'The plan of the managers']);
+    $step = ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($program)->create())->create(['title' => 'The video']);
+    $f['community']->users()->updateExistingPivot($f['member']->id, ['role' => 'member']);
+    foreach ([$f['member'], $f['other']] as $index => $user) {
+        $mine = ['user_id' => $user->id, 'community_id' => $f['community']->id];
+        $day = '2025-03-0'.($index + 1).' 05:06:07';
+        ProgramEnrolment::query()->create([...$mine, 'program_id' => $program->id, 'started_at' => $day, 'last_activity_at' => $day, 'last_step_id' => $step->id, 'completed_at' => $day]);
+        foreach ([['page_id' => $open->id], ['page_id' => $closed->id], ['program_step_id' => $step->id]] as $item) {
+            ProgramMark::query()->create([...$mine, ...$item, 'marked_at' => $day]);
+        }
+    }
+    ProgramEnrolment::query()->create(['user_id' => $f['member']->id, 'community_id' => $f['community']->id, 'program_id' => $draft->id, 'started_at' => now(), 'last_activity_at' => now()]);
+
+    $files = runUserExport($f['member']);
+    $activity = json_decode($files['activity.json'], true);
+
+    expect($activity['programs'])->toHaveCount(2)
+        ->and($activity['programs'][0])->toMatchArray(['community' => $f['community']->cuid, 'program' => $program->cuid, 'program_title' => 'Notes that work', 'last_step' => $step->cuid])
+        ->and($activity['programs'][0]['completed_at'])->toStartWith('2025-03-01T05:06:07')
+        // A draft: the words of the managers stay with them
+        ->and($activity['programs'][1])->toMatchArray(['program' => $draft->cuid, 'program_title' => null, 'completed_at' => null])
+        ->and(array_map(static fn (array $row): array => [$row['page'], $row['step'], $row['title']], $activity['program_marks']))
+        ->toBe([[$open->cuid, null, 'The open guide'], [$closed->cuid, null, null], [null, $step->cuid, 'The video']])
+        ->and($files['activity.json'])->not->toContain('2025-03-02T05')->not->toContain('The plan of the managers')
+        ->and($files['README.txt'])->toContain('the programs that you started');
 });
 
 test('the export is one zip file under exports/ of the local disk, named after the username', function () {

@@ -62,6 +62,10 @@ return [
     // one value per membership and goes with it (a member who leaves or is removed) and with the account. Nothing accumulates, so
     // `retention:prune` has no step for it.
 
+    // The programs that a member started and what they marked in them (#1864, ADR 0085: `program_enrolments`, `program_marks`) live
+    // with the membership and with the account, or until the member takes them away. The step that was open last is one value,
+    // replaced each time. So they have no period of their own, and `retention:prune` has no step for them.
+
     // The proof of a new sign-in for the deletion of an account without a password (#1521, ADR 0052) has no period of its own:
     // `users.deletion_signed_in_at` is one time per account, replaced by each new proof, cleared by the deletion that uses it and
     // deleted with the account. It holds only services.oidc.fresh_sign_in_seconds. Nothing accumulates, so `retention:prune` has

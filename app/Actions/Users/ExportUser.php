@@ -35,6 +35,8 @@ use App\Models\NotificationFollow;
 use App\Models\NotificationSpaceLevel;
 use App\Models\Page;
 use App\Models\Post;
+use App\Models\ProgramEnrolment;
+use App\Models\ProgramMark;
 use App\Models\QuizResult;
 use App\Models\Reaction;
 use App\Models\Report;
@@ -55,6 +57,7 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -132,6 +135,8 @@ final class ExportUser implements ExportsUsers
                 'activity.json' => [[], [
                     'lessons_done' => $this->lessonsDone($user),
                     'quiz_results' => $this->quizResults($user),
+                    'programs' => $this->programs($user),
+                    'program_marks' => $this->programMarks($user),
                     'event_answers' => $this->eventAnswers($user),
                     'chat_space_read_markers' => $this->chatSpaceReadMarkers($user),
                     'conversation_read_markers' => $this->conversationReadMarkers($user),
@@ -440,6 +445,53 @@ final class ExportUser implements ExportsUsers
                 'page' => $progress->page->cuid,
                 'page_title' => $progress->page->title,
                 'completed_at' => $this->date($progress->completed_at),
+            ];
+        }
+    }
+
+    /**
+     * The programs that the person started (#1864). A program that is a draft again keeps its cuid here, without its title:
+     * its words are for the people who write it
+     *
+     * @return Generator<int, Row>
+     */
+    private function programs(User $user): Generator
+    {
+        $gate = Gate::forUser($user);
+        foreach (ProgramEnrolment::query()->where('user_id', $user->id)->with(['program.community', 'lastStep'])->lazyById(self::CHUNK) as $enrolment) {
+            yield [
+                ...$this->place($enrolment->community_id, null),
+                'program' => $enrolment->program->cuid,
+                'program_title' => $gate->allows('view', $enrolment->program) ? $enrolment->program->title : null,
+                'last_step' => $enrolment->lastStep?->cuid,
+                'started_at' => $this->date($enrolment->started_at),
+                'last_activity_at' => $this->date($enrolment->last_activity_at),
+                'completed_at' => $this->date($enrolment->completed_at),
+            ];
+        }
+    }
+
+    /**
+     * The pages and the web addresses that the person marked as done in a program (#1864). The title only while the person can
+     * read the page, or see the program of the address
+     *
+     * @return Generator<int, Row>
+     */
+    private function programMarks(User $user): Generator
+    {
+        $gate = Gate::forUser($user);
+        foreach (ProgramMark::query()->where('user_id', $user->id)->with(['page.space.community', 'page.space.accessGroups', 'page.space.spaceGroup.accessGroups', 'step.stage.program.community'])->lazyById(self::CHUNK) as $mark) {
+            [$page, $step] = [$mark->page, $mark->step];
+            yield [
+                ...$this->place($mark->community_id, $page?->space),
+                'page' => $page?->cuid,
+                'step' => $step?->cuid,
+                'title' => match (true) {
+                    $page !== null => $gate->allows('view', $page->space) ? $page->title : null,
+                    $step !== null => $gate->allows('view', $step->stage->program) ? $step->title : null,
+                    default => null,
+                },
+                'marked_at' => $this->date($mark->marked_at),
             ];
         }
     }
@@ -1304,7 +1356,7 @@ final class ExportUser implements ExportsUsers
         $descriptions = [
             'account.json' => 'your account and your profile, with the choice of who sees each profile field, and the accounts of other providers that you connected to sign in (the provider, your identifier there and the dates), with the entitlement keys that the provider reported for you and the date of the last check, your time zone, the date of your last visit (a date, no hour), your choice to be in the member lists and your choice of pop-ups, whether the notification emails to your address are stopped after a report of our mail provider (the reason, the date, the address and the count of temporary failures), the groups of notification emails that you stopped (and when, for a stop with the link of an email), the communities whose notification emails you stopped (and when), and when you get notification emails (the rhythm, the quiet hours and the end of a pause)',
             'memberships.json' => 'your communities, your role and the state of your "Getting started" card in each (`getting_started`: open, hidden by you, or done; empty without a card), the communities you own, your access groups (and whether you were added by hand or by an entitlement rule), the tags that the managers of a community put on you (the name, who sees it: the members or the managers only, and the date), the invitations sent to your email address (with the access groups and the member tags that each gives when you join, whether it hides you from the member lists when you join, and whether our mail provider reported that the invitation email could not be delivered), the rows of the imports of invitations from a file with your address (the community, the date, whether the invitation hides you from the member lists, whether the invitation went out and why a row was refused), the communities where a manager removed you and where you cannot join again by yourself, and the invite links through which you joined a community (the community, the cuid and the name of the link, and the date)',
-            'activity.json' => 'the lessons you marked as done, your quiz results, your answers to events (the event by its identifier and its title, and your answer: yes, replay only or no), what you read in chat spaces and conversations, the members you blocked, where you were mentioned, your notifications (kind, community, the items by identifier, with the report that you sent or the decision about you, only the community for a new report that you could decide on, and the dates, never a text), the threads that you follow or muted and the level that you chose for each space, the date when you last visited each space, your API tokens, your sessions, the invitation emails that you sent in the last days (the community and the time), and the record of each email that we sent you (its kind, its state, its dates, the number that our mail provider gave it and the identifiers of the notifications and the conversations that it held, without its subject or its text)',
+            'activity.json' => 'the lessons you marked as done, your quiz results, the programs that you started (with the step that you opened last and the dates) and the steps that you marked as done in them, your answers to events (the event by its identifier and its title, and your answer: yes, replay only or no), what you read in chat spaces and conversations, the members you blocked, where you were mentioned, your notifications (kind, community, the items by identifier, with the report that you sent or the decision about you, only the community for a new report that you could decide on, and the dates, never a text), the threads that you follow or muted and the level that you chose for each space, the date when you last visited each space, your API tokens, your sessions, the invitation emails that you sent in the last days (the community and the time), and the record of each email that we sent you (its kind, its state, its dates, the number that our mail provider gave it and the identifiers of the notifications and the conversations that it held, without its subject or its text)',
             'posts.json' => 'your posts (Markdown)',
             'comments.json' => 'your comments (Markdown) on posts, resources and events, with the cuid and the title of what they answer',
             'pages.json' => 'the pages and lessons you wrote (Markdown)',
