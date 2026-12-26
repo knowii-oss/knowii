@@ -3,8 +3,8 @@ import { router } from '@inertiajs/react';
 import type { Community, Program, ProgramStep } from '@knowii/common';
 import { useAppData } from '@knowii/common';
 import { pageTitle } from '@/page-title';
+import { showWhyGone } from './mark-refusal';
 import { stepOfPage } from './program-steps';
-import { PROGRAM_WORDS } from './program-words';
 import type { ProgramFollow } from './use-program-progress';
 import { useProgramProgress } from './use-program-progress';
 
@@ -53,11 +53,13 @@ export function useProgramBeside(
 
   const isBeside = step !== null;
   const wasBeside = useRef(isBeside);
+  const programCuid = program?.cuid;
+  const lastCuid = useRef('');
   useEffect(() => {
     // Not after "Back" to the same page without the program in its address
     if (wasBeside.current && !isBeside && new URLSearchParams(window.location.search).has('program')) {
       if (!hasLeft) {
-        showToast({ severity: 'info', summary: PROGRAM_WORDS.notYourStep });
+        void showWhyGone(showToast, community, lastCuid.current);
       }
       // The program had the progress of the lesson
       router.reload({ only: ['progress', 'inProgram'] });
@@ -67,7 +69,8 @@ export function useProgramBeside(
       }
     }
     wasBeside.current = isBeside;
-  }, [isBeside, hasLeft, showToast]);
+    lastCuid.current = programCuid ?? lastCuid.current;
+  }, [isBeside, hasLeft, showToast, community, programCuid]);
 
   return program === null || step === null ? null : { program, step, follow };
 }

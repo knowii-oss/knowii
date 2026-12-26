@@ -424,6 +424,8 @@ describe('two managers', () => {
     expect(orderOf('gabcdefh')).toEqual(['you moved Step g to the first place']);
     expect(orderOf('bacdefgh')).toEqual(['you moved Step a after Step b']);
     expect(orderOf('cdabefhg')).toEqual(['you moved Step a, Step b, and Step g']);
+    expect(orderOf('defghabc')).toEqual(['you moved Step a, Step b, and Step c']);
+    expect(orderOf('efghabcd')).toEqual(['you moved 4 steps']);
     expect(orderOf('hgfedcba')).toEqual(['you moved 7 steps']);
     // What was removed is no move
     expect(orderOf('bcdefgh')).toEqual(['1 step removed: Step a']);

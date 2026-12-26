@@ -43,6 +43,12 @@ const quietLink =
 const OutsideWords = () => <span className="sr-only">(opens in a new tab)</span>;
 
 /**
+ * The programs with a step left on the page that is open. Such a page reads its program again after a change that began on another
+ * page, so it shows the end by itself
+ */
+const openWithToDo = new Set<string>();
+
+/**
  * The end of the page of a step (#1866, design 6.3): one large button to the next step, which also marks this one as done. Then
  * what it goes past, the mark alone and the step before.
  *
@@ -99,6 +105,16 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
     setHadToDo(true);
   }
   const isFinished = hadToDo && toDo.length === 0;
+  const hasToDo = toDo.length > 0;
+  useEffect(() => {
+    if (!hasToDo) {
+      return undefined;
+    }
+    openWithToDo.add(program.cuid);
+    return () => {
+      openWithToDo.delete(program.cuid);
+    };
+  }, [hasToDo, program.cuid]);
   // After the web address, this step can be the only one that is left
   const here = opened === undefined || (opened.done && !step.done && (wayFrom(opened).goesOn === null || isOnlyLeft(step))) ? step : opened;
   const { next, passed, left, goesOn } = wayFrom(here);
@@ -108,7 +124,8 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
   const numberOf = (one: ProgramStep) => PROGRAM_WORDS.thisStep(one.required ? stepNumber(program, one) : null);
   // Not when the step got there in another way
   const refusals = path.filter(({ cuid, done }) => cuid in refused && refused[cuid] !== done);
-  const quizWords = quiz !== null && here === step && !isDone(step) ? PROGRAM_WORDS.quiz[quiz] : null;
+  // Also after a mark by hand: the quiz stays the first thing to do in this lesson
+  const quizWords = quiz !== null && here === step ? PROGRAM_WORDS.quiz[quiz] : null;
   const marksHere = quizWords === null && !isDone(here) && !refusals.includes(here);
 
   // The control that had the focus went away with its state: the next one of this place takes it
@@ -139,10 +156,10 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
         }
       }
       if (after !== null && openLeft(after).length === 0 && openLeft(before).length > 0) {
-        // The page shows the end. A person who opened another page meanwhile gets a message
+        // The page shows the end, or the step of this program that the person opened meanwhile. Else a message says it
         goal.current = null;
-        if (!mounted.current && isComplete(after)) {
-          showToast({ severity: 'success', summary: PROGRAM_WORDS.completed });
+        if (!mounted.current && !openWithToDo.has(program.cuid)) {
+          showToast({ severity: 'success', summary: isComplete(after) ? PROGRAM_WORDS.completed : PROGRAM_WORDS.nothingOpen });
         }
       }
     }

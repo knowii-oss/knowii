@@ -50,6 +50,8 @@ const steps = [
 ];
 const doneOf = (all: ProgramStep[], cuids: string[]) => all.map((step) => ({ ...step, done: cuids.includes(step.cuid) }));
 const good = <T,>(data: T): ApiResult<T> => ({ ok: true, message: 'Done', data });
+const refusal = (status: number) => ({ ok: false as const, status, message: 'The text of the server', errors: {} });
+const LOST = 'Could not reach the server. Check your connection, then try again.';
 const bad = { ok: false as const, status: 422, message: 'This program is not published', errors: {} };
 
 const pageOf = (program: Program) => (
@@ -73,6 +75,8 @@ beforeEach(() => {
   vi.mocked(router.reload).mockReset();
   vi.mocked(router.visit).mockReset();
   vi.mocked(router.replaceProp).mockReset();
+  window.history.replaceState(null, '', '/programs.show/tests/notes-that-work');
+  vi.unstubAllGlobals();
 });
 
 describe('before the start (#1864)', () => {
@@ -122,6 +126,15 @@ describe('before the start (#1864)', () => {
     expect(router.visit).not.toHaveBeenCalled();
     expect(next).toHaveAttribute('href', LINK.url);
     await waitFor(() => expect(next).toHaveFocus());
+  });
+
+  it('says that the program is not started for a person who is signed out, with the way to the sign-in', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('')));
+    vi.spyOn(programs, 'start').mockResolvedValue(refusal(401));
+    show(followedOf(programOf(steps), { started_at: null }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start this program' }));
+    expect(await screen.findByText('The program is not started: you are signed out.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
   });
 
   it('says why a start did not work, and the button is there again', async () => {
@@ -394,6 +407,7 @@ describe('a started program (#1864)', () => {
 
     expect(await screen.findByText('You left this program.')).toBeInTheDocument();
     // This is the page that the link would open
+    expect(screen.queryByRole('link', { name: 'Open the program' })).toBeNull();
     expect(await screen.findByRole('button', { name: 'Start this program' })).toBeInTheDocument();
     expect(screen.queryByText('Start it first')).toBeNull();
   });
@@ -606,6 +620,42 @@ describe('"I know this already" (#1864)', () => {
     expect(await screen.findByText('The program changed. Try again.')).toBeInTheDocument();
     expect(screen.queryByText('Not found')).toBeNull();
     expect(router.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [0, LOST],
+    [401, 'You are signed out. Sign in, then try again.'],
+  ])('says why it did not work in the words of the application: %i', async (status, words) => {
+    vi.spyOn(programs, 'markStage').mockResolvedValue(refusal(status));
+    show(followedOf(programOf(steps)));
+    await userEvent.click(screen.getByRole('button', { name: 'I know this already' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Mark 3 steps as done' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(words);
+  });
+
+  it('shows the way back when the person left the program in another tab', async () => {
+    vi.spyOn(programs, 'markStage').mockResolvedValue(refusal(422));
+    vi.spyOn(programs, 'get').mockResolvedValue(good(programOf(steps, { can_start: true })));
+    show(followedOf(programOf(steps)));
+    await userEvent.click(screen.getByRole('button', { name: 'I know this already' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark 3 steps as done' }));
+    expect((await screen.findAllByText('You left this program.')).length).toBeGreaterThan(0);
+    expect(await screen.findByRole('button', { name: 'Start this program' })).toBeInTheDocument();
+    expect(screen.queryByText('The text of the server')).toBeNull();
+  });
+
+  it('says that the steps are still marked when "Undo" finds the person signed out', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('')));
+    vi.spyOn(programs, 'markStage').mockResolvedValue(
+      good({ data: followedOf(programOf(doneOf(steps, ['a', 'b', 'c']))), metadata: { marked: ['a', 'b', 'c'] } }),
+    );
+    vi.spyOn(programs, 'unmarkStage').mockResolvedValue(refusal(401));
+    show(followedOf(programOf(steps)));
+    await userEvent.click(screen.getByRole('button', { name: 'I know this already' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark 3 steps as done' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('These steps are still marked as done: you are signed out.')).toBeInTheDocument();
   });
 
   it('is not there for one step: its number is enough', () => {
@@ -821,6 +871,19 @@ describe('to leave a program (#1864)', () => {
     expect(await screen.findByText(`You did ${answers ? 2 : 1} of these 4 steps already.`)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start this program' })).toBeInTheDocument();
     expect(await screen.findByText(/^You left/)).toBeInTheDocument();
+  });
+
+  it.each([
+    [0, LOST],
+    [401, 'You are signed out. Sign in, then try again.'],
+    [403, 'You cannot do this any more.'],
+    [404, 'This program is not here any more.'],
+  ])('says why it did not work in the words of the application: %i', async (status, words) => {
+    vi.spyOn(programs, 'leave').mockResolvedValue(refusal(status));
+    show(followedOf(programOf(steps)));
+    await userEvent.click(screen.getByRole('button', { name: 'Leave this program' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Leave the program' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(words);
   });
 
   it('forgets nothing without the choice, and the choice is new each time', async () => {

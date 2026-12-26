@@ -64,7 +64,7 @@ interface Base {
 /**
  * The words that say why a save did not work. What the person wrote is still in the page in each case
  */
-function refusalText({ status, message }: Extract<ApiResult<never>, { ok: false }>, isNew: boolean): string {
+function saveRefusalText({ status, message }: Extract<ApiResult<never>, { ok: false }>, isNew: boolean): string {
   switch (status) {
     case 0:
       return 'Not saved: no connection. Your changes are still here.';
@@ -327,7 +327,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
         ? steps.size === 1
           ? `Not saved: ${first.text}`
           : `Not saved: ${steps.size} steps need a repair.`
-        : refusalText(result, isNew),
+        : saveRefusalText(result, isNew),
       field ?? firstOf(steps),
     );
   };

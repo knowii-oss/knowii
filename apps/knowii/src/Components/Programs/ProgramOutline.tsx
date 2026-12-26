@@ -27,15 +27,13 @@ export interface ProgramOutlineProps {
 }
 
 /**
- * A fold that opens at the end of the list comes into view, as much of it as the list can show. Only the list scrolls. The fold of
- * the current step is open from the start, and the list shows that step already
+ * A fold that opens comes into view, in the list and in the window, as much of it as there is room for. The fold of the current
+ * step is open from the start, and the list shows that step already
  */
-function showFold({ currentTarget: list, target: fold }: Event) {
-  if (!(list instanceof HTMLElement && fold instanceof HTMLDetailsElement) || !fold.open || fold.querySelector('[aria-current]')) {
-    return;
+function showFold({ target: fold }: Event) {
+  if (fold instanceof HTMLDetailsElement && fold.open && !fold.querySelector('[aria-current]')) {
+    fold.scrollIntoView({ block: 'nearest' });
   }
-  const [box, row] = [list.getBoundingClientRect(), fold.getBoundingClientRect()];
-  list.scrollTop += Math.max(0, Math.min(row.bottom - box.bottom, row.top - box.top));
 }
 
 /**

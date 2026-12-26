@@ -240,33 +240,45 @@ describe('the header and the outline of the program (#1866)', () => {
   });
 
   it.each([
-    ['a short fold: its end comes into view', 480, 80, 60],
-    ['a fold that is higher than the list: its start goes to the top', 480, 700, 380],
-    ['a fold that is in view already: nothing moves', 200, 80, 0],
-  ])('scrolls the list, not the page, to the optional steps that open: %s', async (_case, top, height, scrolled) => {
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const isFold = this.matches('.overflow-y-auto details');
-      const isCurrent = this.matches('[aria-current="page"]');
-      const [from, high] = isFold ? [top, height] : isCurrent ? [110, 40] : [100, 400];
-      return { top: from, height: high, bottom: from + high } as DOMRect;
-    });
-    show([A, B, { ...F, required: false }], 'b');
-    const list = outline().querySelector<HTMLElement>('.overflow-y-auto') as HTMLElement;
-    // The bar is open, as for the person who presses the fold
-    const whole = list.closest('details') as HTMLDetailsElement;
-    whole.open = true;
-    list.scrollTop = 0;
-    const fold = within(outline()).getByText('Optional (1)').closest('details') as HTMLDetailsElement;
-    act(() => {
-      fold.open = true;
-      fold.dispatchEvent(new Event('toggle'));
-    });
-    expect(list.scrollTop).toBe(scrolled);
+    ['the bar', false],
+    ['the column', true],
+  ])('shows the optional steps that the person opens in %s, and does not move for the fold of the current step', async (_layout, wide) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: wide, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
+    const { unmount } = show([A, B, { ...F, required: false }], 'b');
+    const open = () => {
+      const fold = within(outline()).getByText('Optional (1)').closest('details') as HTMLDetailsElement;
+      const whole = fold.parentElement?.closest('details');
+      if (whole) {
+        whole.open = true;
+      }
+      const list = fold.closest('.overflow-y-auto') as HTMLElement;
+      // The place of the current step, which the bar shows when it opens as a whole
+      list.scrollTop = 50;
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        return (this === list ? { top: 0, height: 400 } : { top: 0, height: 40 }) as DOMRect;
+      });
+      shown.mockClear();
+      act(() => {
+        fold.open = true;
+        fold.dispatchEvent(new Event('toggle'));
+      });
+      return { fold, list };
+    };
+    const { fold, list } = open();
+    expect(shown).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+    expect(shown.mock.contexts).toEqual([fold]);
+    expect(list.scrollTop).toBe(50);
     act(() => {
       fold.open = false;
       fold.dispatchEvent(new Event('toggle'));
     });
-    expect(list.scrollTop).toBe(scrolled);
+    expect(shown).toHaveBeenCalledTimes(1);
+    unmount();
+
+    show([A, B, { ...F, required: false }], 'f');
+    open();
+    expect(shown).not.toHaveBeenCalled();
   });
 
   it('leads to each open step with the program in the address, and a press there marks nothing', async () => {
@@ -1010,18 +1022,82 @@ describe('the last mark, wherever its step is in the path', () => {
     expect(end()).not.toHaveTextContent('open in another tab');
   });
 
-  it('is a message for a person who opened another page before the answer', async () => {
+  // The page is another one. Its messages stay
+  const elsewhere = (
+    <AppDataProvider>
+      <Toaster />
+    </AppDataProvider>
+  );
+
+  it.each([
+    ['the program is complete', [A, F], ['a', 'f'], 'You completed this program.', 'You did everything that is open for you.'],
+    ['a step is closed', [A, C, F], ['a', 'f'], 'You did everything that is open for you.', 'You completed this program.'],
+  ])('is a message for a person who opened another page before the answer: %s', async (_case, steps, done, words, others) => {
     const wait = later();
     vi.spyOn(programs, 'markStep').mockReturnValue(wait.promise);
-    const { rerender } = show([A, F], 'a', ['f']);
+    const { rerender } = show(steps, 'a', ['f']);
     await markIt();
-    rerender(
-      <AppDataProvider>
-        <Toaster />
-      </AppDataProvider>,
+    rerender(elsewhere);
+    await wait.answer(good(withDone(steps, done)));
+    expect(await screen.findByText(words)).toBeInTheDocument();
+    expect(screen.queryByText(others)).toBeNull();
+  });
+
+  it('is there once when the page that the person opened shows it', async () => {
+    const wait = later();
+    vi.spyOn(programs, 'markStep').mockReturnValue(wait.promise);
+    const steps = [A, F];
+    const { rerender } = show(steps, 'a', ['f']);
+    await markIt();
+    rerender(elsewhere);
+    // Its program is the one of before the answer
+    rerender(pageOf(withDone(steps, ['f']), 'f'));
+    await wait.answer(good(withDone(steps, ['a', 'f'])));
+    rerender(pageOf(withDone(steps, ['a', 'f']), 'f'));
+    expect(await screen.findAllByText('You completed this program.')).toHaveLength(1);
+    expect(end()).toHaveTextContent('You completed this program.');
+  });
+
+  it('comes back after an "Undo" in a program that was complete before', async () => {
+    const steps = [A, B, F];
+    server(steps, ['a', 'b', 'f']);
+    show(steps, 'a', ['a', 'b', 'f']);
+    await userEvent.click(within(end()).getByRole('button', { name: 'Undo' }));
+    await within(end()).findByText('Only this step is left.');
+    await markIt();
+    expect(await within(end()).findByText('You completed this program.')).toBeInTheDocument();
+  });
+
+  it('comes back to the step of the page after a web address, when that step is the only one left', async () => {
+    const steps = [A, E, F];
+    vi.spyOn(programs, 'markStep').mockImplementation(async (_community, _program, cuid) =>
+      cuid === 'a' ? bad : good(withDone(steps, ['e', 'f'])),
     );
-    await wait.answer(good(withDone([A, F], ['a', 'f'])));
-    expect(await screen.findByText('You completed this program.')).toBeInTheDocument();
+    show(steps, 'a', ['f']);
+    await userEvent.click(nextLink());
+    await within(end()).findByText(/open in another tab/);
+    await within(end()).findByText('Step 1 is not marked as done.');
+    await userEvent.click(nextLink());
+
+    expect(await within(end()).findByText('Only this step is left.')).toBeInTheDocument();
+    expect(end()).not.toHaveTextContent('open in another tab');
+    expect(within(end()).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('shows on an optional step when the person did the rest in another tab, with a step that is still closed', () => {
+    const steps = [A, { ...B, required: false }, C];
+    const { rerender } = show(steps, 'b');
+    rerender(pageOf(withDone(steps, ['a']), 'b'));
+    expect(end()).toHaveTextContent('You did everything that is open for you.');
+  });
+
+  it('is said by a screen reader: its words come into a region that was there before', async () => {
+    server([A, F], ['f']);
+    show([A, F], 'a', ['f']);
+    const regions = within(end()).getAllByRole('status');
+    await markIt();
+    const words = await within(end()).findByText('You completed this program.');
+    expect(regions).toContain(words.closest('[role="status"]'));
   });
 });
 
@@ -1045,14 +1121,27 @@ describe('a lesson with a quiz', () => {
     expect(nextLink()).toHaveClass('bg-secondary');
   });
 
-  it('can still be marked by hand, and is then like every other step', async () => {
+  it('can still be marked by hand. "Check my answers" stays the main button until the pass', async () => {
     server([A, B, F]);
     show([A, B, F], 'a', [], quizOf({ passed: false }));
     await userEvent.click(within(end()).getByRole('button', { name: 'Mark as done' }));
 
     expect(await within(end()).findByText('Step 1 is done')).toBeInTheDocument();
+    expect(nextLink()).toHaveTextContent(/^You did not pass the quiz yet\. Next: Link two notes/);
+    expect(nextLink()).not.toHaveClass('bg-secondary');
+    await userEvent.click(screen.getByRole('button', { name: 'Pass the quiz' }));
     expect(nextLink()).toHaveTextContent(/^Next: Link two notes/);
     expect(nextLink()).toHaveClass('bg-secondary');
+  });
+
+  it('forgets the answer to a quiz that a manager changed', async () => {
+    const changed = quizOf(null);
+    changed.quiz.quiz.updated_at = new Date('2026-12-22T10:00:00Z');
+    const { rerender } = show([A, B, F], 'a', [], quizOf(null));
+    await userEvent.click(screen.getByRole('button', { name: 'Pass the quiz' }));
+    expect(nextLink()).toHaveTextContent(/^Done, next:/);
+    rerender(pageOf(withDone([A, B, F]), 'a', changed));
+    expect(nextLink()).toHaveTextContent(/^You did not do the quiz\. Next:/);
   });
 
   it('says it on the last step too, where the mark is not the main button', () => {
@@ -1098,21 +1187,18 @@ describe('why a mark did not work, in the words of the application', () => {
   });
 
   it('leads to the sign-in, which comes back to this step, and marks nothing by itself', async () => {
-    const order: string[] = [];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (address: string) => {
-        order.push(address);
-        return new Response('');
-      }),
-    );
+    let answer: (response: Response) => void = () => undefined;
+    const ask = vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)));
+    vi.stubGlobal('fetch', ask);
     const mark = vi.spyOn(programs, 'markStep').mockResolvedValue(refusal(401));
     show([A, B], 'a');
     await userEvent.click(nextLink());
 
+    // The server keeps the last page that was asked for without a session, so the link waits for this answer
+    await waitFor(() => expect(ask).toHaveBeenCalledExactlyOnceWith(window.location.href, { headers: { Accept: 'text/html' } }));
+    expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+    await act(async () => answer(new Response('')));
     expect(await screen.findByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
-    // The server keeps the last address that was asked for without a session
-    expect(order).toEqual([window.location.href]);
     expect(window.location.search).toBe('?program=notes-that-work');
     expect(end()).toHaveTextContent('Step 1 is not marked as done.');
     expect(mark).toHaveBeenCalledTimes(1);
@@ -1125,6 +1211,14 @@ describe('why a mark did not work, in the words of the application', () => {
     show([A, B], 'a', ['a']);
     await userEvent.click(within(end()).getByRole('button', { name: 'Undo' }));
     expect(await screen.findAllByText('Step 1 is still marked as done: you are signed out.')).not.toHaveLength(0);
+  });
+
+  it('has no number for an optional step', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('')));
+    vi.spyOn(programs, 'markStep').mockResolvedValue(refusal(401));
+    show([A, { ...B, required: false }], 'b');
+    await userEvent.click(within(end()).getByRole('button', { name: 'Mark as done' }));
+    expect(await screen.findByText('This step is not marked as done: you are signed out.')).toBeInTheDocument();
   });
 
   it('keeps the text of the server for a rule that the server alone knows', async () => {
@@ -1200,7 +1294,35 @@ describe('what stays on the page (#1866)', () => {
     expect(within(outline()).getByText('2 of 3 steps done')).toBeInTheDocument();
   });
 
+  // The window gets the focus, the page reads the program again, and the server gives none
+  const NOT_YOURS = 'This page is not a step of your program any more.';
+  it('says that the person left the program in another tab, before any press', async () => {
+    const get = vi.spyOn(programs, 'get').mockResolvedValue(good(programOf([A, B], { can_start: true })));
+    const { rerender } = show([A, B], 'b');
+    rerender(pageOf(null, 'b'));
+
+    expect(await screen.findByText('You left this program.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open the program' })).toHaveAttribute('href', '/programs.show/notes-that-work');
+    expect(screen.queryByText(NOT_YOURS)).toBeNull();
+    expect(get).toHaveBeenCalledExactlyOnceWith('c1', 'p1');
+  });
+
+  it('says that the person signed out in another tab, with the way back to this step', async () => {
+    const ask = vi.fn().mockResolvedValue(new Response(''));
+    vi.stubGlobal('fetch', ask);
+    vi.spyOn(programs, 'get').mockResolvedValue({ ok: false, status: 401, message: 'Unauthenticated.', errors: {} });
+    const { rerender } = show([A, B], 'b');
+    rerender(pageOf(null, 'b'));
+
+    expect(await screen.findByText('You are signed out.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    expect(ask).toHaveBeenCalledExactlyOnceWith(window.location.href, { headers: { Accept: 'text/html' } });
+    expect(screen.queryByText(NOT_YOURS)).toBeNull();
+    expect(screen.queryByText('Unauthenticated.')).toBeNull();
+  });
+
   it('becomes the page of its space when the step leaves the program, and says it', async () => {
+    vi.spyOn(programs, 'get').mockResolvedValue(good(withDone([A])));
     const { rerender } = show([A, B], 'b');
     nextLink()?.focus();
     within(end())
