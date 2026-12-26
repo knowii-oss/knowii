@@ -53,6 +53,10 @@ const SpaceTreeEvents = {
 
 type SpaceTreeEvent = (typeof SpaceTreeEvents)[keyof typeof SpaceTreeEvents];
 
+// The programs that the members see changed (#1862): load them again (the payload only names the community). WARNING: aligned
+// with ProgramsChanged.php
+type ProgramEvent = 'community.programs.changed';
+
 // The members or the invitations of the community changed (#1242): load them again (the payload only names the community)
 type MemberEvent = 'community.members.changed';
 
@@ -141,7 +145,8 @@ export interface ModerationCasesChangedPayload {
 type CommunityEvent = (typeof CommunityEvents)[keyof typeof CommunityEvents];
 type ResourceEvent = (typeof ResourceEvents)[keyof typeof ResourceEvents];
 
-type CommunityChannelEvent = Exclude<CommunityEvent, typeof CommunityEvents.CREATED> | SpaceTreeEvent | MemberEvent | AccessGroupEvent;
+type CommunityChannelEvent =
+  Exclude<CommunityEvent, typeof CommunityEvents.CREATED> | SpaceTreeEvent | ProgramEvent | MemberEvent | AccessGroupEvent;
 // The resources of a resources space go to the channel of the space only (ADR 0015)
 type SpaceChannelEvent = ResourceEvent | SpaceContentEvent;
 
@@ -156,6 +161,8 @@ type EventPayloadMap = {
   [K in ResourceEvent]: ResourcePayload;
 } & {
   [K in SpaceTreeEvent]: { community_cuid: string };
+} & {
+  [K in ProgramEvent]: { community_cuid: string };
 } & {
   [K in MemberEvent]: { community_cuid: string };
 } & {

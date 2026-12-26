@@ -3,6 +3,7 @@
 namespace App\Actions\Programs;
 
 use App\Contracts\Programs\DeletesPrograms;
+use App\Events\Programs\ProgramsChanged;
 use App\Models\Program;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
@@ -21,5 +22,6 @@ class DeleteProgram implements DeletesPrograms
         $program->delete();
 
         Log::info('Program deleted', ['program' => $program->cuid]);
+        ProgramsChanged::announce($program);
     }
 }

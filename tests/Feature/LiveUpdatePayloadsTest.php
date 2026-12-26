@@ -16,6 +16,7 @@ use App\Events\Conversations\ConversationChanged;
 use App\Events\InvitationImports\InvitationImportChanged;
 use App\Events\ModerationCases\ModerationCasesChanged;
 use App\Events\Notifications\NotificationsChanged;
+use App\Events\Programs\ProgramsChanged;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Models\AccessGroup;
@@ -119,6 +120,7 @@ function liveUpdatesOfEachClass(): array
         // The queue of the team (#1394): built as a report builds it, for the people who may decide on the case
         ModerationCasesChanged::class => [ModerationCasesChanged::forCases($community, [ModerationCase::factory()->onPost($post)->create()])],
         NotificationsChanged::class => [new NotificationsChanged($c['member']->cuid, $community->cuid, 'cuidofanotification'), new NotificationsChanged($c['member']->cuid, $community->cuid)],
+        ProgramsChanged::class => [ProgramsChanged::for($community)],
         SpaceContentChanged::class => [
             SpaceContentChanged::forPost(SpaceContentChanged::POST_DELETED, $post),
             SpaceContentChanged::forPage(SpaceContentChanged::PAGE_DELETED, $page),
@@ -157,7 +159,7 @@ test('every live update carries identifiers only: each key is a cuid, a kind or 
             $seen++;
         }
     }
-    expect($seen)->toBe(30);
+    expect($seen)->toBe(31);
 });
 
 test('the payload is the same for every reader: it never depends on the account of the request', function () {

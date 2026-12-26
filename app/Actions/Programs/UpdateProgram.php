@@ -3,6 +3,7 @@
 namespace App\Actions\Programs;
 
 use App\Contracts\Programs\UpdatesPrograms;
+use App\Events\Programs\ProgramsChanged;
 use App\Models\Program;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +42,9 @@ class UpdateProgram implements UpdatesPrograms
         });
 
         Log::info('Program updated', ['program' => $saved->cuid, 'fields' => array_keys($validated)]);
+        if ($saved->wasChanged('version')) {
+            ProgramsChanged::announce($saved);
+        }
 
         return $saved;
     }
