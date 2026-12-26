@@ -20,7 +20,8 @@ export default function ConfirmPasswordPage() {
   const submit: FormEventHandler = (e) => {
     e.preventDefault();
     form.post(route(PASSWORD_CONFIRM_URL), {
-      onFinish: () => form.reset(),
+      // Not in onFinish: without an answer of the server, the password stays, and the person tries again
+      onError: () => form.reset(),
     });
   };
 
