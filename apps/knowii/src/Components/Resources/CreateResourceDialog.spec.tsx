@@ -94,6 +94,24 @@ describe('CreateResourceDialog', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['type', 'Type'],
+    ['level', 'Level'],
+  ])('gives the focus to the list of the %s when the server refuses the choice', async (field, label) => {
+    vi.spyOn(knowiiApiClient.resources, 'create').mockResolvedValue({
+      ok: false,
+      status: 400,
+      message: 'The input is not valid',
+      errors: { [field]: ['This choice is not possible'] },
+    });
+    renderDialog();
+    await fill('https://example.com/article', '');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+    expect(await screen.findByText('This choice is not possible')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText(label)).toHaveFocus());
+  });
+
   it('resets the form', async () => {
     renderDialog();
 

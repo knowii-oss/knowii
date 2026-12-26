@@ -152,6 +152,14 @@ export function MarkdownEditor({
 }: MarkdownEditorProps) {
   const baseId = useId();
   const [tab, setTab] = useState<Tab>('write');
+  // An error is about the text: the editor shows it again, so that the focus can go there (`useFocusOnRefusal`)
+  const [wasInvalid, setWasInvalid] = useState(invalid);
+  if (invalid !== wasInvalid) {
+    setWasInvalid(invalid);
+    if (invalid) {
+      setTab('write');
+    }
+  }
   // Compact only: the member opened the tabs, the toolbar and the hint
   const [toolsOpen, setToolsOpen] = useState(false);
   // The last rendered preview, and the Markdown it was rendered from: it is loading while they differ

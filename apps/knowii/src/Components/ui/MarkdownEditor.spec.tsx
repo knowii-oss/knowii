@@ -11,12 +11,14 @@ function Harness({
   images,
   initial = '',
   compact = false,
+  invalid = false,
 }: {
   renderPreview: (markdown: string, signal: AbortSignal) => Promise<string | null>;
   mentions?: MentionSource;
   images?: ImageUploader;
   initial?: string;
   compact?: boolean;
+  invalid?: boolean;
 }) {
   const [value, setValue] = useState(initial);
   return (
@@ -30,6 +32,7 @@ function Harness({
         mentions={mentions}
         images={images}
         compact={compact}
+        invalid={invalid}
       />
     </>
   );
@@ -80,6 +83,22 @@ describe('MarkdownEditor', () => {
     await waitFor(() => expect(screen.getByRole('tabpanel', { name: 'Preview' })).toContainHTML('<strong>hi</strong>'));
     expect(renderPreview).toHaveBeenCalledWith('**hi**', expect.any(AbortSignal));
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+  });
+
+  it('shows the text again when it has an error, and leaves the preview to the person after that', async () => {
+    const renderPreview = vi.fn().mockResolvedValue('<p>hi</p>');
+    const { rerender } = render(<Harness renderPreview={renderPreview} initial="hi" />);
+    const preview = screen.getByRole('tab', { name: 'Preview' });
+    await userEvent.click(preview);
+
+    rerender(<Harness renderPreview={renderPreview} initial="hi" invalid />);
+    expect(screen.getByRole('textbox', { name: 'Body' })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Write' })).toHaveAttribute('aria-selected', 'true');
+
+    await userEvent.click(preview);
+    expect(preview).toHaveAttribute('aria-selected', 'true');
+    rerender(<Harness renderPreview={renderPreview} initial="hi" />);
+    expect(preview).toHaveAttribute('aria-selected', 'true');
   });
 
   it('says when the preview fails', async () => {

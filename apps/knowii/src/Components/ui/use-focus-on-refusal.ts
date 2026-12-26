@@ -23,8 +23,8 @@ function controlOf(marked: HTMLElement): HTMLElement | null {
 
 /**
  * Gives the focus to the first field with an error, in the order of the page, and scrolls it to the middle of the screen:
- * the fixed bars and the buttons of a dialog never cover it. A closed `Collapsible` that holds the field opens. Nothing
- * happens when no field has an error.
+ * the fixed bars and the buttons of a dialog never cover it. A closed `Collapsible` that holds the field opens. A field that
+ * is still hidden is passed. Nothing happens when no field has an error.
  */
 export function focusFirstError(fields: HTMLElement | null): void {
   for (const marked of fields?.querySelectorAll<HTMLElement>(WITH_ERROR) ?? []) {
@@ -32,6 +32,10 @@ export function focusFirstError(fields: HTMLElement | null): void {
     if (control) {
       for (let section = control.closest('details'); section; section = section.parentElement?.closest('details') ?? null) {
         section.open = true;
+      }
+      // Hidden for another reason (the other tab of an editor): it cannot have the focus, and the next field gets it
+      if (typeof control.checkVisibility === 'function' && !control.checkVisibility()) {
+        continue;
       }
       control.focus({ preventScroll: true });
       control.scrollIntoView({ block: 'center' });

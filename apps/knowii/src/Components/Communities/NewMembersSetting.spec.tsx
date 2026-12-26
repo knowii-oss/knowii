@@ -540,6 +540,7 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
       await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Course members' })).toBeNull());
       expect(screen.getByRole('alert')).toHaveTextContent('No access group of the community matches');
       expect(box('Free tier')).toBeChecked();
+      await waitFor(() => expect(box('Free tier')).toHaveFocus());
     });
 
     it('shows a refusal of the whole list under the groups, tied to them', async () => {
@@ -551,6 +552,8 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
       expect(screen.getByRole('group', { name: 'Access groups for every new member' })).toHaveAccessibleDescription(
         'Whatever the way in: an invitation, an invite link or a join by themselves. The list is too long',
       );
+      // The first group that a person can choose
+      await waitFor(() => expect(screen.getAllByRole('checkbox').find((one) => !(one as HTMLInputElement).disabled)).toHaveFocus());
     });
 
     it('the refusal of a space goes when another space is chosen', async () => {

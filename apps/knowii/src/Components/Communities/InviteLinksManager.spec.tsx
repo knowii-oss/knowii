@@ -226,6 +226,22 @@ describe('InviteLinksManager (#1391)', () => {
     expect(within(dialog).getByRole('button', { name: 'Access groups and tags' })).toHaveFocus();
   });
 
+  it('gives the focus to the time of the end when the zone skips it, and sends nothing', async () => {
+    const create = vi.spyOn(knowiiApiClient.communities.inviteLinks, 'create');
+    renderManager();
+    await rowOf('Course buyers');
+    await userEvent.click(screen.getByRole('button', { name: 'New invite link' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New invite link' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Course buyers');
+    await userEvent.type(within(dialog).getByLabelText('Date'), '2027-03-28');
+    await userEvent.type(within(dialog).getByLabelText('Time'), '02:30');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create the link' }));
+
+    expect(await within(dialog).findByText(INVITE_LINK_WORDS.endsInvalid)).toBeInTheDocument();
+    await waitFor(() => expect(within(dialog).getByLabelText('Time')).toHaveFocus());
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('offers no group that a rule feeds, and says why', async () => {
     renderManager();
     await rowOf('Course buyers');

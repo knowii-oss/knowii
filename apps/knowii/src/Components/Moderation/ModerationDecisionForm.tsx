@@ -135,6 +135,10 @@ export function ModerationDecisionForm({
   const { register, control, handleSubmit, watch, formState, setError } = form;
   const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
   const [confirming, setConfirming] = useState<ModerationCaseDecisionInput | null>(null);
+  // The question about the member closes in some time and then gives the focus back: an answer that refuses comes before or
+  // after that, and the focus goes to the field after both
+  const asking = useRef(false);
+  const refusedMeanwhile = useRef(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -171,7 +175,11 @@ export function ModerationDecisionForm({
         }
       }
       setFailure(Object.keys(result.errors).length === 0 ? result.message : null);
-      refused();
+      if (asking.current) {
+        refusedMeanwhile.current = true;
+      } else {
+        refused();
+      }
       return;
     }
     if (result.status === 403 || result.status === 404) {
@@ -189,6 +197,7 @@ export function ModerationDecisionForm({
   const submit = handleSubmit((values) => {
     const input = toDecisionInput(values, options);
     if (input.remove_member === true) {
+      asking.current = true;
       setConfirming(input);
       return;
     }
@@ -309,6 +318,13 @@ export function ModerationDecisionForm({
       <ConfirmDialog
         open={confirming !== null}
         onClose={() => setConfirming(null)}
+        onAfterClose={() => {
+          asking.current = false;
+          if (refusedMeanwhile.current) {
+            refusedMeanwhile.current = false;
+            refused();
+          }
+        }}
         title={title}
         description={text}
         cancelLabel={MODERATION_WORDS.cancel}
