@@ -256,14 +256,14 @@ The check asks one method whether a step is open for a group, `isOpenFor(group, 
 3. The way to get access as a secondary button: the offer, else "How to get access" for a space that shows locked, else "Ask the team". Beside the primary one from a container of `@md`, under it below that.
 4. The description, then the path.
 
-| The first open lesson or page  | The primary button                                                                   |
-| ------------------------------ | ------------------------------------------------------------------------------------ |
-| Step 1                         | "Try the first lesson", "Try the first page"                                         |
-| A later step                   | "Try a free lesson", "Try a free page"                                               |
-| Some are done                  | "Go on with a free lesson", "Go on with a free page": the first one that is not done |
-| All are done                   | The way to get access. Above it: "You did every free step. What you did stays done." |
-| None, but another step is open | "Open the first step", as today                                                      |
-| Nothing is open                | The way to get access                                                                |
+| The first open lesson or page  | The primary button                                                                     |
+| ------------------------------ | -------------------------------------------------------------------------------------- |
+| Step 1                         | "Try the first lesson", "Try the first page"                                           |
+| A later step                   | "Try a free lesson", "Try a free page"                                                 |
+| Some are done                  | "Go on with a free lesson", "Go on with a free page": the first one that is not done   |
+| All are done                   | The way to get access. Above it: "You did every free lesson. What you did stays done." |
+| None, but another step is open | "Open the first step", as today                                                        |
+| Nothing is open                | The way to get access                                                                  |
 
 **A step** keeps its row of today. Each open lesson and page has the label "Free preview" after its type and time, whether the mark or its space opens it. A step of another kind and a closed step have no label. Nobody but a person who tries sees the label.
 
