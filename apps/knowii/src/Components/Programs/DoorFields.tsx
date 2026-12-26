@@ -138,9 +138,11 @@ function DoorGroups({
   // A chosen group that is not in the list was deleted meanwhile, or the list is not there: the person still sees it
   const rows: (ProgramDoorGroup & { members?: number | undefined; isDeleted?: boolean })[] = [
     ...(isLoaded ? groups.map(({ cuid, name, members_count }) => ({ cuid, name, members: members_count })) : []),
-    ...[...atFirst, ...chosen.filter(({ cuid }) => !atFirst.some((group) => group.cuid === cuid))]
-      .filter(({ cuid }) => !isLoaded || !groups.some((group) => group.cuid === cuid))
-      .map((group) => ({ ...group, isDeleted: isLoaded })),
+    // One that came after the list, with the version of another person, can be new: only one that was there before it is deleted
+    ...[
+      ...atFirst.map((group) => ({ ...group, isDeleted: isLoaded })),
+      ...chosen.filter(({ cuid }) => !atFirst.some((group) => group.cuid === cuid)),
+    ].filter(({ cuid }) => !isLoaded || !groups.some((group) => group.cuid === cuid)),
   ];
   const isChosen = (cuid: string) => chosen.some((group) => group.cuid === cuid);
   const describedBy = isWrong ? `${id}-groups-error` : undefined;
