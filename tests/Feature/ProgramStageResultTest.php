@@ -7,6 +7,7 @@ use App\Contracts\Programs\MarksProgramSteps;
 use App\Contracts\Programs\MarksStageResults;
 use App\Contracts\Programs\SavesProgramPaths;
 use App\Enums\KnowiiProgramState;
+use App\Models\Community;
 use App\Models\Program;
 use App\Models\ProgramEnrolment;
 use App\Models\ProgramMark;
@@ -189,3 +190,33 @@ test('a mark on a result writes no log line and sends no live event, and it is a
     expect($heard)->toBe([])->and(DB::table('programs')->where('id', $this->program->id)->first())->toEqual($row)
         ->and(ProgramEnrolment::query()->sole()->last_activity_at)->toEqual(now());
 });
+
+test('a person who started an archived program marks a result', function () {
+    resultStart();
+    $this->program->update(['state' => KnowiiProgramState::Archived]);
+
+    app(MarksStageResults::class)->mark($this->c['member'], $this->program->fresh(['community']), $this->stages[0]->cuid);
+
+    expect(ProgramMark::query()->sole()->program_stage_id)->toBe($this->stages[0]->id);
+});
+
+test('a stage that the member does not see takes no mark', function () {
+    resultStart();
+    $this->steps[1]->delete();
+
+    expect(fn () => app(MarksStageResults::class)->mark($this->c['member'], $this->program->fresh(['community']), $this->stages[1]->cuid))->toThrow(ModelNotFoundException::class)
+        ->and(ProgramMark::query()->count())->toBe(0);
+});
+
+test('the word about a result goes with the membership and with the account', function (Closure $leave) {
+    resultStart();
+    app(MarksStageResults::class)->mark($this->c['member'], $this->program->fresh(['community']), $this->stages[0]->cuid);
+    expect(ProgramMark::query()->count())->toBe(1);
+
+    $leave($this->community, $this->c['member']);
+
+    expect(ProgramMark::query()->count())->toBe(0);
+})->with([
+    'the membership' => [static fn (Community $community, User $member) => $community->removeUser($member)],
+    'the account' => [static fn (Community $community, User $member) => $member->forceDelete()],
+]);

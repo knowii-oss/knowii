@@ -95,6 +95,7 @@ test('each shape of a course gives its stages', function (array $pages, array $s
     'a section without a lesson' => [['#Collect', 'One', '#Empty', '#Connect', 'Two', '#The end'], [['Collect', ['One']], ['Connect', ['Two']]]],
     'twelve sections' => [array_merge(...array_map(fn (int $at): array => ['#Part '.$at, 'Lesson '.$at], range(1, 12))), array_map(fn (int $at): array => ['Part '.$at, ['Lesson '.$at]], range(1, 12))],
     'more than twelve sections' => [array_merge(...array_map(fn (int $at): array => ['#Part '.$at, 'Lesson '.$at], range(1, 13))), [[null, array_map(fn (int $at): string => 'Lesson '.$at, range(1, 13))]]],
+    'a long title with letters of more than one byte' => [['#'.str_repeat("\u{E9}", 101), 'One', '#Collect', 'Two'], [[str_repeat("\u{E9}", 99)."\u{2026}", ['One']], ['Collect', ['Two']]]],
     'a long title of a section' => [['#'.str_repeat('a', 150), 'One', '#Collect', 'Two'], [[str_repeat('a', 99).'…', ['One']], ['Collect', ['Two']]]],
 ]);
 
