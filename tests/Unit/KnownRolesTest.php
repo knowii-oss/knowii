@@ -30,6 +30,7 @@ test('only these classes read with a known role, and none of them changes a role
         'app/Support/MyEvents.php',
         'app/Support/NotificationAccess.php',
         'app/Support/NotificationMailItems.php',
+        'app/Support/PreviewAccess.php',
         'app/Support/ProgramPaths.php',
         'app/Support/ReadableSpaces.php',
         'app/Support/SpaceNotificationLevels.php',

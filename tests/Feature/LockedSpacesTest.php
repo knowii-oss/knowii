@@ -426,6 +426,29 @@ test('row 4: the props of the lock page are the community, the navigation, the l
         ->and($navigation[$space->cuid]['locked'])->toBeTrue();
 });
 
+test('the lock page names the free lessons of the space, and no other one (#1881, ADR 0086)', function () {
+    freePreviewSetUp($this);
+    $props = lockedInertiaPage(lockedPage($this->c['member'], hiddenWeb($this->course->slug), 'inertia')->assertForbidden())['props'];
+    $shared = array_keys(lockedInertiaPage(lockedPage($this->c['member'], route('dashboard'), 'inertia')->assertOk())['props']);
+
+    expect(array_values(array_diff(array_keys($props), $shared)))->toEqualCanonicalizing(['community', 'spaceGroups', 'space', 'lockScreen', 'freePreviews'])
+        ->and($props['freePreviews'])->toBe([
+            ['cuid' => $this->lesson->cuid, 'slug' => $this->lesson->slug, 'title' => 'What a text is for', 'type' => 'lesson'],
+            ['cuid' => $this->second->cuid, 'slug' => $this->second->slug, 'title' => 'Cut one third', 'type' => 'lesson'],
+        ])
+        ->and(json_encode($props))->not->toContain(PREVIEW_SECRET)->not->toContain($this->closed->cuid)->not->toContain($this->section->cuid)->not->toContain($this->last->cuid);
+
+    // The same list at the address of a closed lesson, in the order of the course
+    $this->second->update(['position' => 0]);
+    $at = lockedInertiaPage(lockedPage($this->c['member'], previewUrl($this->closed), 'inertia')->assertForbidden())['props'];
+    expect(array_column($at['freePreviews'], 'cuid'))->toBe([$this->second->cuid, $this->lesson->cuid]);
+
+    // A mark that goes leaves the list, and a space of another type has none
+    previewAsk($this->c['owner'], 'DELETE', previewMarkPath($this->second))->assertOk();
+    expect(array_column(lockedInertiaPage(lockedPage($this->c['member'], hiddenWeb($this->course->slug), 'inertia'))['props']['freePreviews'], 'cuid'))->toBe([$this->lesson->cuid])
+        ->and(lockedInertiaPage(lockedPage($this->c['member'], hiddenWeb(lockedSpaceIn($this->community)->slug), 'inertia'))['props']['freePreviews'])->toBe([]);
+});
+
 test('3.8: the lock page writes no visit; with the switch off the 403 of today; a reader of the space gets the space', function () {
     lockedPagesSetUp($this);
     $url = hiddenWeb($this->spaces['discussion']->slug);

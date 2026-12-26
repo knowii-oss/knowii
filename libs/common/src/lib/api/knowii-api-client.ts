@@ -112,6 +112,8 @@ import {
   COMMUNITY_SPACE_PAGES_API_PATH,
   COMMUNITY_SPACE_PAGES_ORDER_API_PATH,
   COMMUNITY_SPACE_PAGE_PROGRESS_API_PATH,
+  COMMUNITY_FREE_PREVIEW_DONE_API_PATH,
+  COMMUNITY_OWN_MARK_API_PATH,
   COMMUNITY_SPACE_PAGE_QUIZ_API_PATH,
   COMMUNITY_SPACE_PAGE_QUIZ_ATTEMPTS_API_PATH,
   COMMUNITY_SPACE_PROGRESS_API_PATH,
@@ -406,6 +408,8 @@ type OwnAccountSettings = z.infer<typeof ownAccountSettingsSchema>;
 const postListSchema = z.array(postSchema);
 const pagesPath = (communityCuid: string, spaceCuid: string, pageCuid = '', path = COMMUNITY_SPACE_PAGES_API_PATH) =>
   apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [SPACE_API_PARAM_SPACE]: spaceCuid, [SPACE_API_PARAM_PAGE]: pageCuid });
+const freePreviewPath = (path: string, communityCuid: string, pageCuid: string) =>
+  apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [SPACE_API_PARAM_PAGE]: pageCuid });
 const pageListSchema = z.array(pageSchema);
 const messagesPath = (communityCuid: string, spaceCuid: string, messageCuid = '', path = COMMUNITY_SPACE_MESSAGES_API_PATH) =>
   apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [SPACE_API_PARAM_SPACE]: spaceCuid, [SPACE_API_PARAM_MESSAGE]: messageCuid });
@@ -1167,6 +1171,31 @@ export const knowiiApiClient = {
           conversationPath(communityCuid, conversationCuid, COMMUNITY_CONVERSATION_PARTICIPATION_API_PATH),
           null,
           'Failed to leave the conversation.',
+        ),
+    },
+    /**
+     * The free previews (#1881, ADR 0086): what every member of the community reads, also without access to the space
+     */
+    freePreviews: {
+      /**
+       * Mark a free lesson as done, for yourself
+       */
+      markDone: (communityCuid: string, pageCuid: string): Promise<ApiResult<{ done: boolean }>> =>
+        apiRequest(
+          'put',
+          freePreviewPath(COMMUNITY_FREE_PREVIEW_DONE_API_PATH, communityCuid, pageCuid),
+          z.object({ done: z.boolean() }),
+          'Failed to mark the lesson as done.',
+        ),
+      /**
+       * Take your own mark back, also when the lesson is closed for you now
+       */
+      takeMarkBack: (communityCuid: string, pageCuid: string): Promise<ApiResult<undefined>> =>
+        apiRequest(
+          'delete',
+          freePreviewPath(COMMUNITY_OWN_MARK_API_PATH, communityCuid, pageCuid),
+          null,
+          'Failed to mark the lesson as not done.',
         ),
     },
     /**

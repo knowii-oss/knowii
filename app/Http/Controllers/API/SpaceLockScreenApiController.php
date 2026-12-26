@@ -38,7 +38,8 @@ class SpaceLockScreenApiController extends Controller
      * is no image) and `ways_in` (a list of `name`, `text` and
      * `url`, in their order). The people who write it also get `body` (the Markdown source), `image_upload_cuid`,
      * `show_locked` and `updated_at` (null when nothing was written yet). A member who reads the space and does not write
-     * its lock screen gets 404: there is no lock screen for them.
+     * its lock screen gets 404: there is no lock screen for them. The lessons of the space that every member reads are at
+     * `GET /communities/{community}/free-previews?space=`, with the cuid of this space.
      *
      * @throws AuthenticationException
      */

@@ -32,6 +32,8 @@ export const pageSchema = z.object({
   video: pageVideoSchema.nullable().optional(),
   // Lessons of a course space (#1335): whether the lesson has a quiz
   has_quiz: z.boolean().optional(),
+  // Every member of the community reads it (#1881, ADR 0086). For the people who manage the pages
+  free_preview: z.boolean().optional(),
   created_at: z.coerce.date(),
   updated_at: z.coerce.date(),
 });

@@ -1,4 +1,4 @@
-import type { Community, LockedSpace, NavigationSpaceGroup, SpaceLockScreen } from '@knowii/common';
+import type { Community, FreePreviewLink, LockedSpace, NavigationSpaceGroup, SpaceLockScreen } from '@knowii/common';
 import { COMMUNITY_URL, lockedSpaceEmoji } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
@@ -14,6 +14,8 @@ interface Props {
   // The locked shape of the space: the reload of the navigation reads it again (CommunityShell)
   space: LockedSpace;
   lockScreen: SpaceLockScreen;
+  // The free lessons of the space (#1881, ADR 0086)
+  freePreviews: FreePreviewLink[];
 }
 
 /**

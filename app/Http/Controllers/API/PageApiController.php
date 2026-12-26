@@ -32,6 +32,8 @@ class PageApiController extends Controller
     /**
      * List the pages of a page space, in their order. Lists carry the titles only: get one page for its text. Paged with
      * `limit` and `offset`; without a limit, every page of the space (a space holds at most 500 pages).
+     * The mark of a free preview (every member of the community reads the page) is only in the answer of a person who manages
+     * the pages.
      */
     #[QueryParameter('limit', description: 'Pages per answer (1 to 500, default 500)', type: 'int', example: 500)]
     #[QueryParameter('offset', description: 'Pages to skip (0 to 500, default 0)', type: 'int', example: 0)]

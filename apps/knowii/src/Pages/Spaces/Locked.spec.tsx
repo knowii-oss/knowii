@@ -81,7 +81,7 @@ const lockScreen: SpaceLockScreen = {
 function renderPage() {
   return render(
     <AppDataProvider>
-      <LockedSpacePage community={community} spaceGroups={[]} space={lockScreen.space} lockScreen={lockScreen} />
+      <LockedSpacePage community={community} spaceGroups={[]} space={lockScreen.space} lockScreen={lockScreen} freePreviews={[]} />
     </AppDataProvider>,
   );
 }
@@ -121,6 +121,7 @@ describe('The lock page (#1421, design 6.2)', () => {
         <LockedSpacePage
           community={community}
           spaceGroups={[]}
+          freePreviews={[]}
           space={{ ...lockScreen.space, name: 'Expert course' }}
           lockScreen={lockScreen}
         />
@@ -138,6 +139,7 @@ describe('The lock page (#1421, design 6.2)', () => {
         <LockedSpacePage
           community={community}
           spaceGroups={[]}
+          freePreviews={[]}
           space={{ ...lockScreen.space, name: 'Expert course' }}
           lockScreen={{ ...lockScreen, title: 'Join the course' }}
         />
@@ -163,6 +165,7 @@ describe('The lock page (#1421, design 6.2)', () => {
         <LockedSpacePage
           community={community}
           spaceGroups={[]}
+          freePreviews={[]}
           space={link}
           lockScreen={{ ...lockScreen, space: link, title: 'Partner shop' }}
         />

@@ -141,6 +141,8 @@ export const spaceSchema = baseEntitySchema.extend({
   default_notification_level: z.enum(['all', 'mine']).nullable().optional(),
   // The members without access see the space with a lock (#1421, ADR 0082). For the people who manage the spaces only
   show_locked: z.boolean().optional(),
+  // How many of its lessons or pages are free previews (#1881, ADR 0086). For the people who manage the spaces
+  free_previews_count: z.number().int().optional(),
   // A space that the reader reads (#1421, ADR 0082). The server always sends it; a locked entry is a LockedSpace
   locked: z.literal(false).optional(),
 });
