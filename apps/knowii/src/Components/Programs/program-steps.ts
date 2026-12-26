@@ -109,7 +109,12 @@ export const goneStepsOf = ({ stages = [] }: Program): number =>
 /**
  * The steps of the path, one stage after the other
  */
-const pathOf = ({ stages = [] }: Program): ProgramStep[] => stages.flatMap((stage) => shownSteps(stage.steps));
+export const pathOf = ({ stages = [] }: Program): ProgramStep[] => stages.flatMap((stage) => shownSteps(stage.steps));
+
+/**
+ * The server says that everything required is done
+ */
+export const isComplete = (program: Program): boolean => Boolean(program.progress?.completed_at);
 
 /**
  * The step whose page this is. Null when the program does not hold it any more

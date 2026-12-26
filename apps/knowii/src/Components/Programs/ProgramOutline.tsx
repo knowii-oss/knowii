@@ -5,7 +5,7 @@ import { PROGRAM_URL } from '@knowii/common';
 import { FaChevronDown } from 'react-icons/fa6';
 import type { StepOutlineItem } from '@/Components/ui';
 import { cn, StepOutline } from '@/Components/ui';
-import { shownSteps, stepHref, stepPlace } from './program-steps';
+import { pathOf, stepHref, stepPlace } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
 import { ProgramProgressBar } from './ProgramProgressBar';
 
@@ -46,7 +46,7 @@ export function ProgramOutline({ community, program, step, layout }: ProgramOutl
     }
   }, [layout, step.cuid]);
 
-  const steps = (program.stages ?? []).flatMap((stage) => shownSteps(stage.steps));
+  const steps = pathOf(program);
   const itemsOf = (required: boolean) =>
     steps.filter((other) => other.required === required).map((other) => outlineItem(community, program, other));
   const rows = <StepOutline items={itemsOf(true)} optionalItems={itemsOf(false)} currentId={step.cuid} flush={layout === 'disclosure'} />;

@@ -42,6 +42,12 @@ vi.mock('@/Components/SpacePages/LessonQuiz', () => ({
     canAnswer ? <button onClick={() => onAnswered({ progress: { completed_lessons: ['page-b'] } })}>Pass the quiz</button> : null,
 }));
 
+vi.mock('@/Components/SpacePages/PageEditor', () => ({
+  PageEditor: ({ open, onSaved }: { open: boolean; onSaved: () => void }) =>
+    open ? <button onClick={onSaved}>Save the page</button> : null,
+}));
+vi.mock('@/Components/SpacePages/QuizEditor', () => ({ QuizEditor: () => null }));
+
 Element.prototype.scrollIntoView = () => undefined;
 let previousRoute: unknown;
 beforeAll(() => {
@@ -124,6 +130,14 @@ const pageOf = (program: Program | null, cuid: string, extra: Partial<React.Comp
 );
 const show = (steps: ProgramStep[], cuid: string, done: string[] = [], extra?: Parameters<typeof pageOf>[2]) =>
   render(pageOf(withDone(steps, done), cuid, extra));
+/** A server that answers when the test says it */
+const later = () => {
+  let answer: (result: ApiResult<Program>) => void = () => undefined;
+  const promise = new Promise<ApiResult<Program>>((resolve) => {
+    answer = resolve;
+  });
+  return { promise, answer: (result: ApiResult<Program>) => act(async () => answer(result)) };
+};
 /** The server answers each mark with the program as it is then */
 const server = (steps: ProgramStep[], done: string[] = []) => {
   const held = new Set(done);
@@ -196,6 +210,26 @@ describe('the header and the outline of the program (#1866)', () => {
     expect(screen.getByRole('article').compareDocumentPosition(outline())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(within(outline()).getByRole('link', { name: 'Notes that work' })).toHaveAttribute('href', '/programs.show/notes-that-work');
     expect(within(outline()).getByText('Step 2 of 4')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['the column', true],
+    ['the bar, when it opens', false],
+  ])('shows the current step in the middle of a long list: %s', async (_layout, isWide) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: isWide, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    // jsdom has no layout: the row is 800 px under the top of a list of 400 px
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const isCurrent = this.getAttribute('aria-current') === 'page';
+      return { top: isCurrent ? 900 : 100, height: isCurrent ? 20 : 400 } as DOMRect;
+    });
+    show([A, B, C, F], 'b');
+    const list = outline().querySelector<HTMLElement>('.overflow-y-auto') as HTMLElement;
+    if (!isWide) {
+      expect(list.scrollTop).toBe(0);
+      document.removeEventListener('click', stay);
+      await userEvent.click(outline().querySelector('summary') as HTMLElement);
+    }
+    await waitFor(() => expect(list.scrollTop).toBe(610));
   });
 
   it('leads to each open step with the program in the address, and a press there marks nothing', async () => {
@@ -340,6 +374,198 @@ describe('"Done, next" (#1866)', () => {
   });
 });
 
+describe('one mark at a time (#1866)', () => {
+  const press = (name: string) => userEvent.click(within(end()).getByRole('button', { name }));
+
+  it('says nothing about the end before the answer: the button of the last step is busy and keeps the focus', async () => {
+    const wait = later();
+    vi.spyOn(programs, 'markStep').mockReturnValue(wait.promise);
+    show([A, F], 'f', ['a']);
+
+    await press('Mark as done');
+    const button = within(end()).getByRole('button', { name: /Mark as done$/ });
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(button).toHaveFocus();
+    expect(end()).not.toHaveTextContent(/You did everything|You completed|not open for you|is done/);
+
+    await wait.answer(good(withDone([A, F], ['a', 'f'])));
+    expect(end()).toHaveTextContent('You completed this program.');
+    expect(within(end()).getByRole('button', { name: 'Undo' })).toHaveFocus();
+  });
+
+  it('says nothing about the end when the last mark is refused, and "Try again" gets the focus', async () => {
+    const wait = later();
+    vi.spyOn(programs, 'markStep').mockReturnValue(wait.promise);
+    show([A, C, F], 'f', ['a']);
+
+    await press('Mark as done');
+    expect(end()).not.toHaveTextContent('You did everything');
+    await wait.answer(bad);
+    expect(end()).toHaveTextContent('Step 3 is not marked as done.');
+    expect(end()).not.toHaveTextContent('You did everything');
+    expect(within(end()).getByRole('button', { name: 'Try again' })).toHaveFocus();
+  });
+
+  it('marks the step again when "Done, next" comes while "Undo" runs, and then goes on', async () => {
+    const wait = later();
+    vi.spyOn(programs, 'unmarkStep').mockReturnValue(wait.promise);
+    const mark = vi.spyOn(programs, 'markStep').mockResolvedValue(good(withDone([A, B], ['a'])));
+    show([A, B], 'a', ['a']);
+
+    await press('Undo');
+    expect(nextLink()).toHaveTextContent(/^Done, next:/);
+    await userEvent.click(nextLink());
+    expect(mark).not.toHaveBeenCalled();
+    expect(router.visit).not.toHaveBeenCalled();
+
+    await wait.answer(good(withDone([A, B])));
+    expect(mark).toHaveBeenCalledTimes(1);
+    expect(router.visit).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the mark that runs when "Next" comes, and stays when that mark is refused', async () => {
+    document.removeEventListener('click', stay);
+    for (const isRefused of [false, true]) {
+      vi.mocked(router.visit).mockReset();
+      const wait = later();
+      const mark = vi.spyOn(programs, 'markStep').mockReset().mockReturnValue(wait.promise);
+      const { unmount } = show([A, B], 'a');
+      await press('Mark as done');
+      expect(nextLink()).toHaveTextContent(/^Next:/);
+
+      const click = createEvent.click(nextLink());
+      fireEvent(nextLink(), click);
+      expect(click.defaultPrevented).toBe(true);
+      expect(nextLink()).toHaveAttribute('aria-busy', 'true');
+      expect(nextLink()).toHaveTextContent(/^Next:/);
+      expect(router.visit).not.toHaveBeenCalled();
+
+      await wait.answer(isRefused ? bad : good(withDone([A, B], ['a'])));
+      expect(router.visit).toHaveBeenCalledTimes(isRefused ? 0 : 1);
+      expect(mark).toHaveBeenCalledTimes(1);
+      expect(screen.queryAllByRole('button', { name: 'Try again' })).toHaveLength(isRefused ? 1 : 0);
+      unmount();
+    }
+  });
+
+  it('keeps "Try again" after a double click on a mark that is refused: its second click is not an undo', async () => {
+    const wait = later();
+    vi.spyOn(programs, 'markStep').mockReturnValue(wait.promise);
+    const unmark = vi.spyOn(programs, 'unmarkStep');
+    show([A, B], 'a');
+
+    await userEvent.dblClick(within(end()).getByRole('button', { name: 'Mark as done' }));
+    await wait.answer(bad);
+
+    expect(end()).toHaveTextContent('Step 1 is not marked as done.');
+    expect(within(end()).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(unmark).not.toHaveBeenCalled();
+  });
+
+  it('does what the person asked last: an undo stops the way on, and sends one undo after the mark', async () => {
+    const wait = later();
+    const mark = vi.spyOn(programs, 'markStep').mockReturnValue(wait.promise);
+    const unmark = vi.spyOn(programs, 'unmarkStep').mockResolvedValue(good(withDone([A, B])));
+    show([A, B], 'a');
+
+    await userEvent.click(nextLink());
+    await press('Undo');
+    expect(nextLink()).not.toHaveAttribute('aria-busy');
+    // Two more wishes, and the last one is again an undo
+    await press('Mark as done');
+    await press('Undo');
+    expect(unmark).not.toHaveBeenCalled();
+
+    await wait.answer(good(withDone([A, B], ['a'])));
+    expect(mark).toHaveBeenCalledTimes(1);
+    expect(unmark).toHaveBeenCalledTimes(1);
+    expect(router.visit).not.toHaveBeenCalled();
+    expect(within(end()).getByRole('button', { name: 'Mark as done' })).toBeInTheDocument();
+  });
+
+  it('says it when an undo is refused, with "Try again"', async () => {
+    const unmark = vi
+      .spyOn(programs, 'unmarkStep')
+      .mockResolvedValueOnce(bad)
+      .mockResolvedValueOnce(good(withDone([A, B])));
+    show([A, B], 'a', ['a']);
+
+    await press('Undo');
+    expect(end()).toHaveTextContent('Step 1 is still marked as done.');
+    await press('Try again');
+    expect(unmark).toHaveBeenCalledTimes(2);
+    expect(end()).not.toHaveTextContent('still marked');
+    expect(within(end()).getByRole('button', { name: 'Mark as done' })).toBeInTheDocument();
+  });
+
+  it('stops the second press while it goes on, and does not open the page when the person left meanwhile', async () => {
+    document.removeEventListener('click', stay);
+    const wait = later();
+    vi.spyOn(programs, 'markStep').mockReturnValue(wait.promise);
+    const { unmount } = show([A, B], 'a');
+    fireEvent.click(nextLink());
+
+    const second = createEvent.click(nextLink());
+    fireEvent(nextLink(), second);
+    expect(second.defaultPrevented).toBe(true);
+
+    unmount();
+    await wait.answer(good(withDone([A, B], ['a'])));
+    expect(router.visit).not.toHaveBeenCalled();
+  });
+
+  it('stops a press while the next page loads', async () => {
+    document.removeEventListener('click', stay);
+    server([A, B]);
+    show([A, B], 'a');
+    fireEvent.click(nextLink());
+    await waitFor(() => expect(router.visit).toHaveBeenCalledTimes(1));
+
+    const late = createEvent.click(nextLink());
+    fireEvent(nextLink(), late);
+    expect(late.defaultPrevented).toBe(true);
+    expect(router.visit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a page', [A, B]],
+    ['a web address', [A, E, F]],
+  ])('marks the step at a press of the middle button on %s, which the browser opens in another tab', async (_kind, steps) => {
+    const { mark } = server(steps);
+    show(steps, 'a');
+
+    const middle = new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 });
+    await act(async () => void nextLink().dispatchEvent(middle));
+
+    expect(middle.defaultPrevented).toBe(false);
+    expect(mark.mock.calls).toEqual([['c1', 'p1', 'a']]);
+    expect(router.visit).not.toHaveBeenCalled();
+    // The right button opens a menu only
+    await act(async () => void nextLink().dispatchEvent(new MouseEvent('auxclick', { bubbles: true, button: 2 })));
+    expect(mark).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets the refused mark when the step was done somewhere else', async () => {
+    vi.spyOn(programs, 'markStep').mockResolvedValue(bad);
+    const { rerender } = show([A, B], 'a');
+    await userEvent.click(nextLink());
+    expect(end()).toHaveTextContent('Step 1 is not marked as done.');
+
+    // The person comes back to the window: the page reads the program again
+    act(() => void window.dispatchEvent(new Event('focus')));
+    rerender(pageOf(withDone([A, B], ['a']), 'a'));
+    expect(end()).not.toHaveTextContent('not marked as done');
+    expect(end()).toHaveTextContent('Step 1 is done');
+  });
+
+  it('has its live regions in the accessibility tree before their words', () => {
+    show([A, B], 'a');
+    const empty = [...end().querySelectorAll('[role="status"]')].filter((region) => region.textContent === '');
+    expect(empty.length).toBeGreaterThan(1);
+    empty.forEach((region) => expect(region).not.toHaveClass('empty:hidden'));
+  });
+});
+
 describe('a next step that is a web address (#1866)', () => {
   const steps = [A, E, F];
 
@@ -390,6 +616,52 @@ describe('a next step that is a web address (#1866)', () => {
     expect(mark.mock.calls.map(([, , cuid]) => cuid)).toEqual(['a', 'a']);
   });
 
+  it('says that it opens a new tab, and "Previous" stays the page before this one', async () => {
+    show([F, A, E, B], 'a', ['a']);
+    expect(nextLink()).toHaveTextContent('example.com, 15 min, in a new tab');
+
+    await userEvent.click(nextLink());
+    expect(within(end()).getByRole('link', { name: /^Previous/ })).toHaveAttribute(
+      'href',
+      '/pages.show/course/page-f?program=notes-that-work',
+    );
+  });
+
+  it('is the end of this step again when the web address leaves the program', async () => {
+    const { rerender } = show(steps, 'a', ['a']);
+    await userEvent.click(nextLink());
+    expect(end()).toHaveTextContent('open in another tab');
+
+    rerender(pageOf(withDone([A, F], ['a']), 'a'));
+    expect(end()).not.toHaveTextContent('open in another tab');
+    expect(nextLink()).toHaveTextContent('Find a note');
+  });
+
+  it('is the end of this step again after an undo, and never leads back to this same page', async () => {
+    server([A, E], ['a']);
+    show([A, E], 'a', ['a']);
+    await userEvent.click(nextLink());
+    await userEvent.click(within(end()).getByRole('button', { name: 'Undo' }));
+
+    expect(nextLink()).toHaveTextContent(/^Done, next:\s?The video/);
+    expect(within(end()).getAllByRole('button', { name: 'Mark as done' })).toHaveLength(1);
+  });
+
+  it('never leads back to this same page when its mark was refused', async () => {
+    vi.spyOn(programs, 'markStep')
+      .mockResolvedValueOnce(bad)
+      .mockResolvedValueOnce(good(withDone([A, E], ['e'])));
+    show([A, E], 'a');
+    await userEvent.click(nextLink());
+
+    expect(end()).toHaveTextContent('This is the last step.');
+    expect(nextLink()).toBeNull();
+    await userEvent.click(within(end()).getByRole('button', { name: 'Mark as done' }));
+    // What is left is this step
+    expect(end()).not.toHaveTextContent('You did everything');
+    expect(end()).toHaveTextContent('Step 1 is not marked as done.');
+  });
+
   it('ends the program when it is the last step', async () => {
     server([A, E], ['a']);
     show([A, E], 'a', ['a']);
@@ -433,6 +705,14 @@ describe('the end of the program (#1866)', () => {
 
     await userEvent.click(within(end()).getByRole('button', { name: 'Mark as done' }));
     expect(await screen.findByText('You completed this program.')).toBeInTheDocument();
+  });
+
+  it('says that the program is complete on an optional last step too, which can still be marked', () => {
+    show([A, { ...F, required: false }], 'f', ['a']);
+
+    expect(end()).toHaveTextContent('You completed this program.');
+    expect(end()).not.toHaveTextContent('This is the last step.');
+    expect(within(end()).getByRole('button', { name: 'Mark as done' })).toBeInTheDocument();
   });
 
   it('says that everything that is open is done, and who to ask for the rest', async () => {
@@ -480,6 +760,13 @@ describe('what stays on the page (#1866)', () => {
       only: ['page', 'previous', 'next', 'position', 'section', 'pages', 'progress', 'quiz', 'program'],
     });
     expect(window.location.search).toBe('?program=notes-that-work');
+  });
+
+  it('reads the program again after a manager saves the page', async () => {
+    show([A, B], 'b', [], { permissions: { canManagePages: true } });
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save the page' }));
+    expect(router.reload).toHaveBeenLastCalledWith({ only: ['page', 'previous', 'next', 'position', 'section', 'pages', 'program'] });
   });
 
   it('takes the step that comes with the props of the next page', () => {
