@@ -6,7 +6,7 @@ A program is a guided path through what a community already has: an outcome, som
 
 Sections 1 to 10 are complete and ready to build. Section 11 has the model of cohorts and rooms only, deep enough to show that the first version blocks nothing of them.
 
-Two parts have their own design, [Free preview, and "Join" from a link](free-preview.md) (proposed 2026-12-26): some lessons that a person can try without access (#1881), and the way from a link to a program into an open community (#1883). A line that starts with "With the free preview" or "With #1883" below says what they change here once they are built.
+Two parts have their own design, [Free preview, and "Join" from a link](free-preview.md) (accepted 2026-12-26, not built yet): some lessons that a person can try without access (#1881), and the way from a link to a program into an open community (#1883). A line that starts with "With the free preview" or "With #1883" below says what they change here once they are built.
 
 Decided by the owner, and respected here:
 
@@ -287,7 +287,7 @@ The editor says beside the title of a step: "Everyone who sees this page reads t
 | Member export            | Their own rows                                  | The same, without the titles they cannot read | -                                                                           |
 | Community export         | The programs, no progress of a member           | -                                             | -                                                                           |
 
-With the free preview, a free lesson is an open step for every member, and `?program=` also gives the outline to a person who tries: a member who cannot start the program, or who reads the lesson through the preview only ([free-preview.md](free-preview.md), sections 2 and 5).
+With the free preview, a free lesson is an open step for every member, and `?program=` also gives the outline to a person who tries: a member who did not start the published program and whom its door does not let in. When a whole course is the step and it is closed, a free lesson in it does not open the step, and the program is not beside that lesson ([free-preview.md](free-preview.md), sections 2 and 5).
 
 With #1883, a person who is not a member of an open community gets a page with the name of the community and "Join" at the address of a program, the same for a published program, a draft and an unknown one ([free-preview.md](free-preview.md), section 13).
 
@@ -337,7 +337,7 @@ With one stage there is no number, no stage title and no result: the outcome say
 
 The offer never says that it opens the closed steps. Its words come from the managers.
 
-For a person outside the door, S7 makes "Try the first lesson" the one primary button when a lesson or a page is open for them, with the offer, "How to get access" or "Ask the team" as the secondary button beside it. The variants, the label "Free preview" and the end of the last free lesson are in [free-preview.md](free-preview.md), 9.3 to 9.5.
+For a person outside the door of a published program, S7 makes "Try the first lesson" the one primary button when a lesson or a page is open for them, with the offer, "How to get access" or "Ask the team" as the secondary button beside it. The variants, the label "Free preview" and the end of the last free lesson are in [free-preview.md](free-preview.md), 9.3 to 9.5.
 
 **A step** is one row: a circle with its number, its title as a link, its type and time ("Lesson, 10 min"). A web address has its host in the place of the type ("example.com, 10 min"). An open row ends with a chevron, or with an arrow when it opens in a new tab: both are hidden from screen readers. A closed step has a lock in the place of the number, and keeps its place in the count. An optional step has no number. From S4 the circle is the control "Mark as done" for a person who started: it shows a check when the pointer or the focus is on it, it is 44 px to touch with 8 px between it and the link, and its name is "Mark as done: Read the guide". "Undo" is the same control. After a web address opened in its new tab, its row says "Did it? Press its number." When a manager took the step out or closed it meanwhile, a press says so ("This step is not in the program any more."), the page loads the program again, and the focus goes to "Steps". A course adds "3 of 8 lessons done", an event its date in the time zone of the person, an optional step its "Only if ..." line. A link opens in a new tab and says so.
 
@@ -426,7 +426,7 @@ After "Go on editing", "See what changed" stays in the bar until the next save t
 | Stops nothing (S7)               | "Step 4 is not open for the people of Gold: it is in a space for other groups." "3 steps have no minutes, so the page shows no total." "The first step takes 90 min. A first step of 30 min or less gets more people going." The lines of 3.6 about events and courses |
 | Asks before the publication (S7) | "Nobody who starts by the door can complete this program: step 4 and step 9 are closed for them."                                                                                                                                                                      |
 
-With the free preview, the row of a lesson has the switch "Free preview", the editor has "Make the first 3 steps free" and the view "Without access", and the check has four more lines ([free-preview.md](free-preview.md), 9.1 and 9.2). S7 asks one method whether a step is open for a group, so that a free lesson is open for each of them.
+With the free preview, the row of a lesson has the switch "Free preview", the editor has "Make the first 3 steps free" and the view "Without access", and the check has three more lines ([free-preview.md](free-preview.md), 9.1 and 9.2). S7 asks one method whether a step is open for a group, so that a free lesson is open for each of them.
 
 The access is computed for each group of the door alone: a step is open for a group when its space is public or for the members, or when the space or its space group has this group. For a step that the manager cannot open there is one line and no reason: "You cannot open step 4, so this check says nothing about it." The check runs at each opening of the editor.
 
@@ -651,7 +651,7 @@ One branch each, in this order: S1, S2, S3, S4, S6, S5, S7, S8. S6 comes before 
 7. **S7, the check, the door and the offer** (M): `ProgramCheck`, `access_group_program`, the page of the person outside. Tests: each line of the check, the names of the groups, the last group of a door.
 8. **S8, "Your programs" and "What comes next"** (S): the page, the card of the home, the dashboard, the main menu, the links, the archive, the order of the catalog. The words for a program that goes while its page is open (6.6, point 6). Tests: two communities, a link to a draft is not shown, the queries.
 
-The free preview and "Join" from a link have their slices in [free-preview.md](free-preview.md), section 14: J (S, #1883) goes with S7 or alone, P1 (M, a free lesson) after S5, and P2 (M, the preview in the programs) after S7 and P1.
+The free preview and "Join" from a link have their slices in [free-preview.md](free-preview.md), section 14: J (S, #1883) goes with S7 or alone, P1 (M, a free lesson) after S5, then P2a (M, the member who tries) and P2b (M, the tools of the creator) after S7 and P1.
 
 After S4, a team can give one real path to one real member, and after S6 the program goes with them from step to step. S1 to S8 are the first version.
 

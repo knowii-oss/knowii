@@ -1,6 +1,6 @@
 # 0044. Public spaces can be read by visitors, without an account
 
-- Status: Accepted, amended by [0053](0053-events-a-space-type-with-its-own-table.md) (point 9: the reads of events, and the comments of an event, #1516) and [0083](0083-new-members-get-marked-access-groups-and-a-landing-space.md) (point 6 of "Who can join": a join gives the access groups that the managers marked for every new member, #1398). Point 7 of "Who can join" is amended on 2026-12-26 (#1883, decided and not built yet). [0086](0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md) (proposed) amends point 5 when it is built: a page gets a reading rule of its own beside the one of its space
+- Status: Accepted, amended by [0053](0053-events-a-space-type-with-its-own-table.md) (point 9: the reads of events, and the comments of an event, #1516) and [0083](0083-new-members-get-marked-access-groups-and-a-landing-space.md) (point 6 of "Who can join": a join gives the access groups that the managers marked for every new member, #1398). Point 7 of "Who can join" is amended on 2026-12-26 (#1883, decided and not built yet). [0086](0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md) (accepted, not built yet) amends point 5 when it is built: a page gets a reading rule of its own beside the one of its space
 - Date: 2026-11-15
 - Issue: #1387
 - Pull request: #1489
