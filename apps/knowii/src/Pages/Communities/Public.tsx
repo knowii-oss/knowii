@@ -7,9 +7,10 @@ import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { JoinCommunity } from '@/Components/Communities/JoinCommunity';
 import { NextEvents } from '@/Components/Events/NextEvents';
+import { MemberIdentity } from '@/Components/Members/MemberIdentity';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Avatar, Card, CardBody, CardHeader, PageHeading, RelativeTime } from '@/Components/ui';
+import { Card, CardBody, CardHeader, PageHeading, RelativeTime } from '@/Components/ui';
 
 interface Props {
   // The public shape: no member count, no rights, no settings (#1485)
@@ -60,7 +61,7 @@ export default function PublicCommunityPage({ community, spaceGroups, newestPost
                 <ul className="flex flex-col gap-4">
                   {newestPosts.map((post) => (
                     <li key={post.cuid}>
-                      <article aria-labelledby={`newest-post-${post.cuid}`} className="flex flex-col gap-1">
+                      <article aria-labelledby={`newest-post-${post.cuid}`} className="flex flex-col gap-2">
                         <h2 dir="auto" id={`newest-post-${post.cuid}`} className="text-lg font-extrabold">
                           <Link
                             href={route(POST_URL, { communitySlug: community.slug, spaceSlug: post.space.slug, postSlug: post.slug })}
@@ -69,32 +70,18 @@ export default function PublicCommunityPage({ community, spaceGroups, newestPost
                             {post.title}
                           </Link>
                         </h2>
+                        <MemberIdentity author={post.author} communitySlug={community.slug}>
+                          <RelativeTime date={post.created_at} />
+                          <>
+                            {post.space.emoji && <span aria-hidden="true">{post.space.emoji} </span>}
+                            <span dir="auto">{post.space.name}</span>
+                          </>
+                        </MemberIdentity>
                         {post.excerpt && (
                           <p dir="auto" className="line-clamp-3 text-sm wrap-anywhere">
                             {post.excerpt}
                           </p>
                         )}
-                        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-                          {post.author ? (
-                            <span className="flex items-center gap-2">
-                              <Avatar name={post.author.name} imageUrl={post.author.avatar_url} size="sm" />
-                              <span className="min-w-0 wrap-anywhere">
-                                <span dir="auto">{post.author.name}</span> <span className="sr-only">, username</span>
-                                <span aria-hidden="true">@</span>
-                                {post.author.username}
-                              </span>
-                            </span>
-                          ) : (
-                            <span>Deleted member</span>
-                          )}
-                          <span aria-hidden="true">·</span>
-                          <span>
-                            {post.space.emoji && <span aria-hidden="true">{post.space.emoji} </span>}
-                            <span dir="auto">{post.space.name}</span>
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <RelativeTime date={post.created_at} />
-                        </p>
                       </article>
                     </li>
                   ))}

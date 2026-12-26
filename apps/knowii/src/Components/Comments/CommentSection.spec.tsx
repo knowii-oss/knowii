@@ -133,7 +133,7 @@ describe('CommentSection', () => {
   it('breaks a long name of an author, also in a closed thread', async () => {
     renderSection();
 
-    expect(screen.getAllByText('Ada', { selector: 'span' })[0]?.parentElement).toHaveClass('wrap-anywhere');
+    expect(screen.getAllByText('Ada', { selector: 'span' })[0]).toHaveClass('wrap-anywhere');
     await userEvent.click(screen.getByRole('button', { name: 'Collapse the thread of Ada' }));
     expect(screen.getByText('Ada', { selector: 'span' })).toHaveClass('wrap-anywhere');
     // The browser remembers a closed thread: open again for the next test
@@ -331,6 +331,39 @@ describe('CommentSection on an event (#1516)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Reply' }));
     expect(create).toHaveBeenLastCalledWith(subject, { body: 'Me too', parent_cuid: 'c1' });
     expect(await screen.findByText('Me too', { selector: 'p' })).toBeInTheDocument();
+  });
+
+  it('links the names of the authors who can be opened, also in a comment that arrives live (#1586)', async () => {
+    vi.stubGlobal(
+      'route',
+      (_name: string, params: Record<string, string>) => `/community/${params['communitySlug']}/member/${params['username']}`,
+    );
+    const cleo = { cuid: 'cleo', name: 'Cleo', username: 'cleo', can_open: true };
+    const before = [
+      comment('c1', { ...ada, can_open: true } as typeof ada, 'First'),
+      comment('c2', { ...bob, can_open: false } as typeof ada, 'Second'),
+    ];
+    vi.spyOn(knowiiApiClient.communities.comments, 'list').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: onePage([...before, comment('c3', cleo, 'Live')]),
+    });
+    renderSection({ initialComments: before });
+
+    expect(screen.getByRole('link', { name: 'Ada' })).toHaveAttribute('href', '/community/tests/member/ada');
+    // Bob left the community
+    expect(screen.getByText('Bob')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Bob' })).toBeNull();
+
+    act(() =>
+      emitSocketEvent('community.community.space.space', 'space.comment.created', {
+        space_cuid: 'space',
+        post_cuid: 'post',
+        comment_cuid: 'c3',
+      }),
+    );
+    expect(await screen.findByRole('link', { name: 'Cleo' })).toHaveAttribute('href', '/community/tests/member/cleo');
+    vi.unstubAllGlobals();
   });
 
   it('loads the comments again on a live update of this event, never on one of another event, post or resource', async () => {
@@ -586,7 +619,7 @@ describe('CommentSection permalinks and collapsed threads (#1205)', () => {
     await userEvent.keyboard('{Enter}');
 
     expect(screen.queryByText('A reply')).not.toBeInTheDocument();
-    expect(screen.getByText('· 1 reply', { exact: false })).toBeInTheDocument();
+    expect(document.getElementById('thread-c1')).toHaveTextContent(/ago · 1 reply$/);
     const expand = screen.getByRole('button', { name: 'Expand the thread of Ada' });
     expect(expand).toHaveAttribute('aria-expanded', 'false');
     expect(expand).toHaveFocus();

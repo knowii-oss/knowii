@@ -106,7 +106,7 @@ describe('PostList', () => {
     renderList();
 
     for (const name of screen.getAllByText('Ada')) {
-      expect(name.parentElement).toHaveClass('wrap-anywhere');
+      expect(name).toHaveClass('wrap-anywhere');
     }
   });
 

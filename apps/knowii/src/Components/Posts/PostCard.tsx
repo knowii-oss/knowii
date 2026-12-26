@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import type { Post } from '@knowii/common';
 import { FaThumbtack } from 'react-icons/fa6';
 import { Card, RelativeTime } from '@/Components/ui';
+import { MemberIdentity } from '@/Components/Members/MemberIdentity';
 import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
 
@@ -9,6 +10,7 @@ export interface PostCardProps {
   post: Post;
   href: string;
   communityCuid: string;
+  communitySlug: string;
   canReact: boolean;
 }
 
@@ -31,10 +33,11 @@ function countsOf(post: Post): string {
  * A post in the list of a space (#1593): title, author, date, the beginning of the text as plain text, a small picture, the
  * reactions and the counts. A pinned post has the same card, with its marker.
  *
- * Accessibility: the title is the only heading and the only link, so the headings of the page are the titles of the posts.
+ * Accessibility: the title is the only heading, so the headings of the page are the titles of the posts. The links are the
+ * title, then the name of the author for a reader who can open the member page (MemberIdentity).
  * The picture is decorative: the counts say how many pictures and videos the post has.
  */
-export function PostCard({ post, href, communityCuid, canReact }: PostCardProps) {
+export function PostCard({ post, href, communityCuid, communitySlug, canReact }: PostCardProps) {
   const headingId = `post-${post.cuid}-title`;
   const counts = countsOf(post);
 
@@ -61,10 +64,10 @@ export function PostCard({ post, href, communityCuid, canReact }: PostCardProps)
             <ReportMenu label={`More actions for ${post.title}`} target={{ kind: 'post', cuid: post.cuid, author: post.author }} />
           )}
         </div>
-        <p className="text-xs wrap-anywhere text-muted">
-          <span dir="auto">{post.author ? post.author.name : 'Deleted member'}</span> · <RelativeTime date={post.created_at} />
-          {post.edited_at && ' · edited'}
-        </p>
+        <MemberIdentity author={post.author} communitySlug={communitySlug}>
+          <RelativeTime date={post.created_at} />
+          {post.edited_at && 'edited'}
+        </MemberIdentity>
       </header>
       {(post.excerpt || post.thumbnail_url) && (
         <div data-slot="post-preview" className="flex items-start gap-3">

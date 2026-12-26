@@ -3,7 +3,16 @@ import { flushSync } from 'react-dom';
 import type { Comment, CommentSubject, Community, ContentRemovalInput, Pagination, SpaceContentPayload, UnseenLine } from '@knowii/common';
 import { COMMENTS_PER_PAGE, HttpStatus, knowiiApiClient, useAppData, useSocket } from '@knowii/common';
 import { FaChevronDown, FaChevronRight, FaLink, FaPen, FaReply, FaTrash } from 'react-icons/fa6';
-import { Button, Checkbox, ErrorBoundary, LoadMoreButton, MarkdownContent, RelativeTime, useFocusAfterRender } from '@/Components/ui';
+import {
+  Button,
+  Checkbox,
+  ErrorBoundary,
+  LoadMoreButton,
+  MarkdownContent,
+  MetaLine,
+  RelativeTime,
+  useFocusAfterRender,
+} from '@/Components/ui';
 import { CommentForm } from './CommentForm';
 import type { LoadedRange } from './comment-pages';
 import { commentsOf, firstMissing, joinRanges, rangeOf } from './comment-pages';
@@ -14,6 +23,7 @@ import { useNotificationsOptional } from '@/Components/Notifications/Notificatio
 import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
 import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
+import { MemberIdentity } from '@/Components/Members/MemberIdentity';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
 import { RemovalNote } from '@/Components/Reports/RemovalNote';
 import { ReportMenu } from '@/Components/Reports/ReportMenu';
@@ -655,13 +665,10 @@ export function CommentSection(props: CommentSectionProps) {
             {comment.removal_case_cuid !== undefined && <RemovalNote communityName={community.name} caseCuid={comment.removal_case_cuid} />}
           </>
         ) : (
-          <p className="text-xs wrap-anywhere text-muted">
-            <span dir="auto" className="font-bold text-primary">
-              {authorName}
-            </span>{' '}
-            · <RelativeTime date={comment.created_at} />
-            {comment.edited_at && ' · edited'}
-          </p>
+          <MemberIdentity author={comment.author} communitySlug={community.slug}>
+            <RelativeTime date={comment.created_at} />
+            {comment.edited_at && 'edited'}
+          </MemberIdentity>
         )}
         {isMarker ? null : editing === comment.cuid ? (
           <CommentForm
@@ -791,6 +798,7 @@ export function CommentSection(props: CommentSectionProps) {
         {comments.map((comment) => {
           const authorName = comment.deleted_at !== null ? 'a deleted comment' : (comment.author?.name ?? 'a deleted member');
           const replyCount = comment.replies?.length ?? 0;
+          const repliesText = replyCount === 0 ? 'no replies' : replyCount === 1 ? '1 reply' : `${replyCount} replies`;
           const isCollapsed = collapsed.has(comment.cuid);
           const threadId = `thread-${comment.cuid}`;
           const hole = holes.get(comment.cuid);
@@ -809,12 +817,19 @@ export function CommentSection(props: CommentSectionProps) {
                   {isCollapsed ? <FaChevronRight aria-hidden="true" /> : <FaChevronDown aria-hidden="true" />}
                 </Button>
                 {isCollapsed ? (
-                  <p id={threadId} className="flex min-h-8 items-center text-xs text-muted">
-                    <span dir="auto" className="font-bold wrap-anywhere text-primary">
-                      {comment.deleted_at !== null ? 'Deleted comment' : comment.author ? comment.author.name : 'Deleted member'}
-                    </span>
-                    &nbsp;· {replyCount === 0 ? 'no replies' : replyCount === 1 ? '1 reply' : `${replyCount} replies`}
-                  </p>
+                  <div id={threadId} className="flex min-h-8 items-center">
+                    {comment.deleted_at !== null ? (
+                      <MetaLine>
+                        <span className="font-bold text-primary">Deleted comment</span>
+                        {repliesText}
+                      </MetaLine>
+                    ) : (
+                      <MemberIdentity author={comment.author} communitySlug={community.slug}>
+                        <RelativeTime date={comment.created_at} />
+                        {repliesText}
+                      </MemberIdentity>
+                    )}
+                  </div>
                 ) : (
                   <div id={threadId} className="flex min-w-0 flex-1 flex-col gap-3">
                     {renderComment(comment, comment)}

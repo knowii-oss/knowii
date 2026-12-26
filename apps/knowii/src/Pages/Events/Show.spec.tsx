@@ -436,8 +436,16 @@ describe('the page of an event (#1514, design 6.2)', () => {
       expect(screen.getByText('ada')).toBeInTheDocument();
     });
 
-    it.each(['visitor', 'outsider'] as const)('writes the name as text for a %s: the member page is for members', (reader) => {
-      renderPage(withBody({ can_view_location: false, meeting_url: null }), { reader });
+    it.each(['visitor', 'outsider', 'member'] as const)('writes the name as text for a %s who cannot open the member page', (reader) => {
+      // The server says it: a visitor, a person who is not a member, or a host who left the community (#1586)
+      const host = {
+        cuid: 'u1',
+        name: 'Ada Lovelace',
+        username: 'ada',
+        avatar_url: null,
+        ...(reader === 'member' ? { can_open: false } : {}),
+      };
+      renderPage(withBody({ host, can_view_location: false, meeting_url: null }), { reader });
 
       expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
       expect(screen.queryByRole('link', { name: 'Ada Lovelace' })).toBeNull();
@@ -450,7 +458,7 @@ describe('the page of an event (#1514, design 6.2)', () => {
     });
 
     it('names the member who created the event under the host when the server gives it (the owner and the admins)', () => {
-      renderPage(withBody({ created_by: { cuid: 'u9', name: 'Grace Hopper', username: 'grace', avatar_url: null } }));
+      renderPage(withBody({ created_by: { cuid: 'u9', name: 'Grace Hopper', username: 'grace', avatar_url: null, can_open: true } }));
 
       const line = document.querySelector('[data-slot="event-created-by"]');
       expect(line).toHaveTextContent('Created by');

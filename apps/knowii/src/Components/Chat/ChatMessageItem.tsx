@@ -1,10 +1,12 @@
 import type { Author, ChatMessage, ReactionSummary, ReactionTarget } from '@knowii/common';
 import { FaComments, FaPen, FaTrash } from 'react-icons/fa6';
+import { MemberIdentity } from '@/Components/Members/MemberIdentity';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
 import { ReportMenu } from '@/Components/Reports/ReportMenu';
-import { Avatar, Badge, Button, MarkdownContent, RelativeTime } from '@/Components/ui';
+import { Badge, Button, MarkdownContent, RelativeTime } from '@/Components/ui';
 
 export interface ChatMessageItemProps {
+  communitySlug: string;
   message: ChatMessage;
   // The reaction endpoint of a message: in a chat space or in a conversation (#1186)
   reactionTargetFor: (messageCuid: string) => ReactionTarget;
@@ -75,21 +77,18 @@ export function ChatMessageItem(props: ChatMessageItemProps) {
       // The target of a link from a notification gets the focus, and its outline stays until the focus leaves (#1484)
       tabIndex={-1}
       aria-label={`Message by ${authorName}`}
-      className="group flex scroll-mt-24 gap-3 rounded-lg px-2 py-2 outline-none focus:outline-2 focus:outline-solid focus:outline-primary focus-within:bg-overlay/5 hover:bg-overlay/5"
+      className="group flex scroll-mt-24 flex-col gap-1 rounded-lg px-2 py-2 outline-none focus:outline-2 focus:outline-solid focus:outline-primary focus-within:bg-overlay/5 hover:bg-overlay/5"
     >
-      <Avatar name={authorName} imageUrl={message.author?.avatar_url ?? null} size="sm" />
-      <div className="flex min-w-0 grow flex-col gap-1">
-        <header className="flex flex-wrap items-baseline gap-x-2 text-sm">
-          <span dir="auto" className="min-w-0 font-bold wrap-anywhere">
-            {authorName}
-          </span>
-          <span className="text-xs text-muted">
-            <RelativeTime date={message.created_at} />
-            {message.edited_at && ' · edited'}
-          </span>
-          {props.editing && <Badge variant="info">Editing</Badge>}
-        </header>
-
+      <MemberIdentity
+        author={message.author}
+        communitySlug={props.communitySlug}
+        badge={props.editing && <Badge variant="info">Editing</Badge>}
+      >
+        <RelativeTime date={message.created_at} />
+        {message.edited_at && 'edited'}
+      </MemberIdentity>
+      {/* From md, the text starts under the name */}
+      <div className="flex min-w-0 flex-col gap-1 md:ps-10">
         <MarkdownContent html={message.body_html ?? ''} className="break-words prose-p:my-1" />
 
         <div className="flex flex-wrap items-center gap-2">

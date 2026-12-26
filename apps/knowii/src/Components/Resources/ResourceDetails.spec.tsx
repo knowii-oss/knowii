@@ -31,7 +31,7 @@ beforeAll(() => {
 
 function resource(
   overrides: Partial<CommunityResource['resource']> = {},
-  curator: CommunityResource['curator'] = { cuid: 'u', name: 'Ada', username: 'ada' },
+  curator: CommunityResource['curator'] = { cuid: 'u', name: 'Ada', username: 'ada', can_open: true },
 ) {
   return {
     cuid: 'r',
@@ -78,7 +78,7 @@ describe('ResourceDetails', () => {
     expect(screen.getByRole('img', { name: 'A notebook' })).toHaveAttribute('src', '/storage/resources/r/cover.webp');
     expect(screen.getByRole('list', { name: 'Keywords' })).toHaveTextContent('zettelkasten');
     expect(screen.getByRole('link', { name: 'Ada' })).toHaveAttribute('href', '/community/tests/member/ada');
-    expect(screen.getByText(/Added by/)).toHaveClass('wrap-anywhere');
+    expect(document.querySelector('[data-slot="member-identity"]')).toHaveTextContent(/^AAdaadded .+ ago$/);
     expect(screen.getByRole('link', { name: 'Open the article' })).toHaveAttribute('href', 'https://www.example.com/smart');
   });
 
@@ -97,7 +97,14 @@ describe('ResourceDetails', () => {
 
     expect(screen.queryByRole('link', { name: 'Open the article' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Ada' })).not.toBeInTheDocument();
-    expect(screen.getByText(/Added by/)).toHaveTextContent('Added by Deleted member');
+    expect(screen.getByText('Deleted member')).toBeInTheDocument();
+  });
+
+  it('writes the name of a curator who left the community as text (#1586)', () => {
+    renderDetails(resource({}, { cuid: 'u', name: 'Ada', username: 'ada', can_open: false }));
+
+    expect(screen.getByText('Ada')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ada' })).toBeNull();
   });
 
   it('shows a failed capture with its reason, and "Save a copy of the page" to the members who may (ADR 0018)', async () => {

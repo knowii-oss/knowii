@@ -81,7 +81,7 @@ describe('The public community page (#1485)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Tests' })).toBeInTheDocument();
     expect(screen.getByText('A place to learn')).toBeInTheDocument();
     // A long name breaks
-    expect(screen.getByText('Ada Lovelace').parentElement).toHaveClass('min-w-0', 'wrap-anywhere');
+    expect(screen.getByText('Ada Lovelace')).toHaveClass('min-w-0', 'wrap-anywhere');
     const slot = document.querySelector('[data-slot="join"]') as HTMLElement;
     expect(within(slot).getByText(BY_INVITATION)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
@@ -161,7 +161,6 @@ describe('The public community page (#1485)', () => {
     // A very long word of the excerpt breaks
     expect(within(first).getByText('The first words of the post')).toHaveClass('wrap-anywhere');
     expect(within(first).getByText(/Ada Lovelace/)).toBeInTheDocument();
-    expect(within(first).getByText(/ada$/)).toBeInTheDocument();
     expect(within(first).getByText(/General/)).toBeInTheDocument();
     expect(first.querySelector('time')).not.toBeNull();
     // The name of the author is not a link: the member pages are for members
