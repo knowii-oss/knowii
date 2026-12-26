@@ -12,7 +12,6 @@ use App\Models\CommunityResource;
 use App\Models\Event;
 use App\Models\Page;
 use App\Models\Program;
-use App\Models\ProgramStep;
 use App\Models\Space;
 use App\Models\User;
 use Closure;
@@ -162,8 +161,7 @@ final readonly class ProgramContext
     {
         $ids = static fn (string $column): array => is_string($list = $found->getAttribute($column)) ? array_map(intval(...), array_filter(explode(',', trim($list, '{}')))) : [];
         // Only then more queries: most programs have no such step
-        $onHold = $ids('steps_on_hold');
-        $open = $onHold === [] ? [] : StepsOnHold::open($reader, ProgramStep::query()->whereKey($onHold)->get(['id', 'space_id', 'event_id']));
+        $open = StepsOnHold::open($reader, $found->community, array_values($ids('steps_on_hold')));
         $counting = array_diff($ids('steps_until'), $open);
 
         return in_array($stepId, $counting, true) ? count($counting) : null;

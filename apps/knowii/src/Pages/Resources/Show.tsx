@@ -163,27 +163,26 @@ export default function ResourcePage(props: Props) {
         <WithProgram community={community} beside={beside}>
           {(bar) => (
             <>
-              {/* The page of a resource starts with its picture: the program comes before it */}
-              {bar && <div className="mb-5">{bar}</div>}
-              {!beside && props.inProgram && (
-                <div className="mb-5">
-                  <InProgramLine
-                    inProgram={props.inProgram}
-                    href={route(RESOURCE_URL, {
-                      communitySlug: community.slug,
-                      spaceSlug: space.slug,
-                      resourceSlug: resource.slug,
-                      program: props.inProgram.slug,
-                    })}
-                  />
-                </div>
-              )}
               <ResourceDetails
                 communitySlug={community.slug}
                 resource={resource}
                 shareUrl={route(RESOURCE_URL, { communitySlug: community.slug, spaceSlug: space.slug, resourceSlug: resource.slug })}
                 onCaptureAgain={props.permissions.canCapture ? captureAgain : undefined}
                 captureStarting={captureStarting}
+                program={
+                  bar ??
+                  (!beside && props.inProgram && (
+                    <InProgramLine
+                      inProgram={props.inProgram}
+                      href={route(RESOURCE_URL, {
+                        communitySlug: community.slug,
+                        spaceSlug: space.slug,
+                        resourceSlug: resource.slug,
+                        program: props.inProgram.slug,
+                      })}
+                    />
+                  ))
+                }
               />
 
               {props.permissions.canUpdate && (

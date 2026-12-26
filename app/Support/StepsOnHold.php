@@ -3,16 +3,21 @@
 namespace App\Support;
 
 use App\Enums\KnowiiEventState;
+use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\Event;
 use App\Models\Program;
 use App\Models\ProgramStep;
 use App\Models\Space;
+use App\Models\SpaceGroup;
 use App\Models\User;
 use Carbon\Carbon;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Collection as BaseCollection;
 use Illuminate\Support\Facades\Gate;
+use stdClass;
 
 /**
  * The steps that do not count for one person because nobody can do them now (#1865, design 4.2), for an answer that has no
@@ -81,53 +86,119 @@ final class StepsOnHold
     }
 
     /**
-     * The required steps of these programs that are on hold for the reader. One query when there is none, whatever the number
-     * of programs and of steps; with one, the queries of ReadableSpaces too
+     * The required steps of these programs that are on hold for the reader. One query for the steps with their events, their
+     * spaces and the groups of these, whatever the number of programs. With such a step, at most two more: the role of the
+     * reader and the groups of the reader
      *
-     * @param  Collection<int, Program>  $programs
+     * @param  Collection<int, Program>  $programs  A caller that knows their community sets it before
      * @param  bool  $manages  Whether the reader writes the programs: then also the steps of the drafts that they can see
      * @return list<int> The ids of the steps
      */
     public static function among(User $reader, Collection $programs, bool $manages): array
     {
-        $steps = ProgramStep::query()->whereIn('program_id', $programs->modelKeys())->where('required', true)
+        $rows = self::read(ProgramStep::query()->toBase()->whereIn('program_steps.program_id', $programs->modelKeys())->where('program_steps.required', true)
             ->where(static function (Builder $step) use ($reader, $manages): void {
                 $step->whereRaw(self::holding('program_steps'), self::bindings($reader));
                 if ($manages) {
-                    $step->orWhereIn('event_id', Event::query()->where('state', KnowiiEventState::Draft)->select('id'));
+                    $step->orWhere('events.state', KnowiiEventState::Draft);
                 }
-            });
+            }));
+        if ($rows->isEmpty()) {
+            return [];
+        }
+        $communities = [];
+        foreach ($programs->loadMissing('community') as $program) {
+            $communities[$program->community_id] = $program->community;
+        }
 
-        return self::open($reader, $steps->get(['id', 'space_id', 'event_id']));
+        return self::openOf($reader, $communities, $rows);
     }
 
     /**
-     * The ones that the reader can open
+     * The ones of these steps that the reader can open
      *
-     * @param  Collection<int, ProgramStep>  $steps  Steps that nobody can do now
+     * @param  Community  $community  The one of the steps
+     * @param  list<int>  $ids  Steps that nobody can do now
      * @return list<int> The ids of the steps
      */
-    public static function open(User $reader, Collection $steps): array
+    public static function open(User $reader, Community $community, array $ids): array
     {
-        if ($steps->isEmpty()) {
-            return [];
-        }
-        $steps->load(['event:id,community_id,space_id,host_id,state']);
-        $spaceOf = static fn (ProgramStep $step): int => $step->space_id ?? $step->event->space_id ?? 0;
-        $spaces = Space::query()->with('community')->whereKey($steps->map($spaceOf)->unique()->all())->get();
-        $communities = $spaces->map(static fn (Space $space): Community => $space->community)->keyBy('id')->all();
+        return $ids === [] ? [] : self::openOf($reader, [$community->id => $community], self::read(ProgramStep::query()->toBase()->whereIn('program_steps.id', $ids)));
+    }
 
-        // One read of the role for the spaces and for the drafts
-        return CommunityRoles::withKnownAdminsIn($communities, [$reader->id], static function () use ($reader, $steps, $spaces, $spaceOf): array {
-            $readable = ReadableSpaces::among($reader, $spaces);
-            $gate = Gate::forUser($reader);
-            $open = $steps->filter(static function (ProgramStep $step) use ($gate, $readable, $spaceOf): bool {
-                $space = $readable->get($spaceOf($step));
+    /**
+     * What the policies read of these steps, in one query: the event, the space, and the access groups that open the space
+     *
+     * @param  Builder  $steps  Over `program_steps`
+     * @return BaseCollection<int, stdClass>
+     */
+    private static function read(Builder $steps): BaseCollection
+    {
+        return $steps
+            ->leftJoin('events', 'events.id', '=', 'program_steps.event_id')
+            ->join('spaces', static fn (JoinClause $on) => $on->whereRaw('spaces.id = coalesce(program_steps.space_id, events.space_id)'))
+            ->select(['program_steps.id AS step_id', 'program_steps.event_id', 'events.host_id', 'events.state', 'spaces.id', 'spaces.community_id', 'spaces.space_group_id', 'spaces.visibility', 'spaces.type'])
+            ->selectRaw('ARRAY(SELECT access_group_id FROM access_group_space WHERE access_group_space.space_id = spaces.id) AS access_groups')
+            ->selectRaw('ARRAY(SELECT access_group_id FROM access_group_space_group WHERE access_group_space_group.space_group_id = spaces.space_group_id) AS group_access_groups')
+            ->get();
+    }
 
-                return $space !== null && ($step->event === null || $gate->allows('view', $step->event->setRelation('space', $space)->setRelation('community', $space->community)));
-            });
+    /**
+     * The policies decide, over what the one query brought
+     *
+     * @param  array<int, Community>  $communities  The communities of the steps, by id
+     * @param  BaseCollection<int, stdClass>  $rows  As `read` gives them
+     * @return list<int> The ids of the steps
+     */
+    private static function openOf(User $reader, array $communities, BaseCollection $rows): array
+    {
+        $gate = Gate::forUser($reader);
+        $canOpen = static function (stdClass $row) use ($gate, $communities): bool {
+            $space = self::spaceOf($row, $communities);
+            if (! is_numeric($row->event_id)) {
+                return $gate->allows('view', $space);
+            }
+            $event = (new Event)->newFromBuilder(['id' => $row->event_id, 'community_id' => $row->community_id, 'space_id' => $row->id, 'host_id' => $row->host_id, 'state' => $row->state])
+                ->setRelation('community', $space->community)->setRelation('space', $space);
 
-            return array_values($open->map(static fn (ProgramStep $step): int => $step->id)->all());
+            // A draft too: a step is open when its space is (ProgramPaths)
+            return $gate->allows('view', $space) && $gate->allows('view', $event);
+        };
+        // The owner needs no role: nothing is read for them
+        $notOwned = array_filter($communities, static fn (Community $community): bool => ! $reader->ownsCommunity($community));
+
+        return CommunityRoles::withKnownAdminsIn($notOwned, [$reader->id], static function () use ($rows, $canOpen): array {
+            $open = [];
+            foreach ($rows as $row) {
+                $id = $row->step_id;
+                if (is_numeric($id) && $canOpen($row)) {
+                    $open[] = (int) $id;
+                }
+            }
+
+            return $open;
         });
+    }
+
+    /**
+     * The space of a row, with what SpacePolicy::view reads of it and nothing more: a rule that asks for another field fails in
+     * the tests (`Model::shouldBeStrict`)
+     *
+     * @param  array<int, Community>  $communities
+     */
+    private static function spaceOf(stdClass $row, array $communities): Space
+    {
+        $groups = static function (string $list): Collection {
+            $ids = array_filter(explode(',', trim($list, '{}')), is_numeric(...));
+
+            return new Collection(array_map(static fn (string $id): AccessGroup => (new AccessGroup)->newFromBuilder(['id' => (int) $id]), array_values($ids)));
+        };
+        $space = (new Space)->newFromBuilder(['id' => $row->id, 'community_id' => $row->community_id, 'space_group_id' => $row->space_group_id, 'visibility' => $row->visibility, 'type' => $row->type]);
+
+        return $space
+            ->setRelation('community', $communities[$space->community_id])
+            ->setRelation('accessGroups', $groups(is_string($row->access_groups) ? $row->access_groups : ''))
+            ->setRelation('spaceGroup', (new SpaceGroup)->newFromBuilder(['id' => $row->space_group_id])
+                ->setRelation('accessGroups', $groups(is_string($row->group_access_groups) ? $row->group_access_groups : '')));
     }
 }

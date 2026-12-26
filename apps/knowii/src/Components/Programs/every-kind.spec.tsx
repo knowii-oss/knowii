@@ -47,7 +47,6 @@ vi.mock('@/Components/Spaces/CommunityShell', () => ({ CommunityShell: ({ childr
 vi.mock('@/Components/Spaces/SpaceHeader', () => ({ SpaceHeader: ({ space }: { space: Space }) => <h1>{space.name}</h1> }));
 vi.mock('@/Components/Comments/CommentSection', () => ({ CommentSection: () => <p>The comments</p> }));
 vi.mock('@/Components/Chat/ChatSpace', () => ({ ChatSpace: () => <p>The chat</p> }));
-vi.mock('@/Components/Resources/ResourceDetails', () => ({ ResourceDetails: () => <h1>The resource</h1> }));
 vi.mock('@/Components/SpacePages/CourseMaterials', () => ({ CourseMaterials: () => null }));
 
 Element.prototype.scrollIntoView = () => undefined;
@@ -177,7 +176,7 @@ const showResource = (all: ProgramStep[] | null) =>
           slug: 'talk',
           name: 'A talk',
           curator: null,
-          resource: { name: 'A talk', excerpt: null },
+          resource: { name: 'A talk', excerpt: null, url: 'https://example.com/talk', keywords: [], description: null, published_at: null },
         } as unknown as CommunityResource
       }
       {...noComments}
@@ -333,10 +332,14 @@ describe('the page of an event (#1865)', () => {
 });
 
 describe('the page of a resource (#1865)', () => {
-  it('has the program before its picture, and "Done, next" at the end, as a page', async () => {
+  it('has the program under its title, and "Done, next" at the end, as a page', async () => {
     showResource([FIRST, RESOURCE, LAST]);
     const outline = screen.getByRole('navigation', { name: 'Steps of the program' });
-    expect(outline.compareDocumentPosition(screen.getByText('The resource'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByRole('heading', { level: 1 }).compareDocumentPosition(outline)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // On a phone, the title and the program come before a picture
+    const [header, bar] = [screen.getByRole('heading', { level: 1 }).closest('header'), outline.closest('article > *')];
+    expect(header).toHaveClass('max-md:order-first');
+    expect(bar).toHaveClass('max-md:order-first');
     expect(end().compareDocumentPosition(screen.getByText('The comments'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(await violations()).toEqual([]);
     expect(nextLink()).toHaveAccessibleName(/^Done, next: Use a template/);
