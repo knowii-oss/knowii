@@ -4,6 +4,8 @@ namespace App\Http\Middleware;
 
 use App\Constants;
 use App\Http\Resources\UserProfileResource;
+use App\Models\Community;
+use App\Models\CommunityMember;
 use App\Models\User;
 use App\Models\UserProfile;
 use App\Support\Analytics;
@@ -121,8 +123,10 @@ class HandleInertiaRequests extends Middleware
             // The bell shows the name of the community on each notification when the member is in more than one (#1484). The owner
             // of a community has no row of member there, and counts once also with one
             // The closure keeps the user of this moment: a later middleware can change who the request answers for
-            $retVal['communityCount'] = fn () => $user->ownedCommunities()->pluck('communities.id')
-                ->merge($user->communities()->pluck('communities.id'))->unique()->count();
+            $retVal['communityCount'] = fn () => Community::query()
+                ->where('owner_id', $user->id)
+                ->orWhereIn('id', CommunityMember::query()->where('user_id', $user->id)->select('community_id'))
+                ->count();
         }
 
         return $retVal;
