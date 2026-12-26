@@ -5,6 +5,7 @@ use App\Actions\Users\UpdateAvatar;
 use App\Contracts\Notifications\Notifies;
 use App\Contracts\Users\ExportsUsers;
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiInvitationImportOutcome;
 use App\Enums\KnowiiMailDeliveryStatus;
 use App\Enums\KnowiiMailKind;
@@ -303,6 +304,43 @@ test('the export holds the programs that the member started and their marks, and
         ->and($files['activity.json'])->not->toContain('The next plan')->not->toContain('the-closed-course')
         ->and($files['activity.json'])->not->toContain('2025-03-02T05')->not->toContain('The plan of the managers')
         ->and($files['README.txt'])->toContain('the programs that you started');
+});
+
+test('the marks on an event, a resource and a whole space have a title only while the member can read them (#1865)', function () {
+    $f = userExportFixture();
+    $group = SpaceGroup::factory()->create(['community_id' => $f['community']->id]);
+    $f['community']->users()->updateExistingPivot($f['member']->id, ['role' => 'member']);
+    $mine = ['user_id' => $f['member']->id, 'community_id' => $f['community']->id];
+    $expected = [];
+    foreach (['open' => KnowiiSpaceVisibility::Members, 'closed' => KnowiiSpaceVisibility::Groups] as $word => $visibility) {
+        $space = static fn (KnowiiSpaceType $type): Space => Space::factory()->inGroup($group)->create(['type' => $type, 'visibility' => $visibility, 'name' => 'The '.$word.' '.$type->value]);
+        $event = Event::factory()->inSpace($space(KnowiiSpaceType::Events))->hostedBy($f['other'])->create(['title' => 'The '.$word.' hour']);
+        $resource = CommunityResource::factory()->create(['space_id' => $space(KnowiiSpaceType::Resources)->id, 'name' => 'The '.$word.' book']);
+        $chat = $space(KnowiiSpaceType::Chat);
+        foreach ([['event_id' => $event->id], ['community_resource_id' => $resource->id], ['space_id' => $chat->id]] as $item) {
+            ProgramMark::query()->create([...$mine, ...$item, 'marked_at' => now()]);
+        }
+        $isOpen = $word === 'open';
+        array_push($expected,
+            [$event->cuid, null, false, $event->space->cuid, $isOpen ? 'The open hour' : null],
+            [null, $resource->cuid, false, $resource->space->cuid, $isOpen ? 'The open book' : null],
+            [null, null, true, $chat->cuid, $isOpen ? 'The open chat' : null],
+        );
+    }
+    // A draft again: the event is for its host
+    $draft = Event::factory()->inSpace(Space::query()->where('name', 'The open events')->sole())->hostedBy($f['other'])->create(['title' => 'The draft hour', 'state' => KnowiiEventState::Draft]);
+    ProgramMark::query()->create([...$mine, 'event_id' => $draft->id, 'marked_at' => now()]);
+    $expected[] = [$draft->cuid, null, false, $draft->space->cuid, null];
+    $lesson = Page::factory()->inSpace(Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Course]))->create();
+    $program = Program::factory()->published()->create(['community_id' => $f['community']->id]);
+    ProgramEnrolment::query()->create([...$mine, 'program_id' => $program->id, 'started_at' => now(), 'last_activity_at' => now(), 'last_page_id' => $lesson->id]);
+
+    $files = runUserExport($f['member']);
+    $activity = json_decode($files['activity.json'], true);
+
+    expect(array_map(static fn (array $row): array => [$row['event'], $row['resource'], $row['is_whole_space'], $row['space'], $row['title']], $activity['program_marks']))->toBe($expected)
+        ->and($activity['programs'][0]['last_lesson'])->toBe($lesson->cuid)
+        ->and($files['activity.json'])->not->toContain('The closed')->not->toContain('The draft');
 });
 
 test('the export is one zip file under exports/ of the local disk, named after the username', function () {

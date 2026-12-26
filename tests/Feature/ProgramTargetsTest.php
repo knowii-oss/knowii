@@ -4,10 +4,14 @@ use App\Actions\Programs\SaveProgramPath;
 use App\ApiRoutes;
 use App\Constants;
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiPageKind;
+use App\Enums\KnowiiResourceType;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\Community;
+use App\Models\CommunityResource;
+use App\Models\Event;
 use App\Models\Page;
 use App\Models\Program;
 use App\Models\ResourceCapture;
@@ -16,9 +20,10 @@ use App\Models\SpaceGroup;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Laravel\Sanctum\Sanctum;
 
 /*
- * What a person can add to a program (#1863, ADR 0085): rule 4 of the design, a manager adds only what they read. The picker
+ * What a person can add to a program (#1863, #1865, ADR 0085): rule 4 of the design, a manager adds only what they read. The picker
  * and the save of a path give the same answer.
  */
 
@@ -94,7 +99,7 @@ test('a search finds the courses, the lessons and the pages by a part of their t
 
     $data = targetCall('owner', query: ['search' => 'NOTES'])->assertOk()->json('data');
 
-    expect($data['courses'])->toBe([['cuid' => $this->course->cuid, 'name' => 'Better notes', 'emoji' => '', 'lessons_count' => 1]])
+    expect($data['courses'])->toBe([['cuid' => $this->course->cuid, 'slug' => $this->course->slug, 'name' => 'Better notes', 'emoji' => '', 'lessons_count' => 1, 'minutes' => 1]])
         // The title that starts with the text comes first
         ->and(array_column($data['pages'], 'cuid'))->toBe([$lesson->cuid, $page->cuid])
         ->and($data['pages'][0])->toEqual([
@@ -141,7 +146,7 @@ test('a manager finds only what they read, and the save of a path gives the same
         $this->actingAs(User::findOrFail($this->c['moderator']->id), 'sanctum')
             ->patchJson(ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAM, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid, ApiRoutes::PARAM_PROGRAM => $program->cuid]), ['stages' => [['steps' => [['target' => ['type' => 'page', 'cuid' => $cuid]]]]]])
             ->assertUnprocessable()
-            ->assertJsonPath('errors', ['stages.0.steps.0.target' => [SaveProgramPath::NO_SUCH_PAGE]]);
+            ->assertJsonPath('errors', ['stages.0.steps.0.target' => [SaveProgramPath::NO_SUCH_TARGET]]);
     }
 })->with([KnowiiSpaceType::Pages, KnowiiSpaceType::Course]);
 
@@ -187,11 +192,12 @@ test('an address of the community gives its page, its lesson or its course', fun
 
     expect($at($this->guides->slug, $page->slug)->assertOk()->json('data.pages.0'))->toMatchArray(['type' => 'page', 'cuid' => $page->cuid, 'minutes' => 1])
         ->and($at($this->course->slug, $lesson->slug)->assertOk()->json('data.pages.0'))->toMatchArray(['type' => 'lesson', 'cuid' => $lesson->cuid])
-        ->and($at($this->course->slug)->assertOk()->json('data'))->toBe(['courses' => [['cuid' => $this->course->cuid, 'name' => 'Better notes', 'emoji' => '', 'lessons_count' => 1]], 'pages' => []]);
-    // Another space that the person reads: only its web address can be a step
+        ->and($at($this->course->slug)->assertOk()->json('data'))->toBe(['courses' => [['cuid' => $this->course->cuid, 'slug' => $this->course->slug, 'name' => 'Better notes', 'emoji' => '', 'lessons_count' => 1, 'minutes' => 1]], 'pages' => [], 'events' => [], 'resources' => [], 'spaces' => []]);
+    // Another space is a step as a whole (#1865), but not a link space: its address is
     foreach ([$this->guides, $chat] as $space) {
-        expect($at($space->slug)->assertOk()->json('data'))->toBe(['courses' => [], 'pages' => []]);
+        expect($at($space->slug)->assertOk()->json('data.spaces.*.cuid'))->toBe([$space->cuid]);
     }
+    $at(targetSpace(['name' => 'Elsewhere', 'type' => KnowiiSpaceType::Link, 'url' => 'https://example.com'])->slug)->assertNotFound();
     $at($this->course->slug, (string) $section->slug)->assertNotFound();
     $at($this->guides->slug, $lesson->slug)->assertNotFound();
     targetCall('moderator', '/at')->assertNotFound();
@@ -289,5 +295,162 @@ test('one answer holds 20 items at most, with 8 courses at most, and the ones th
 
     // The search alone, on top of what each request of the API reads: the person, the community and the right
     $base = targetQueries(fn () => targetCall('moderator', '/course/'.str_repeat('a', 24)));
-    expect($many)->toBeLessThanOrEqual($base + 2)->toBeLessThanOrEqual(14);
+    expect($many)->toBeLessThanOrEqual($base + 5)->toBeLessThanOrEqual(15);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Events, resources and whole spaces (#1865)
+
+/**
+ * @param  array<string, mixed>  $values
+ */
+function targetEvent(Space $space, string $title, array $values = []): Event
+{
+    return Event::factory()->inSpace($space)->hostedBy(test()->c['owner'])->create(['title' => $title, 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addMinutes(90), ...$values]);
+}
+
+test('a search finds the events, the resources and the spaces too, each with what the picker shows of it', function () {
+    $calendar = targetSpace(['name' => 'Calendar', 'type' => KnowiiSpaceType::Events]);
+    $library = targetSpace(['name' => 'Library', 'type' => KnowiiSpaceType::Resources]);
+    $talk = targetSpace(['name' => 'Notes talk', 'type' => KnowiiSpaceType::Chat]);
+    targetSpace(['name' => 'Notes elsewhere', 'type' => KnowiiSpaceType::Link, 'url' => 'https://example.com']);
+    $event = targetEvent($calendar, 'Notes hour');
+    targetEvent($calendar, 'Notes that will not be', ['state' => KnowiiEventState::Cancelled]);
+    $saved = CommunityResource::factory()->create(['space_id' => $library->id, 'name' => 'How to take notes', 'type' => KnowiiResourceType::Book]);
+    ResourceCapture::factory()->create(['community_resource_id' => $saved->id, 'reading_time' => 12]);
+    $bare = CommunityResource::factory()->create(['space_id' => $library->id, 'name' => 'Notes without a copy']);
+
+    $data = targetCall('owner', query: ['search' => 'notes'])->assertOk()->json('data');
+    $in = static fn (Space $space): array => ['cuid' => $space->cuid, 'slug' => $space->slug, 'name' => $space->name];
+
+    expect($data['events'])->toEqual([['type' => 'event', 'cuid' => $event->cuid, 'slug' => $event->slug, 'title' => 'Notes hour', 'minutes' => 90, 'space' => $in($calendar),
+        'event' => ['starts_at' => $event->starts_at->toJSON(), 'ends_at' => $event->ends_at->toJSON(), 'state' => 'published', 'has_replay' => false]]])
+        ->and($data['resources'])->toEqual([
+            ['type' => 'resource', 'cuid' => $bare->cuid, 'slug' => $bare->slug, 'title' => 'Notes without a copy', 'minutes' => null, 'space' => $in($library), 'resource_type' => 'article'],
+            ['type' => 'resource', 'cuid' => $saved->cuid, 'slug' => $saved->slug, 'title' => 'How to take notes', 'minutes' => 12, 'space' => $in($library), 'resource_type' => 'book'],
+        ])
+        ->and($data['spaces'])->toEqual([['type' => 'space', 'cuid' => $talk->cuid, 'slug' => $talk->slug, 'title' => 'Notes talk', 'minutes' => null, 'space' => $in($talk), 'space_type' => 'chat']]);
+
+    $at = fn (array $query): array => array_filter(targetCall('owner', '/at', $query)->assertOk()->json('data'));
+    expect($at(['space' => $calendar->slug, 'event' => $event->slug]))->toBe(['events' => $data['events']])
+        ->and($at(['space' => $library->slug, 'resource' => $bare->slug]))->toBe(['resources' => [$data['resources'][0]]])
+        ->and($at(['space' => $talk->slug]))->toBe(['spaces' => $data['spaces']]);
+    targetCall('owner', '/at', ['space' => $library->slug, 'event' => $event->slug])->assertNotFound();
+});
+
+test('without a text the next events come first, then the ones that were last', function () {
+    $calendar = targetSpace(['name' => 'Calendar', 'type' => KnowiiSpaceType::Events]);
+    foreach (['Next month' => 30, 'Long ago' => -30, 'Tomorrow' => 1, 'Yesterday' => -1] as $title => $days) {
+        targetEvent($calendar, $title, ['starts_at' => now()->addDays($days), 'ends_at' => now()->addDays($days)->addHour()]);
+    }
+
+    expect(array_column(targetCall('owner')->json('data.events'), 'title'))->toBe(['Tomorrow', 'Next month', 'Yesterday', 'Long ago']);
+});
+
+test('the time of a course is the one of its lessons, and none when one of them says none', function () {
+    foreach ([200, 350] as $words) {
+        targetPage($this->course, 'A lesson', ['body' => str_repeat('note ', $words)]);
+    }
+    targetPage($this->course, 'A section', ['kind' => KnowiiPageKind::Section]);
+    $minutes = fn (): array => [targetCall('owner', query: ['search' => 'Better'])->json('data.courses.0.minutes'), targetCall('owner', '/course/'.$this->course->cuid)->json('data.minutes')];
+
+    expect($minutes())->toBe([3, 3]);
+    targetPage($this->course, 'A film', ['video_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ']);
+    expect($minutes())->toBe([null, null]);
+});
+
+test('a manager finds no event, no resource and no space that they do not read, and the save gives the same answer (rule 4)', function (string $kind) {
+    $type = ['event' => KnowiiSpaceType::Events, 'resource' => KnowiiSpaceType::Resources, 'space' => KnowiiSpaceType::Discussion, 'course' => KnowiiSpaceType::Course, 'draft' => KnowiiSpaceType::Events][$kind];
+    $item = static function (Space $space) use ($kind): Event|CommunityResource|Space {
+        return match ($kind) {
+            'event' => targetEvent($space, 'Notes '.TARGET_SECRET),
+            // A draft of another host, in a space that the moderator reads
+            'draft' => targetEvent($space, 'Notes '.TARGET_SECRET, ['state' => KnowiiEventState::Draft]),
+            'resource' => CommunityResource::factory()->create(['space_id' => $space->id, 'name' => 'Notes '.TARGET_SECRET]),
+            default => $space,
+        };
+    };
+    $isDraft = $kind === 'draft';
+    $closed = $item(targetSpace(['name' => $isDraft ? 'Calendar' : 'Notes '.TARGET_SECRET, 'type' => $type, 'visibility' => $isDraft ? KnowiiSpaceVisibility::Members : KnowiiSpaceVisibility::Groups, 'show_locked' => ! $isDraft]));
+    $foreign = $item(targetSpace(['name' => 'Notes '.TARGET_SECRET, 'community_id' => Community::factory()->create()->id, 'type' => $type]));
+
+    $list = ['event' => 'events', 'draft' => 'events', 'resource' => 'resources', 'space' => 'spaces', 'course' => 'courses'][$kind];
+    expect(array_column(targetCall('owner', query: ['search' => TARGET_SECRET])->json('data.'.$list), 'cuid'))->toBe([$closed->cuid]);
+    foreach ([TARGET_SECRET, 'notes', null] as $search) {
+        expect(targetCall('moderator', query: $search === null ? [] : ['search' => $search])->assertOk()->getContent())->not->toContain(TARGET_SECRET)->not->toContain($closed->cuid);
+    }
+
+    $address = static fn (string $space, string $slug): array => ['space' => $space, ...($kind === 'resource' ? ['resource' => $slug] : (in_array($kind, ['event', 'draft'], true) ? ['event' => $slug] : []))];
+    $answer = fn (array $query): string => (string) targetCall('moderator', '/at', $query)->assertNotFound()->getContent();
+    $of = static fn (Event|CommunityResource|Space $one): array => $address($one instanceof Space ? $one->slug : $one->space->slug, $one->slug);
+    $nothing = $address('no-such-space', 'nothing');
+    $queries = targetQueries(fn () => $answer($nothing));
+    foreach ([$closed, $foreign] as $one) {
+        expect($answer($of($one)))->toBe($answer($nothing))->and(targetQueries(fn () => $answer($of($one))))->toBe($queries);
+    }
+
+    $program = Program::factory()->create(['community_id' => $this->community->id]);
+    $save = function (string $cuid) use ($kind, $program): string {
+        app('auth')->forgetGuards();
+
+        return (string) $this->actingAs(User::findOrFail($this->c['moderator']->id), 'sanctum')
+            ->patchJson(ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAM, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid, ApiRoutes::PARAM_PROGRAM => $program->cuid]), ['stages' => [['steps' => [['target' => ['type' => $kind === 'draft' ? 'event' : $kind, 'cuid' => $cuid]]]]]])
+            ->assertUnprocessable()->assertJsonPath('errors', ['stages.0.steps.0.target' => [SaveProgramPath::NO_SUCH_TARGET]])->getContent();
+    };
+    $unknown = 'tz4a98xxat96iws9zmbrgj3a';
+    $queries = targetQueries(fn () => $save($unknown));
+    foreach ([$closed, $foreign] as $one) {
+        expect($save($one->cuid))->toBe($save($unknown))->and(targetQueries(fn () => $save($one->cuid)))->toBe($queries);
+    }
+})->with(['event', 'draft', 'resource', 'space', 'course']);
+
+test('a token finds and saves a kind only with the ability to read it', function (string $kind, string $ability) {
+    $calendar = targetSpace(['name' => 'Notes calendar', 'type' => KnowiiSpaceType::Events]);
+    $library = targetSpace(['name' => 'Library', 'type' => KnowiiSpaceType::Resources]);
+    $items = [
+        'courses' => $this->course,
+        'pages' => targetPage($this->guides, 'Notes'),
+        'events' => targetEvent($calendar, 'Notes hour'),
+        'resources' => CommunityResource::factory()->create(['space_id' => $library->id, 'name' => 'Notes book']),
+        'spaces' => $calendar,
+    ];
+    $program = Program::factory()->create(['community_id' => $this->community->id]);
+    $url = ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAM_TARGETS, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]);
+    $address = match ($kind) {
+        'pages' => ['space' => $this->guides->slug, 'page' => $items['pages']->slug],
+        'events' => ['space' => $calendar->slug, 'event' => $items['events']->slug],
+        'resources' => ['space' => $library->slug, 'resource' => $items['resources']->slug],
+        default => ['space' => $items[$kind]->slug],
+    };
+    $all = ['pages:read', 'events:read', 'resources:read', 'communities:read', 'posts:read', 'chat:read'];
+
+    foreach ([[...array_diff($all, [$ability])], [$ability]] as $abilities) {
+        $can = in_array($ability, $abilities, true);
+        app('auth')->forgetGuards();
+        Sanctum::actingAs(User::findOrFail($this->c['owner']->id), ['programs:write', ...$abilities]);
+
+        expect($this->getJson($url.'?search=notes')->assertOk()->json('data.'.$kind.'.*.cuid'))->toBe($can ? [$items[$kind]->cuid] : [])
+            ->and($this->getJson($url.'/at?'.http_build_query($address))->status())->toBe($can ? 200 : 404);
+        $this->patchJson(ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAM, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid, ApiRoutes::PARAM_PROGRAM => $program->cuid]), ['stages' => [['steps' => [['target' => ['type' => rtrim($kind, 's'), 'cuid' => $items[$kind]->cuid]]]]]])
+            ->assertStatus($can ? 200 : 422);
+    }
+})->with([['courses', 'pages:read'], ['pages', 'pages:read'], ['events', 'events:read'], ['resources', 'resources:read'], ['spaces', 'communities:read']]);
+
+test('one answer holds 8 events, 8 resources and 8 spaces at most, and the number of queries does not grow', function () {
+    $calendar = targetSpace(['name' => 'Calendar', 'type' => KnowiiSpaceType::Events]);
+    $library = targetSpace(['name' => 'Library', 'type' => KnowiiSpaceType::Resources]);
+    $counts = [];
+    foreach ([1, 12] as $many) {
+        foreach (range(1, $many) as $index) {
+            targetEvent($calendar, 'Notes '.$index);
+            CommunityResource::factory()->create(['space_id' => $library->id, 'name' => 'Notes '.$index]);
+            targetSpace(['name' => 'Notes space '.$index, 'type' => KnowiiSpaceType::Chat]);
+        }
+        $counts[] = targetQueries(function () use (&$data) {
+            $data = targetCall('moderator', query: ['search' => 'notes'])->json('data');
+        });
+    }
+
+    expect([count($data['events']), count($data['resources']), count($data['spaces'])])->toBe([8, 8, 8])
+        ->and($counts[1])->toBe($counts[0]);
 });

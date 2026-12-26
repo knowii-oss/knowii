@@ -4,13 +4,16 @@ namespace App\Http\Resources;
 
 use App\Enums\KnowiiProgramStepType;
 use App\Enums\KnowiiSpaceType;
+use App\Models\CommunityResource;
+use App\Models\Event;
 use App\Models\Page;
+use App\Models\Space;
 use App\Support\ProgramTargets;
 use Illuminate\Http\Request;
 
 /**
- * A page or a lesson that a person can add to a program (#1863, ADR 0085): what the picker shows, and what the address of the
- * page needs. ProgramTargets finds it, among the pages that the person reads.
+ * What a person can add to a program (#1863, #1865, ADR 0085): a page, a lesson, an event, a resource or a whole space, with
+ * what the picker shows and what the address needs. ProgramTargets finds it, among what the person reads.
  *
  * @mixin Page
  */
@@ -23,17 +26,32 @@ class ProgramTargetResource extends AbstractKnowiiJsonResource
      */
     final public function toArray(Request $request): array
     {
-        /** @var Page $page */
-        $page = $this->resource;
+        /** @var Page|Event|CommunityResource|Space $target */
+        $target = $this->resource;
+        $space = $target instanceof Space ? $target : $target->space;
 
         return [
-            'type' => ($page->space->type === KnowiiSpaceType::Course ? KnowiiProgramStepType::Lesson : KnowiiProgramStepType::Page)->value,
-            'cuid' => $page->cuid,
-            'slug' => $page->slug,
-            'title' => $page->title,
-            // From the text. Null when the text does not say it
-            'minutes' => ProgramTargets::minutes($page),
-            'space' => ['cuid' => $page->space->cuid, 'slug' => $page->space->slug, 'name' => $page->space->name],
+            'type' => (match (true) {
+                $target instanceof Event => KnowiiProgramStepType::Event,
+                $target instanceof CommunityResource => KnowiiProgramStepType::Resource,
+                $target instanceof Space => KnowiiProgramStepType::Space,
+                default => $space->type === KnowiiSpaceType::Course ? KnowiiProgramStepType::Lesson : KnowiiProgramStepType::Page,
+            })->value,
+            'cuid' => $target->cuid,
+            'slug' => $target->slug,
+            'title' => $target instanceof Page || $target instanceof Event ? $target->title : $target->name,
+            // From the text of a page or of a saved copy, or from the hours of an event. Null when nothing says it
+            'minutes' => match (true) {
+                $target instanceof Page => ProgramTargets::minutes($target),
+                $target instanceof Event => ProgramTargets::minutesOfEvent($target),
+                $target instanceof CommunityResource => is_numeric($time = $target->getAttribute('reading_time')) ? (int) $time : null,
+                default => null,
+            },
+            // For a space, the space itself
+            'space' => ['cuid' => $space->cuid, 'slug' => $space->slug, 'name' => $space->name],
+            'event' => $this->when($target instanceof Event, static fn (): array => $target instanceof Event ? ProgramStepResource::event($target) : []),
+            'resource_type' => $this->when($target instanceof CommunityResource, static fn (): ?string => $target instanceof CommunityResource ? $target->type->value : null),
+            'space_type' => $this->when($target instanceof Space, static fn (): string => $space->type->value),
         ];
     }
 }

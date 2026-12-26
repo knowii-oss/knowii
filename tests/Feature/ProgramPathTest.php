@@ -11,10 +11,13 @@ use App\Contracts\Programs\PublishesPrograms;
 use App\Contracts\Programs\SavesProgramPaths;
 use App\Contracts\Programs\UpdatesPrograms;
 use App\Enums\KnowiiProgramState;
+use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Exceptions\BusinessException;
 use App\Exceptions\ConflictException;
 use App\Models\Community;
+use App\Models\CommunityResource;
+use App\Models\Event;
 use App\Models\Page;
 use App\Models\Program;
 use App\Models\ProgramStage;
@@ -233,7 +236,7 @@ test('a target that the person cannot read answers as one that does not exist, a
     $held = storedPath()[0];
     $moderator = $this->c['moderator'];
 
-    $expected = ['stages.0.steps.0.target' => [SaveProgramPath::NO_SUCH_PAGE]];
+    $expected = ['stages.0.steps.0.target' => [SaveProgramPath::NO_SUCH_TARGET]];
     foreach (['a cuid of nothing' => 'abcdefghijklmnopqrstuvwx', 'another community' => $foreign->cuid, 'a closed page' => $closed->cuid] as $case => $cuid) {
         expect(refusedWith(fn () => savePath([pathTo($cuid)], user: $moderator)))->toBe($expected, $case)
             ->and(refusedWith(fn () => savePath([['cuid' => $held->cuid, ...pathTo($cuid)]], user: $moderator)))->toBe($expected, $case.', on the step that holds the closed page')
@@ -259,7 +262,7 @@ test('a refused target takes the same number of queries', function () {
         DB::enableQueryLog();
         $errors = refusedWith(fn () => app(SavesProgramPaths::class)->save($moderator, $program, ['stages' => [['steps' => [pathTo($cuid)]]]]));
         DB::disableQueryLog();
-        expect($errors)->toBe(['stages.0.steps.0.target' => [SaveProgramPath::NO_SUCH_PAGE]], $case);
+        expect($errors)->toBe(['stages.0.steps.0.target' => [SaveProgramPath::NO_SUCH_TARGET]], $case);
         $counts[$case] = count(DB::getQueryLog());
     }
 
@@ -323,6 +326,8 @@ test('a body with another shape is refused with the place of the field', functio
         'an unknown field of a stage' => [['stages' => [['steps' => [], 'position' => 1]]], 'stages.0'],
         'an unknown field of a step' => [$step(['target' => $page, 'position' => 1]), 'stages.0.steps.0'],
         'a step without a cuid and without a target' => [$step(['title' => 'Read']), 'stages.0.steps.0.target'],
+        'a course without a cuid' => [$step(['target' => ['type' => 'course']]), 'stages.0.steps.0.target.cuid'],
+        'an event with an address' => [$step(['target' => ['type' => 'event', 'cuid' => 'abcdefghijklmnopqrstuvwx', 'url' => 'https://example.com']]), 'stages.0.steps.0.target.url'],
         'a target of an unknown type' => [$step(['target' => ['type' => 'member']]), 'stages.0.steps.0.target.type'],
         'a page without a cuid' => [$step(['target' => ['type' => 'page']]), 'stages.0.steps.0.target.cuid'],
         'a page with an address' => [$step(['target' => [...$page, 'url' => 'https://example.com']]), 'stages.0.steps.0.target.url'],
@@ -427,6 +432,140 @@ test('the locks come in one order: the community, the program, the pages by thei
     $sorted = $order;
     sort($sorted);
     expect($order)->not->toContain(-1)->toBe($sorted);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Courses, events, resources and whole spaces (#1865)
+
+function pathSpace(KnowiiSpaceType $type): Space
+{
+    return Space::factory()->inGroup(test()->group)->create(['type' => $type, 'visibility' => KnowiiSpaceVisibility::Members]);
+}
+
+/**
+ * An entry with a new target of this type
+ */
+function pathItem(string $type, Space|Event|CommunityResource|Page $target): array
+{
+    return ['target' => ['type' => $type, 'cuid' => $target->cuid]];
+}
+
+/**
+ * One item of each new type, with the column of its step
+ *
+ * @return array<string, array{Space|Event|CommunityResource, string}>
+ */
+function pathItems(): array
+{
+    return [
+        'course' => [pathSpace(KnowiiSpaceType::Course), 'space_id'],
+        'event' => [Event::factory()->inSpace(pathSpace(KnowiiSpaceType::Events))->create(), 'event_id'],
+        'resource' => [CommunityResource::factory()->create(['space_id' => pathSpace(KnowiiSpaceType::Resources)->id]), 'community_resource_id'],
+        'space' => [pathSpace(KnowiiSpaceType::Chat), 'space_id'],
+    ];
+}
+
+test('a step points at a course, an event, a resource or a space, once in a program, and keeps its row when it moves', function () {
+    $items = pathItems();
+    savePath(array_map(static fn (string $type): array => pathItem($type, $items[$type][0]), array_keys($items)));
+
+    $steps = storedPath();
+    foreach (array_values($items) as $index => [$target, $column]) {
+        expect($steps[$index]->{$column})->toBe($target->id)
+            ->and(count(array_filter($steps[$index]->only(['page_id', 'space_id', 'event_id', 'community_resource_id']))))->toBe(1);
+    }
+
+    // The same target with the row, in another order: no new row
+    $entries = array_map(static fn (string $type, ProgramStep $step): array => ['cuid' => $step->cuid, ...pathItem($type, $items[$type][0])], array_keys($items), $steps);
+    savePath(array_reverse($entries));
+    expect(array_column(storedPath(), 'id'))->toBe(array_reverse(array_column($steps, 'id')));
+
+    foreach (array_keys($items) as $type) {
+        expect(refusedWith(fn () => savePath([...$entries, pathItem($type, $items[$type][0])])))->toBe(['stages.0.steps.4.target' => [SaveProgramPath::TWICE_IN_THE_PROGRAM]]);
+    }
+    foreach (array_keys($items) as $type) {
+        // Another kind is another target: a new row, that keeps nothing
+        savePath([['cuid' => storedPath()[0]->cuid, ...pathTo(pathPage())]]);
+        savePath([['cuid' => storedPath()[0]->cuid, ...pathItem($type, $items[$type][0])]]);
+        expect(storedPath())->toHaveCount(1)->and(storedPath()[0]->{$items[$type][1]})->toBe($items[$type][0]->id)->and(storedPath()[0]->page_id)->toBeNull();
+    }
+});
+
+test('a target with the word of another kind, and a link space, do not exist', function () {
+    $items = pathItems();
+    $page = pathPage();
+    foreach ([['space', $items['course'][0]], ['course', $items['space'][0]], ['event', $items['resource'][0]], ['resource', $items['event'][0]], ['page', $items['course'][0]], ['course', $page], ['space', Space::factory()->inGroup($this->group)->create(['type' => 'link', 'url' => 'https://example.com', 'visibility' => KnowiiSpaceVisibility::Members])]] as [$type, $target]) {
+        expect(refusedWith(fn () => savePath([pathItem($type, $target)])))->toBe(['stages.0.steps.0.target' => [SaveProgramPath::NO_SUCH_TARGET]], $type);
+    }
+});
+
+test('a lesson is not a step beside its whole course, whichever came first', function () {
+    $course = pathSpace(KnowiiSpaceType::Course);
+    [$lesson, $other] = [pathPage($course), pathPage(pathSpace(KnowiiSpaceType::Course))];
+    [$whole, $one] = [pathItem('course', $course), pathTo($lesson)];
+    $line = static fn (int $step, string $text): array => ['stages.0.steps.'.$step.'.target' => [$text]];
+
+    // Both are new: the line is at the lower one
+    expect(refusedWith(fn () => savePath([$whole, $one])))->toBe($line(1, SaveProgramPath::LESSON_OF_A_STEP))
+        ->and(refusedWith(fn () => savePath([$one, $whole])))->toBe($line(1, SaveProgramPath::COURSE_OF_A_STEP));
+
+    // One is there already: the line is at the new one, wherever it stands
+    savePath([$whole]);
+    $stored = ['cuid' => storedPath()[0]->cuid];
+    expect(refusedWith(fn () => savePath([$one, $stored])))->toBe($line(0, SaveProgramPath::LESSON_OF_A_STEP));
+    savePath([$stored, pathTo($other)]);
+    savePath([$one]);
+    $stored = ['cuid' => storedPath()[0]->cuid];
+    expect(refusedWith(fn () => savePath([$whole, $stored])))->toBe($line(0, SaveProgramPath::COURSE_OF_A_STEP));
+    // The lesson goes with the same save
+    savePath([$whole]);
+    expect(storedPath())->toHaveCount(1);
+
+    // A page of a page space is a step beside its whole space
+    savePath([pathItem('space', $this->space), pathTo(pathPage())]);
+    expect(storedPath())->toHaveCount(2);
+});
+
+test('a program has 20 whole courses at most', function () {
+    $courses = Space::factory()->inGroup($this->group)->count(Constants::MAX_COURSES_PER_PROGRAM + 1)->create(['type' => 'course', 'visibility' => KnowiiSpaceVisibility::Members]);
+    $entries = $courses->map(static fn (Space $course): array => pathItem('course', $course))->all();
+    $chat = pathItem('space', pathSpace(KnowiiSpaceType::Chat));
+
+    expect(refusedWith(fn () => savePath($entries)))->toBe(['stages' => ['A program can have at most 20 whole courses']]);
+    savePath([...array_slice($entries, 1), $chat]);
+    expect(storedPath())->toHaveCount(21);
+});
+
+test('a manager adds the draft of an event that they see', function () {
+    $draft = Event::factory()->inSpace(pathSpace(KnowiiSpaceType::Events))->hostedBy($this->c['moderator'])->create(['state' => 'draft']);
+    savePath([pathItem('event', $draft)], user: $this->c['moderator']);
+    expect(storedPath()[0]->event_id)->toBe($draft->id);
+});
+
+test('the targets are locked in one order: the spaces, the pages, the events, the resources', function () {
+    $items = pathItems();
+    $entries = array_map(static fn (string $type): array => pathItem($type, $items[$type][0]), ['resource', 'event', 'space', 'course']);
+    $locked = [];
+    DB::listen(function (QueryExecuted $query) use (&$locked) {
+        if (preg_match('/from "(spaces|pages|events|community_resources)".*order by "id" asc for key share$/', $query->sql, $match) === 1) {
+            $locked[] = $match[1];
+        }
+    });
+    savePath([pathTo(pathPage()), ...$entries]);
+    expect($locked)->toBe(['spaces', 'pages', 'events', 'community_resources']);
+});
+
+test('a publication says how many steps lost what they point at', function () {
+    app(UpdatesPrograms::class)->update($this->c['owner'], $this->program, ['outcome' => 'Ten notes']);
+    $items = pathItems();
+    savePath([pathTo(pathPage()), ...array_map(static fn (string $type): array => pathItem($type, $items[$type][0]), array_keys($items))]);
+    $publish = fn (): Program => app(PublishesPrograms::class)->publish($this->c['owner'], $this->program);
+
+    $items['event'][0]->delete();
+    expect(refusedWith($publish))->toBe(['stages' => ['1 step lost what it points at.']]);
+    $items['course'][0]->delete();
+    $items['resource'][0]->delete();
+    expect(refusedWith($publish))->toBe(['stages' => ['3 steps lost what they point at.']]);
 });
 
 test('a published program keeps an outcome, a step and a required step', function () {

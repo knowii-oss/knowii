@@ -2,16 +2,21 @@
 
 namespace App\Actions\Programs;
 
+use App\Constants;
 use App\Contracts\Programs\SavesProgramPaths;
 use App\Enums\KnowiiPageKind;
 use App\Enums\KnowiiProgramStepKind;
+use App\Enums\KnowiiSpaceType;
 use App\Events\Programs\ProgramsChanged;
 use App\Exceptions\BusinessException;
 use App\Exceptions\ConflictException;
+use App\Models\CommunityResource;
+use App\Models\Event;
 use App\Models\Page;
 use App\Models\Program;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
+use App\Models\Space;
 use App\Models\User;
 use App\Support\ProgramTargets;
 use Illuminate\Database\Eloquent\Collection;
@@ -26,30 +31,35 @@ use Illuminate\Support\Facades\Log;
  * 2. An entry with a new target is a new row, with the words of the request only: `created_at` says when the content of the
  *    step arrived. A new address of a link is a correction and keeps the row.
  * 3. A stage or a step that is not in the body goes.
- * 4. A target in the body is always one that the person can read, also when the step holds it already: a page that does not
- *    exist, a page of another community and a page that the person cannot read get one answer. An entry without a target
- *    keeps its own, so a person can move and remove a step that they cannot open.
+ * 4. A target in the body is always one that the person can read, also when the step holds it already: one that does not exist,
+ *    one of another community and one that the person cannot read get one answer. An entry without a target keeps its own, so
+ *    a person can move and remove a step that they cannot open.
+ * 5. A target is a step of a program once, and a lesson is not beside its whole course: it would count twice (#1865).
  *
- * The locks, in this order: the community (`FOR KEY SHARE`), the program, the pages of the targets in the order of the id,
- * then the rows of the steps. A delete of a page takes the page before its steps too.
+ * The locks, in this order: the community (`FOR KEY SHARE`), the program, the targets (ProgramTargets::named), then the rows of
+ * the steps. A delete of a target takes the target before its steps too.
  *
  * @phpstan-import-type StageEntry from ProgramPathInputRules
  * @phpstan-import-type StepEntry from ProgramPathInputRules
  *
- * @phpstan-type PlannedStep array{place: string, stage: int, position: int, entry: StepEntry, stored: ProgramStep|null, page: Page|null}
+ * @phpstan-type PlannedStep array{place: string, stage: int, position: int, entry: StepEntry, stored: ProgramStep|null, target: Page|Space|Event|CommunityResource|null}
  */
 class SaveProgramPath implements SavesProgramPaths
 {
-    // A save can meet a delete of a page of the path: it starts again
+    // A save can meet a delete of a target of the path: it starts again
     public const int ATTEMPTS = 3;
 
     public const string NOTHING_SAVED = 'The path was not saved';
 
-    public const string NO_SUCH_PAGE = 'No page that you can open matches';
+    public const string NO_SUCH_TARGET = 'Nothing that you can open matches';
 
     public const string SECTION_HEADING = 'A section heading cannot be a step: choose a page or a lesson';
 
-    public const string TWICE_IN_THE_PROGRAM = 'This page is already a step of the program';
+    public const string TWICE_IN_THE_PROGRAM = 'This is already a step of the program';
+
+    public const string LESSON_OF_A_STEP = 'The whole course of this lesson is a step of the program: the lesson is in it';
+
+    public const string COURSE_OF_A_STEP = 'A lesson of this course is a step of the program already: remove it to add the whole course';
 
     public const string NO_SUCH_STAGE = 'This stage is not in the program';
 
@@ -111,7 +121,7 @@ class SaveProgramPath implements SavesProgramPaths
         self::ensureStagesExist($entries, $stages);
         $plan = self::plan($user, $stored, $entries, $steps);
 
-        // The rows that go make room first: two steps can then exchange their pages
+        // The rows that go make room first: two steps can then exchange their targets
         $kept = array_filter(array_map(static fn (array $planned): ?int => $planned['stored']?->id, $plan));
         ProgramStep::query()->where('program_id', $stored->id)->whereKeyNot(array_values($kept))->delete();
         $writtenStages = self::writeStages($stored, $entries, $stages);
@@ -146,7 +156,7 @@ class SaveProgramPath implements SavesProgramPaths
     }
 
     /**
-     * Each entry with the row that it keeps and the page that it asks for, after every rule
+     * Each entry with the row that it keeps and the target that it asks for, after every rule
      *
      * @param  list<StageEntry>  $entries
      * @param  Collection<string, ProgramStep>  $steps  By cuid
@@ -158,7 +168,7 @@ class SaveProgramPath implements SavesProgramPaths
     {
         $plan = [];
         $seen = [];
-        $pageCuids = [];
+        $cuids = [];
         foreach ($entries as $stageIndex => $stage) {
             foreach ($stage['steps'] as $position => $entry) {
                 $place = 'stages.'.$stageIndex.'.steps.'.$position;
@@ -169,57 +179,101 @@ class SaveProgramPath implements SavesProgramPaths
                     $seen[$cuid] = true;
                 }
                 if (isset($entry['target']['cuid'])) {
-                    $pageCuids[] = $entry['target']['cuid'];
+                    $cuids[$entry['target']['type']][] = $entry['target']['cuid'];
                 }
-                $plan[] = ['place' => $place, 'stage' => $stageIndex, 'position' => $position, 'entry' => $entry, 'stored' => $cuid === null ? null : $steps->get($cuid), 'page' => null];
+                $plan[] = ['place' => $place, 'stage' => $stageIndex, 'position' => $position, 'entry' => $entry, 'stored' => $cuid === null ? null : $steps->get($cuid), 'target' => null];
             }
         }
 
-        // First every page that the person asks for: the rules below then speak of pages that they can read
-        $pages = self::readablePages($user, $program, $pageCuids);
+        // First everything that the person asks for: the rules below then speak of what they can read
+        $found = ProgramTargets::named($user, $program->community, $cuids);
         foreach ($plan as $index => $planned) {
-            $cuid = $planned['entry']['target']['cuid'] ?? null;
-            if ($cuid !== null) {
-                self::ensure($pages->has($cuid), $planned['place'].'.target', self::NO_SUCH_PAGE);
-                $plan[$index]['page'] = $pages->get($cuid);
+            $asked = $planned['entry']['target'] ?? null;
+            if (isset($asked['cuid'])) {
+                $target = ($found[$asked['type']] ?? null)?->get($asked['cuid']);
+                self::ensure($target !== null, $planned['place'].'.target', self::NO_SUCH_TARGET);
+                $plan[$index]['target'] = $target;
             }
         }
 
         $used = [];
         foreach ($plan as $index => $planned) {
-            $page = $planned['page'];
-            self::ensure($page?->kind !== KnowiiPageKind::Section, $planned['place'].'.target', self::SECTION_HEADING);
-            if (self::hasNewTarget($planned['entry'], $planned['stored'], $page)) {
+            $target = $planned['target'];
+            self::ensure(! $target instanceof Page || $target->kind !== KnowiiPageKind::Section, $planned['place'].'.target', self::SECTION_HEADING);
+            if (self::hasNewTarget($planned['entry'], $planned['stored'], $target)) {
                 $plan[$index]['stored'] = null;
             }
 
-            $pageId = $page !== null ? $page->id : $plan[$index]['stored']?->page_id;
-            if ($pageId !== null) {
-                self::ensure(! isset($used[$pageId]), $planned['place'].'.target', self::TWICE_IN_THE_PROGRAM);
-                $used[$pageId] = true;
+            [$kind, $id] = self::itemOf($plan[$index]);
+            if ($id !== null) {
+                self::ensure(! isset($used[$kind->value][$id]), $planned['place'].'.target', self::TWICE_IN_THE_PROGRAM);
+                $used[$kind->value][$id] = true;
             }
         }
+        self::ensureCoursesAreWhole($plan);
 
         return $plan;
     }
 
     /**
-     * The pages of the community that the person can read, by cuid. Their rows are locked against a delete until the steps
-     * are written
+     * What the step holds after the save: the target of the entry, else its own
      *
-     * @param  list<string>  $cuids
-     * @return Collection<string, Page>
+     * @param  PlannedStep  $planned
+     * @return array{KnowiiProgramStepKind, int|null}
      */
-    private static function readablePages(User $user, Program $program, array $cuids): Collection
+    private static function itemOf(array $planned): array
     {
-        if ($cuids === []) {
-            return new Collection;
+        return match (true) {
+            $planned['target'] !== null => [self::kindOf($planned['target']), $planned['target']->id],
+            $planned['stored'] !== null => [$planned['stored']->kind, $planned['stored']->targetId()],
+            default => [KnowiiProgramStepKind::Link, null],
+        };
+    }
+
+    private static function kindOf(Page|Space|Event|CommunityResource|null $target): KnowiiProgramStepKind
+    {
+        return match (true) {
+            $target === null => KnowiiProgramStepKind::Link,
+            $target instanceof Page => KnowiiProgramStepKind::Page,
+            $target instanceof Space => KnowiiProgramStepKind::Space,
+            $target instanceof Event => KnowiiProgramStepKind::Event,
+            $target instanceof CommunityResource => KnowiiProgramStepKind::Resource,
+        };
+    }
+
+    /**
+     * No lesson is beside its whole course, and the courses are not too many. A person who reads the one reads the other, so
+     * the refusal says nothing new. The steps that keep their target count too
+     *
+     * @param  list<PlannedStep>  $plan
+     *
+     * @throws BusinessException
+     */
+    private static function ensureCoursesAreWhole(array $plan): void
+    {
+        $spaces = [];
+        $pages = [];
+        foreach ($plan as $index => $planned) {
+            [$kind, $id] = self::itemOf($planned);
+            if ($id !== null && $kind === KnowiiProgramStepKind::Space) {
+                $spaces[$id] = $index;
+            } elseif ($id !== null && $kind === KnowiiProgramStepKind::Page) {
+                $pages[$id] = $index;
+            }
+        }
+        if ($spaces === []) {
+            return;
         }
 
-        $readable = ProgramTargets::spaces($user, $program->community);
-
-        return Page::query()->select(Page::LIST_COLUMNS)->where('community_id', $program->community_id)->whereIn('space_id', $readable->modelKeys())->whereIn('cuid', $cuids)
-            ->orderBy('id')->lock('for key share')->get()->keyBy('cuid');
+        $courses = Space::query()->whereKey(array_keys($spaces))->where('type', KnowiiSpaceType::Course)->pluck('id')->flip();
+        $tooMany = 'A program can have at most '.Constants::MAX_COURSES_PER_PROGRAM.' whole courses';
+        self::ensure($courses->count() <= Constants::MAX_COURSES_PER_PROGRAM, 'stages', $tooMany);
+        foreach (Page::query()->whereKey(array_keys($pages))->whereIn('space_id', $courses->keys())->orderBy('id')->get(['id', 'space_id']) as $lesson) {
+            [$lessonAt, $courseAt] = [$pages[$lesson->id], $spaces[$lesson->space_id]];
+            // The line is at the one that the entry adds, else at the lower one
+            $atLesson = $plan[$courseAt]['stored'] !== null || ($plan[$lessonAt]['stored'] === null && $lessonAt > $courseAt);
+            self::ensure(false, $plan[$atLesson ? $lessonAt : $courseAt]['place'].'.target', $atLesson ? self::LESSON_OF_A_STEP : self::COURSE_OF_A_STEP);
+        }
     }
 
     /**
@@ -228,10 +282,10 @@ class SaveProgramPath implements SavesProgramPaths
      *
      * @param  StepEntry  $entry
      */
-    private static function hasNewTarget(array $entry, ?ProgramStep $stored, ?Page $page): bool
+    private static function hasNewTarget(array $entry, ?ProgramStep $stored, Page|Space|Event|CommunityResource|null $target): bool
     {
         return isset($entry['target']) && $stored !== null
-            && ($page === null ? $stored->kind !== KnowiiProgramStepKind::Link : $stored->page_id !== $page->id);
+            && ($stored->kind !== self::kindOf($target) || ($target !== null && $stored->targetId() !== $target->id));
     }
 
     /**
@@ -267,12 +321,14 @@ class SaveProgramPath implements SavesProgramPaths
     private static function writeSteps(Program $program, array $plan, array $stageIds): array
     {
         $written = [];
-        foreach ($plan as ['place' => $place, 'stage' => $stage, 'position' => $position, 'entry' => $entry, 'stored' => $stored, 'page' => $page]) {
+        foreach ($plan as ['place' => $place, 'stage' => $stage, 'position' => $position, 'entry' => $entry, 'stored' => $stored, 'target' => $target]) {
+            $kind = self::kindOf($target);
             $step = $stored ?? new ProgramStep([
                 'community_id' => $program->community_id,
                 'program_id' => $program->id,
-                'kind' => $page === null ? KnowiiProgramStepKind::Link : KnowiiProgramStepKind::Page,
-                'page_id' => $page?->id,
+                'kind' => $kind,
+                ...array_fill_keys(KnowiiProgramStepKind::columns(), null),
+                ...($kind->column() === null ? [] : [$kind->column() => $target?->id]),
                 'url' => null,
                 'title' => null,
                 'minutes' => null,

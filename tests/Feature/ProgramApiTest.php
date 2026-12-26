@@ -201,7 +201,7 @@ test('a target that the caller cannot read, one of another community and one tha
     $lesson = Page::factory()->inSpace($hidden)->create();
     $save = fn (string $role, string $cuid): TestResponse => programCall($role, 'PUT', programUrl($this->draft, '/path'), ['stages' => [['steps' => [['target' => ['type' => 'page', 'cuid' => $cuid]]]]]]);
 
-    $unknown = $save('moderator', 'abcdefghijklmnopqrstuvwx')->assertUnprocessable()->assertJsonPath('errors', ['stages.0.steps.0.target' => [SaveProgramPath::NO_SUCH_PAGE]])->getContent();
+    $unknown = $save('moderator', 'abcdefghijklmnopqrstuvwx')->assertUnprocessable()->assertJsonPath('errors', ['stages.0.steps.0.target' => [SaveProgramPath::NO_SUCH_TARGET]])->getContent();
     expect($save('moderator', $lesson->cuid)->assertUnprocessable()->getContent())->toBe($unknown)
         ->and($save('moderator', Page::factory()->create()->cuid)->assertUnprocessable()->getContent())->toBe($unknown);
     $save('owner', $lesson->cuid)->assertOk()->assertJsonPath('data.stages.0.steps.0.type', 'lesson');

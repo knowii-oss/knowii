@@ -97,7 +97,7 @@ class ProgramStepResource extends AbstractKnowiiJsonResource
     /**
      * @return array<string, mixed>
      */
-    private static function event(Event $event): array
+    public static function event(Event $event): array
     {
         return ['starts_at' => $event->starts_at, 'ends_at' => $event->ends_at, 'state' => $event->state->value, 'has_replay' => $event->replay_url !== null];
     }
