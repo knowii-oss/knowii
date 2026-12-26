@@ -471,6 +471,7 @@ final class ExportCommunity implements ExportsCommunities
                 'slug' => $page->slug,
                 'body' => $page->body,
                 'video_url' => $page->video_url,
+                'free_preview' => $page->free_preview,
                 'position' => $page->position,
                 'created_at' => $this->date($page->created_at),
                 'updated_at' => $this->date($page->updated_at),

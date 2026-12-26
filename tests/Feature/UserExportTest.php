@@ -310,6 +310,27 @@ test('the export holds the programs that the member started and their marks, and
         ->and($files['README.txt'])->toContain('the programs that you started')->toContain('the stages whose result you said you have');
 });
 
+test('a free lesson that the member marked keeps its title in the export, without the slug of its closed space (#1881)', function () {
+    $f = userExportFixture();
+    $f['community']->users()->updateExistingPivot($f['member']->id, ['role' => 'member']);
+    $f['community']->update(['visibility' => 'private']);
+    $group = SpaceGroup::factory()->create(['community_id' => $f['community']->id]);
+    $mine = ['user_id' => $f['member']->id, 'community_id' => $f['community']->id];
+    foreach (['The free one' => true, 'The closed one' => false] as $title => $isFree) {
+        $lesson = Page::factory()->inSpace(Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Groups]))->create(['title' => $title]);
+        $page = Page::factory()->inSpace(Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Pages, 'visibility' => KnowiiSpaceVisibility::Groups]))->create(['title' => $title]);
+        Page::query()->toBase()->whereIn('id', [$lesson->id, $page->id])->update(['free_preview' => $isFree]);
+        LessonProgress::query()->create([...$mine, 'space_id' => $lesson->space_id, 'page_id' => $lesson->id, 'completed_at' => now()]);
+        ProgramMark::query()->create([...$mine, 'page_id' => $page->id, 'marked_at' => now()]);
+    }
+
+    $activity = json_decode(runUserExport($f['member'])['activity.json'], true);
+
+    expect(array_column($activity['lessons_done'], 'page_title'))->toBe(['The free one', null])
+        ->and(array_column($activity['program_marks'], 'title'))->toBe(['The free one', null])
+        ->and([...array_column($activity['lessons_done'], 'space_slug'), ...array_column($activity['program_marks'], 'space_slug')])->toBe([null, null, null, null]);
+});
+
 test('the marks on an event, a resource and a whole space have a title only while the member can read them (#1865)', function () {
     $f = userExportFixture();
     $group = SpaceGroup::factory()->create(['community_id' => $f['community']->id]);

@@ -443,11 +443,11 @@ final class ExportUser implements ExportsUsers
     {
         $gate = Gate::forUser($user);
         foreach (LessonProgress::query()->where('user_id', $user->id)->with(['space.community', 'space.accessGroups', 'space.spaceGroup.accessGroups', 'page'])->lazyById(self::CHUNK) as $progress) {
-            $isReadable = $gate->allows('view', $progress->space);
             yield [
-                ...$this->place($progress->community_id, $progress->space, $isReadable),
+                ...$this->place($progress->community_id, $progress->space, $gate->allows('view', $progress->space)),
                 'page' => $progress->page->cuid,
-                'page_title' => $isReadable ? $progress->page->title : null,
+                // A free lesson is readable without its space (#1881)
+                'page_title' => $gate->allows('view', $progress->page->setRelation('space', $progress->space)) ? $progress->page->title : null,
                 'completed_at' => $this->date($progress->completed_at),
             ];
         }
@@ -502,7 +502,9 @@ final class ExportUser implements ExportsUsers
                 'step' => $step?->cuid,
                 'stage' => $stage?->cuid,
                 'title' => match (true) {
-                    $space !== null => $isReadable ? $page->title ?? $event->title ?? $resource->name ?? $space->name : null,
+                    // A free page is readable without its space (#1881)
+                    $page !== null && $space !== null => $gate->allows('view', $page->setRelation('space', $space)) ? $page->title : null,
+                    $space !== null => $isReadable ? $event->title ?? $resource->name ?? $space->name : null,
                     $step !== null => $gate->allows('view', $step->stage->program) ? $step->title : null,
                     $stage !== null => $gate->allows('view', $stage->program) ? $stage->result : null,
                     default => null,

@@ -232,7 +232,7 @@ test('the export holds the quizzes with their questions, and no progress or quiz
 
     expect($files)->not->toHaveKey('lesson-progress.json')
         ->and($files)->not->toHaveKey('quiz-results.json')
-        ->and(json_decode($files['pages.json'], true)['pages'][0]['title'])->toBe('The first lesson');
+        ->and(json_decode($files['pages.json'], true)['pages'][0])->toMatchArray(['title' => 'The first lesson', 'free_preview' => false]);
 
     $quizzes = json_decode($files['quizzes.json'], true)['quizzes'];
     expect($quizzes)->toHaveCount(1)
