@@ -378,7 +378,7 @@ A comment and a chat message carry `can_delete`: true when you may delete it.
 
 A person who decides on reports gets `moderation_rules` with `GET /v1/communities/{community}`: what each rule of a removal forbids, by the value of `ground`, in the words that the author reads (#1480). With a token, it needs `moderation:read` too.
 
-A member of a community gets `owner` (the public summary of the owner) and `owner_runs_platform` (true or false) with `GET /v1/communities/{community}`: the team cannot decide on the content of the owner. A person who is not a member and the list of communities get neither. The marker of a post or a comment that a decision removed has `removal_case_cuid`, for its author only and, with a token, only with `reports:read`.
+A member of a community gets `owner` (the public summary of the owner) and `owner_runs_platform` (true or false) with `GET /v1/communities/{community}`: the team cannot decide on the content of the owner. A person who is not a member and the list of communities get neither. A member also gets `shows_programs` (true or false): whether there is a program to see, or programs that they write (#1862). With a token, it needs `programs:read` too, and the list of communities does not have it. The marker of a post or a comment that a decision removed has `removal_case_cuid`, for its author only and, with a token, only with `reports:read`.
 
 A member reports an item of a community to the team that may decide on it (#1394, [ADR 0081](../adr/0081-a-report-opens-a-moderation-case-per-item.md)). The first report of an item opens its moderation case, with a copy of the item as it was then; a later report of another person joins the open case, and one person counts once. Nothing marks a reported item for its readers.
 
