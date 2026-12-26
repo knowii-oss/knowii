@@ -2,10 +2,10 @@ import { useLayoutEffect, useRef } from 'react';
 import { Link } from '@inertiajs/react';
 import type { Community, Program, ProgramStep } from '@knowii/common';
 import { PAGE_URL, PROGRAM_URL } from '@knowii/common';
-import { FaChevronDown } from 'react-icons/fa6';
+import { FaChevronDown, FaCircleCheck } from 'react-icons/fa6';
 import type { StepOutlineItem } from '@/Components/ui';
 import { cn, StepOutline, useAccountTimeZone } from '@/Components/ui';
-import { eventState, numberOf, pathOf, stepHref, stepPlace } from './program-steps';
+import { eventState, hasStages, isStageDone, numberOf, pathOf, shownSteps, stepHref, stepPlace } from './program-steps';
 import { dayText, PROGRAM_WORDS, timeText } from './program-words';
 import { ProgramProgressBar } from './ProgramProgressBar';
 import type { ProgramBeside } from './use-program-beside';
@@ -153,7 +153,8 @@ export function placeOf(program: Program, step: ProgramStep, course: ProgramBesi
 }
 
 /**
- * The rows of the path, with the lessons under the open course (#1865), in the outline and in the bar of a space
+ * The rows of the path, with the lessons under the open course (#1865), in the outline and in the bar of a space. With several
+ * stages, each one is a fold, and the one of this step is open
  */
 export function OutlineRows({
   community,
@@ -163,16 +164,50 @@ export function OutlineRows({
   flush = false,
 }: Omit<ProgramOutlineProps, 'layout'> & { flush?: boolean }) {
   const zone = useAccountTimeZone();
-  const itemsOf = (required: boolean) =>
-    pathOf(program)
-      .filter((other) => other.required === required)
-      .map((other) => ({
-        ...outlineItem(community, program, other, zone),
-        ...(other.cuid === step.cuid && course ? { parts: lessonsOf(community, program, other, course) } : {}),
-      }));
+  const rowsOf = (steps: ProgramStep[], isFlush: boolean) => {
+    const itemsOf = (required: boolean) =>
+      steps
+        .filter((other) => other.required === required)
+        .map((other) => ({
+          ...outlineItem(community, program, other, zone),
+          ...(other.cuid === step.cuid && course ? { parts: lessonsOf(community, program, other, course) } : {}),
+        }));
+    return <StepOutline items={itemsOf(true)} optionalItems={itemsOf(false)} currentId={step.cuid} flush={isFlush} />;
+  };
   return (
     <div ref={hearFolds}>
-      <StepOutline items={itemsOf(true)} optionalItems={itemsOf(false)} currentId={step.cuid} flush={flush} />
+      {hasStages(program) ? (
+        <ol className={cn('flex flex-col divide-y divide-border bg-surface', !flush && 'overflow-hidden rounded-lg border border-border')}>
+          {(program.stages ?? []).map((stage, index) => (
+            <li key={stage.cuid}>
+              <details open={stage.steps.some((other) => other.cuid === step.cuid)} className="group/stage">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 py-2 pr-4 pl-3 text-sm select-none hover:bg-overlay/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+                  <span aria-hidden="true" className="flex w-7 shrink-0 justify-center">
+                    {isStageDone(stage) ? (
+                      <FaCircleCheck className="size-6 text-success" />
+                    ) : (
+                      <span className="flex size-6 items-center justify-center rounded-md bg-overlay/10 text-xs font-extrabold">
+                        {index + 1}
+                      </span>
+                    )}
+                  </span>
+                  <span className="min-w-0 grow font-bold wrap-break-word">
+                    <span className="sr-only">{PROGRAM_WORDS.stage(index + 1)}:</span> <span dir="auto">{stage.title}</span>
+                  </span>{' '}
+                  <span className="shrink-0 text-xs text-muted">{PROGRAM_WORDS.doneOf(stage.counts.done, stage.counts.steps)}</span>
+                  <FaChevronDown
+                    aria-hidden="true"
+                    className="size-3 shrink-0 text-muted transition-transform group-open/stage:rotate-180 motion-reduce:transition-none"
+                  />
+                </summary>
+                <div className="border-t border-border">{rowsOf(shownSteps(stage.steps), true)}</div>
+              </details>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        rowsOf(pathOf(program), flush)
+      )}
     </div>
   );
 }

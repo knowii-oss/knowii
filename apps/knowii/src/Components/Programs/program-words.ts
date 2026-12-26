@@ -48,7 +48,7 @@ export function roundTimeText(minutes: number): string {
   return timeText(Math.round(minutes / unit) * unit);
 }
 
-const aboutTime = ({ minutes }: ProgramCounts): string[] => (minutes === null ? [] : [`about ${roundTimeText(minutes)}`]);
+const aboutTime = ({ minutes }: Pick<ProgramCounts, 'minutes'>): string[] => (minutes === null ? [] : [`about ${roundTimeText(minutes)}`]);
 
 const HALF_A_YEAR_MS = 182 * 24 * 60 * 60 * 1000;
 
@@ -214,6 +214,21 @@ export const PROGRAM_WORDS = {
   openItAgain: 'Open it again',
   notYourStep: 'This page is not a step of your program any more.',
 
+  // Several stages (#1865)
+  stage: (number: number) => `Stage ${number}`,
+  stageFacts: ({ steps, minutes }: { steps: number; minutes: number | null }) =>
+    [countOf(steps, 'step'), ...aboutTime({ minutes })].join(', '),
+  doneOf: (done: number, total: number) => `${done} of ${total} done`,
+  // Before the result of a stage: to come, done but not said, and said
+  willHave: 'You will have:',
+  theResult: 'The result:',
+  haveResult: 'I have the result',
+  onlyYouSeeThis: 'Only you see this.',
+  endOfStage: (number: number) => `The end of stage ${number}`,
+  resultNotMarked: 'The result is not marked.',
+  resultStillMarked: 'The result is still marked.',
+  stageGone: 'This stage is not in the program any more.',
+
   // An event as a step
   draftEvent: 'Draft, members do not see it',
   over: 'Over, no replay yet',
@@ -247,7 +262,7 @@ export const PROGRAM_WORDS = {
   pressTheNumber: 'Did a step? Press its number.',
   pressThisNumber: 'Did it? Press its number.',
   knowAlready: 'I know this already',
-  knowTitle: (count: number) => `Mark ${countOf(count, 'step')} as done?`,
+  knowTitle: (count: number, ofStage = false) => `Mark ${countOf(count, 'step')}${ofStage ? ' of this stage' : ''} as done?`,
   knowText: 'You go on after them. They stay here to read, and you can undo it.',
   knowConfirm: (count: number) => `Mark ${countOf(count, 'step')} as done`,
   markedAsDone: (count: number) => `${countOf(count, 'step')} marked as done.`,
@@ -263,6 +278,15 @@ export const PROGRAM_WORDS = {
   forget: 'Also forget what I marked in this program',
   forgetHelp: 'The lessons that you did stay done.',
   left: (program: string) => `You left ${isolate(program)}`,
+
+  // From a course (#1865)
+  fromCourse: 'Make a program from this course',
+  fromCourseHelp: 'A draft with a stage for each section and a step for each lesson. The course stays as it is.',
+  notMade: 'The program is not made.',
+  madeFromCourse: 'This draft has the lessons of the course',
+  madeWithStages:
+    'Each section became a stage, and each lesson a step. Write what people have at the end of each stage, then publish it. The course does not change.',
+  madeWithoutStages: 'Each lesson became a step. Say what people have at the end, then publish it. The course does not change.',
 
   // The catalog
   startHere: 'Start here',

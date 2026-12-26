@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Program, ProgramStep } from '@knowii/common';
 import { EVENT_URL, PAGE_URL, RESOURCE_URL, SPACE_URL } from '@knowii/common';
-import { closedStepOf, followedOf, programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
+import { closedStepOf, followedOf, programOf, PROGRAM_COMMUNITY, programStageOf, programStepOf, stagedOf } from '@/test-utils/programs';
 import type { Place } from './program-steps';
 import {
   aboutOf,
   canMark,
+  endOfStage,
   eventState,
   firstOpenStep,
   nextEventOf,
@@ -116,7 +117,7 @@ describe('the way through a program (#1866)', () => {
   ];
   const program: Program = {
     ...programOf([...first, ...second]),
-    stages: [first, second].map((steps, at) => ({ cuid: `s${at}`, title: `Stage ${at}`, text: null, result: 'Notes', steps })),
+    stages: [first, second].map((steps, at) => programStageOf(`s${at}`, steps, { title: `Stage ${at}`, result: 'Notes' })),
   };
   const step = (cuid: string): ProgramStep => [...first, ...second].find((one) => one.cuid === cuid) as ProgramStep;
   const from = (cuid: string) => {
@@ -367,5 +368,25 @@ describe('the address of each kind of step (#1865)', () => {
     const program = followedOf(programOf([programStepOf('a')]));
     expect(stepHref(PROGRAM_COMMUNITY, programStepOf('it', STATES[state]), program)).toBe(href);
     Object.defineProperty(globalThis, 'route', { value: previous, writable: true });
+  });
+});
+
+describe('the end of a stage (#1865)', () => {
+  const [a, b, extra, c] = [programStepOf('a'), programStepOf('b'), programStepOf('extra', { required: false }), programStepOf('c')];
+  const first = programStageOf('s1', [a, b, extra], { title: 'Collect', result: 'ten notes' });
+  const second = programStageOf('s2', [c], { title: 'Connect', result: null });
+
+  it.each<[string, ProgramStep, ProgramStep | null, string | undefined]>([
+    ['the way goes on in the stage', a, b, undefined],
+    ['the way goes on in another stage', b, c, 's1'],
+    ['the way goes nowhere', b, null, 's1'],
+    ['an optional step', extra, c, undefined],
+    ['a stage without a result', c, null, undefined],
+  ])('%s', (_what, step, goesOn, cuid) => {
+    expect(endOfStage(stagedOf([first, second]), step, goesOn)?.stage.cuid).toBe(cuid);
+  });
+
+  it('is nothing for a program with one stage', () => {
+    expect(endOfStage(stagedOf([first]), b, null)).toBeNull();
   });
 });

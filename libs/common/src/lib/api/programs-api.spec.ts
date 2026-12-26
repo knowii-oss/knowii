@@ -55,6 +55,10 @@ describe('the calls of the programs (#1861, ADR 0085)', () => {
     await programs.create('c1', { title: 'Notes that work' });
     expect(callOf(fetchMock)).toEqual(['POST', '/api/v1/communities/c1/programs', { title: 'Notes that work' }]);
 
+    fetchMock = answer({ message: 'Program created', data: program }, 201);
+    expect(await programs.fromCourse('c1', 's1')).toMatchObject({ ok: true, data: { cuid: 'p1' } });
+    expect(callOf(fetchMock)).toEqual(['POST', '/api/v1/communities/c1/programs/from-course/s1', undefined]);
+
     fetchMock = answer({ message: 'Program published', data: program });
     await programs.publish('c1', 'p1');
     expect(callOf(fetchMock).slice(0, 2)).toEqual(['POST', '/api/v1/communities/c1/programs/p1/publish']);
@@ -147,5 +151,13 @@ describe('the calls of the programs (#1861, ADR 0085)', () => {
     fetchMock = answer(body);
     await programs.unmarkStage('c1', 'p1', 'g1', { steps: ['s2'], lessons: ['l1'] });
     expect(callOf(fetchMock)).toEqual(['DELETE', `${url}/stages/g1/marks`, { steps: ['s2'], lessons: ['l1'] }]);
+
+    // "I have the result" (#1865)
+    fetchMock = answer(body);
+    expect(await programs.markResult('c1', 'p1', 'g1')).toMatchObject({ ok: true, data: { cuid: 'p1' } });
+    expect(callOf(fetchMock)).toEqual(['PUT', `${url}/stages/g1/result`, undefined]);
+    fetchMock = answer(body);
+    await programs.unmarkResult('c1', 'p1', 'g1');
+    expect(callOf(fetchMock)).toEqual(['DELETE', `${url}/stages/g1/result`, undefined]);
   });
 });

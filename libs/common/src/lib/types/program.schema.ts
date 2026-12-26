@@ -102,7 +102,12 @@ export const programStageSchema = z.object({
   // Null while the program has one stage
   title: z.string().nullable(),
   text: z.string().nullable(),
+  // What the person has at its end
   result: z.string().nullable(),
+  // Its required steps, as `counts` of the program, and the ones that this person did
+  counts: z.object({ steps: z.number().int(), minutes: z.number().int().nullable(), done: z.number().int() }),
+  // This person said that they have the result: nobody else gets it (#1865)
+  has_result: z.boolean(),
   steps: z.array(programStepSchema),
 });
 export type ProgramStage = z.infer<typeof programStageSchema>;

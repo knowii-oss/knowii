@@ -165,7 +165,11 @@ describe('the history of a tab keeps the pages of one account', () => {
 
   it('forgets the changes of a program that the account before did not save', async () => {
     const { keepDraft, draftKey, readDraft } = await import('./Components/Programs/stored-draft');
-    const draft = { words: { title: 'Notes', emoji: '', outcome: '', description: '', start_here_for: '' }, steps: [] };
+    const draft = {
+      words: { title: 'Notes', emoji: '', outcome: '', description: '', start_here_for: '' },
+      stages: [{ key: 'first', title: '', text: '', result: '' }],
+      steps: [],
+    };
     const key = draftKey(ADA, 'c1', 'p1');
     startHistoryOfOneAccount(propsOf(ADA))();
     keepDraft(key, { version: 1, state: 'draft', base: draft, draft });

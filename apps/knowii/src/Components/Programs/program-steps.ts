@@ -1,4 +1,13 @@
-import type { Community, LockedSpace, Program, ProgramStep, ProgramStepTarget, ProgramTargetAddress, ResourceType } from '@knowii/common';
+import type {
+  Community,
+  LockedSpace,
+  Program,
+  ProgramStage,
+  ProgramStep,
+  ProgramStepTarget,
+  ProgramTargetAddress,
+  ResourceType,
+} from '@knowii/common';
 import { EVENT_URL, PAGE_URL, RESOURCE_URL, resourceTypeSchemaOptions, safeHttpUrl, SPACE_URL } from '@knowii/common';
 import type { StepListItem } from '@/Components/ui';
 import { dayText, hourText, PROGRAM_WORDS, SPACE_NAMES, timeText } from './program-words';
@@ -258,6 +267,44 @@ export const isCounted = (step: ProgramStep): boolean => step.required && step.c
  * The number of a step that counts. Null for an optional one, and for one that nobody can do now
  */
 export const numberOf = (program: Program, step: ProgramStep): number | null => (isCounted(step) ? stepNumber(program, step) : null);
+
+/**
+ * Whether the program shows its stages (#1865): the only stage has no title, and the outcome of the program says its result
+ */
+export const hasStages = ({ stages = [] }: Program): boolean => stages.length > 1;
+
+/**
+ * The stage of a step, with its number
+ */
+export function stageOf({ stages = [] }: Program, step: ProgramStep): { stage: ProgramStage; number: number } | null {
+  const at = stages.findIndex((stage) => stage.steps.some((other) => other.cuid === step.cuid));
+  const stage = stages[at];
+  return stage ? { stage, number: at + 1 } : null;
+}
+
+/**
+ * Every step of the stage that counts is done, as the server says it
+ */
+export const isStageDone = ({ counts }: ProgramStage): boolean => counts.steps > 0 && counts.done >= counts.steps;
+
+/**
+ * The stage that ends with this step (#1865, design 6.3): the way goes on in another one, or nowhere. Null for an optional
+ * step, and for a stage without a result: there is nothing to say
+ *
+ * @param goesOn Where the page leads from here. Null: the path ends here
+ */
+export function endOfStage(program: Program, step: ProgramStep, goesOn: ProgramStep | null): ReturnType<typeof stageOf> {
+  const ends = hasStages(program) && step.required ? stageOf(program, step) : null;
+  return ends?.stage.result && !(goesOn && ends.stage.steps.some((other) => other.cuid === goesOn.cuid)) ? ends : null;
+}
+
+/**
+ * The stages whose results are the end of the program, in one list. One result alone is no list: the outcome says it
+ */
+export function stagesWithResults({ stages = [] }: Program): ProgramStage[] {
+  const found = stages.filter((stage) => stage.result !== null);
+  return found.length > 1 ? found : [];
+}
 
 /**
  * An event can be marked from its start on. Never a draft or a cancelled one, and never a course: its lessons do it
