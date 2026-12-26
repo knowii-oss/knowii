@@ -3,6 +3,7 @@
 namespace App\Actions\Programs;
 
 use App\Contracts\Programs\FollowsPrograms;
+use App\Exceptions\ProgressQueryException;
 use App\Models\Program;
 use App\Models\ProgramEnrolment;
 use App\Models\ProgramMark;
@@ -14,6 +15,8 @@ use App\Support\ProgramPaths;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
@@ -72,12 +75,38 @@ class FollowProgram implements FollowsPrograms
             $stored = ProgramLocks::program($program);
             $step = self::nextOf($user, $stored);
             if ($step !== null) {
-                ProgramEnrolment::query()->where('user_id', $user->id)->where('program_id', $stored->id)
-                    ->update(['last_step_id' => $step->id, 'last_activity_at' => now()]);
+                self::open($user, $stored, $step->id);
             }
 
             return $step;
         }, ProgramLocks::ATTEMPTS);
+    }
+
+    final public function visited(User $user, Program $program, int $stepId): void
+    {
+        try {
+            DB::transaction(static function () use ($user, $program, $stepId): void {
+                ProgramLocks::member($user, $program->community_id);
+                $stored = ProgramLocks::program($program);
+                if (! $stored->isDraft() && ProgramStep::query()->whereKey($stepId)->where('program_id', $stored->id)->exists()) {
+                    self::open($user, $stored, $stepId);
+                }
+            }, ProgramLocks::ATTEMPTS);
+        } catch (ModelNotFoundException) {
+            // The person left the community, or the program is gone
+        } catch (QueryException $e) {
+            // Also a query on a table that is not one of the progress: its values are the person and the program
+            throw ProgressQueryException::without($e);
+        }
+    }
+
+    /**
+     * Nothing for a person who did not start the program
+     */
+    private static function open(User $user, Program $program, int $stepId): void
+    {
+        ProgramEnrolment::query()->where('user_id', $user->id)->where('program_id', $program->id)
+            ->update(['last_step_id' => $stepId, 'last_activity_at' => now()]);
     }
 
     private static function nextOf(User $user, Program $program): ?ProgramStep

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Inertia;
 
 use App\Contracts\Notifications\TracksSpaceVisits;
+use App\Contracts\Programs\FollowsPrograms;
 use App\Enums\KnowiiSpaceType;
 use App\Http\Resources\ProgramResource;
 use App\Models\Page;
@@ -11,12 +12,15 @@ use App\Support\ProgramContext;
 use App\Support\Quizzes;
 use App\Support\SpaceAccess;
 use App\Support\SpaceTree;
+use App\Support\Visit;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Response;
 use Laravel\Jetstream\Jetstream;
+
+use function Illuminate\Support\defer;
 
 /**
  * A page of a page space (#1179), or a lesson of a course space (#1188), with links to the previous and the next one.
@@ -59,6 +63,12 @@ class PageController extends Controller
         if ($beside->program === null && $space->type === KnowiiSpaceType::Course && $user !== null && Gate::check('trackProgress', $space)) {
             $course = CourseProgress::for($user, $space);
             $progress = ['done' => in_array($page->cuid, $course['completed_lessons'], true), 'course' => $course];
+        }
+
+        if ($user !== null && $beside->program !== null && $beside->stepId !== null && Visit::isFull($request)) {
+            [$program, $stepId] = [$beside->program, $beside->stepId];
+            // After the answer, and only for a page that opened: the person does not wait for it, and its failure is not theirs
+            defer(static fn () => app(FollowsPrograms::class)->visited($user, $program, $stepId));
         }
 
         JsonResource::withoutWrapping();

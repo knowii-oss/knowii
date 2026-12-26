@@ -927,6 +927,7 @@ test('each change of a progress takes its locks in one order: community, person,
     match ($change) {
         'start' => app(FollowsPrograms::class)->start($member, $program),
         'continue' => app(FollowsPrograms::class)->next($member, $program, true),
+        'a visit' => app(FollowsPrograms::class)->visited($member, $program, $page->id),
         'leave' => app(FollowsPrograms::class)->leave($member, $program, true),
         'mark' => app(MarksProgramSteps::class)->mark($member, $program, $page->cuid),
         'mark a stage' => app(MarksProgramSteps::class)->markStage($member, $program, $this->stage->cuid),
@@ -939,6 +940,7 @@ test('each change of a progress takes its locks in one order: community, person,
 })->with([
     ['start', ['enrolment']],
     ['continue', ['enrolment']],
+    ['a visit', ['enrolment']],
     ['leave', ['enrolment', 'item']],
     ['mark', ['spaces', 'pages', 'item', 'enrolment']],
     ['mark a stage', ['spaces', 'pages', 'item', 'enrolment']],
@@ -1010,6 +1012,7 @@ test('a change of a progress starts again after a deadlock', function (string $c
         match ($change) {
             'start' => $follows->start($member, $program),
             'continue' => $follows->next($member, $program, true),
+            'a visit' => $follows->visited($member, $program, $step->id),
             'leave' => $follows->leave($member, $program, true),
             'mark' => $marks->mark($member, $program, $step->cuid),
             'unmark' => $marks->unmark($member, $program, $step->cuid),
@@ -1019,12 +1022,13 @@ test('a change of a progress starts again after a deadlock', function (string $c
         $enrolment = ProgramEnrolment::query()->first();
         expect(count($ended))->toBe(1)
             ->and($enrolment === null)->toBe($change === 'leave')
-            ->and($enrolment?->last_step_id)->toBe($change === 'continue' ? $step->id : null)
+            ->and($enrolment?->last_step_id)->toBe(in_array($change, ['continue', 'a visit'], true) ? $step->id : null)
             ->and(ProgramMark::query()->count())->toBe($change === 'mark' ? 1 : 0);
     });
 })->with([
     ['start', 'insert into "program_enrolments"'],
     ['continue', 'update "program_enrolments"'],
+    ['a visit', 'update "program_enrolments"'],
     ['leave', 'delete from "program_marks"'],
     ['mark', 'insert into "program_marks"'],
     ['unmark', 'delete from "program_marks"'],

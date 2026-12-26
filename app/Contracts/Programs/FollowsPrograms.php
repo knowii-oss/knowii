@@ -2,6 +2,7 @@
 
 namespace App\Contracts\Programs;
 
+use App\Exceptions\ProgressQueryException;
 use App\Models\Program;
 use App\Models\ProgramStep;
 use App\Models\User;
@@ -24,4 +25,14 @@ interface FollowsPrograms
      * open. With `$opens`, it becomes the step that the person opened last.
      */
     public function next(User $user, Program $program, bool $opens): ?ProgramStep;
+
+    /**
+     * The person opened the page of this step (#1866): it becomes the step that they opened last. Nothing is written when the
+     * person left the program or the community meanwhile, when the program is a draft again, or when the step left it.
+     *
+     * @param  int  $stepId  The id of a step of the program
+     *
+     * @throws ProgressQueryException A failure says nothing of the person, of the program or of the step
+     */
+    public function visited(User $user, Program $program, int $stepId): void;
 }

@@ -14,6 +14,7 @@ use App\Models\ProgramStep;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 
@@ -75,7 +76,8 @@ function besideVisit(string $url, string $role = 'member', array $headers = [], 
     if ($role !== 'visitor') {
         test()->actingAs(User::findOrFail(test()->c[$role]->id), 'web');
     }
-    $headers = ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()), ...$headers];
+    // As a link of the application asks for the page: the answer holds the props. A browser sends the HEAD
+    $headers = $method === 'GET' ? ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()), ...$headers] : $headers;
 
     return test()->call($method, $url, server: array_combine(
         array_map(static fn (string $name): string => 'HTTP_'.strtoupper(str_replace('-', '_', $name)), array_keys($headers)), array_values($headers),
@@ -250,6 +252,89 @@ test('a person whose session ended comes back to the page with its program after
     $this->post('/login', ['email' => $user->email, 'password' => 'password'])->assertRedirect($url);
     expect(session('url.intended'))->toBeNull();
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The step that was open last
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('a full visit of the page of a step makes it the step that was open last, and "Continue" follows', function () {
+    besideStart();
+    $this->travel(2)->hours();
+    besideVisit(besideUrl($this->page->page))->assertOk();
+
+    expect(besideEnrolment())->last_step_id->toBe($this->page->id)->last_activity_at->equalTo(now())->toBeTrue();
+    // The lesson before it is not done, and the person goes on where they were
+    expect(app(FollowsPrograms::class)->next($this->c['member'], $this->program, false)?->id)->toBe($this->page->id);
+});
+
+test('no other request writes the step that was open last', function (string $case, int $status) {
+    besideStart();
+    $before = besideEnrolment()->getAttributes();
+    $this->travel(2)->hours();
+    $url = besideUrl($this->page->page);
+    $answer = match ($case) {
+        'a reload of some props' => besideVisit($url, headers: besideOnly('program')),
+        'a read in advance' => besideVisit($url, headers: ['Purpose' => 'prefetch']),
+        'a HEAD' => besideVisit($url, method: 'HEAD'),
+        'an old version of the application' => besideVisit($url, headers: ['X-Inertia-Version' => 'old']),
+        'a page without the program' => besideVisit(besideUrl($this->page->page, [])),
+        'a page that does not open' => besideVisit(besideUrl($this->shut->page)),
+        'a visit of another person' => besideVisit($url, 'admin'),
+    };
+
+    $answer->assertStatus($status);
+    expect(besideEnrolment()->getAttributes())->toBe($before);
+})->with([
+    ['a reload of some props', 200],
+    ['a read in advance', 200],
+    ['a HEAD', 200],
+    ['an old version of the application', 409],
+    ['a page without the program', 200],
+    ['a page that does not open', 403],
+    ['a visit of another person', 200],
+]);
+
+test('a visit writes nothing when the program or the person changed after the answer', function (string $change) {
+    besideStart();
+    $member = $this->c['member'];
+    match ($change) {
+        'the step left the program' => $this->page->delete(),
+        'the program is a draft again' => $this->program->update(['state' => KnowiiProgramState::Draft]),
+        'the program is gone' => Program::query()->whereKey($this->program->id)->delete(),
+        'the person left the program' => app(FollowsPrograms::class)->leave($member, $this->program, false),
+        'the person left the community' => $this->community->removeUser($member),
+        'a step of another program' => null,
+    };
+    $step = $change === 'a step of another program' ? besideOther('second', $this->lesson->page)->stages->first()->steps->first() : $this->page;
+    app(FollowsPrograms::class)->visited($member, $this->program, $step->id);
+
+    expect(ProgramEnrolment::query()->whereNotNull('last_step_id')->count())->toBe(0);
+})->with(['the step left the program', 'the program is a draft again', 'the program is gone', 'the person left the program', 'the person left the community', 'a step of another program']);
+
+test('the write after the answer changes nothing for the person when it fails, and its log line names nobody', function (string $table) {
+    besideStart();
+    $file = storage_path('logs/beside-error-'.getmypid().'.log');
+    config()->set(['logging.channels.beside_error' => ['driver' => 'single', 'path' => $file], 'logging.default' => 'beside_error']);
+    $page = $this->page->page;
+    // An error of the database with the values of the row, as a real one has them
+    DB::listen(function ($query) use ($table) {
+        if ($query->connection->transactionLevel() > 1 && preg_match('/^(update|select).*"'.$table.'".*/', $query->sql) === 1) {
+            $cause = new PDOException('SQLSTATE[23514]: Check violation: 7 ERROR: new row for relation "'.$table.'" violates check constraint "a_name_check" DETAIL: Failing row contains ('.implode(', ', $query->bindings).', Notes that work).');
+            $cause->errorInfo = ['23514', 7, 'x'];
+            throw new QueryException('pgsql', $query->sql, $query->bindings, $cause);
+        }
+    });
+    $answer = besideVisit(besideUrl($page));
+    $log = (string) file_get_contents($file);
+    unlink($file);
+
+    $answer->assertOk();
+    expect($answer->json('props.page.cuid'))->toBe($page->cuid)->and($answer->json('props.program.slug'))->toBe('notes-that-work')
+        ->and(besideEnrolment()->last_step_id)->toBeNull()
+        ->and(substr_count($log, 'a query on the progress of a person'))->toBeGreaterThan(0)
+        ->and($log)->toContain('a_name_check')->not->toContain('userId')->not->toContain('Notes that work')->not->toContain('Failing row')->not->toContain($page->cuid)->not->toContain($page->title)
+        ->not->toMatch('/(update|select) .*"'.$table.'"/');
+})->with(['program_enrolments', 'community_members', 'programs']);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The line of a page without the program
