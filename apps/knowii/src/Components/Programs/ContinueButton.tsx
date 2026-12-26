@@ -1,7 +1,8 @@
+import type { MouseEvent } from 'react';
 import type { Community, Program, ProgramStep } from '@knowii/common';
 import { PROGRAM_CONTINUE_URL } from '@knowii/common';
 import { FaArrowUpRightFromSquare } from 'react-icons/fa6';
-import { buttonClasses, cn, LinkButton } from '@/Components/ui';
+import { buttonClasses, cn, LinkButton, Spinner } from '@/Components/ui';
 import { stepHost, stepHref } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
 
@@ -16,6 +17,14 @@ export interface ContinueButtonProps {
    * The person opened a web address: its page is in another tab, and this one stays
    */
   onOpenLink?: ((step: ProgramStep) => void) | undefined;
+  /**
+   * Asked at each press: true when "Continue" waits for a change that is on its way, and opens nothing now
+   */
+  onPress?: (() => boolean) | undefined;
+  /**
+   * It waits: the button keeps its place and the focus
+   */
+  waits?: boolean | undefined;
   className?: string | undefined;
 }
 
@@ -23,9 +32,22 @@ export interface ContinueButtonProps {
  * "Continue" (#1864, design 4.3): an address that the server resolves at the click, so an old page leads to the right step.
  * A web address opens from here at once, in a new tab: the address of "Continue" never leaves the application
  */
-export function ContinueButton({ community, program, next, onOpenLink, className }: ContinueButtonProps) {
+export function ContinueButton({ community, program, next, onOpenLink, onPress, waits = false, className }: ContinueButtonProps) {
   const size = cn('w-full @md:w-auto', className);
   const href = next.type === 'link' ? stepHref(community, next) : undefined;
+  const press = (event: MouseEvent) => {
+    if (onPress?.()) {
+      event.preventDefault();
+    } else if (href !== undefined) {
+      onOpenLink?.(next);
+    }
+  };
+  const words = (
+    <>
+      {waits && <Spinner size="sm" label="Loading" />}
+      {PROGRAM_WORDS.continue}
+    </>
+  );
   if (href !== undefined) {
     return (
       <a
@@ -33,16 +55,25 @@ export function ContinueButton({ community, program, next, onOpenLink, className
         target="_blank"
         rel="noopener noreferrer"
         className={cn(buttonClasses({ size: 'lg' }), size)}
-        onClick={() => onOpenLink?.(next)}
+        data-continue=""
+        aria-busy={waits || undefined}
+        onClick={press}
       >
-        {PROGRAM_WORDS.continue}
+        {words}
         <FaArrowUpRightFromSquare aria-hidden="true" className="size-3.5" /> <span className="sr-only">(opens in a new tab)</span>
       </a>
     );
   }
   return (
-    <LinkButton href={route(PROGRAM_CONTINUE_URL, { communitySlug: community.slug, programSlug: program.slug })} size="lg" className={size}>
-      {PROGRAM_WORDS.continue}
+    <LinkButton
+      href={route(PROGRAM_CONTINUE_URL, { communitySlug: community.slug, programSlug: program.slug })}
+      size="lg"
+      className={size}
+      data-continue=""
+      aria-busy={waits || undefined}
+      onClick={press}
+    >
+      {words}
     </LinkButton>
   );
 }

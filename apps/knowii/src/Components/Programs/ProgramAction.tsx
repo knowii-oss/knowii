@@ -30,7 +30,14 @@ export function ProgramAction({ community, program, follow }: ProgramActionProps
 
   const go = next && (
     <div className="flex w-full flex-col items-start gap-2">
-      <ContinueButton community={community} program={program} next={next} onOpenLink={follow.openedLink} />
+      <ContinueButton
+        community={community}
+        program={program}
+        next={next}
+        onOpenLink={follow.openedLink}
+        onPress={follow.goOn}
+        waits={follow.goingOn}
+      />
       <NextLine step={next} />
     </div>
   );

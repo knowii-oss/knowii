@@ -105,6 +105,15 @@ export const PROGRAM_WORDS = {
   newSteps: (count: number) => `${countOf(count, 'step')} ${count === 1 ? 'is' : 'are'} new since then.`,
   otherPrograms: 'See the other programs',
 
+  // Somebody changed the program while the person marked a step
+  stepGone: 'This step is not in the program any more.',
+  stepClosed: 'This step is not open for you any more.',
+  programChanged: 'The program changed. Try again.',
+
+  // The card of the home, after a web address opened in another tab
+  didIt: 'Did it?',
+  markAsDone: 'Mark as done',
+
   // The marks
   pressTheNumber: 'Did a step? Press its number.',
   pressThisNumber: 'Did it? Press its number.',
@@ -139,5 +148,17 @@ export const PROGRAM_WORDS = {
   edit: 'Edit',
   repair: 'Repair it',
   openProgram: 'Open the program',
+  // The same words for each program, so they tell nobody that somebody started it
+  backToDraft: 'Back to draft',
+  backToDraftTitle: 'Take this program back to draft?',
+  backToDraftText:
+    'The members do not see it any more. People who started it cannot open it until you publish it again. Their progress stays.',
+  deleteText:
+    'The program and the order of its steps are deleted. The pages and the lessons stay. People who started it lose it, and the lessons that they did stay done.',
+  // The field of "Start here", after the description
+  markStartHere: 'Mark it "Start here"',
+  startHereFor: 'Start here: for whom (optional)',
+  startHereHelp:
+    'It comes first in the catalog, and new members see it. For example: You are new to notes. A community has 3 at most, drafts too.',
   goneSteps: (count: number) => (count === 1 ? '1 step lost its page.' : `${count} steps lost their page.`),
 } as const;

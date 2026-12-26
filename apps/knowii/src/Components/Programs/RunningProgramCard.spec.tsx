@@ -1,8 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
+import { router } from '@inertiajs/react';
 import type { RunningProgram } from '@knowii/common';
-import { PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
+import { followedOf, programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
 import { RunningProgramCard } from './RunningProgramCard';
 
 vi.mock('@inertiajs/react', () => ({
@@ -11,7 +15,9 @@ vi.mock('@inertiajs/react', () => ({
       {children}
     </a>
   ),
+  router: { reload: vi.fn(), on: vi.fn() },
 }));
+Element.prototype.scrollIntoView = () => undefined;
 
 let previousRoute: unknown;
 beforeAll(() => {
@@ -35,9 +41,20 @@ const running: RunningProgram = {
   next: programStepOf('a', { title: 'Link two notes', minutes: 9 }),
 };
 
+const { programs } = knowiiApiClient.communities;
+const cardOf = (program: RunningProgram | null) => (
+  <AppDataProvider>
+    <main>
+      <h1>Tests</h1>
+      <RunningProgramCard community={PROGRAM_COMMUNITY} program={program} />
+    </main>
+    <Toaster />
+  </AppDataProvider>
+);
+
 describe('the program of a member on the community home (#1864)', () => {
   it('names the program and its next step, with one press to go on', async () => {
-    render(<RunningProgramCard community={PROGRAM_COMMUNITY} program={running} />);
+    render(cardOf(running));
 
     expect(screen.getByRole('region', { name: 'Notes that work' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Notes that work' })).toHaveAttribute('href', '/programs.show/tests/notes-that-work');
@@ -49,10 +66,11 @@ describe('the program of a member on the community home (#1864)', () => {
 
   it('opens a web address from here, in a new tab', () => {
     const next = programStepOf('a', { type: 'link', target: { type: 'link', url: 'https://www.example.com/video' } });
-    render(<RunningProgramCard community={PROGRAM_COMMUNITY} program={{ ...running, next }} />);
+    render(cardOf({ ...running, next }));
 
     const link = screen.getByRole('link', { name: 'Continue (opens in a new tab)' });
     expect(link).toHaveAttribute('href', 'https://www.example.com/video');
+    expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(screen.getByText('Next:').parentElement).toHaveTextContent('example.com, 10 min');
   });
@@ -61,5 +79,68 @@ describe('the program of a member on the community home (#1864)', () => {
     const { container } = render(<RunningProgramCard community={PROGRAM_COMMUNITY} program={null} />);
 
     expect(container).toBeEmptyDOMElement();
+  });
+
+  describe('after a web address opened from here', () => {
+    const LINK = programStepOf('v', { title: 'The video', type: 'link', target: { type: 'link', url: 'https://www.example.com/video' } });
+    const open = async () => {
+      const view = render(cardOf({ ...running, next: LINK }));
+      expect(screen.queryByText('Did it?')).toBeNull();
+      const link = screen.getByRole('link', { name: 'Continue (opens in a new tab)' });
+      link.addEventListener('click', (event) => event.preventDefault());
+      await userEvent.click(link);
+      return view;
+    };
+    const press = () => userEvent.click(screen.getByRole('button', { name: 'Mark as done' }));
+    const answersWith = (progress: object) =>
+      vi.spyOn(programs, 'markStep').mockResolvedValue({
+        ok: true,
+        message: '',
+        data: followedOf(programOf([LINK]), progress),
+      });
+
+    beforeEach(() => vi.mocked(router.reload).mockReset());
+
+    it('asks "Did it?", marks the step in one press, and the next "Continue" gets the focus', async () => {
+      const mark = answersWith({});
+      const { rerender } = await open();
+      expect(screen.getByText('Did it?')).toBeInTheDocument();
+      expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+
+      await press();
+      expect(mark).toHaveBeenCalledWith('c1', 'p1', 'v');
+      const options = vi.mocked(router.reload).mock.calls[0]?.[0];
+      expect(options?.only).toEqual(['runningProgram']);
+      rerender(cardOf(running));
+      act(() => options?.onFinish?.({} as never));
+      expect(screen.queryByText('Did it?')).toBeNull();
+      await waitFor(() => expect(screen.getByRole('link', { name: 'Continue' })).toHaveFocus());
+    });
+
+    it('says that the program is complete, and the title of the page gets the focus when the card goes', async () => {
+      answersWith({ completed_at: new Date() });
+      const { rerender } = await open();
+      await press();
+      expect(await screen.findByText('You completed this program.')).toBeInTheDocument();
+
+      const options = vi.mocked(router.reload).mock.calls[0]?.[0];
+      rerender(cardOf(null));
+      expect(screen.queryByRole('region', { name: 'Notes that work' })).toBeNull();
+      act(() => options?.onFinish?.({} as never));
+      await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+    });
+
+    it('keeps the button when the server does not answer, and reads the card again when the step is gone', async () => {
+      const mark = vi.spyOn(programs, 'markStep').mockResolvedValue({ ok: false, status: 0, message: 'x', errors: {} });
+      await open();
+      await press();
+      expect(await screen.findByText('Could not reach the server')).toBeInTheDocument();
+      expect(router.reload).not.toHaveBeenCalled();
+
+      mark.mockResolvedValue({ ok: false, status: 404, message: 'Not found', errors: {} });
+      await press();
+      expect(await screen.findByText('This step is not in the program any more.')).toBeInTheDocument();
+      expect(router.reload).toHaveBeenCalledTimes(1);
+    });
   });
 });

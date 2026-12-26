@@ -59,7 +59,7 @@ function TheProgram({ community, spaceGroups, program: loaded }: Props) {
           <ProgramHeader community={community} program={program} titleId={titleId} follow={follow} />
           {/* The facts say that a draft has no steps yet */}
           {stage && shownSteps(stage.steps).length > 0 && (
-            <ProgramSteps community={community} stage={stage} progress={program.progress} follow={follow} />
+            <ProgramSteps community={community} stage={stage} program={program} follow={follow} />
           )}
           <LeaveProgram program={program} follow={follow} />
         </article>

@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef } from 'react';
-import type { Community, Program, ProgramStage, ProgramStep } from '@knowii/common';
-import { useAppData } from '@knowii/common';
+import { Link } from '@inertiajs/react';
+import type { Community, LockedSpace, Program, ProgramStage, ProgramStep } from '@knowii/common';
+import { PROGRAMS_URL, useAppData } from '@knowii/common';
 import { FaCircleCheck } from 'react-icons/fa6';
 import type { StepListItem } from '@/Components/ui';
 import { StepList } from '@/Components/ui';
 import { KnowAlready } from './KnowAlready';
-import { shownSteps, stepHref, stepListItem } from './program-steps';
+import { firstWayIn, lockedSpaceHref, shownSteps, stepHref, stepListItem } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 import type { ProgramFollow } from './use-program-progress';
 
@@ -16,9 +17,9 @@ export interface ProgramStepsProps {
    */
   stage: ProgramStage;
   /**
-   * The progress of the person (#1864). Without a start, the list is only to read
+   * The program of the stage, with the progress of the person (#1864). Without a start, the list is only to read
    */
-  progress?: Program['progress'];
+  program: Program;
   follow?: ProgramFollow | undefined;
 }
 
@@ -26,7 +27,8 @@ export interface ProgramStepsProps {
  * The path of a program (#1862, design 6.2): its text, its required steps with their numbers, and the optional ones folded.
  * For a person who started, each number marks its step
  */
-export function ProgramSteps({ community, stage, progress, follow }: ProgramStepsProps) {
+export function ProgramSteps({ community, stage, program, follow }: ProgramStepsProps) {
+  const { progress } = program;
   const id = useId();
   const steps = shownSteps(stage.steps);
   const mine = progress?.started_at ? follow : undefined;
@@ -56,7 +58,7 @@ export function ProgramSteps({ community, stage, progress, follow }: ProgramStep
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1">
-        <h2 id={id} className="text-xl font-extrabold md:text-xl">
+        <h2 id={id} tabIndex={-1} data-program-steps="" className="text-xl font-extrabold md:text-xl">
           {PROGRAM_WORDS.steps}
         </h2>
         {mine && <KnowAlready left={left} stageCuid={stage.cuid} follow={mine} />}
@@ -68,33 +70,69 @@ export function ProgramSteps({ community, stage, progress, follow }: ProgramStep
         {didNothing && <p className="col-span-2 text-muted">{PROGRAM_WORDS.pressTheNumber}</p>}
       </div>
       <StepList items={items(true)} optionalItems={items(false)} aria-labelledby={id} />
-      {mine && <CompletedLine shown={mine.justCompleted} />}
+      {mine && <EndLine ended={mine.ended} community={community} outcome={program.outcome} wayIn={firstWayIn(program)} />}
     </section>
   );
 }
 
 /**
- * The person completed the program from this list: one line at the place of the last row, where they look. The page never
+ * What the last mark in this list ended: one line at the place of the last row, where the person looks. The page never
  * scrolls by itself, and the focus stays on the number that they pressed. When the line is out of the screen, a message
  * says it too
  */
-function CompletedLine({ shown }: { shown: boolean }) {
+function EndLine({
+  ended,
+  community,
+  outcome,
+  wayIn,
+}: {
+  ended: ProgramFollow['ended'];
+  community: Pick<Community, 'slug'>;
+  outcome: string | null;
+  wayIn: LockedSpace | null;
+}) {
   const { showToast } = useAppData();
   const line = useRef<HTMLParagraphElement>(null);
+  const words = ended === null ? null : ended === 'program' ? PROGRAM_WORDS.completed : PROGRAM_WORDS.nothingOpen;
   useEffect(() => {
-    const place = shown ? line.current?.getBoundingClientRect() : undefined;
-    if (place && (place.bottom > window.innerHeight || place.top < 0)) {
-      showToast({ severity: 'success', summary: PROGRAM_WORDS.completed });
+    const place = words === null ? undefined : line.current?.getBoundingClientRect();
+    if (words !== null && place && (place.bottom > window.innerHeight || place.top < 0)) {
+      showToast({ severity: 'success', summary: words });
     }
-  }, [shown, showToast]);
+  }, [words, showToast]);
+  const link =
+    ended === 'program'
+      ? { href: route(PROGRAMS_URL, { communitySlug: community.slug }), text: PROGRAM_WORDS.otherPrograms }
+      : ended === 'open' && wayIn !== null
+        ? { href: lockedSpaceHref(community, wayIn), text: PROGRAM_WORDS.wayIn }
+        : null;
   return (
-    <p ref={line} role="status" className="flex items-center gap-3 px-4 py-2 font-bold empty:hidden">
-      {shown && (
-        <>
-          <FaCircleCheck aria-hidden="true" className="size-7 shrink-0 text-success" />
-          {PROGRAM_WORDS.completed}
-        </>
+    <div className="flex flex-col px-4">
+      {/* There before its words: a screen reader speaks only what comes into a region that it knows */}
+      <p ref={line} role="status" className="flex items-start gap-3 py-2 empty:hidden">
+        {words !== null && (
+          <>
+            <FaCircleCheck aria-hidden="true" className="size-7 shrink-0 text-success" />
+            <span className="min-w-0 pt-0.5 wrap-break-word">
+              <span className="font-bold">{words}</span>
+              {ended === 'program' && outcome && (
+                <>
+                  {' '}
+                  {PROGRAM_WORDS.outcomeReached} <span dir="auto">{outcome}</span>
+                </>
+              )}
+            </span>
+          </>
+        )}
+      </p>
+      {link && (
+        <Link
+          href={link.href}
+          className="ml-10 flex min-h-11 items-center self-start rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:min-h-8"
+        >
+          {link.text}
+        </Link>
       )}
-    </p>
+    </div>
   );
 }
