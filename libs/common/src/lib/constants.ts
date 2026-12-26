@@ -81,6 +81,9 @@ export const PAGE_URL = 'pages.show';
 export const MEMBER_URL = 'members.show';
 // The member directory of a community (#148)
 export const MEMBERS_URL = 'members.index';
+// The programs of a community and the page of one (#1862, ADR 0085). WARNING: aligned with routes/web.php
+export const PROGRAMS_URL = 'programs.index';
+export const PROGRAM_URL = 'programs.show';
 // Direct messages (#1186)
 export const MESSAGES_URL = 'messages.index';
 export const CONVERSATION_URL = 'messages.show';

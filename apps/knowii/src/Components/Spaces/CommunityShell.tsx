@@ -9,6 +9,7 @@ import {
   MEMBERS_URL,
   MESSAGES_URL,
   MODERATION_CASES_URL,
+  PROGRAMS_URL,
   SPACE_URL,
   useAppData,
   usePresence,
@@ -17,11 +18,12 @@ import {
   useSocketRefused,
   useTypedPage,
 } from '@knowii/common';
-import { FaBars, FaEnvelope, FaFlag, FaUsers } from 'react-icons/fa6';
+import { FaBars, FaEnvelope, FaFlag, FaRoute, FaUsers } from 'react-icons/fa6';
 import { Button, cn, CountBadge, Drawer, isCurrentUrl, NavItem } from '@/Components/ui';
 import { useContentKey } from '@/Components/content-key';
 import { OnlineMembers } from '@/Components/Presence/OnlineMembers';
 import { MODERATION_WORDS } from '@/Components/Moderation/moderation-words';
+import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { ModerationRulesProvider } from '@/Components/Moderation/ModerationRules';
 import { ReportDialogProvider } from '@/Components/Reports/ReportDialogProvider';
 import type { RefusedAnswer } from './refused-reload';
@@ -33,6 +35,12 @@ import { useSpacedRun } from './use-spaced-run';
  * The minimum time between two reloads of the shell that a change of the live connection starts
  */
 export const SHELL_RELOAD_GAP_MS = 10_000;
+
+/**
+ * What a page of a community shows and an ended live connection can have left behind. Inertia ignores a prop that the page
+ * does not have
+ */
+const SHELL_PROPS = ['community', 'spaceGroups', 'space', 'programs', 'program', 'canManage'];
 
 export interface CommunityShellProps {
   community: Community;
@@ -56,9 +64,10 @@ export interface CommunityShellProps {
  * comes back after it ended, and when the channel of the open space is refused. When the server refuses the open page at
  * such a reload, the member goes to the home of the community with a short message (#1817); when the server fails, the
  * page stays as it is. Members see who is
- * online under it (#1187), and get two links above the spaces: their messages (#1186) and the member directory (#148).
+ * online under it (#1187), and get links above the spaces: their messages (#1186), the programs when there is one to see
+ * (#1862) and the member directory (#148).
  * The people who decide on reports get a third one, "Reports", with the count of the open reports that they may decide
- * on (#1394, reports design 6.4 point 1); the count follows the live updates of their queue. A visitor (nobody signed in, #1387) gets a static page: no channel, no presence, and none of the two links.
+ * on (#1394, reports design 6.4 point 1); the count follows the live updates of their queue. A visitor (nobody signed in, #1387) gets a static page: no channel, no presence, and none of these links.
  * The content, with its report dialog, starts again when the address shows another space (PageOfAddress): the shell stays.
  */
 export function CommunityShell({
@@ -80,6 +89,10 @@ export function CommunityShell({
   const pageUrl = usePage().url;
   const messagesHref = route(MESSAGES_URL, { communitySlug: community.slug });
   const onMessagesPage = isCurrentUrl(messagesHref, pageUrl, 'prefix');
+  // The programs (#1862): the entry is marked on the catalog and on the page of each program ("/program/...")
+  const homeHref = route(COMMUNITY_URL, { communitySlug: community.slug });
+  const programsHref = route(PROGRAMS_URL, { communitySlug: community.slug });
+  const onProgramsPage = isCurrentUrl(programsHref, pageUrl) || isCurrentUrl(`${homeHref}/program`, pageUrl, 'prefix');
   // The member directory (#148). The page of one member is another address ("/member/..."): the link is not marked there
   const membersHref = route(MEMBERS_URL, { communitySlug: community.slug });
   const onMembersPage = isCurrentUrl(membersHref, pageUrl);
@@ -94,7 +107,6 @@ export function CommunityShell({
   // (#1817), and the address of the refused page leaves the history. The lock page and the page without access show as
   // they are. When the server fails, the page stays with what the person typed, and the next reload brings the props
   const { showToast } = useAppData();
-  const homeHref = route(COMMUNITY_URL, { communitySlug: community.slug });
   const leaving = useRef(false);
   // The message of a failure shows once, until a reload works
   const failed = useRef(false);
@@ -169,7 +181,8 @@ export function CommunityShell({
     },
     enabled: showsReports,
   });
-  // The links of a member above the spaces: the messages, then the member directory. A personal community has one
+  // The links of a member above the spaces: the messages, the programs when there is one to see (the server says it), then
+  // the member directory. A personal community has one
   // member: it gets no directory link
   const memberLinks = isMember ? (
     <div className="flex flex-col gap-1">
@@ -182,6 +195,11 @@ export function CommunityShell({
       >
         Messages
       </NavItem>
+      {community.shows_programs === true && (
+        <NavItem href={programsHref} current={onProgramsPage} icon={<FaRoute />} onClick={() => setDrawerOpen(false)}>
+          {PROGRAM_WORDS.title}
+        </NavItem>
+      )}
       {community.visibility !== 'personal' && (
         <NavItem href={membersHref} current={onMembersPage} icon={<FaUsers />} onClick={() => setDrawerOpen(false)}>
           Members
@@ -211,9 +229,9 @@ export function CommunityShell({
 
   const channel = useMemo(() => ({ type: 'community' as const, communityCuid: community.cuid }), [community.cuid]);
   // The navigation changed, or the current space (renamed, moved, other visibility): load both again (#1180, #1128).
-  // Inertia ignores a prop that the page does not have.
+  // The steps of a program follow the spaces of their pages (#1862). Inertia ignores a prop that the page does not have.
   const reloadSpaceTree = useCallback(() => {
-    reloadProps(['spaceGroups', 'space']);
+    reloadProps(['spaceGroups', 'space', 'program']);
   }, [reloadProps]);
 
   useSocket({
@@ -223,12 +241,20 @@ export function CommunityShell({
     enabled: !!user,
   });
 
+  // The programs that the members see changed (#1862): the entry "Programs", the catalog and the page of a program follow
+  useSocket({
+    channel,
+    event: 'community.programs.changed',
+    callback: () => reloadProps(['community', 'programs', 'program', 'canManage']),
+    enabled: !!user,
+  });
+
   // The access of the member may have changed while no event could come: the server ends the live connection of an
   // account whose access shrinks (ADR 0075), and the channel of the open space can then be refused. The shell loads the
   // community, the navigation and the space again: the server answers with the lock page, the refusal or the space as it
   // is now. A connection that drops many times loads them once per SHELL_RELOAD_GAP_MS at most, and the last time too
   const reloadShell = useSpacedRun(
-    useCallback((done: () => void) => reloadProps(['community', 'spaceGroups', 'space'], done), [reloadProps]),
+    useCallback((done: () => void) => reloadProps(SHELL_PROPS, done), [reloadProps]),
     SHELL_RELOAD_GAP_MS,
   );
   useSocketReconnected(reloadShell, !!user);

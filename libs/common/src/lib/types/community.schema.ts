@@ -103,6 +103,8 @@ export const communitySchema = baseEntitySchema
     // Direct messages (#1186): whether members can write them; what the member did not read (community pages only)
     direct_messages_enabled: z.boolean().optional(),
     unread_direct_messages: z.number().int().optional(),
+    // The navigation shows "Programs" (#1862): pages of the community only. A program is published, or the member writes them
+    shows_programs: z.boolean().optional(),
     // The open reports that the member may decide on (#1394): pages of the community, for the people who read the queue only
     open_moderation_cases: z.number().int().optional(),
     // What each rule of a removal forbids, in the words that the author reads (#1480): for the same people. The server gives

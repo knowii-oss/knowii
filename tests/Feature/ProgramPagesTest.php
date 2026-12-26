@@ -1,0 +1,273 @@
+<?php
+
+use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\Community;
+use App\Models\Page;
+use App\Models\Program;
+use App\Models\ProgramStage;
+use App\Models\ProgramStep;
+use App\Models\Space;
+use App\Models\SpaceGroup;
+use App\Models\User;
+use App\Support\ProgramAccess;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
+
+/*
+ * The pages of the programs (#1862, ADR 0085): the catalog and the page of one program. Each person gets the answer of its row
+ * in the table of the design (section 5.3).
+ */
+
+const PROGRAM_PAGE_SECRET = 'QUOKKA';
+
+beforeEach(function () {
+    $this->c = communityWithMembers();
+    $this->community = $this->c['community'];
+    $this->group = SpaceGroup::factory()->create(['community_id' => $this->community->id]);
+    $this->program = Program::factory()->published()->create(['community_id' => $this->community->id, 'title' => 'Notes that work', 'position' => 1]);
+    $this->stage = ProgramStage::factory()->ofProgram($this->program)->create();
+    $this->draft = Program::factory()->create(['community_id' => $this->community->id, 'title' => 'Still a draft', 'position' => 0]);
+});
+
+function programPagesModeratorsManage(): void
+{
+    test()->community->update(['moderator_permissions' => [...test()->community->moderatorPermissions(), 'manage_spaces' => true]]);
+}
+
+function programCatalogUrl(?Community $community = null): string
+{
+    return route('programs.index', ['communitySlug' => ($community ?? test()->community)->slug]);
+}
+
+function programPageUrl(Program|string|null $program = null, ?Community $community = null): string
+{
+    $program ??= test()->program;
+
+    return route('programs.show', ['communitySlug' => ($community ?? test()->community)->slug, 'programSlug' => is_string($program) ? $program : $program->slug]);
+}
+
+/**
+ * A visit of the page by this person. With `only`, the reload of these props, as the open page asks for it
+ *
+ * @param  list<string>  $only
+ */
+function programVisit(string $role, string $url, array $only = []): TestResponse
+{
+    app('auth')->forgetGuards();
+    if ($role !== 'visitor') {
+        test()->actingAs(User::findOrFail(test()->c[$role]->id), 'web');
+    }
+
+    return test()->get($url, [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+        'X-Requested-With' => 'XMLHttpRequest',
+        ...($only === [] ? [] : [
+            'X-Inertia-Partial-Component' => $url === programCatalogUrl() ? 'Programs/Index' : 'Programs/Show',
+            'X-Inertia-Partial-Data' => implode(',', $only),
+        ]),
+    ]);
+}
+
+/**
+ * A step of the program to a page of a new space
+ *
+ * @param  array<string, mixed>  $space
+ * @param  array<string, mixed>  $step
+ */
+function programPageStep(array $space = [], array $step = []): ProgramStep
+{
+    $made = Space::factory()->inGroup(test()->group)->create(['type' => KnowiiSpaceType::Pages, 'visibility' => KnowiiSpaceVisibility::Members, ...$space]);
+
+    return ProgramStep::factory()->inStage(test()->stage)->toPage(Page::factory()->inSpace($made)->create(['title' => 'The guide '.PROGRAM_PAGE_SECRET]))
+        ->create(['position' => ProgramStep::query()->count(), ...$step]);
+}
+
+function programPageQueries(Closure $visit): int
+{
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $visit();
+    DB::disableQueryLog();
+
+    return count(DB::getQueryLog());
+}
+
+test('the catalog gives a member the published programs, without their steps', function (string $role) {
+    programPageStep(step: ['minutes' => 10]);
+    Program::factory()->archived()->create(['community_id' => $this->community->id]);
+    Program::factory()->published()->create();
+
+    $page = programVisit($role, programCatalogUrl())->assertOk()->assertJsonPath('component', 'Programs/Index')->json('props');
+
+    expect(array_column($page['programs'], 'cuid'))->toBe([$this->program->cuid])
+        ->and($page['canManage'])->toBeFalse()
+        ->and($page['community']['shows_programs'])->toBeTrue()
+        ->and($page['programs'][0]['counts'])->toBe(['stages' => 1, 'steps' => 1, 'minutes' => 10])
+        ->and($page['programs'][0])->not->toHaveKeys(['stages'])
+        ->and($page['programs'][0])->not->toHaveKeys(['state'])
+        ->and(json_encode($page['programs']))->not->toContain(PROGRAM_PAGE_SECRET);
+})->with(['member', 'moderator']);
+
+test('the catalog gives the drafts too, with their state, to the people who write the programs', function (string $role) {
+    programPagesModeratorsManage();
+
+    $page = programVisit($role, programCatalogUrl())->assertOk()->json('props');
+
+    expect(array_column($page['programs'], 'state', 'cuid'))->toBe([$this->draft->cuid => 'draft', $this->program->cuid => 'published'])
+        ->and($page['canManage'])->toBeTrue();
+})->with(['owner', 'admin', 'moderator']);
+
+test('a person who is not a member gets the answer of the member directory, for the catalog and for a program', function () {
+    foreach ([programCatalogUrl(), programPageUrl(), programPageUrl($this->draft), programPageUrl('no-such-program')] as $url) {
+        $directory = route('members.index', ['communitySlug' => $this->community->slug]);
+        $answers = array_map(static fn (string $address): array => programVisit('outsider', $address)->assertForbidden()->json(), [$url, $directory]);
+        // The address itself is in the props of every page
+        unset($answers[0]['props']['ziggy']['location'], $answers[1]['props']['ziggy']['location']);
+        expect($answers[0]['component'])->toBe('Communities/NoAccess')
+            ->and($answers[0]['props'])->toEqual($answers[1]['props'])
+            ->and(json_encode($answers[0]['props']))->not->toContain('Notes that work');
+        app('auth')->forgetGuards();
+        $this->get($url)->assertRedirect(route('login'));
+    }
+});
+
+test('a draft, an address of nothing and a program of another community give a member the same missing page', function (string $role) {
+    // The page of an error, as a person sees it
+    configuredInstance();
+    app()->detectEnvironment(fn () => 'production');
+    $other = Program::factory()->published()->create(['title' => 'A program of others']);
+    $answers = [];
+    foreach ([$this->draft, 'no-such-program', $other->slug] as $program) {
+        $props = programVisit($role, programPageUrl($program))->assertNotFound()->assertJsonPath('component', 'Error')->json('props');
+        unset($props['ziggy']['location']);
+        $answers[] = $props;
+    }
+
+    expect($answers[0])->toEqual($answers[1])->and($answers[2])->toEqual($answers[1]);
+})->with(['member', 'moderator']);
+
+test('two communities can use one address for a program: each page shows its own', function () {
+    $other = Community::factory()->create();
+    $other->users()->attach($this->c['member'], ['role' => 'member']);
+    $twin = Program::factory()->published()->create(['community_id' => $other->id, 'title' => 'Notes that work']);
+
+    expect($twin->slug)->toBe($this->program->slug);
+    programVisit('member', programPageUrl())->assertJsonPath('props.program.cuid', $this->program->cuid);
+    programVisit('member', programPageUrl($twin, $other))->assertJsonPath('props.program.cuid', $twin->cuid);
+});
+
+test('a personal community has no page of programs, for its owner too', function () {
+    $this->c = communityWithMembers(KnowiiCommunityVisibility::Personal);
+    $personal = $this->c['community'];
+
+    programVisit('owner', programCatalogUrl($personal))->assertNotFound();
+    programVisit('owner', programPageUrl('notes-that-work', $personal))->assertNotFound();
+    programVisit('owner', route('communities.show', ['communitySlug' => $personal->slug]))->assertOk()->assertJsonPath('props.community.shows_programs', false);
+});
+
+test('the page gives an open step its address, and nothing of the target of a closed one', function (string $role) {
+    $open = programPageStep(['name' => 'Open space'], ['title' => 'Read the guide', 'minutes' => 10]);
+    $hidden = programPageStep(['visibility' => KnowiiSpaceVisibility::Groups, 'name' => 'Space '.PROGRAM_PAGE_SECRET]);
+    $locked = programPageStep(['visibility' => KnowiiSpaceVisibility::Groups, 'show_locked' => true, 'name' => 'Advanced course', 'description' => 'About '.PROGRAM_PAGE_SECRET]);
+
+    $props = programVisit($role, programPageUrl())->assertOk()->assertJsonPath('component', 'Programs/Show')->json('props');
+    $steps = $props['program']['stages'][0]['steps'];
+
+    expect(array_column($steps, 'can_open', 'cuid'))->toBe([$open->cuid => true, $hidden->cuid => false, $locked->cuid => false])
+        ->and($steps[0]['target']['space']['slug'])->toBe($open->page->space->slug)
+        ->and(array_keys($steps[1]))->toBe(['cuid', 'type', 'title', 'minutes', 'required', 'only_if', 'can_open'])
+        ->and($steps[1]['title'])->toBeNull()
+        ->and($steps[2]['locked_space']['slug'])->toBe($locked->page->space->slug)
+        ->and($steps[2])->not->toHaveKeys(['target'])
+        ->and($props['program']['counts'])->toBe(['stages' => 1, 'steps' => 3, 'minutes' => null, 'closed' => 2])
+        // The whole answer, the navigation too
+        ->and(json_encode($props))->not->toContain(PROGRAM_PAGE_SECRET);
+})->with(['member', 'moderator']);
+
+test('a step that lost its target is on the page of the managers only', function () {
+    programPageStep();
+    programPageStep(step: ['title' => 'An older guide'])->page->delete();
+
+    $member = programVisit('member', programPageUrl())->json('props.program');
+    $owner = programVisit('owner', programPageUrl())->json('props.program');
+
+    expect($member['stages'][0]['steps'])->toHaveCount(1)
+        ->and(array_column($owner['stages'][0]['steps'], 'gone'))->toBe([false, true])
+        ->and($owner['state'])->toBe('published')
+        ->and($member)->not->toHaveKeys(['state'])
+        ->and($owner['counts'])->toBe($member['counts']);
+});
+
+test('the people who write the programs open a draft', function (string $role) {
+    programPagesModeratorsManage();
+
+    programVisit($role, programPageUrl($this->draft))->assertOk()->assertJsonPath('props.program.state', 'draft')->assertJsonPath('props.program.stages', []);
+})->with(['owner', 'admin', 'moderator']);
+
+test('the navigation has the entry when the member can see a program, and always for the people who write them', function () {
+    $shows = fn (string $role): mixed => programVisit($role, route('communities.show', ['communitySlug' => $this->community->slug]))->json('props.community.shows_programs');
+
+    expect($shows('member'))->toBeTrue()->and($shows('moderator'))->toBeTrue()->and($shows('owner'))->toBeTrue();
+
+    $this->program->delete();
+    Program::factory()->published()->create();
+    expect($shows('member'))->toBeFalse()->and($shows('moderator'))->toBeFalse()->and($shows('admin'))->toBeTrue();
+    programPagesModeratorsManage();
+    expect($shows('moderator'))->toBeTrue();
+
+    // The public shape of the community says nothing of its programs
+    $this->community->update(['visibility' => KnowiiCommunityVisibility::Public]);
+    Space::factory()->inGroup($this->group)->create(['visibility' => KnowiiSpaceVisibility::Public, 'type' => KnowiiSpaceType::Discussion]);
+    $public = programVisit('outsider', route('communities.show', ['communitySlug' => $this->community->slug]))->json('props.community');
+    expect($public['is_member'])->toBeFalse()->and(array_key_exists('shows_programs', $public))->toBeFalse();
+});
+
+test('a reload of the open page reads only what it asks for', function () {
+    programPageStep();
+
+    expect(array_keys(programVisit('member', programPageUrl(), ['program'])->assertOk()->json('props')))->toContain('program')->not->toContain('community')
+        ->and(array_keys(programVisit('member', programCatalogUrl(), ['programs'])->assertOk()->json('props')))->toContain('programs')->not->toContain('spaceGroups');
+});
+
+test('the queries of the page do not grow with the steps', function (string $role) {
+    $totals = [];
+    // The first visit of the day writes its date
+    programVisit($role, programPageUrl());
+    foreach ([3, 60] as $steps) {
+        while (ProgramStep::query()->count() < $steps) {
+            programPageStep();
+            programPageStep(['visibility' => KnowiiSpaceVisibility::Groups]);
+            programPageStep(['visibility' => KnowiiSpaceVisibility::Groups, 'show_locked' => true]);
+        }
+        $totals[] = programPageQueries(fn () => programVisit($role, programPageUrl(), ['program'])->assertOk());
+    }
+
+    // With the account, the community of the address and the program itself
+    expect($totals[1])->toBe($totals[0])->and($totals[0])->toBeLessThanOrEqual(18);
+})->with(['owner', 'member']);
+
+test('the queries of the catalog do not grow with the programs', function (string $role) {
+    $totals = [];
+    // The first visit of the day writes its date
+    programVisit($role, programCatalogUrl());
+    foreach ([2, 20] as $programs) {
+        while (Program::query()->count() < $programs) {
+            ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram(Program::factory()->published()->create(['community_id' => $this->community->id]))->create())->create();
+        }
+        $without = programPageQueries(fn () => programVisit($role, programCatalogUrl(), ['none'])->assertOk());
+        $totals[] = programPageQueries(fn () => programVisit($role, programCatalogUrl(), ['programs', 'canManage'])->assertOk()) - $without;
+    }
+
+    expect($totals[1])->toBe($totals[0])->and($totals[0])->toBeLessThanOrEqual(4);
+})->with(['owner', 'member']);
+
+test('the entry of the navigation takes one query on a page of the community where a program is published', function (string $role) {
+    $reader = User::findOrFail($this->c[$role]->id);
+    $reader->load('communities');
+
+    expect(programPageQueries(fn () => ProgramAccess::showsPrograms($reader, $this->community)))->toBe(1);
+})->with(['owner', 'admin', 'member']);

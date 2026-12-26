@@ -1,0 +1,105 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
+import type { Program } from '@knowii/common';
+import { AppDataProvider } from '@knowii/common';
+import { programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
+import ProgramsPage from './Index';
+
+vi.mock('@inertiajs/react', () => ({
+  Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+  router: { on: () => () => undefined },
+}));
+vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
+vi.mock('@/Components/Spaces/CommunityShell', () => ({ CommunityShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+
+let previousRoute: unknown;
+beforeAll(() => {
+  previousRoute = (globalThis as { route?: unknown }).route;
+  Object.defineProperty(globalThis, 'route', {
+    value: (name: string, params?: Record<string, string>) => `/${[name, ...Object.values(params ?? {})].join('/')}`,
+    writable: true,
+  });
+});
+afterAll(() => {
+  Object.defineProperty(globalThis, 'route', { value: previousRoute, writable: true });
+});
+
+// A list has no steps
+const listed = (cuid: string, title: string, changes: Partial<Program> = {}): Program => {
+  const { stages: _stages, ...program } = programOf([programStepOf('a'), programStepOf('b')], { cuid, title, slug: cuid });
+  return { ...program, ...changes };
+};
+const show = (programs: Program[], canManage = false) =>
+  render(
+    <AppDataProvider>
+      <ProgramsPage community={PROGRAM_COMMUNITY} spaceGroups={[]} programs={programs} canManage={canManage} />
+    </AppDataProvider>,
+  );
+const violations = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations;
+
+describe('the programs of a community (#1862)', () => {
+  it('has a card for each program: its title is the one link, then what it gives and how long it takes', async () => {
+    show([
+      listed('one', 'Notes that work'),
+      listed('two', 'Read with a pen', { emoji: '', counts: { stages: 1, steps: 4, minutes: null } }),
+    ]);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Programs' })).toBeInTheDocument();
+    expect(screen.getByText('Guided paths through this community. Each one ends with something that you can use.')).toBeInTheDocument();
+    const cards = within(screen.getByRole('list', { name: 'Programs' })).getAllByRole('listitem');
+    expect(cards).toHaveLength(2);
+    const [first, second] = cards as [HTMLElement, HTMLElement];
+    expect(within(first).getAllByRole('link')).toHaveLength(1);
+    expect(within(first).getByRole('link', { name: 'Notes that work' })).toHaveAttribute('href', '/programs.show/tests/one');
+    expect(first).toHaveTextContent('a small set of notes that you use each day');
+    expect(first).toHaveTextContent('2 steps, about 20 min');
+    expect(second).toHaveTextContent(/4 steps$/);
+    expect(screen.queryByText(/^Drafts/)).toBeNull();
+    expect(await violations()).toEqual([]);
+  });
+
+  it('says to a member what will be here', async () => {
+    show([]);
+
+    expect(screen.getByText('No programs yet')).toBeInTheDocument();
+    expect(screen.getByText('Programs are guided paths through this community. You will find them here.')).toBeInTheDocument();
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(await violations()).toEqual([]);
+  });
+
+  it('says to the people who write the programs what a program is', () => {
+    show([], true);
+
+    expect(screen.getByText(/A program is a guided path: a few steps, in order/)).toBeInTheDocument();
+  });
+
+  it('folds the drafts under the published programs', async () => {
+    show(
+      [
+        listed('draft', 'Still a draft', { state: 'draft', outcome: null, counts: { stages: 0, steps: 0, minutes: null } }),
+        listed('one', 'Notes that work', { state: 'published' }),
+      ],
+      true,
+    );
+
+    expect(screen.getByRole('link', { name: 'Notes that work' })).toBeVisible();
+    expect(screen.getByText('Still a draft')).not.toBeVisible();
+    await userEvent.click(screen.getByText('Drafts (1)'));
+    expect(screen.getByRole('link', { name: 'Still a draft' })).toBeVisible();
+    expect(screen.getByText('No steps yet')).toBeVisible();
+    expect(await violations()).toEqual([]);
+  });
+
+  it('opens the drafts when nothing is published', () => {
+    show([listed('draft', 'Still a draft', { state: 'draft' })], true);
+
+    expect(screen.getByRole('link', { name: 'Still a draft' })).toBeVisible();
+    expect(screen.queryByText('No programs yet')).toBeNull();
+  });
+});

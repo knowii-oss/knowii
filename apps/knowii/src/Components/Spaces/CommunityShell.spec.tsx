@@ -222,6 +222,8 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
   const routes: Record<string, string> = {
     'messages.index': '/community/tests/messages',
     'members.index': '/community/tests/members',
+    'communities.show': '/community/tests',
+    'programs.index': '/community/tests/programs',
     'members.show': '/community/tests/member/ada',
     'moderation-cases.index': '/community/tests/reports',
     'spaces.show': '/community/tests/space/general',
@@ -298,6 +300,43 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     await userEvent.click(members);
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tests' })).toBeNull());
+  });
+
+  it('shows "Programs" between them when the server says that there is one to see (#1862)', async () => {
+    const { unmount } = renderFor({ shows_programs: true });
+    const links = within(sidebar()).getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual(['Messages', 'Programs', 'Members']);
+    expect(links[1]).toHaveAttribute('href', '/community/tests/programs');
+    expect(within(await openDrawer()).getByRole('link', { name: 'Programs' })).toBeInTheDocument();
+    unmount();
+
+    renderFor({ shows_programs: false });
+    expect(within(sidebar()).queryByRole('link', { name: 'Programs' })).toBeNull();
+  });
+
+  it.each([
+    ['/community/tests/programs', true],
+    ['/community/tests/program/notes-that-work', true],
+    ['/community/tests/members', false],
+    ['/community/tests', false],
+  ])('marks "Programs" on the catalog and on the page of a program: %s', (url, marked) => {
+    signedIn.url = url;
+    renderFor({ shows_programs: true });
+
+    expect(within(sidebar()).getByRole('link', { name: 'Programs' }).getAttribute('aria-current')).toBe(marked ? 'page' : null);
+  });
+
+  it('loads the entry and the programs of the page again when the programs of the community change (#1862)', () => {
+    const reload = vi.mocked(router.reload);
+    reload.mockClear();
+    renderFor();
+
+    emitSocketEvent('community.c1', 'community.programs.changed', { community_cuid: 'c1' });
+    expect(reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['community', 'programs', 'program', 'canManage'] }));
+
+    // A step is open or closed with its space
+    emitSocketEvent('community.c1', 'community.space_tree.changed', { community_cuid: 'c1' });
+    expect(reload).toHaveBeenLastCalledWith(expect.objectContaining({ only: ['spaceGroups', 'space', 'program'] }));
   });
 
   it('gives the two links one look', () => {
@@ -521,7 +560,7 @@ describe('the shell loads its props again when the access of the member may have
     emitConnectionState('unavailable', 'connected');
 
     expect(reload).toHaveBeenCalledOnce();
-    expect(lastReload()?.only).toEqual(['community', 'spaceGroups', 'space']);
+    expect(lastReload()?.only).toEqual(['community', 'spaceGroups', 'space', 'programs', 'program', 'canManage']);
   });
 
   it('does not load again at the first connection', () => {
@@ -539,7 +578,7 @@ describe('the shell loads its props again when the access of the member may have
     emitChannelRefused('community.c1.space.s1', 403);
 
     expect(reload).toHaveBeenCalledOnce();
-    expect(lastReload()?.only).toEqual(['community', 'spaceGroups', 'space']);
+    expect(lastReload()?.only).toEqual(['community', 'spaceGroups', 'space', 'programs', 'program', 'canManage']);
   });
 
   describe('with many changes of the connection in a row', () => {
@@ -749,6 +788,7 @@ describe('a reload that the server refuses (#1817)', () => {
     ['a direct message', 'user.u1', 'conversation.message.created', {}],
     ['the navigation', 'community.c1', 'community.space_tree.changed', {}],
     ['the community', 'community.c1', 'community.updated', {}],
+    ['the programs', 'community.c1', 'community.programs.changed', {}],
   ])('does the same for the reload after a change of %s', (_what, channel, event, payload) => {
     renderAt('/community/tests/reports');
     emitSocketEvent(channel, event, payload);
