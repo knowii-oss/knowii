@@ -1,11 +1,12 @@
 import type { Community, Program } from '@knowii/common';
-import { COMMUNITY_ABOUT_URL, EDIT_PROGRAM_URL } from '@knowii/common';
+import { EDIT_PROGRAM_URL } from '@knowii/common';
 import type { BadgeVariant } from '@/Components/ui';
 import { Badge, buttonClasses, cn, LinkButton } from '@/Components/ui';
-import { firstOpenStep, firstWayIn, goneStepsOf, lockedSpaceHref, stepHost } from './program-steps';
+import { firstOpenStep, goneStepsOf, stepHost } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
 import { ProgramAction } from './ProgramAction';
 import type { ProgramFollow } from './use-program-progress';
+import { WayIn } from './WayIn';
 
 /**
  * A longer title takes a smaller size, so that the one action stays on the first screen of a phone
@@ -149,25 +150,6 @@ function FirstAction({ community, program }: Pick<ProgramHeaderProps, 'community
           {[stepHost(step), step.minutes === null ? null : timeText(step.minutes)].filter(Boolean).map((fact) => `, ${fact}`)}
         </p>
       )}
-    </div>
-  );
-}
-
-/**
- * No step is open: the page of the first space that says how to get in, else the people to ask
- */
-function WayIn({ community, program }: Pick<ProgramHeaderProps, 'community' | 'program'>) {
-  const space = firstWayIn(program);
-  return space === null ? (
-    <LinkButton href={route(COMMUNITY_ABOUT_URL, { communitySlug: community.slug })} size="lg" className={actionSize}>
-      {PROGRAM_WORDS.askTheTeam}
-    </LinkButton>
-  ) : (
-    <div className="flex flex-col items-start gap-2">
-      <LinkButton href={lockedSpaceHref(community, space)} size="lg" className={actionSize}>
-        {PROGRAM_WORDS.wayIn}
-      </LinkButton>
-      <p className="max-w-full text-sm wrap-break-word text-muted">{PROGRAM_WORDS.forTheSpace(space.name)}</p>
     </div>
   );
 }

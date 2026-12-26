@@ -89,12 +89,15 @@ describe('before the start (#1864)', () => {
     expect(await violations()).toEqual([]);
   });
 
-  it('counts what the person did already, and shows no mark on the rows', () => {
+  it('counts what the person did already, and shows it on the rows without a control', async () => {
     show(followedOf(programOf(doneOf(steps, ['a'])), { started_at: null }));
 
     expect(screen.getByText('You did 1 of these 4 steps already.')).toBeInTheDocument();
     expect(screen.getByText(/The next step takes/)).toBeInTheDocument();
-    expect(rowOf('Write one note')).not.toHaveTextContent('(done)');
+    expect(rowOf('Write one note')).toHaveTextContent('(done)');
+    expect(rowOf('Link two notes')).not.toHaveTextContent('(done)');
+    expect(within(screen.getByRole('list', { name: 'Steps' })).queryByRole('button')).toBeNull();
+    expect(await violations()).toEqual([]);
   });
 
   it('starts, and the server opens the first step', async () => {
@@ -129,6 +132,53 @@ describe('before the start (#1864)', () => {
 
     expect(await screen.findByText(bad.message)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start this program' })).toBeEnabled();
+  });
+});
+
+describe('a program without an open step', () => {
+  const locked = closedStepOf('c', {
+    title: 'Read the guide',
+    locked_space: { cuid: 'x', name: 'Advanced', slug: 'advanced', emoji: '', type: 'course', space_group_cuid: 'g', locked: true },
+  });
+  const closed = [closedStepOf('b'), locked];
+
+  it.each([
+    ['before the start', null],
+    ['after it', new Date('2026-12-21T10:00:00Z')],
+  ])('has one button, the way in, %s', async (_when, started_at) => {
+    const { rerender } = show(followedOf(programOf(closed), { started_at }));
+    const action = () => document.querySelector('[data-program-action]') as HTMLElement;
+
+    expect(within(action()).getByRole('link', { name: 'How to get access' })).toHaveAttribute('href', '/spaces.show/tests/advanced');
+    expect(action()).toHaveTextContent('For the space Advanced');
+    expect(screen.queryByRole('button', { name: 'Start this program' })).toBeNull();
+    expect(screen.queryByText('You did everything that is open for you.')).toBeNull();
+    expect(screen.queryByText('Did a step? Press its number.')).toBeNull();
+    expect(await violations()).toEqual([]);
+
+    rerender(pageOf(followedOf(programOf([closedStepOf('b')]), { started_at })));
+    expect(within(action()).getAllByRole('link')).toHaveLength(1);
+    expect(within(action()).getByRole('link', { name: 'Ask the team' })).toHaveAttribute('href', '/communities.about/tests');
+  });
+
+  it('keeps what the person did in it after the start', () => {
+    show(followedOf(programOf(doneOf(closed, ['b']))));
+
+    expect(screen.getByText('You did everything that is open for you.')).toBeInTheDocument();
+    expect(screen.getByText('1 of 2 steps done')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'How to get access' })).toBeInTheDocument();
+  });
+
+  it('can start with an open optional step, and never says that nothing was all of it', () => {
+    const all = [...closed, programStepOf('e', { title: 'On a tablet', required: false })];
+    const { rerender } = show(followedOf(programOf(all), { started_at: null }));
+    expect(screen.getByRole('button', { name: 'Start this program' })).toBeInTheDocument();
+
+    rerender(pageOf(followedOf(programOf(all))));
+    expect(screen.getByText('0 of 2 steps done')).toBeInTheDocument();
+    expect(screen.queryByText('You did everything that is open for you.')).toBeNull();
+    expect(screen.getByText('Did a step? Press its number.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'How to get access' })).toBeInTheDocument();
   });
 });
 

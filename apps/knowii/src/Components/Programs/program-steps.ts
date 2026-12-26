@@ -198,6 +198,11 @@ export function firstOpenStep(community: CommunityAddress, { stages = [] }: Prog
 }
 
 /**
+ * Whether the person can open a step of the program, an optional one too: without one, there is nothing to start
+ */
+export const hasOpenStep = ({ stages = [] }: Program): boolean => stages.flatMap((stage) => stage.steps).some((step) => step.can_open);
+
+/**
  * The step that "Continue" opens for this person, as the server says it (#1864)
  */
 export const nextStepOf = ({ stages = [], progress }: Program): ProgramStep | null =>

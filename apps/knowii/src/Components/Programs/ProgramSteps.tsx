@@ -6,7 +6,7 @@ import { FaCircleCheck } from 'react-icons/fa6';
 import type { StepListItem } from '@/Components/ui';
 import { StepList } from '@/Components/ui';
 import { KnowAlready } from './KnowAlready';
-import { firstWayIn, lockedSpaceHref, shownSteps, stepHref, stepListItem } from './program-steps';
+import { firstWayIn, hasOpenStep, lockedSpaceHref, shownSteps, stepHref, stepListItem } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 import type { ProgramFollow } from './use-program-progress';
 
@@ -37,7 +37,8 @@ export function ProgramSteps({ community, stage, program, follow }: ProgramSteps
   const itemOf = (step: ProgramStep): StepListItem => {
     const item = stepListItem(community, step, program);
     if (!mine) {
-      return item;
+      // Before a start, and after a leave, the list is to read: it shows what the person did, without a control
+      return { ...item, done: step.done };
     }
     const done = isDone(step);
     return {
@@ -53,7 +54,7 @@ export function ProgramSteps({ community, stage, program, follow }: ProgramSteps
   };
   const items = (required: boolean) => steps.filter((step) => step.required === required).map(itemOf);
   const left = steps.filter((step) => step.required && !step.done && stepHref(community, step) !== undefined);
-  const didNothing = mine !== undefined && mine.opened === null && !steps.some(isDone);
+  const didNothing = mine !== undefined && hasOpenStep(program) && mine.opened === null && !steps.some(isDone);
 
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">

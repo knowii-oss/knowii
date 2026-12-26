@@ -3,10 +3,11 @@ import { PROGRAMS_URL } from '@knowii/common';
 import { FaCircleCheck } from 'react-icons/fa6';
 import { Button, LinkButton } from '@/Components/ui';
 import { ContinueButton, NextLine } from './ContinueButton';
-import { firstWayIn, lockedSpaceHref, nextStepOf } from './program-steps';
+import { firstWayIn, hasOpenStep, nextStepOf } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 import { ProgramProgressBar } from './ProgramProgressBar';
 import type { ProgramFollow } from './use-program-progress';
+import { WayIn } from './WayIn';
 
 export interface ProgramActionProps {
   community: Pick<Community, 'slug'>;
@@ -24,8 +25,13 @@ export function ProgramAction({ community, program, follow }: ProgramActionProps
   const next = nextStepOf(program);
   const total = program.counts.steps;
   const done = progress?.done ?? 0;
+  const isOpen = hasOpenStep(program);
   if (!progress?.started_at) {
-    return <Start next={next?.minutes ?? null} done={done} total={total} follow={follow} />;
+    return !isOpen && total > 0 ? (
+      <WayIn community={community} program={program} />
+    ) : (
+      <Start next={next?.minutes ?? null} done={done} total={total} follow={follow} />
+    );
   }
 
   const go = next && (
@@ -65,21 +71,15 @@ export function ProgramAction({ community, program, follow }: ProgramActionProps
     );
   }
   if (!go) {
-    const space = firstWayIn(program);
     return (
       <div className="flex flex-col items-start gap-4">
-        <div className="flex w-full flex-col gap-3">
-          <p className="text-lg leading-tight font-bold">{PROGRAM_WORDS.nothingOpen}</p>
-          <ProgramProgressBar done={done} total={total} />
-        </div>
-        {space && (
-          <div className="flex w-full flex-col items-start gap-2">
-            <LinkButton href={lockedSpaceHref(community, space)} size="lg" className={actionSize}>
-              {PROGRAM_WORDS.wayIn}
-            </LinkButton>
-            <p className="max-w-full text-sm wrap-break-word text-muted">{PROGRAM_WORDS.forTheSpace(space.name)}</p>
+        {(isOpen || done > 0) && (
+          <div className="flex w-full flex-col gap-3">
+            {done > 0 && <p className="text-lg leading-tight font-bold">{PROGRAM_WORDS.nothingOpen}</p>}
+            <ProgramProgressBar done={done} total={total} />
           </div>
         )}
+        {(!isOpen || firstWayIn(program)) && <WayIn community={community} program={program} />}
       </div>
     );
   }
