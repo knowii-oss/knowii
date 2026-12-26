@@ -76,7 +76,7 @@ export function ProgramSteps({ community, stage, program, follow }: ProgramSteps
   );
 }
 
-const isInWindow = (element: Element | null | undefined): boolean => {
+const isInWindow = (element: Element | null): boolean => {
   const place = element?.getBoundingClientRect();
   return place !== undefined && place.top >= 0 && place.top + LINE_HEIGHT <= window.innerHeight;
 };
@@ -108,12 +108,13 @@ function EndLine({
   const [isSaidAbove, setSaidAbove] = useState(false);
   // Before the browser paints: the line never shows for a moment
   useLayoutEffect(() => {
-    if (words === null) {
+    const place = line.current;
+    if (words === null || !place) {
       return;
     }
-    const isAbove = isInWindow(document.querySelector('[data-program-action]'));
+    const isAbove = isInWindow(place.ownerDocument.querySelector('[data-program-action]'));
     setSaidAbove(isAbove);
-    if (!isAbove && !isInWindow(line.current)) {
+    if (!isAbove && !isInWindow(place)) {
       showToast({ severity: 'success', summary: words });
     }
   }, [words, showToast]);
