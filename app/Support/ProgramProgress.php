@@ -51,14 +51,16 @@ final readonly class ProgramProgress
             }
             $counting = array_filter(self::stepsOf($program), ProgramCounts::countsStep(...));
             $left = array_filter($counting, static fn (ProgramStep $step): bool => ! $step->isDone);
+            $completedAt = $enrolment?->completed_at;
 
             $program->canStart = $gate->allows('start', $program);
             $program->progress = new self(
                 $enrolment?->started_at,
-                $enrolment?->completed_at,
+                $completedAt,
                 count($counting) - count($left),
                 $left === [] ? null : self::nextStep($program, $enrolment?->last_step_id),
-                $enrolment?->completed_at === null ? 0 : count($left),
+                // A step that the person took back is left too, and it is not new
+                $completedAt === null ? 0 : count(array_filter($left, static fn (ProgramStep $step): bool => $step->created_at->greaterThan($completedAt))),
             );
         }
     }

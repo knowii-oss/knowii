@@ -105,6 +105,8 @@ export const PROGRAM_WORDS = {
   completed: 'You completed this program.',
   completedOn: (at: Date | string) => `You completed this program on ${dayText(at)}.`,
   newSteps: (count: number) => `${countOf(count, 'step')} ${count === 1 ? 'is' : 'are'} new since then.`,
+  // The person took back what they marked, after the day of the completion
+  openAgain: (count: number) => `${countOf(count, 'step')} ${count === 1 ? 'is' : 'are'} open again.`,
   otherPrograms: 'See the other programs',
 
   // Somebody changed the program while the person marked a step
