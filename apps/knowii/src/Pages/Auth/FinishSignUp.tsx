@@ -1,6 +1,6 @@
 import Footer from '@/Components/Footer';
 import AuthenticationCard from '@/Components/AuthenticationCard';
-import { Button, Checkbox, InputError, InputLabel, PasswordInput, TextInput, useFocusOnRefusal } from '@/Components/ui';
+import { Button, Checkbox, FormField, InputError, PasswordInput, TextInput, useFocusOnRefusal } from '@/Components/ui';
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEventHandler } from 'react';
 import {
@@ -77,75 +77,72 @@ export default function FinishSignUpPage({ token, valid, email, name }: Props) {
             </p>
 
             {/* Name */}
-            <div className="mt-4">
-              <InputLabel htmlFor="name">Name</InputLabel>
-              <TextInput
-                icon={<FaUser />}
-                size="lg"
-                wrapperClassName="mt-1"
-                id="name"
-                type="text"
-                value={form.data.name}
-                onChange={(e) => form.setData('name', e.target.value)}
-                autoComplete="name"
-                required
-                disabled={form.processing}
-                invalid={!!form.errors.name}
-                aria-describedby={form.errors.name ? 'name-hint name-error' : 'name-hint'}
-              />
-              <p id="name-hint" className="mt-1 text-xs text-muted">
-                Shown next to what you write. In a public space, visitors see it too.
-              </p>
-              <InputError id="name-error" className="mt-2" message={form.errors.name} />
-            </div>
+            <FormField
+              id="name"
+              className="mt-4"
+              label="Name"
+              hint="Shown next to what you write. In a public space, visitors see it too."
+              error={form.errors.name}
+            >
+              {(field) => (
+                <TextInput
+                  {...field}
+                  icon={<FaUser />}
+                  size="lg"
+                  type="text"
+                  value={form.data.name}
+                  onChange={(e) => form.setData('name', e.target.value)}
+                  autoComplete="name"
+                  required
+                  disabled={form.processing}
+                />
+              )}
+            </FormField>
 
             {/* The address, for password managers: it is the address of the link and cannot change here */}
             <input type="hidden" name="email" autoComplete="username" value={email ?? ''} />
 
             {/* Password */}
-            <div className="mt-4">
-              <InputLabel htmlFor="password">Password</InputLabel>
-              <PasswordInput
-                icon={<FaLock />}
-                size="lg"
-                wrapperClassName="mt-1"
-                showStrength
-                id="password"
-                name="password"
-                value={form.data.password}
-                onChange={(e) => form.setData('password', e.target.value)}
-                autoComplete="new-password"
-                autoFocus={true}
-                required
-                disabled={form.processing}
-                invalid={!!form.errors.password}
-                aria-describedby={form.errors.password ? 'password-hint password-error' : 'password-hint'}
-              />
-              <p id="password-hint" className="mt-1 text-xs text-muted">
-                At least {MIN_LENGTH_USER_PASSWORD} characters. Use a password that you use nowhere else.
-              </p>
-              <InputError id="password-error" className="mt-2" message={form.errors.password} />
-            </div>
+            <FormField
+              id="password"
+              className="mt-4"
+              label="Password"
+              hint={<>At least {MIN_LENGTH_USER_PASSWORD} characters. Use a password that you use nowhere else.</>}
+              error={form.errors.password}
+            >
+              {(field) => (
+                <PasswordInput
+                  {...field}
+                  icon={<FaLock />}
+                  size="lg"
+                  showStrength
+                  name="password"
+                  value={form.data.password}
+                  onChange={(e) => form.setData('password', e.target.value)}
+                  autoComplete="new-password"
+                  autoFocus={true}
+                  required
+                  disabled={form.processing}
+                />
+              )}
+            </FormField>
 
             {/* Confirm password */}
-            <div className="mt-4">
-              <InputLabel htmlFor="password_confirmation">Confirm password</InputLabel>
-              <PasswordInput
-                icon={<FaLock />}
-                size="lg"
-                wrapperClassName="mt-1"
-                id="password_confirmation"
-                name="password_confirmation"
-                value={form.data.password_confirmation}
-                onChange={(e) => form.setData('password_confirmation', e.target.value)}
-                autoComplete="new-password"
-                required
-                disabled={form.processing}
-                invalid={!!form.errors.password_confirmation}
-                aria-describedby={form.errors.password_confirmation ? 'password_confirmation-error' : undefined}
-              />
-              <InputError id="password_confirmation-error" className="mt-2" message={form.errors.password_confirmation} />
-            </div>
+            <FormField id="password_confirmation" className="mt-4" label="Confirm password" error={form.errors.password_confirmation}>
+              {(field) => (
+                <PasswordInput
+                  {...field}
+                  icon={<FaLock />}
+                  size="lg"
+                  name="password_confirmation"
+                  value={form.data.password_confirmation}
+                  onChange={(e) => form.setData('password_confirmation', e.target.value)}
+                  autoComplete="new-password"
+                  required
+                  disabled={form.processing}
+                />
+              )}
+            </FormField>
 
             {/* Terms and privacy policy */}
             {page.props.jetstream.hasTermsAndPrivacyPolicyFeature && (

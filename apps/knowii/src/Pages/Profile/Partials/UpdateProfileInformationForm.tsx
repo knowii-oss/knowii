@@ -30,17 +30,7 @@ import FormSection from '@/Components/FormSection';
 import ConfirmsPassword from '@/Components/ConfirmsPassword';
 import { useNow } from '@/Components/Events/event-state';
 import { FaAt, FaBookReader, FaIdBadge, FaLock, FaMapMarkerAlt, FaPassport, FaPhone, FaUser } from 'react-icons/fa';
-import {
-  Button,
-  Checkbox,
-  Collapsible,
-  InputError,
-  InputLabel,
-  PasswordInput,
-  Textarea,
-  TextInput,
-  useFocusOnRefusal,
-} from '@/Components/ui';
+import { Button, Checkbox, Collapsible, FormField, PasswordInput, TextInput, Textarea, useFocusOnRefusal } from '@/Components/ui';
 
 interface Props {
   user: CurrentUser;
@@ -308,51 +298,47 @@ export default function UpdateProfileInformationForm(props: Props) {
       )}
     >
       {/* Name */}
-      <div className="col-span-6 sm:col-span-4">
-        <InputLabel htmlFor="name">Name</InputLabel>
-        <TextInput
-          icon={<FaUser />}
-          wrapperClassName="mt-1"
-          id="name"
-          type="text"
-          value={form.data.name}
-          onChange={(e) => {
-            // A change of a field removes the error of that field, here and below: the member corrects the text and saves
-            // again
-            form.setData('name', e.target.value);
-            form.clearErrors('name');
-          }}
-          autoComplete="name"
-          required
-          disabled={form.processing || userEmailNotVerified}
-          invalid={!!form.errors.name}
-          aria-describedby={form.errors.name ? 'name-error' : undefined}
-        />
-        <InputError id="name-error" className="mt-2" message={form.errors.name} />
-      </div>
+      <FormField id="name" className="col-span-6 sm:col-span-4" label="Name" error={form.errors.name}>
+        {(field) => (
+          <TextInput
+            {...field}
+            icon={<FaUser />}
+            type="text"
+            value={form.data.name}
+            onChange={(e) => {
+              // A change of a field removes the error of that field, here and below: the member corrects the text and saves
+              // again
+              form.setData('name', e.target.value);
+              form.clearErrors('name');
+            }}
+            autoComplete="name"
+            required
+            disabled={form.processing || userEmailNotVerified}
+          />
+        )}
+      </FormField>
 
       {/* Email */}
       <div className="col-span-6 sm:col-span-4">
-        <InputLabel htmlFor="email">Email</InputLabel>
-        <TextInput
-          icon={<FaAt />}
-          wrapperClassName="mt-1"
-          id="email"
-          ref={emailRef}
-          type="email"
-          value={form.data.email}
-          onChange={(e) => {
-            form.setData('email', e.target.value);
-            form.clearErrors('email');
-          }}
-          autoComplete="email"
-          required
-          // An address that was never verified can be corrected (#1706): the link goes to the new address, as a change
-          disabled={form.processing}
-          invalid={!!form.errors.email}
-          aria-describedby={form.errors.email ? 'email-error' : undefined}
-        />
-        <InputError id="email-error" className="mt-2" message={form.errors.email} />
+        <FormField id="email" label="Email" error={form.errors.email}>
+          {(field) => (
+            <TextInput
+              {...field}
+              icon={<FaAt />}
+              ref={emailRef}
+              type="email"
+              value={form.data.email}
+              onChange={(e) => {
+                form.setData('email', e.target.value);
+                form.clearErrors('email');
+              }}
+              autoComplete="email"
+              required
+              // An address that was never verified can be corrected (#1706): the link goes to the new address, as a change
+              disabled={form.processing}
+            />
+          )}
+        </FormField>
 
         {pendingEmail !== null && (
           <div className="mt-2 text-sm">
@@ -395,26 +381,28 @@ export default function UpdateProfileInformationForm(props: Props) {
 
       {/* The current password confirms a change of the email address (#1706) */}
       {asksForPassword && (
-        <div className="col-span-6 sm:col-span-4">
-          <InputLabel htmlFor="email_current_password">Current password</InputLabel>
-          <PasswordInput
-            icon={<FaLock />}
-            wrapperClassName="mt-1"
-            id="email_current_password"
-            name="current_password"
-            value={form.data.current_password}
-            onChange={(e) => {
-              form.setData('current_password', e.target.value);
-              form.clearErrors('current_password');
-            }}
-            required
-            autoComplete="current-password"
-            disabled={form.processing}
-            invalid={Boolean(form.errors.current_password)}
-            aria-describedby={form.errors.current_password ? 'email_current_password-error' : undefined}
-          />
-          <InputError id="email_current_password-error" className="mt-2" message={form.errors.current_password} />
-        </div>
+        <FormField
+          id="email_current_password"
+          className="col-span-6 sm:col-span-4"
+          label="Current password"
+          error={form.errors.current_password}
+        >
+          {(field) => (
+            <PasswordInput
+              {...field}
+              icon={<FaLock />}
+              name="current_password"
+              value={form.data.current_password}
+              onChange={(e) => {
+                form.setData('current_password', e.target.value);
+                form.clearErrors('current_password');
+              }}
+              required
+              autoComplete="current-password"
+              disabled={form.processing}
+            />
+          )}
+        </FormField>
       )}
 
       {/* An account without a password confirms a change of the email address with a new sign-in (ADR 0078). The sign-in
@@ -435,121 +423,111 @@ export default function UpdateProfileInformationForm(props: Props) {
       )}
 
       {/* Username */}
-      <div className="col-span-6 sm:col-span-4">
-        <InputLabel htmlFor="username">Username</InputLabel>
-        <TextInput
-          icon={<FaPassport />}
-          wrapperClassName="mt-1"
-          id="username"
-          type="text"
-          value={form.data.username}
-          onChange={(e) => {
-            form.setData('username', e.target.value);
-            // The error of the last save goes first: the checks below give the error of the new username, if it has one
-            form.clearErrors('username');
-            validateUsernameLocally(e.target.value);
-          }}
-          // A member signs in with the email address: the username is the public name
-          autoComplete="nickname"
-          disabled={form.processing || userEmailNotVerified}
-          required
-          invalid={!!form.errors.username}
-          aria-describedby={form.errors.username ? 'username-error' : undefined}
-        />
-        <InputError id="username-error" className="mt-2" message={form.errors.username} />
-      </div>
+      <FormField id="username" className="col-span-6 sm:col-span-4" label="Username" error={form.errors.username}>
+        {(field) => (
+          <TextInput
+            {...field}
+            icon={<FaPassport />}
+            type="text"
+            value={form.data.username}
+            onChange={(e) => {
+              form.setData('username', e.target.value);
+              // The error of the last save goes first: the checks below give the error of the new username, if it has one
+              form.clearErrors('username');
+              validateUsernameLocally(e.target.value);
+            }}
+            // A member signs in with the email address: the username is the public name
+            autoComplete="nickname"
+            disabled={form.processing || userEmailNotVerified}
+            required
+          />
+        )}
+      </FormField>
 
       {/* Headline (#1688): one line of plain text, shown under the name */}
       <div className="col-span-6 sm:col-span-4">
-        <InputLabel htmlFor="headline">Headline</InputLabel>
-        <TextInput
-          icon={<FaIdBadge />}
-          wrapperClassName="mt-1"
-          id="headline"
-          type="text"
-          value={form.data.headline || ''}
-          onChange={(e) => {
-            form.setData('headline', e.target.value);
-            form.clearErrors('headline');
-          }}
-          disabled={form.processing || userEmailNotVerified}
-          maxLength={MAX_LENGTH_USER_HEADLINE}
-          invalid={Boolean(form.errors.headline)}
-          aria-describedby={form.errors.headline ? 'headline-hint headline-error' : 'headline-hint'}
-        />
-        <p id="headline-hint" className="mt-1 text-xs text-muted">
-          One line about you. It shows under your name.
-        </p>
+        <FormField id="headline" label="Headline" hint="One line about you. It shows under your name." error={form.errors.headline}>
+          {(field) => (
+            <TextInput
+              {...field}
+              icon={<FaIdBadge />}
+              type="text"
+              value={form.data.headline || ''}
+              onChange={(e) => {
+                form.setData('headline', e.target.value);
+                form.clearErrors('headline');
+              }}
+              disabled={form.processing || userEmailNotVerified}
+              maxLength={MAX_LENGTH_USER_HEADLINE}
+            />
+          )}
+        </FormField>
         {visibilityToggle('headline', 'Headline')}
-        <InputError id="headline-error" className="mt-2" message={form.errors.headline} />
       </div>
 
       {/* Bio */}
       <div className="col-span-6 sm:col-span-4">
-        <InputLabel htmlFor="bio">Bio</InputLabel>
-        <Textarea
-          icon={<FaBookReader />}
-          wrapperClassName="mt-1"
-          id="bio"
-          rows={USER_PROFILE_BIO_TEXTAREA_ROWS}
-          value={form.data.bio || ''}
-          onChange={(e) => {
-            form.setData('bio', e.target.value);
-            form.clearErrors('bio');
-          }}
-          disabled={form.processing || userEmailNotVerified}
-          maxLength={MAX_LENGTH_USER_BIO}
-          invalid={!!form.errors.bio}
-          aria-describedby={form.errors.bio ? 'bio-error' : undefined}
-        />
+        <FormField id="bio" label="Bio" error={form.errors.bio}>
+          {(field) => (
+            <Textarea
+              {...field}
+              icon={<FaBookReader />}
+              rows={USER_PROFILE_BIO_TEXTAREA_ROWS}
+              value={form.data.bio || ''}
+              onChange={(e) => {
+                form.setData('bio', e.target.value);
+                form.clearErrors('bio');
+              }}
+              disabled={form.processing || userEmailNotVerified}
+              maxLength={MAX_LENGTH_USER_BIO}
+            />
+          )}
+        </FormField>
         {visibilityToggle('bio', 'Bio')}
-        <InputError id="bio-error" className="mt-2" message={form.errors.bio} />
       </div>
 
       {/* Location */}
       <div className="col-span-6 sm:col-span-4">
-        <InputLabel htmlFor="location">Location</InputLabel>
-        <TextInput
-          icon={<FaMapMarkerAlt />}
-          wrapperClassName="mt-1"
-          id="location"
-          type="text"
-          value={form.data.location || ''}
-          onChange={(e) => {
-            form.setData('location', e.target.value);
-            form.clearErrors('location');
-          }}
-          disabled={form.processing || userEmailNotVerified}
-          maxLength={MAX_LENGTH_USER_LOCATION}
-          invalid={!!form.errors.location}
-          aria-describedby={form.errors.location ? 'location-error' : undefined}
-        />
+        <FormField id="location" label="Location" error={form.errors.location}>
+          {(field) => (
+            <TextInput
+              {...field}
+              icon={<FaMapMarkerAlt />}
+              type="text"
+              value={form.data.location || ''}
+              onChange={(e) => {
+                form.setData('location', e.target.value);
+                form.clearErrors('location');
+              }}
+              disabled={form.processing || userEmailNotVerified}
+              maxLength={MAX_LENGTH_USER_LOCATION}
+            />
+          )}
+        </FormField>
         {visibilityToggle('location', 'Location')}
-        <InputError id="location-error" className="mt-2" message={form.errors.location} />
       </div>
 
       {/* Phone */}
       <div className="col-span-6 sm:col-span-4">
-        <InputLabel htmlFor="phone">Phone</InputLabel>
-        <TextInput
-          icon={<FaPhone />}
-          wrapperClassName="mt-1"
-          id="phone"
-          type="tel"
-          autoComplete="tel"
-          value={form.data.phone || ''}
-          onChange={(e) => {
-            form.setData('phone', e.target.value);
-            form.clearErrors('phone');
-          }}
-          disabled={form.processing || userEmailNotVerified}
-          maxLength={MAX_LENGTH_USER_PHONE}
-          allowedCharacters={USER_PHONE_REGEX}
-          invalid={!!form.errors.phone}
-          aria-describedby={form.errors.phone ? 'phone-error' : undefined}
-        />
+        <FormField id="phone" label="Phone" error={form.errors.phone}>
+          {(field) => (
+            <TextInput
+              {...field}
+              icon={<FaPhone />}
+              type="tel"
+              autoComplete="tel"
+              value={form.data.phone || ''}
+              onChange={(e) => {
+                form.setData('phone', e.target.value);
+                form.clearErrors('phone');
+              }}
+              disabled={form.processing || userEmailNotVerified}
+              maxLength={MAX_LENGTH_USER_PHONE}
+              allowedCharacters={USER_PHONE_REGEX}
+            />
+          )}
+        </FormField>
         {visibilityToggle('phone', 'Phone')}
-        <InputError id="phone-error" className="mt-2" message={form.errors.phone} />
       </div>
 
       {/* Social Links */}
@@ -558,26 +536,29 @@ export default function UpdateProfileInformationForm(props: Props) {
           const IconComponent = SOCIAL_MEDIA_LINK_ICONS[link as keyof typeof SOCIAL_MEDIA_LINK_ICONS];
           return (
             <div key={link as string} className="col-span-6 sm:col-span-4 mt-4">
-              <InputLabel htmlFor={link as string}>{SOCIAL_MEDIA_LINK_NAMES[link as keyof typeof SOCIAL_MEDIA_LINK_NAMES]}</InputLabel>
-              <TextInput
-                icon={<IconComponent />}
-                wrapperClassName="mt-1"
+              <FormField
                 id={link as string}
-                type="url"
-                // The page of the person. The other links are not that address: a browser must not write it in them
-                autoComplete={link === 'social_link_website' ? 'url' : undefined}
-                placeholder="https://..."
-                value={(form.data[link as keyof typeof form.data] as string) || ''}
-                onChange={(e) => {
-                  form.setData(link as keyof typeof form.data, e.target.value);
-                  form.clearErrors(link as keyof typeof form.errors);
-                }}
-                disabled={form.processing || userEmailNotVerified}
-                invalid={!!form.errors[link as keyof typeof form.errors]}
-                aria-describedby={form.errors[link as keyof typeof form.errors] ? `${link as string}-error` : undefined}
-              />
+                label={SOCIAL_MEDIA_LINK_NAMES[link as keyof typeof SOCIAL_MEDIA_LINK_NAMES]}
+                error={form.errors[link as keyof typeof form.errors]}
+              >
+                {(field) => (
+                  <TextInput
+                    {...field}
+                    icon={<IconComponent />}
+                    type="url"
+                    // The page of the person. The other links are not that address: a browser must not write it in them
+                    autoComplete={link === 'social_link_website' ? 'url' : undefined}
+                    placeholder="https://..."
+                    value={(form.data[link as keyof typeof form.data] as string) || ''}
+                    onChange={(e) => {
+                      form.setData(link as keyof typeof form.data, e.target.value);
+                      form.clearErrors(link as keyof typeof form.errors);
+                    }}
+                    disabled={form.processing || userEmailNotVerified}
+                  />
+                )}
+              </FormField>
               {visibilityToggle(link, SOCIAL_MEDIA_LINK_NAMES[link as keyof typeof SOCIAL_MEDIA_LINK_NAMES])}
-              <InputError id={`${link as string}-error`} className="mt-2" message={form.errors[link as keyof typeof form.errors]} />
             </div>
           );
         })}
