@@ -40,7 +40,7 @@ export function OnlineMembers({ communitySlug, members, hidden, headingId, class
       {hidden && (
         <p className="px-2 text-xs text-muted">
           You appear offline.{' '}
-          <Link href={route(USER_PROFILE_URL)} className="underline underline-offset-2 hover:text-primary">
+          <Link href={route(USER_PROFILE_URL)} className="touch-target underline underline-offset-2 hover:text-primary">
             Change it in your profile
           </Link>
         </p>

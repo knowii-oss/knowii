@@ -24,16 +24,19 @@ export function PresenceAvatars({ communitySlug, members, max = 12, className, l
   const more = members.length - shown.length;
 
   return (
-    <ul aria-labelledby={labelledBy} className={cn('flex flex-wrap items-center gap-1', className)}>
+    <ul aria-labelledby={labelledBy} className={cn('flex flex-wrap items-center gap-1 max-md:-ml-1.5 max-md:gap-0', className)}>
       {shown.map((member) => (
         <li key={member.cuid}>
           <Link
             href={route(MEMBER_URL, { communitySlug, username: member.username })}
             title={member.name}
-            className="relative inline-flex rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="inline-flex rounded-full max-md:size-11 max-md:items-center max-md:justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <Avatar name={member.name} imageUrl={member.avatar_url} size="sm" />
-            <Dot tone="online" className="absolute right-0 bottom-0" />
+            {/* On a phone the target is 44 px, larger than the avatar: the dot stays on the avatar */}
+            <span className="relative inline-flex">
+              <Avatar name={member.name} imageUrl={member.avatar_url} size="sm" />
+              <Dot tone="online" className="absolute right-0 bottom-0" />
+            </span>
             <span dir="auto" className="sr-only">
               {member.name}
             </span>

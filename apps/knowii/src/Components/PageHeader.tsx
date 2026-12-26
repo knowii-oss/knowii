@@ -49,11 +49,20 @@ export default function PageHeader(props: PropsWithChildren<Props>) {
       <div
         className={cn(
           'page-container flex flex-col flex-wrap items-center sm:justify-center md:flex-row md:justify-between',
-          props.compact ? 'flex-row justify-between gap-3 py-3 sm:justify-between' : 'py-4 md:py-6',
+          // On a phone, a bar of 52 px around targets of 44 px (#1873)
+          props.compact ? 'flex-row justify-between gap-3 py-3 max-md:flex-nowrap max-md:py-1 sm:justify-between' : 'py-4 md:py-6',
         )}
       >
         {props.addLinkOnLogo ? (
-          <a href={HOME_URL} aria-label="Knowii home page" className="rounded-lg">
+          <a
+            href={HOME_URL}
+            aria-label="Knowii home page"
+            // The mark stays in line with the content: the room of the target around it goes over the edge
+            className={cn(
+              'rounded-lg',
+              props.compact && 'max-md:-mx-2 max-md:flex max-md:min-h-11 max-md:min-w-11 max-md:items-center max-md:px-2',
+            )}
+          >
             {logoAndMark}
           </a>
         ) : (
@@ -62,9 +71,9 @@ export default function PageHeader(props: PropsWithChildren<Props>) {
 
         <nav
           aria-label="Main"
-          className={cn('flex flex-row flex-wrap items-center justify-center gap-3', !props.compact && 'mt-6 md:mt-0')}
+          className={cn('flex flex-row flex-wrap items-center justify-center gap-3', props.compact ? 'max-md:gap-2' : 'mt-6 md:mt-0')}
         >
-          <ThemeToggle />
+          <ThemeToggle className={cn(props.compact && 'max-md:size-11')} />
           {props.showDashboardButton && (
             <LinkButton
               href={route(DASHBOARD_URL)}

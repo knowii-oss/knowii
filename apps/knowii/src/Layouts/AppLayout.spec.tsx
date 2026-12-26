@@ -1,9 +1,12 @@
+import { use } from 'react';
+import { createPortal } from 'react-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppDataProvider, knowiiApiClient, readKeptText, writeKeptText } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import AppLayout from './AppLayout';
+import { TitleBarEndContext } from './title-bar-end';
 
 const page = vi.hoisted(() => ({
   user: null as { cuid: string; name: string; email: string; avatar_url: string | null; time_zone?: string | null } | null,
@@ -163,6 +166,46 @@ describe('AppLayout for a visitor (#1387)', () => {
 
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/dashboard');
     expect(screen.getByRole('link', { name: 'Tests' })).toHaveAttribute('href', '/community/tests');
+  });
+});
+
+describe('the bars of the page on a phone (#1873)', () => {
+  function Probe() {
+    const bar = use(TitleBarEndContext);
+    return bar?.end ? createPortal(<button type="button">At the end</button>, bar.end) : null;
+  }
+
+  it('has a title bar of one row: the path, the page actions, then the place of the content', () => {
+    page.user = { cuid: 'u1', name: 'Ada', email: 'ada@example.com', avatar_url: null };
+    render(
+      <AppDataProvider>
+        <AppLayout
+          browserPageTitle="A space"
+          breadcrumbHome={{ label: 'Home', href: '/dashboard' }}
+          breadcrumbItems={[{ label: 'Tests', href: '/community/tests' }, { label: 'A space' }]}
+          pageActions={<a href="/settings">Settings</a>}
+          titleInContent
+        >
+          <Probe />
+        </AppLayout>
+      </AppDataProvider>,
+    );
+
+    const path = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    const action = screen.getByRole('link', { name: 'Settings' });
+    const end = screen.getByRole('button', { name: 'At the end' });
+    expect(path.compareDocumentPosition(action)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(action.compareDocumentPosition(end)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(end.compareDocumentPosition(screen.getByRole('main'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // The page says that it shows its own title
+    expect(within(path).getByText('A space').closest('li')).toHaveClass('max-md:sr-only');
+  });
+
+  it.each(['Open the main menu', 'Open the user menu', /^Notifications/, /theme/])('gives the button %s 44 px', (name) => {
+    page.user = { cuid: 'u1', name: 'Ada', email: 'ada@example.com', avatar_url: null };
+    renderLayout();
+
+    expect(screen.getByRole('button', { name })).toHaveClass('max-md:size-11');
   });
 });
 

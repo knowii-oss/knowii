@@ -46,6 +46,7 @@ export default function LockScreenEditorPage({ community, space, spaceGroups, lo
       browserPageTitle={`Lock screen - ${space.name} - ${community.name}`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
+      titleInContent
     >
       <CommunityShell community={community} spaceGroups={spaceGroups} activeSpaceCuid={space.cuid}>
         <div className="flex flex-col gap-6">

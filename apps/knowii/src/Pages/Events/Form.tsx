@@ -56,6 +56,7 @@ export default function EventFormPage({ community, space, spaceGroups, event, ti
       browserPageTitle={`${event ? `${title}: ${event.title}` : title} - ${space.name} - ${community.name}`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
+      titleInContent
     >
       <CommunityShell community={community} spaceGroups={spaceGroups} activeSpaceCuid={space.cuid} contentWidth="readable">
         <div className="flex flex-col gap-6">

@@ -104,6 +104,7 @@ export default function CommunityAboutPage(props: Props) {
       browserPageTitle={`${community.name} - About`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
+      titleInContent
       pageActions={
         canOpenSettings ? (
           <Link

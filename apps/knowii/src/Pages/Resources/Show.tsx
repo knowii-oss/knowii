@@ -130,6 +130,7 @@ export default function ResourcePage(props: Props) {
       browserPageTitle={`${name} - ${space.name} - ${community.name}`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
+      titleInContent
     >
       <CommunityShell community={community} spaceGroups={props.spaceGroups} activeSpaceCuid={space.cuid} contentWidth="readable">
         <ResourceDetails

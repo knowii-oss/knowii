@@ -42,7 +42,12 @@ export default function LockedSpacePage({ community, spaceGroups, space, lockScr
   ];
 
   return (
-    <AppLayout browserPageTitle={`${space.name} - ${community.name}`} breadcrumbItems={breadcrumbItems} breadcrumbHome={breadcrumbHome()}>
+    <AppLayout
+      browserPageTitle={`${space.name} - ${community.name}`}
+      breadcrumbItems={breadcrumbItems}
+      breadcrumbHome={breadcrumbHome()}
+      titleInContent
+    >
       <CommunityShell community={community} spaceGroups={spaceGroups} activeSpaceCuid={space.cuid} contentWidth="readable">
         <LockScreen lockScreen={current} communitySlug={community.slug} />
       </CommunityShell>

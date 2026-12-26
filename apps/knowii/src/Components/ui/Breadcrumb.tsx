@@ -18,16 +18,22 @@ interface BreadcrumbProps {
   items: readonly BreadcrumbItem[];
   className?: string;
   /**
+   * The page shows its own title at the top of its content: on a phone, the path then keeps the open page for screen readers
+   * only, and the parent gets the room (#1873)
+   */
+  titleInContent?: boolean | undefined;
+  /**
    * The link component of this path only. Default: the link of the ToolkitProvider (the Inertia link in the application)
    */
   linkComponent?: ComponentType<ToolkitLinkProps>;
 }
 
 /**
- * The path to the open page. On a phone (#909), a long path shows its first item, a "show the full path" button, the
- * parent and the open page; the button shows the hidden items. Links are 44 px high on small screens (`touch-target`).
+ * The path to the open page. On a phone (under `md`, #1873) it is one line of 44 px: a "show the full path" button in the
+ * place of the first items, the parent, and the open page unless the page shows its own title. Long names end with "…". The
+ * button shows the whole path, on as many lines as it needs. Links are 44 px high there (`touch-target`).
  */
-export function Breadcrumb({ items, className, linkComponent }: BreadcrumbProps) {
+export function Breadcrumb({ items, className, titleInContent = false, linkComponent }: BreadcrumbProps) {
   const toolkit = useToolkit();
   const Link = linkComponent ?? toolkit.linkComponent;
   const [expanded, setExpanded] = useState(false);
@@ -37,13 +43,14 @@ export function Breadcrumb({ items, className, linkComponent }: BreadcrumbProps)
   useEffect(() => {
     if (expanded) {
       const list = listRef.current;
-      const link = list?.querySelectorAll<HTMLElement>(':scope > li')[1]?.querySelector<HTMLElement>('a');
+      const link = list?.querySelector<HTMLElement>(':scope > li')?.querySelector<HTMLElement>('a');
       (link ?? list)?.focus();
     }
   }, [expanded]);
-  // The items between the first one and the parent of the open page
-  const collapsible = items.length > 3 && !expanded;
-  const isHiddenOnPhone = (index: number) => collapsible && index > 0 && index < items.length - 2;
+  // The items before the parent of the open page
+  const collapsible = items.length > 2 && !expanded;
+  const isHiddenOnPhone = (index: number) => collapsible && index < items.length - 2;
+  const hidesCurrent = titleInContent && items.length > 1 && !expanded;
 
   return (
     <nav aria-label="Breadcrumb" className={cn('min-w-0', className)}>
@@ -51,19 +58,37 @@ export function Breadcrumb({ items, className, linkComponent }: BreadcrumbProps)
         ref={listRef}
         // The focus target after "Show the full path" when the first item that it shows has no link
         tabIndex={-1}
-        className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded text-sm font-bold outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:text-base"
+        className={cn(
+          'flex flex-wrap items-center gap-x-2 gap-y-1 rounded text-sm font-bold outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:text-base',
+          !expanded && 'max-md:min-h-11 max-md:flex-nowrap',
+        )}
       >
+        {collapsible && (
+          // The dots, not the edge of their target, are in line with the content of the page
+          <li className="-ml-3.5 flex shrink-0 items-center md:hidden">
+            <button
+              type="button"
+              aria-label="Show the full path"
+              onClick={() => setExpanded(true)}
+              className="flex size-11 cursor-pointer items-center justify-center rounded text-muted transition-colors hover:text-primary"
+            >
+              <FaEllipsis aria-hidden="true" />
+            </button>
+            <FaChevronRight aria-hidden="true" className="-ml-1 size-3 shrink-0 text-secondary-text" />
+          </li>
+        )}
         {items.map((item, index) => {
           const isLast = index === items.length - 1;
+          const isParent = index === items.length - 2;
           const content = (
             <>
               {item.icon && (
-                <span aria-hidden="true" className="shrink-0">
+                <span aria-hidden="true" className={cn('shrink-0', index > 0 && !expanded && 'max-md:hidden')}>
                   {item.icon}
                 </span>
               )}
-              {/* The open page can use the full line on a phone; the other items stay short */}
-              <span dir="auto" className={cn('truncate sm:max-w-xs md:max-w-md', !isLast && 'max-w-48')}>
+              {/* In the full path of a phone, the open page can use the full line; the other items stay short */}
+              <span dir="auto" className={cn('truncate md:max-w-md', expanded && !isLast && 'max-md:max-w-48')}>
                 {item.label}
               </span>
             </>
@@ -72,7 +97,14 @@ export function Breadcrumb({ items, className, linkComponent }: BreadcrumbProps)
           return (
             <li
               key={`${index}-${item.label}`}
-              className={cn('flex min-w-0 items-center gap-2', isHiddenOnPhone(index) && 'hidden sm:flex')}
+              className={cn(
+                'flex min-w-0 items-center gap-2',
+                isHiddenOnPhone(index) && 'max-md:hidden',
+                // The two names of the line share it: the parent takes 60 % at most, and the home stays complete
+                isParent && !expanded && !hidesCurrent && (items.length === 2 ? 'max-md:shrink-0' : 'max-md:max-w-[60%]'),
+                isLast && (expanded ? 'max-md:min-h-11' : 'max-md:min-w-14 max-md:flex-1'),
+                isLast && hidesCurrent && 'max-md:sr-only',
+              )}
               data-collapsed={isHiddenOnPhone(index) ? '' : undefined}
             >
               {isLast || !item.href ? (
@@ -88,19 +120,11 @@ export function Breadcrumb({ items, className, linkComponent }: BreadcrumbProps)
                   {content}
                 </Link>
               )}
-              {!isLast && <FaChevronRight aria-hidden="true" className="size-3 shrink-0 text-secondary-text" />}
-              {index === 0 && collapsible && (
-                <span className="flex items-center gap-2 sm:hidden">
-                  <button
-                    type="button"
-                    aria-label="Show the full path"
-                    onClick={() => setExpanded(true)}
-                    className="flex size-11 cursor-pointer items-center justify-center rounded text-muted transition-colors hover:text-primary"
-                  >
-                    <FaEllipsis aria-hidden="true" />
-                  </button>
-                  <FaChevronRight aria-hidden="true" className="size-3 shrink-0 text-secondary-text" />
-                </span>
+              {!isLast && (
+                <FaChevronRight
+                  aria-hidden="true"
+                  className={cn('size-3 shrink-0 text-secondary-text', isParent && hidesCurrent && 'max-md:hidden')}
+                />
               )}
             </li>
           );

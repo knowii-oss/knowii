@@ -1,3 +1,5 @@
+import type { ReactElement, ReactNode } from 'react';
+import { useState } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
@@ -8,6 +10,7 @@ import { router } from '@inertiajs/react';
 import { emitChannelRefused, emitConnectionState, emitSocketEvent, fakeEcho, resetFakeEcho } from '@/test-utils/fake-echo';
 import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { Toaster } from '@/Components/ui';
+import { TitleBarEndContext } from '@/Layouts/title-bar-end';
 import { CommunityShell, SHELL_RELOAD_GAP_MS } from './CommunityShell';
 import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
 import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
@@ -94,6 +97,70 @@ describe('CommunityShell (#1264)', () => {
     renderShell();
 
     expect(screen.getByRole('complementary', { name: 'Tests spaces' })).toBeInTheDocument();
+  });
+});
+
+describe('the button "Spaces" of a phone (#1873)', () => {
+  const inBar = () => (
+    <AppDataProvider>
+      <TitleBarHost
+        actions={
+          <a href="/settings" onClick={(event) => event.preventDefault()}>
+            Settings
+          </a>
+        }
+      >
+        <CommunityShell community={community} spaceGroups={[]}>
+          <p>Content</p>
+        </CommunityShell>
+      </TitleBarHost>
+    </AppDataProvider>
+  );
+
+  function TitleBarHost({ actions, children }: { actions: ReactElement; children: ReactNode }) {
+    const [end, setEnd] = useState<HTMLElement | null>(null);
+    return (
+      <>
+        <div data-testid="bar">
+          {actions}
+          <div ref={setEnd} />
+        </div>
+        <TitleBarEndContext value={{ end, actions }}>{children}</TitleBarEndContext>
+      </>
+    );
+  }
+
+  it('sits at the end of the title bar, after the page actions, with a target of 44 px', () => {
+    render(inBar());
+
+    const bar = screen.getByTestId('bar');
+    const button = within(bar).getByRole('button', { name: 'Spaces' });
+    expect(button).toHaveClass('h-11', 'md:hidden');
+    expect(within(bar).getByRole('link', { name: 'Settings' }).compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getAllByRole('button', { name: 'Spaces' })).toHaveLength(1);
+  });
+
+  it('stays in the page without a title bar', () => {
+    renderShell();
+
+    expect(screen.getByRole('button', { name: 'Spaces' })).toBeInTheDocument();
+  });
+
+  it('opens the drawer with the page actions first, which the bar has no room for, and gives the focus back', async () => {
+    render(inBar());
+    const button = screen.getByRole('button', { name: 'Spaces' });
+    await userEvent.click(button);
+
+    const drawer = await screen.findByRole('dialog', { name: 'Tests' });
+    const action = within(drawer).getByRole('link', { name: 'Settings' });
+    expect(action.parentElement).toHaveClass('sm:hidden');
+    expect(action.compareDocumentPosition(within(drawer).getByRole('navigation', { name: 'Spaces' }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+
+    await userEvent.click(action);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(button).toHaveFocus());
   });
 });
 

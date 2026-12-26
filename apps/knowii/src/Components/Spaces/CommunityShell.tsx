@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { use, useCallback, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { router, usePage } from '@inertiajs/react';
 import type { Community, NavigationSpace, NavigationSpaceGroup } from '@knowii/common';
 import {
@@ -20,6 +21,7 @@ import {
 } from '@knowii/common';
 import { FaBars, FaEnvelope, FaFlag, FaRoute, FaUsers } from 'react-icons/fa6';
 import { Button, cn, CountBadge, Drawer, isCurrentUrl, NavItem } from '@/Components/ui';
+import { TitleBarEndContext } from '@/Layouts/title-bar-end';
 import { useContentKey } from '@/Components/content-key';
 import { OnlineMembers } from '@/Components/Presence/OnlineMembers';
 import { MODERATION_WORDS } from '@/Components/Moderation/moderation-words';
@@ -59,7 +61,8 @@ export interface CommunityShellProps {
 }
 
 /**
- * Community pages: the space navigation in a sidebar (desktop) or a drawer (mobile), next to the content.
+ * Community pages: the space navigation in a sidebar (desktop) or a drawer (mobile), next to the content. The button of
+ * the drawer sits at the end of the title bar (#1873), and the drawer starts with the page actions when the bar has no room.
  * The navigation reloads when the space tree of the community changes (SpaceTreeChanged event), when the live connection
  * comes back after it ended, and when the channel of the open space is refused. When the server refuses the open page at
  * such a reload, the member goes to the home of the community with a short message (#1817); when the server fails, the
@@ -277,6 +280,22 @@ export function CommunityShell({
     [community.slug],
   );
 
+  // The button opens the drawer from the title bar of AppLayout (#1873). It is the last control of the bar and comes before
+  // the content, on the screen and for the keyboard
+  const titleBar = use(TitleBarEndContext);
+  const spacesButton = (
+    <Button
+      variant="secondary"
+      size="sm"
+      // A target of 44 px that looks like a button of 36 px: the bar is not higher than the target
+      className="-mr-1 h-11 self-start rounded-xl border-4 border-transparent bg-clip-padding px-2.5 md:hidden"
+      onClick={() => setDrawerOpen(true)}
+    >
+      <FaBars aria-hidden="true" />
+      Spaces
+    </Button>
+  );
+
   return (
     <div className={cn('flex flex-col gap-6 md:flex-row', fillsScreen && 'fill-screen-part max-md:gap-2')}>
       <aside aria-label={`${community.name} spaces`} className="hidden w-60 shrink-0 md:block">
@@ -299,33 +318,37 @@ export function CommunityShell({
         </div>
       </aside>
 
-      <div className="md:hidden">
-        <Button variant="secondary" size="sm" onClick={() => setDrawerOpen(true)}>
-          <FaBars aria-hidden="true" />
-          Spaces
-        </Button>
-        <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title={<span dir="auto">{community.name}</span>}>
-          {memberLinks && <div className="mb-5">{memberLinks}</div>}
-          <SpaceNavigation
-            spaceGroups={spaceGroups}
-            activeSpaceCuid={activeSpaceCuid}
-            getSpaceHref={getSpaceHref}
-            markPublicSpaces={markPublicSpaces}
-            onNavigate={() => setDrawerOpen(false)}
-            // The drawer is a raised surface: the ring of the new content dot takes its color
-            surface="surface"
+      {titleBar === undefined ? spacesButton : titleBar.end && createPortal(spacesButton, titleBar.end)}
+      <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title={<span dir="auto">{community.name}</span>}>
+        {titleBar?.actions && (
+          // A press on an action goes up to here: the drawer closes, like after a press on a space
+          <div
+            className="-mx-1 mb-4 flex flex-wrap gap-1 border-b border-border pb-3 sm:hidden [&>*]:h-11"
+            onClick={() => setDrawerOpen(false)}
+          >
+            {titleBar.actions}
+          </div>
+        )}
+        {memberLinks && <div className="mb-5">{memberLinks}</div>}
+        <SpaceNavigation
+          spaceGroups={spaceGroups}
+          activeSpaceCuid={activeSpaceCuid}
+          getSpaceHref={getSpaceHref}
+          markPublicSpaces={markPublicSpaces}
+          onNavigate={() => setDrawerOpen(false)}
+          // The drawer is a raised surface: the ring of the new content dot takes its color
+          surface="surface"
+        />
+        {isMember && (
+          <OnlineMembers
+            communitySlug={community.slug}
+            members={online.members}
+            hidden={!showsOnlineStatus}
+            headingId="online-now-drawer"
+            className="mt-6"
           />
-          {isMember && (
-            <OnlineMembers
-              communitySlug={community.slug}
-              members={online.members}
-              hidden={!showsOnlineStatus}
-              headingId="online-now-drawer"
-              className="mt-6"
-            />
-          )}
-        </Drawer>
-      </div>
+        )}
+      </Drawer>
 
       {/* A container: the layouts inside adapt to the width left by the navigation, not to the window (#1264) */}
       <div className={cn('@container min-w-0 grow', fillsScreen && 'fill-screen-part')}>

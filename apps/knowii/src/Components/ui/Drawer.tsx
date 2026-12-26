@@ -41,13 +41,13 @@ export function Drawer({ open, onClose, title, side = 'left', closeLabel = 'Clos
             className,
           )}
         >
-          <div className="flex items-center justify-between gap-4 border-b border-border px-5 py-4">
+          <div className="flex items-center justify-between gap-4 border-b border-border px-5 py-3.5">
             <DialogTitle className="flex items-center gap-3 text-xl font-extrabold">{title}</DialogTitle>
             <button
               type="button"
               onClick={onClose}
               aria-label={closeLabel}
-              className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-overlay/10 hover:text-primary"
+              className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-overlay/10 hover:text-primary"
             >
               <FaXmark aria-hidden="true" className="size-6" />
             </button>

@@ -394,7 +394,10 @@ describe('Drawer', () => {
       </Drawer>,
     );
     expect(await screen.findByRole('dialog', { name: 'Menu' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+    const close = screen.getByRole('button', { name: 'Close menu' });
+    // 44 px (#1873)
+    expect(close).toHaveClass('size-11');
+    await userEvent.click(close);
     expect(onClose).toHaveBeenCalled();
   });
 });
