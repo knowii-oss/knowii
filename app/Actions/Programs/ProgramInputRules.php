@@ -3,6 +3,7 @@
 namespace App\Actions\Programs;
 
 use App\Constants;
+use App\Exceptions\BusinessException;
 use App\Exceptions\ConflictException;
 use App\Models\Community;
 use App\Models\Program;
@@ -15,6 +16,8 @@ use Illuminate\Contracts\Validation\ValidationRule;
  */
 final class ProgramInputRules
 {
+    public const string START_HERE_IS_FULL = '"Start here" has '.Constants::MAX_PROGRAMS_TO_START_HERE.' programs already. Take one out first';
+
     public const string FIELD_EXPECTED_VERSION = 'expected_version';
 
     public const string CHANGED_MEANWHILE = 'Another person changed this program in the meantime. Nothing was saved';
@@ -39,8 +42,7 @@ final class ProgramInputRules
             'emoji' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_SPACE_EMOJI, 'not_regex:/[\p{L}\p{N}<>]/u'],
             'outcome' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_PROGRAM_OUTCOME],
             'description' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_PROGRAM_DESCRIPTION],
-            // A change only: a new program is a draft at the end of the list
-            ...($isNew ? [] : ['start_here_for' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_PROGRAM_START_HERE_FOR]]),
+            'start_here_for' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_PROGRAM_START_HERE_FOR],
         ];
     }
 
@@ -52,6 +54,19 @@ final class ProgramInputRules
     public static function expectedVersion(): array
     {
         return [self::FIELD_EXPECTED_VERSION => ['sometimes', 'bail', new WholeNumber, 'integer', 'min:1']];
+    }
+
+    /**
+     * The caller holds the row of the community `for update`, so two managers cannot pass the limit together. A draft takes its
+     * place too
+     *
+     * @throws BusinessException
+     */
+    public static function ensureRoomToStartHere(int $communityId): void
+    {
+        if (Program::query()->where('community_id', $communityId)->whereNotNull('start_here_for')->count() >= Constants::MAX_PROGRAMS_TO_START_HERE) {
+            throw new BusinessException(self::START_HERE_IS_FULL, errors: ['start_here_for' => [self::START_HERE_IS_FULL]]);
+        }
     }
 
     /**
