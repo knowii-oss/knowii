@@ -12,7 +12,15 @@ import type {
   ProgramStepInput,
   ProgramTarget,
 } from '@knowii/common';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import {
+  AppDataProvider,
+  characterCount,
+  knowiiApiClient,
+  MAX_LENGTH_PROGRAM_STAGE_RESULT,
+  MAX_LENGTH_PROGRAM_STAGE_TEXT,
+  MAX_LENGTH_PROGRAM_STAGE_TITLE,
+  MAX_STAGES_PER_PROGRAM,
+} from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { closedStepOf, programOf, PROGRAM_COMMUNITY, programStageOf, programStepOf, stagedOf } from '@/test-utils/programs';
 import { ProgramEditor } from './ProgramEditor';
@@ -121,6 +129,55 @@ function savedAs(before: Program, input: ProgramInput | ProgramChanges): Program
   });
 }
 
+/**
+ * What the server refuses in the body of a path: SaveProgramPath, ProgramPathInputRules and ProgramPublication. A save here that
+ * the real server refuses is a fault of the editor
+ */
+function refusedIn(before: Program, input: ProgramInput | ProgramChanges): Record<string, string[]> {
+  const { stages } = input;
+  if (stages === undefined) {
+    return {};
+  }
+  const errors: Record<string, string[]> = {};
+  const refuse = (is: boolean, place: string, message: string) => {
+    if (is) {
+      errors[place] = [message];
+    }
+  };
+  const [storedStages, storedSteps] = [before.stages ?? [], (before.stages ?? []).flatMap((stage) => stage.steps)];
+  const seen = new Set<string>();
+  const checkRow = (rows: { cuid: string }[], cuid: string | undefined, place: string) => {
+    refuse(cuid !== undefined && !rows.some((one) => one.cuid === cuid), `${place}.cuid`, 'This is not in the program');
+    refuse(cuid !== undefined && seen.has(cuid), `${place}.cuid`, 'It is in the path twice');
+    seen.add(cuid ?? '');
+  };
+  refuse(stages.length > MAX_STAGES_PER_PROGRAM, 'stages', 'A program can have at most 12 stages');
+  stages.forEach(({ cuid, title, text, result, steps }, at) => {
+    const place = `stages.${at}`;
+    checkRow(storedStages, cuid, place);
+    refuse(stages.length === 1 && Boolean(title), `${place}.title`, 'A program with one stage has no stage title');
+    refuse(characterCount(title ?? '') > MAX_LENGTH_PROGRAM_STAGE_TITLE, `${place}.title`, 'The title is too long');
+    refuse(characterCount(text ?? '') > MAX_LENGTH_PROGRAM_STAGE_TEXT, `${place}.text`, 'The text is too long');
+    refuse(characterCount(result ?? '') > MAX_LENGTH_PROGRAM_STAGE_RESULT, `${place}.result`, 'The result is too long');
+    if (before.state === 'published' && stages.length > 1) {
+      refuse(!title, `${place}.title`, `Write the title of stage ${at + 1}.`);
+      refuse(!result, `${place}.result`, `Write the result of stage ${at + 1}.`);
+      refuse(!steps.some((step) => step.required !== false), `${place}.steps`, `Choose a required step in stage ${at + 1}.`);
+    }
+    steps.forEach((step, index) => {
+      const stepPlace = `${place}.steps.${index}`;
+      const kept = storedSteps.find((one) => one.cuid === step.cuid);
+      checkRow(storedSteps, step.cuid, stepPlace);
+      refuse(step.cuid === undefined && step.target === undefined, `${stepPlace}.target`, 'Choose what the step points at');
+      refuse((step.target?.type ?? kept?.type) === 'link' && !step.title, `${stepPlace}.title`, 'Write a title for this link');
+      refuse(step.required !== false && Boolean(step.only_if), `${stepPlace}.only_if`, 'Only an optional step can have an "only if" line');
+    });
+  });
+  const isEmpty = !stages.some((stage) => stage.steps.some((step) => step.required !== false));
+  refuse(before.state === 'published' && isEmpty, 'stages', 'Choose at least one required step.');
+  return errors;
+}
+
 const NEW = stored([], { title: '', emoji: '', outcome: null, version: 0, stages: [] });
 const refusal = (status: number, message: string, errors: Record<string, string[]> = {}) => ({
   ok: false as const,
@@ -136,10 +193,15 @@ beforeEach(() => {
   routerMock.listeners.clear();
   server = NEW;
   const save = (input: ProgramInput | ProgramChanges): ApiReplaceResult<Program> => {
+    const errors = refusedIn(server, input);
+    const [first] = Object.values(errors);
+    if (first) {
+      return refusal(422, first.join(), errors);
+    }
     server = savedAs(server, input);
     return { ok: true, message: '', data: server };
   };
-  calls.create.mockImplementation(async (_community, input) => save(input) as { ok: true; message: string; data: Program });
+  calls.create.mockImplementation(async (_community, input) => save(input) as Awaited<ReturnType<typeof api.create>>);
   calls.update.mockImplementation(async (_community, _program, input) =>
     input.expected_version === server.version ? save(input) : { ...refusal(409, 'Changed'), current: server },
   );
@@ -1752,7 +1814,7 @@ describe('the stages (#1865)', () => {
     await user.click(button('Save the draft'));
     await saysOnly('Saved');
     // Each step has its row still: what members did in it stays
-    expect(stagesSent()).toEqual([[{ cuid: 's1', title: 'Collect', text: null, result: 'Ten notes' }, ['a', 'b', 'c']]]);
+    expect(stagesSent()).toEqual([[{ cuid: 's1', title: null, text: null, result: 'Ten notes' }, ['a', 'b', 'c']]]);
 
     // After the save too, "Undo" gives the stage back with its words, as a new one
     await user.click(button(/^Undo: removing stage 2/));
@@ -1908,6 +1970,49 @@ describe('the stages (#1865)', () => {
     expect(field(2, 'Title')).toHaveValue('Connect them');
     expect([titlesIn(1), titlesIn(2)]).toEqual([['Step a'], ['Step b', 'Step c']]);
   });
+
+  it.each([
+    ['up', 2, 1],
+    ['down', 1, 2],
+  ])('keep the focus on the button that moved them: %s', async (by, from, to) => {
+    open(two());
+    // As in a browser that does not focus a button on a press
+    fireEvent.click(button(`Move ${by}: stage ${from}`));
+    await waitFor(() => expect(button(`Move ${by}: stage ${to}`)).toHaveFocus());
+  });
+
+  it.each([2, MAX_STAGES_PER_PROGRAM])('can be passed with one press on a long path of %s stages', async (count) => {
+    const stages = Array.from({ length: count }, (_, at) =>
+      programStageOf(
+        `s${at}`,
+        Array.from({ length: 12 / count + 1 }, (_one, step) => managed(`${at}-${step}`)),
+        { title: `Title ${at}` },
+      ),
+    );
+    const { user } = open(stagedOf(stages, { state: 'draft', version: 4, published_at: null }));
+    await user.click(button(/^Go past the \d+ steps$/));
+    expect(document.activeElement).not.toHaveTextContent(/^Go past/);
+  });
+
+  it('say that the members lose their mark also in a draft that was published once', async () => {
+    const { user } = open(two({ published_at: new Date('2026-12-20T10:00:00Z') }));
+    await more(user, 2, 'Delete the stage');
+    const dialog = within(await screen.findByRole('dialog', { name: /^Delete stage 2/ }));
+    expect(dialog.getByText(/^Members who said that they have its result lose that mark/)).toBeInTheDocument();
+  });
+
+  it('are saved in a body that the server takes, from two stages to one and with a reload after it', async () => {
+    const { user, unmount } = open(two({ state: 'published', published_at: new Date('2026-12-20T10:00:00Z') }));
+    await more(user, 1, 'Delete the stage');
+    await user.click(await screen.findByRole('button', { name: 'Delete the stage' }));
+    await windowIsGone();
+    await user.click(button('Save'));
+    await saysOnly('Saved');
+    unmount();
+    open(server);
+    expect(rowTitles()).toEqual(['Step a', 'Step b', 'Step c']);
+    expect(screen.queryByText(/^Stage 1/)).toBeNull();
+  });
 });
 
 describe('a draft that was made from a course (#1865)', () => {
@@ -1929,6 +2034,14 @@ describe('a draft that was made from a course (#1865)', () => {
     unmount();
     open(three());
     expect(screen.getByText(/^Each lesson became a step/)).toBeInTheDocument();
+  });
+
+  it('keeps these words after a second stage: that one was not a section', async () => {
+    window.history.replaceState(null, '', '/edit?made=from-course');
+    const { user } = open(three());
+    await user.click(button('Add a second stage'));
+    expect(screen.getByText(/^Each lesson became a step/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Each section became a stage/)).toBeNull();
   });
 
   it('says nothing for another program', () => {

@@ -266,10 +266,10 @@ export type StageWord = (typeof STAGE_WORDS)[number];
 const isSameWord = (one: EditStage, other: EditStage, word: StageWord): boolean => one[word].trim() === other[word].trim();
 
 /**
- * The words of a stage that differ. The server keeps no title for the only stage
+ * The words of a stage that differ. The only stage has no title: the one that it had is not a change that a person made
  */
-const changedWords = (one: EditPath, was: EditStage, other: EditPath, now: EditStage): StageWord[] =>
-  STAGE_WORDS.filter((word) => !(word === 'title' && one.stages.length === 1 && other.stages.length === 1) && !isSameWord(was, now, word));
+const changedWords = (was: EditStage, other: EditPath, now: EditStage): StageWord[] =>
+  STAGE_WORDS.filter((word) => !(word === 'title' && other.stages.length === 1) && !isSameWord(was, now, word));
 
 /**
  * Whether two paths are the same path: the same stages and the same steps with the same words, in the same order, and each step
@@ -282,7 +282,7 @@ export const isSamePath = (one: EditPath, other: EditPath): boolean => {
     one.steps.length === other.steps.length &&
     one.stages.every((stage, at) => {
       const same = other.stages[at] as EditStage;
-      return idOf(stage) === idOf(same) && changedWords(one, stage, other, same).length === 0;
+      return idOf(stage) === idOf(same) && changedWords(stage, other, same).length === 0;
     }) &&
     one.steps.every((step, at) => {
       const same = other.steps[at] as EditStep;
@@ -311,7 +311,7 @@ export function inputOf(draft: ProgramDraft, parts: ProgramPart[]): Omit<Program
   if (!parts.includes('steps')) {
     return words;
   }
-  return { ...words, stages: draft.stages.map((stage) => stageInput(stage, stepsIn(draft.steps, stage.key))) };
+  return { ...words, stages: draft.stages.map((stage) => stageInput(stage, stepsIn(draft.steps, stage.key), draft.stages.length === 1)) };
 }
 
 /**
@@ -320,11 +320,12 @@ export function inputOf(draft: ProgramDraft, parts: ProgramPart[]): Omit<Program
 export const stepsIn = (steps: EditStep[], stage: string): EditStep[] => steps.filter((step) => step.stage === stage);
 
 /**
- * With its words, also when it is the only one: the page shows only its text then, and nothing that was written goes away
+ * With its words. The only stage has no title: the server refuses one. Its result goes with it, so nothing else that was
+ * written goes away
  */
-const stageInput = ({ cuid, title, text, result }: EditStage, steps: EditStep[]): ProgramStageInput => ({
+const stageInput = ({ cuid, title, text, result }: EditStage, steps: EditStep[], isOne: boolean): ProgramStageInput => ({
   ...(cuid === undefined ? {} : { cuid }),
-  title: title.trim() || null,
+  title: isOne ? null : title.trim() || null,
   text: text.trim() || null,
   result: result.trim() || null,
   steps: steps.map(stepInput),
@@ -1075,7 +1076,7 @@ function stageDifferences(before: EditPath, now: EditPath) {
     added,
     removed,
     rewritten: both.flatMap(([was, stage]) => {
-      const words = changedWords(before, was, now, stage);
+      const words = changedWords(was, now, stage);
       return words.length > 0 ? [{ was, stage, words }] : [];
     }),
     isMoved,
