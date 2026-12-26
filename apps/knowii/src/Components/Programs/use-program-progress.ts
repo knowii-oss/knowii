@@ -59,7 +59,8 @@ export interface ProgramFollow {
   unmarkStage: (stageCuid: string, marks: StageMarks) => Promise<boolean>;
   /**
    * "I have the result" of a stage (#1865). It waits in `pending` under the cuid of the stage. It ends nothing. "Continue"
-   * waits for its answer, as for each change that runs, and goes to the same step with and without it
+   * waits for its answer, as for each change that runs, and goes to the same step with and without it. A press that comes
+   * before the answer waits for it: the last wish of the person wins, as for the marks of the steps (`useMarks`)
    */
   markResult: (stage: ProgramStage, has: boolean) => Promise<void>;
   /**
@@ -124,6 +125,8 @@ export function useProgramProgress(
   // One change after the other: each answer then holds the changes before it
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const waiting = useRef(new Map<string, Promise<Program | null>>());
+  // The last wish for each result whose mark is on its way
+  const results = useRef(new Map<string, boolean>());
   const running = useRef(0);
   // What the page shows, for the answers that come between two renders
   const now = useRef(loaded);
@@ -309,6 +312,9 @@ export function useProgramProgress(
     return answer;
   };
 
+  const sendResult = (stageCuid: string, has: boolean) =>
+    (has ? programs.markResult : programs.unmarkResult)(community.cuid, loaded.cuid, stageCuid);
+
   const goOnLater = async () => {
     setGoingOn(true);
     failed.current = false;
@@ -419,13 +425,24 @@ export function useProgramProgress(
         return result.ok;
       },
       markResult: async ({ cuid }, has) => {
-        // A second press before the answer changes nothing
-        if (cuid in pending) {
+        const isOnItsWay = results.current.has(cuid);
+        results.current.set(cuid, has);
+        setPending((all) => ({ ...all, [cuid]: has }));
+        if (isOnItsWay) {
           return;
         }
-        setPending((all) => ({ ...all, [cuid]: has }));
         await run(async () => {
-          const result = await (has ? programs.markResult : programs.unmarkResult)(community.cuid, loaded.cuid, cuid);
+          let wish = has;
+          let result = await sendResult(cuid, wish);
+          for (let last = results.current.get(cuid); last !== undefined && last !== wish; last = results.current.get(cuid)) {
+            // A newer wish takes the place of this answer, also of a refusal
+            if (result.ok) {
+              show(result.data);
+            }
+            wish = last;
+            result = await sendResult(cuid, wish);
+          }
+          results.current.delete(cuid);
           if (mounted.current) {
             setPending(({ [cuid]: _answered, ...others }) => others);
           }
@@ -436,7 +453,7 @@ export function useProgramProgress(
           if (await showLeft(result)) {
             return;
           }
-          const toast = refusalToast(result, has ? PROGRAM_WORDS.resultNotMarked : PROGRAM_WORDS.resultStillMarked);
+          const toast = refusalToast(result, wish ? PROGRAM_WORDS.resultNotMarked : PROGRAM_WORDS.resultStillMarked);
           void showRefusal(showToast, result, isOutdated(result) ? { severity: 'error', summary: PROGRAM_WORDS.stageGone } : toast);
           if (isOutdated(result)) {
             isStale.current = true;
