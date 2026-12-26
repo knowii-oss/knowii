@@ -154,6 +154,7 @@ describe('a program without an open step', () => {
     expect(screen.queryByRole('button', { name: 'Start this program' })).toBeNull();
     expect(screen.queryByText('You did everything that is open for you.')).toBeNull();
     expect(screen.queryByText('Did a step? Press its number.')).toBeNull();
+    expect(screen.queryByText('0 of 2 steps done')).toBeNull();
     expect(await violations()).toEqual([]);
 
     rerender(pageOf(followedOf(programOf([closedStepOf('b')]), { started_at })));
@@ -179,10 +180,22 @@ describe('a program without an open step', () => {
     expect(screen.queryByText('You did everything that is open for you.')).toBeNull();
     expect(screen.getByText('Did a step? Press its number.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'How to get access' })).toBeInTheDocument();
+
+    // No space shows itself locked: there is no way to name, and the open step is what the person can do
+    rerender(pageOf(followedOf(programOf([closedStepOf('b'), programStepOf('e', { title: 'On a tablet', required: false })]))));
+    expect(screen.getByText('0 of 1 step done')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ask the team' })).toBeNull();
   });
 });
 
 describe('a started program (#1864)', () => {
+  it('goes on for the person who started it when nobody can start it any more', () => {
+    show({ ...followedOf(programOf(doneOf(steps, ['a']))), can_start: false });
+
+    expect(screen.getByRole('link', { name: 'Continue' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open the first step/ })).toBeNull();
+  });
+
   it('continues at the next step, says how far the person is, and marks each open step at its number', async () => {
     show(followedOf(programOf(doneOf(steps, ['a']))));
 
@@ -650,7 +663,10 @@ describe('the end of a program (#1864)', () => {
 
     await userEvent.click(markOf('Link two notes'));
 
-    await waitFor(() => expect(screen.getAllByText('You completed this program.')).toHaveLength(times));
+    // The message comes one turn after the line
+    await screen.findAllByText('You completed this program.');
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getAllByText('You completed this program.')).toHaveLength(times);
   });
 
   it('says under the list that everything open is done, with the way to the rest, for the last mark only', async () => {
@@ -725,14 +741,15 @@ describe('the end of a program (#1864)', () => {
   });
 
   it.each([
-    [['a'], 0, '1 step is open again.'],
-    [[], 0, '2 steps are open again.'],
-    [['a'], 1, '1 step is new since then. 1 step is open again.'],
-  ])('says which steps are open again after an undo, and which are new: %j, %i', (done, new_steps, words) => {
+    [['a'], 0, '1 step is left.'],
+    [[], 0, '2 steps are left.'],
+    [['a'], 1, '2 steps are left. 1 step is new since then.'],
+    [['a', 'b'], 1, '1 step is new since then.'],
+  ])('says how many steps are left after the completion, and how many are new: %j, %i', (done, new_steps, words) => {
     const later = programStepOf('c', { title: 'Ask a question', is_new: true });
     show(followedOf(programOf([...doneOf(two, done), ...(new_steps > 0 ? [later] : [])]), { completed_at: day, new_steps }));
 
-    expect(screen.getByText('You completed this program on 3 March.').nextElementSibling).toHaveTextContent(words);
+    expect(screen.getByText('You completed this program on 3 March.').nextElementSibling?.textContent).toBe(words);
     expect(screen.queryByText(/new since then/) === null).toBe(new_steps === 0);
     expect(screen.getByRole('link', { name: 'Continue' })).toBeInTheDocument();
   });

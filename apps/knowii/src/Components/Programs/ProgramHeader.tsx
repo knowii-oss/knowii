@@ -34,7 +34,7 @@ export interface ProgramHeaderProps {
 export function ProgramHeader({ community, program, titleId, follow }: ProgramHeaderProps) {
   const closed = program.counts.closed ?? 0;
   const isCompleted = Boolean(program.progress?.completed_at);
-  const isStarted = follow !== undefined && Boolean(program.progress?.started_at);
+  const isStarted = Boolean(program.progress?.started_at);
   return (
     <header className="flex flex-col gap-6">
       <TeamLine community={community} program={program} />
