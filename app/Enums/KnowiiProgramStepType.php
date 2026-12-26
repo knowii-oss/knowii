@@ -15,4 +15,18 @@ enum KnowiiProgramStepType: string
     case Event = 'event';
     case Resource = 'resource';
     case Space = 'space';
+
+    /**
+     * The ability that the routes of this kind ask of a token to read it. Null: a web address is a part of the program
+     */
+    public function readAbility(): ?string
+    {
+        return match ($this) {
+            self::Lesson, self::Page, self::Course => 'pages:read',
+            self::Event => 'events:read',
+            self::Resource => 'resources:read',
+            self::Space => 'communities:read',
+            self::Link => null,
+        };
+    }
 }

@@ -43,17 +43,14 @@ final class ProgramTargets
 
     /**
      * Whether the credential of the person can read things of this kind: a personal API token needs the ability of the read of
-     * the kind itself, so the picker gives it nothing more than the other routes do
+     * the kind itself (KnowiiProgramStepType::readAbility), and a session has them all. The one rule for what a token gets of
+     * a target: the steps of a program, the picker, the save and the marks all ask here
      */
-    private static function canRead(User $user, KnowiiProgramStepType $type): bool
+    public static function canRead(User $user, KnowiiProgramStepType $type): bool
     {
-        return InvitationGrants::tokenAllows($user, match ($type) {
-            KnowiiProgramStepType::Event => 'events:read',
-            KnowiiProgramStepType::Resource => 'resources:read',
-            // The name of a space, not what is in it
-            KnowiiProgramStepType::Space => 'communities:read',
-            default => 'pages:read',
-        });
+        $ability = $type->readAbility();
+
+        return $ability === null || InvitationGrants::tokenAllows($user, $ability);
     }
 
     /**

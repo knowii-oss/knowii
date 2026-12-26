@@ -64,6 +64,12 @@ class ProgramStep extends Model
     public bool $readerManages = false;
 
     /**
+     * Whether the credential of the reader can read things of the kind of the step (ProgramTargets::canRead). Not a column:
+     * ProgramPaths sets it. False: the answer holds the words of the program and what the reader did, and no fact of the target
+     */
+    public bool $readerReadsKind = false;
+
+    /**
      * Whether the reader of the answer did the step, and whether it came after their start. Not columns: ProgramProgress sets
      * them
      */

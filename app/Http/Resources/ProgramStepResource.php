@@ -13,7 +13,8 @@ use Illuminate\Http\Request;
 
 /**
  * A step of a program, for one reader (#1861, ADR 0085, point 2). What the reader gets of the target comes from
- * ProgramPaths. A closed step gives nothing of its target; a step that did not go through ProgramPaths is closed.
+ * ProgramPaths. A closed step gives nothing of its target; a step that did not go through ProgramPaths is closed. A token
+ * gets the facts of a target only with the ability to read its kind (ProgramTargets::canRead).
  *
  * @mixin ProgramStep
  */
@@ -29,22 +30,17 @@ class ProgramStepResource extends AbstractKnowiiJsonResource
         /** @var ProgramStep $step */
         $step = $this->resource;
         $view = $step->view ?? ProgramStepView::closed(ProgramStepView::typeOf($step->kind));
+        if (! $step->readerReadsKind) {
+            return $this->withoutTarget($step, $view);
+        }
         $targetTitle = $view->target instanceof Page || $view->target instanceof Event ? $view->target->title : $view->target?->name;
         $event = $view->event();
         $resource = $view->target instanceof CommunityResource ? $view->target : null;
         $course = $view->course() === null ? null : $step->course;
-        // A closed course says one thing, which is the person's own: how many lessons they did there
-        $lessonsDone = $view->isOpen ? 0 : $step->course->done ?? 0;
 
         return [
-            'cuid' => $step->cuid,
-            'type' => $view->type->value,
             // The words of the program, else the title of an open target. Null for a closed step without words
-            'title' => $step->title ?? $targetTitle,
-            'minutes' => $step->minutes,
-            'required' => $step->required,
-            'only_if' => $step->only_if,
-            'can_open' => $view->isOpen,
+            ...self::ofTheProgram($step, $view, $step->title ?? $targetTitle),
             // No key for a closed step
             'target' => $this->when($view->isOpen, static fn (): array => self::target($step, $view)),
             // What a person must know before they open the step: when the event is, how many lessons of the course are left. No
@@ -52,11 +48,60 @@ class ProgramStepResource extends AbstractKnowiiJsonResource
             'event' => $this->whenNotNull($event === null ? null : self::event($event)),
             'course' => $this->whenNotNull($course === null ? null : ['lessons' => $course->lessons, 'done' => $course->done, 'new_lessons' => $course->newLessons]),
             'resource_type' => $this->whenNotNull($resource?->type->value),
-            'lessons_done' => $this->when($lessonsDone > 0, $lessonsDone),
+            // A closed course says one thing, which is the person's own: that they did lessons there
+            'did_lessons' => $this->when(! $view->isOpen && ($step->course->done ?? 0) > 0, true),
             // False: nobody can do it now, so it has no number and the totals leave it out. No key else
             'counts' => $this->when($step->isOnHold() || $view->isDraft(), false),
             // Only for a space that its managers show locked, to a person who sees it so (ADR 0082)
             'locked_space' => $this->whenNotNull($view->lockedSpace?->toResource(LockedSpaceResource::class)),
+            ...$this->ofTheReader($step, $view, $targetTitle),
+        ];
+    }
+
+    /**
+     * The step for a token that cannot read things of its kind: the words of the program and what the reader did. The fields
+     * of the target are null
+     *
+     * @return array<string, mixed>
+     */
+    private function withoutTarget(ProgramStep $step, ProgramStepView $view): array
+    {
+        return [
+            ...self::ofTheProgram($step, $view, $step->title),
+            'target' => null,
+            'event' => $this->when($view->type === KnowiiProgramStepType::Event, null),
+            'course' => $this->when($view->type === KnowiiProgramStepType::Course, null),
+            'resource_type' => $this->when($view->type === KnowiiProgramStepType::Resource, null),
+            ...$this->ofTheReader($step, $view, null),
+        ];
+    }
+
+    /**
+     * What the program itself says of the step, and whether the reader can open it
+     *
+     * @return array<string, mixed>
+     */
+    private static function ofTheProgram(ProgramStep $step, ProgramStepView $view, ?string $title): array
+    {
+        return [
+            'cuid' => $step->cuid,
+            'type' => $view->type->value,
+            'title' => $title,
+            'minutes' => $step->minutes,
+            'required' => $step->required,
+            'only_if' => $step->only_if,
+            'can_open' => $view->isOpen,
+        ];
+    }
+
+    /**
+     * What the reader of the answer did, and what the people who write the programs also get
+     *
+     * @return array<string, mixed>
+     */
+    private function ofTheReader(ProgramStep $step, ProgramStepView $view, ?string $targetTitle): array
+    {
+        return [
             // Of the reader of the answer only: what they did, and what came after their start
             'done' => $this->when($step->isDone !== null, fn () => $step->isDone),
             'is_new' => $this->when($step->isDone !== null, fn () => $step->isNew),

@@ -106,11 +106,12 @@ final readonly class ProgramProgress
     /**
      * "Continue" (design 4.3): the step that the person opened last, optional or not, while they can do it now. Else the first
      * required step that they can do now: in the stage of that step, then in the later stages, then in the earlier ones. A
-     * step that is not open, that is done, that is on hold, and an event that did not start are passed
+     * step that is not open, that is done, that is on hold, an event that did not start and a draft are passed
      */
     private static function nextStep(Program $program, ?int $lastStepId): ?ProgramStep
     {
-        $canDo = static fn (ProgramStep $step): bool => $step->view?->isOpen === true && $step->isDone !== true && ! $step->isOnHold() && $step->view->event()?->hasStarted() !== false;
+        $canDo = static fn (ProgramStep $step): bool => $step->view?->isOpen === true && $step->isDone !== true && ! $step->isOnHold()
+            && ! $step->view->isDraft() && $step->view->event()?->hasStarted() !== false;
         $stages = array_values($program->stages->all());
         $from = 0;
         foreach ($stages as $index => $stage) {

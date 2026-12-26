@@ -17,9 +17,9 @@ use App\Models\ProgramStep;
 use App\Models\User;
 use App\Support\DoableItems;
 use App\Support\DoneItems;
-use App\Support\InvitationGrants;
 use App\Support\ProgramLocks;
 use App\Support\ProgramPaths;
+use App\Support\ProgramTargets;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
@@ -32,8 +32,8 @@ use Illuminate\Support\Facades\Validator;
 /**
  * A person marks the steps of a program that they started (#1864, design 4.1). To mark asks for a start and for a step that
  * the person can open now. To take a mark back asks for one thing: that it is their own. The step of a lesson is the lesson
- * itself, so a token also needs `pages:read` for it, as on the route of the lesson. A whole course has no mark: its lessons
- * say it (#1865).
+ * itself, so a token also needs `pages:read` for it, as on the route of the lesson, and `events:read` for an event, because
+ * its start decides on the mark. A whole course has no mark: its lessons say it (#1865).
  *
  * No log line and no live event: the progress is private to the person.
  */
@@ -43,7 +43,10 @@ class MarkProgramSteps implements MarksProgramSteps
 
     public const string CLOSED = 'This step is not open for you';
 
-    public const string LESSONS_NEED_PAGES = 'This token cannot mark lessons: it needs the ability pages:read';
+    /**
+     * The kinds whose mark is about the target itself. A token needs the ability to read them
+     */
+    private const array READ_TO_MARK = [KnowiiProgramStepType::Lesson, KnowiiProgramStepType::Course, KnowiiProgramStepType::Event];
 
     public const string NOT_STARTED_YET = 'This event did not start yet: you can mark it from its start on';
 
@@ -62,8 +65,9 @@ class MarkProgramSteps implements MarksProgramSteps
             if ($step->view?->isOpen !== true) {
                 throw new AuthorizationException(self::CLOSED);
             }
-            self::ensureCanBeMarked($step);
+            // Before what the state of the target says
             self::ensureTokenMarks($user, [$step]);
+            self::ensureCanBeMarked($step);
             // Somebody deleted its target meanwhile
             DoneItems::add($user, $stored->community_id, DoableItems::ofSteps([$step]))->hold($step) || self::noStep($stepCuid);
         });
@@ -89,9 +93,9 @@ class MarkProgramSteps implements MarksProgramSteps
     {
         $marked = ['steps' => [], 'lessons' => []];
         self::ofStarted($user, $program, static function (Program $stored) use ($user, $stageCuid, &$marked): void {
-            $steps = array_values(self::stage($stored, $stageCuid)->steps->filter(static fn (ProgramStep $step): bool => $step->required && $step->view?->isOpen === true && $step->isDone !== true
-                && ! $step->isOnHold() && $step->view->event()?->hasStarted() !== false)->all());
-            self::ensureTokenMarks($user, $steps);
+            $open = self::stage($stored, $stageCuid)->steps->filter(static fn (ProgramStep $step): bool => $step->required && $step->view?->isOpen === true && $step->isDone !== true);
+            self::ensureTokenMarks($user, array_values($open->all()));
+            $steps = array_values($open->filter(static fn (ProgramStep $step): bool => ! $step->isOnHold() && $step->view?->event()?->hasStarted() !== false)->all());
             $lessons = self::lessonsOf($steps)->whereNotIn('id', LessonProgress::query()->where('user_id', $user->id)->select('page_id'))->get(['id', 'cuid']);
 
             $done = DoneItems::add($user, $stored->community_id, DoableItems::ofSteps($steps, array_values($lessons->map(static fn (Page $lesson): int => $lesson->id)->all())));
@@ -205,9 +209,11 @@ class MarkProgramSteps implements MarksProgramSteps
      */
     private static function ensureTokenMarks(User $user, array $steps): void
     {
-        $withLesson = array_any($steps, static fn (ProgramStep $step): bool => self::isCourse($step) || $step->view?->type === KnowiiProgramStepType::Lesson);
-        if ($withLesson && ! InvitationGrants::tokenAllows($user, 'pages:read')) {
-            throw new AuthorizationException(self::LESSONS_NEED_PAGES);
+        foreach ($steps as $step) {
+            $type = $step->view?->type;
+            if ($type !== null && in_array($type, self::READ_TO_MARK, true) && ! ProgramTargets::canRead($user, $type)) {
+                throw new AuthorizationException('This token cannot mark this step: it needs the ability '.$type->readAbility());
+            }
         }
     }
 
