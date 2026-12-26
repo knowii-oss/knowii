@@ -27,7 +27,8 @@ import { FaArrowLeft, FaArrowRight, FaCheck, FaCircleCheck, FaListCheck, FaPen, 
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
-import { StepEnd } from '@/Components/Programs/StepEnd';
+import { EndLink, StepEnd } from '@/Components/Programs/StepEnd';
+import { openLeft } from '@/Components/Programs/program-steps';
 import { LessonEnd } from '@/Components/Programs/LessonEnd';
 import { programCrumb } from '@/Components/Programs/program-crumb';
 import type { InProgram } from '@/Components/Programs/InProgramLine';
@@ -94,7 +95,7 @@ export default function SpacePage(props: Props) {
   // A saved quiz starts again: its card is a new one
   const quizKey = props.quiz ? `${props.quiz.quiz.cuid}:${String(props.quiz.quiz.updated_at)}` : null;
   // The answer of the last attempt on this page, newer than the props
-  const [answered, setAnswered] = useState<{ key: string | null; result: QuizResult | null } | null>(null);
+  const [answered, setAnswered] = useState<{ key: string | null; result: QuizResult | null; hadToDo: boolean } | null>(null);
   const quizResult = answered?.key === quizKey ? answered?.result : props.quiz?.result;
   const quizToDo = !props.quiz || quizResult?.passed ? null : quizResult ? 'not passed' : 'not done';
 
@@ -328,12 +329,23 @@ export default function SpacePage(props: Props) {
                 quiz={props.quiz}
                 canAnswer={progress !== null || beside !== null}
                 onAnswered={(attempt) => {
-                  setAnswered({ key: quizKey, result: attempt.result });
+                  setAnswered((before) => ({
+                    key: quizKey,
+                    result: attempt.result,
+                    hadToDo: before?.hadToDo === true || (beside !== null && openLeft(beside.program).length > 0),
+                  }));
                   beside?.follow.refresh();
                   if (progress) {
                     setProgress({ done: attempt.progress.completed_lessons.includes(page.cuid), course: attempt.progress });
                   }
                 }}
+                // The end of the program is under the answers, out of the window
+                afterResult={
+                  beside &&
+                  answered?.hadToDo &&
+                  quizToDo === null &&
+                  openLeft(beside.program).length === 0 && <EndLink program={beside.program} />
+                }
                 actions={
                   props.permissions.canManagePages && (
                     <Button

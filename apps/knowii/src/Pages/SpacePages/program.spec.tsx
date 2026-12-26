@@ -38,12 +38,21 @@ vi.mock('@/Components/Spaces/CommunityShell', () => ({
 }));
 vi.mock('@/Components/SpacePages/CourseMaterials', () => ({ CourseMaterials: () => null }));
 vi.mock('@/Components/SpacePages/LessonQuiz', () => ({
-  LessonQuiz: ({ canAnswer, onAnswered }: { canAnswer: boolean; onAnswered: (attempt: unknown) => void }) => {
+  LessonQuiz: ({
+    canAnswer,
+    onAnswered,
+    afterResult,
+  }: {
+    canAnswer: boolean;
+    onAnswered: (attempt: unknown) => void;
+    afterResult: React.ReactNode;
+  }) => {
     const answer = (passed: boolean) => () => onAnswered({ result: { passed }, progress: { completed_lessons: ['page-b'] } });
     return canAnswer ? (
       <>
         <button onClick={answer(true)}>Pass the quiz</button>
         <button onClick={answer(false)}>Fail the quiz</button>
+        <div data-testid="after-result">{afterResult}</div>
       </>
     ) : null;
   },
@@ -973,6 +982,53 @@ describe('the last mark, wherever its step is in the path', () => {
 
     expect(end()).toHaveTextContent('You completed this program.');
     expect(quietNext()).toHaveTextContent('Next: Find a note');
+  });
+
+  describe('in the result of the quiz that ended it', () => {
+    const quiz = { quiz: { cuid: 'q', updated_at: now }, result: null } as unknown as LessonQuiz;
+    const line = () => screen.getByTestId('after-result');
+    const pass = () => userEvent.click(screen.getByRole('button', { name: 'Pass the quiz' }));
+
+    it('has one line with the way to the end, which a screen reader says one time', async () => {
+      const { rerender } = show([A, B, F], 'b', ['a', 'f'], { quiz });
+      await pass();
+      // Not before the server says it
+      expect(line()).toBeEmptyDOMElement();
+      rerender(pageOf(withDone([A, B, F], ['a', 'b', 'f']), 'b', { quiz }));
+
+      expect(line()).toHaveTextContent('You completed this program. Go to the end of this page');
+      const said = screen.getAllByText('You completed this program.').filter((words) => words.closest('[role="status"], [aria-live]'));
+      expect(said).toHaveLength(1);
+      expect(end()).toContainElement(said[0] as HTMLElement);
+      await userEvent.click(within(line()).getByRole('button', { name: 'Go to the end of this page' }));
+      expect(end().querySelector('[data-program-end]')).toHaveFocus();
+      expect(await violations()).toEqual([]);
+    });
+
+    it('says what is true when a closed step is left', async () => {
+      const { rerender } = show([A, B, C], 'b', ['a'], { quiz });
+      await pass();
+      rerender(pageOf(withDone([A, B, C], ['a', 'b']), 'b', { quiz }));
+      expect(line()).toHaveTextContent('You did everything that is open for you. Go to the end of this page');
+    });
+
+    it('has no line for a quiz that ends nothing, for one that is not passed, and in a program that was complete before', async () => {
+      const { rerender, unmount } = show([A, B, F], 'b', ['a'], { quiz });
+      await pass();
+      rerender(pageOf(withDone([A, B, F], ['a', 'b']), 'b', { quiz }));
+      expect(line()).toBeEmptyDOMElement();
+      unmount();
+
+      const { rerender: again, unmount: gone } = show([A, B, F], 'b', ['a', 'f'], { quiz });
+      await userEvent.click(screen.getByRole('button', { name: 'Fail the quiz' }));
+      again(pageOf(withDone([A, B, F], ['a', 'b', 'f']), 'b', { quiz }));
+      expect(line()).toBeEmptyDOMElement();
+      gone();
+
+      show([A, B, F], 'b', ['a', 'b', 'f'], { quiz });
+      await pass();
+      expect(line()).toBeEmptyDOMElement();
+    });
   });
 
   it('stays here when the answer of "Done, next" says that nothing is left any more', async () => {

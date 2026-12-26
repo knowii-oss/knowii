@@ -22,6 +22,10 @@ interface Props {
    */
   onAnswered?: (attempt: QuizAttempt) => void;
   /**
+   * One line under the result: what a passed quiz ended
+   */
+  afterResult?: ReactNode;
+  /**
    * Buttons of the managers of the course, in the header of the card
    */
   actions?: ReactNode;
@@ -34,7 +38,7 @@ const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ?
  * answers, and only then the member sees which choices were correct, with the explanations. They can try again at
  * once. Passing marks the lesson as done; the quiz never blocks the next lesson.
  */
-export function LessonQuiz({ communityCuid, spaceCuid, pageCuid, quiz: lessonQuiz, canAnswer, onAnswered, actions }: Props) {
+export function LessonQuiz({ communityCuid, spaceCuid, pageCuid, quiz: lessonQuiz, canAnswer, onAnswered, afterResult, actions }: Props) {
   const headingId = useId();
   const formId = useId();
   const { quiz } = lessonQuiz;
@@ -120,6 +124,7 @@ export function LessonQuiz({ communityCuid, spaceCuid, pageCuid, quiz: lessonQui
         </p>
 
         {result !== null && <ResultSummary ref={summary} result={result} passMark={quiz.pass_mark} />}
+        {showResult && afterResult}
 
         {showResult ? (
           <>
