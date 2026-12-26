@@ -15,7 +15,7 @@ import type {
   ProgramStep,
   Space,
 } from '@knowii/common';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, isolate, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import EventPage from '@/Pages/Events/Show';
 import ResourcePage from '@/Pages/Resources/Show';
@@ -364,9 +364,8 @@ describe('a step that is a whole space (#1865)', () => {
     expect(bar().getAllByText(SPACE.title as string).length).toBeGreaterThan(0);
     expect(screen.queryByRole('region', { name: 'Go on' })).toBeNull();
     // The whole name at each width, and the same words as a tooltip. It never says "Done": it marks nothing
-    const name = 'Next: Use a template, Page, 10\u00A0min';
-    expect(nextLink()).toHaveAccessibleName(name);
-    expect(nextLink()).toHaveAttribute('title', name);
+    expect(nextLink()).toHaveAccessibleName('Next: Use a template, Page, 10\u00A0min');
+    expect(nextLink()).toHaveAttribute('title', `Next: ${isolate('Use a template')}, Page, 10\u00A0min`);
     expect(await violations()).toEqual([]);
     await userEvent.click(nextLink());
     expect(markStep).not.toHaveBeenCalled();
@@ -374,9 +373,9 @@ describe('a step that is a whole space (#1865)', () => {
 
   it('names the space of the next step too, when it is another one', () => {
     showSpace([FIRST, SPACE, { ...RESOURCE, cuid: 'next', title: 'Watch this' }]);
-    const name = 'Next: Watch this, Video, 10\u00A0min, in Library';
-    expect(nextLink()).toHaveAccessibleName(name);
-    expect(nextLink()).toHaveAttribute('title', name);
+    const about = `Video, 10\u00A0min, in ${isolate('Library')}`;
+    expect(nextLink()).toHaveAccessibleName(`Next: Watch this, ${about}`);
+    expect(nextLink()).toHaveAttribute('title', `Next: ${isolate('Watch this')}, ${about}`);
   });
 
   it('opens the steps under the bar, and names the place of this one', async () => {
