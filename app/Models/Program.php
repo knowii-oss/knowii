@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\KnowiiProgramDoor;
 use App\Enums\KnowiiProgramState;
 use App\Http\Resources\ProgramResource;
 use App\Support\ProgramCounts;
@@ -18,6 +19,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -37,10 +39,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $version One more at each change of the program or of its path
  * @property ?Carbon $published_at The first publication
  * @property ?string $start_here_for For whom, in the words of the managers. Not null: the program is in the list "Start here"
+ * @property KnowiiProgramDoor $door Who can start it (#1867)
+ * @property ?string $offer_name The words of the link for the people whom the door does not let in. With `offer_url`, or null
+ * @property ?string $offer_url
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Community $community
  * @property-read Collection<int, ProgramStage> $stages
+ * @property-read Collection<int, AccessGroup> $accessGroups The groups of the door. For the people who write the programs only
  *
  * @method static \Database\Factories\ProgramFactory factory($count = null, $state = [])
  * @method TResource toResource<TResource of \Illuminate\Http\Resources\Json\JsonResource = \App\Http\Resources\ProgramResource>(class-string<TResource>|null $resourceClass = null)
@@ -89,7 +95,7 @@ class Program extends Model
     /**
      * @var list<string>
      */
-    protected $fillable = ['cuid', 'community_id', 'title', 'emoji', 'outcome', 'description', 'state', 'position', 'version', 'published_at', 'start_here_for'];
+    protected $fillable = ['cuid', 'community_id', 'title', 'emoji', 'outcome', 'description', 'state', 'position', 'version', 'published_at', 'start_here_for', 'door', 'offer_name', 'offer_url'];
 
     /**
      * @var list<string>
@@ -103,6 +109,7 @@ class Program extends Model
     {
         return [
             'state' => KnowiiProgramState::class,
+            'door' => KnowiiProgramDoor::class,
             'position' => 'integer',
             'version' => 'integer',
             'published_at' => 'datetime',
@@ -128,6 +135,16 @@ class Program extends Model
     }
 
     /**
+     * The access groups of the door, by name (#1867). None while every member can start the program
+     *
+     * @return BelongsToMany<AccessGroup, covariant $this>
+     */
+    final public function accessGroups(): BelongsToMany
+    {
+        return $this->belongsToMany(AccessGroup::class, 'access_group_program')->orderBy('access_groups.name')->orderBy('access_groups.id');
+    }
+
+    /**
      * The starts of the members: each one is private to its person (ProgramProgress)
      *
      * @return HasMany<ProgramEnrolment, covariant $this>
@@ -135,6 +152,14 @@ class Program extends Model
     final public function enrolments(): HasMany
     {
         return $this->hasMany(ProgramEnrolment::class);
+    }
+
+    /**
+     * The groups of the door are gone or not chosen yet: nobody can start the program but the people who write it (#1867)
+     */
+    final public function hasDoorWithoutGroup(): bool
+    {
+        return $this->door === KnowiiProgramDoor::Groups && $this->accessGroups->isEmpty();
     }
 
     final public function isDraft(): bool

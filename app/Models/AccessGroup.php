@@ -108,6 +108,16 @@ class AccessGroup extends Model
         return $this->belongsToMany(SpaceGroup::class, 'access_group_space_group');
     }
 
+    /**
+     * The programs whose door the group is in (#1867, ADR 0085)
+     *
+     * @return BelongsToMany<Program, covariant $this>
+     */
+    final public function programs(): BelongsToMany
+    {
+        return $this->belongsToMany(Program::class, 'access_group_program');
+    }
+
     final public function getRouteKeyName(): string
     {
         return 'cuid';
