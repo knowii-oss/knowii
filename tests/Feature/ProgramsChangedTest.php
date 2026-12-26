@@ -64,6 +64,16 @@ test('a draft tells nothing: its create, its changes and its delete', function (
     Event::assertNotDispatched(ProgramsChanged::class);
 })->with(['update', 'save path', 'delete']);
 
+test('the delete of a program that another manager published meanwhile tells the community', function () {
+    $draft = ($this->draft)();
+    Program::query()->whereKey($draft->id)->update(['state' => 'published', 'published_at' => now()]);
+
+    app(DeletesPrograms::class)->delete($this->c['owner'], $draft);
+
+    Event::assertDispatchedTimes(ProgramsChanged::class, 1);
+    expect(Program::query()->whereKey($draft->id)->exists())->toBeFalse();
+});
+
 test('the publication tells the community, and a second one tells nothing', function () {
     $draft = ($this->draft)();
     app(PublishesPrograms::class)->publish($this->c['owner'], $draft);

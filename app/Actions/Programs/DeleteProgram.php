@@ -6,6 +6,7 @@ use App\Contracts\Programs\DeletesPrograms;
 use App\Events\Programs\ProgramsChanged;
 use App\Models\Program;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
@@ -19,9 +20,15 @@ class DeleteProgram implements DeletesPrograms
     {
         Gate::forUser($user)->authorize('manage', [Program::class, $program->community]);
 
-        $program->delete();
+        // The stored state decides who hears of it: another manager can publish the program meanwhile
+        $deleted = DB::transaction(static function () use ($program): Program {
+            $stored = ProgramInputRules::lock($program);
+            $stored->delete();
 
-        Log::info('Program deleted', ['program' => $program->cuid]);
-        ProgramsChanged::announce($program);
+            return $stored;
+        });
+
+        Log::info('Program deleted', ['program' => $deleted->cuid]);
+        ProgramsChanged::announce($deleted);
     }
 }
