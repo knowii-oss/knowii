@@ -81,6 +81,55 @@ Signed in as an admin: the catalog has the fold "Drafts (1)", and the page of th
 
 A program whose steps are all closed has one button, before and after a start: "How to get access" when a space of its steps shows locked, else "Ask the team". It says nothing of a number to press.
 
+### The free preview (#1881, not built yet)
+
+This part belongs to [the free preview](free-preview.md): steps 1 to 6 to the slice P2b, 7 to 13 and 16 to P2a, 14, 15 and 17 to P1. Pest holds who reads what (its section 12). Never use the pointer.
+
+The community has a program of 12 steps whose door is one access group, with an offer. Its steps 1 to 10 are lessons of one course for this group, which shows locked. Lesson 2 has a quiz, and lesson 1 has a file. Steps 11 and 12 are pages of a space for members. No lesson is free at the start.
+
+Signed in as an admin:
+
+| Step | Keys                                                                        | What must happen                                                                                                                                                                                    |
+| ---- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Open the editor of the program and Tab to the path                          | "Make the first 3 steps free" is above the path. No row has the badge "Free preview"                                                                                                                |
+| 2    | On "Make the first 3 steps free", Enter                                     | A dialog names the three lessons and the space, with the focus on "Make them free"                                                                                                                  |
+| 3    | Escape, then Enter again and Enter on "Make them free"                      | Escape changes nothing and the focus comes back to the shortcut. Then "3 steps are free now." is said, and the focus is on "3 of 12 steps are a free preview, and 2 more are open to every member." |
+| 4    | Open step 3 with Enter, go to the switch "Free preview", Space. Then "Undo" | It acts at once, without "Save". The line and the badge of the row follow. The focus stays on the switch                                                                                            |
+| 5    | At the top, choose "Without access"                                         | The page of the program as in step 7. "Try the first lesson" is there and does nothing                                                                                                              |
+| 6    | Cut the network, then Space on the switch                                   | The switch goes back, with "The free preview did not change. Try again."                                                                                                                            |
+
+Signed in as a member who is in no access group:
+
+| Step | Keys                                                                                                         | What must happen                                                                                                                                                                                                                   |
+| ---- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 7    | Open the page of the program                                                                                 | "You can already open 5 of the 12 steps." The first stop is "Try the first lesson", the second is the offer. Steps 1 to 3 say "Free preview", steps 11 and 12 too                                                                  |
+| 8    | On "Try the first lesson", Enter                                                                             | The lesson opens with the focus on its title. "Free preview" is above the title, the bar says "Step 1 of 12", and the lesson has its file. No "Lesson 1 of 10", no outline of the course                                           |
+| 9    | Under "Mark as done", Tab. Then on "Done, next:", Enter                                                      | The way to get access is one quiet link. Lesson 2 opens. At its end: "This lesson also has a quiz. It is not in the free preview."                                                                                                 |
+| 10   | Go on to step 3                                                                                              | Its end is "Step 4 is not open for you yet", with "This program has 12 steps.", the offer as the primary button, and "Two later steps are free too: step 11 and step 12." No other number, and no word about what the access opens |
+| 11   | "Mark as done". Do the same on steps 11 and 12, then "Back to the program"                                   | After step 12: "That was the last free step". On the program: "You did every free step. What you did stays done.", and the offer is the primary button                                                                             |
+| 12   | On the check of step 2, Space                                                                                | The mark goes. The check goes, and the focus stays in the row                                                                                                                                                                      |
+| 13   | From S8: archive the program as an admin, then open it as the member                                         | "This program is not kept up to date any more." No "Try", no label                                                                                                                                                                 |
+| 14   | Write the address of lesson 4 in the browser                                                                 | The lock page. It lists the three free lessons under "Try it first", and no other title                                                                                                                                            |
+| 15   | On a free lesson, while an admin takes its mark away with the menu of the lesson. Then "Back"                | The page becomes the lock page, whose list has two lessons. "Back" asks the server, and nothing of the lesson shows                                                                                                                |
+| 16   | From S8, publish the program again. Add the member to the group. Open the program, then "Start this program" | The steps that were done have their check, also the lesson that is not free any more, and no row says "Free preview"                                                                                                               |
+| 17   | As an admin, in the menu of a lesson of a hidden space: "Make it a free preview"                             | The question says that members find it only by its link. After the press, "Copy the link" and "Undo"                                                                                                                               |
+
+What a person still does: at 360 x 640 px, "Try the first lesson" is on the first screen with the offer right after it, and the label is never cut. At 1280 px, they are on one line. Both themes and forced colors: the label and the state of the switch can be seen. A screen reader reads a row as "What a note is for, Lesson, 10 min, Free preview", and the switch with its sentence.
+
+### "Join" from a link to a program (#1883, not built yet)
+
+An open community without a public space, with a published program and a draft. Use a new browser profile at 360 px.
+
+| Step | Keys                                                                                                   | What must happen                                                                                                      |
+| ---- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| 1    | Open the address of the program, signed out                                                            | The sign-in page, with "Sign in, or create an account, to open this program." The name of the community is nowhere    |
+| 2    | "Need an account?", make an account, and open the link of the mail in another browser                  | "This link leads to a program of ..." with the name of the community, the focus on it, and "Join" on the first screen |
+| 3    | On "Join", Enter                                                                                       | "You joined ...". The page of the program opens, with the focus on its title                                          |
+| 4    | With another account that is not a member, open the address of the draft, then one that does not exist | The same page as in step 2, word for word                                                                             |
+| 5    | On "Join" there, Enter                                                                                 | The landing space or the home, with "We did not find the program of this link."                                       |
+| 6    | With an account that a manager removed, open the address and press "Join"                              | The same page, then "You cannot join this community by yourself. Ask the team for an invitation." at the button       |
+| 7    | Make the community "by invitation", and open the address with an account outside                       | The page without access of today, without the name                                                                    |
+
 ### The editor
 
 Signed in as an admin of the same community. It has a course of 40 lessons and more than three pages. Never use the pointer.
