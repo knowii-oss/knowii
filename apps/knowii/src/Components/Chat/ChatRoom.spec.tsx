@@ -118,7 +118,7 @@ describe('the room on a small screen (#1582)', () => {
     render(room());
 
     const section = screen.getByRole('region', { name: 'The room' });
-    expect(section).toHaveClass('max-md:h-auto', 'max-md:grow', 'max-md:basis-0', 'max-md:min-h-68');
+    expect(section).toHaveClass('max-md:h-auto', 'max-md:grow', 'max-md:basis-0', 'max-md:min-h-68', 'max-md:chat-end:min-h-48');
     expect(section).toHaveClass('max-md:[@media(height<30rem)]:min-h-[min(20rem,100dvh)]');
   });
 });

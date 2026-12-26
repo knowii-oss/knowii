@@ -833,7 +833,7 @@ export function ChatRoom(props: ChatRoomProps) {
           ROOM_HEIGHT,
           // The page of a chat space is wide, for the column of a thread: the messages keep a width that reads well
           backend.thread && 'max-w-3xl',
-          'max-md:h-auto max-md:min-h-68 max-md:grow max-md:basis-0 max-md:gap-2',
+          'max-md:h-auto max-md:min-h-68 max-md:grow max-md:basis-0 max-md:gap-2 max-md:chat-end:min-h-48',
           'max-md:[@media(height<30rem)]:min-h-[min(20rem,100dvh)]',
         )}
       >

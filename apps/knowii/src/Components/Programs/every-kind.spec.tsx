@@ -1431,6 +1431,23 @@ describe('the end of a stage (#1865)', () => {
     expect(await violations()).toEqual([]);
   });
 
+  it('makes the bar say that it has an end, so the chat under it gives its room, and the step that is done keeps one line', async () => {
+    const says = () => screen.getByRole('navigation', { name: 'Steps of the program' }).hasAttribute('data-says-an-end');
+    const words = () => screen.getAllByText(SPACE.title as string);
+    const { unmount } = inTwo(spacePage([FIRST, SPACE, LAST]));
+    expect(says()).toBe(false);
+    expect(words().map((one) => one.className.includes('line-clamp-1'))).toEqual([false, false]);
+    unmount();
+    inTwo(spacePage([FIRST, { ...SPACE, done: true }, LAST]));
+    expect(says()).toBe(true);
+    // The one of a narrow bar goes: the place in the program is above it
+    expect(words()).toHaveLength(1);
+    expect(words()[0]).toHaveClass('@3xl:line-clamp-1');
+    // The list of the steps is open: there is no hurry, and the whole title shows
+    await userEvent.click(screen.getByRole('button', { name: /^Step 2 of 3/ }));
+    expect(words()[0]).toHaveClass('@3xl:block');
+  });
+
   it('is under an event, and at the last lesson of a course only', () => {
     const event = inTwo(eventPage([FIRST, eventAt(-2, -1, { has_replay: true }), LAST]));
     expect(screen.getByRole('checkbox', { name: result })).toBeInTheDocument();
