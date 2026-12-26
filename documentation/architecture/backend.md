@@ -511,7 +511,7 @@ A program is a path of a community to one outcome ([ADR 0085](../adr/0085-a-prog
 18. `programs.continue` (`/community/{communitySlug}/program/{programSlug}/continue`) finds the next step at the click and answers 303 with `no-store`. It writes the step that was open last, but not for a `HEAD` or for a prefetch (`Purpose`, `Sec-Purpose`). A web address leads to its row on the page of the program: the platform never redirects to another host.
 19. `App\Support\RunningPrograms::latest` gives the card of the community home (the prop `runningProgram`): one query for a person who has no running program.
 20. `Community::removeUser` and the delete of an account take the starts and the marks. The export of the person has them (`programs` and `program_marks` of `activity.json`), without a title that the person cannot read any more, and without the slug of its space. The export of the community has none of them.
-21. An error of a query on `program_enrolments`, `program_marks` or `lesson_progress` has no SQL and no values: `App\Support\PrivatePostgresConnection` puts `ProgressQueryException` in its place, with the code of the database only. So no log line, no error report and no failed job has them.
+21. An error of a query on `program_enrolments`, `program_marks` or `lesson_progress` has no SQL and no values: `App\Support\PrivatePostgresConnection` puts `ProgressQueryException` in its place, with the code of the database and the name of the constraint only. So no log line, no error report and no failed job has them.
 22. `ProgramAccess::bindRoute` binds a program for the leave when the caller started it, whatever its state.
 
 ### Member tags
