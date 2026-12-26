@@ -429,7 +429,7 @@ export function numbersOf(steps: EditStep[]): (number | null)[] {
 export const untimedOf = (steps: EditStep[]): EditStep[] => steps.filter((step) => counts(step) && step.minutes === '');
 
 /**
- * The program as a member sees it with these words and steps, before a save
+ * The program with these words and steps, before a save, as a member sees it who did not start it
  */
 export function previewOf({ words, steps }: ProgramDraft, stored: Program | null): Program {
   const counting = steps.filter(counts);
@@ -462,6 +462,14 @@ export function previewOf({ words, steps }: ProgramDraft, stored: Program | null
     published_at: null,
     created_at: stored?.created_at ?? new Date(),
     updated_at: stored?.updated_at ?? new Date(),
+    can_start: true,
+    progress: {
+      started_at: null,
+      completed_at: null,
+      done: 0,
+      next_step: counting.find((step) => step.canOpen)?.key ?? null,
+      new_steps: 0,
+    },
     counts: {
       stages: 1,
       steps: counting.length,

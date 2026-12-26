@@ -353,6 +353,11 @@ describe('the program as a member sees it before the save', () => {
       ['Step c', 'page'],
     ]);
     expect(preview.state).toBeUndefined();
+    // For a member who did not start, whatever the person who writes did
+    expect(preview.can_start).toBe(true);
+    expect(preview.progress).toEqual({ started_at: null, completed_at: null, done: 0, next_step: 'a', new_steps: 0 });
+    expect(previewOf(draft([closed('b'), managed('c', { done: true })]), null).progress?.next_step).toBe('c');
+    expect(previewOf(draft([closed('b'), managed('c', { required: false })]), null).progress?.next_step).toBeNull();
     expect(previewOf(draft([managed('a', { minutes: null })]), null).counts.minutes).toBeNull();
     expect(previewOf(EMPTY_DRAFT, null).stages).toEqual([]);
   });

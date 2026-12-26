@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { Community, Program } from '@knowii/common';
 import { PROGRAMS_URL } from '@knowii/common';
 import { FaCircleCheck } from 'react-icons/fa6';
@@ -27,11 +28,7 @@ export function ProgramAction({ community, program, follow }: ProgramActionProps
   const done = progress?.done ?? 0;
   const isOpen = hasOpenStep(program);
   if (!progress?.started_at) {
-    return !isOpen && total > 0 ? (
-      <WayIn community={community} program={program} />
-    ) : (
-      <Start next={next?.minutes ?? null} done={done} total={total} follow={follow} />
-    );
+    return <BeforeStart community={community} program={program} follow={follow} />;
   }
 
   const go = next && (
@@ -92,17 +89,36 @@ export function ProgramAction({ community, program, follow }: ProgramActionProps
 }
 
 /**
- * Before the start: the button, what the person did already, how long the first step takes, and who sees the progress
+ * Before the start: the button, what the person did already, how long the first step takes, and who sees the progress. When no
+ * step is open, there is nothing to start: the way in. The editor shows it without `follow`, and the button then does nothing
  */
-function Start({ next, done, total, follow }: { next: number | null; done: number; total: number; follow: ProgramFollow }) {
+export function BeforeStart({ community, program, follow }: Omit<ProgramActionProps, 'follow'> & { follow?: ProgramFollow | undefined }) {
+  const noteId = useId();
+  const total = program.counts.steps;
+  const done = program.progress?.done ?? 0;
+  const minutes = nextStepOf(program)?.minutes ?? null;
+  if (total > 0 && !hasOpenStep(program)) {
+    return <WayIn community={community} program={program} />;
+  }
   return (
     <div className="flex flex-col items-start gap-2">
-      <Button size="lg" className={actionSize} loading={follow.starting} onClick={() => void follow.start()}>
+      <Button
+        size="lg"
+        className={actionSize}
+        loading={follow?.starting}
+        aria-describedby={follow ? undefined : noteId}
+        onClick={() => void follow?.start()}
+      >
         {PROGRAM_WORDS.start}
       </Button>
+      {!follow && (
+        <span id={noteId} hidden>
+          {PROGRAM_WORDS.startInView}
+        </span>
+      )}
       {done > 0 && <p className="font-bold">{PROGRAM_WORDS.didAlready(done, total)}</p>}
       <p className="text-sm text-muted">
-        {next !== null && `${PROGRAM_WORDS.firstStepTakes(next, done > 0)} `}
+        {minutes !== null && `${PROGRAM_WORDS.firstStepTakes(minutes, done > 0)} `}
         {PROGRAM_WORDS.onlyYou}
       </p>
     </div>
