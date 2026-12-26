@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import type { CatchUp, Community, CommunityPermissions, GettingStarted, SpaceEvent } from '@knowii/common';
-import { knowiiApiClient } from '@knowii/common';
+import type { CatchUp, Community, CommunityPermissions, GettingStarted, RunningProgram, SpaceEvent } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { eventFixture } from '@/test-utils/events';
+import { programStepOf } from '@/test-utils/programs';
 import { gettingStartedFixture } from '@/test-utils/getting-started';
 import { spyOnNotificationApi } from '@/test-utils/notifications';
 import { NotificationsProvider } from '@/Components/Notifications/NotificationsProvider';
@@ -35,20 +36,33 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     vi.restoreAllMocks();
   });
 
-  const renderHome = (nextEvents: SpaceEvent[] = [], gettingStarted: GettingStarted | null = null) =>
+  const renderHome = (
+    nextEvents: SpaceEvent[] = [],
+    gettingStarted: GettingStarted | null = null,
+    runningProgram: RunningProgram | null = null,
+  ) =>
     render(
-      <NotificationsProvider userCuid="u1">
-        <CommunityPage
-          community={community}
-          permissions={permissions}
-          recentResources={[]}
-          nextEvents={nextEvents}
-          spaceGroups={[]}
-          gettingStarted={gettingStarted}
-          runningProgram={null}
-        />
-      </NotificationsProvider>,
+      <AppDataProvider>
+        <NotificationsProvider userCuid="u1">
+          <CommunityPage
+            community={community}
+            permissions={permissions}
+            recentResources={[]}
+            nextEvents={nextEvents}
+            spaceGroups={[]}
+            gettingStarted={gettingStarted}
+            runningProgram={runningProgram}
+          />
+        </NotificationsProvider>
+      </AppDataProvider>,
     );
+
+  it('shows the program that the member goes on with (#1864)', () => {
+    const next = programStepOf('a', { title: 'Link two notes' });
+    renderHome([], null, { cuid: 'p1', title: 'Notes that work', slug: 'notes-that-work', emoji: '', steps: 7, done: 3, next });
+
+    expect(within(screen.getByRole('region', { name: 'Notes that work' })).getByRole('link', { name: 'Continue' })).toBeInTheDocument();
+  });
 
   it('shows the card as the first card of the home, for this community', async () => {
     shared.props = { communityCount: 1, catchUp: { since: '2026-11-01' } };

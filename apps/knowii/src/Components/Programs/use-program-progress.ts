@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type { ApiResult, Community, Program, ProgramStep } from '@knowii/common';
 import { knowiiApiClient, PROGRAM_CONTINUE_URL, useAppData } from '@knowii/common';
-import { LOST_CONNECTION } from '@/Components/LostConnection';
 import { useFocusAfterRender } from '@/Components/ui';
+import { cameFromHistory } from '@/history-moves';
+import { isOutdated, markRefusalToast, refusalText, refusalToast } from './mark-refusal';
 import { nextStepOf } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 
@@ -21,9 +22,17 @@ export interface ProgramFollow {
   opened: string | null;
   openedLink: (step: ProgramStep) => void;
   /**
-   * The person completed the program on this page now
+   * What the last mark of the person on this page ended: the program, or everything that is open for them. Null: nothing
    */
-  justCompleted: boolean;
+  ended: 'program' | 'open' | null;
+  /**
+   * "Continue" waits for the marks that are on their way: it then leads past the step that the person just did
+   */
+  goingOn: boolean;
+  /**
+   * True when it waits, so the press does not open the address now
+   */
+  goOn: () => boolean;
   starting: boolean;
   start: () => Promise<void>;
   mark: (step: ProgramStep, done: boolean) => void;
@@ -38,20 +47,29 @@ export interface ProgramFollow {
   leave: (forget: boolean) => Promise<string | undefined>;
 }
 
-type Refusal = Extract<ApiResult<never>, { ok: false }>;
-
-/**
- * Without an answer, the message of the call says only what did not work: say what to do, as the rest of the application does
- */
-const reasonOf = ({ status, message }: Refusal): string =>
-  status === 0 ? `${LOST_CONNECTION.summary}. ${LOST_CONNECTION.detail}` : message;
-
 const isComplete = (program: Program): boolean => Boolean(program.progress?.completed_at);
 
 /**
+ * The person started, the program is not complete, and no step is left that they can open
+ */
+const isAllOpenDone = (program: Program): boolean =>
+  Boolean(program.progress?.started_at) && !isComplete(program) && nextStepOf(program) === null;
+
+const isSame = (one: Program, other: Program): boolean => one === other || JSON.stringify(one) === JSON.stringify(other);
+
+/**
+ * The title of the steps: it takes the focus when the control that had it went away with its step
+ */
+const stepsTitle = () => document.querySelector<HTMLElement>('[data-program-steps]');
+
+const stillEnded = (ended: ProgramFollow['ended'], now: Program): ProgramFollow['ended'] =>
+  (ended === 'program' && isComplete(now)) || (ended === 'open' && isAllOpenDone(now)) ? ended : null;
+
+/**
  * The program of the page and the progress of the person in it. The answer of the server to each change replaces the program:
- * the numbers and "Next" are always its own. The page reads the program again when the window gets the focus and when the
- * person comes back to it: they may have done a step on its own page, or in another tab.
+ * the numbers and "Next" are always its own. The page reads the program again when the window gets the focus and when it comes
+ * from the history of the tab: the person may have done a step on its own page, or in another tab. A read that began before a
+ * change never takes the place of its answer.
  */
 export function useProgramProgress(
   community: Pick<Community, 'cuid' | 'slug'>,
@@ -60,10 +78,10 @@ export function useProgramProgress(
   const { showToast } = useAppData();
   const { programs } = knowiiApiClient.communities;
   const [program, setProgram] = useState(loaded);
-  const [followed, setFollowed] = useState(loaded);
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [opened, setOpened] = useState<string | null>(null);
-  const [justCompleted, setJustCompleted] = useState(false);
+  const [ended, setEnded] = useState<ProgramFollow['ended']>(null);
+  const [goingOn, setGoingOn] = useState(false);
   const [starting, setStarting] = useState(false);
   const focusAfterRender = useFocusAfterRender();
   const mounted = useRef(true);
@@ -71,35 +89,72 @@ export function useProgramProgress(
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const waiting = useRef(new Set<string>());
   const running = useRef(0);
+  // What the page shows, for the answers that come between two renders
   const now = useRef(loaded);
-
-  if (loaded !== followed) {
-    setFollowed(loaded);
-    setProgram(loaded);
-    if (!isComplete(loaded)) {
-      setJustCompleted(false);
-    }
-  }
-  useEffect(() => {
-    now.current = program;
-  }, [program]);
+  const followed = useRef(loaded);
+  // How many changes began, and how many had begun when the last read of this page did
+  const changes = useRef(0);
+  const readAt = useRef(0);
+  const reading = useRef<{ cancel: () => void } | null>(null);
+  // Something is newer on the server: read it when the last change is answered
+  const isStale = useRef(false);
+  const lostStep = useRef(false);
+  const failed = useRef(false);
 
   const isStarted = Boolean(program.progress?.started_at);
   const readAgain = useCallback(() => {
-    if (running.current === 0) {
-      router.reload({ only: ['program'] });
+    if (running.current > 0 || !mounted.current) {
+      return;
     }
+    isStale.current = false;
+    readAt.current = changes.current;
+    router.reload({
+      only: ['program'],
+      onCancelToken: (token) => {
+        reading.current = token;
+      },
+      onFinish: () => {
+        reading.current = null;
+      },
+    });
   }, []);
   useEffect(() => {
     mounted.current = true;
-    // The page comes from the history of the tab with the program of that time
-    if (now.current.progress?.started_at) {
+    // The page has the content of the time when the person left it
+    if (now.current.progress?.started_at && cameFromHistory()) {
       readAgain();
     }
     return () => {
       mounted.current = false;
     };
   }, [readAgain]);
+  const follow = useCallback(
+    (next: Program) => {
+      if (isSame(next, now.current)) {
+        return;
+      }
+      // A read that the shell began, or this page before a change: it can be older than the answer that the page shows
+      if (changes.current !== readAt.current) {
+        isStale.current = true;
+        readAgain();
+        return;
+      }
+      now.current = next;
+      setProgram(next);
+      setEnded((before) => stillEnded(before, next));
+      if (lostStep.current) {
+        lostStep.current = false;
+        focusAfterRender(() => (document.activeElement === document.body ? stepsTitle() : null));
+      }
+    },
+    [readAgain, focusAfterRender],
+  );
+  useEffect(() => {
+    if (loaded !== followed.current) {
+      followed.current = loaded;
+      follow(loaded);
+    }
+  }, [loaded, follow]);
   useEffect(() => {
     if (!isStarted) {
       return;
@@ -113,22 +168,36 @@ export function useProgramProgress(
     if (!mounted.current) {
       return;
     }
-    const wasComplete = isComplete(now.current);
+    const before = now.current;
     now.current = next;
     setProgram(next);
-    setJustCompleted((before) => isComplete(next) && (before || !wasComplete));
+    setEnded((was) =>
+      isComplete(next) && !isComplete(before)
+        ? 'program'
+        : isAllOpenDone(next) && nextStepOf(before) !== null
+          ? 'open'
+          : stillEnded(was, next),
+    );
     // The history of the tab holds the state of now too
     router.replaceProp('program', next);
   };
   const run = <T>(change: () => Promise<T>): Promise<T> => {
     running.current += 1;
+    changes.current += 1;
+    if (reading.current) {
+      // It would bring the program of before this change
+      reading.current.cancel();
+      isStale.current = true;
+    }
     const result = queue.current.then(change).finally(() => {
       running.current -= 1;
+      if (isStale.current) {
+        readAgain();
+      }
     });
     queue.current = result.catch(() => undefined);
     return result;
   };
-  const say = (refusal: Refusal) => showToast({ severity: 'error', summary: reasonOf(refusal) });
 
   const mark = (step: ProgramStep, done: boolean) => {
     // A second press before the answer changes nothing
@@ -145,9 +214,36 @@ export function useProgramProgress(
       }
       if (result.ok) {
         show(result.data);
-      } else {
-        say(result);
+        return;
       }
+      failed.current = true;
+      showToast(markRefusalToast(result));
+      if (isOutdated(result)) {
+        isStale.current = true;
+        lostStep.current = true;
+      }
+    });
+  };
+
+  const goOnLater = async () => {
+    setGoingOn(true);
+    failed.current = false;
+    // The person can press another number meanwhile
+    for (let last: Promise<unknown> | null = null; last !== queue.current;) {
+      last = queue.current;
+      await last;
+    }
+    if (!mounted.current) {
+      return;
+    }
+    const next = nextStepOf(now.current);
+    if (failed.current || next === null || next.type === 'link') {
+      // A web address opens after a press only, and the button leads to it now
+      setGoingOn(false);
+      return;
+    }
+    router.visit(route(PROGRAM_CONTINUE_URL, { communitySlug: community.slug, programSlug: now.current.slug }), {
+      onFinish: () => mounted.current && setGoingOn(false),
     });
   };
 
@@ -162,7 +258,7 @@ export function useProgramProgress(
     }
     if (!result.ok) {
       setStarting(false);
-      say(result);
+      showToast(refusalToast(result));
       return;
     }
     const next = nextStepOf(result.data);
@@ -184,14 +280,28 @@ export function useProgramProgress(
       pending,
       opened,
       openedLink: (step) => setOpened(step.cuid),
-      justCompleted,
+      ended,
+      goingOn,
+      goOn: () => {
+        if (running.current === 0) {
+          return goingOn;
+        }
+        if (!goingOn) {
+          void goOnLater();
+        }
+        return true;
+      },
       starting,
       start,
       mark,
       markStage: async (stageCuid) => {
         const result = await run(() => programs.markStage(community.cuid, loaded.cuid, stageCuid));
         if (!result.ok) {
-          return { ...result, message: reasonOf(result) };
+          if (isOutdated(result)) {
+            readAgain();
+            return { ...result, message: PROGRAM_WORDS.programChanged };
+          }
+          return { ...result, message: refusalText(result) };
         }
         show(result.data.data);
         return { ok: true, message: result.message, data: result.data.metadata.marked };
@@ -200,15 +310,18 @@ export function useProgramProgress(
         const result = await run(() => programs.unmarkStage(community.cuid, loaded.cuid, stageCuid, steps));
         if (result.ok) {
           show(result.data);
+        } else if (isOutdated(result)) {
+          showToast({ severity: 'error', summary: PROGRAM_WORDS.programChanged });
+          readAgain();
         } else {
-          say(result);
+          showToast(refusalToast(result));
         }
         return result.ok;
       },
       leave: async (forget) => {
         const result = await run(() => programs.leave(community.cuid, loaded.cuid, forget));
         if (!result.ok) {
-          return reasonOf(result);
+          return refusalText(result);
         }
         // What is left of the marks is the answer of the server. Without one, the page says at least that the person left
         const read = await programs.get(community.cuid, loaded.cuid);

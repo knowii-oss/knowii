@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { onHistoryMove, startHistoryMoves } from './history-moves';
+import { router } from '@inertiajs/react';
+import { cameFromHistory, onHistoryMove, startHistoryMoves } from './history-moves';
 
 const move = () => window.dispatchEvent(new PopStateEvent('popstate'));
 const stops: (() => void)[] = [];
@@ -35,5 +36,36 @@ describe('startHistoryMoves (#1582)', () => {
     move();
 
     expect(gone).not.toHaveBeenCalled();
+  });
+});
+
+describe('cameFromHistory (#1864)', () => {
+  const visit = (changes: object = {}) => {
+    const before = vi.mocked(router.on).mock.calls.find(([name]) => name === 'before')?.[1];
+    before?.({ detail: { visit: { async: false, prefetch: false, ...changes } } } as never);
+  };
+
+  it('is true after "Back" until the person opens a page, and not for a load in the background', () => {
+    vi.spyOn(router, 'on').mockReturnValue(() => undefined);
+    startHistoryMoves();
+    expect(cameFromHistory()).toBe(false);
+
+    move();
+    expect(cameFromHistory()).toBe(true);
+    visit({ async: true });
+    visit({ prefetch: true });
+    expect(cameFromHistory()).toBe(true);
+    visit();
+    expect(cameFromHistory()).toBe(false);
+  });
+
+  it('is true when "Back" loads the application again', () => {
+    vi.spyOn(router, 'on').mockReturnValue(() => undefined);
+    const load = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type: 'back_forward' } as unknown as PerformanceEntry]);
+    startHistoryMoves();
+    expect(cameFromHistory()).toBe(true);
+    load.mockReturnValue([{ type: 'reload' } as unknown as PerformanceEntry]);
+    startHistoryMoves();
+    expect(cameFromHistory()).toBe(false);
   });
 });

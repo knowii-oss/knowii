@@ -1,12 +1,16 @@
-import { useId } from 'react';
-import { Link } from '@inertiajs/react';
+import { useId, useState } from 'react';
+import { Link, router } from '@inertiajs/react';
 import type { Community, RunningProgram } from '@knowii/common';
-import { PROGRAM_URL } from '@knowii/common';
+import { knowiiApiClient, PROGRAM_URL, useAppData } from '@knowii/common';
+import { Button, useFocusAfterRender } from '@/Components/ui';
+import { pageTitle } from '@/page-title';
 import { ContinueButton, NextLine } from './ContinueButton';
+import { isOutdated, markRefusalToast } from './mark-refusal';
+import { PROGRAM_WORDS } from './program-words';
 import { ProgramProgressBar } from './ProgramProgressBar';
 
 export interface RunningProgramCardProps {
-  community: Pick<Community, 'slug'>;
+  community: Pick<Community, 'cuid' | 'slug'>;
   /**
    * The program that the member used last and did not complete. Null: no card
    */
@@ -14,15 +18,59 @@ export interface RunningProgramCardProps {
 }
 
 /**
- * The program that a member goes on with, on the community home (#1864): what comes next, and one press to open it
+ * The program that a member goes on with, on the community home (#1864): what comes next, and one press to open it. After a web
+ * address, one more press marks it as done, so the card goes on to the next step
  */
 export function RunningProgramCard({ community, program }: RunningProgramCardProps) {
+  // Here, because the card of the program goes away with its last step
+  const focusAfterRender = useFocusAfterRender();
+  const focusNext = () =>
+    focusAfterRender(() =>
+      // The button went away with the focus: what comes next takes it, on the card or, without one, at the start of the page
+      document.activeElement === document.body
+        ? (document.querySelector<HTMLElement>('[data-running-program] a[data-continue]') ?? pageTitle())
+        : null,
+    );
+  return program === null ? null : <TheCard key={program.cuid} community={community} program={program} onMarked={focusNext} />;
+}
+
+function TheCard({
+  community,
+  program,
+  onMarked,
+}: {
+  community: RunningProgramCardProps['community'];
+  program: RunningProgram;
+  onMarked: () => void;
+}) {
   const id = useId();
-  if (program === null) {
-    return null;
-  }
+  const { showToast } = useAppData();
+  // The step to a web address that the person opened from here: its page is in another tab, and nothing says that they did it
+  const [opened, setOpened] = useState<string | null>(null);
+  const [marking, setMarking] = useState(false);
+  const { next } = program;
+  const mark = async () => {
+    setMarking(true);
+    const result = await knowiiApiClient.communities.programs.markStep(community.cuid, program.cuid, next.cuid);
+    if (!result.ok) {
+      showToast(markRefusalToast(result));
+      if (!isOutdated(result)) {
+        setMarking(false);
+        return;
+      }
+    } else if (result.data.progress?.completed_at) {
+      showToast({ severity: 'success', summary: PROGRAM_WORDS.completed });
+    }
+    router.reload({
+      only: ['runningProgram'],
+      onFinish: () => {
+        setMarking(false);
+        onMarked();
+      },
+    });
+  };
   return (
-    <section aria-labelledby={id} className="@container flex rounded-xl border border-border bg-surface p-5">
+    <section data-running-program="" aria-labelledby={id} className="@container flex rounded-xl border border-border bg-surface p-5">
       <div className="flex min-w-0 grow flex-col gap-4">
         <div className="flex flex-col gap-1">
           <h2 id={id} className="text-lg leading-tight font-extrabold wrap-break-word md:text-lg">
@@ -40,11 +88,21 @@ export function RunningProgramCard({ community, program }: RunningProgramCardPro
               </span>
             </Link>
           </h2>
-          <NextLine step={program.next} />
+          <NextLine step={next} />
         </div>
         <div className="flex flex-col gap-4 @xl:flex-row @xl:items-center @xl:justify-between">
           <ProgramProgressBar done={program.done} total={program.steps} />
-          <ContinueButton community={community} program={program} next={program.next} />
+          <ContinueButton community={community} program={program} next={next} onOpenLink={(step) => setOpened(step.cuid)} />
+        </div>
+        <div role="status" className="empty:hidden">
+          {opened === next.cuid && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-4">
+              <p className="font-bold">{PROGRAM_WORDS.didIt}</p>
+              <Button variant="secondary" className="h-11 md:h-10" loading={marking} onClick={() => void mark()}>
+                {PROGRAM_WORDS.markAsDone}
+              </Button>
+            </div>
+          )}
         </div>
       </div>
     </section>

@@ -7,6 +7,8 @@
  * without `capture`: this one comes before the application starts (main.tsx), and stops the event for the next ones.
  */
 
+import { router } from '@inertiajs/react';
+
 /**
  * Returns true when it answered: Inertia then does not hear the event
  */
@@ -14,7 +16,11 @@ export type HistoryMoveHandler = (event: PopStateEvent) => boolean;
 
 const handlers = new Set<HistoryMoveHandler>();
 
+// "Back" from another site, or after a full load, is a new load of the application with the page of that time
+let isFromHistory = false;
+
 const onPopState = (event: PopStateEvent) => {
+  isFromHistory = true;
   if ([...handlers].some((handler) => handler(event))) {
     event.stopImmediatePropagation();
   }
@@ -25,7 +31,20 @@ const onPopState = (event: PopStateEvent) => {
  */
 export function startHistoryMoves(): void {
   window.addEventListener('popstate', onPopState);
+  const [load] = performance.getEntriesByType?.('navigation') ?? [];
+  isFromHistory = (load as PerformanceNavigationTiming | undefined)?.type === 'back_forward';
+  // A load in the background is not another page
+  router.on('before', ({ detail: { visit } }) => {
+    if (!visit.async && !visit.prefetch) {
+      isFromHistory = false;
+    }
+  });
 }
+
+/**
+ * Whether the page came from the history of the tab, with the content of that time, and not from the server (#1864)
+ */
+export const cameFromHistory = (): boolean => isFromHistory;
 
 /**
  * The page answers "Back" and "Forward". Returns the stop

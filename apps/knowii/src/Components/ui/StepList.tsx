@@ -98,12 +98,14 @@ const linkFocus = 'rounded focus-visible:outline-2 focus-visible:outline-offset-
  */
 export function StepList({ items, optionalItems = [], start = 1, 'aria-labelledby': labelledBy, className }: StepListProps) {
   const optionalId = useId();
+  // One row with a button moves the text of every row, so all the titles start on one line
+  const hasMarks = [...items, ...optionalItems].some((item) => item.onMark !== undefined);
   return (
     <div className={cn('@container overflow-hidden rounded-xl border border-border bg-surface', className)}>
       {items.length > 0 && (
         <ol aria-labelledby={labelledBy} start={start} className="flex flex-col divide-y divide-border">
           {items.map((item, index) => (
-            <StepRow key={item.id} item={item} number={start + index} />
+            <StepRow key={item.id} item={item} number={start + index} hasMarks={hasMarks} />
           ))}
         </ol>
       )}
@@ -123,7 +125,7 @@ export function StepList({ items, optionalItems = [], start = 1, 'aria-labelledb
           </summary>
           <ul aria-labelledby={optionalId} className="flex flex-col divide-y divide-border border-t border-border">
             {optionalItems.map((item) => (
-              <StepRow key={item.id} item={item} number={null} />
+              <StepRow key={item.id} item={item} number={null} hasMarks={hasMarks} />
             ))}
           </ul>
         </details>
@@ -132,7 +134,7 @@ export function StepList({ items, optionalItems = [], start = 1, 'aria-labelledb
   );
 }
 
-function StepRow({ item, number }: { item: StepListItem; number: number | null }) {
+function StepRow({ item, number, hasMarks }: { item: StepListItem; number: number | null; hasMarks: boolean }) {
   const { title, about, href, note, closedNote, wayIn, done = false, isNext = false, isNew = false, onMark, hint } = item;
   const Link = useToolkit().linkComponent;
   const isClosed = href === undefined;
@@ -145,7 +147,7 @@ function StepRow({ item, number }: { item: StepListItem; number: number | null }
       className={cn(
         'relative flex scroll-mt-24 items-start gap-3 px-4 py-3',
         // The circle keeps its place: only the target of the link moves away from it
-        onMark && 'gap-4',
+        hasMarks && 'gap-4',
         isNext &&
           "bg-overlay/5 before:absolute before:inset-y-0 before:left-0 before:border-l-4 before:border-secondary-text before:content-['']",
         !isClosed && 'transition-colors hover:bg-overlay/5',
