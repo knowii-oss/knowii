@@ -1,0 +1,46 @@
+# Programs: the release test
+
+The release test of the [programs design](design.md), section 6.7. It belongs to each screen slice: a slice is done when the automated part is green, the keyboard script works without a pointer, and a person did the manual part. This file covers slice S2, the catalog and the page of a program (#1862, [ADR 0085](../../adr/0085-a-program-points-at-its-steps-and-opens-nothing.md)).
+
+Pass: no automated violation, and every step of the keyboard script works without a pointer.
+
+## 1. Automated: axe in the Vitest specs, and the answers of the server
+
+`npm run test:all` runs them. Each spec runs `axe-core` on the rendered screen and expects no violation. The rule `color-contrast` is off in the specs, by name: jsdom computes no colors, so the contrast is checked in the browser.
+
+| Screen                | Spec                                                                              | States that the check covers                                                                                                      |
+| --------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| The catalog           | `apps/knowii/src/Pages/Programs/Index.spec.tsx`                                   | Two programs, one without an emoji and without a time; empty for a member; published programs with the open fold of the drafts    |
+| The page of a program | `apps/knowii/src/Pages/Programs/Show.spec.tsx`                                    | Every step open; an open step, a closed one, a closed one with a way in and a web address together, with the open fold "Optional" |
+| The list of steps     | `apps/knowii/src/Components/ui/StepList.stories.tsx` (through `stories.spec.tsx`) | The stories of the component                                                                                                      |
+
+`CommunityShell.spec.tsx` holds the entry "Programs", its place, its mark and the live updates. `program-words.spec.ts` holds the facts and the rounded times. Pest checks what the server answers: `tests/Feature/ProgramPagesTest.php` holds each person of section 5.3 of the design, what a closed step gives, and the number of the queries; `tests/Feature/ProgramCountsTest.php` holds that a card and the page have the same numbers.
+
+## 2. The keyboard script
+
+Do it with the keyboard only, in a desktop browser, signed in as a member of a shared community. The community has a published program with these steps: a page, a lesson, a web address, a lesson of a space that shows locked, a lesson of a space that does not show at all, and an optional page. It also has a second published program and a draft. After each step, the focus must be visible.
+
+| Step | Keys                                                                                                                                    | What must happen                                                                                                                                                          |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Open the home of the community. Tab to "Programs", Enter                                                                                | "Programs" is between "Messages" and "Members". The catalog opens, "Programs" is marked in the navigation, and the draft is not there                                     |
+| 2    | Tab through the cards                                                                                                                   | One stop per card, on its title                                                                                                                                           |
+| 3    | On the first program, Enter                                                                                                             | Its page opens: the title, "At the end:", the facts, "2 steps are not open for you yet", "Open the first step". "Programs" is still marked                                |
+| 4    | Tab from the title to the end of the steps                                                                                              | "Open the first step", then one stop for each open step, "How to get access" on the closed step of the locked space, and "Optional (1)". No stop on the other closed step |
+| 5    | On "Optional (1)", Enter. Then Tab                                                                                                      | The fold opens and keeps the focus. The next stop is the optional step                                                                                                    |
+| 6    | On "Open the first step", Enter. Then go back with the keys of the browser                                                              | The first page opens. The way back shows the program again                                                                                                                |
+| 7    | On the web address, Enter                                                                                                               | It opens in a new tab                                                                                                                                                     |
+| 8    | On "How to get access", Enter                                                                                                           | The lock screen of the space opens                                                                                                                                        |
+| 9    | Go back. Cut the network, then press Enter on a step                                                                                    | The page stays. "No connection. Nothing was lost: try again." shows                                                                                                       |
+| 10   | With the network again, open the fold and scroll down. In another browser, as an admin, change the title of the program through the API | The title changes without a reload. The fold and the scroll stay                                                                                                          |
+
+Signed in as an admin: the catalog has the fold "Drafts (1)", and the page of the draft says "Draft" and "Only the team sees it." above its title.
+
+## 3. What a person still does
+
+A script cannot do these. Do them before the release of a slice, and write the result in the pull request.
+
+1. NVDA with a desktop browser: the page is read as "article" with the title of the program, then the outcome, the facts and the action. The steps are a list with the number of its rows. An open step is a link with its title, then its type and its time. A web address says "opens in a new tab". A closed step is text, with "not open for you yet", and "How to get access" says which step. "Optional (1)" says that it is closed or open.
+2. VoiceOver on a phone (Safari): a swipe goes through the page in its order. Each row of a step can be pressed on its whole width.
+3. 360 px and 1920 px, and 400 % zoom at a width of 1280 px: no sideways scroll, and nothing stays over the text. The catalog has one column at 360 px. A long title and a long word wrap. At 360 px each link of a step, "Open the first step", "How to get access" and the folds are 44 px high.
+4. Both themes: the text of the facts, of a closed step and of the badge "Draft" keep their contrast.
+5. Forced colors (a light and a dark contrast theme of Windows): the box of the steps and its lines, the circle of a number, the lock, the border of the action and of the badge, and the focus ring are visible.

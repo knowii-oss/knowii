@@ -497,6 +497,11 @@ A program is a path of a community to one outcome ([ADR 0085](../adr/0085-a-prog
 4. `SaveProgramPath` replaces the whole path in one transaction. It takes its locks in one order: the community (`FOR KEY SHARE`), the program, the pages of the targets by their `id`, then the steps. A page in the request always goes through the reading rule, also when the step holds it already. The rows that go are deleted before the new ones come, so two steps can exchange their pages. A new page is a new row; a new address of a link keeps the row.
 5. `ProgramPublication` is the one place of what a published program always has: an outcome, a step and a required step. The publication asks for it, and so does each save of a published program. A step that lost its page stops a publication, never a save.
 6. `programs.version` goes up at each change of the program or of its path, and stays when a save changes nothing. With `expected_version`, a save of an older version gets a `ConflictException` (409), with the program of now in `data`.
+7. `App\Support\ProgramCounts` makes the numbers of a program (`counts`: `stages`, `steps`, `minutes`, `closed`): only the required steps that have their target count, and `minutes` is null when one of them has no time. `ProgramPaths::load` gives them with the path. `ProgramPaths::counts` gives them for a list, with one query and without `closed`. The two give the same total.
+8. `App\Http\Controllers\Inertia\ProgramController` has the catalog and the page of a program (#1862). A person who is not a member gets the answer of the member directory. A draft and a program of another community answer as an address of nothing (`ProgramAccess::findBySlug`).
+9. `ProgramAccess::showsPrograms` gives `shows_programs` of `CommunityResource`, with the large fields of a community and for a member only; with a token only when it has `programs:read`. It takes one query while a program is published. Without one it also reads the role.
+10. `App\Events\Programs\ProgramsChanged` (`community.programs.changed`) goes to the channel of the community after the commit, with the cuid of the community only. A change of a draft and a save that changes nothing send nothing.
+11. `programs.json` of the community export holds every program with its path, the drafts too.
 
 ### Member tags
 

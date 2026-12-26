@@ -1,6 +1,6 @@
 # Programs and cohorts design for the Knowii Platform (2026-12-25)
 
-Status: Accepted (2026-12-25). Built: slice 1, a program by the API (#1861). Tracking issue: #1835. Decision record: [ADR 0085](../../adr/0085-a-program-points-at-its-steps-and-opens-nothing.md). Cohorts get their own decision record before their build (section 11).
+Status: Accepted (2026-12-25). Built: slice 1, a program by the API (#1861), and slice 2, the page of a program and the catalog (#1862). Tracking issue: #1835. Decision record: [ADR 0085](../../adr/0085-a-program-points-at-its-steps-and-opens-nothing.md). Cohorts get their own decision record before their build (section 11).
 
 A program is a guided path through what a community already has: an outcome, some stages, and in each stage a few steps that point at a course, a lesson, a page, an event, a resource, a space or a link. The first version serves one person: the member who does not know where to start. They open one page, they see the path, and there is always one next step.
 
@@ -76,22 +76,22 @@ Every table has `id`, `cuid`, `created_at` and `updated_at`, except where a line
 
 ### 3.1 `programs`
 
-| Column           | Type          | Rule                                                                                     | Slice |
-| ---------------- | ------------- | ---------------------------------------------------------------------------------------- | ----- |
-| `community_id`   | bigint        | Not null, to `communities`, cascade. Unique `(id, community_id)`                         | S1    |
-| `title`          | varchar(100)  | Not null, 3 to 100 characters, one line                                                  | S1    |
-| `slug`           | varchar(128)  | Not null, unique `(community_id, slug)`. It never changes                                | S1    |
-| `emoji`          | varchar(16)   | Null. The rule of the emoji of a space                                                   | S1    |
-| `outcome`        | varchar(200)  | Null in a draft. One line: "At the end, you have ..."                                    | S1    |
-| `description`    | varchar(1000) | Null. Several lines of plain text                                                        | S1    |
-| `state`          | varchar(16)   | `draft`, `published` or `archived` (check), `draft` by default                           | S1    |
-| `position`       | integer       | Not null: the order in the catalog                                                       | S1    |
-| `version`        | integer       | Not null, 1 by default, one more at each change of the program or its path               | S1    |
-| `published_at`   | timestamp     | Null while the program was never published                                               | S1    |
-| `start_here_for` | varchar(160)  | Null: not marked "Start here". Else the line that says for whom ("You are new to notes") | S4    |
-| `door`           | varchar(16)   | `members` or `groups` (check), `members` by default                                      | S7    |
-| `offer_name`     | varchar(80)   | Null. The words of the link to the offer                                                 | S7    |
-| `offer_url`      | varchar(2048) | Null. `http` or `https` (`RULE_WEB_ADDRESS`)                                             | S7    |
+| Column           | Type          | Rule                                                                                       | Slice |
+| ---------------- | ------------- | ------------------------------------------------------------------------------------------ | ----- |
+| `community_id`   | bigint        | Not null, to `communities`, cascade. Unique `(id, community_id)`                           | S1    |
+| `title`          | varchar(100)  | Not null, 3 to 100 characters, one line                                                    | S1    |
+| `slug`           | varchar(128)  | Not null, unique `(community_id, slug)`. It never changes                                  | S1    |
+| `emoji`          | varchar(16)   | Null. The rule of the emoji of a space                                                     | S1    |
+| `outcome`        | varchar(200)  | Null in a draft. One line: what the person has at the end. The screen writes "At the end:" | S1    |
+| `description`    | varchar(1000) | Null. Several lines of plain text                                                          | S1    |
+| `state`          | varchar(16)   | `draft`, `published` or `archived` (check), `draft` by default                             | S1    |
+| `position`       | integer       | Not null: the order in the catalog                                                         | S1    |
+| `version`        | integer       | Not null, 1 by default, one more at each change of the program or its path                 | S1    |
+| `published_at`   | timestamp     | Null while the program was never published                                                 | S1    |
+| `start_here_for` | varchar(160)  | Null: not marked "Start here". Else the line that says for whom ("You are new to notes")   | S4    |
+| `door`           | varchar(16)   | `members` or `groups` (check), `members` by default                                        | S7    |
+| `offer_name`     | varchar(80)   | Null. The words of the link to the offer                                                   | S7    |
+| `offer_url`      | varchar(2048) | Null. `http` or `https` (`RULE_WEB_ADDRESS`)                                               | S7    |
 
 Checks: `state = 'draft' OR (outcome IS NOT NULL AND published_at IS NOT NULL)`, and `(offer_name IS NULL) = (offer_url IS NULL)`.
 
@@ -292,10 +292,10 @@ The pages of a community sit in `CommunityShell`. The rules of the front-end hol
 
 An entry "Programs" between Messages and Members, when the person can see a program, and always for the people who manage programs.
 
-1. The title, and for the managers "New program".
+1. The title, under it "Guided paths through this community. Each one ends with something that you can use.", and for the managers "New program" (S3).
 2. "Start here" (S4): the marked programs that the person can start, or that have an offer for them, at most 3. A card starts with the line that says for whom.
-3. "All programs", in the order of the managers. A card has the emoji, the title as its one link, the outcome, "3 stages, about 6 h", and one state when there is one: "Started", "Completed on 3 March", "Not open for you yet".
-4. For the managers, "Drafts" and "Archived", folded.
+3. The other programs, in the order of the managers, without a title until S4. Under "Start here" the title is "More programs", without the marked ones: no program shows twice. A card has the emoji, the title as its one link, the outcome with a capital, the facts ("3 stages, about 6 h", or "7 steps, about 1 h 30 min" with one stage), and one state when there is one: "Started", "Completed on 3 March", "Not open for you yet".
+4. For the managers, "Drafts" and "Archived" (S8), folded. The drafts are open when nothing is published.
 
 No picture, no rating, no number of people, no bar. Empty for a member: "No programs yet. Programs are guided paths through this community. You will find them here." Empty for a manager: "A program is a guided path: a few steps, in order, that point at what this community already has." and "New program". One column at 360 px, two from `lg`.
 
@@ -306,15 +306,15 @@ No picture, no rating, no number of people, no bar. Empty for a member: "No prog
 From top to bottom:
 
 1. The emoji, large, and the title (`h1`). The outcome in large text: "At the end: a small set of notes that you use each day."
-2. One line of facts: "3 stages, 12 steps, about 6 h". The time shows only when every counting step has its minutes: a sum with holes is wrong. The same for a stage.
+2. One line of facts: "3 stages, 12 steps, about 6 h". The time shows only when every counting step has its minutes: a sum with holes is wrong. The same for a stage. With one stage: "7 steps, about 1 h 30 min". The total is rounded: to 5 minutes under one hour, to 30 minutes under 5 hours, then to the hour. The time of one step is exact. Under it, "1 step is not open for you yet", for the required steps only.
 3. The one action.
 4. The description.
 5. The stages. Each has its number, its title, its time, "You will have: ten notes that link to each other", its text, its required steps, "Optional (2)" folded, and at its end "I have the result" with "Only you see this." for a person who started. The menu of a stage has "I know this already".
 6. "What comes next": each program with its line "Next, if you want to publish what you write". Folded at the bottom, and open under the action at the end of the path (4.3).
 
-With one stage there is no number and no stage title.
+With one stage there is no number, no stage title and no result: the outcome says it.
 
-**The one action.** There is never more than one primary button.
+**The one action.** There is never more than one primary button. Until S4 it is "Open the first step", with the title and the time of the first required step that is open. S4 replaces it with "Start this program".
 
 | The person                    | The action                                                                                                                                                                            |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -324,27 +324,27 @@ With one stage there is no number and no stage title.
 | Completed                     | "You completed this program on 3 March.", the same list and "What comes next". With new steps: "2 steps are new since then." and "Continue"                                           |
 | Outside the door              | "This program is not open for you yet.", then the offer as a link, or "Ask the team", a link to the page "About". When some steps are open: "You can already open 4 of the 12 steps." |
 | Archived                      | "This program is not kept up to date any more.", and "Continue" for a person who started                                                                                              |
-| Manager                       | The action of a member, and above the title "Published. Edit" or "Draft: only the team sees it. Edit"                                                                                 |
+| Manager                       | The action of a member, and above the title "Published" or "Draft" with "Only the team sees it.", and "Edit" (S3)                                                                     |
 
 The offer never says that it opens the closed steps. Its words come from the managers.
 
-**A step** is one row: the shape of its state, its title as a link, its type and time ("Lesson, 10 min"), and "Mark as done". A course adds "3 of 8 lessons done", an event its date in the time zone of the person, an optional step its "Only if ..." line. A link opens in a new tab and says so.
+**A step** is one row: a circle with its number, its title as a link, its type and time ("Lesson, 10 min"). A closed step has a lock in the place of the number, and keeps its place in the count. An optional step has no number. From S4 the circle is the control "Mark as done": it shows a check when the pointer or the focus is on it, it is 44 px to touch, and its name is "Mark as done: Read the guide". "Undo" is the same control. A course adds "3 of 8 lessons done", an event its date in the time zone of the person, an optional step its "Only if ..." line. A link opens in a new tab and says so.
 
-| State of a step | How it shows                                                                     |
-| --------------- | -------------------------------------------------------------------------------- |
-| Next            | The word "Next", a left border, `aria-current="step"`                            |
-| Done            | A check, the title stays a link                                                  |
-| Closed          | A lock, text and no link: 5.2                                                    |
-| New             | The word "New", until it is done                                                 |
-| Cancelled, over | The word, and no "Mark as done"                                                  |
-| To come         | Its date, and no "Mark as done"                                                  |
-| Gone            | Not shown. A manager sees above the stages: "1 step lost its target. Repair it." |
+| State of a step | How it shows                                                         |
+| --------------- | -------------------------------------------------------------------- |
+| Next            | The word "Next", a left border, `aria-current="step"`                |
+| Done            | A check, the title stays a link                                      |
+| Closed          | A lock, text and no link: 5.2                                        |
+| New             | The word "New", until it is done                                     |
+| Cancelled, over | The word, and no "Mark as done"                                      |
+| To come         | Its date, and no "Mark as done"                                      |
+| Gone            | Not shown. A manager sees above the title: "1 step lost its target." |
 
-A stage that is done is folded to its title and its result at the next load of the page, never after a press. The stage of the next step is open. When nothing is started, all are open. A stage without a step to show is not shown to a member.
+A stage that is done is folded to its title and its result at the next load of the page, never after a press. The stage of the next step is open. When nothing is started, all are open. A stage without a step to show is not shown to a member. When several closed steps follow each other, "Not open for you yet" shows once for them (S7).
 
 One column at 360 px, with the time under the title and the action in the flow: nothing sticks to the screen. On a large screen the text keeps its `readable-width`.
 
-**The pattern**: the outcome before the content, one button that knows the next step, the current part open. **Calmer**: no percentage, no ring, no streak, no badge and no "you are behind". A person who comes back after three months reads the same page as after one day.
+**The pattern**: the outcome before the content, one button that knows the next step, the current part open. **Calmer**: one thin bar with "5 of 12 steps done" as its name (S4), and no percentage, no ring, no streak, no badge and no "you are behind". A person who comes back after three months reads the same page as after one day.
 
 ### 6.3 A step with the program beside it (S6)
 
@@ -427,7 +427,7 @@ The whole editor works at 360 px. **The pattern**: one field that finds everythi
 1. `h1` is the program, `h2` each stage ("Steps" with one stage), and the steps are an `ol`. A folded stage is a `button` with `aria-expanded` in its heading.
 2. The link of a step is its title, with its state as text: "(done)", "(next)". A closed step is text, not a disabled button.
 3. A control that repeats has the title of its step or stage in its name, after the visible word: "Mark as done: Read the guide", "Move up: Read the guide".
-4. After "Mark as done" the focus stays on the button, whose words change. After a removal, `useFocusAfterRemoval` gives the next row.
+4. After "Mark as done" the focus stays on the control, whose name changes. After a removal, `useFocusAfterRemoval` gives the next row.
 5. "5 of 12 steps done" is a `role="status"` that speaks after a mark, not at the load.
 6. Each state has a shape and a word, also in forced colors. A border is a border, not a shadow.
 7. At 400 % zoom (320 px): one column, no sideways scroll, nothing sticky over the text.
@@ -451,7 +451,7 @@ Each slice with a screen adds its lines to `documentation/design/programs/releas
 
 | Page (on top of its shell)          | Queries at most                                                                                                                                                 |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Every page of a community           | 1, for the entry "Programs"                                                                                                                                     |
+| Every page of a community           | 1, for the entry "Programs". While no program is published, 2 more for the role of a person who is not the owner                                                |
 | The catalog                         | 4                                                                                                                                                               |
 | The page of a program               | 18: the path, the program, its door, its links                                                                                                                  |
 | A step with the program             | 19: the path, the program, the titles and the state of the lessons of the one open course, the write of the pointer. `CourseProgress` is not read then (2 less) |
@@ -461,6 +461,8 @@ Each slice with a screen adds its lines to `documentation/design/programs/releas
 | The card of the home, the dashboard | 2 each                                                                                                                                                          |
 
 The numbers do not grow with the steps. Each event gets its space and its community set before its policy is asked, as `SpaceController` does. A test counts the queries for 3 steps and for 60.
+
+The catalog counts the steps with one grouped query, without their targets. In S5 the total depends on the reader (4.2, point 2), so S5 raises the limit of the catalog: a card never shows a number that differs from the page.
 
 ## 7. The API
 
