@@ -18,10 +18,10 @@ export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement
  *
  * `partial` (#1863) is for the checkbox above a group of checkboxes. A screen reader says "partially checked" or "mixed".
  */
-export function Checkbox({ className, ref, partial = false, ...props }: CheckboxProps) {
+export function Checkbox({ className, ref, partial = false, onChange, ...props }: CheckboxProps) {
   const box = useRef<HTMLInputElement | null>(null);
   const mergedRef = useMemo(() => mergeRefs(box, ref), [ref]);
-  // No attribute of HTML holds this state, and a click of the person clears it: so it is set again after each render
+  // No attribute of HTML holds this state, and a click of the person clears it: so it is set again after each click and render
   useLayoutEffect(() => {
     if (box.current) {
       box.current.indeterminate = partial;
@@ -39,6 +39,10 @@ export function Checkbox({ className, ref, partial = false, ...props }: Checkbox
           'disabled:cursor-not-allowed disabled:opacity-60',
         )}
         {...props}
+        onChange={(event) => {
+          onChange?.(event);
+          event.target.indeterminate = partial;
+        }}
       />
       {/* In forced colors the box loses its fill, and the check takes the color of the text (styles.css) */}
       <FaCheck

@@ -2,7 +2,7 @@ import type { Community, Program } from '@knowii/common';
 import { PROGRAM_URL } from '@knowii/common';
 import { Button, Dialog } from '@/Components/ui';
 import type { ProgramDraft } from './path-editor';
-import { changedParts, differences, mergeMine, partNames, titleOf } from './path-editor';
+import { changedParts, differences, mergeMine, partNames, nameOf } from './path-editor';
 
 export interface ConflictDialogProps {
   community: Pick<Community, 'slug'>;
@@ -101,8 +101,7 @@ export function ConflictDialog({ community, program, open, saved, mine, theirs, 
           </p>
           {lost.length > 0 && (
             <p className="mt-1">
-              You cannot open the page of a step that they removed, so it does not come back:{' '}
-              <span dir="auto">{lost.map(titleOf).join(', ')}</span>.
+              You cannot open the page of a step that they removed, so it does not come back: {lost.map(nameOf).join(', ')}.
             </p>
           )}
         </>

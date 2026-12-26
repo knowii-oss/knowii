@@ -5,7 +5,7 @@ import { characterCount, MAX_LENGTH_PROGRAM_STEP_ONLY_IF, MAX_LENGTH_PROGRAM_STE
 import { FaArrowDown, FaArrowUp, FaArrowUpRightFromSquare, FaChevronDown, FaLock, FaTrash, FaTriangleExclamation } from 'react-icons/fa6';
 import { Button, CharacterCount, Checkbox, cn, InputError, InputLabel, Select, TextInput } from '@/Components/ui';
 import type { EditStep, StepError, StepField } from './path-editor';
-import { titleOf, webAddressIn } from './path-editor';
+import { nameOf, titleOf, webAddressIn } from './path-editor';
 import { hostOf } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 
@@ -75,7 +75,7 @@ export function StepEditor({
       iconOnly
       id={stepMoveId(step, by)}
       className="size-11 @xl:size-9"
-      aria-label={`Move ${by}: ${title}`}
+      aria-label={`Move ${by}: ${nameOf(step)}`}
       aria-disabled={(by === 'up' ? index === 0 : index === steps.length - 1) || undefined}
       onClick={() => onPlace(index + (by === 'up' ? -1 : 1), by)}
     >
@@ -154,10 +154,10 @@ export function StepEditor({
         {step.gone && !open && (
           <div className={cn(above, 'col-span-2 col-start-2 flex flex-wrap gap-2 pt-1 pb-2')}>
             <Button size="sm" variant="secondary" className={small} onClick={onReplace}>
-              Choose another <span className="sr-only">page for: {title}</span>
+              Choose another <span className="sr-only">page for: {nameOf(step)}</span>
             </Button>
             <Button size="sm" variant="ghost" className={small} onClick={onRemove}>
-              Remove<span className="sr-only">: {title}</span>
+              Remove<span className="sr-only">: {nameOf(step)}</span>
             </Button>
           </div>
         )}
@@ -187,7 +187,6 @@ type StepFieldsProps = Omit<StepEditorProps, 'open' | 'number' | 'onOpen'> & { p
  * The words of the open step. Escape closes them, and the focus goes back to the title of the step
  */
 function StepFields({ panelId, community, step, index, steps, error, onClose, onEdit, onPlace, onRemove, onReplace }: StepFieldsProps) {
-  const title = titleOf(step);
   const isPage = step.type !== 'link';
   const kind = step.type === 'lesson' ? 'lesson' : step.type;
   const id = (field: StepField) => stepFieldId(step, field);
@@ -197,7 +196,7 @@ function StepFields({ panelId, community, step, index, steps, error, onClose, on
   const others = steps.filter((other) => other.key !== step.key);
   const places = [
     { value: '0', label: 'First' },
-    ...others.map((other, at) => ({ value: String(at + 1), label: `After: ${titleOf(other)}` })),
+    ...others.map((other, at) => ({ value: String(at + 1), label: `After: ${nameOf(other)}` })),
   ];
   const hasNumber = /\b(step|part|lesson|stage)\s*\d|^\s*\d+\s*[.):-]/i.test(step.ownTitle);
   const titleLength = characterCount(step.ownTitle);
@@ -219,7 +218,7 @@ function StepFields({ panelId, community, step, index, steps, error, onClose, on
     <div
       id={panelId}
       role="group"
-      aria-label={`Change: ${title}`}
+      aria-label={`Change: ${nameOf(step)}`}
       className="flex flex-col gap-4 px-3 pt-2 pb-4 @xl:pr-4 @xl:pl-14"
       onKeyDown={onKeyDown}
     >
@@ -292,7 +291,7 @@ function StepFields({ panelId, community, step, index, steps, error, onClose, on
           <InputLabel>Place</InputLabel>
           <div className="mt-1">
             <Select
-              aria-label={`Place of: ${title}`}
+              aria-label={`Place of: ${nameOf(step)}`}
               options={places}
               value={String(index)}
               onChange={(value) => onPlace(Number(value), 'place')}

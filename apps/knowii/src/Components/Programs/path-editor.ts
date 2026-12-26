@@ -10,6 +10,7 @@ import type {
 } from '@knowii/common';
 import {
   characterCount,
+  isolate,
   MAX_LENGTH_PROGRAM_STEP_ONLY_IF,
   MAX_LENGTH_PROGRAM_STEP_TITLE,
   MAX_PROGRAM_STEP_MINUTES,
@@ -65,6 +66,12 @@ export const titleOf = (step: EditStep): string =>
   step.ownTitle.trim() ||
   step.pageTitle ||
   (step.gone ? 'A step without a page' : step.canOpen ? step.url || 'A link without a title' : 'A step that you cannot open');
+
+/**
+ * The title of a step in a sentence that is a plain string: an accessible name, the state in the bar. A title of another
+ * script keeps its own direction
+ */
+export const nameOf = (step: EditStep): string => isolate(titleOf(step));
 
 let made = 0;
 
@@ -265,7 +272,7 @@ const counts = (step: EditStep): boolean => step.required && !step.gone;
 function placeText(steps: EditStep[], at: number): string {
   const number = numbersOf(steps)[at] ?? null;
   const before = steps[at - 1];
-  const place = before ? `after: ${titleOf(before)}` : 'the first';
+  const place = before ? `after: ${nameOf(before)}` : 'the first';
   return number === null ? `Now ${place}` : `Now step ${number} of ${steps.filter(counts).length}, ${place}`;
 }
 
@@ -315,16 +322,16 @@ export function pathReducer(state: PathState, action: PathAction): PathState {
         return state;
       }
       const steps = state.steps.toSpliced(at, 1).toSpliced(action.to, 0, step);
-      return changed(state, steps, `moving ${titleOf(step)}`, placeText(steps, action.to));
+      return changed(state, steps, `moving ${nameOf(step)}`, placeText(steps, action.to));
     }
     case 'remove':
-      return changed(state, state.steps.toSpliced(at, 1), `removing ${titleOf(step)}`, `Removed: ${titleOf(step)}`);
+      return changed(state, state.steps.toSpliced(at, 1), `removing ${nameOf(step)}`, `Removed: ${nameOf(step)}`);
     case 'replace':
       return changed(
         state,
         state.steps.with(at, action.step),
-        `the other page of ${titleOf(step)}`,
-        `Now this step is: ${titleOf(action.step)}`,
+        `the other page of ${nameOf(step)}`,
+        `Now this step is: ${nameOf(action.step)}`,
       );
     case 'edit':
       return { ...state, steps: state.steps.with(at, { ...step, ...action.changes }) };
@@ -493,7 +500,7 @@ const orEmpty = (text: string): string => text.trim() || 'empty';
  */
 function stepChanges(was: EditStep, now: EditStep): Difference['items'] {
   const [before, after] = [contentOf(was), contentOf(now)];
-  const name = titleOf(now);
+  const name = nameOf(now);
   const pairs: [boolean, string, string, string][] = [
     [before.ownTitle !== after.ownTitle, 'title', titleOf(now), titleOf(was)],
     [before.minutes !== after.minutes, 'minutes', orEmpty(after.minutes), orEmpty(before.minutes)],

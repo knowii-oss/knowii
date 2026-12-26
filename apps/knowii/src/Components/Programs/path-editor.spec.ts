@@ -11,6 +11,7 @@ import {
   inputOf,
   mergeMine,
   missingOf,
+  nameOf,
   newStep,
   numbersOf,
   pathOf,
@@ -106,6 +107,12 @@ describe('the changes of the path', () => {
 });
 
 describe('the words of a step', () => {
+  it('keeps the direction of a title of another script in a sentence', () => {
+    const [step] = pathOf(draftOf(programOf([programStepOf('a', { own_title: 'ملاحظات', title: 'ملاحظات' })])).steps).steps;
+    expect(nameOf(step as EditStep)).toBe('\u2068ملاحظات\u2069');
+    expect(titleOf(step as EditStep)).toBe('ملاحظات');
+  });
+
   it('says nothing of a step that the person cannot open', () => {
     const [silent, named, gone] = draft([
       closed('x'),
