@@ -212,7 +212,7 @@ test('the page of a comment: the list gives the page that holds it, whatever the
     // One and the same answer for each comment that the list does not hold
     $deleted = $second->cuid;
     $second->delete();
-    $answers = array_map(fn (string $cuid) => $this->getJson(commentsPath($this->post)."?{$cuid}")->assertNotFound()->json(), ["comment={$deleted}", 'comment=unknown', "comment={$other->cuid}", 'comment[]=x']);
+    $answers = array_map(fn (string $cuid) => $this->getJson(commentsPath($this->post)."?{$cuid}")->assertNotFound()->json(), ["comment={$deleted}", 'comment=unknown', "comment={$other->cuid}", 'comment[]=x', 'comment=%ff%fe']);
     expect(array_unique($answers, SORT_REGULAR))->toHaveCount(1);
 });
 

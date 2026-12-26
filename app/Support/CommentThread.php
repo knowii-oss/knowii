@@ -31,7 +31,7 @@ final class CommentThread
     /**
      * The page of the request (`limit` and `offset`): at most Constants::COMMENTS_PER_PAGE comments. With `comment`, the
      * page that holds this comment, whatever the offset. For a reader who may read the list: a comment that is not in it
-     * (deleted, unknown, of another item) gives one and the same 404
+     * (deleted, unknown, of another item, or no valid text) gives one and the same 404
      */
     public static function pagination(Request $request, Post|CommunityResource|Event $subject): Pagination
     {
@@ -41,7 +41,7 @@ final class CommentThread
             return $pagination;
         }
 
-        $position = is_string($comment) ? self::positionOf($subject, $comment) : null;
+        $position = is_string($comment) && mb_check_encoding($comment, 'UTF-8') ? self::positionOf($subject, $comment) : null;
         abort_if($position === null, 404);
 
         return new Pagination($pagination->limit, intdiv($position, $pagination->limit) * $pagination->limit);
