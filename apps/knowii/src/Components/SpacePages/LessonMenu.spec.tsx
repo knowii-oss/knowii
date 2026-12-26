@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { ApiResult, Community, Page, Space } from '@knowii/common';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, isolate, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { LessonMenu } from './LessonMenu';
 
@@ -44,7 +44,7 @@ const menuOf = (props: Partial<Props> = {}) => (
   </AppDataProvider>
 );
 const free = { ...lesson, free_preview: true };
-const more = () => screen.getByRole('button', { name: 'More for: What a note is for' });
+const more = () => screen.getByRole('button', { name: `More for: ${isolate('What a note is for')}` });
 const entries = async () => {
   await userEvent.click(more());
   return (await screen.findAllByRole('menuitem')).map((item) => item.textContent);

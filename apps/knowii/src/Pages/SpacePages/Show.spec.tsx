@@ -4,7 +4,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
 import type { Community, LessonQuiz, Page, Space } from '@knowii/common';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, isolate, knowiiApiClient } from '@knowii/common';
 import { OUTLINE_COLUMN_QUERY } from '@/Components/SpacePages/CourseOutline';
 import SpacePage from './Show';
 
@@ -73,7 +73,7 @@ const props = {
 
 // "Delete" is in the menu "More" (#1881)
 const askToDelete = async () => {
-  await userEvent.click(screen.getByRole('button', { name: 'More for: House rules' }));
+  await userEvent.click(screen.getByRole('button', { name: `More for: ${isolate('House rules')}` }));
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
 };
 
@@ -113,7 +113,7 @@ describe('SpacePage', () => {
     );
 
     expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'More for: House rules' }));
+    await userEvent.click(screen.getByRole('button', { name: `More for: ${isolate('House rules')}` }));
     expect(await screen.findByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
   });
 
@@ -137,7 +137,7 @@ describe('SpacePage', () => {
     remove.mockRestore();
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'More for: House rules' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', { name: `More for: ${isolate('House rules')}` })).toHaveFocus());
   });
 
   it('shows the managers that the page is a free preview, and loads it again after a change (#1881)', async () => {
@@ -157,7 +157,7 @@ describe('SpacePage', () => {
     );
     expect(screen.getByText('Free preview').closest('p')).toHaveTextContent(/^Free previewPage 2 of 3$/);
 
-    await userEvent.click(screen.getByRole('button', { name: 'More for: House rules' }));
+    await userEvent.click(screen.getByRole('button', { name: `More for: ${isolate('House rules')}` }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Take the free preview away' }));
 
     expect(write).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'p2', false);
