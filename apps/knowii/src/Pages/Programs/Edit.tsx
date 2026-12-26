@@ -46,6 +46,7 @@ export default function EditProgramPage({ community, spaceGroups, program }: Pro
             ]),
       ]}
       breadcrumbHome={breadcrumbHome()}
+      titleInContent
     >
       <CommunityShell community={community} spaceGroups={spaceGroups}>
         <ProgramEditor account={account} community={community} program={program} />

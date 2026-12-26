@@ -105,6 +105,7 @@ export default function SpacePage(props: Props) {
       browserPageTitle={`${space.name} - ${community.name}`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
+      titleInContent
       fillsScreen={isChat}
       pageActions={
         props.permissions.canManageSpaces ? (

@@ -130,7 +130,7 @@ export function NotificationBell() {
         aria-expanded={open}
         aria-controls={PANEL_ID}
         onClick={() => setOpen((current) => !current)}
-        className="relative"
+        className="relative max-md:size-11"
       >
         <FaBell aria-hidden="true" />
         {/* 1 to 9, then "9+". No label: the name of the button holds the number */}

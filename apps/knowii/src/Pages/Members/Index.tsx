@@ -339,6 +339,7 @@ export default function MembersPage({ community, spaceGroups, members, sort, que
       browserPageTitle={`${MEMBER_DIRECTORY_WORDS.title} - ${community.name}`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
+      titleInContent
     >
       <CommunityShell community={community} spaceGroups={spaceGroups}>
         <div className="flex flex-col gap-4">

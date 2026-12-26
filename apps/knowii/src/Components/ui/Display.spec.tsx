@@ -27,32 +27,49 @@ describe('Breadcrumb', () => {
     expect(within(nav).getByText('Settings').closest('[aria-current]')).toHaveAttribute('aria-current', 'page');
   });
 
-  it('hides the middle of a long path on phones until the member asks for it (#909)', async () => {
-    render(
-      <Breadcrumb
-        items={[
-          { label: 'Home', href: '/dashboard' },
-          { label: 'My community', href: '/communities/mine' },
-          { label: 'General', href: '/communities/mine/general' },
-          { label: 'A post' },
-        ]}
-      />,
-    );
+  const path = [
+    { label: 'Home', href: '/dashboard' },
+    { label: 'My community', href: '/communities/mine' },
+    { label: 'General', href: '/communities/mine/general' },
+    { label: 'A post' },
+  ];
+  const isCollapsed = (label: string) => screen.getByText(label).closest('li')?.hasAttribute('data-collapsed');
+
+  it('keeps the parent and the open page on phones, and shows the full path on demand (#909, #1873)', async () => {
+    render(<Breadcrumb items={path} />);
     const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    // Only "My community" is between the first item and the parent of the open page
-    expect(within(nav).getByRole('link', { name: 'My community' }).closest('li')).toHaveAttribute('data-collapsed');
-    expect(within(nav).getByRole('link', { name: 'General' }).closest('li')).not.toHaveAttribute('data-collapsed');
+    expect(['Home', 'My community', 'General', 'A post'].map(isCollapsed)).toEqual([true, true, false, false]);
+    // The button takes the place of what it shows: first on the screen and first for the keyboard
+    const button = within(nav).getByRole('button', { name: 'Show the full path' });
+    expect(within(nav).getAllByRole('listitem')[0]).toContainElement(button);
 
-    await userEvent.click(within(nav).getByRole('button', { name: 'Show the full path' }));
+    await userEvent.click(button);
 
-    expect(within(nav).getByRole('link', { name: 'My community' }).closest('li')).not.toHaveAttribute('data-collapsed');
+    expect(['Home', 'My community', 'General', 'A post'].map(isCollapsed)).toEqual([false, false, false, false]);
     expect(within(nav).queryByRole('button', { name: 'Show the full path' })).toBeNull();
-    expect(within(nav).getByRole('link', { name: 'My community' })).toHaveFocus();
+    expect(within(nav).getByRole('link', { name: 'Home' })).toHaveFocus();
   });
 
-  it('keeps a short path complete', () => {
-    render(<Breadcrumb items={[{ label: 'Home', href: '/dashboard' }, { label: 'My community', href: '/c' }, { label: 'About' }]} />);
+  it('keeps a path of two items complete', () => {
+    render(<Breadcrumb items={[{ label: 'Home', href: '/dashboard' }, { label: 'My community' }]} />);
     expect(screen.queryByRole('button', { name: 'Show the full path' })).toBeNull();
+    expect(isCollapsed('Home')).toBe(false);
+    // A long name of the community never takes the room of "Home"
+    expect(screen.getByText('Home').closest('li')).toHaveClass('max-md:shrink-0');
+  });
+
+  it('keeps the open page for screen readers only on phones when the page shows its own title (#1873)', async () => {
+    const { rerender } = render(<Breadcrumb items={path} />);
+    const current = () => screen.getByText('A post').closest('li');
+    expect(current()).not.toHaveClass('max-md:sr-only');
+
+    rerender(<Breadcrumb items={path} titleInContent />);
+    expect(current()).toHaveClass('max-md:sr-only');
+    expect(screen.getByText('A post').closest('[aria-current]')).toHaveAttribute('aria-current', 'page');
+
+    // The full path is the whole path
+    await userEvent.click(screen.getByRole('button', { name: 'Show the full path' }));
+    expect(current()).not.toHaveClass('max-md:sr-only');
   });
 });
 

@@ -137,6 +137,7 @@ export default function ModerationIndexPage({ community, spaceGroups, status, ca
       browserPageTitle={`${MODERATION_WORDS.queueTitle} - ${community.name}`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
+      titleInContent
     >
       <CommunityShell community={community} spaceGroups={spaceGroups}>
         <div ref={listRef} className="flex flex-col gap-6">

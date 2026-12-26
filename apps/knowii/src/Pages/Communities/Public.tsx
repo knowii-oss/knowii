@@ -31,7 +31,7 @@ export default function PublicCommunityPage({ community, spaceGroups, newestPost
   const breadcrumbItems: BreadcrumbItem[] = [{ label: community.name, icon: <CommunityIcon visibility={community.visibility} /> }];
 
   return (
-    <AppLayout browserPageTitle={community.name} breadcrumbItems={breadcrumbItems} breadcrumbHome={breadcrumbHome()}>
+    <AppLayout browserPageTitle={community.name} breadcrumbItems={breadcrumbItems} breadcrumbHome={breadcrumbHome()} titleInContent>
       <CommunityShell community={community} spaceGroups={spaceGroups} contentWidth="readable">
         <div className="flex flex-col gap-6">
           <section aria-labelledby="community-name" className="flex flex-col gap-3">

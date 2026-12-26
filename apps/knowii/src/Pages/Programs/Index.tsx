@@ -57,6 +57,7 @@ export default function ProgramsPage({ community, spaceGroups, programs, canMana
         { label: PROGRAM_WORDS.title, icon: <FaRoute aria-hidden="true" /> },
       ]}
       breadcrumbHome={breadcrumbHome()}
+      titleInContent
     >
       <CommunityShell community={community} spaceGroups={spaceGroups}>
         <div className="flex flex-col gap-8">

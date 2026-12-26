@@ -250,7 +250,7 @@
 }
 
 @utility page-content-boundaries {
-  @apply page-container mt-6 md:mt-10 lg:mt-12;
+  @apply page-container mt-4 md:mt-10 lg:mt-12;
 }
 
 /*

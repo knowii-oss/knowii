@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import {
   API_TOKENS_URL,
@@ -47,6 +47,7 @@ import {
   LinkButton,
   NavItem,
 } from '@/Components/ui';
+import { TitleBarEndContext } from './title-bar-end';
 
 // A message after a redirect explains why the member landed here: it stays longer than a usual toast
 const FLASH_TOAST_LIFE = 8000;
@@ -57,6 +58,10 @@ interface Props {
   breadcrumbItems?: BreadcrumbItem[];
   breadcrumbHome?: BreadcrumbItem;
   pageActions?: ReactElement | null;
+  /**
+   * The page shows its own title at the top of its content. On a phone, the title bar then does not repeat it (#1873)
+   */
+  titleInContent?: boolean;
   /**
    * wide (default): the full page frame, for lists, grids and community pages. form: a narrower centered column, for
    * the settings pages (#1264), so that forms do not stretch over a large screen.
@@ -80,6 +85,10 @@ export default function AppLayout(props: Props) {
   const breadcrumbHome = isVisitor && props.breadcrumbHome ? { ...props.breadcrumbHome, href: HOME_URL } : props.breadcrumbHome;
 
   const [mainMenuVisible, setMainMenuVisible] = useState(false);
+  // React renders again with the element before the browser paints: the bar never shows without the button of its end
+  const [titleBarEnd, setTitleBarEnd] = useState<HTMLElement | null>(null);
+  const pageActions = props.pageActions ?? null;
+  const titleBar = useMemo(() => ({ end: titleBarEnd, actions: pageActions }), [titleBarEnd, pageActions]);
   // The "Catch up" entry of the user menu shows while the card has a date, until the member clears it (#1476)
   const catchUpSince = useActiveCatchUp(page.props.catchUp?.since);
 
@@ -137,10 +146,12 @@ export default function AppLayout(props: Props) {
           {isVisitor ? (
             // A visitor has no menu and no dashboard: the way in, and the theme switch of the header
             <>
-              <LinkButton href={route(LOGIN_URL)} variant="secondary">
+              <LinkButton href={route(LOGIN_URL)} variant="secondary" className="max-md:h-11 max-md:px-3">
                 Sign in
               </LinkButton>
-              <LinkButton href={route(REGISTER_URL)}>Sign up</LinkButton>
+              <LinkButton href={route(REGISTER_URL)} className="max-md:h-11 max-md:px-3">
+                Sign up
+              </LinkButton>
             </>
           ) : (
             <>
@@ -151,6 +162,7 @@ export default function AppLayout(props: Props) {
               <Button
                 variant="secondary"
                 iconOnly
+                className="max-md:size-11"
                 aria-label="Open the main menu"
                 aria-expanded={mainMenuVisible}
                 onClick={() => setMainMenuVisible(true)}
@@ -178,7 +190,7 @@ export default function AppLayout(props: Props) {
               <DropdownMenu
                 label="Open the user menu"
                 trigger={<Avatar name={user?.name} imageUrl={user?.avatar_url} size="md" />}
-                triggerClassName="rounded-full"
+                triggerClassName="justify-center rounded-full max-md:size-11"
                 header={
                   <div className="flex items-center gap-3">
                     <Avatar name={user?.name} imageUrl={user?.avatar_url} size="lg" />
@@ -277,19 +289,23 @@ export default function AppLayout(props: Props) {
         {!isVisitor && <TimeZoneAsk />}
 
         <div className="border-b border-border bg-surface">
-          <div className="page-container flex justify-center py-3">
+          <div className="page-container flex justify-center py-3 max-md:py-0">
             <PageTitle
               pageTitle={props.pageTitle}
               breadcrumbItems={props.breadcrumbItems}
               home={breadcrumbHome}
               pageActions={props.pageActions}
+              titleInContent={props.titleInContent}
+              endRef={setTitleBarEnd}
             />
           </div>
         </div>
 
         <PageContentWrapper width={props.contentWidth} fillsScreen={props.fillsScreen}>
           {/* A failing page keeps the header, the navigation and the footer; a visit to another URL clears the error */}
-          <ErrorBoundary resetKey={page.url}>{props.children}</ErrorBoundary>
+          <TitleBarEndContext value={titleBar}>
+            <ErrorBoundary resetKey={page.url}>{props.children}</ErrorBoundary>
+          </TitleBarEndContext>
         </PageContentWrapper>
 
         {props.fillsScreen ? (

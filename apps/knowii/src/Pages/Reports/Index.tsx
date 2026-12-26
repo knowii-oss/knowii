@@ -56,6 +56,7 @@ export default function UserReportsPage({ view, reports, decisions, nextOffset }
       browserPageTitle={REPORT_WORDS.yourReports}
       breadcrumbItems={[{ label: REPORT_WORDS.yourReports }]}
       breadcrumbHome={breadcrumbHome()}
+      titleInContent
       contentWidth="form"
     >
       <div className="flex flex-col gap-6">

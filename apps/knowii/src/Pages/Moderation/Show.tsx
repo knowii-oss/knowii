@@ -70,7 +70,12 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
   ];
 
   return (
-    <AppLayout browserPageTitle={`${title} - ${community.name}`} breadcrumbItems={breadcrumbItems} breadcrumbHome={breadcrumbHome()}>
+    <AppLayout
+      browserPageTitle={`${title} - ${community.name}`}
+      breadcrumbItems={breadcrumbItems}
+      breadcrumbHome={breadcrumbHome()}
+      titleInContent
+    >
       <CommunityShell community={community} spaceGroups={spaceGroups} contentWidth="readable">
         <div className="flex flex-col gap-8">
           <div className="flex flex-col gap-2">

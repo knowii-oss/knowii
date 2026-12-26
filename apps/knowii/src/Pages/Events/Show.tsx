@@ -187,6 +187,7 @@ export default function EventPage({
       browserPageTitle={`${event.title} - ${space.name} - ${community.name}`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
+      titleInContent
     >
       <CommunityShell community={community} spaceGroups={spaceGroups} activeSpaceCuid={space.cuid} contentWidth="readable">
         <article aria-labelledby="event-title" className="flex flex-col gap-6">
