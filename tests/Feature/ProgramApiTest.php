@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Programs\ProgramInputRules;
+use App\Actions\Programs\ProgramPathInputRules;
 use App\Actions\Programs\ProgramPublication;
 use App\Actions\Programs\SaveProgramPath;
 use App\ApiRoutes;
@@ -84,6 +85,9 @@ test('the list comes in pages, by the position', function () {
 
 test('a program that the person does not see answers as one that does not exist, on every route', function (string $method, string $rest, array $body) {
     $foreign = Program::factory()->published()->create();
+    // The same person owns the other community too
+    $own = Program::factory()->published()->create(['community_id' => Community::factory()->create(['owner_id' => $this->c['owner']->id])->id]);
+    programCall('owner', 'GET', programUrl($own, community: $own->community))->assertOk();
     $unknown = programCall('owner', $method, programUrl('abcdefghijklmnopqrstuvwx', $rest), $body)->assertNotFound()->getContent();
 
     $answers = [
@@ -91,11 +95,13 @@ test('a program that the person does not see answers as one that does not exist,
         'a draft, for a moderator without the right' => programCall('moderator', $method, programUrl($this->draft, $rest), $body),
         'a published program, for a person who is not a member' => programCall('outsider', $method, programUrl($this->published, $rest), $body),
         'a program of another community' => programCall('owner', $method, programUrl($foreign, $rest), $body),
+        'a program of another community of the person' => programCall('owner', $method, programUrl($own, $rest), $body),
     ];
     foreach ($answers as $case => $answer) {
         expect($answer->status())->toBe(404, $case)->and($answer->getContent())->toBe($unknown, $case);
     }
-    expect(Program::query()->count())->toBe(4);
+    expect(Program::query()->count())->toBe(5)
+        ->and($own->fresh()->only(['title', 'state', 'version']))->toBe($own->only(['title', 'state', 'version']));
 })->with([
     'read' => ['GET', '', []],
     'change' => ['PATCH', '', ['title' => 'Another title']],
@@ -206,6 +212,32 @@ test('a refusal of the shape names the field, with a 400', function () {
     programCall('owner', 'PUT', programUrl($this->draft, '/path'), ['stages' => [['steps' => [['target' => ['type' => 'link', 'url' => 'javascript:alert(1)'], 'title' => 'x']]]]])->assertStatus(400)
         ->assertJsonPath('errors', ['stages.0.steps.0.target.url' => [__('validation.url', ['attribute' => 'address'])]]);
 });
+
+test('a target without a type is refused, for a step to a page and for a link', function (string $kind, array $words, ?array $target) {
+    $stage = ProgramStage::factory()->ofProgram($this->draft)->create();
+    $step = $kind === 'page'
+        ? ProgramStep::factory()->inStage($stage)->toPage(Page::factory()->inSpace($this->space)->create())->create()
+        : ProgramStep::factory()->inStage($stage)->create();
+
+    $before = $step->fresh()->getAttributes();
+    $place = 'stages.0.steps.0.target';
+    $answer = programCall('owner', 'PUT', programUrl($this->draft, '/path'), ['stages' => [['cuid' => $stage->cuid, 'steps' => [['cuid' => $step->cuid, 'target' => $target, ...$words]]]]])->assertStatus(400);
+
+    expect($answer->json('errors'))->toBe([$place => [ProgramPathInputRules::FIELDS_OF_A_TARGET]])
+        ->and($step->fresh()->getAttributes())->toBe($before)
+        ->and($this->draft->fresh()->version)->toBe(1);
+})->with(['page', 'link'])->with(['with a title' => [['title' => 'Words']], 'without a title' => [[]]])->with(['an empty target' => [[]], 'null' => [null]]);
+
+test('an entry with a field that is not known gets the list of the fields', function (array $stage, string $place, string $words) {
+    $errors = programCall('owner', 'PUT', programUrl($this->draft, '/path'), ['stages' => [$stage]])->assertStatus(400)->json('errors');
+
+    expect(array_keys($errors))->toBe([$place])
+        ->and($errors[$place])->toBe([$words]);
+})->with([
+    'a stage' => [['steps' => [], 'position' => 1], 'stages.0', 'A stage takes these fields only: cuid, title, text, result, steps'],
+    'a step' => [['steps' => [['cuid' => 'abcdefghijklmnopqrstuvwx', 'type' => 'page']]], 'stages.0.steps.0', 'A step takes these fields only: cuid, target, title, minutes, required, only_if'],
+    'a target' => [['steps' => [['target' => ['type' => 'page', 'cuid' => 'abcdefghijklmnopqrstuvwx', 'slug' => 'the-guide']]]], 'stages.0.steps.0.target', ProgramPathInputRules::FIELDS_OF_A_TARGET],
+]);
 
 test('a program gives no access: a page answers the same before, with and after a program that holds it', function (string $role) {
     $hidden = Space::factory()->inGroup($this->group)->create(['type' => 'pages', 'visibility' => KnowiiSpaceVisibility::Groups]);

@@ -21,6 +21,8 @@ use Illuminate\Validation\ValidationException;
  */
 final class ProgramPathInputRules
 {
+    public const string FIELDS_OF_A_TARGET = 'A target takes these fields only: type, and cuid for a page or url for a link';
+
     /**
      * The names of the fields in the messages that have no words of their own
      */
@@ -45,6 +47,16 @@ final class ProgramPathInputRules
     ];
 
     /**
+     * The messages for an entry of another shape: a field that is not known, or no object at all
+     */
+    private const array MESSAGES = [
+        'stages.*.array' => 'A stage takes these fields only: cuid, title, text, result, steps',
+        'stages.*.steps.*.array' => 'A step takes these fields only: cuid, target, title, minutes, required, only_if',
+        'stages.*.steps.*.target.array' => self::FIELDS_OF_A_TARGET,
+        'stages.*.steps.*.target.min' => self::FIELDS_OF_A_TARGET,
+    ];
+
+    /**
      * The stages of the body, with clean texts, and the version that the client read
      *
      * @param  array<mixed>  $input
@@ -59,7 +71,7 @@ final class ProgramPathInputRules
         self::clean($input);
 
         $step = 'stages.*.steps.*.';
-        /** @var array{stages: array<int, array{steps: array<int, StepEntry>}>, expected_version?: int|string} $validated */
+        /** @var array{stages: list<StageEntry>, expected_version?: int|string} $validated */
         $validated = Validator::make($input, [
             ...ProgramInputRules::expectedVersion(),
             // The whole path: a stage or a step that is not in it goes
@@ -72,8 +84,8 @@ final class ProgramPathInputRules
             'stages.*.steps' => ['present', 'array', 'list'],
             'stages.*.steps.*' => ['array:cuid,target,title,minutes,required,only_if'],
             $step.'cuid' => ['sometimes', 'bail', 'string', 'regex:'.Constants::CUID_PATTERN],
-            // Without a target, a stored step keeps its own
-            $step.'target' => ['bail', 'required_without:'.$step.'cuid', 'array:type,cuid,url'],
+            // Without a target, a stored step keeps its own. An empty one is a mistake: the rule of the type sees it as none
+            $step.'target' => ['bail', 'required_without:'.$step.'cuid', 'array:type,cuid,url', 'min:1'],
             $step.'target.type' => ['bail', 'required_with:'.$step.'target', 'string', 'in:'.KnowiiProgramStepKind::Page->value.','.KnowiiProgramStepKind::Link->value],
             $step.'target.cuid' => ['bail', 'required_if:'.$step.'target.type,'.KnowiiProgramStepKind::Page->value, 'prohibited_unless:'.$step.'target.type,'.KnowiiProgramStepKind::Page->value, 'string', 'regex:'.Constants::CUID_PATTERN],
             $step.'target.url' => ['bail', 'required_if:'.$step.'target.type,'.KnowiiProgramStepKind::Link->value, 'prohibited_unless:'.$step.'target.type,'.KnowiiProgramStepKind::Link->value, 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_SPACE_URL],
@@ -81,19 +93,9 @@ final class ProgramPathInputRules
             $step.'minutes' => ['sometimes', 'nullable', 'bail', new WholeNumber, 'integer', 'min:1', 'max:'.Constants::MAX_PROGRAM_STEP_MINUTES],
             $step.'required' => ['sometimes', 'boolean:strict'],
             $step.'only_if' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_PROGRAM_STEP_ONLY_IF],
-        ], [], self::ATTRIBUTES)->validate();
+        ], self::MESSAGES, self::ATTRIBUTES)->validate();
 
-        // The validator builds its lists field by field: an entry without the first field comes after the others. The keys
-        // are the places of the body
-        ksort($validated['stages']);
-        $stages = [];
-        foreach ($validated['stages'] as $stage) {
-            ksort($stage['steps']);
-            $stage['steps'] = array_values($stage['steps']);
-            $stages[] = $stage;
-        }
-
-        return ['stages' => $stages, ProgramInputRules::FIELD_EXPECTED_VERSION => $validated[ProgramInputRules::FIELD_EXPECTED_VERSION] ?? null];
+        return ['stages' => $validated['stages'], ProgramInputRules::FIELD_EXPECTED_VERSION => $validated[ProgramInputRules::FIELD_EXPECTED_VERSION] ?? null];
     }
 
     /**
