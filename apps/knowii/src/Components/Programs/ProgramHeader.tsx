@@ -21,6 +21,10 @@ export interface ProgramHeaderProps {
    */
   titleId: string;
   /**
+   * `h2` in the editor, which has its own title
+   */
+  titleAs?: 'h1' | 'h2';
+  /**
    * What the person does with the program (#1864). Without it, the page is only to read: the editor shows the start all the same
    */
   follow?: ProgramFollow | undefined;
@@ -31,7 +35,7 @@ export interface ProgramHeaderProps {
  * first, in this order. The rest of the text comes after the action. On a phone, the title comes before the line of the team
  * (#1873).
  */
-export function ProgramHeader({ community, program, titleId, follow }: ProgramHeaderProps) {
+export function ProgramHeader({ community, program, titleId, titleAs: Title = 'h1', follow }: ProgramHeaderProps) {
   const closed = program.counts.closed ?? 0;
   const isCompleted = Boolean(program.progress?.completed_at);
   const isStarted = Boolean(program.progress?.started_at);
@@ -45,7 +49,7 @@ export function ProgramHeader({ community, program, titleId, follow }: ProgramHe
               {program.emoji}
             </span>
           )}
-          <h1
+          <Title
             id={titleId}
             className={cn(
               'min-w-0 font-extrabold tracking-tight wrap-break-word',
@@ -61,7 +65,7 @@ export function ProgramHeader({ community, program, titleId, follow }: ProgramHe
               </span>
             )}
             <span dir="auto">{program.title}</span>
-          </h1>
+          </Title>
         </div>
         {program.outcome && (
           <p className="text-xl leading-snug wrap-break-word">

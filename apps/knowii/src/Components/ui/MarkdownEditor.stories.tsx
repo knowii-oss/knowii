@@ -232,7 +232,7 @@ export const KeyboardPath: Story = {
 
 /**
  * `compact`, for the message field of a chat: where the editor has little room (its container is under 36rem wide, or the
- * window is under 36rem high), it is one row. The button "Formatting and preview" (`aria-expanded`) shows the tabs, the
+ * window is under 50rem high), it is one row. The button "Formatting and preview" (`aria-expanded`) shows the tabs, the
  * toolbar and the Markdown hint, and the field grows with its text. The place gives the container: an element with the class
  * `@container` around the editor. With more room, the editor is the usual one.
  */

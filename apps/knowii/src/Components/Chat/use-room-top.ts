@@ -36,7 +36,8 @@ export function useRoomTop(room: RefObject<HTMLElement | null>): void {
 }
 
 /**
- * The rest of the window under the top of the room, less 1rem; at least 20rem, and then the page scrolls. 30 % of the window
- * is above the room until it is measured
+ * The rest of the window under the top of the room, less 1rem; at least 22rem, and then the page scrolls. 30 % of the window
+ * is above the room until it is measured. The room is a container: at its smallest height, its message field is one row
+ * (`compact-editor`)
  */
-export const ROOM_HEIGHT = 'h-[calc(100dvh-var(--room-top,30dvh)-1rem)] min-h-80';
+export const ROOM_HEIGHT = 'h-[calc(100dvh-var(--room-top,30dvh)-1rem)] min-h-88 md:[container:room/size]';

@@ -24,13 +24,17 @@
 
 /*
  * compact-editor: variant, for a text editor with little room (#1582): its place is narrow (a phone, a side panel), or the
- * window is low (the keyboard of a phone is open, a phone on its side, a large zoom).
+ * window is low (the screen of a small laptop, the keyboard of a phone is open, a phone on its side, a large zoom), or its
+ * chat room has its smallest height (22rem, `ROOM_HEIGHT`).
  */
 @custom-variant compact-editor {
   @container (width < 36rem) {
     @slot;
   }
-  @media (height < 36rem) {
+  @media (height < 50rem) {
+    @slot;
+  }
+  @container room (height <= 22rem) {
     @slot;
   }
 }

@@ -70,6 +70,8 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
 
   it('makes an editor compact in a narrow place, and in a low window', () => {
     expect(css).toContain(compact('@container (width < 36rem) { .compact-editor\\:hidden { display: none; } }'));
-    expect(css).toContain(compact('@media (height < 36rem) { .compact-editor\\:hidden { display: none; } }'));
+    expect(css).toContain(compact('@media (height < 50rem) { .compact-editor\\:hidden { display: none; } }'));
+    // The smallest height of a room (`ROOM_HEIGHT`)
+    expect(css).toContain(compact('@container room (height <= 22rem) { .compact-editor\\:hidden { display: none; } }'));
   });
 });

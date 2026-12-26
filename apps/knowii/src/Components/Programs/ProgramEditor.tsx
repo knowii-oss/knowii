@@ -330,7 +330,7 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
         </div>
       ) : (
         <article aria-labelledby={`${id}-preview`} className="flex flex-col gap-10">
-          <ProgramHeader community={community} program={preview} titleId={`${id}-preview`} />
+          <ProgramHeader community={community} program={preview} titleId={`${id}-preview`} titleAs="h2" />
           {preview.stages?.[0] && <ProgramSteps community={community} stage={preview.stages[0]} program={preview} />}
         </article>
       )}
