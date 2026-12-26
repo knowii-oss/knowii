@@ -1,3 +1,4 @@
+import { isolate } from '@knowii/common';
 import { sentence } from '@/Components/ui';
 
 export type FreePreviewKind = 'lesson' | 'page';
@@ -8,7 +9,7 @@ export type FreePreviewKind = 'lesson' | 'page';
 export const FREE_PREVIEW_WORDS = {
   label: 'Free preview',
   kind: { lesson: 'Lesson', page: 'Page' },
-  more: (title: string) => `More for: ${title}`,
+  more: (title: string) => `More for: ${isolate(title)}`,
   make: 'Make it a free preview',
   takeAway: 'Take the free preview away',
   question: (kind: FreePreviewKind) => `Make this ${kind} a free preview?`,
