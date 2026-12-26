@@ -10,6 +10,12 @@ import { WithModerationRules } from '@/test-utils/moderation-rules';
 import { Toaster } from '@/Components/ui';
 import { CommentSection } from './CommentSection';
 
+const shared = vi.hoisted(() => ({ notifications: null as unknown }));
+vi.mock('@/Components/Notifications/NotificationsProvider', async (original) => ({
+  ...(await original<object>()),
+  useNotificationsOptional: () => shared.notifications,
+}));
+
 const PAGE = 4;
 const subject = { communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' };
 const api = knowiiApiClient.communities.comments;
@@ -73,7 +79,7 @@ let list: MockInstance<typeof api.list>;
 let pageOf: MockInstance<typeof api.pageOf>;
 const scroll = vi.fn();
 
-function open() {
+function open(onCommentsChange = vi.fn()) {
   const first = pageAt(0);
   render(
     <AppDataProvider>
@@ -85,6 +91,7 @@ function open() {
         currentUserCuid="ada"
         canComment={true}
         canModerate={false}
+        onCommentsChange={onCommentsChange}
       />
       <Toaster />
     </AppDataProvider>,
@@ -142,6 +149,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   scroll.mockClear();
+  shared.notifications = null;
 });
 
 describe('a link to a comment of a later page (ADR 0073)', () => {
@@ -181,6 +189,85 @@ describe('a link to a comment of a later page (ADR 0073)', () => {
     expect(document.querySelectorAll('#comment-d')).toHaveLength(1);
     expect(document.getElementById('comment-d')).toHaveAccessibleName('Comment by Ada');
     expect(more()).toBeInTheDocument();
+  });
+
+  it('has one element with the anchor of a third page while two buttons can load comments', async () => {
+    startHistoryMoves();
+    goTo('d');
+    open();
+    await waitFor(() => expect(document.getElementById('comment-d')).toHaveFocus());
+    const answer = holdPageOf();
+
+    act(() => {
+      goTo('z5');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+
+    expect(more()).toBeInTheDocument();
+    expect(document.querySelectorAll('#comment-z5')).toHaveLength(1);
+    expect(document.getElementById('comment-z5')).toContainElement(between());
+    await answer();
+    expect(document.getElementById('comment-z5')).toHaveAccessibleName('Comment by Ada');
+  });
+
+  it('says that comments are not loaded while there is a hole, also with the last comment on the screen', async () => {
+    const registerCommentPages = vi.fn();
+    shared.notifications = { registerCommentPages, seeLines: vi.fn() };
+    const onCommentsChange = vi.fn();
+    goTo('z5');
+    open(onCommentsChange);
+
+    await waitFor(() => expect(document.getElementById('comment-z5')).toHaveFocus());
+
+    expect(more()).not.toBeInTheDocument();
+    expect(onCommentsChange).toHaveBeenLastCalledWith(expect.anything(), false, 17);
+    expect(registerCommentPages).toHaveBeenLastCalledWith(expect.any(Function));
+  });
+
+  it('does not move for the answer of an older "#"', async () => {
+    goTo('d');
+    const answer = holdPageOf();
+    open();
+    act(() => {
+      goTo('a1');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(document.getElementById('comment-a1')).toHaveFocus();
+    scroll.mockClear();
+
+    await answer();
+
+    expect(document.getElementById('comment-a1')).toHaveFocus();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it('loads the comments again one time after the events that come during a load, and shows the newest answer', async () => {
+    open();
+    const answers: (() => void)[] = [];
+    list.mockImplementation((_subject, offset = 0, limit) => {
+      const data = pageAt(offset, limit);
+      return new Promise((resolve) => answers.push(() => resolve({ ok: true, message: '', data })));
+    });
+    const event = () =>
+      act(() => emitSocketEvent('community.community.space.space', 'space.comment.created', { space_cuid: 'space', post_cuid: 'post' }));
+
+    event();
+    rows.splice(1, 0, row('a0', 'a'));
+    event();
+    event();
+    expect(answers).toHaveLength(1);
+
+    await act(async () => answers[0]?.());
+    expect(shown()).not.toContain('a0');
+    expect(answers).toHaveLength(2);
+    await act(async () => answers[1]?.());
+    expect(shown()).toContain('a0');
+    expect(answers).toHaveLength(2);
+
+    // The next event loads again
+    event();
+    expect(answers).toHaveLength(3);
   });
 
   it('keeps it on the screen when a live update adds comments before it, and loads only what the page shows', async () => {
