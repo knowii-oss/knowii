@@ -89,7 +89,7 @@ test('the numbers of a list take two queries, for each number of programs', func
         $programs = Program::query()->get();
         DB::flushQueryLog();
         DB::enableQueryLog();
-        ProgramPaths::counts($this->c['member'], $programs, false);
+        ProgramPaths::counts($this->c['member'], $programs);
         DB::disableQueryLog();
         expect(DB::getQueryLog())->toHaveCount(2);
     }

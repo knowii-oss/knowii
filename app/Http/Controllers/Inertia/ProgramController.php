@@ -66,7 +66,7 @@ class ProgramController extends Controller
                 $states = $manages ? [KnowiiProgramState::Published, KnowiiProgramState::Draft] : [KnowiiProgramState::Published];
                 $programs = $community->programs()->whereIn('state', $states)->orderBy('position')->orderBy('id')->get();
                 $programs->each(static fn (Program $program) => $program->setRelation('community', $community));
-                ProgramPaths::counts($reader, $programs, $manages);
+                ProgramPaths::counts($reader, $programs);
                 ProgramProgress::dates($reader, $programs);
                 $programs->each(static function (Program $program) use ($manages): void {
                     $program->readerManages = $manages;

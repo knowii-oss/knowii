@@ -68,7 +68,7 @@ final readonly class ProgramContext
             ->orderByRaw('programs.slug = ? DESC', [$asked])
             ->orderByDesc('program_enrolments.last_activity_at')->orderByDesc('program_enrolments.id')
             ->select(['programs.*', 'program_steps.id AS step_id', 'program_steps.required AS step_required', 'program_steps.space_id AS step_space_id'])
-            ->selectRaw('ARRAY('.self::upTo().' AND '.StepsOnHold::shown('other').') AS steps_until')
+            ->selectRaw('ARRAY('.self::upTo().' AND '.StepsOnHold::there('other').') AS steps_until')
             ->selectRaw('ARRAY('.self::upTo().' AND (other.event_id IS NOT NULL OR other.space_id IS NOT NULL)) AS steps_with_a_state')
             ->first();
         if ($found === null || Gate::forUser($reader)->denies('view', $found->setRelation('community', $community))) {
