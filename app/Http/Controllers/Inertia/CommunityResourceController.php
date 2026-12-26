@@ -9,6 +9,7 @@ use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Support\CommentThread;
 use App\Support\Markdown;
+use App\Support\ProgramContext;
 use App\Support\SpaceAccess;
 use App\Support\SpaceTree;
 use App\Support\UnseenOnPage;
@@ -40,6 +41,9 @@ class CommunityResourceController extends Controller
         $isMember = $request->user()?->belongsToCommunity($community) ?? false;
         $resource = $space->resources()->where('slug', $resourceSlug)->with($isMember ? ['curator', 'resource', 'capture', 'space'] : ['curator', 'resource', 'space'])->firstOrFail();
 
+        $beside = ProgramContext::of($request->user(), $community, $resource, $request->query('program'));
+        $beside->followVisit($request);
+
         JsonResource::withoutWrapping();
         $comments = CommentThread::page($resource, CommentThread::firstPage(), $request->user());
 
@@ -52,6 +56,7 @@ class CommunityResourceController extends Controller
             'resource' => $resource->toResource(),
             // The captured article (#1247): members of the community only, never visitors (ADR 0018)
             'article' => $isMember ? $this->article($resource) : null,
+            ...$beside->toProps(),
             // Comments on the resource (#1034)
             'comments' => $comments['items']->toResourceCollection(),
             // The pagination of the comments (ADR 0073): the page loads the next ones

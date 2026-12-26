@@ -8,8 +8,9 @@ use App\Models\ProgramStep;
 /**
  * The numbers of a program (#1862): the one place that makes them, so a card and the page of a program always say the same.
  *
- * Only required steps count, a closed one too: the total of a program does not depend on what a person can open. A step that
- * lost its target does not count.
+ * Only required steps count, a closed one too, whatever happens to its target. A step that lost its target does not count, nor
+ * one that is not shown because its event is a draft, nor an open one that nobody can do now (ProgramStep::isOnHold): so the
+ * total is the one of its reader (#1865, design 4.2).
  */
 final readonly class ProgramCounts
 {
@@ -28,7 +29,7 @@ final readonly class ProgramCounts
      */
     public static function countsStep(ProgramStep $step): bool
     {
-        return $step->required && ! $step->hasLostItsTarget() && $step->view?->isGone !== true;
+        return $step->required && ! $step->hasLostItsTarget() && $step->view?->isGone !== true && $step->view?->isDraft() !== true && ! $step->isOnHold();
     }
 
     /**

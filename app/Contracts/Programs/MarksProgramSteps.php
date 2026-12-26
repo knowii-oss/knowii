@@ -18,16 +18,17 @@ interface MarksProgramSteps
     public function unmark(User $user, Program $program, string $stepCuid): void;
 
     /**
-     * "I know this already": mark every step of the stage that is open and not done.
+     * "I know this already": mark every required step of the stage that is open and that the person can do now, and every
+     * lesson of its courses. An event that did not start stays.
      *
-     * @return list<string> The cuids of the steps that this call marked
+     * @return array{steps: list<string>, lessons: list<string>} The cuids of the steps, and of the lessons of the courses among them, that this call marked
      */
     public function markStage(User $user, Program $program, string $stageCuid): array;
 
     /**
-     * Take back these steps of the stage.
+     * Take back these steps of the stage. Of a course, these lessons only.
      *
-     * @param  array<mixed>  $input  `steps`: the cuids that `markStage` gave
+     * @param  array<mixed>  $input  `steps` and `lessons`: the cuids that `markStage` gave
      */
     public function unmarkStage(User $user, Program $program, string $stageCuid, array $input): void;
 }

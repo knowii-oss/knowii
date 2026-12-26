@@ -192,8 +192,40 @@ To open a step never marks it. To take a mark away asks for one thing: that it i
 One class gives one total for one reader, and every number on every screen comes from it: the line of facts, "5 of 12 steps done", "Step 4 of 12".
 
 1. A step counts when it is required and it is shown: its target exists, and its event is not a draft.
-2. A step that is open for the reader does not count while it cannot be done: a cancelled event, an event that is over without a replay, a course without a lesson.
-3. A step that is closed for the reader always counts. Its target decides nothing, so the total tells nothing about it. The page says how many are closed: a path with holes that are not named would promise too much.
+2. A step that is open for the reader and that they did not do does not count while it cannot be done: a cancelled event, an event that is over without a replay, a course without a lesson.
+3. A step that is closed for the reader always counts. Its target decides nothing, so the total tells nothing about it, also not by a number that changes. The page says how many are closed: a path with holes that are not named would promise too much.
+4. A mark never makes the progress go back: a step that the person did counts, also when its event is cancelled or over since. So an event that is over without a replay counts only for a person who marked it: "Were you there?"
+
+One table holds every case, for a required step. The tests of the count, of the completion, of "Continue" (4.3) and of "Next" (6.3) read it from one file, `apps/knowii/src/Components/Programs/step-cases.json`, and a test compares that file with this table.
+
+| The step                                     | Shown | Counts | "Continue" opens it | "Next" leads to it | The person can mark it |
+| -------------------------------------------- | ----- | ------ | ------------------- | ------------------ | ---------------------- |
+| A page that is left                          | yes   | yes    | yes                 | yes                | yes                    |
+| A page that is done                          | yes   | yes    | no                  | yes                | -                      |
+| A resource that is left                      | yes   | yes    | yes                 | yes                | yes                    |
+| A whole space that is left                   | yes   | yes    | yes                 | yes                | yes                    |
+| A course with a lesson that is left          | yes   | yes    | yes                 | yes                | no                     |
+| A course whose lessons are done              | yes   | yes    | no                  | yes                | -                      |
+| A course without a lesson                    | yes   | no     | no                  | no                 | no                     |
+| An event to come                             | yes   | yes    | no                  | yes                | no                     |
+| An event that runs now                       | yes   | yes    | yes                 | yes                | yes                    |
+| An event that is over, with a replay         | yes   | yes    | yes                 | yes                | yes                    |
+| An event that is over without a replay       | yes   | no     | no                  | no                 | yes                    |
+| The same, marked                             | yes   | yes    | no                  | yes                | -                      |
+| A cancelled event                            | yes   | no     | no                  | no                 | no                     |
+| The same, marked before                      | yes   | yes    | no                  | yes                | -                      |
+| An event that is a draft                     | no    | no     | no                  | no                 | no                     |
+| The same, marked before it was a draft again | no    | no     | no                  | no                 | -                      |
+| A step whose target was deleted              | no    | no     | no                  | no                 | no                     |
+| A closed page                                | yes   | yes    | no                  | no                 | no                     |
+| A closed event to come                       | yes   | yes    | no                  | no                 | no                     |
+| A closed event that is over without a replay | yes   | yes    | no                  | no                 | no                     |
+| A closed event that is cancelled             | yes   | yes    | no                  | no                 | no                     |
+| A closed event, marked before it closed      | yes   | yes    | no                  | no                 | -                      |
+| A closed course                              | yes   | yes    | no                  | no                 | no                     |
+| A closed course without a lesson             | yes   | yes    | no                  | no                 | no                     |
+
+A closed course has no state for the person who did all its lessons: "done" would say how many lessons it has now. The page says "You did 8 lessons here."
 
 A stage is done when its counting steps are done and it has one. The tick "I have the result" is the word of the person about the result. It does not decide on the stage.
 
