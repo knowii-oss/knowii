@@ -1,5 +1,5 @@
 import type { Community, Program } from '@knowii/common';
-import { COMMUNITY_ABOUT_URL } from '@knowii/common';
+import { COMMUNITY_ABOUT_URL, EDIT_PROGRAM_URL } from '@knowii/common';
 import type { BadgeVariant } from '@/Components/ui';
 import { Badge, buttonClasses, cn, LinkButton } from '@/Components/ui';
 import { firstOpenStep, firstWayIn, goneStepsOf, lockedSpaceHref, stepHost } from './program-steps';
@@ -27,7 +27,7 @@ export function ProgramHeader({ community, program, titleId }: ProgramHeaderProp
   const closed = program.counts.closed ?? 0;
   return (
     <header className="flex flex-col gap-6">
-      <TeamLine program={program} />
+      <TeamLine community={community} program={program} />
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-x-4 gap-y-3 @xl:flex-row @xl:items-start">
           {program.emoji !== '' && (
@@ -70,19 +70,29 @@ export function ProgramHeader({ community, program, titleId }: ProgramHeaderProp
 const STATE_VARIANTS: Record<NonNullable<Program['state']>, BadgeVariant> = { draft: 'warning', published: 'success', archived: 'neutral' };
 
 /**
- * For the people who write the programs only: who sees the program, and what they have to repair
+ * For the people who write the programs only: who sees the program, what they have to repair, and the way to the editor
  */
-function TeamLine({ program }: { program: Program }) {
+function TeamLine({ community, program }: Omit<ProgramHeaderProps, 'titleId'>) {
   if (program.state === undefined) {
     return null;
   }
   const gone = goneStepsOf(program);
   return (
-    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-      <Badge variant={STATE_VARIANTS[program.state]}>{PROGRAM_WORDS.states[program.state]}</Badge>
-      {program.state === 'draft' && <span>{PROGRAM_WORDS.draftNote}</span>}
-      {gone > 0 && <span>{PROGRAM_WORDS.goneSteps(gone)}</span>}
-    </p>
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <Badge variant={STATE_VARIANTS[program.state]}>{PROGRAM_WORDS.states[program.state]}</Badge>
+        {program.state === 'draft' && <span>{PROGRAM_WORDS.draftNote}</span>}
+        {gone > 0 && <span>{PROGRAM_WORDS.goneSteps(gone)}</span>}
+      </p>
+      <LinkButton
+        href={route(EDIT_PROGRAM_URL, { communitySlug: community.slug, programSlug: program.slug })}
+        variant="secondary"
+        size="sm"
+        className="h-11 sm:h-8"
+      >
+        {gone > 0 ? PROGRAM_WORDS.repair : PROGRAM_WORDS.edit}
+      </LinkButton>
+    </div>
   );
 }
 

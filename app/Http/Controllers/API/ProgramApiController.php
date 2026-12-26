@@ -130,7 +130,7 @@ class ProgramApiController extends Controller
      * deleted are in no number.
      *
      * The people who write the programs also get `state`, `version`, and for each step `own_title` (the title as the program
-     * gives it, or null) and `gone` (the target was deleted; the members do not get this step).
+     * gives it, or null), `target_title` (the title of the page; null for a link and a step that you cannot open) and `gone` (the target was deleted; the members do not get this step).
      *
      * `programs:read` is enough for the titles and the addresses of the open pages. Their text needs `pages:read`.
      *

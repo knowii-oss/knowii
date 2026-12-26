@@ -17,12 +17,12 @@ Who can do what in a community ([ADR 0017](../adr/0017-roles-with-configurable-m
 
 The owner and the admins switch these rights in the community settings ("Moderator rights"). Owners and admins always have them.
 
-| Right            | Default | What moderators can do with it                                                            |
-| ---------------- | ------- | ----------------------------------------------------------------------------------------- |
-| `manage_spaces`  | off     | Create, edit, move and delete space groups and spaces (all types), and write the programs |
-| `manage_members` | off     | Add members, change roles below their own, remove members (#1242)                         |
-| `pin_posts`      | on      | Pin and unpin posts                                                                       |
-| `delete_content` | on      | Delete the posts and comments of other members                                            |
+| Right            | Default | What moderators can do with it                                              |
+| ---------------- | ------- | --------------------------------------------------------------------------- |
+| `manage_spaces`  | off     | Create, edit, move and delete space groups, spaces (all types) and programs |
+| `manage_members` | off     | Add members, change roles below their own, remove members (#1242)           |
+| `pin_posts`      | on      | Pin and unpin posts                                                         |
+| `delete_content` | on      | Delete the posts and comments of other members                              |
 
 ## Abilities
 

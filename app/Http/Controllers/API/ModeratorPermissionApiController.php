@@ -25,7 +25,7 @@ class ModeratorPermissionApiController extends Controller
      *
      * @throws AuthenticationException
      */
-    #[BodyParameter('manage_spaces', description: 'Moderators create, edit, move and delete space groups and spaces', required: false, type: 'bool')]
+    #[BodyParameter('manage_spaces', description: 'Moderators create, edit, move and delete space groups, spaces and programs', required: false, type: 'bool')]
     #[BodyParameter('manage_members', description: 'Moderators add members, change roles and remove members (role hierarchy applies)', required: false, type: 'bool')]
     #[BodyParameter('pin_posts', description: 'Moderators pin and unpin posts', required: false, type: 'bool')]
     #[BodyParameter('delete_content', description: 'Moderators delete the posts and comments of others', required: false, type: 'bool')]

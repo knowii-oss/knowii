@@ -73,13 +73,22 @@ describe('the programs of a community (#1862)', () => {
     expect(screen.getByText('No programs yet')).toBeInTheDocument();
     expect(screen.getByText('Programs are guided paths through this community. You will find them here.')).toBeInTheDocument();
     expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'New program' })).toBeNull();
     expect(await violations()).toEqual([]);
   });
 
-  it('says to the people who write the programs what a program is', () => {
+  it('says to the people who write the programs what a program is, with the way to make one', async () => {
     show([], true);
 
     expect(screen.getByText(/A program is a guided path: a few steps, in order/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'New program' })).toHaveAttribute('href', '/programs.create/tests');
+    expect(await violations()).toEqual([]);
+  });
+
+  it.each([true, false])('has "New program" above the list for the people who write the programs only (%s)', (canManage) => {
+    show([listed('one', 'Notes that work')], canManage);
+
+    expect(screen.queryAllByRole('link', { name: 'New program' })).toHaveLength(canManage ? 1 : 0);
   });
 
   it('folds the drafts under the published programs', async () => {

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { AddressedPage } from './same-page';
-import { isSamePage, keepsShell, PAGES_THAT_KEEP_THE_SHELL } from './same-page';
+import { addressOfNewItem, isSamePage, keepsShell, PAGES_THAT_KEEP_THE_SHELL } from './same-page';
 
 const COMMUNITY = { cuid: 'harbour', name: 'Harbour' };
 const PLANS = { cuid: 'plans', name: 'Plans' };
@@ -60,6 +60,17 @@ describe('isSamePage', () => {
       post: { cuid: 'one', title: '' },
     });
     expect(isSamePage(before, after)).toBe(true);
+  });
+
+  it('is true for the address that a new item got at its first save, and for no other item', () => {
+    const fresh = pageOf('Programs/Edit', '/programs/new', { program: null });
+    const saved = pageOf('Programs/Edit', '/program/one/edit', { program: { cuid: 'one' } });
+    expect(isSamePage(fresh, saved)).toBe(false);
+
+    addressOfNewItem('/programs/new', `${window.location.origin}/program/one/edit`);
+    expect(isSamePage(fresh, saved)).toBe(true);
+    expect(isSamePage(fresh, pageOf('Programs/Edit', '/program/two/edit', { program: { cuid: 'two' } }))).toBe(false);
+    expect(isSamePage(fresh, { ...saved, component: 'Programs/Show' })).toBe(false);
   });
 });
 

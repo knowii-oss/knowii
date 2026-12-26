@@ -1,0 +1,178 @@
+import type { ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
+import { FaCheck, FaCircleExclamation, FaRotateLeft } from 'react-icons/fa6';
+import { Button } from '@/Components/ui';
+import type { Missing } from './path-editor';
+import type { SaveNote } from './use-program-draft';
+
+const lineLink = 'min-h-8 cursor-pointer text-left text-sm text-secondary-text underline underline-offset-2 max-sm:min-h-11';
+
+export interface SaveBarProps {
+  /**
+   * The members see the program: one button, "Save"
+   */
+  isPublic: boolean;
+  isNew: boolean;
+  dirty: boolean;
+  hasSteps: boolean;
+  busy: 'save' | 'publish' | null;
+  note: SaveNote | null;
+  /**
+   * What the last change of the path did, with a number that changes each time
+   */
+  message: { text: string; turn: number };
+  /**
+   * The lines to repair, once the person asked to publish
+   */
+  missing: Missing[];
+  /**
+   * What "Undo" takes back. Undefined: nothing
+   */
+  undoText: string | undefined;
+  saveId: string;
+  onUndo: () => void;
+  onRepair: (line: Missing) => void;
+  onSave: () => void;
+  onPublish: () => void;
+  /**
+   * The person can look at the changes of the other manager again
+   */
+  onShowConflict: (() => void) | undefined;
+}
+
+/**
+ * The end of the editor (#1863): what happened last, "Undo", what is missing, and the save. It stays in view on a screen of
+ * some height, and there the browser scrolls a field that gets the focus to a place above it
+ */
+export function SaveBar(props: SaveBarProps) {
+  const {
+    isPublic,
+    isNew,
+    dirty,
+    hasSteps,
+    busy,
+    note,
+    message,
+    missing,
+    undoText,
+    saveId,
+    onUndo,
+    onRepair,
+    onSave,
+    onPublish,
+    onShowConflict,
+  } = props;
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = bar.current;
+    if (!element) {
+      return;
+    }
+    const root = document.documentElement;
+    const makeRoom = () => {
+      const isSticky = getComputedStyle(element).position === 'sticky';
+      root.style.scrollPaddingBottom = isSticky ? `${Math.ceil(element.offsetHeight + 16)}px` : '';
+    };
+    const observer = new ResizeObserver(makeRoom);
+    observer.observe(element);
+    window.addEventListener('resize', makeRoom);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', makeRoom);
+      root.style.scrollPaddingBottom = '';
+    };
+  }, []);
+
+  const status: ReactNode =
+    note !== null ? (
+      <>
+        {note.kind === 'saved' ? (
+          <FaCheck aria-hidden="true" className="mt-1 size-3.5 shrink-0 text-success" />
+        ) : (
+          <FaCircleExclamation aria-hidden="true" className="mt-1 size-3.5 shrink-0 text-danger-text" />
+        )}
+        <span>{note.text}</span>
+      </>
+    ) : message.text !== '' ? (
+      // Another element each time: the same words twice are said twice
+      <span dir="auto" key={message.turn} className="line-clamp-2">
+        {message.text}
+      </span>
+    ) : (
+      <span className="text-muted">{dirty || isNew ? 'Not saved yet' : 'Everything is saved'}</span>
+    );
+
+  return (
+    <div
+      ref={bar}
+      role="group"
+      aria-label="Save the program"
+      className="z-20 -mx-4 border-y border-border bg-surface px-4 py-3 sm:mx-0 sm:rounded-xl sm:border-x [@media(min-height:37.5rem)]:sticky [@media(min-height:37.5rem)]:bottom-0"
+    >
+      {missing.length > 0 && (
+        <div className="mb-3 max-h-[33dvh] overflow-y-auto border-b border-border pb-3">
+          <p className="text-sm font-bold">
+            {missing.length === 1
+              ? 'One thing is missing before you can publish:'
+              : `${missing.length} things are missing before you can publish:`}
+          </p>
+          <ul className="mt-1 flex flex-wrap gap-x-5">
+            {missing.map((line) => (
+              <li key={line.text}>
+                <button type="button" className={lineLink} onClick={() => onRepair(line)}>
+                  {line.text}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex min-h-8 min-w-0 grow basis-60 items-center gap-3 text-sm">
+          <p role="status" className="flex min-w-0 items-start gap-2 wrap-anywhere">
+            {status}
+          </p>
+          {undoText !== undefined && note?.kind !== 'error' && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="-my-1.5 ml-auto h-11 sm:h-8"
+              leftIcon={<FaRotateLeft aria-hidden="true" className="size-3" />}
+              aria-keyshortcuts="Control+Z Meta+Z"
+              onClick={onUndo}
+            >
+              Undo<span className="sr-only">: {undoText}</span>
+            </Button>
+          )}
+          {onShowConflict !== undefined && (
+            <button type="button" className={`${lineLink} shrink-0`} onClick={onShowConflict}>
+              See what changed
+            </button>
+          )}
+        </div>
+        <div className="flex gap-2 max-sm:w-full">
+          <Button
+            id={saveId}
+            variant={isPublic ? 'primary' : 'secondary'}
+            className="h-11 max-sm:grow sm:h-10"
+            aria-keyshortcuts="Control+S Meta+S"
+            loading={busy === 'save'}
+            onClick={onSave}
+          >
+            {isPublic ? 'Save' : 'Save the draft'}
+          </Button>
+          {!isPublic && (
+            <Button
+              variant={hasSteps ? 'primary' : 'secondary'}
+              className="h-11 max-sm:grow sm:h-10"
+              loading={busy === 'publish'}
+              onClick={onPublish}
+            >
+              Publish
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

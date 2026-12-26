@@ -18,19 +18,33 @@ function subjectsOf(props: Record<string, unknown>): string {
 
 const pathOf = (url: string): string => new URL(url, window.location.origin).pathname;
 
+// The page of a new item that got its own address (addressOfNewItem)
+let firstSave: { from: string; to: string } | null = null;
+
+/**
+ * The page of a new item saved it, and shows the address of the item from now on (router.replace): the page stays, with what
+ * the person typed while the save ran. Call it before the replace. Without it, the page of a new item and the page of an item
+ * are two pages
+ */
+export function addressOfNewItem(from: string, to: string): void {
+  firstSave = { from: pathOf(from), to: pathOf(to) };
+}
+
 /**
  * Whether two pages in a row are the same page: the same component, and
  *
  * - the same path: a reload, a partial reload after a live update, another tab or search of a list (`?scope=past`);
  * - or another path for the same subjects: the address of an item changed on its open page (router.replace), or the page
- *   shows another list of the same community.
+ *   shows another list of the same community;
+ * - or the address that a new item got at its first save (addressOfNewItem).
  */
 export function isSamePage(before: AddressedPage, after: AddressedPage): boolean {
   if (before.component !== after.component) {
     return false;
   }
 
-  return pathOf(before.url) === pathOf(after.url) || subjectsOf(before.props) === subjectsOf(after.props);
+  const [from, to] = [pathOf(before.url), pathOf(after.url)];
+  return from === to || subjectsOf(before.props) === subjectsOf(after.props) || (firstSave?.from === from && firstSave.to === to);
 }
 
 /**
