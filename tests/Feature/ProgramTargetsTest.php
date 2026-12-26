@@ -112,6 +112,16 @@ test('without a text: the courses, and the pages outside the courses that change
     expect(targetTitles('owner', $search))->toBe(['Better notes', 'New', 'Old']);
 })->with([null, '', '   ']);
 
+test('the pages that changed at the same time keep one order, the one that is there the longest first', function () {
+    $first = targetPage($this->guides, 'First', ['updated_at' => '2026-01-01 10:00:00']);
+    targetPage($this->guides, 'Second', ['updated_at' => '2026-01-01 10:00:00']);
+    targetPage($this->guides, 'Third', ['updated_at' => '2026-01-01 10:00:00']);
+    // A write moves the row in the table, and the order of the answer does not come from there
+    DB::table('pages')->where('id', $first->id)->update(['body' => 'Changed']);
+
+    expect(targetTitles('owner'))->toBe(['Better notes', 'First', 'Second', 'Third']);
+});
+
 test('a manager finds only what they read, and the save of a path gives the same answer (rule 4)', function (KnowiiSpaceType $type) {
     $hidden = targetSpace(['name' => 'Notes '.TARGET_SECRET, 'type' => $type, 'visibility' => KnowiiSpaceVisibility::Groups, 'show_locked' => true]);
     $page = targetPage($hidden, 'Notes of '.TARGET_SECRET);
@@ -241,16 +251,17 @@ test('the minutes come from the text, at the rate of a saved article', function 
 ]);
 
 test('the text of a search is text: no sign has a meaning, and any text gets an answer', function (string $search, array $titles) {
-    targetPage($this->guides, '100% done');
-    targetPage($this->guides, 'A_line');
-    targetPage($this->guides, 'A line');
+    // Fixed dates: a text of nothing is no search, and then the page that changed last is first
+    targetPage($this->guides, '100% done', ['updated_at' => '2026-01-01 10:00:00']);
+    targetPage($this->guides, 'A_line', ['updated_at' => '2026-01-02 10:00:00']);
+    targetPage($this->guides, 'A line', ['updated_at' => '2026-01-03 10:00:00']);
 
     expect(targetTitles('owner', $search))->toBe($titles);
 })->with([
     'a percent sign' => ['0%', ['100% done']],
     'an underscore' => ['a_', ['A_line']],
     'a backslash' => ['\\', []],
-    'a null byte' => ["\0", ['Better notes', '100% done', 'A_line', 'A line']],
+    'a null byte' => ["\0", ['Better notes', 'A line', 'A_line', '100% done']],
     'a byte that is no text' => ["\xff", []],
     'a very long text' => [str_repeat('é', 5000), []],
 ]);
