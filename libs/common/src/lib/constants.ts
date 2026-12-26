@@ -218,6 +218,8 @@ export const MAX_LENGTH_LOCK_SCREEN_IMAGE_ALT = 125;
 export const MAX_LOCK_SCREEN_WAYS_IN = 5;
 export const MAX_LENGTH_WAY_IN_NAME = 80;
 export const MAX_LENGTH_WAY_IN_TEXT = 200;
+// The free previews of one space (#1881, ADR 0086). WARNING: aligned with Constants.php
+export const MAX_FREE_PREVIEWS_PER_SPACE = 20;
 // The programs of a community (#1861, ADR 0085); the address of a step has MAX_LENGTH_SPACE_URL at most, an emoji
 // MAX_LENGTH_SPACE_EMOJI. WARNING: aligned with Constants.php
 export const MAX_PROGRAMS_PER_COMMUNITY = 50;
@@ -495,6 +497,12 @@ export const COMMUNITY_SPACE_MATERIALS_ORDER_API_PATH = `${COMMUNITY_SPACE_MATER
 export const COMMUNITY_SPACE_MATERIAL_API_PATH = `${COMMUNITY_SPACE_MATERIALS_API_PATH}/${SPACE_API_PARAM_MATERIAL}`;
 export const COMMUNITY_SPACE_MATERIAL_DOWNLOAD_API_PATH = `${COMMUNITY_SPACE_MATERIAL_API_PATH}/download`;
 export const COMMUNITY_SPACE_PAGE_PROGRESS_API_PATH = `${COMMUNITY_SPACE_PAGE_API_PATH}/progress`;
+// The free previews (#1881, ADR 0086): the mark of a page, what every member reads, and the own mark of a member
+export const COMMUNITY_SPACE_PAGE_FREE_PREVIEW_API_PATH = `${COMMUNITY_SPACE_PAGE_API_PATH}/free-preview`;
+export const COMMUNITY_FREE_PREVIEWS_API_PATH = `${COMMUNITY_API_PATH}/free-previews`;
+export const COMMUNITY_FREE_PREVIEW_API_PATH = `${COMMUNITY_FREE_PREVIEWS_API_PATH}/${SPACE_API_PARAM_PAGE}`;
+export const COMMUNITY_FREE_PREVIEW_DONE_API_PATH = `${COMMUNITY_FREE_PREVIEW_API_PATH}/done`;
+export const COMMUNITY_OWN_MARK_API_PATH = `${COMMUNITY_API_PATH}/own-marks/${SPACE_API_PARAM_PAGE}`;
 // The quiz of a lesson (#1335). WARNING: aligned with ApiRoutes.php
 export const COMMUNITY_SPACE_PAGE_QUIZ_API_PATH = `${COMMUNITY_SPACE_PAGE_API_PATH}/quiz`;
 export const COMMUNITY_SPACE_PAGE_QUIZ_ATTEMPTS_API_PATH = `${COMMUNITY_SPACE_PAGE_QUIZ_API_PATH}/attempts`;

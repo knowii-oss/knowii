@@ -105,6 +105,7 @@ use App\Actions\Notifications\UpdateNotificationEmailSettings;
 use App\Actions\Pages\CreatePage;
 use App\Actions\Pages\DeletePage;
 use App\Actions\Pages\ReorderPages;
+use App\Actions\Pages\SetFreePreview;
 use App\Actions\Pages\TrackLessonProgress;
 use App\Actions\Pages\UpdatePage;
 use App\Actions\Posts\CreatePost;
@@ -262,6 +263,7 @@ use App\Contracts\Notifications\UpdatesNotificationEmailSettings;
 use App\Contracts\Pages\CreatesPages;
 use App\Contracts\Pages\DeletesPages;
 use App\Contracts\Pages\ReordersPages;
+use App\Contracts\Pages\SetsFreePreviews;
 use App\Contracts\Pages\TracksLessonProgress;
 use App\Contracts\Pages\UpdatesPages;
 use App\Contracts\Posts\CreatesPosts;
@@ -327,6 +329,7 @@ use App\Support\EmailChangeBudget;
 use App\Support\LeakedPasswordCheck;
 use App\Support\MailSettings;
 use App\Support\MemberTagsOfMembers;
+use App\Support\PreviewAccess;
 use App\Support\PrivatePostgresConnection;
 use App\Support\ProgramAccess;
 use App\Support\ProviderRemovals;
@@ -507,6 +510,8 @@ class AppServiceProvider extends ServiceProvider
         Route::bind(ApiRoutes::PARAM_SPACE, SpaceAccess::bindRoute(...));
         // The space of a lock screen (#1421, ADR 0082): the same answers, on the lock screen routes only
         Route::bind(ApiRoutes::PARAM_LOCKED_SPACE, SpaceAccess::bindLocked(...));
+        // A free preview (#1881, ADR 0086): each other page answers as one that does not exist
+        Route::bind(ApiRoutes::PARAM_PREVIEW_PAGE, PreviewAccess::bindRoute(...));
         app()->singleton(SetsAccessGroupSpaceGroups::class, SetAccessGroupSpaceGroups::class);
         app()->singleton(SetsSpaceGroupAccessGroups::class, SetSpaceGroupAccessGroups::class);
         // Programs (#1861, ADR 0085)
@@ -544,6 +549,7 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(DeletesPages::class, DeletePage::class);
         app()->singleton(ReordersPages::class, ReorderPages::class);
         app()->singleton(TracksLessonProgress::class, TrackLessonProgress::class);
+        app()->singleton(SetsFreePreviews::class, SetFreePreview::class);
         // Events of events spaces (#1513, ADR 0053)
         app()->singleton(CreatesEvents::class, CreateEvent::class);
         app()->singleton(UpdatesEvents::class, UpdateEvent::class);

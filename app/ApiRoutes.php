@@ -41,6 +41,9 @@ final class ApiRoutes
 
     public const PARAM_PAGE = 'page';
 
+    // A free preview (#1881, ADR 0086): each other page answers as one that does not exist (PreviewAccess)
+    public const PARAM_PREVIEW_PAGE = 'previewPage';
+
     public const PARAM_MESSAGE = 'message';
 
     // Direct messages (#1186): named after Community::conversations() for the scoped binding
@@ -270,6 +273,21 @@ final class ApiRoutes
     public const COMMUNITY_SPACE_PAGES_ORDER = self::COMMUNITY_SPACE_PAGES.'/order';
 
     public const COMMUNITY_SPACE_PAGE = self::COMMUNITY_SPACE_PAGES.'/{'.self::PARAM_PAGE.'}';
+
+    // The mark "Free preview" of a page (#1881, ADR 0086)
+    public const COMMUNITY_SPACE_PAGE_FREE_PREVIEW = self::COMMUNITY_SPACE_PAGE.'/free-preview';
+
+    // The free previews of a community, for each of its members (#1881, ADR 0086)
+    public const COMMUNITY_FREE_PREVIEWS = self::COMMUNITY.'/free-previews';
+
+    public const COMMUNITY_FREE_PREVIEW = self::COMMUNITY_FREE_PREVIEWS.'/{'.self::PARAM_PREVIEW_PAGE.'}';
+
+    public const COMMUNITY_FREE_PREVIEW_DONE = self::COMMUNITY_FREE_PREVIEW.'/done';
+
+    public const COMMUNITY_FREE_PREVIEW_MATERIAL_DOWNLOAD = self::COMMUNITY_FREE_PREVIEW.'/materials/{'.self::PARAM_MATERIAL.'}/download';
+
+    // The own mark on a lesson or a page, by its cuid: never a binding to the page
+    public const COMMUNITY_OWN_MARK = self::COMMUNITY.'/own-marks/{'.self::PARAM_PAGE.'}';
 
     // Course progress of the current member (#1304)
     public const COMMUNITY_SPACE_PROGRESS = self::COMMUNITY_SPACE.'/progress';
