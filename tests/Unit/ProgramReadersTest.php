@@ -34,11 +34,13 @@ test('no policy but the one of the programs names a program', function () {
 
 test('only these classes read the steps of a program', function () {
     // The model by its name, the relation of a stage (also by its name in a load), and the table. A new class here reads the
-    // steps for a person through ProgramPaths, or it writes them
+    // steps for a person through ProgramPaths, or it writes them. The export of a community is for its owner, and holds every
+    // page of the community
     $files = programFilesThatHold('/\bProgramStep\b|->steps\b|[\'"]stages\.steps|([lL]oad\w*|with\w*)\(\[?[\'"]steps|\bprogram_steps\b/');
 
     // The steps of the card "Getting started" are other steps
     expect(array_values(array_filter($files, static fn (string $file): bool => ! str_contains($file, 'GettingStarted'))))->toBe([
+        'app/Actions/Communities/ExportCommunity.php',
         'app/Actions/Programs/ProgramPublication.php',
         'app/Actions/Programs/SaveProgramPath.php',
         'app/Http/Resources/ProgramStageResource.php',

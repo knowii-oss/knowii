@@ -23,6 +23,9 @@ use App\Models\LessonProgress;
 use App\Models\MemberTag;
 use App\Models\Page;
 use App\Models\Post;
+use App\Models\Program;
+use App\Models\ProgramStage;
+use App\Models\ProgramStep;
 use App\Models\Quiz;
 use App\Models\QuizResult;
 use App\Models\Reaction;
@@ -511,4 +514,41 @@ test('the export holds the setting of new members: the landing space in the head
         ->and(array_column($after['access_groups'], 'for_new_members', 'cuid'))->toBe([$free->cuid => true, $paid->cuid => false])
         ->and($files['README.txt'])->toContain('the landing space of new members')
         ->and($files['README.txt'])->toContain('whether every new member gets each');
+});
+
+test('the export holds the programs with their whole path, a draft and a step without its target too (#1862)', function () {
+    $f = communityExportFixture();
+    $pages = Space::factory()->inGroup(SpaceGroup::query()->where('community_id', $f['community']->id)->firstOrFail())->create(['type' => KnowiiSpaceType::Pages]);
+    $page = Page::factory()->inSpace($pages)->create(['title' => 'The guide']);
+    $published = Program::factory()->published()->create(['community_id' => $f['community']->id, 'title' => 'Notes that work', 'outcome' => 'Ten notes', 'description' => 'For a start']);
+    $stage = ProgramStage::factory()->ofProgram($published)->create(['result' => 'Your first note']);
+    $steps = [
+        ProgramStep::factory()->inStage($stage)->toPage($page)->create(['position' => 0, 'minutes' => 10]),
+        ProgramStep::factory()->inStage($stage)->create(['position' => 1, 'url' => 'https://example.com/video', 'title' => 'The video', 'required' => false, 'only_if' => 'Only if you use a tablet']),
+        ProgramStep::factory()->inStage($stage)->toPage(null)->create(['position' => 2, 'title' => 'An older guide']),
+    ];
+    Program::factory()->create(['community_id' => $f['community']->id, 'title' => 'Still a draft', 'position' => 1]);
+    Program::factory()->published()->create(['title' => 'Secret of the other community']);
+
+    $files = runCommunityExport($f['community']);
+    $rows = json_decode($files['programs.json'], true)['programs'];
+
+    $dates = fn (string $value): string => CarbonImmutable::parse($value)->toIso8601String();
+    expect(array_column($rows, 'state', 'title'))->toBe(['Notes that work' => 'published', 'Still a draft' => 'draft'])
+        ->and($rows[1]['stages'])->toBe([])
+        ->and($rows[0])->toEqual([
+            'cuid' => $published->cuid, 'title' => 'Notes that work', 'slug' => $published->slug, 'emoji' => null, 'outcome' => 'Ten notes', 'description' => 'For a start',
+            'state' => 'published', 'position' => 0,
+            'published_at' => $dates($published->published_at), 'created_at' => $dates($published->created_at), 'updated_at' => $dates($published->updated_at),
+            'stages' => [[
+                'cuid' => $stage->cuid, 'title' => null, 'text' => null, 'result' => 'Your first note',
+                'steps' => [
+                    ['cuid' => $steps[0]->cuid, 'kind' => 'page', 'page' => $page->cuid, 'url' => null, 'title' => null, 'minutes' => 10, 'required' => true, 'only_if' => null, 'created_at' => $dates($steps[0]->created_at)],
+                    ['cuid' => $steps[1]->cuid, 'kind' => 'link', 'page' => null, 'url' => 'https://example.com/video', 'title' => 'The video', 'minutes' => null, 'required' => false, 'only_if' => 'Only if you use a tablet', 'created_at' => $dates($steps[1]->created_at)],
+                    ['cuid' => $steps[2]->cuid, 'kind' => 'page', 'page' => null, 'url' => null, 'title' => 'An older guide', 'minutes' => null, 'required' => true, 'only_if' => null, 'created_at' => $dates($steps[2]->created_at)],
+                ],
+            ]],
+        ])
+        ->and($files['README.txt'])->toContain('programs.json: ')
+        ->and($files['programs.json'])->not->toContain('Secret of the other community');
 });
