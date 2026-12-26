@@ -175,6 +175,17 @@ test('a draft, an address of nothing and a program of another community give a m
     expect($answers[0])->toEqual($answers[1])->and($answers[2])->toEqual($answers[1]);
 })->with(['member', 'moderator'])->with(['the page' => '', 'the editor' => '/edit']);
 
+test('each address that a member cannot use takes the same number of queries', function (string $role, string $page) {
+    $other = Program::factory()->published()->create(['title' => 'A program of others']);
+    programVisit($role, programPageUrl('no-such-program').$page);
+    $queries = [];
+    foreach (['draft' => $this->draft, 'unknown' => 'no-such-program', 'elsewhere' => $other->slug] as $what => $program) {
+        $queries[$what] = programPageQueries(fn () => programVisit($role, programPageUrl($program).$page)->assertNotFound());
+    }
+
+    expect($queries['draft'])->toBe($queries['unknown'])->and($queries['elsewhere'])->toBe($queries['unknown']);
+})->with(['member', 'moderator'])->with(['the page' => '', 'the editor' => '/edit']);
+
 test('two communities can use one address for a program: each page shows its own', function () {
     $other = Community::factory()->create();
     $other->users()->attach($this->c['member'], ['role' => 'member']);

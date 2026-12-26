@@ -71,11 +71,7 @@ class ProgramController extends Controller
     public function show(Request $request, string $communitySlug, string $programSlug): Response
     {
         [$community, $reader] = self::open($request, $communitySlug);
-        // The role of the reader is read once, for the page and for its steps
-        [$manages, $program] = CommunityRoles::withKnownReader($reader, $community, static fn (): array => [
-            self::manages($reader, $community),
-            ProgramAccess::findBySlug($reader, $community, $programSlug),
-        ]);
+        [$manages, $program] = self::find($reader, $community, $programSlug);
 
         // WARNING: aligned with the props of Pages/Programs/Show.tsx
         return Jetstream::inertia()->render($request, 'Programs/Show', [
@@ -107,7 +103,7 @@ class ProgramController extends Controller
     public function edit(Request $request, string $communitySlug, string $programSlug): Response
     {
         [$community, $reader] = self::open($request, $communitySlug);
-        $program = ProgramAccess::findBySlug($reader, $community, $programSlug);
+        [, $program] = self::find($reader, $community, $programSlug);
         Gate::forUser($reader)->authorize('manage', [Program::class, $community]);
 
         return self::editor($request, $community, static function () use ($reader, $program): ProgramResource {
@@ -115,6 +111,20 @@ class ProgramController extends Controller
 
             return $program->toResource();
         });
+    }
+
+    /**
+     * The program of the address, and whether this reader writes the programs. The role is read once, and before the program:
+     * the same for each address
+     *
+     * @return array{bool, Program}
+     */
+    private static function find(User $reader, Community $community, string $slug): array
+    {
+        return CommunityRoles::withKnownReader($reader, $community, static fn (): array => [
+            self::manages($reader, $community),
+            ProgramAccess::findBySlug($reader, $community, $slug),
+        ]);
     }
 
     /**
