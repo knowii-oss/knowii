@@ -49,6 +49,14 @@ class ProgramApiController extends Controller
 
     private const string DESCRIPTION = 'Plain text of several lines (1000 characters at most)';
 
+    private const string MESSAGE = 'array{message: string}';
+
+    private const string MESSAGE_WITH_ERRORS = 'array{message: string, errors: array<string, list<string>>}';
+
+    private const string FORBIDDEN = 'A member without the right to write the programs, or a token without the ability `programs:write`';
+
+    private const string WRONG_FIELD = 'A field has another shape: `errors` holds the messages by field';
+
     private const string EXPECTED_VERSION = 'The `version` that you read before the change. The request answers 409 when the stored one is another one, and nothing is saved. Without it, the request replaces what is stored';
 
     /**
@@ -60,6 +68,7 @@ class ProgramApiController extends Controller
      */
     #[QueryParameter('limit', description: 'Number of programs (default 20, maximum 100)', type: 'int', example: 20)]
     #[QueryParameter('offset', description: 'Number of programs to skip', type: 'int', example: 0)]
+    #[OpenApiResponse(403, 'A token without the ability `programs:read`', type: self::MESSAGE)]
     final public function index(Request $request, Community $community): JsonResponse
     {
         $user = self::user($request);
@@ -86,6 +95,9 @@ class ProgramApiController extends Controller
     #[BodyParameter('emoji', description: self::EMOJI, required: false, type: 'string|null', example: '🌱')]
     #[BodyParameter('outcome', description: self::OUTCOME, required: false, type: 'string|null', example: 'A small set of notes that you use each day')]
     #[BodyParameter('description', description: self::DESCRIPTION, required: false, type: 'string|null')]
+    #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
+    #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
+    #[OpenApiResponse(422, 'The community has 50 programs, or it is a personal community', type: self::MESSAGE)]
     final public function store(Request $request, Community $community): JsonResponse
     {
         $user = self::user($request);
@@ -110,6 +122,7 @@ class ProgramApiController extends Controller
      *
      * @throws AuthenticationException
      */
+    #[OpenApiResponse(403, 'A token without the ability `programs:read`', type: self::MESSAGE)]
     final public function show(Request $request, Community $community, Program $program): JsonResponse
     {
         return self::success('Program', null, self::withPath(self::user($request), $program));
@@ -117,7 +130,7 @@ class ProgramApiController extends Controller
 
     /**
      * Change the fields of a program. Only the fields of the request change, and null clears one. The `slug` stays after a
-     * change of the title. A published program keeps its outcome (422).
+     * change of the title. A published program keeps its outcome (422). A request that changes nothing keeps the `version`.
      *
      * @throws AuthenticationException
      */
@@ -127,6 +140,9 @@ class ProgramApiController extends Controller
     #[BodyParameter('description', description: self::DESCRIPTION, required: false, type: 'string|null')]
     #[BodyParameter('expected_version', description: self::EXPECTED_VERSION, required: false, type: 'int', example: 3)]
     #[OpenApiResponse(409, 'The stored version is not the `expected_version`: nothing was saved, and `data` holds the program of now', type: 'array{message: string, data: '.ProgramResource::class.'}')]
+    #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
+    #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
+    #[OpenApiResponse(422, 'A published program would lose its outcome: `errors.outcome`', type: self::MESSAGE_WITH_ERRORS)]
     final public function update(Request $request, Community $community, Program $program): JsonResponse
     {
         return self::saved($request, $program, 'Program saved', static fn (User $user): Program => app(UpdatesPrograms::class)
@@ -144,13 +160,17 @@ class ProgramApiController extends Controller
      *
      * A 422 names the place (`stages.0.steps.3.target`). A page that you cannot read, a page of another community and a page
      * that does not exist get the same answer. A section heading is not a step, a page is a step of a program once, and
-     * `only_if` is for an optional step. A published program keeps at least one required step.
+     * `only_if` is for an optional step. A published program keeps at least one required step. The same path again keeps the
+     * `version`.
      *
      * @throws AuthenticationException
      */
     #[BodyParameter('stages', description: 'The whole path. `target` is `{"type": "page", "cuid"}` for a page or a lesson, or `{"type": "link", "url"}` for an http or https address. `minutes` goes from 1 to 1440. `required` is true by default', required: true, type: 'list<array{cuid?: string, title?: string|null, text?: string|null, result?: string|null, steps: list<array{cuid?: string, target?: array{type: "page"|"link", cuid?: string, url?: string}, title?: string|null, minutes?: int|null, required?: bool, only_if?: string|null}>}>', example: [['result' => 'Ten notes that link to each other', 'steps' => [['target' => ['type' => 'page', 'cuid' => 'tz4a98xxat96iws9zmbrgj3a'], 'minutes' => 10], ['target' => ['type' => 'link', 'url' => 'https://example.com/video'], 'title' => 'The video', 'required' => false, 'only_if' => 'Only if you use a tablet']]]])]
     #[BodyParameter('expected_version', description: self::EXPECTED_VERSION, required: false, type: 'int', example: 3)]
     #[OpenApiResponse(409, 'The stored version is not the `expected_version`: nothing was saved, and `data` holds the program of now', type: 'array{message: string, data: '.ProgramResource::class.'}')]
+    #[OpenApiResponse(400, 'The body has another shape: `errors` holds the messages by place, for example `stages.0.steps.3.minutes`', type: self::MESSAGE_WITH_ERRORS)]
+    #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
+    #[OpenApiResponse(422, 'A rule refuses the path, and nothing is saved: `errors` holds the messages by place, for example `stages.0.steps.3.target`, or `stages` for a limit and for what a published program needs', type: self::MESSAGE_WITH_ERRORS)]
     final public function updatePath(Request $request, Community $community, Program $program): JsonResponse
     {
         return self::saved($request, $program, 'Path saved', static fn (User $user): Program => app(SavesProgramPaths::class)
@@ -163,6 +183,8 @@ class ProgramApiController extends Controller
      *
      * @throws AuthenticationException
      */
+    #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
+    #[OpenApiResponse(422, 'The program cannot be published yet: `errors` has a line for each thing that is missing, under `outcome` and `stages`', type: self::MESSAGE_WITH_ERRORS)]
     final public function publish(Request $request, Community $community, Program $program): JsonResponse
     {
         $user = self::user($request);
@@ -175,6 +197,7 @@ class ProgramApiController extends Controller
      *
      * @throws AuthenticationException
      */
+    #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
     final public function destroy(Request $request, Community $community, Program $program): Response
     {
         app(DeletesPrograms::class)->delete(self::user($request), $program);
