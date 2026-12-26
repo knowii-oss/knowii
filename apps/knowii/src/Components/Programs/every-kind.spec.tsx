@@ -1503,6 +1503,11 @@ describe('the end of a stage (#1865)', () => {
     });
   });
 
+  it('is at the last lesson that is left in the program, also with a done step after the course in its stage', () => {
+    inApp(cut(lessonPage([courseStep(2), FIRST, { ...LAST, done: true }], 3, ['l1', 'l2']), 2, 1));
+    expect(screen.getByRole('region', { name: 'The end of stage 1' })).toHaveTextContent('result 1');
+  });
+
   it('is there before and after the quiz of the last lesson of a course', async () => {
     const page = (done: string[]) =>
       cut(lessonPage([FIRST, courseStep(done.length, { done: done.length === 3 }), LAST], 3, done, { quiz: QUIZ }), 2, 1);
