@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $program_id
  * @property Carbon $started_at
  * @property ?int $last_step_id The step that the person opened last. Null: none yet, or it left the program
+ * @property ?int $last_page_id The lesson that the person opened last in a course that is a step (#1865)
  * @property Carbon $last_activity_at
  * @property ?Carbon $completed_at A later change of the program does not take it away
  * @property-read Program $program
@@ -28,12 +29,12 @@ class ProgramEnrolment extends Model
     /**
      * @var list<string>
      */
-    protected $fillable = ['user_id', 'community_id', 'program_id', 'started_at', 'last_step_id', 'last_activity_at', 'completed_at'];
+    protected $fillable = ['user_id', 'community_id', 'program_id', 'started_at', 'last_step_id', 'last_page_id', 'last_activity_at', 'completed_at'];
 
     /**
      * @var list<string>
      */
-    protected $hidden = ['id', 'user_id', 'community_id', 'program_id', 'last_step_id'];
+    protected $hidden = ['id', 'user_id', 'community_id', 'program_id', 'last_step_id', 'last_page_id'];
 
     /**
      * @return array<string, string>
@@ -43,6 +44,7 @@ class ProgramEnrolment extends Model
         return [
             'started_at' => 'datetime',
             'last_step_id' => 'integer',
+            'last_page_id' => 'integer',
             'last_activity_at' => 'datetime',
             'completed_at' => 'datetime',
         ];
