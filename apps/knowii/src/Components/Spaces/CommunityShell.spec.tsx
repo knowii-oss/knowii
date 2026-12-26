@@ -18,7 +18,11 @@ import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
 import { sentenceText } from '@/test-utils/sentence-text';
 
 // The user of the page: null for a visitor. And the address of the page that is open
-const signedIn = vi.hoisted(() => ({ user: null as { cuid: string; username?: string; show_online_status: boolean } | null, url: '/' }));
+const signedIn = vi.hoisted(() => ({
+  user: null as { cuid: string; username?: string; show_online_status: boolean } | null,
+  url: '/',
+  component: '',
+}));
 
 vi.mock('@inertiajs/react', () => ({
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
@@ -27,7 +31,7 @@ vi.mock('@inertiajs/react', () => ({
     </a>
   ),
   router: { reload: vi.fn(), visit: vi.fn(), clearHistory: vi.fn() },
-  usePage: () => ({ props: { auth: { user: signedIn.user } }, url: signedIn.url }),
+  usePage: () => ({ props: { auth: { user: signedIn.user } }, url: signedIn.url, component: signedIn.component }),
 }));
 
 beforeAll(() => {
@@ -265,6 +269,9 @@ describe('CommunityShell for a visitor (#1387)', () => {
   });
 });
 
+// What a page of a community can have, asked again when the access may have changed. The lock page has its free lessons (#1881)
+const SHELL_PROPS = ['community', 'spaceGroups', 'space', 'programs', 'program', 'canManage', 'freePreviews'];
+
 // A space group with a public space: the globe shows to a member only (#1579)
 const publicGroups: NavigationSpaceGroup[] = [
   {
@@ -412,7 +419,9 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
 
     // A step is open or closed with its space
     emitSocketEvent('community.c1', 'community.space_tree.changed', { community_cuid: 'c1' });
-    expect(reload).toHaveBeenLastCalledWith(expect.objectContaining({ only: ['spaceGroups', 'space', 'programs', 'program'] }));
+    expect(reload).toHaveBeenLastCalledWith(
+      expect.objectContaining({ only: ['spaceGroups', 'space', 'programs', 'program', 'freePreviews'] }),
+    );
   });
 
   it('gives the two links one look', () => {
@@ -636,7 +645,7 @@ describe('the shell loads its props again when the access of the member may have
     emitConnectionState('unavailable', 'connected');
 
     expect(reload).toHaveBeenCalledOnce();
-    expect(lastReload()?.only).toEqual(['community', 'spaceGroups', 'space', 'programs', 'program', 'canManage']);
+    expect(lastReload()?.only).toEqual(SHELL_PROPS);
   });
 
   it('does not load again at the first connection', () => {
@@ -654,7 +663,7 @@ describe('the shell loads its props again when the access of the member may have
     emitChannelRefused('community.c1.space.s1', 403);
 
     expect(reload).toHaveBeenCalledOnce();
-    expect(lastReload()?.only).toEqual(['community', 'spaceGroups', 'space', 'programs', 'program', 'canManage']);
+    expect(lastReload()?.only).toEqual(SHELL_PROPS);
   });
 
   describe('with many changes of the connection in a row', () => {
@@ -789,7 +798,7 @@ describe('a reload that the server refuses (#1817)', () => {
 
   type RefusedReload = {
     only?: string[];
-    onSuccess?: () => void;
+    onSuccess?: (page?: unknown) => void;
     onHttpException?: (response: { status: number; data: unknown }) => unknown;
   };
   const reloadAt = (index: number) => reload.mock.calls.at(index)?.[0] as RefusedReload;
@@ -1026,5 +1035,42 @@ describe('a reload that the server refuses (#1817)', () => {
     expect(reloadAt(-1).onHttpException?.({ status: 403, data: '' })).toBe(false);
     expect(visit).not.toHaveBeenCalled();
     expect(screen.queryByText('You no longer have access to this page.')).toBeNull();
+  });
+
+  describe('on a lesson that is free (#1881)', () => {
+    const FREE = { component: 'SpacePages/Preview', props: { space: { name: 'Writing course' }, page: { type: 'lesson' } } };
+    const words = () => screen.queryAllByText(sentenceText('You no longer have access to Writing course. This lesson is free.'));
+
+    afterEach(() => {
+      signedIn.component = '';
+    });
+
+    it('says one time that the access to the space ended, and stays on the lesson', () => {
+      signedIn.component = 'SpacePages/Show';
+      renderAt('/community/tests/space/writing/page/one');
+      emitSocketEvent('community.c1', 'community.space_tree.changed', {});
+      comeBack();
+      act(() => {
+        reloadAt(0).onSuccess?.(FREE);
+        reloadAt(1).onSuccess?.(FREE);
+      });
+
+      expect(words()).toHaveLength(1);
+      expect(visit).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the reader had no access before', 'SpacePages/Preview', FREE, '/community/tests/space/writing/page/one'],
+      ['the access stays', 'SpacePages/Show', { ...FREE, component: 'SpacePages/Show' }, '/community/tests/space/writing/page/one'],
+      ['the reader is on another page', 'SpacePages/Show', FREE, '/community/tests'],
+    ])('says nothing when %s', (_what, component, answer, path) => {
+      signedIn.component = component;
+      renderAt('/community/tests/space/writing/page/one');
+      comeBack();
+      window.history.replaceState(null, '', path);
+      act(() => reloadAt(-1).onSuccess?.(answer));
+
+      expect(words()).toHaveLength(0);
+    });
   });
 });
