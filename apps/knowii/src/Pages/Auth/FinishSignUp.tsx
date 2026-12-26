@@ -1,6 +1,6 @@
 import Footer from '@/Components/Footer';
 import AuthenticationCard from '@/Components/AuthenticationCard';
-import { Button, Checkbox, InputError, InputLabel, PasswordInput, TextInput } from '@/Components/ui';
+import { Button, Checkbox, InputError, InputLabel, PasswordInput, TextInput, useFocusOnRefusal } from '@/Components/ui';
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEventHandler } from 'react';
 import {
@@ -46,6 +46,7 @@ export default function FinishSignUpPage({ token, valid, email, name }: Props) {
     terms: false,
     time_zone: browserTimeZone() ?? '',
   });
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>({ busy: form.processing });
   // The box of the terms names only the legal texts that the instance has (#1653): both, one, or none
   const legalPages = page.props.legalPages ?? [];
   const hasTerms = legalPages.includes('terms-of-service');
@@ -56,7 +57,11 @@ export default function FinishSignUpPage({ token, valid, email, name }: Props) {
   const submit: FormEventHandler = (e) => {
     e.preventDefault();
     form.post(route(REGISTER_LINK_STORE_URL, { token }), {
-      onFinish: () => form.reset('password', 'password_confirmation'),
+      // Not in onFinish: without an answer of the server, the password stays, and the person tries again
+      onError: () => {
+        form.reset('password', 'password_confirmation');
+        refused();
+      },
     });
   };
 
@@ -65,7 +70,7 @@ export default function FinishSignUpPage({ token, valid, email, name }: Props) {
       <Head title="Finish your sign-up" />
       <AuthenticationCard>
         {valid ? (
-          <form onSubmit={submit}>
+          <form ref={fields} onSubmit={submit}>
             <h1 className="text-lg font-semibold">Finish your sign-up</h1>
             <p className="mt-2">
               Choose a password to create your account for <strong className="break-all">{email}</strong>.

@@ -3,11 +3,11 @@ import { DESTROY_OTHER_BROWSER_SESSIONS_URL, useAppData } from '@knowii/common';
 import { router, useForm } from '@inertiajs/react';
 import { useRoute } from 'ziggy-js';
 import type { FormEventHandler } from 'react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import ActionSection from '@/Components/ActionSection';
 import ConfirmsPassword from '@/Components/ConfirmsPassword';
 import { FaDesktop, FaLock, FaMobile } from 'react-icons/fa';
-import { Button, Dialog, InputError, PasswordInput } from '@/Components/ui';
+import { Button, Dialog, InputError, PasswordInput, useFocusOnRefusal } from '@/Components/ui';
 
 interface Props {
   sessions: Session[];
@@ -28,7 +28,7 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
     password: '',
   });
 
-  const passwordRef = useRef<HTMLInputElement | null>(null);
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>({ busy: form.processing });
 
   const [confirmingLogout, setConfirmingLogout] = useState(false);
 
@@ -45,7 +45,7 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
         closeModal();
         showToast({ severity: 'success', summary: 'Success', detail: 'Your other browsers are signed out.' });
       },
-      onError: () => passwordRef.current?.focus(),
+      onError: () => refused(),
       onFinish: () => form.reset(),
     });
   };
@@ -138,7 +138,7 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
           </>
         }
       >
-        <form id="logout-other-sessions-form" onSubmit={logoutOtherBrowserSessions}>
+        <form ref={fields} id="logout-other-sessions-form" onSubmit={logoutOtherBrowserSessions}>
           <label htmlFor="logout-other-sessions-password" className="text-sm">
             Enter your password to confirm.
           </label>
@@ -146,7 +146,6 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
             <PasswordInput
               id="logout-other-sessions-password"
               icon={<FaLock />}
-              ref={passwordRef}
               value={form.data.password}
               onChange={(e) => form.setData('password', e.target.value)}
               autoFocus

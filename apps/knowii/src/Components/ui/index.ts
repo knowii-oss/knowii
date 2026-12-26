@@ -58,5 +58,6 @@ export * from './ToolkitContext';
 export * from './Turnstile';
 export * from './use-focus-after-removal';
 export * from './use-focus-after-render';
+export * from './use-focus-on-refusal';
 export * from './use-instant-save';
 export * from './use-media-query';

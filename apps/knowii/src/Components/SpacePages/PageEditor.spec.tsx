@@ -97,6 +97,26 @@ describe('the page editor keeps the text that was not saved (#1622)', () => {
     expect(readKeptText(onThePage)?.base).toBe(new Date(UPDATED_AT).getTime());
   });
 
+  it('gives the focus to the field that the server refuses, and "Save" works again (#1393)', async () => {
+    const update = vi.spyOn(knowiiApiClient.communities.pages, 'update').mockResolvedValue({
+      ok: false,
+      status: 400,
+      message: 'The input is not valid',
+      errors: { title: ['Choose another title'] },
+    });
+    render(<EditorHarness page={existingPage()} onClose={vi.fn()} />);
+    const dialog = await screen.findByRole('dialog', { name: 'Edit the page' });
+    const save = within(dialog).getByRole('button', { name: 'Save' });
+
+    await userEvent.click(save);
+
+    expect(await within(dialog).findByText('Choose another title')).toBeInTheDocument();
+    await waitFor(() => expect(within(dialog).getByLabelText('Title')).toHaveFocus());
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+  });
+
   it('keeps nothing for a section', async () => {
     render(<EditorHarness mode="section" onClose={vi.fn()} />);
     const dialog = await screen.findByRole('dialog', { name: 'New section in Guides' });

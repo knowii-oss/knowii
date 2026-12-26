@@ -347,6 +347,27 @@ describe('the post composer keeps the text that was not sent (#1622)', () => {
     expect(readKeptText(adaInSpace)).toBeNull();
   });
 
+  it('gives the focus to the field that the server refuses, and "Publish" works again (#1393)', async () => {
+    keepPostText({ title: 'Kept title', body: 'Kept body' });
+    const create = vi.spyOn(knowiiApiClient.communities.posts, 'create').mockResolvedValue({
+      ok: false,
+      status: 400,
+      message: 'The input is not valid',
+      errors: { title: ['Choose another title'] },
+    });
+    render(<ComposerHarness onClose={vi.fn()} />);
+    const dialog = await screen.findByRole('dialog', { name: 'New post in Open discussion' });
+    const publish = within(dialog).getByRole('button', { name: 'Publish' });
+
+    await userEvent.click(publish);
+
+    expect(await within(dialog).findByText('Choose another title')).toBeInTheDocument();
+    await waitFor(() => expect(within(dialog).getByLabelText('Title')).toHaveFocus());
+    expect(publish).toBeEnabled();
+    await userEvent.click(publish);
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+  });
+
   it('keeps the text when a publish fails', async () => {
     keepPostText({ title: 'Kept title', body: 'Kept body' });
     vi.spyOn(knowiiApiClient.communities.posts, 'create').mockResolvedValue({

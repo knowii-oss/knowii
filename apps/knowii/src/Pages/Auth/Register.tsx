@@ -1,6 +1,6 @@
 import Footer from '@/Components/Footer';
 import OpenIdConnectButton from '@/Components/Auth/OpenIdConnectButton';
-import { Button, InputError, InputLabel, TextInput, Turnstile } from '@/Components/ui';
+import { Button, InputError, InputLabel, TextInput, Turnstile, useFocusOnRefusal } from '@/Components/ui';
 import AuthenticationCard from '@/Components/AuthenticationCard';
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEventHandler } from 'react';
@@ -36,12 +36,14 @@ export default function RegisterPage({ turnstileSiteKey = null, status = null }:
     turnstile_token: '',
     website: '',
   });
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>({ busy: form.processing });
   // A Turnstile token works once: a new key mounts a new widget after each attempt
   const [turnstileKey, setTurnstileKey] = useState(0);
 
   const submit: FormEventHandler = (e) => {
     e.preventDefault();
     form.post(route(REGISTER_URL), {
+      onError: () => refused(),
       onFinish: () => {
         form.reset('turnstile_token');
         setTurnstileKey((current) => current + 1);
@@ -73,7 +75,7 @@ export default function RegisterPage({ turnstileSiteKey = null, status = null }:
       <Head title="Register" />
       <AuthenticationCard>
         <OpenIdConnectButton />
-        <form onSubmit={submit}>
+        <form ref={fields} onSubmit={submit}>
           {/* Name */}
           <div>
             <InputLabel htmlFor="name">Name</InputLabel>

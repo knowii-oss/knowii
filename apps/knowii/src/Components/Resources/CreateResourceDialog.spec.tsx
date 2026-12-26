@@ -89,6 +89,7 @@ describe('CreateResourceDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(await screen.findByText('The name is already used')).toBeInTheDocument();
+    expect(screen.getByLabelText('Name in this community (optional)')).toHaveFocus();
     expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled();
     expect(onClose).not.toHaveBeenCalled();
   });

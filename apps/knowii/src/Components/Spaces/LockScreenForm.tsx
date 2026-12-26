@@ -29,6 +29,7 @@ import {
   Switch,
   TextInput,
   useFocusAfterRender,
+  useFocusOnRefusal,
 } from '@/Components/ui';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
@@ -161,9 +162,10 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
     resolver: zodResolver(lockScreenFormSchema),
     defaultValues: lockScreenFormValues(lockScreen, space.show_locked ?? false),
     mode: 'onTouched',
-    // The focus stays on "Save" (design 6.4 point 6): each error is next to its field, and read as an alert
+    // Each error is next to its field, and the focus goes to the first one (design 6.4 point 6)
     shouldFocusError: false,
   });
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
   const [image, setImage] = useState<LockScreenImage | null>(() => imageOf(lockScreen));
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -272,6 +274,7 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
         status: 'error',
         message: shown.length > 0 ? LOCK_SCREEN_WORDS.checkNamedFields(shown.map(lockScreenFieldName)) : result.message,
       });
+      refused();
     },
     (errors) => {
       const paths = errorPaths(errors);
@@ -279,6 +282,7 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
         status: 'error',
         message: paths.length > 0 ? LOCK_SCREEN_WORDS.checkNamedFields(paths.map(lockScreenFieldName)) : LOCK_SCREEN_WORDS.checkFields,
       });
+      refused();
     },
   );
 
@@ -315,11 +319,14 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
 
   return (
     <div className="grid grid-cols-1 gap-8 @4xl:grid-cols-2">
-      <form onSubmit={onSubmit} noValidate className="flex min-w-0 flex-col gap-6">
+      <form ref={fields} onSubmit={onSubmit} noValidate className="flex min-w-0 flex-col gap-6">
         <LeaveGuard when={form.formState.isDirty && !submitting} />
 
         {canShowLocked ? (
-          <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4">
+          <div
+            data-invalid={!!errors.show_locked || undefined}
+            className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4"
+          >
             <Controller
               name="show_locked"
               control={form.control}
@@ -411,6 +418,7 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
               variant="secondary"
               className="h-11 md:h-10"
               loading={imageBusy}
+              data-invalid={imageError !== null || undefined}
               leftIcon={<FaImage aria-hidden="true" />}
               aria-describedby={describedBy('lock-screen-image-hint', imageError !== null && 'lock-screen-image-error')}
               onClick={() => imageInput.current?.click()}

@@ -2,10 +2,9 @@ import { MIN_LENGTH_USER_PASSWORD, useAppData, USER_PROFILE_PASSWORD_UPDATE_URL,
 import { useForm } from '@inertiajs/react';
 import { useRoute } from 'ziggy-js';
 import type { FormEventHandler } from 'react';
-import { useRef } from 'react';
 import FormSection from '@/Components/FormSection';
 import { FaLock } from 'react-icons/fa';
-import { Button, InputError, InputLabel, PasswordInput } from '@/Components/ui';
+import { Button, InputError, InputLabel, PasswordInput, useFocusOnRefusal } from '@/Components/ui';
 
 interface UpdatePasswordFormData {
   current_password: string;
@@ -25,8 +24,7 @@ export default function UpdatePasswordForm() {
     password_confirmation: '',
   });
 
-  const passwordRef = useRef<HTMLInputElement | null>(null);
-  const currentPasswordRef = useRef<HTMLInputElement | null>(null);
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>({ busy: form.processing });
 
   const updatePassword: FormEventHandler = (e) => {
     e.preventDefault();
@@ -50,19 +48,18 @@ export default function UpdatePasswordForm() {
       onError: (errors) => {
         if (errors['password']) {
           form.reset('password', 'password_confirmation');
-          passwordRef.current?.focus();
         }
-
         if (errors['current_password']) {
           form.reset('current_password');
-          currentPasswordRef.current?.focus();
         }
+        refused();
       },
     });
   };
 
   return (
     <FormSection
+      formRef={fields}
       onSubmit={updatePassword}
       title={'Update Password'}
       description="Use a long password that you use nowhere else. A new password also removes your API tokens."
@@ -83,7 +80,6 @@ export default function UpdatePasswordForm() {
           wrapperClassName="mt-1"
           id="current_password"
           name="current_password"
-          ref={currentPasswordRef}
           value={form.data.current_password}
           onChange={(e) => form.setData('current_password', e.target.value)}
           required
@@ -104,7 +100,6 @@ export default function UpdatePasswordForm() {
           id="password"
           name="password"
           showStrength
-          ref={passwordRef}
           value={form.data.password}
           onChange={(e) => form.setData('password', e.target.value)}
           required

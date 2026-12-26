@@ -492,7 +492,7 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
       });
     });
 
-    it('shows a refused group next to its checkbox as an alert, keeps the other choices and the focus', async () => {
+    it('shows a refused group next to its checkbox as an alert, with the focus on it, and keeps the other choices', async () => {
       const message = 'A group that an entitlement rule feeds cannot go to every new member';
       // The rules are off on this instance: the answer does not say that the group has one
       const hidden = group('g3', 'Paid members');
@@ -518,7 +518,7 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
       expect(box('Course members')).toBeChecked();
       expect(box('Free tier')).toBeChecked();
       expect(select()).toHaveTextContent('Free lounge (Start here)');
-      expect(save()).toHaveFocus();
+      await waitFor(() => expect(box('Paid members')).toHaveFocus());
       expect(screen.queryByText('Saved')).toBeNull();
       expect(onSaved).not.toHaveBeenCalled();
       expect(inertia.listeners).toHaveLength(1);
@@ -574,7 +574,7 @@ describe('the setting "New members" (#1398, design 6.1)', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('No space of the community matches');
       expect(select()).toBeInvalid();
       expect(select()).toHaveAccessibleDescription(`No space of the community matches ${HINT}`);
-      expect(save()).toHaveFocus();
+      await waitFor(() => expect(select()).toHaveFocus());
       await expectNoViolation();
 
       update.mockResolvedValueOnce(refused({}, 'Failed to save the setting of new members.', 500));

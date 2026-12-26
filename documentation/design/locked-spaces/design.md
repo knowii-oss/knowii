@@ -286,7 +286,7 @@ Places where the answer rests on a feature that is not built yet: row 9 (search)
 3. The fields: "Title" (the name of the space as its placeholder and its value when empty), "Text" (`MarkdownEditor`), "Image" with "Image description", and "Ways in": a list of up to five groups of three fields ("Name", "Short text", "Link"), with "Add a way in", and for each item "Move up", "Move down" and "Remove" buttons (no drag: every move works with the keyboard; the focus follows the moved item, as `data-move` does in `SpaceTreeEditor`).
 4. Under "Link": "Any address that starts with http:// or https://. If it is an invite link of this community, a member who opens it joins what the link gives."
 5. A preview below (or beside, from the `md` width) that uses the component of 6.2 with the values of the form, and the text through the preview route with `videos: false`, so the manager sees what a member without access sees.
-6. "Save" sends one `PUT` (section 7). Errors show next to their field with `role="alert"`; the focus stays. After the save, a status line says "Saved".
+6. "Save" sends one `PUT` (section 7). Errors show next to their field with `role="alert"`, and the focus goes to the first field with an error. After the save, a status line says "Saved".
 7. A form with changes asks before the manager leaves the page ("Discard your changes?"). "Discard" sends the same visit again (a log out stays a log out); a reload and a closed tab get the question of the browser. The Back and Forward buttons of the browser leave without a question: the router changes the page from its history without an event that a page can stop.
 8. The limits show as counters on the text fields, from the constants.
 

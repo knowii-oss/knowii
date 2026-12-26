@@ -13,9 +13,20 @@ import {
   useAppData,
 } from '@knowii/common';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
-import { Button, Dialog, DialogCloseButton, InputError, InputLabel, MarkdownEditor, TextInput, sentence } from '@/Components/ui';
+import {
+  Button,
+  Dialog,
+  DialogCloseButton,
+  InputError,
+  InputLabel,
+  MarkdownEditor,
+  TextInput,
+  sentence,
+  useFocusOnRefusal,
+} from '@/Components/ui';
 import { KeptTextNotice } from '@/Components/KeptText/KeptTextNotice';
 import { useKeptText } from '@/Components/KeptText/use-kept-text';
+import { hasOnlyServerErrors, SERVER_ERROR } from '../../server-errors';
 
 /**
  * page: a page of a page space (#1179). lesson: a lesson of a course space, with an optional video (#1188). section:
@@ -124,6 +135,8 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
     form.reset(values);
   };
 
+  const { fields: formFields, refused } = useFocusOnRefusal<HTMLFormElement>();
+
   const onSubmit = form.handleSubmit(async (data) => {
     const fields =
       mode === 'section'
@@ -148,9 +161,10 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
     for (const field of ['title', 'body', 'video_url'] as const) {
       const message = result.errors[field]?.[0];
       if (message) {
-        form.setError(field, { message });
+        form.setError(field, { type: SERVER_ERROR, message });
       }
     }
+    refused();
     showToast({ severity: 'error', summary: result.message });
   });
 
@@ -168,13 +182,18 @@ export function PageEditor({ open, communityCuid, spaceCuid, spaceName, mode = '
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>
-          <Button type="submit" form="page-form" disabled={!form.formState.isValid} loading={form.formState.isSubmitting}>
+          <Button
+            type="submit"
+            form="page-form"
+            disabled={!form.formState.isValid && !hasOnlyServerErrors(errors)}
+            loading={form.formState.isSubmitting}
+          >
             {page ? 'Save' : 'Create'}
           </Button>
         </>
       }
     >
-      <form id="page-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      <form ref={formFields} id="page-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <KeptTextNotice state={kept.state} changedAt={kept.changedAt} noun={noun} onUse={putKeptTextInForm} onDiscard={discardKeptText} />
         <div>
           <InputLabel htmlFor="page-title">Title</InputLabel>

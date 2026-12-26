@@ -108,6 +108,7 @@ describe('the errors of the server in the form "Update Password"', () => {
 
     // The field is empty again, for the next try
     await waitFor(() => expect(currentPassword()).toHaveValue(''));
+    await waitFor(() => expect(currentPassword()).toHaveFocus());
     expect(newPassword()).toHaveValue('A-new-password-of-2026!');
 
     // The save named its error bag: without the name, the error stays under the name of the bag and no field shows it
@@ -140,6 +141,7 @@ describe('the errors of the server in the form "Update Password"', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(SHORT_PASSWORD);
     await waitFor(() => expect(newPassword()).toHaveValue(''));
+    await waitFor(() => expect(newPassword()).toHaveFocus());
     expect(confirmation()).toHaveValue('');
     expect(currentPassword()).toHaveValue('my-password');
   });

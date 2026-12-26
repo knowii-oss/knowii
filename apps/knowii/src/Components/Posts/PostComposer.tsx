@@ -5,9 +5,21 @@ import type { KeptTextFields, Post, PostForm } from '@knowii/common';
 import { knowiiApiClient, MAX_LENGTH_POST_BODY, MAX_LENGTH_POST_TITLE, POST_EDITOR_ROWS, postFormSchema, useAppData } from '@knowii/common';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
-import { Button, Checkbox, Dialog, DialogCloseButton, InputError, InputLabel, MarkdownEditor, TextInput, sentence } from '@/Components/ui';
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  DialogCloseButton,
+  InputError,
+  InputLabel,
+  MarkdownEditor,
+  TextInput,
+  sentence,
+  useFocusOnRefusal,
+} from '@/Components/ui';
 import { KeptTextNotice } from '@/Components/KeptText/KeptTextNotice';
 import { useKeptText } from '@/Components/KeptText/use-kept-text';
+import { hasOnlyServerErrors, SERVER_ERROR } from '../../server-errors';
 
 // A new post opens empty. An edit of a post opens with the post and keeps nothing in the browser (#1622).
 const EMPTY_POST: KeptTextFields = { title: '', body: '', notify_now: false };
@@ -111,6 +123,8 @@ export function PostComposer({
     setNotifyNow(null);
   };
 
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
+
   const onSubmit = form.handleSubmit(async (data) => {
     const result = post
       ? await knowiiApiClient.communities.posts.update(communityCuid, spaceCuid, post.cuid, data)
@@ -130,9 +144,10 @@ export function PostComposer({
     for (const field of ['title', 'body'] as const) {
       const message = result.errors[field]?.[0];
       if (message) {
-        form.setError(field, { message });
+        form.setError(field, { type: SERVER_ERROR, message });
       }
     }
+    refused();
     showToast({ severity: 'error', summary: result.message });
   });
 
@@ -149,13 +164,18 @@ export function PostComposer({
       footer={
         <>
           <DialogCloseButton>Cancel</DialogCloseButton>
-          <Button type="submit" form="post-form" disabled={!form.formState.isValid} loading={form.formState.isSubmitting}>
+          <Button
+            type="submit"
+            form="post-form"
+            disabled={!form.formState.isValid && !hasOnlyServerErrors(errors)}
+            loading={form.formState.isSubmitting}
+          >
             {post ? 'Save' : 'Publish'}
           </Button>
         </>
       }
     >
-      <form id="post-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      <form ref={fields} id="post-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <KeptTextNotice state={kept.state} changedAt={kept.changedAt} onDiscard={discardKeptText} />
         <div>
           <InputLabel htmlFor="post-title">Title</InputLabel>
