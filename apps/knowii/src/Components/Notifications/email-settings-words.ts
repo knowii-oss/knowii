@@ -36,6 +36,8 @@ export const EMAIL_SETTINGS_WORDS = {
     },
     direct_messages: { name: 'Direct messages', description: 'A member writes to you, and you did not read it in Knowii.' },
   } satisfies Record<keyof NotificationEmailSettings['groups'], { name: string; description: string }>,
+  // It has no switch: the pause, the quiet hours and the stop of a community apply to it (ADR 0081, point 39)
+  reports: 'If you decide on reports in a community, you also get an email about new reports.',
 
   quietLegend: 'Quiet hours',
   quietFrom: 'Quiet hours start',

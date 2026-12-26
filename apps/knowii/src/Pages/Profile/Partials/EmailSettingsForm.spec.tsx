@@ -104,6 +104,16 @@ describe('the email settings of a member (#1393)', () => {
     expect(within(region).queryByRole('switch')).not.toBeInTheDocument();
   });
 
+  it('says that a person who decides on reports also gets an email about new reports, without a switch', async () => {
+    await renderForm();
+
+    const group = screen.getByRole('group', { name: 'What the emails are about' });
+    expect(
+      within(group).getByText('If you decide on reports in a community, you also get an email about new reports.'),
+    ).toBeInTheDocument();
+    expect(within(group).getAllByRole('switch')).toHaveLength(2);
+  });
+
   describe('the rhythm', () => {
     it('three radios in a fieldset, each one with its description', async () => {
       await renderForm();

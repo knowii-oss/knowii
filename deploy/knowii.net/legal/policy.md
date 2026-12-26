@@ -1,6 +1,6 @@
 ---
 title: Privacy policy
-updated: 2026-12-25
+updated: 2026-12-26
 draft: false
 ---
 
@@ -61,7 +61,7 @@ Our mail provider keeps its own list of addresses that did not accept an email o
 
 When you reply to a member, comment on their post or their event, or mention them, that member can get an email with your text, your name, the names of the community and of the space, and the title of the page. It also shows the start of the text that you answer. When you send a direct message, each other participant who did not read it can get an email with your text, your name and the name of the community. Our mail provider and the provider of the mailbox of that member receive these emails. An email that left cannot be called back: when you change or delete your text later, the email stays as it was.
 
-When a member reports content or a profile, each person of the team who can decide on that report can get an email with the reason of the report, the kind of content, and the names of the space and of the community. This email does not name the person who reported or the author. Our mail provider and the provider of the mailbox receive it.
+When a member reports content or a profile, each person of the team who can decide on that report can get an email with the reason and the time of the report, the kind of content, and the names of the space and of the community. This email does not name the person who reported or the author. Our mail provider and the provider of the mailbox receive it.
 
 When the team of a community removes content or a member because of a rule, the author can get an email with the decision: the title or the first words of the removed content, the name of the community, the rule, the note of the team and how to contest. When a report is closed, each member who sent one can get an email with the kind of content, the name of the community, the result and how to contest. This email does not name the author. Our mail provider and the provider of the mailbox receive these emails.
 

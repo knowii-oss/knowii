@@ -189,8 +189,8 @@ test('one report: the subject, the place, the button to the case and why the per
         ->and($email->getFrom()[0]->getAddress())->toBe('hello@knowii.test')
         ->and($email->getTo()[0]->getAddress())->toBe('owner@example.com')
         ->and([$email->getCc(), $email->getBcc(), $email->getReplyTo()])->toBe([[], [], []])
-        ->and((string) $email->getTextBody())->toContain("Report: Harassment or hate in Open discussion\nA post in Notes\nOpen the report: {$url}\n\nYou got this email because you moderate Notes.\n")
-        ->and((string) $email->getHtmlBody())->toContain('<a class="button" href="'.e($url).'">Open the report</a>')->toContain('A post in Notes');
+        ->and((string) $email->getTextBody())->toContain("Report: Harassment or hate in Open discussion\nA post in Notes, reported on December 1, 2026 at 10:00 (UTC)\nOpen the report: {$url}\n\nYou got this email because you moderate Notes.\n")
+        ->and((string) $email->getHtmlBody())->toContain('<a class="button" href="'.e($url).'">Open the report</a>')->toContain('A post in Notes, reported on');
 });
 
 test('the footer says that the pause and the stop of a community apply, gives the settings, and has no stop link (#1480)', function () {
@@ -276,10 +276,27 @@ test('reports of two communities: one email from the instance, with the name of 
     $email = nrmSent()[0];
     expect(nrmSubjects())->toBe(['2 reports'])
         ->and($email->getFrom()[0]->getName())->toBe('Knowii')
-        ->and((string) $email->getTextBody())->toContain("Report: Spam in Open discussion\nA post in Notes\n")->toContain("Report: Spam in Plants\nA post in Garden\n")
+        ->and((string) $email->getTextBody())->toContain("Report: Spam in Open discussion\nA post in Notes, reported on ")->toContain("Report: Spam in Plants\nA post in Garden, reported on ")
         ->toContain('You got this email because you moderate Notes and Garden.')
         // The name of each button tells the reports apart
-        ->and((string) $email->getHtmlBody())->toContain('>Open the report: Spam in Open discussion</a>')->toContain('>Open the report: Spam in Plants</a>');
+        ->and((string) $email->getHtmlBody())->toContain('>Open the report: Spam in Open discussion, December 1, 2026 at 23:00</a>')->toContain('>Open the report: Spam in Plants, December 1, 2026 at 23:00</a>');
+});
+
+test('the time tells two reports with the same reason and space apart, in the zone of the reader (#1480)', function () {
+    $this->owner->forceFill(['time_zone' => 'Europe/Brussels'])->save();
+    nrmAt('2026-12-01T23:10:00Z');
+    nrmReport();
+    nrmAt('2026-12-02T00:40:00Z');
+    nrmReport();
+    nrmAt('2026-12-02T08:00:00Z');
+    nrmWork();
+
+    expect(nrmSubjects())->toBe(['2 reports in Notes']);
+    $email = nrmSent()[0];
+    foreach (['December 2, 2026 at 00:10', 'December 2, 2026 at 01:40'] as $time) {
+        expect((string) $email->getTextBody())->toContain("Report: Spam in Open discussion\nA post in Notes, reported on {$time} (Europe/Brussels)\n")
+            ->and((string) $email->getHtmlBody())->toContain(">Open the report: Spam in Open discussion, {$time}</a>");
+    }
 });
 
 // When it goes

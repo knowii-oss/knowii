@@ -6,7 +6,9 @@ use App\Enums\KnowiiReportItemKind;
 use App\Models\Community;
 use App\Models\ModerationCase;
 use App\Models\Notification;
+use App\Models\User;
 use Illuminate\Support\Collection;
+use LogicException;
 
 /**
  * The words of the email about new reports (#1480, ADR 0081), in one place: another language changes this file. The headline of
@@ -25,9 +27,18 @@ final class NewReportMailWords
     /**
      * The name of the button. With several reports, each one has the name of its report: a list of the links tells them apart
      */
-    public static function button(string $headline, int $count): string
+    public static function button(string $headline, string $time, int $count): string
     {
-        return $count === 1 ? self::BUTTON : 'Open the '.lcfirst($headline);
+        return $count === 1 ? self::BUTTON : 'Open the '.lcfirst($headline).', '.$time;
+    }
+
+    /**
+     * When the last report of the line came, in the time zone of the reader, as the line in the application shows it: it tells
+     * two reports with the same reasons and the same space apart. "December 26, 2026 at 01:40"
+     */
+    public static function time(Notification $line, User $reader): string
+    {
+        return ($line->updated_at ?? throw new LogicException('A stored line has its dates'))->copy()->setTimezone(NotificationMailChoices::zoneOf($reader))->format('F j, Y \a\t H:i');
     }
 
     public static function headline(Notification $line, ModerationCase $case): string
@@ -36,11 +47,11 @@ final class NewReportMailWords
     }
 
     /**
-     * What was reported, and where: "A comment in Notes"
+     * What was reported, where and when: "A comment in Notes, reported on December 26, 2026 at 01:40 (Europe/Brussels)"
      */
-    public static function place(KnowiiReportItemKind $kind, Community $community): string
+    public static function place(KnowiiReportItemKind $kind, Community $community, string $time, User $reader): string
     {
-        return ucfirst($kind->withArticle()).' in '.self::name($community);
+        return ucfirst($kind->withArticle()).' in '.self::name($community).', reported on '.$time.' ('.NotificationMailChoices::zoneOf($reader).')';
     }
 
     /**
