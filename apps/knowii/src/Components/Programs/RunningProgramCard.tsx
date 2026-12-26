@@ -98,7 +98,7 @@ function TheCard({
           {opened === next.cuid && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-4">
               <p className="font-bold">{PROGRAM_WORDS.didIt}</p>
-              <Button variant="secondary" className="h-11 md:h-10" loading={marking} onClick={() => void mark()}>
+              <Button variant="secondary" className="touch-target" loading={marking} onClick={() => void mark()}>
                 {PROGRAM_WORDS.markAsDone}
               </Button>
             </div>

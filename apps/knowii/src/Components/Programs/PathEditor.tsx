@@ -60,7 +60,7 @@ export function PathEditor(props: PathEditorProps) {
             {firstUntimed && (
               <button
                 type="button"
-                className="min-h-8 cursor-pointer text-secondary-text underline underline-offset-2 max-sm:min-h-11"
+                className="min-h-8 cursor-pointer text-secondary-text underline underline-offset-2 max-md:min-h-11"
                 onClick={() => onUntimed(firstUntimed)}
               >
                 {untimed.length === 1 ? '1 step has no time yet' : `${untimed.length} steps have no time yet`}

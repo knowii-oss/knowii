@@ -179,6 +179,8 @@ describe('Dialog', () => {
     const dialog = await screen.findByRole('dialog');
     expect(dialog.querySelector('[data-slot="dialog-body"]')).toHaveTextContent('0');
     expect(dialog.querySelector('[data-slot="dialog-footer"]')).toHaveClass('border-t');
+    // Its actions are 44 px high on a touch screen
+    expect(dialog.querySelector('[data-slot="dialog-footer"]')).toHaveClass('[&_:is(a,button)]:touch-target');
   });
 
   it('closes with the close button', async () => {

@@ -7,7 +7,7 @@ import type { Missing } from './path-editor';
 import { PROGRAM_WORDS } from './program-words';
 import type { SaveNote } from './use-program-draft';
 
-const lineLink = 'min-h-8 cursor-pointer text-left text-sm text-secondary-text underline underline-offset-2 max-sm:min-h-11';
+const lineLink = 'min-h-8 cursor-pointer text-left text-sm text-secondary-text underline underline-offset-2 max-md:min-h-11';
 
 export interface SaveBarProps {
   /**
@@ -156,7 +156,7 @@ export function SaveBar(props: SaveBarProps) {
             <Button
               size="sm"
               variant="ghost"
-              className="-my-1.5 ml-auto h-11 sm:h-8"
+              className="touch-target -my-1.5 ml-auto"
               leftIcon={<FaRotateLeft aria-hidden="true" className="size-3" />}
               aria-keyshortcuts="Control+Z Meta+Z"
               onClick={onUndo}
@@ -185,7 +185,7 @@ export function SaveBar(props: SaveBarProps) {
           <Button
             id={saveId}
             variant={isPublic && dirty ? 'primary' : 'secondary'}
-            className="h-11 max-sm:grow sm:h-10"
+            className="touch-target max-sm:grow"
             aria-keyshortcuts="Control+S Meta+S"
             loading={busy === 'save'}
             onClick={onSave}
@@ -195,7 +195,7 @@ export function SaveBar(props: SaveBarProps) {
           {!isPublic && (
             <Button
               variant={hasSteps ? 'primary' : 'secondary'}
-              className="h-11 max-sm:grow sm:h-10"
+              className="touch-target max-sm:grow"
               loading={busy === 'publish'}
               onClick={onPublish}
             >

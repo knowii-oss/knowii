@@ -115,7 +115,7 @@ function TeamLine({ community, program }: Omit<ProgramHeaderProps, 'titleId'>) {
         href={route(EDIT_PROGRAM_URL, { communitySlug: community.slug, programSlug: program.slug })}
         variant="secondary"
         size="sm"
-        className="h-11 sm:h-8"
+        className="touch-target"
       >
         {gone > 0 ? PROGRAM_WORDS.repair : PROGRAM_WORDS.edit}
       </LinkButton>

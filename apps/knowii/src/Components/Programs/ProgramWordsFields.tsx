@@ -127,7 +127,7 @@ export function ProgramWordsFields({ id, words, errors, isNew, added, onAdd, onC
 
 function AddButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (
-    <Button variant="ghost" className="h-11 px-3 @xl:h-10" leftIcon={<FaPlus aria-hidden="true" className="size-3.5" />} onClick={onClick}>
+    <Button variant="ghost" className="touch-target px-3" leftIcon={<FaPlus aria-hidden="true" className="size-3.5" />} onClick={onClick}>
       {children}
     </Button>
   );

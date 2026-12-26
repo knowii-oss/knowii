@@ -168,7 +168,10 @@ const stepsSent = (call: ProgramInput | ProgramChanges | undefined) => call?.sta
 
 async function backToDraft(user: ReturnType<typeof userEvent.setup>) {
   await user.click(button('More for this program'));
-  await user.click(await screen.findByRole('menuitem', { name: 'Back to draft' }));
+  const item = await screen.findByRole('menuitem', { name: 'Back to draft' });
+  // 44 px high on a touch screen
+  expect(item).toHaveClass('touch-target');
+  await user.click(item);
   await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Back to draft' }));
 }
 
