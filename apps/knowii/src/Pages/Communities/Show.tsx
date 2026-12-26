@@ -155,7 +155,10 @@ export default function CommunityPage(props: Props) {
                       {props.community.member_count === 1 ? 'member' : 'members'}
                     </p>
                   )}
-                  <Link href={route(COMMUNITY_ABOUT_URL, { communitySlug: props.community.slug })} className="text-sm underline">
+                  <Link
+                    href={route(COMMUNITY_ABOUT_URL, { communitySlug: props.community.slug })}
+                    className="touch-target self-start text-sm underline"
+                  >
                     See the team
                   </Link>
                 </CardBody>

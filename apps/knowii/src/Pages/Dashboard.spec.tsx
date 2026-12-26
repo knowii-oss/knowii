@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import type { Community } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
+import { router } from '@inertiajs/react';
+import * as history from '@/history-moves';
 import DashboardPage from './Dashboard';
 import { gettingStartedFixture } from '@/test-utils/getting-started';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
@@ -52,6 +54,22 @@ describe('Dashboard', () => {
 
     expect(screen.queryByText('Another community')).not.toBeInTheDocument();
     expect(screen.getByText('My own community')).toBeInTheDocument();
+  });
+
+  it('reads "Getting started" again when the page comes from the history of the tab', () => {
+    const page = (
+      <AppDataProvider>
+        <DashboardPage communities={[]} gettingStarted={null} />
+      </AppDataProvider>
+    );
+    vi.mocked(router.reload).mockReset();
+    render(page).unmount();
+    expect(router.reload).not.toHaveBeenCalled();
+
+    const fromHistory = vi.spyOn(history, 'cameFromHistory').mockReturnValue(true);
+    render(page);
+    expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['gettingStarted'] });
+    fromHistory.mockRestore();
   });
 
   it('shows the "Getting started" card before "My Communities" (#1398)', () => {

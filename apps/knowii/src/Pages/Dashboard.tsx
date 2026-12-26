@@ -1,10 +1,12 @@
 import AppLayout from '@/Layouts/AppLayout';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { router } from '@inertiajs/react';
 import CommunityBox from '@/Components/Communities/CommunityBox';
 import type { Community, CommunityVisibility, GettingStarted } from '@knowii/common';
 import { COMMUNITY_URL, communityVisibilityOptions } from '@knowii/common';
 import { useImmer } from 'use-immer';
 import { useRoute } from 'ziggy-js';
+import { cameFromHistory } from '@/history-moves';
 import { GettingStartedCard } from '@/Components/Communities/GettingStartedCard';
 import CreateCommunityDialog from '@/Components/Communities/CreateCommunityDialog';
 import { FaHome, FaSearch } from 'react-icons/fa';
@@ -46,6 +48,13 @@ export default function DashboardPage(props: Props) {
       }
     });
   };
+
+  // The member can have done a step of "Getting started" since the tab kept this page
+  useEffect(() => {
+    if (cameFromHistory()) {
+      router.reload({ only: ['gettingStarted'] });
+    }
+  }, []);
 
   const breadcrumbItems: BreadcrumbItem[] = [{ label: 'Home', icon: <FaHome /> }];
 

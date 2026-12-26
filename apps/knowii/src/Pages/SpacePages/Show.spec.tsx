@@ -192,10 +192,13 @@ describe('SpacePage', () => {
     );
 
     expect(screen.getByText('Lesson 2 of 3 · 0 of 3 done')).toBeInTheDocument();
+    // 44 px on a touch screen, in the two states
+    expect(screen.getByRole('button', { name: 'Mark as done' })).toHaveClass('touch-target');
     await userEvent.click(screen.getByRole('button', { name: 'Mark as done' }));
 
     expect(complete).toHaveBeenCalledWith('c1', 's1', 'p2');
     expect(await screen.findByRole('status')).toHaveTextContent('Lesson done');
+    expect(screen.getByRole('button', { name: 'Mark as not done' })).toHaveClass('touch-target');
     expect(screen.getByText('Lesson 2 of 3 · 1 of 3 done')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Mark as not done' }));
