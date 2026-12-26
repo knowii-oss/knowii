@@ -23,6 +23,8 @@ use App\Models\CommunityMember;
 use App\Models\Conversation;
 use App\Models\InviteLink;
 use App\Models\Post;
+use App\Models\Program;
+use App\Models\ProgramEnrolment;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
@@ -34,6 +36,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
+use Laravel\Sanctum\Sanctum;
 
 /*
  * The state of the "Getting started" card (#1398, ADR 0083, design 3.14 to 3.20 and 7.4 to 7.6): one stored state per
@@ -728,6 +731,39 @@ test('the number of queries does not grow with the spaces or with the open cards
         ->and($count($list))->toBe($one);
 });
 
+test('the step of the programs is there only when a published one is marked "Start here", and it is done when the person starts one of them (#1864)', function () {
+    cardJoin();
+    $program = fn (array $attributes): Program => Program::factory()->published()->create(['community_id' => $this->community->id, ...$attributes]);
+    $step = fn (): ?array => collect(GettingStarted::of(User::query()->findOrFail($this->person->id), Community::query()->findOrFail($this->community->id))->steps)->firstWhere('key', 'program');
+    $other = $program(['title' => 'Not for the start']);
+    Program::factory()->create(['community_id' => $this->community->id, 'start_here_for' => 'Nobody yet']);
+    Program::factory()->published()->create(['start_here_for' => 'Another community']);
+    expect($step())->toBeNull();
+
+    $first = $program(['title' => 'Notes that work', 'start_here_for' => 'You are new', 'position' => 2]);
+    expect($step())->toBe(['key' => 'program', 'done' => false, 'programs' => 1, 'program' => ['cuid' => $first->cuid, 'title' => 'Notes that work', 'slug' => $first->slug]])
+        ->and(array_keys(cardSteps()))->toBe(['profile', 'program', 'first_post']);
+
+    $second = $program(['start_here_for' => 'You read a lot', 'position' => 1]);
+    expect($step())->toBe(['key' => 'program', 'done' => false, 'programs' => 2]);
+
+    $start = fn (Program $program, User $user) => ProgramEnrolment::query()->create(['user_id' => $user->id, 'community_id' => $this->community->id, 'program_id' => $program->id, 'started_at' => now(), 'last_activity_at' => now()]);
+    $start($other, $this->person);
+    $start($second, $this->c['member']);
+    expect($step()['done'])->toBeFalse();
+    $start($second, $this->person);
+    expect($step()['done'])->toBeTrue();
+});
+
+test('a token reads which program the step is about with programs:read only (#1864)', function (array $abilities, array $keys) {
+    cardJoin();
+    Program::factory()->published()->create(['community_id' => $this->community->id, 'start_here_for' => 'You are new']);
+    Sanctum::actingAs(User::query()->findOrFail($this->person->id), $abilities);
+
+    $steps = $this->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_GETTING_STARTED, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]))->assertOk()->json('data.steps');
+    expect(array_keys(collect($steps)->firstWhere('key', 'program')))->toBe($keys);
+})->with([[['user:read', 'programs:read'], ['key', 'done', 'programs', 'program']], [['user:read'], ['key', 'done']]]);
+
 test('an open card adds a fixed number of queries to a page', function (string $path, int $most) {
     // The landing space opens to a group: the longest way to read the steps
     $this->welcome->update(['visibility' => KnowiiSpaceVisibility::Groups]);
@@ -761,4 +797,4 @@ test('an open card adds a fixed number of queries to a page', function (string $
         cardSpace("space-{$n}")->accessGroups()->attach($group);
     }
     expect($added())->toBe($few);
-})->with(['the community home' => ['/community/harbour-of-cards', 9], 'the dashboard' => ['/dashboard', 12]]);
+})->with(['the community home' => ['/community/harbour-of-cards', 10], 'the dashboard' => ['/dashboard', 13]]);

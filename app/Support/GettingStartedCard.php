@@ -10,7 +10,8 @@ use App\Models\Community;
  * it to the member, and to nobody else.
  *
  * @phpstan-type LandingStep array{cuid: string, name: string, slug: string, type: string, can_contribute: bool}
- * @phpstan-type Step array{key: string, done: bool, space?: LandingStep}
+ * @phpstan-type ProgramStepDetails array{cuid: string, title: string, slug: string}
+ * @phpstan-type Step array{key: string, done: bool, space?: LandingStep, programs?: int, program?: ProgramStepDetails}
  */
 final readonly class GettingStartedCard
 {

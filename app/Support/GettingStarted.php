@@ -3,14 +3,17 @@
 namespace App\Support;
 
 use App\Enums\KnowiiGettingStartedState;
+use App\Enums\KnowiiProgramState;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\Post;
+use App\Models\Program;
 use App\Models\SpaceVisit;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 
 /**
@@ -25,6 +28,8 @@ final class GettingStarted
     public const string STEP_PROFILE = 'profile';
 
     public const string STEP_LANDING_SPACE = 'landing_space';
+
+    public const string STEP_PROGRAM = 'program';
 
     public const string STEP_FIRST_POST = 'first_post';
 
@@ -105,7 +110,7 @@ final class GettingStarted
 
     /**
      * The steps, in the order of the card. The step of the landing space is there only when the community has one that the
-     * member reads now.
+     * member reads now, and the step of the programs only when a published one is marked "Start here" (#1864).
      *
      * @return list<Step>
      */
@@ -129,9 +134,43 @@ final class GettingStarted
             ];
         }
 
+        $program = self::programStep($member, $community);
+        if ($program !== null) {
+            $steps[] = $program;
+        }
+
         $steps[] = ['key' => self::STEP_FIRST_POST, 'done' => self::wroteIn($member, $community)];
 
         return $steps;
+    }
+
+    /**
+     * Start one of the programs that are marked "Start here". The step names the program when there is one, and says how many
+     * there are; with a token, only with `programs:read`, as every answer about the programs. One query
+     *
+     * @return Step|null
+     */
+    private static function programStep(User $member, Community $community): ?array
+    {
+        if (! Gate::forUser($member)->allows('viewAny', [Program::class, $community])) {
+            return null;
+        }
+        $programs = Program::query()->where('community_id', $community->id)->where('state', KnowiiProgramState::Published)->whereNotNull('start_here_for')
+            ->orderBy('position')->orderBy('id')
+            ->withExists(['enrolments' => static fn (Builder $enrolment): Builder => $enrolment->where('user_id', $member->id)])->get(['id', 'title', 'slug', 'cuid']);
+        if ($programs->isEmpty()) {
+            return null;
+        }
+
+        $step = ['key' => self::STEP_PROGRAM, 'done' => $programs->contains('enrolments_exists', true)];
+        if (! InvitationGrants::tokenAllows($member, 'programs:read')) {
+            return $step;
+        }
+
+        $step['programs'] = $programs->count();
+        $first = $programs->firstOrFail();
+
+        return $programs->count() > 1 ? $step : [...$step, 'program' => ['cuid' => $first->cuid, 'title' => $first->title, 'slug' => $first->slug]];
     }
 
     /**
