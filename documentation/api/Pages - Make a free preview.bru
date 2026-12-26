@@ -1,0 +1,19 @@
+meta {
+  name: Pages - Make a free preview
+  type: http
+  seq: 295
+}
+
+put {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of a space for access groups>/pages/<page cuid>/free-preview
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Makes a lesson or a page a free preview: every member of the community reads it and sees the name of its space. The people who manage the spaces and read this one. Idempotent. 422 when every member reads the space already, for a section, and when the space has 20 free previews. Ability communities:write.
+}

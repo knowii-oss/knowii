@@ -1,6 +1,6 @@
 # 0082. A space for access groups can show locked to the members without access, with a lock screen that its managers write
 
-- Status: Accepted
+- Status: Accepted, amended in place on 2026-12-26 (#1881, [ADR 0086](0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md): points 9 and 12, the free lessons)
 - Date: 2026-12-19
 - Issue: #1421
 - Pull request: #1796
@@ -35,7 +35,7 @@ The owner decided the scope on 2026-12-19: the setting and the lock in the navig
 
 7. The locked shape of the space (`LockedSpaceResource`): `cuid`, `name`, `slug`, `emoji`, `type`, `space_group_cuid`, `locked: true`. The address of the space (its slug) shows with its name. A locked entry has no position: the order of the list is the order.
 8. The lock screen (`space_lock_screens`, one per space): a title (100 characters), a Markdown text (`body`, 5 000 characters) rendered on the server with `Markdown::render()` ([ADR 0013](0013-markdown-rendered-on-the-server.md)) without mention links and without video players (the preview and `content:render-again` use the same option), an optional uploaded image with its alternative text, and 0 to 5 ways in (`ways_in`, JSONB, each item exactly a name of 80 characters, a short plain text of 200 characters and an http or https address). A way in is only a link: no price, no checkout; an invite link of the community is allowed. The Markdown source goes to the writers of the lock screen only.
-9. Never: the description of the space, its visibility, its posting policy, its link address, its access groups, its dates, any count, any name of a member, any activity (the dot, the unread count, the last content date), any item or title of an item, its live channel or its presence. No setting of the managers shows a count in this decision.
+9. Never: the description of the space, its visibility, its posting policy, its link address, its access groups, its dates, any count, any name of a member, any activity (the dot, the unread count, the last content date), any item or title of an item, its live channel or its presence. No setting of the managers shows a count in this decision. One exception: the lock page names the free lessons or pages of the space (`freePreviews`: the cuid, the slug, the title and the type of each), in their order, and says nothing of another one.
 
 ### The navigation
 
@@ -44,7 +44,7 @@ The owner decided the scope on 2026-12-19: the setting and the lock in the navig
 
 ### The answers
 
-12. Pages: for a member who sees the space locked, every page under the space (the space, a post, a page or lesson, a resource, an event, the event forms, the lock screen editor) answers 403 with the page `Spaces/Locked` (the community, the navigation, the locked shape and the lock screen), the same whether the item of the address exists or not. Only `SpaceAccess::forPage()` throws `LockedSpaceException`; `bindRoute()` never does. A page request that expects JSON gets the 403 of before. The page writes no visit. The landing after a sign-in goes back to the address when `view` or `viewLocked` is true.
+12. Pages: for a member who sees the space locked, every page under the space (the space, a post, a page or lesson, a resource, an event, the event forms, the lock screen editor) answers 403 with the page `Spaces/Locked` (the community, the navigation, the locked shape and the lock screen), the same whether the item of the address exists or not. Only `SpaceAccess::forPage()` throws `LockedSpaceException`; `bindRoute()` never does. A page request that expects JSON gets the 403 of before. The page writes no visit. The landing after a sign-in goes back to the address when `view` or `viewLocked` is true. The address of a free lesson gives this lesson (`SpaceAccess::forPageOfSpace()`), not the lock page.
 13. API: every route under `{space}` answers a member without access as before: 403, the same answer for a locked and a hidden space. A member who sees a space locked reads its lock screen at `GET .../spaces/{lockedSpace}/lock-screen`; every other route under the space answers them 403. `GET` and `PUT /communities/{community}/spaces/{lockedSpace}/lock-screen` are the only routes with `{lockedSpace}`. Its binding returns the space when `view` or `viewLocked` is true, and otherwise gives exactly the answer of the binding of `{space}`. The `GET` answers 200 for `viewLocked` and for the writers of the lock screen (`manageLockScreen`), 404 for a member who reads the space and does not write it. The `PUT` replaces the lock screen and the setting in one write, for `manageLockScreen`. The abilities are `communities:read` and `communities:write` ([ADR 0022](0022-api-token-abilities.md)).
 
 ### Live updates and privacy

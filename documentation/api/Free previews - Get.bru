@@ -1,0 +1,19 @@
+meta {
+  name: Free previews - Get
+  type: http
+  seq: 291
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/free-previews/<page cuid>
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Gets a free lesson: its text, video, author, dates and materials, whether it has a quiz, your own mark, and its space. A page that is not a free preview gives 404, as one that does not exist. Ability pages:read.
+}

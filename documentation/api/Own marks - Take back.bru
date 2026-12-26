@@ -1,0 +1,19 @@
+meta {
+  name: Own marks - Take back
+  type: http
+  seq: 294
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/own-marks/<page cuid>
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Takes back what you marked as done on a lesson or a page of this community, also when it is closed for you now. The same 204 without a body for each cuid. Ability pages:read (it changes only your own data).
+}

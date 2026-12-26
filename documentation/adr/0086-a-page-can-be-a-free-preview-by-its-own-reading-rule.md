@@ -1,10 +1,10 @@
 # 0086. A page can be a free preview, by its own reading rule
 
-- Status: Accepted (nothing is built yet)
+- Status: Accepted. The server of a free lesson is built (points 1 to 11, but not the person who tries a program without a start); point 12 comes with the screens
 - Date: 2026-12-26
 - Issue: #1881
 - Design: [Free preview of a program](../design/programs/free-preview.md)
-- Amends, when it is built: [0034](0034-course-progress-per-member.md) (point 4: a member also marks a free lesson, and always takes their own mark back), [0037](0037-course-materials.md) (point 2: the files of a free lesson), [0044](0044-public-spaces-for-visitors.md) (point 5: the reading rule of a page), [0082](0082-a-space-for-access-groups-can-show-locked.md) (the lock page names the free lessons) and [0085](0085-a-program-points-at-its-steps-and-opens-nothing.md) (point 6: the rule that a program asks for a page; point 11: a mark without a start). The slice that builds each part writes it in the amended record
+- Amends: [0034](0034-course-progress-per-member.md) (point 4: a member also marks a free lesson, and always takes their own mark back), [0037](0037-course-materials.md) (point 2: the files of a free lesson), [0044](0044-public-spaces-for-visitors.md) (point 5: the reading rule of a page), [0082](0082-a-space-for-access-groups-can-show-locked.md) (the lock page names the free lessons) and [0085](0085-a-program-points-at-its-steps-and-opens-nothing.md) (point 6: the rule that a program asks for a page; point 11: a mark without a start). Each amended record has its text of now; the part of a person who tries comes with its slice
 
 ## Context
 
