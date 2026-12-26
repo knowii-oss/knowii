@@ -56,9 +56,9 @@ export interface CommentSectionProps {
 const countAll = (comments: Comment[]) => comments.reduce((total, comment) => total + 1 + (comment.replies?.length ?? 0), 0);
 
 /**
- * Some comments of the item are not loaded: after a range, or between two
+ * Some comments of the item are not loaded: after the first range, also when a later range holds the last comment
  */
-const hasHole = (ranges: LoadedRange[]) => ranges.length > 1 || ranges[0]?.to !== Infinity;
+const hasHole = (ranges: LoadedRange[]) => ranges[0]?.to !== Infinity;
 
 /**
  * The anchor of a comment in the page (#1205): `#comment-{cuid}` links to it
@@ -409,7 +409,7 @@ export function CommentSection(props: CommentSectionProps) {
    * After a hole, a new or a deleted comment before them moves their positions: the range grows by that number, so that no
    * comment goes from the screen
    */
-  const reload = async () => {
+  const loadShownAgain = async () => {
     const known = latest.current.counted.total;
     let total = known;
     let loaded: LoadedRange[] = [];
@@ -432,6 +432,21 @@ export function CommentSection(props: CommentSectionProps) {
     }
     showRanges(loaded, total);
     notifications?.seeLines(lines);
+  };
+  // One at a time, so that an older answer never comes last. An event that comes during it gives one more
+  const reloading = useRef(false);
+  const reloadAgain = useRef(false);
+  const reload = async () => {
+    reloadAgain.current = true;
+    if (reloading.current) {
+      return;
+    }
+    reloading.current = true;
+    while (reloadAgain.current && mounted.current) {
+      reloadAgain.current = false;
+      await loadShownAgain();
+    }
+    reloading.current = false;
   };
   const reloadRef = useRef(reload);
   useEffect(() => {
