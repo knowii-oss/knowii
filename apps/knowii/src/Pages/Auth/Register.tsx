@@ -1,6 +1,6 @@
 import Footer from '@/Components/Footer';
 import OpenIdConnectButton from '@/Components/Auth/OpenIdConnectButton';
-import { Button, InputError, InputLabel, TextInput, Turnstile, useFocusOnRefusal } from '@/Components/ui';
+import { Button, FormField, InputError, TextInput, Turnstile, useFocusOnRefusal } from '@/Components/ui';
 import AuthenticationCard from '@/Components/AuthenticationCard';
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEventHandler } from 'react';
@@ -55,7 +55,7 @@ export default function RegisterPage({ turnstileSiteKey = null, status = null }:
     return (
       <>
         <Head title="Register" />
-        <AuthenticationCard>
+        <AuthenticationCard title="Register">
           <div className="flex flex-col gap-4">
             <p role="status" className="text-sm font-medium text-success">
               {status}
@@ -73,52 +73,49 @@ export default function RegisterPage({ turnstileSiteKey = null, status = null }:
   return (
     <>
       <Head title="Register" />
-      <AuthenticationCard>
+      <AuthenticationCard title="Register">
         <OpenIdConnectButton />
         <form ref={fields} onSubmit={submit}>
           {/* Name */}
-          <div>
-            <InputLabel htmlFor="name">Name</InputLabel>
-            <TextInput
-              icon={<FaUser />}
-              size="lg"
-              wrapperClassName="mt-1"
-              id="name"
-              type="text"
-              value={form.data.name}
-              onChange={(e) => form.setData('name', e.target.value)}
-              autoComplete="name"
-              autoFocus={true}
-              required
-              disabled={form.processing}
-              invalid={!!form.errors.name}
-              aria-describedby={form.errors.name ? 'name-hint name-error' : 'name-hint'}
-            />
-            <p id="name-hint" className="mt-1 text-xs text-muted">
-              Shown next to what you write. In a public space, visitors see it too.
-            </p>
-            <InputError id="name-error" className="mt-2" message={form.errors.name} />
-          </div>
+          <FormField
+            id="name"
+            label="Name"
+            hint="Shown next to what you write. In a public space, visitors see it too."
+            error={form.errors.name}
+          >
+            {(field) => (
+              <TextInput
+                {...field}
+                icon={<FaUser />}
+                size="lg"
+                type="text"
+                value={form.data.name}
+                onChange={(e) => form.setData('name', e.target.value)}
+                autoComplete="name"
+                autoFocus={true}
+                required
+                disabled={form.processing}
+              />
+            )}
+          </FormField>
 
           {/* Email */}
-          <div className="mt-4">
-            <InputLabel htmlFor="email">Email</InputLabel>
-            <TextInput
-              icon={<FaAt />}
-              size="lg"
-              wrapperClassName="mt-1"
-              id="email"
-              type="email"
-              value={form.data.email}
-              onChange={(e) => form.setData('email', e.target.value)}
-              autoComplete="username"
-              required
-              invalid={!!form.errors.email}
-              aria-describedby={form.errors.email ? 'email-error' : undefined}
-              disabled={form.processing}
-            />
-            <InputError id="email-error" className="mt-2" message={form.errors.email} />
-          </div>
+          <FormField id="email" className="mt-4" label="Email" error={form.errors.email}>
+            {(field) => (
+              <TextInput
+                {...field}
+                icon={<FaAt />}
+                size="lg"
+                type="email"
+                value={form.data.email}
+                onChange={(e) => form.setData('email', e.target.value)}
+                // The address of a new account: no browser writes the name of another account in it
+                autoComplete="email"
+                required
+                disabled={form.processing}
+              />
+            )}
+          </FormField>
 
           {/* Honeypot (#737): hidden from people and from screen readers, bots fill it in */}
           <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">

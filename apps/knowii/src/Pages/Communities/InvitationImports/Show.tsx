@@ -5,7 +5,7 @@ import { formatFullDateTime, INVITATION_IMPORTS_URL, knowiiApiClient, toDate, us
 import { FaPaperPlane, FaTrash } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import { Button, ConfirmDialog, Stepper, useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
+import { Button, ConfirmDialog, PageHeading, Stepper, useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
 import { INVITATION_WORDS } from '@/Components/Communities/invitation-words';
 import { InvitationImportRowList } from '@/Components/Communities/InvitationImportRowList';
 import { invitationImportCountsLine, invitationImportProgress } from '@/Components/Communities/invitation-import-text';
@@ -130,7 +130,7 @@ export default function InvitationImportShowPage(props: Props) {
       titleInContent
     >
       <div className="flex flex-col gap-8">
-        <h1 className="text-2xl font-bold">{INVITATION_WORDS.importTitle}</h1>
+        <PageHeading>{INVITATION_WORDS.importTitle}</PageHeading>
         <Stepper steps={INVITATION_WORDS.importSteps} currentStep={isPreview ? 1 : 2} />
 
         <div className="flex flex-col gap-2">

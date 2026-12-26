@@ -54,7 +54,6 @@ const FLASH_TOAST_LIFE = 8000;
 
 interface Props {
   browserPageTitle: string;
-  pageTitle?: string;
   breadcrumbItems?: BreadcrumbItem[];
   breadcrumbHome?: BreadcrumbItem;
   pageActions?: ReactElement | null;
@@ -289,9 +288,8 @@ export default function AppLayout(props: Props) {
         {!isVisitor && <TimeZoneAsk />}
 
         <div className="border-b border-border bg-surface">
-          <div className="page-container flex justify-center py-3 max-md:py-0">
+          <div className="page-container py-3 max-md:py-0">
             <PageTitle
-              pageTitle={props.pageTitle}
               breadcrumbItems={props.breadcrumbItems}
               home={breadcrumbHome}
               pageActions={props.pageActions}

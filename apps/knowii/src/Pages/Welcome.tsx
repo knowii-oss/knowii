@@ -50,7 +50,7 @@ export default function WelcomePage({ canLogin, canRegister }: Props) {
 
         <PageContentWrapper>
           <div className="readable-width mx-auto flex flex-col items-center gap-6 py-8 text-center md:py-16">
-            <h1 className="text-3xl leading-tight break-words sm:text-4xl lg:text-5xl">
+            <h1 className="text-3xl leading-tight font-extrabold tracking-tight break-words sm:text-4xl lg:text-5xl">
               <span className="text-gradient-brand">{HOME_HEADING}</span>
             </h1>
             <div className="flex flex-col gap-2 text-lg text-muted">

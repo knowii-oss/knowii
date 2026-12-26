@@ -23,12 +23,13 @@ export default function MagicLinkPage({ token, valid, email, purpose = 'sign_in'
   const route = useRoute();
   const form = useForm({});
   const proof = purpose === 'proof';
+  const title = proof ? 'Confirm it is you' : 'Sign in with a link';
 
   if (valid && proof && !signedIn) {
     return (
       <>
         <Head title="Confirm it is you" />
-        <AuthenticationCard>
+        <AuthenticationCard title="Confirm it is you">
           <p>This link confirms a change in the browser where you are signed in to Knowii. Open it there.</p>
         </AuthenticationCard>
         <Footer variant="compact" />
@@ -38,8 +39,8 @@ export default function MagicLinkPage({ token, valid, email, purpose = 'sign_in'
 
   return (
     <>
-      <Head title={proof ? 'Confirm it is you' : 'Sign in with a link'} />
-      <AuthenticationCard>
+      <Head title={title} />
+      <AuthenticationCard title={title}>
         {valid ? (
           <form
             onSubmit={(event) => {

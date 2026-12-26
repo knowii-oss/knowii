@@ -1,7 +1,10 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import type { Community } from '@knowii/common';
+import { FaBell } from 'react-icons/fa';
 import AppLayout from '@/Layouts/AppLayout';
+import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import { NotificationsPanel } from '@/Components/Notifications/NotificationsPanel';
+import { cn, focusTargetClasses, PageHeading } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with NotificationsPageController.php
@@ -14,20 +17,24 @@ interface Props {
  * lines, menus, buttons, focus rules and status text. For a signed-in member: a visitor goes to the sign-in page.
  */
 export default function NotificationsPage({ communities }: Props) {
-  // The main heading is the one of the layout: the focus goes there when a list is empty
-  const focusHeading = useCallback(() => {
-    const heading = document.querySelector<HTMLElement>('h1');
-    if (heading) {
-      heading.tabIndex = -1;
-      heading.focus();
-    }
-  }, []);
+  // The focus goes to the title of the page when a list is empty
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusHeading = useCallback(() => heading.current?.focus(), []);
 
   // Opening a line leaves the page: nothing to close here
   const leave = useCallback(() => undefined, []);
 
   return (
-    <AppLayout contentWidth="form" browserPageTitle="Notifications" pageTitle="Notifications">
+    <AppLayout
+      contentWidth="form"
+      browserPageTitle="Notifications"
+      breadcrumbItems={[{ label: 'Notifications', icon: <FaBell /> }]}
+      breadcrumbHome={breadcrumbHome()}
+      titleInContent
+    >
+      <PageHeading ref={heading} tabIndex={-1} className={cn('mb-6 w-fit rounded-sm', focusTargetClasses)}>
+        Notifications
+      </PageHeading>
       <NotificationsPanel
         variant="page"
         onClose={leave}

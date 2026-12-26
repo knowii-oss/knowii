@@ -16,7 +16,7 @@ import {
 import { FaKey } from 'react-icons/fa';
 import ActionSection from '@/Components/ActionSection';
 import ConfirmsPassword from '@/Components/ConfirmsPassword';
-import { Button, InputError, InputLabel, TextInput } from '@/Components/ui';
+import { Button, FormField, TextInput } from '@/Components/ui';
 
 interface Props {
   requiresConfirmation: boolean;
@@ -161,19 +161,19 @@ export default function TwoFactorAuthenticationForm({ requiresConfirmation }: Pr
                 confirm();
               }}
             >
-              <InputLabel htmlFor="two-factor-code">Code</InputLabel>
-              <TextInput
-                ref={codeInput}
-                id="two-factor-code"
-                inputMode="numeric"
-                autoFocus
-                autoComplete="one-time-code"
-                value={confirmationForm.data.code}
-                onChange={(event) => confirmationForm.setData('code', event.target.value)}
-                invalid={!!confirmationForm.errors.code}
-                aria-describedby={confirmationForm.errors.code ? 'two-factor-code-error' : undefined}
-              />
-              <InputError id="two-factor-code-error" message={confirmationForm.errors.code} />
+              <FormField id="two-factor-code" label="Code" error={confirmationForm.errors.code}>
+                {(field) => (
+                  <TextInput
+                    {...field}
+                    ref={codeInput}
+                    inputMode="numeric"
+                    autoFocus
+                    autoComplete="one-time-code"
+                    value={confirmationForm.data.code}
+                    onChange={(event) => confirmationForm.setData('code', event.target.value)}
+                  />
+                )}
+              </FormField>
             </form>
           )}
         </div>

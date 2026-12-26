@@ -35,6 +35,11 @@ final class Markdown
     private static ?MarkdownConverter $converter = null;
 
     /**
+     * The host of the instance (`app.url`) in the kept converter: its links open in the same tab.
+     */
+    private static ?string $converterHost = null;
+
+    /**
      * Members that `@username` may point to during the current rendering, by lowercase username.
      *
      * @var array<string, User>|null
@@ -168,19 +173,21 @@ final class Markdown
 
     private static function converter(): MarkdownConverter
     {
-        if (self::$converter !== null) {
+        $appUrl = config('app.url');
+        $urlHost = is_string($appUrl) ? parse_url($appUrl, PHP_URL_HOST) : null;
+        $appHost = is_string($urlHost) ? $urlHost : null;
+
+        // The converter is kept for the address that it was built with, never for another one
+        if (self::$converter !== null && self::$converterHost === $appHost) {
             return self::$converter;
         }
-
-        $appUrl = config('app.url');
-        $appHost = is_string($appUrl) ? parse_url($appUrl, PHP_URL_HOST) : null;
 
         $environment = new Environment([
             'html_input' => 'escape',
             'allow_unsafe_links' => false,
             'max_nesting_level' => 20,
             'external_link' => [
-                'internal_hosts' => is_string($appHost) ? [$appHost] : [],
+                'internal_hosts' => $appHost !== null ? [$appHost] : [],
                 'open_in_new_window' => true,
                 'nofollow' => 'external',
                 'noopener' => 'external',
@@ -201,6 +208,8 @@ final class Markdown
         $environment->addExtension(new VideoEmbedExtension);
         $environment->addExtension(new ImageGalleryExtension);
         $environment->addExtension(new UploadImagesExtension);
+
+        self::$converterHost = $appHost;
 
         return self::$converter = new MarkdownConverter($environment);
     }

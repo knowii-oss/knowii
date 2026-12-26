@@ -15,7 +15,7 @@ import {
 } from '@knowii/common';
 import type { ActionProofState } from '@knowii/common';
 import { FaKey, FaLock } from 'react-icons/fa';
-import { Button, Dialog, InputError, InputLabel, PasswordInput, TextInput } from '@/Components/ui';
+import { Button, Dialog, FormField, InputError, PasswordInput, TextInput } from '@/Components/ui';
 
 const HTTP_UNAUTHORIZED = 401;
 
@@ -333,39 +333,33 @@ export function useConfirmsPassword({
           }}
         >
           {view === 'code' ? (
-            <>
-              <InputLabel htmlFor="confirm-code">Code</InputLabel>
-              <TextInput
-                ref={input}
-                id="confirm-code"
-                icon={<FaKey />}
-                wrapperClassName="mt-1"
-                value={value}
-                onChange={(event) => setValue(event.target.value)}
-                autoComplete="one-time-code"
-                autoFocus
-                invalid={!!error}
-                aria-describedby={error ? 'confirm-code-error' : undefined}
-              />
-              <InputError id="confirm-code-error" className="mt-2" message={error} />
-            </>
+            <FormField id="confirm-code" label="Code" error={error}>
+              {(field) => (
+                <TextInput
+                  {...field}
+                  ref={input}
+                  icon={<FaKey />}
+                  value={value}
+                  onChange={(event) => setValue(event.target.value)}
+                  autoComplete="one-time-code"
+                  autoFocus
+                />
+              )}
+            </FormField>
           ) : (
-            <>
-              <InputLabel htmlFor="confirm-password">Password</InputLabel>
-              <PasswordInput
-                ref={input}
-                id="confirm-password"
-                icon={<FaLock />}
-                wrapperClassName="mt-1"
-                value={value}
-                onChange={(event) => setValue(event.target.value)}
-                autoComplete="current-password"
-                autoFocus
-                invalid={!!error}
-                aria-describedby={error ? 'confirm-password-error' : undefined}
-              />
-              <InputError id="confirm-password-error" className="mt-2" message={error} />
-            </>
+            <FormField id="confirm-password" label="Password" error={error}>
+              {(field) => (
+                <PasswordInput
+                  {...field}
+                  ref={input}
+                  icon={<FaLock />}
+                  value={value}
+                  onChange={(event) => setValue(event.target.value)}
+                  autoComplete="current-password"
+                  autoFocus
+                />
+              )}
+            </FormField>
           )}
         </form>
       )}

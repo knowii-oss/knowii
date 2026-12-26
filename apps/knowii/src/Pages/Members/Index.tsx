@@ -25,13 +25,14 @@ import {
   Badge,
   Button,
   Card,
+  cn,
   EmptyState,
   LinkButton,
   LinkTabs,
   LoadMoreButton,
+  PageHeading,
   RelativeTime,
   TextInput,
-  cn,
   useFocusAfterRender,
 } from '@/Components/ui';
 
@@ -344,7 +345,7 @@ export default function MembersPage({ community, spaceGroups, members, sort, que
       <CommunityShell community={community} spaceGroups={spaceGroups}>
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <h1 className="text-2xl font-extrabold">{MEMBER_DIRECTORY_WORDS.title}</h1>
+            <PageHeading>{MEMBER_DIRECTORY_WORDS.title}</PageHeading>
             {canManageMembers && (
               <LinkButton variant="secondary" size="sm" href={route(COMMUNITY_SETTINGS_URL, { communitySlug: community.slug })}>
                 <FaGear aria-hidden="true" />

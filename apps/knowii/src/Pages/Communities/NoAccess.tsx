@@ -33,11 +33,18 @@ export default function NoAccessPage({ kind, community }: NoAccessPageProps) {
           href: route(COMMUNITY_URL, { communitySlug: community.slug }),
           icon: <CommunityIcon visibility={community.visibility} />,
         },
+        { label: NO_ACCESS_TITLE },
       ]
-    : [];
+    : [{ label: NO_ACCESS_TITLE }];
 
   return (
-    <AppLayout browserPageTitle={NO_ACCESS_TITLE} breadcrumbItems={breadcrumbItems} breadcrumbHome={breadcrumbHome()} contentWidth="form">
+    <AppLayout
+      browserPageTitle={NO_ACCESS_TITLE}
+      breadcrumbItems={breadcrumbItems}
+      breadcrumbHome={breadcrumbHome()}
+      titleInContent
+      contentWidth="form"
+    >
       <NoAccessPanel
         icon={<FaLock />}
         title={NO_ACCESS_TITLE}

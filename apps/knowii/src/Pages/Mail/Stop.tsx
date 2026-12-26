@@ -6,7 +6,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import { MAIL_STOP_WORDS } from '@/Components/Mail/mail-stop-words';
 import { MailStopActions } from '@/Components/Mail/MailStopActions';
-import { Button, focusTargetClasses, LinkButton } from '@/Components/ui';
+import { Button, focusTargetClasses, LinkButton, PageHeading } from '@/Components/ui';
 
 export type MailStopState = 'confirm' | 'done' | 'undone' | 'invalid';
 
@@ -100,16 +100,17 @@ export default function MailStop({ state, groups, stopUrl, undoUrl, ownAccount, 
   );
 
   return (
-    <AppLayout browserPageTitle={title} breadcrumbHome={breadcrumbHome()} contentWidth="form">
+    <AppLayout
+      browserPageTitle={title}
+      breadcrumbItems={[{ label: title }]}
+      breadcrumbHome={breadcrumbHome()}
+      titleInContent
+      contentWidth="form"
+    >
       <section aria-labelledby="mail-stop-title" className="mx-auto mt-6 flex max-w-3xl flex-col gap-4">
-        <h1
-          ref={heading}
-          id="mail-stop-title"
-          tabIndex={-1}
-          className={`text-2xl font-extrabold tracking-tight wrap-anywhere sm:text-3xl ${focusTargetClasses}`}
-        >
+        <PageHeading ref={heading} id="mail-stop-title" tabIndex={-1} className={focusTargetClasses}>
           {title}
-        </h1>
+        </PageHeading>
 
         {state === 'confirm' && (
           <>

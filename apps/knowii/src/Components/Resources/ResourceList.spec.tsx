@@ -113,6 +113,12 @@ describe('ResourceList', () => {
     expect(within(list).getByRole('link', { name: 'Open "Smart notes" in a new tab' })).toHaveAttribute('href', 'https://example.com/a');
   });
 
+  it('has the names of the resources right under the title of the page: no level of the headings is left out (#1598)', () => {
+    renderList([resource('a', 'Smart notes')]);
+
+    expect(screen.getByRole('heading', { level: 2, name: /Smart notes/ })).toBeInTheDocument();
+  });
+
   it('never links to a URL that is not http or https', () => {
     renderList([resource('a', 'Bad link', 'ftp://example.com/file')]);
 

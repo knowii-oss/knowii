@@ -131,7 +131,7 @@ export function ResourceList({ community, space, initialResources, canContribute
         <ul className="grid grid-cols-1 gap-3 @3xl:grid-cols-2 @6xl:grid-cols-3">
           {resources.map((resource) => (
             <li key={resource.cuid}>
-              <ResourceCard resource={resource} href={href(resource)} />
+              <ResourceCard resource={resource} href={href(resource)} titleAs="h2" />
             </li>
           ))}
         </ul>

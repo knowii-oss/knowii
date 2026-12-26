@@ -5,7 +5,7 @@ import { SPACE_POSTING_POLICY_LABELS, SPACE_TYPE_LABELS } from '@knowii/common';
 import Footer from '@/Components/Footer';
 import { JoinCommunity } from '@/Components/Communities/JoinCommunity';
 import { SpaceLevelControl } from '@/Components/Notifications/SpaceLevelControl';
-import { Button, cn } from '@/Components/ui';
+import { Button, cn, PageHeading } from '@/Components/ui';
 
 export interface SpaceHeaderProps {
   community: Community;
@@ -31,18 +31,13 @@ export function SpaceHeader({ community, space, folds = false }: SpaceHeaderProp
   return (
     <header className={cn('mb-6 flex flex-col gap-2 border-b border-border pb-4', folds && 'max-md:mb-2 max-md:pb-1')}>
       <div className="flex items-center justify-between gap-2">
-        <h1
-          className={cn(
-            'flex min-w-0 items-center gap-3 text-2xl font-extrabold',
-            // Two lines of a long name are not higher than the button
-            folds && 'max-md:gap-2 max-md:text-base max-md:leading-5',
-          )}
-        >
+        {/* Two lines of a long name in a chat are not higher than the button */}
+        <PageHeading dense={folds} className={cn('flex items-center gap-3', folds && 'max-md:gap-2')}>
           <span aria-hidden="true">{space.emoji || typeLabel.emoji}</span>
           <span dir="auto" className="min-w-0 wrap-anywhere">
             {space.name}
           </span>
-        </h1>
+        </PageHeading>
         {folds && (
           <Button
             variant="ghost"

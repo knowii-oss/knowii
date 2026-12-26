@@ -22,6 +22,7 @@ import {
 import { FaBars, FaEnvelope, FaFlag, FaRoute, FaUsers } from 'react-icons/fa6';
 import { Button, cn, CountBadge, Drawer, isCurrentUrl, NavItem } from '@/Components/ui';
 import { TitleBarEndContext } from '@/Layouts/title-bar-end';
+import { SPACE_CONTENT_ID } from '@/Components/SkipLink';
 import { useContentKey } from '@/Components/content-key';
 import { OnlineMembers } from '@/Components/Presence/OnlineMembers';
 import { MODERATION_WORDS } from '@/Components/Moderation/moderation-words';
@@ -351,7 +352,7 @@ export function CommunityShell({
       </Drawer>
 
       {/* A container: the layouts inside adapt to the width left by the navigation, not to the window (#1264) */}
-      <div className={cn('@container min-w-0 grow', fillsScreen && 'fill-screen-part')}>
+      <div id={SPACE_CONTENT_ID} className={cn('@container min-w-0 grow outline-none', fillsScreen && 'fill-screen-part')}>
         <ModerationRulesProvider community={community}>
           <ReportDialogProvider key={contentKey} community={community}>
             {contentWidth === 'readable' ? (

@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import ErrorPage from './Error';
 
 const page = vi.hoisted(() => ({ props: {} as Record<string, unknown> }));
@@ -68,7 +68,7 @@ describe('The error page (#1574)', () => {
       expect(document.title).toBe(title);
       expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument();
       expect(screen.getByText(reason)).toBeInTheDocument();
-      expect(screen.getAllByRole('link')).toHaveLength(1);
+      expect(within(screen.getByRole('main')).getAllByRole('link')).toHaveLength(1);
       expect(screen.getByRole('link', { name: 'Go to the home page' })).toHaveAttribute('href', '/');
       expect(container.textContent).not.toContain(String(status));
     });
