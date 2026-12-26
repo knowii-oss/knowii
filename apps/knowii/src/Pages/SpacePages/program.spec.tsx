@@ -160,7 +160,7 @@ const violations = async () =>
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  [router.reload, router.visit, router.replaceProp].forEach((call) => vi.mocked(call).mockReset());
+  [router.reload, router.visit, router.replaceProp, router.on].forEach((call) => vi.mocked(call).mockReset());
   window.history.replaceState(null, '', '/page?program=notes-that-work');
   // The browser does not leave the page of the test
   document.addEventListener('click', stay);
@@ -496,6 +496,119 @@ describe('one mark at a time (#1866)', () => {
     expect(unmark).toHaveBeenCalledTimes(2);
     expect(end()).not.toHaveTextContent('still marked');
     expect(within(end()).getByRole('button', { name: 'Mark as done' })).toBeInTheDocument();
+  });
+
+  it('sends nothing for a wish that the server has already', async () => {
+    const wait = later();
+    const mark = vi.spyOn(programs, 'markStep').mockReturnValue(wait.promise);
+    const unmark = vi.spyOn(programs, 'unmarkStep');
+    show([A, B], 'a');
+
+    await press('Mark as done');
+    await press('Undo');
+    await press('Mark as done');
+    await wait.answer(good(withDone([A, B], ['a'])));
+
+    expect(mark).toHaveBeenCalledTimes(1);
+    expect(unmark).not.toHaveBeenCalled();
+    expect(end()).toHaveTextContent('Step 1 is done');
+  });
+
+  it('goes on after a newer wish worked, also when the older one was refused', async () => {
+    const [older, newer] = [later(), later()];
+    const mark = vi.spyOn(programs, 'markStep').mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+    show([A, B], 'a');
+
+    await press('Mark as done');
+    await press('Undo');
+    await userEvent.click(nextLink());
+    await older.answer(bad);
+    expect(within(end()).queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(router.visit).not.toHaveBeenCalled();
+
+    await newer.answer(good(withDone([A, B], ['a'])));
+    expect(mark).toHaveBeenCalledTimes(2);
+    expect(router.visit).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends an undo that waits, also after the person left the page', async () => {
+    const wait = later();
+    vi.spyOn(programs, 'markStep').mockReturnValue(wait.promise);
+    const unmark = vi.spyOn(programs, 'unmarkStep').mockResolvedValue(good(withDone([A, B])));
+    const { unmount } = show([A, B], 'a');
+
+    await press('Mark as done');
+    await press('Undo');
+    unmount();
+    await wait.answer(good(withDone([A, B], ['a'])));
+
+    expect(unmark.mock.calls).toEqual([['c1', 'p1', 'a']]);
+  });
+
+  it('stops the way on with an "Undo" while the next page loads', async () => {
+    const { unmark } = server([A, B]);
+    const cancel = vi.fn();
+    vi.mocked(router.visit).mockImplementation((_href, options) => options?.onCancelToken?.({ cancel }));
+    show([A, B], 'a');
+    await userEvent.click(nextLink());
+    await waitFor(() => expect(router.visit).toHaveBeenCalledTimes(1));
+
+    await press('Undo');
+
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(unmark).toHaveBeenCalledTimes(1);
+    expect(nextLink()).not.toHaveAttribute('aria-busy');
+  });
+
+  it.each([
+    ['"Previous"', () => within(end()).getByRole('link', { name: /^Previous/ })],
+    ['a step of the outline', () => within(outline()).getByRole('link', { name: 'Write one note (done)', hidden: true })],
+  ])('opens %s at once during a mark, and the page that opens reads the program at the answer', async (_name, link) => {
+    const wait = later();
+    vi.spyOn(programs, 'markStep').mockReturnValue(wait.promise);
+    const { unmount } = show([A, B, F], 'b', ['a']);
+    await press('Mark as done');
+    document.removeEventListener('click', stay);
+    const click = createEvent.click(link());
+    fireEvent(link(), click);
+    expect(click.defaultPrevented).toBe(false);
+
+    // The server read this page before the mark
+    unmount();
+    show([A, B, F], 'a', ['a']);
+    expect(router.reload).not.toHaveBeenCalled();
+    await wait.answer(good(withDone([A, B, F], ['a', 'b'])));
+
+    expect(router.reload).toHaveBeenCalledTimes(1);
+    expect(router.reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['program'] }));
+  });
+
+  it('reads the program once in the page that opens when the answer came during its visit', async () => {
+    let visits: (only: string[]) => void = () => undefined;
+    vi.mocked(router.on).mockImplementation((name, listener) => {
+      if (name === 'start') {
+        visits = (only) => (listener as (event: unknown) => void)({ detail: { visit: { only } } });
+      }
+      return () => undefined;
+    });
+    for (const [only, reads] of [[['page'], 0] as const, [[], 1] as const]) {
+      const wait = later();
+      vi.spyOn(programs, 'markStep').mockReset().mockReturnValue(wait.promise);
+      const old = show([A, B, F], 'b', ['a']);
+      await press('Mark as done');
+      act(() => visits([...only]));
+      await wait.answer(good(withDone([A, B, F], ['a', 'b'])));
+      old.unmount();
+      vi.mocked(router.reload).mockReset();
+
+      const opened = show([A, B, F], 'a', ['a']);
+      expect(router.reload).toHaveBeenCalledTimes(reads);
+      opened.unmount();
+    }
+    // The next page of a quiet visit reads nothing
+    vi.mocked(router.reload).mockReset();
+    show([A, B, F], 'a', ['a']);
+    expect(router.reload).not.toHaveBeenCalled();
   });
 
   it('stops the second press while it goes on, and does not open the page when the person left meanwhile', async () => {

@@ -71,6 +71,13 @@ const stillEnded = (ended: ProgramFollow['ended'], now: Program): ProgramFollow[
   (ended === 'program' && isComplete(now)) || (ended === 'open' && isAllOpenDone(now)) ? ended : null;
 
 /**
+ * A person can open another page while a change runs, and the server can read that page before it stores the change. So the
+ * page that opens reads the program again once, and also at each answer that comes after the page that asked is gone
+ */
+const openPages = new Set<() => void>();
+let leftDuringChange = false;
+
+/**
  * The program of the page and the progress of the person in it. The answer of the server to each change replaces the program:
  * the numbers and "Next" are always its own. The page reads the program again when the window gets the focus and when it comes
  * from the history of the tab: the person may have done a step on its own page, or in another tab. A read that began before a
@@ -126,12 +133,18 @@ export function useProgramProgress(
   useEffect(() => {
     mounted.current = true;
     // The page has the content of the time when the person left it
-    if (now.current.progress?.started_at && cameFromHistory()) {
+    if (now.current.progress?.started_at && (cameFromHistory() || leftDuringChange)) {
       readAgain();
     }
+    leftDuringChange = false;
     return () => {
       mounted.current = false;
     };
+  }, [readAgain]);
+  // During a change, the page reads it when the change is answered
+  const refresh = useCallback(() => {
+    isStale.current = true;
+    readAgain();
   }, [readAgain]);
   const follow = useCallback(
     (next: Program) => {
@@ -165,8 +178,24 @@ export function useProgramProgress(
       return;
     }
     window.addEventListener('focus', readAgain);
-    return () => window.removeEventListener('focus', readAgain);
-  }, [isStarted, readAgain]);
+    openPages.add(refresh);
+    return () => {
+      window.removeEventListener('focus', readAgain);
+      openPages.delete(refresh);
+    };
+  }, [isStarted, readAgain, refresh]);
+  useEffect(
+    () =>
+      isStarted
+        ? router.on('start', ({ detail: { visit } }) => {
+            // Not a reload of this page
+            if (running.current > 0 && visit.only.length === 0) {
+              leftDuringChange = true;
+            }
+          })
+        : undefined,
+    [isStarted],
+  );
 
   const show = (next: Program) => {
     // The person opened another page meanwhile: its props are not the ones of this program
@@ -196,7 +225,9 @@ export function useProgramProgress(
     }
     const result = queue.current.then(change).finally(() => {
       running.current -= 1;
-      if (isStale.current) {
+      if (!mounted.current) {
+        openPages.forEach((read) => read());
+      } else if (isStale.current) {
         readAgain();
       }
     });
@@ -302,11 +333,7 @@ export function useProgramProgress(
       starting,
       start,
       mark,
-      refresh: () => {
-        // During a change, the page reads it when the change is answered
-        isStale.current = true;
-        readAgain();
-      },
+      refresh,
       markStage: async (stageCuid) => {
         const result = await run(() => programs.markStage(community.cuid, loaded.cuid, stageCuid));
         if (!result.ok) {
