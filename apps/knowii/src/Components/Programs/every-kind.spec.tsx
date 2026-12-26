@@ -1407,6 +1407,15 @@ describe('the end of a stage (#1865)', () => {
     ];
     return inApp(<page.type {...props} program={{ ...made, counts: { ...made.counts, stages: 2 }, stages }} />);
   };
+  /** The steps of the page, in their order, in stages of these sizes */
+  const cut = (page: React.ReactElement<{ program: Program | null }>, ...sizes: number[]) => {
+    const all = (page.props.program as Program).stages?.[0]?.steps ?? [];
+    const stages = sizes.map((size, at) => {
+      const from = sizes.slice(0, at).reduce((sum, one) => sum + one, 0);
+      return programStageOf(`s${at + 1}`, all.slice(from, from + size), { title: `Part ${at + 1}`, result: `result ${at + 1}` });
+    });
+    return <page.type {...page.props} program={followedOf(stagedOf(stages))} />;
+  };
   const result = 'I have the result: your first words here. Only you see this.';
   const markResult = vi.spyOn(programs, 'markResult');
 
@@ -1431,6 +1440,83 @@ describe('the end of a stage (#1865)', () => {
     middle.unmount();
     inTwo(lessonPage([FIRST, courseStep(2), LAST], 3, ['l1', 'l2']));
     expect(screen.getByRole('checkbox', { name: result })).toBeInTheDocument();
+  });
+
+  describe('after a web address opened from here', () => {
+    const ends = () => screen.queryAllByRole('region', { name: /^The end of stage/ }).map((one) => one.getAttribute('aria-label'));
+
+    it('is the one of the address, in the bar of a space, and leaves with the keyboard of a chat', async () => {
+      inApp(cut(spacePage([FIRST, { ...SPACE, done: true }, LINK, LAST]), 2, 1, 1));
+      expect(screen.getByText('The end of stage 1:')).toBeInTheDocument();
+      await userEvent.click(nextLink());
+      expect(screen.queryByText('The end of stage 1:')).toBeNull();
+      // Before the mark of the address: its page is in another tab, and this is its end
+      expect(ends()).toEqual(['The end of stage 2']);
+      const box = screen.getByRole('region', { name: 'The end of stage 2' });
+      expect(box).toHaveTextContent('The end of stage 2: Part 2result 2');
+      expect(box).toHaveClass('[@media(max-height:28rem)]:hidden');
+      expect(nextLink()).toHaveAccessibleName(/^Done, next: Use a template/);
+      expect(nextLink()).toHaveFocus();
+      expect(await violations()).toEqual([]);
+      markResult.mockResolvedValue({ ok: false, status: 500, message: 'No', errors: {} });
+      await userEvent.click(within(box).getByRole('checkbox'));
+      expect(markResult).toHaveBeenCalledExactlyOnceWith('c1', 'p1', 's2');
+    });
+
+    it('is not there when this page is still to do in the same stage', async () => {
+      inApp(cut(spacePage([{ ...FIRST, done: true }, LINK, SPACE]), 1, 2));
+      expect(nextLink()).toHaveAccessibleName(/^Go back to: Read this/);
+      await userEvent.click(nextLink());
+      expect(screen.getByText('Did it? Then go on from here.')).toBeInTheDocument();
+      expect(ends()).toEqual([]);
+    });
+
+    it('is not there for an address after this page either, while this page is still to do in the same stage', async () => {
+      inApp(cut(spacePage([{ ...FIRST, done: true }, SPACE, LINK]), 1, 2));
+      await userEvent.click(nextLink());
+      expect(ends()).toEqual([]);
+    });
+
+    it('is there when this page is in the next stage', async () => {
+      inApp(cut(spacePage([{ ...FIRST, done: true }, LINK, SPACE]), 2, 1));
+      await userEvent.click(nextLink());
+      expect(ends()).toEqual(['The end of stage 1']);
+    });
+
+    it('is there when the address is the only step that is left', async () => {
+      inApp(cut(spacePage([{ ...FIRST, done: true }, LINK, { ...SPACE, done: true }]), 1, 2));
+      await userEvent.click(nextLink());
+      expect(ends()).toEqual(['The end of stage 2']);
+    });
+
+    it('is the one of the address on the last lesson of a course', async () => {
+      const { unmount } = inApp(cut(lessonPage([FIRST, courseStep(3, { done: true }), LINK, LAST], 3, ['l1', 'l2', 'l3']), 2, 1, 1));
+      expect(ends()).toEqual(['The end of stage 1']);
+      await userEvent.click(nextLink());
+      expect(ends()).toEqual(['The end of stage 2']);
+      unmount();
+      inApp(cut(lessonPage([FIRST, courseStep(3, { done: true }), LINK, LAST], 3, ['l1', 'l2', 'l3']), 3, 1));
+      expect(ends()).toEqual([]);
+      await userEvent.click(nextLink());
+      expect(ends()).toEqual(['The end of stage 1']);
+      expect(within(end()).getAllByRole('checkbox')).toHaveLength(1);
+    });
+  });
+
+  it('is there before and after the quiz of the last lesson of a course', async () => {
+    const page = (done: string[]) =>
+      cut(lessonPage([FIRST, courseStep(done.length, { done: done.length === 3 }), LAST], 3, done, { quiz: QUIZ }), 2, 1);
+    const { rerender } = inApp(page(['l1', 'l2']));
+    const box = () => screen.getByRole('region', { name: 'The end of stage 1' });
+    expect(within(end()).getByRole('link', { name: /^You did not do the quiz\. Next: Use a template/ })).toBeInTheDocument();
+    expect(box()).toHaveTextContent('result 1');
+    await userEvent.click(button('Pass the quiz'));
+    rerender(appOf(page(['l1', 'l2', 'l3'])));
+    expect(box()).toHaveTextContent('result 1');
+    expect(box()).not.toHaveClass('[@media(max-height:28rem)]:hidden');
+    expect(nextLink()).toHaveAccessibleName(/^Next: Use a template/);
+    // The line in the result of the quiz is about the end of the program
+    expect(screen.getByTestId('after-result')).toBeEmptyDOMElement();
   });
 
   it('is on a resource as on a page', () => {
