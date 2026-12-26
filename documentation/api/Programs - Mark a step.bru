@@ -1,0 +1,19 @@
+meta {
+  name: Programs - Mark a step
+  type: http
+  seq: 283
+}
+
+put {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/steps/<step cuid>/mark
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Marks a step as done for the current member (#1864). The step of a lesson marks the lesson itself, and a page is then done in every program that has it. 422 when the member did not start the program, 403 for a step that is closed for them. Token abilities: programs:read, and pages:read for a lesson.
+}

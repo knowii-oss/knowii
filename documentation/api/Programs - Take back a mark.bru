@@ -1,0 +1,19 @@
+meta {
+  name: Programs - Take back a mark
+  type: http
+  seq: 284
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/steps/<step cuid>/mark
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Takes back the mark of a step (#1864), also after a leave and when the step is closed now. The mark that completed the program takes the day of the completion back with it. Token abilities: programs:read, and pages:read for a lesson.
+}
