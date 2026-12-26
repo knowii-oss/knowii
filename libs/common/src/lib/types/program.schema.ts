@@ -65,6 +65,19 @@ export const programStageSchema = z.object({
 export type ProgramStage = z.infer<typeof programStageSchema>;
 
 /**
+ * The numbers of a program, of its required steps only. WARNING: aligned with ProgramCounts.php
+ */
+export const programCountsSchema = z.object({
+  stages: z.number().int(),
+  steps: z.number().int(),
+  // Null when a required step gives no time
+  minutes: z.number().int().nullable(),
+  // The steps that this reader cannot open: with the stages only
+  closed: z.number().int().optional(),
+});
+export type ProgramCounts = z.infer<typeof programCountsSchema>;
+
+/**
  * A program. WARNING: aligned with ProgramResource.php
  */
 export const programSchema = baseEntitySchema.extend({
@@ -75,6 +88,7 @@ export const programSchema = baseEntitySchema.extend({
   outcome: z.string().nullable(),
   description: z.string().nullable(),
   published_at: z.coerce.date().nullable(),
+  counts: programCountsSchema,
   // Not in a list
   stages: z.array(programStageSchema).optional(),
   // For the people who write the programs only

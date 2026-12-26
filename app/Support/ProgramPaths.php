@@ -14,6 +14,7 @@ use App\Models\Space;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Gate;
+use stdClass;
 
 /**
  * The paths of programs, as one reader gets them (#1861, ADR 0085). It is the only class that reads the steps for a reader:
@@ -58,6 +59,39 @@ final class ProgramPaths
                 self::show($stage, $views, $manages);
             }
         });
+
+        foreach ($programs as $program) {
+            $program->counts = ProgramCounts::ofPath($program);
+        }
+    }
+
+    /**
+     * Puts the numbers of a list on its programs (`Program::$counts`), with one query and without a target: a list does not
+     * say what a person can open. They are the numbers that `load` gives for the same programs.
+     *
+     * @param  Collection<int, Program>  $programs
+     */
+    public static function counts(Collection $programs): void
+    {
+        // A step that lost its target does not count (ProgramStep::hasLostItsTarget)
+        $counts = 'program_steps.required AND NOT (program_steps.kind = ? AND program_steps.page_id IS NULL)';
+        $page = KnowiiProgramStepKind::Page->value;
+        $rows = ProgramStage::query()->toBase()
+            ->leftJoin('program_steps', 'program_steps.program_stage_id', '=', 'program_stages.id')
+            ->whereIn('program_stages.program_id', $programs->modelKeys())
+            ->groupBy('program_stages.program_id')
+            ->select('program_stages.program_id')
+            ->selectRaw('count(DISTINCT program_stages.id) AS stages')
+            ->selectRaw('count(*) FILTER (WHERE '.$counts.') AS steps', [$page])
+            // Null when one step has no time
+            ->selectRaw('CASE WHEN bool_and(program_steps.minutes IS NOT NULL) FILTER (WHERE '.$counts.') THEN sum(program_steps.minutes) FILTER (WHERE '.$counts.') END AS minutes', [$page, $page])
+            ->get()->keyBy('program_id');
+
+        $number = static fn (?stdClass $row, string $column): ?int => is_numeric($row?->{$column}) ? (int) $row->{$column} : null;
+        foreach ($programs as $program) {
+            $row = $rows->get($program->id);
+            $program->counts = new ProgramCounts($number($row, 'stages') ?? 0, $number($row, 'steps') ?? 0, $number($row, 'minutes'));
+        }
     }
 
     /**
