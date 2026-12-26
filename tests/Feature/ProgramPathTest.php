@@ -439,11 +439,11 @@ test('a published program keeps an outcome, a step and a required step', functio
         ->and(refusedWith(fn () => savePath([['cuid' => $step->cuid, 'required' => false]])))->toBe(['stages' => [ProgramPublication::NO_REQUIRED_STEP]])
         ->and(refusedWith(fn () => app(UpdatesPrograms::class)->update($this->c['owner'], $this->program, ['outcome' => null])))->toBe(['outcome' => [ProgramPublication::NO_OUTCOME]])
         ->and(storedPath())->toHaveCount(1)
-        ->and($this->program->fresh()->only(['outcome', 'version']))->toBe(['outcome' => 'Ten notes', 'version' => 3]);
+        ->and($this->program->fresh()->only(['outcome', 'version']))->toBe(['outcome' => 'Ten notes', 'version' => 4]);
 
     // A lost target never stops a save: the managers repair the program
     Page::query()->whereKey($step->page_id)->sole()->delete();
-    expect(savePath([['cuid' => $step->cuid, 'minutes' => 5]])->version)->toBe(4);
+    expect(savePath([['cuid' => $step->cuid, 'minutes' => 5]])->version)->toBe(5);
 });
 
 test('a publication says each thing that stops it, then dates the first one only', function () {
@@ -465,9 +465,11 @@ test('a publication says each thing that stops it, then dates the first one only
     $published = $publish();
     expect($published->state)->toBe(KnowiiProgramState::Published)
         ->and($published->published_at->equalTo($date))->toBeTrue()
-        ->and($published->version)->toBe(4);
+        // The version rises with the state, once
+        ->and($published->version)->toBe(5);
     $this->travel(5)->minutes();
     expect($publish()->published_at->equalTo($date))->toBeTrue()
+        ->and($this->program->fresh()->version)->toBe(5)
         ->and($this->program->fresh()->published_at->equalTo($date))->toBeTrue();
 });
 

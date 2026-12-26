@@ -403,8 +403,11 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::put(ApiRoutes::COMMUNITY_PROGRAM_PATH, [ProgramApiController::class, 'updatePath'])->middleware('ability:programs:write');
             Route::post(ApiRoutes::COMMUNITY_PROGRAM_PUBLISH, [ProgramApiController::class, 'publish'])->middleware('ability:programs:write');
             Route::post(ApiRoutes::COMMUNITY_PROGRAM_UNPUBLISH, [ProgramApiController::class, 'unpublish'])->middleware('ability:programs:write');
-            Route::get(ApiRoutes::COMMUNITY_PROGRAM_TARGETS, [ProgramTargetApiController::class, 'index'])->middleware('ability:programs:write');
-            Route::get(ApiRoutes::COMMUNITY_PROGRAM_TARGET_COURSE, [ProgramTargetApiController::class, 'course'])->middleware('ability:programs:write');
+            // The picker lists the pages that the person reads: a token needs both rights
+            $picks = ['ability:programs:write', 'ability:pages:read'];
+            Route::get(ApiRoutes::COMMUNITY_PROGRAM_TARGETS, [ProgramTargetApiController::class, 'index'])->middleware($picks);
+            Route::get(ApiRoutes::COMMUNITY_PROGRAM_TARGETS_AT, [ProgramTargetApiController::class, 'at'])->middleware($picks);
+            Route::get(ApiRoutes::COMMUNITY_PROGRAM_TARGET_COURSE, [ProgramTargetApiController::class, 'course'])->middleware($picks);
         });
 
         // Invitations (#1242). scopeBindings: an invitation of another community gives a 404

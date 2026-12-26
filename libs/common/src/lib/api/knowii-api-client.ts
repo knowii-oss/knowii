@@ -77,6 +77,7 @@ import {
   COMMUNITY_PROGRAM_PUBLISH_API_PATH,
   COMMUNITY_PROGRAM_TARGET_COURSE_API_PATH,
   COMMUNITY_PROGRAM_TARGETS_API_PATH,
+  COMMUNITY_PROGRAM_TARGETS_AT_API_PATH,
   COMMUNITY_PROGRAM_UNPUBLISH_API_PATH,
   COMMUNITY_PROGRAMS_API_PATH,
   COMMUNITY_MEMBER_TAG_API_PATH,
@@ -1797,6 +1798,19 @@ export const knowiiApiClient = {
         apiRequest(
           'get',
           `${communityPath(COMMUNITY_PROGRAM_TARGETS_API_PATH, communityCuid)}?search=${encodeURIComponent(search)}`,
+          programTargetsSchema,
+          'The search did not work.',
+          undefined,
+          signal,
+        ),
+      /**
+       * What is behind an address of the community: a page or a lesson, or a course for the address of a space. Two empty
+       * lists for another space, and a 404 for what the current user cannot open
+       */
+      targetsAt: (communityCuid: string, at: { space: string; page?: string }, signal?: AbortSignal): Promise<ApiResult<ProgramTargets>> =>
+        apiRequest(
+          'get',
+          `${communityPath(COMMUNITY_PROGRAM_TARGETS_AT_API_PATH, communityCuid)}?${new URLSearchParams(at).toString()}`,
           programTargetsSchema,
           'The search did not work.',
           undefined,

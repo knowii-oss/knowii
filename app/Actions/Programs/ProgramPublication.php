@@ -19,7 +19,7 @@ final class ProgramPublication
 
     public const string STAYS_PUBLISHED = 'A published program keeps an outcome and a required step. Nothing was saved';
 
-    public const string NO_OUTCOME = 'Write the outcome.';
+    public const string NO_OUTCOME = 'Say what the person has at the end.';
 
     public const string NO_STEP = 'Add a step.';
 

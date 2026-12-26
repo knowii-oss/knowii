@@ -171,8 +171,8 @@ export interface ProgramPathInput {
 }
 
 /**
- * A page or a lesson that the person can add to a program (#1863). `minutes` comes from the text: null for a page with a
- * video. WARNING: aligned with ProgramTargetResource.php
+ * A page or a lesson that the person can add to a program (#1863). `minutes` comes from the text: null when the text does
+ * not say it. WARNING: aligned with ProgramTargetResource.php
  */
 export const programTargetSchema = z.object({
   type: z.enum(['lesson', 'page']),

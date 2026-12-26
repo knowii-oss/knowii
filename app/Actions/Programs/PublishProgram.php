@@ -28,7 +28,8 @@ class PublishProgram implements PublishesPrograms
             }
 
             ProgramPublication::ensureCanBePublished($stored);
-            $stored->update(['state' => KnowiiProgramState::Published, 'published_at' => $stored->published_at ?? now()]);
+            // The version rises with the state: a save from the draft would put its changes before every member
+            $stored->update(['state' => KnowiiProgramState::Published, 'published_at' => $stored->published_at ?? now(), 'version' => $stored->version + 1]);
             Log::info('Program published', ['program' => $stored->cuid]);
             ProgramsChanged::announce($stored);
 

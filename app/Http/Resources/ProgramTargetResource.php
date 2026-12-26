@@ -31,7 +31,7 @@ class ProgramTargetResource extends AbstractKnowiiJsonResource
             'cuid' => $page->cuid,
             'slug' => $page->slug,
             'title' => $page->title,
-            // From the text. Null for a page with a video
+            // From the text. Null when the text does not say it
             'minutes' => ProgramTargets::minutes($page),
             'space' => ['cuid' => $page->space->cuid, 'slug' => $page->space->slug, 'name' => $page->space->name],
         ];
