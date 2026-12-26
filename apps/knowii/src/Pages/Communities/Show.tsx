@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import type {
   Community,
@@ -23,6 +24,7 @@ import { CatchUpCard } from '@/Components/Notifications/CatchUpCard';
 import { NextEvents } from '@/Components/Events/NextEvents';
 import { RunningProgramCard } from '@/Components/Programs/RunningProgramCard';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
+import { cameFromHistory } from '@/history-moves';
 
 interface Props {
   community: Community;
@@ -52,6 +54,13 @@ export default function CommunityPage(props: Props) {
       });
     },
   });
+
+  // The member can have done a step, or a line of "Getting started", since the tab kept this page
+  useEffect(() => {
+    if (cameFromHistory()) {
+      router.reload({ only: ['runningProgram', 'gettingStarted'] });
+    }
+  }, [props.community.cuid]);
 
   const breadcrumbItems: BreadcrumbItem[] = [
     { label: props.community.name, icon: <CommunityIcon visibility={props.community.visibility} /> },
@@ -95,11 +104,11 @@ export default function CommunityPage(props: Props) {
         <div className="flex flex-col gap-6 lg:flex-row">
           {/* First Column */}
           <div className="flex flex-col gap-6 lg:w-4/5">
-            {/* "Getting started" (#1398): the first card, for a new member */}
-            <GettingStartedCard key={props.community.cuid} card={props.gettingStarted} community={props.community} />
-
-            {/* The program of the member (#1864): one press to the next step */}
+            {/* The program of the member (#1864): one press to the next step. It is first, because the member came back for it */}
             <RunningProgramCard community={props.community} program={props.runningProgram} />
+
+            {/* "Getting started" (#1398): the first card of a new member */}
+            <GettingStartedCard key={props.community.cuid} card={props.gettingStarted} community={props.community} />
 
             {/* "Catch up" (#1476): only after a week away and when the community has lines */}
             <CatchUpCard community={props.community} />
