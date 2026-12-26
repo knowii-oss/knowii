@@ -172,11 +172,11 @@ Each decision has its reason and the option that was refused. Decisions 3.2 (who
 
 ### 3.17 Where the card shows, beside #1575 and #1399
 
-1. The community home: the first card of the main column, above "Catch up" (fact 16). Its prop `gettingStarted` is null for anyone else.
+1. The community home: the first card of the main column, after the program that the member goes on with (#1864), above "Catch up" (fact 16). Its prop `gettingStarted` is null for anyone else.
 2. The dashboard: one card, for the newest membership (by the date of the join) whose state is `open`, with the name of its community and a link to it. The other open cards show on the home of their community.
 3. Not on the landing space and not on the other pages of a space. The first page of a new member is the landing space; the step "Read" ticks there, so the card shows that step done on the next visit of the home or of the dashboard.
 4. #1575 point 1 (a welcome card for a person who has only the personal community) and this card never show together: this card needs a membership of a shared community, that one needs none. #1575 point 2 (an owner with no spaces) concerns an owner, who never gets this card. #1575 owns the empty states and the search and filter of the dashboard.
-5. #1399 builds the feed of the community home. It keeps this card first in the main column, then "Catch up", "Next events" and the feed. Its "welcome banner by the managers" is a welcome message, out of 1.0 (section 10).
+5. #1399 builds the feed of the community home. It keeps this card first in the main column, after the program that the member goes on with, then "Catch up", "Next events" and the feed. Its "welcome banner by the managers" is a welcome message, out of 1.0 (section 10).
 6. Reason: the UI review placed the card on these two pages, and the two issues share them; one order of the cards and one border per issue avoid two first-run messages.
 
 ### 3.18 Hide, show again, done
@@ -331,7 +331,7 @@ Each slice fits one pull request. Server first, then screens. After each slice, 
 5. Slice O5, "The setting on the screen" (screens, M). Scope: the section of 6.1 with its warning, the marker of 6.1.6 in the access group manager, and the line of 6.1.7 in the rule editor. Tests: Vitest and axe; the release test of 6.6.5. Until it lands, a manager uses the API.
 6. Slice O6, "The card" (screens, M). Scope: `GettingStartedCard` on the community home (6.2) and on the dashboard (6.3), the section of "About" (6.4), the texts module, the focus and the status lines. Tests: Vitest and axe for the card in each state (open with 2 and 3 steps, done, after "Hide", a failed request) and for the section; the release test of 6.6.5.
    1. No link to a page that shows the card (the community home, the dashboard) uses the prefetch of Inertia: a load of these pages can store `done` (3.18.3).
-   2. Measure again the number of queries of an open card on the community home and on the dashboard when the card is on the screen. Measured with a landing space that opens to an access group: 9 more on the community home and 12 more on the dashboard, the same with 1 and with 30 spaces (`GettingStartedTest` holds both limits).
+   2. Measure again the number of queries of an open card on the community home and on the dashboard when the card is on the screen. Measured with a landing space that opens to an access group: 10 more on the community home and 13 more on the dashboard, one of them for the programs (#1864), the same with 1 and with 30 spaces. When the landing space takes no post of the member, the search for the space of the first post adds 10 more (`GettingStartedTest` holds the four limits).
 
 ### 9.1 Files shared with the designs built in the next days
 

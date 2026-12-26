@@ -11,6 +11,7 @@ use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\Post;
 use App\Models\Program;
+use App\Models\ProgramEnrolment;
 use App\Models\Space;
 use App\Models\SpaceVisit;
 use App\Models\User;
@@ -172,7 +173,7 @@ final class GettingStarted
             ->where('spaces.community_id', $community->id)->whereIn('spaces.type', self::FIRST_POST_TYPES)
             ->orderBy('space_groups.position')->orderBy('space_groups.id')->orderBy('spaces.position')->orderBy('spaces.id')
             ->get()
-            // The rules of the space read its community: the one that is already here
+            // The rules of the space read its community: the one that is already here, so one query less
             ->each(static fn (Space $space): Space => $space->setRelation('community', $community));
 
         // For the spaces that the member reads, the policy differs only by who posts there: one question for each of the two
@@ -182,8 +183,9 @@ final class GettingStarted
     }
 
     /**
-     * Start one of the programs that are marked "Start here". The step names the program when there is one, and says how many
-     * there are; with a token, only with `programs:read`, as every answer about the programs. One query
+     * Start a program. The step is there while one is marked "Start here", and it is done when the member started any program of
+     * the community: they chose. It names the program when one is marked, unless the member started another one instead, and
+     * says how many are marked; with a token, only with `programs:read`, as every answer about the programs. One query
      *
      * @return Step|null
      */
@@ -192,22 +194,28 @@ final class GettingStarted
         if (! Gate::forUser($member)->allows('viewAny', [Program::class, $community])) {
             return null;
         }
+        $started = ProgramEnrolment::query()->where('user_id', $member->id)->where('community_id', $community->id);
         $programs = Program::query()->where('community_id', $community->id)->where('state', KnowiiProgramState::Published)->whereNotNull('start_here_for')
             ->orderBy('position')->orderBy('id')
-            ->withExists(['enrolments' => static fn (Builder $enrolment): Builder => $enrolment->where('user_id', $member->id)])->get(['id', 'title', 'slug', 'cuid']);
+            ->select(['id', 'title', 'slug', 'cuid'])
+            ->selectSub($started->clone()->selectRaw('count(*) > 0'), 'started_any')
+            ->selectSub($started->clone()->whereColumn('program_id', 'programs.id')->selectRaw('count(*) > 0'), 'started_it')
+            ->get();
         if ($programs->isEmpty()) {
             return null;
         }
 
-        $step = ['key' => self::STEP_PROGRAM, 'done' => $programs->contains('enrolments_exists', true)];
+        $first = $programs->firstOrFail();
+        $isDone = $first->getAttribute('started_any') === true;
+        $step = ['key' => self::STEP_PROGRAM, 'done' => $isDone];
         if (! InvitationGrants::tokenAllows($member, 'programs:read')) {
             return $step;
         }
 
         $step['programs'] = $programs->count();
-        $first = $programs->firstOrFail();
+        $startedAnother = $isDone && $first->getAttribute('started_it') !== true;
 
-        return $programs->count() > 1 ? $step : [...$step, 'program' => ['cuid' => $first->cuid, 'title' => $first->title, 'slug' => $first->slug]];
+        return $programs->count() > 1 || $startedAnother ? $step : [...$step, 'program' => ['cuid' => $first->cuid, 'title' => $first->title, 'slug' => $first->slug]];
     }
 
     /**

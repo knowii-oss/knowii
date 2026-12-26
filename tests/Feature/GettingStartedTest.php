@@ -322,6 +322,15 @@ test('the first post leads to the landing space, else to the first space of the 
     expect(cardPostSpace())->toBe('start');
 });
 
+test('a landing space where nobody writes posts is not the space of the first post, also when its members may write there', function (KnowiiSpaceType $type) {
+    $landing = cardSpace('library', ['type' => $type, 'posting_policy' => KnowiiSpacePostingPolicy::Members, 'position' => 1]);
+    $this->welcome->update(['position' => 2]);
+    cardLandAt($landing);
+    cardJoin();
+    expect($this->person->can('contribute', $landing->fresh()))->toBeTrue()
+        ->and(cardPostSpace())->toBe('welcome');
+})->with([[KnowiiSpaceType::Pages], [KnowiiSpaceType::Course]]);
+
 test('the first post leads nowhere when no space takes a post of the member', function () {
     $this->welcome->update(['posting_policy' => KnowiiSpacePostingPolicy::Moderators]);
     cardSpace('library', ['type' => KnowiiSpaceType::Pages]);
@@ -813,7 +822,7 @@ test('the number of queries does not grow with the spaces or with the open cards
         ->and($count($list))->toBe($one);
 });
 
-test('the step of the programs is there only when a published one is marked "Start here", and it is done when the person starts one of them (#1864)', function () {
+test('the step of the programs is there only when a published one is marked "Start here", and it is done when the person starts any program of the community (#1864)', function () {
     cardJoin();
     $program = fn (array $attributes): Program => Program::factory()->published()->create(['community_id' => $this->community->id, ...$attributes]);
     $step = fn (): ?array => collect(GettingStarted::of(User::query()->findOrFail($this->person->id), Community::query()->findOrFail($this->community->id))->steps)->firstWhere('key', 'program');
@@ -826,15 +835,24 @@ test('the step of the programs is there only when a published one is marked "Sta
     expect($step())->toBe(['key' => 'program', 'done' => false, 'programs' => 1, 'program' => ['cuid' => $first->cuid, 'title' => 'Notes that work', 'slug' => $first->slug]])
         ->and(array_keys(cardSteps()))->toBe(['profile', 'program', 'first_post']);
 
-    $second = $program(['start_here_for' => 'You read a lot', 'position' => 1]);
-    expect($step())->toBe(['key' => 'program', 'done' => false, 'programs' => 2]);
+    // Neither the program of another person nor one of another community
 
     $start = fn (Program $program, User $user) => ProgramEnrolment::query()->create(['user_id' => $user->id, 'community_id' => $this->community->id, 'program_id' => $program->id, 'started_at' => now(), 'last_activity_at' => now()]);
-    $start($other, $this->person);
-    $start($second, $this->c['member']);
+    $start($first, $this->c['member']);
+    $elsewhere = Program::factory()->published()->create();
+    ProgramEnrolment::query()->create(['user_id' => $this->person->id, 'community_id' => $elsewhere->community_id, 'program_id' => $elsewhere->id, 'started_at' => now(), 'last_activity_at' => now()]);
     expect($step()['done'])->toBeFalse();
-    $start($second, $this->person);
-    expect($step()['done'])->toBeTrue();
+
+    // They chose another program: the step is done, and does not say that they started with the one that is marked
+    $start($other, $this->person);
+    expect($step())->toBe(['key' => 'program', 'done' => true, 'programs' => 1]);
+    $start($first, $this->person);
+    expect($step())->toMatchArray(['done' => true, 'program' => ['cuid' => $first->cuid, 'title' => 'Notes that work', 'slug' => $first->slug]]);
+
+    $program(['start_here_for' => 'You read a lot', 'position' => 1]);
+    expect($step())->toBe(['key' => 'program', 'done' => true, 'programs' => 2]);
+    ProgramEnrolment::query()->where('user_id', $this->person->id)->where('community_id', $this->community->id)->delete();
+    expect($step())->toBe(['key' => 'program', 'done' => false, 'programs' => 2]);
 });
 
 test('the step of the programs is never there in a personal community (#1864)', function () {
@@ -855,9 +873,10 @@ test('a token reads which program the step is about with programs:read only (#18
     expect(array_keys(collect($steps)->firstWhere('key', 'program')))->toBe($keys);
 })->with([[['user:read', 'programs:read'], ['key', 'done', 'programs', 'program']], [['user:read'], ['key', 'done']]]);
 
-test('an open card adds a fixed number of queries to a page', function (string $path, int $most) {
-    // The landing space opens to a group: the longest way to read the steps
-    $this->welcome->update(['visibility' => KnowiiSpaceVisibility::Groups]);
+test('an open card adds a fixed number of queries to a page', function (string $path, KnowiiSpacePostingPolicy $policy, int $most) {
+    // The landing space opens to a group: the longest way to read the steps. When it takes no post of the member, the card
+    // looks for another space
+    $this->welcome->update(['visibility' => KnowiiSpaceVisibility::Groups, 'posting_policy' => $policy]);
     $group = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Free tier']);
     $this->welcome->accessGroups()->attach($group);
     cardLandAt($this->welcome);
@@ -888,4 +907,9 @@ test('an open card adds a fixed number of queries to a page', function (string $
         cardSpace("space-{$n}")->accessGroups()->attach($group);
     }
     expect($added())->toBe($few);
-})->with(['the community home' => ['/community/harbour-of-cards', 10], 'the dashboard' => ['/dashboard', 13]]);
+})->with([
+    'the community home' => ['/community/harbour-of-cards', KnowiiSpacePostingPolicy::Members, 10],
+    'the dashboard' => ['/dashboard', KnowiiSpacePostingPolicy::Members, 13],
+    'the community home, with a search for the first post' => ['/community/harbour-of-cards', KnowiiSpacePostingPolicy::Moderators, 20],
+    'the dashboard, with a search for the first post' => ['/dashboard', KnowiiSpacePostingPolicy::Moderators, 23],
+]);
