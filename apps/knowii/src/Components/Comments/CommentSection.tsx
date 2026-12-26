@@ -15,6 +15,7 @@ import { ReactionBar } from '@/Components/Reactions/ReactionBar';
 import { RemovalNote } from '@/Components/Reports/RemovalNote';
 import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { useIsVisitor } from '@/Components/Reader/Reader';
+import { onHistoryMove } from '../../history-moves';
 import { CommentWayIn } from './CommentWayIn';
 
 export interface CommentSectionProps {
@@ -271,6 +272,12 @@ export function CommentSection(props: CommentSectionProps) {
     changeCollapsed(next);
   };
 
+  // The comment that the address names. While a later page of comments holds it, the place of the next page has its anchor.
+  // Inertia moves a new page to the element that the "#" names, or to the top of the page when there is none, and it can do
+  // that after this page moved to the comment. With an element for the "#" at each moment, it never goes to the top
+  const [linked, setLinked] = useState(commentInAddress);
+  const awaited = linked !== null && threadOf(comments, linked) === null ? linked : null;
+
   // The latest values for the hashchange listener, which is registered once
   const latest = useRef({ comments, collapsed, changeCollapsed, nextOffset, counted });
   useEffect(() => {
@@ -292,6 +299,19 @@ export function CommentSection(props: CommentSectionProps) {
   };
 
   /**
+   * The thread of the comment opens: the comment is in the page when this returns
+   */
+  const openThreadOf = (target: string) => {
+    const { comments: current, collapsed: closed, changeCollapsed: change } = latest.current;
+    const thread = threadOf(current, target);
+    if (thread && closed.has(thread)) {
+      const next = new Set(closed);
+      next.delete(thread);
+      flushSync(() => change(next));
+    }
+  };
+
+  /**
    * Opens the comment of the URL: its page is loaded first, then its thread opens
    */
   const openTarget = async (target: string) => {
@@ -299,14 +319,7 @@ export function CommentSection(props: CommentSectionProps) {
     if (!wasLoaded) {
       await loadUntil(target);
     }
-    const { comments: current, collapsed: closed, changeCollapsed: change } = latest.current;
-    const thread = threadOf(current, target);
-    if (thread && closed.has(thread)) {
-      const next = new Set(closed);
-      next.delete(thread);
-      // The comment must be in the page before it gets the focus
-      flushSync(() => change(next));
-    }
+    openThreadOf(target);
     if (wasLoaded) {
       showComment(target);
       return;
@@ -318,8 +331,10 @@ export function CommentSection(props: CommentSectionProps) {
     });
   };
   const openTargetRef = useRef(openTarget);
+  const openThreadOfRef = useRef(openThreadOf);
   useEffect(() => {
     openTargetRef.current = openTarget;
+    openThreadOfRef.current = openThreadOf;
   });
 
   // Open the comment of the URL (#1205): on the first render, and when the hash changes (a link on the same page). A
@@ -340,7 +355,19 @@ export function CommentSection(props: CommentSectionProps) {
       }
     };
     window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    // The "#" changed on this page: its element is there before Inertia hears of the change and looks for it
+    const stop = onHistoryMove(() => {
+      const target = commentInAddress();
+      flushSync(() => setLinked(target));
+      if (target) {
+        openThreadOfRef.current(target);
+      }
+      return false;
+    });
+    return () => {
+      window.removeEventListener('hashchange', onHashChange);
+      stop();
+    };
   }, []);
 
   const copyLink = async (comment: Comment) => {
@@ -373,15 +400,16 @@ export function CommentSection(props: CommentSectionProps) {
   });
 
   /**
-   * Loads again the pages that the page shows (ADR 0073): from the first one to the last loaded one
+   * Loads again the pages that the page shows (ADR 0073): from the first one to the last loaded one, also the ones that came
+   * while this ran (the page of a link)
    */
   const reload = async () => {
-    const until = latest.current.nextOffset;
     let loaded: Comment[] = [];
     let offset: number | null = 0;
     let last: Pagination | null = null;
     const lines: UnseenLine[] = [];
-    while (offset !== null && (last === null || until === null || offset < until)) {
+    const isShown = (from: number) => latest.current.nextOffset === null || from < latest.current.nextOffset;
+    while (offset !== null && (last === null || isShown(offset))) {
       const result = await knowiiApiClient.communities.comments.list(subject, offset);
       if (!result.ok || !mounted.current) {
         return;
@@ -745,9 +773,11 @@ export function CommentSection(props: CommentSectionProps) {
       </ol>
 
       {nextOffset !== null && (
-        <LoadMoreButton onClick={() => void loadMore()} loading={loadingMore}>
-          Load more comments
-        </LoadMoreButton>
+        <div id={awaited !== null ? commentAnchor(awaited) : undefined} className="flex scroll-mt-24 flex-col">
+          <LoadMoreButton onClick={() => void loadMore()} loading={loadingMore}>
+            Load more comments
+          </LoadMoreButton>
+        </div>
       )}
 
       {canComment ? (
