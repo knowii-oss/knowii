@@ -305,7 +305,7 @@ test('a step that is not in the program, and one that lost its target, are not f
     }
 });
 
-test('"I know this already" marks what is open and not done in the stage, and its undo takes back these only', function () {
+test('"I know this already" marks the required steps that are open and not done in the stage, and its undo takes back these only', function () {
     $before = progressStep('page');
     [$page, $lesson, $link, $optional] = [progressStep('page'), progressStep('lesson'), progressStep('link'), progressStep('page', ['required' => false])];
     $closed = progressStep('closed');
@@ -315,8 +315,8 @@ test('"I know this already" marks what is open and not done in the stage, and it
 
     $answer = progressCall('PUT', '/stages/'.$this->stage->cuid.'/marks')->assertOk();
     $marked = $answer->json('metadata.marked');
-    expect($marked)->toBe([$page->cuid, $lesson->cuid, $link->cuid, $optional->cuid])
-        ->and(array_column($answer->json('data.stages.0.steps'), 'done', 'cuid'))->toBe([$before->cuid => true, $page->cuid => true, $lesson->cuid => true, $link->cuid => true, $optional->cuid => true, $closed->cuid => false])
+    expect($marked)->toBe([$page->cuid, $lesson->cuid, $link->cuid])
+        ->and(array_column($answer->json('data.stages.0.steps'), 'done', 'cuid'))->toBe([$before->cuid => true, $page->cuid => true, $lesson->cuid => true, $link->cuid => true, $optional->cuid => false, $closed->cuid => false])
         ->and($answer->json('data.stages.1.steps.0'))->toMatchArray(['cuid' => $other->cuid, 'done' => false])
         ->and(progressCall('PUT', '/stages/'.$this->stage->cuid.'/marks')->json('metadata.marked'))->toBe([]);
 
@@ -516,8 +516,9 @@ test('the person takes the completion back with the mark that made it, and with 
     progressStart();
     progressMark($first);
     $this->travel(1)->minutes();
+    progressMark($optional);
     $marked = app(MarksProgramSteps::class)->markStage($this->c['member'], $this->program, $this->stage->cuid);
-    expect($marked)->toBe([$last->cuid, $optional->cuid]);
+    expect($marked)->toBe([$last->cuid]);
     $this->travel(1)->minutes();
 
     match ($way) {

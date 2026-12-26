@@ -73,7 +73,7 @@ class MarkProgramSteps implements MarksProgramSteps
     final public function markStage(User $user, Program $program, string $stageCuid): array
     {
         return self::ofStarted($user, $program, static function (Program $stored) use ($user, $stageCuid): array {
-            $steps = array_values(self::stage($stored, $stageCuid)->steps->filter(static fn (ProgramStep $step): bool => $step->view?->isOpen === true && $step->isDone !== true)->all());
+            $steps = array_values(self::stage($stored, $stageCuid)->steps->filter(static fn (ProgramStep $step): bool => $step->required && $step->view?->isOpen === true && $step->isDone !== true)->all());
             self::add($user, $stored, $steps);
 
             return array_map(static fn (ProgramStep $step): string => $step->cuid, $steps);
