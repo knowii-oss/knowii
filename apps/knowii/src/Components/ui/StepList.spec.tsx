@@ -66,6 +66,20 @@ describe('StepList', () => {
     expect(second).toHaveTextContent('ClosedPageNot open for you yet');
   });
 
+  it('says to a screen reader why a step is closed when the row does not show it, and never on an open step (#1867)', () => {
+    show({
+      items: [
+        { ...open('a'), closedAside: 'not open for you yet' },
+        { id: 'b', title: 'Closed', closedAside: 'not open for you yet' },
+      ],
+    });
+
+    const [first, second] = screen.getAllByRole('listitem') as [HTMLElement, HTMLElement];
+    expect(first).not.toHaveTextContent('not open');
+    expect(second).toHaveTextContent('Closed (not open for you yet)');
+    expect(within(second).getByText('(not open for you yet)')).toHaveClass('sr-only');
+  });
+
   it('uses the link of the application inside it, and a plain link for a page outside', () => {
     const AppLink = ({ href, children }: ToolkitLinkProps) => (
       <a href={href} data-app="">

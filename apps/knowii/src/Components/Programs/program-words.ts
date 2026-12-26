@@ -108,6 +108,20 @@ export const PROGRAM_WORDS = {
   forTheSpace: (space: string) => sentence`For the space ${space}`,
   askTheTeam: 'Ask the team',
 
+  // A person whom the door does not let in (#1867). The numbers are those of the required steps
+  notOpenProgram: 'This program is not open for you yet.',
+  canOpenSome: (open: number, total: number) =>
+    open < total
+      ? `You can already open ${open} of the ${countOf(total, 'step')}.`
+      : total === 1
+        ? 'You can already open its step.'
+        : `You can already open all ${total} steps.`,
+  canOpenOptional: (open: number) => `You can already open ${countOf(open, 'optional step')}.`,
+  tryStep: (type: 'lesson' | 'page', isFirst: boolean, didSome: boolean) =>
+    didSome ? `Go on with a free ${type}` : isFirst ? `Try the first ${type}` : `Try a free ${type}`,
+  didFree: (types: ('lesson' | 'page')[]) =>
+    `You did every free ${(['lesson', 'page'] as const).filter((type) => types.includes(type)).join(' and ')}. What you did stays done.`,
+
   steps: 'Steps',
   // "Lesson, 10 min". A web address has its host in the place of "Link": "example.com, 10 min"
   aboutStep: (type: ProgramStepType, minutes: number | null, host: string | null = null) =>
@@ -115,8 +129,9 @@ export const PROGRAM_WORDS = {
   // The title of a closed step without words of the managers: it says nothing of the page
   closedStep: (type: ProgramStepType) => `${TYPES[type]}, not open for you yet`,
   closedNote: 'Not open for you yet',
-  // The space shows itself locked to this person, so they know its name. Without a title, the row says "not open" already
-  closedNoteIn: (space: string) => sentence`Not open for you yet: it is in ${space}`,
+  // For a screen reader, on a closed step whose row does not show the words
+  closedAside: 'not open for you yet',
+  // The space shows itself locked to this person, so they know its name
   closedPlace: (space: string) => sentence`It is in ${space}`,
   wayIn: 'How to get access',
 

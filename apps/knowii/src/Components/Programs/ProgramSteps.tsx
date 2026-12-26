@@ -8,6 +8,7 @@ import { StepList, useAccountTimeZone } from '@/Components/ui';
 import { KnowAlready } from './KnowAlready';
 import {
   canMark,
+  closedRuns,
   eventState,
   firstWayIn,
   hasOpenStep,
@@ -80,7 +81,7 @@ export function ProgramSteps({ community, stage, program, follow }: ProgramSteps
   const id = useId();
   const steps = shownSteps(stage.steps);
   const { mine, isDone, itemOf, leftOf } = useStepItems(community, program, follow);
-  const items = (required: boolean) => steps.filter((step) => step.required === required).map(itemOf);
+  const items = (required: boolean) => closedRuns(steps.filter((step) => step.required === required).map(itemOf));
   const didNothing = mine !== undefined && hasOpenStep(program) && mine.opened === null && !steps.some(isDone);
 
   return (

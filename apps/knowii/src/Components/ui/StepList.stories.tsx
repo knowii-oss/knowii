@@ -66,9 +66,12 @@ export const WithClosedSteps: Story = {
         id: 'club',
         title: 'Swap seeds with the club',
         about: 'Page, 5 min',
-        closedNote: 'Not open for you yet: it is in Seed club',
+        closedNote: 'It is in Seed club',
+        closedAside: 'not open for you yet',
         wayIn: { label: 'How to get access', of: 'Seed club', href: '#club' },
       },
+      // Closed for the same reason as the step before: the words show once
+      { id: 'market', title: 'Bring seeds to the market', about: 'Page, 5 min', closedAside: 'not open for you yet' },
     ],
   },
   play: async ({ canvasElement }) => {

@@ -37,6 +37,10 @@ export interface StepListItem {
    */
   closedNote?: ReactNode;
   /**
+   * The same for a screen reader only, after the title: the row shows no words for it, because the row before has them
+   */
+  closedAside?: string | undefined;
+  /**
    * The page that says how to get a closed step. `of` is what it opens, for a screen reader: several steps can have a way in
    */
   wayIn?: { label: string; of: string; href: string } | undefined;
@@ -167,7 +171,21 @@ function StepRow({
   place?: number | undefined;
   hasMarks: boolean;
 }) {
-  const { title, about, href, note, closedNote, wayIn, done = false, isNext = false, isNew = false, newLabel, onMark, hint } = item;
+  const {
+    title,
+    about,
+    href,
+    note,
+    closedNote,
+    closedAside,
+    wayIn,
+    done = false,
+    isNext = false,
+    isNew = false,
+    newLabel,
+    onMark,
+    hint,
+  } = item;
   const Link = useToolkit().linkComponent;
   const isClosed = href === undefined;
   const word =
@@ -205,6 +223,7 @@ function StepRow({
         {/* The direction is on the text, not on the row: a title in Arabic stays beside its number */}
         <p className={cn('min-w-0 wrap-break-word', !done && 'font-bold', (isClosed || done) && 'text-muted')}>
           {isClosed ? <span dir="auto">{title}</span> : <StepLink item={item} href={href} />}
+          {isClosed && closedAside && <span className="sr-only"> ({closedAside})</span>}
           {done && <span className="sr-only"> (done)</span>}
           {word && <span className="-my-1 ml-2 hidden @xl:inline-block">{word}</span>}
         </p>

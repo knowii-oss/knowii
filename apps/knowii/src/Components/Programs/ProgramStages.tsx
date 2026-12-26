@@ -5,6 +5,7 @@ import { FaChevronDown, FaCircleCheck } from 'react-icons/fa6';
 import { cn, StepList } from '@/Components/ui';
 import { KnowAlready } from './KnowAlready';
 import {
+  closedRuns,
   firstWayIn,
   hasOpenStep,
   isComplete,
@@ -82,8 +83,8 @@ export function ProgramStages({ community, program, follow }: ProgramStagesProps
                     <StepList
                       flush
                       aria-labelledby={titleId}
-                      items={steps.filter((step) => step.required).map(itemOf)}
-                      optionalItems={steps.filter((step) => !step.required).map(itemOf)}
+                      items={closedRuns(steps.filter((step) => step.required).map(itemOf))}
+                      optionalItems={closedRuns(steps.filter((step) => !step.required).map(itemOf))}
                     />
                   </div>
                 </>
