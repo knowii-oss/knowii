@@ -107,7 +107,7 @@ const listOf = (place: Place, log: HTMLElement | null) => (place === 'thread' ? 
  */
 const neighboursOf = (messages: ChatMessage[], cuid: string): string[] => {
   const index = messages.findIndex((message) => message.cuid === cuid);
-  return [...messages.slice(index + 1), ...messages.slice(0, Math.max(0, index)).reverse()].map((message) => message.cuid);
+  return index === -1 ? [] : [...messages.slice(index + 1), ...messages.slice(0, index).reverse()].map((message) => message.cuid);
 };
 
 const olderLoadedText = (count: number) => (count === 1 ? '1 older message loaded' : `${count} older messages loaded`);
@@ -156,7 +156,7 @@ export function ChatRoom(props: ChatRoomProps) {
   const [deleting, setDeleting] = useState(false);
   // Finds the element that gets the focus once the delete dialog is closed (#1585)
   const focusAfterDeletion = useRef<(() => HTMLElement | null) | null>(null);
-  const deleteFrom = useRef<Place>('room');
+  const [deleteFrom, setDeleteFrom] = useState<Place>('room');
   const latest = useRef({ editing, threadCuid: null as string | null, threadLoaded: false });
   const findMessage = useCallback((cuid: string) => feedNow.current.messages.find((message) => message.cuid === cuid) ?? null, []);
   const {
@@ -716,31 +716,43 @@ export function ChatRoom(props: ChatRoomProps) {
     });
   };
 
+  const messagesOf = (place: Place) =>
+    place === 'thread' ? [...(thread?.message ? [thread.message] : []), ...(thread?.replies ?? [])] : messages;
+  // Another person deleted the message of the question at the same moment: there is nothing to ask any more
+  const deletedElsewhere =
+    toDelete !== null && !deleting && messagesOf(deleteFrom).some((message) => message.cuid === toDelete.cuid && message.deleted_at);
+
+  // The "Delete" button goes with the text: the next message gets the focus, else the one before, else the message field.
+  // With a finger, the messages: the keyboard of a phone stays closed (#1582)
+  const besideDeleted = (cuid: string) => {
+    const neighbours = neighboursOf(messagesOf(deleteFrom), cuid);
+    return () =>
+      neighbours.map((neighbour) => messageElement(neighbour, deleteFrom)).find((element) => element !== null) ??
+      (coarsePointer ? listOf(deleteFrom, logRef.current) : fieldOrList(deleteFrom));
+  };
+
   const confirmDelete = async (reason: ContentRemovalInput | null): Promise<RemovalErrors | void> => {
     if (!toDelete) {
       return;
     }
     setDeleting(true);
     const result = await backend.remove(toDelete.cuid, reason);
-    setDeleting(false);
     if (!result.ok) {
       const errors = removalErrorsOf(result.errors);
+      // The message can be gone already: then the question closes (deletedElsewhere)
+      const now = errors ? null : await reload(toDelete.cuid);
+      setDeleting(false);
       if (errors) {
         return errors;
       }
-      showToast({ severity: 'error', summary: result.message });
+      if (!now?.ok || !now.data.deleted_at) {
+        showToast({ severity: 'error', summary: result.message });
+      }
       return;
     }
+    setDeleting(false);
     const deleted = toDelete;
-    // The "Delete" button goes with the text: the next message gets the focus, else the one before, else the message field.
-    // With a finger, the messages: the keyboard of a phone stays closed (#1582)
-    const place = deleteFrom.current;
-    const shown =
-      place === 'thread' ? [...(thread?.message ? [thread.message] : []), ...(thread?.replies ?? [])] : feedNow.current.messages;
-    const neighbours = neighboursOf(shown, deleted.cuid);
-    focusAfterDeletion.current = () =>
-      neighbours.map((cuid) => messageElement(cuid, place)).find((element) => element !== null) ??
-      (coarsePointer ? listOf(place, logRef.current) : fieldOrList(place));
+    focusAfterDeletion.current = besideDeleted(deleted.cuid);
     setToDelete(null);
     showToast({ severity: 'success', summary: 'Message deleted' });
     void reload(deleted.cuid);
@@ -750,6 +762,11 @@ export function ChatRoom(props: ChatRoomProps) {
   };
 
   const afterDeletionDialog = () => {
+    if (deletedElsewhere) {
+      focusAfterDeletion.current = besideDeleted(toDelete.cuid);
+      setToDelete(null);
+      showToast({ severity: 'info', summary: 'This message was deleted already' });
+    }
     const find = focusAfterDeletion.current;
     focusAfterDeletion.current = null;
     if (find) {
@@ -792,7 +809,7 @@ export function ChatRoom(props: ChatRoomProps) {
   };
 
   const askDeletion = (message: ChatMessage, place: Place) => {
-    deleteFrom.current = place;
+    setDeleteFrom(place);
     setToldAuthor(message.author !== null && message.author.cuid !== currentUserCuid ? message.author.name : null);
     setToDelete(message);
   };
@@ -944,7 +961,7 @@ export function ChatRoom(props: ChatRoomProps) {
       />
 
       <DeleteContentDialog
-        open={toDelete !== null}
+        open={toDelete !== null && !deletedElsewhere}
         onClose={() => setToDelete(null)}
         onAfterClose={afterDeletionDialog}
         title="Delete this message?"

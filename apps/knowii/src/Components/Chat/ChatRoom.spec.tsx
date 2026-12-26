@@ -7,6 +7,7 @@ import { Toaster } from '@/Components/ui';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
 import type { ListLayout } from '@/test-utils/list-layout';
 import { stubListLayout, stubMessagePlaces } from '@/test-utils/list-layout';
+import { stubPointer } from '@/test-utils/pointer';
 import { spaceChatBackend } from './chat-backend';
 import { ChatRoom } from './ChatRoom';
 import type { ChatRoomProps } from './ChatRoom';
@@ -438,5 +439,61 @@ describe('the focus after the delete of a message (#1585)', () => {
 
     await waitFor(() => expect(button).toHaveFocus());
     expect(screen.queryByText('Message deleted')).not.toBeInTheDocument();
+  });
+
+  it('goes to the messages with a finger: the keyboard of a phone stays closed (#1582)', async () => {
+    stubPointer('coarse');
+    render(room({ initialMessages: [message('m1', 'One')] }));
+
+    await deletes('message-m1');
+
+    await waitFor(() => expect(log()).toHaveFocus());
+    vi.unstubAllGlobals();
+  });
+
+  const asks = async (id: string) => {
+    await userEvent.click(item(id).getByRole('button', { name: 'Delete the message by Me' }));
+    return screen.findByRole('dialog', { name: 'Delete this message?' });
+  };
+  const three = { initialMessages: [message('m1', 'One'), message('m2', 'Two'), message('m3', 'Three')] };
+
+  it('says why the server refused, never "Message deleted", and keeps the question', async () => {
+    vi.spyOn(chat, 'delete').mockResolvedValue(refused);
+    vi.spyOn(chat, 'get').mockResolvedValue(ok(message('m2', 'Two')));
+    render(room(three));
+
+    const dialog = await asks('message-m2');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByText('The server refused this')).toBeInTheDocument();
+    expect(screen.queryByText('Message deleted')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Delete this message?' })).toBeInTheDocument();
+  });
+
+  it('closes the question when another person deletes the message, and goes to the next message', async () => {
+    const remove = vi.spyOn(chat, 'delete');
+    render(room(three));
+    await asks('message-m2');
+
+    await comes(gone('m2'));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(document.getElementById('message-m3')).toHaveFocus());
+    expect(await screen.findByText('This message was deleted already')).toBeInTheDocument();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('does the same when the server refuses the delete of a message that is gone', async () => {
+    vi.spyOn(chat, 'delete').mockResolvedValue({ ok: false, status: 403, message: 'This action is unauthorized.', errors: {} });
+    vi.spyOn(chat, 'get').mockResolvedValue(ok(gone('m2')));
+    render(room(three));
+
+    const dialog = await asks('message-m2');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(document.getElementById('message-m3')).toHaveFocus());
+    expect(await screen.findByText('This message was deleted already')).toBeInTheDocument();
+    expect(screen.queryByText('This action is unauthorized.')).not.toBeInTheDocument();
   });
 });

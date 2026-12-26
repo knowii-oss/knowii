@@ -917,6 +917,77 @@ describe('CommentSection delete that keeps the replies of other people (#1565)',
     expect(document.getElementById('comment-c2')).toBeInTheDocument();
   });
 
+  // Another person deletes a comment: the page loads its comments again
+  const goesElsewhere = (left: Comment[]) => {
+    vi.spyOn(knowiiApiClient.communities.comments, 'list').mockResolvedValue({ ok: true, message: '', data: onePage(left) });
+    return act(async () =>
+      emitSocketEvent('community.community.space.space', 'space.comment.deleted', {
+        space_cuid: 'space',
+        post_cuid: 'post',
+        comment_cuid: 'c1',
+      }),
+    );
+  };
+
+  it('closes the question when another person deletes the comment, and puts the focus on the next one', async () => {
+    const remove = mockDelete();
+    renderSection();
+    await openDeleteDialog('c1');
+
+    await goesElsewhere([comment('c2', bob, 'Second')]);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(document.getElementById('comment-c2')).toHaveFocus());
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('closes the question when the comment becomes a marker, and puts the focus on the marker', async () => {
+    renderSection();
+    await openDeleteDialog('c1');
+
+    await goesElsewhere([
+      { ...comment('c1', ada, '', null, [comment('r1', bob, 'A reply', 'c1')]), author: null, deleted_at: now },
+      comment('c2', bob, 'Second'),
+    ]);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('article', { name: 'Deleted comment' })).toHaveFocus());
+  });
+
+  it('closes the question when the server refuses the delete of a comment that is gone', async () => {
+    vi.spyOn(knowiiApiClient.communities.comments, 'delete').mockResolvedValue({
+      ok: false,
+      status: 404,
+      message: 'Not found',
+      errors: {},
+    });
+    vi.spyOn(knowiiApiClient.communities.comments, 'list').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: onePage([comment('c2', bob, 'Second')]),
+    });
+    renderSection();
+
+    await userEvent.click(within(await openDeleteDialog('c1')).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(document.getElementById('comment-c2')).toHaveFocus());
+  });
+
+  it('keeps the question when the server refuses the delete of a comment that is still there', async () => {
+    vi.spyOn(knowiiApiClient.communities.comments, 'delete').mockResolvedValue({ ok: false, status: 500, message: 'Failed', errors: {} });
+    const list = vi
+      .spyOn(knowiiApiClient.communities.comments, 'list')
+      .mockResolvedValue({ ok: true, message: '', data: onePage(initial) });
+    renderSection();
+
+    await userEvent.click(within(await openDeleteDialog('c1')).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete' })).not.toHaveAttribute('aria-busy', 'true'));
+    expect(screen.getByRole('dialog', { name: 'Delete this comment?' })).toBeInTheDocument();
+  });
+
   it('puts the focus on the comment that a deleted reply answered', async () => {
     mockDelete();
     renderSection({ initialComments: [comment('c1', bob, 'First', null, [comment('r1', ada, 'Mine', 'c1')])] });
