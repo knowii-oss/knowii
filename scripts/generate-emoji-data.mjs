@@ -1,6 +1,6 @@
-// Generates the emoji data of the reaction picker (#1204, ADR 0032) from emojibase-data (MIT, dev dependency).
+// Generates the emoji data of the emoji picker (#1204, ADR 0032) from emojibase-data (MIT, dev dependency).
 // Run after an update of emojibase-data: `node scripts/generate-emoji-data.mjs`, then commit both files:
-// - apps/knowii/src/Components/Reactions/emoji-data.json: groups of [emoji, name, keywords, skin tone variants?],
+// - apps/knowii/src/Components/Emoji/emoji-data.json: groups of [emoji, name, keywords, skin tone variants?],
 //   loaded by the picker on demand (its own chunk, #1170)
 // - resources/emoji/allowed.json: every emoji that a reaction accepts (App\Support\Emoji)
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -40,6 +40,6 @@ const groups = GROUPS.map(([id, key, name]) => {
   return { key, name, emoji };
 });
 
-writeFileSync(new URL('../apps/knowii/src/Components/Reactions/emoji-data.json', import.meta.url), JSON.stringify({ groups }));
+writeFileSync(new URL('../apps/knowii/src/Components/Emoji/emoji-data.json', import.meta.url), JSON.stringify({ groups }));
 writeFileSync(new URL('../resources/emoji/allowed.json', import.meta.url), JSON.stringify([...allowed].sort()));
 console.log(`${groups.reduce((total, group) => total + group.emoji.length, 0)} emoji, ${allowed.size} accepted with the skin tones`);

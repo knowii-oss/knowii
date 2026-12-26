@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Dialog } from '@/Components/ui';
 import { ReactionBar } from './ReactionBar';
-import type { EmojiData } from './EmojiPicker';
+import type { EmojiData } from '@/Components/Emoji/EmojiPicker';
 
 const target = { communityCuid: 'c', spaceCuid: 's', postCuid: 'p' };
 

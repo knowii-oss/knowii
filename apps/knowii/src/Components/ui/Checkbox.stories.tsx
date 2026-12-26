@@ -55,6 +55,21 @@ export const CheckedInForcedColors: Story = {
   args: { defaultChecked: true },
 };
 
+/**
+ * The checkbox above a group, while only some of the group are chosen. A click chooses them all.
+ */
+export const Partial: Story = {
+  args: { partial: true, checked: false, label: 'All 12 lessons' } as Story['args'] & { label: string },
+  play: async ({ args, canvasElement }) => {
+    const checkbox = within(canvasElement).getByRole('checkbox', { name: 'All 12 lessons' });
+    await expect(checkbox).toBePartiallyChecked();
+    await userEvent.click(checkbox);
+    await expect(args.onChange).toHaveBeenCalledOnce();
+    // The choice did not change, so the state is the same
+    await expect(checkbox).toBePartiallyChecked();
+  },
+};
+
 export const Disabled: Story = {
   args: { disabled: true },
   play: async ({ canvasElement }) => {
