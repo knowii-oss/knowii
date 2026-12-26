@@ -86,6 +86,17 @@ final readonly class ProgramContext
     }
 
     /**
+     * The person who tries (#1867, design free-preview.md, 2), the one definition: a member who did not start the program,
+     * while it is published, and whom its door does not let in. Everybody else follows it, or can start it
+     */
+    public static function tries(User $reader, Program $program, bool $hasStarted): bool
+    {
+        $gate = Gate::forUser($reader);
+
+        return ! $hasStarted && $program->state === KnowiiProgramState::Published && $gate->allows('view', $program) && $gate->denies('start', $program);
+    }
+
+    /**
      * After the answer, and only for a page that opened: the person does not wait for the write of where they are, and its
      * failure is not theirs
      */

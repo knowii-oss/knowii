@@ -21,6 +21,7 @@ use App\Support\Pagination;
 use App\Support\ProgramAccess;
 use App\Support\ProgramPaths;
 use App\Support\ProgramProgress;
+use App\Support\ProgramWayIn;
 use App\Traits\ApiResponses;
 use Closure;
 use Dedoc\Scramble\Attributes\BodyParameter;
@@ -84,7 +85,8 @@ class ProgramApiController extends Controller
      *
      * `counts` holds the number of `stages`, of required `steps`, and their time in `minutes`: null when a required step
      * gives no time. `progress` holds the dates of your own start and completion, or null for each. `start_here_for` says for
-     * whom the program is a start, or null.
+     * whom the program is a start, or null. `can_start` says whether you can start the program, and `way_in` is its offer when
+     * you cannot: `type` (`offer`), `name` and `url`, or null.
      *
      * @throws AuthenticationException
      */
@@ -102,6 +104,7 @@ class ProgramApiController extends Controller
         $page['items']->each(static fn (Program $program) => $program->setRelation('community', $community));
         ProgramPaths::counts($user, $page['items'], $manages);
         ProgramProgress::dates($user, $page['items']);
+        ProgramWayIn::loadList($user, $community, $page['items']);
         $page['items']->each(static function (Program $program) use ($manages): void {
             $program->readerManages = $manages;
         });
@@ -176,6 +179,10 @@ class ProgramApiController extends Controller
      * also before you started), `next_step` (the `cuid` of the step to go on with, null when nothing is left that you can
      * open) and `new_steps` (the required steps to do that came after you completed the program). Each step has `done`, and
      * `is_new` when it came after your start. `can_start` says whether you can start the program.
+     *
+     * `way_in` says how you get access to a published program that you cannot start and did not start, and is null else. Its
+     * `type` is `offer` (the `name` and the `url` that the managers gave), `locked_space` (the first closed step whose `space`
+     * shows itself locked to you) or `team`. It names no access group.
      *
      * The people who write the programs also get `state`, `version`, `door` (`members` or `groups`: who can start the program),
      * `access_groups` (the `cuid` and the `name` of each group of the door; null for a token without `groups:read`), `offer`
