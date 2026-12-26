@@ -55,6 +55,7 @@ test('only these classes read the steps of a program', function () {
         'app/Models/ProgramStage.php',
         'app/Models/ProgramStep.php',
         'app/Support/ProgramCompletion.php',
+        'app/Support/ProgramContext.php',
         'app/Support/ProgramCounts.php',
         'app/Support/ProgramLocks.php',
         'app/Support/ProgramPaths.php',

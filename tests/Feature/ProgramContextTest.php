@@ -1,0 +1,334 @@
+<?php
+
+use App\Contracts\Programs\FollowsPrograms;
+use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiProgramState;
+use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\Page;
+use App\Models\Program;
+use App\Models\ProgramEnrolment;
+use App\Models\ProgramStage;
+use App\Models\ProgramStep;
+use App\Models\Space;
+use App\Models\SpaceGroup;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
+
+/*
+ * The program beside the page of a step (#1866, ADR 0085, design 6.3): `?program=<slug>` on the address of a page or of a
+ * lesson. The path of the tests: a lesson, a page, a closed lesson, a web address, a page.
+ */
+
+const BESIDE_SECRET = 'behind the door';
+
+beforeEach(function () {
+    $this->c = communityWithMembers();
+    $this->community = $this->c['community'];
+    $this->group = SpaceGroup::factory()->create(['community_id' => $this->community->id]);
+    $this->space = fn (KnowiiSpaceType $type, KnowiiSpaceVisibility $visibility = KnowiiSpaceVisibility::Members): Space => Space::factory()->inGroup($this->group)->create(['type' => $type, 'visibility' => $visibility]);
+    $this->course = ($this->space)(KnowiiSpaceType::Course);
+    $this->guides = ($this->space)(KnowiiSpaceType::Pages);
+    $this->closed = ($this->space)(KnowiiSpaceType::Course, KnowiiSpaceVisibility::Groups);
+    $this->program = Program::factory()->published()->create(['community_id' => $this->community->id, 'title' => 'Notes that work', 'slug' => 'notes-that-work']);
+    $this->stage = ProgramStage::factory()->ofProgram($this->program)->create();
+    $this->lesson = besideStep($this->course);
+    $this->page = besideStep($this->guides);
+    $this->shut = besideStep($this->closed);
+    $this->link = besideStep(null);
+    $this->last = besideStep($this->guides);
+    $this->travelTo(now()->startOfSecond());
+    $this->withoutVite();
+});
+
+/**
+ * A step at the end of the stage, to a new page of this space, or to a web address
+ *
+ * @param  array<string, bool|int|string|null>  $more
+ */
+function besideStep(?Space $space, array $more = [], ?ProgramStage $stage = null): ProgramStep
+{
+    $factory = ProgramStep::factory()->inStage($stage ?? test()->stage);
+    if ($space !== null) {
+        $factory = $factory->toPage(Page::factory()->inSpace($space)->create(['title' => $space->visibility === KnowiiSpaceVisibility::Groups ? 'A lesson '.BESIDE_SECRET : 'A page', 'position' => $space->pages()->count()]));
+    }
+
+    return $factory->create(['position' => ProgramStep::query()->count(), 'created_at' => now()->subDay(), ...$more]);
+}
+
+/**
+ * @param  array<string, string|list<string>>  $query
+ */
+function besideUrl(Page $page, array $query = ['program' => 'notes-that-work']): string
+{
+    return route('pages.show', ['communitySlug' => $page->space->community->slug, 'spaceSlug' => $page->space->slug, 'pageSlug' => $page->slug, ...$query]);
+}
+
+/**
+ * @param  array<string, string>  $headers
+ */
+function besideVisit(string $url, string $role = 'member', array $headers = [], string $method = 'GET'): TestResponse
+{
+    app('auth')->forgetGuards();
+    if ($role !== 'visitor') {
+        test()->actingAs(User::findOrFail(test()->c[$role]->id), 'web');
+    }
+    $headers = ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()), ...$headers];
+
+    return test()->call($method, $url, server: array_combine(
+        array_map(static fn (string $name): string => 'HTTP_'.strtoupper(str_replace('-', '_', $name)), array_keys($headers)), array_values($headers),
+    ));
+}
+
+/**
+ * The reload of these props, as the open page asks for it
+ *
+ * @return array<string, string>
+ */
+function besideOnly(string $props): array
+{
+    return ['X-Inertia-Partial-Component' => 'SpacePages/Show', 'X-Inertia-Partial-Data' => $props];
+}
+
+function besideStart(?Program $program = null, string $role = 'member'): void
+{
+    app(FollowsPrograms::class)->start(test()->c[$role], $program ?? test()->program);
+}
+
+function besideEnrolment(?Program $program = null, string $role = 'member'): ProgramEnrolment
+{
+    return ProgramEnrolment::query()->where('user_id', test()->c[$role]->id)->where('program_id', ($program ?? test()->program)->id)->firstOrFail();
+}
+
+function besideQueries(Closure $visit): int
+{
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $visit();
+    DB::disableQueryLog();
+
+    return count(DB::getQueryLog());
+}
+
+/**
+ * Another published program with this page as its second step
+ */
+function besideOther(string $slug, Page $page): Program
+{
+    $program = Program::factory()->published()->create(['community_id' => test()->community->id, 'slug' => $slug, 'title' => $slug]);
+    $stage = ProgramStage::factory()->ofProgram($program)->create();
+    besideStep(null, stage: $stage);
+    ProgramStep::factory()->inStage($stage)->toPage($page)->create(['position' => ProgramStep::query()->count()]);
+
+    return $program;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The program beside the page
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('a step of a started program shows the program, with the path of this reader', function (string $target, string $role) {
+    besideStart(role: $role);
+    $answer = besideVisit(besideUrl($this->{$target}->page), $role)->assertOk();
+
+    expect($answer->json('props.program.slug'))->toBe('notes-that-work')
+        ->and($answer->json('props.program.stages.0.steps.*.cuid'))->toBe(array_map(static fn (ProgramStep $step): string => $step->cuid, [$this->lesson, $this->page, $this->shut, $this->link, $this->last]))
+        ->and($answer->json('props.program.progress.started_at'))->not->toBeNull()
+        // The program has the progress: the one of the course is not read
+        ->and($answer->json('props.progress'))->toBeNull()
+        ->and($answer->json('props.inProgram'))->toBeNull()
+        // A person who writes the programs follows this one as a member does
+        ->and($answer->json('props.program'))->not->toHaveKey('state');
+})->with([['lesson', 'member'], ['page', 'member'], ['page', 'owner'], ['page', 'admin']]);
+
+test('a closed step beside the page gives nothing of its target', function (?string $title) {
+    $this->shut->update(['title' => $title]);
+    besideStart();
+    $answer = besideVisit(besideUrl($this->lesson->page))->assertOk();
+    $shut = $answer->json('props.program.stages.0.steps.2');
+
+    expect($shut)->toMatchArray(['title' => $title, 'type' => 'lesson', 'can_open' => false])->not->toHaveKey('target')
+        ->and($answer->getContent())->not->toContain(BESIDE_SECRET)->not->toContain($this->shut->page->cuid)->not->toContain($this->closed->cuid);
+})->with([null, 'Writing for readers']);
+
+test('the program in the address opens nothing', function () {
+    besideStart();
+    $without = besideVisit(besideUrl($this->shut->page, []));
+    $with = besideVisit(besideUrl($this->shut->page));
+
+    expect($with->status())->toBe($without->status())->not->toBe(200)
+        ->and($with->getContent())->not->toContain(BESIDE_SECRET)
+        ->and(besideEnrolment()->last_step_id)->toBeNull();
+});
+
+test('without a program that this person started and that holds the page, the page is the page of today', function (string $case) {
+    $role = $case === 'a draft, for the people who write it' ? 'owner' : 'member';
+    $case === 'not started' || besideStart(role: $role);
+    $page = $this->lesson->page;
+    $query = ['program' => 'notes-that-work'];
+    match ($case) {
+        'no parameter' => $query = [],
+        'an unknown program' => $query = ['program' => 'nothing-here'],
+        'an empty one' => $query = ['program' => ''],
+        'a list' => $query = ['program' => ['notes-that-work']],
+        'not started' => null,
+        'a draft', 'a draft, for the people who write it' => $this->program->update(['state' => KnowiiProgramState::Draft]),
+        'a page that is not a step' => $page = Page::factory()->inSpace($this->course)->create(['position' => 9]),
+        'a step that left the program' => $this->lesson->delete(),
+    };
+    $answer = besideVisit(besideUrl($page, $query), $role)->assertOk();
+
+    expect($answer->json('props.program'))->toBeNull()
+        ->and($answer->json('props.progress.done'))->toBeFalse()
+        // The line is there when a program that they see holds the page
+        ->and($answer->json('props.inProgram.slug'))->toBe(in_array($case, ['no parameter', 'an unknown program', 'an empty one', 'a list'], true) ? 'notes-that-work' : null)
+        ->and(besideEnrolmentStep($role))->toBeNull();
+})->with(['no parameter', 'an unknown program', 'an empty one', 'a list', 'not started', 'a draft', 'a draft, for the people who write it', 'a page that is not a step', 'a step that left the program']);
+
+function besideEnrolmentStep(string $role): ?int
+{
+    return ProgramEnrolment::query()->where('user_id', test()->c[$role]->id)->first()?->last_step_id;
+}
+
+test('a program of another community, and one that another person started, change nothing', function () {
+    $other = communityWithMembers();
+    $foreign = Program::factory()->published()->create(['community_id' => $other['community']->id, 'slug' => 'elsewhere']);
+    ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($foreign)->create())->create();
+    besideStart(role: 'admin');
+
+    foreach (['elsewhere', 'notes-that-work'] as $slug) {
+        $answer = besideVisit(besideUrl($this->page->page, ['program' => $slug]))->assertOk();
+        expect($answer->json('props.program'))->toBeNull()->and($answer->json('props.inProgram'))->toBeNull();
+    }
+});
+
+test('a visitor of a public space reads the page of today', function () {
+    $this->community->update(['visibility' => KnowiiCommunityVisibility::Public]);
+    $this->guides->update(['visibility' => KnowiiSpaceVisibility::Public]);
+    $sql = [];
+    DB::listen(function ($query) use (&$sql) {
+        $sql[] = $query->sql;
+    });
+    $answer = besideVisit(besideUrl($this->page->page), 'visitor')->assertOk();
+
+    expect($answer->json('props.program'))->toBeNull()->and($answer->json('props.inProgram'))->toBeNull()
+        ->and(preg_grep('/program/', $sql))->toBe([]);
+});
+
+test('an archived program and a completed one stay beside the page for the person who started them', function () {
+    besideStart();
+    $this->program->update(['state' => KnowiiProgramState::Archived]);
+    besideEnrolment()->update(['completed_at' => now()]);
+
+    expect(besideVisit(besideUrl($this->page->page))->json('props.program.slug'))->toBe('notes-that-work');
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// What stays on the page
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('a live reload reads the program of the address again, with what the person did meanwhile', function () {
+    besideStart();
+    besideVisit(besideUrl($this->lesson->page))->assertOk();
+    $this->program->update(['title' => 'Notes that work better']);
+    $answer = besideVisit(besideUrl($this->lesson->page), headers: besideOnly('program'))->assertOk();
+    expect($answer->json('props.program.title'))->toBe('Notes that work better')->and($answer->json('props'))->not->toHaveKey('page');
+
+    // The program is a draft again while the page is open: the page gets the one of today
+    $this->program->update(['state' => KnowiiProgramState::Draft]);
+    $answer = besideVisit(besideUrl($this->lesson->page), headers: besideOnly('program,progress,inProgram'))->assertOk();
+    expect($answer->json('props.program'))->toBeNull()->and($answer->json('props.progress.course.total'))->toBe(1);
+});
+
+test('a person whose session ended comes back to the page with its program after the sign-in', function () {
+    $user = $this->c['member'];
+    besideStart();
+    $url = besideUrl($this->lesson->page);
+    $this->get($url)->assertRedirect(route('login'));
+    $this->post('/login', ['email' => $user->email, 'password' => 'password'])->assertRedirect($url);
+    expect(session('url.intended'))->toBeNull();
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The line of a page without the program
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('the line has the number of the step in the path: the required steps before it count, closed or not', function () {
+    besideStart();
+    $second = ProgramStage::factory()->ofProgram($this->program)->create(['position' => 1]);
+    // The place of a stage comes before the place of its steps
+    $later = besideStep($this->guides, ['position' => 0], $second);
+    $optional = besideStep($this->guides, ['required' => false]);
+    $gone = besideStep($this->guides);
+    $gone->page->delete();
+    $lineOf = static fn (ProgramStep $step): ?array => besideVisit(besideUrl($step->page, []))->json('props.inProgram');
+
+    expect($lineOf($this->lesson))->toBe(['title' => 'Notes that work', 'slug' => 'notes-that-work', 'step' => 1])
+        ->and($lineOf($this->page)['step'])->toBe(2)
+        ->and($lineOf($this->last)['step'])->toBe(5)
+        ->and($lineOf($optional)['step'])->toBeNull()
+        ->and($lineOf($later)['step'])->toBe(6);
+});
+
+test('the line is about the program with the last activity, and never about a draft or a completed one', function () {
+    $page = $this->page->page;
+    $second = besideOther('second', $page);
+    besideStart();
+    $this->travel(1)->hours();
+    besideStart($second);
+    $slug = static fn (array $query = []): ?string => besideVisit(besideUrl($page, $query))->json('props.inProgram.slug');
+
+    expect($slug())->toBe('second');
+    $this->travel(1)->hours();
+    besideEnrolment()->update(['last_activity_at' => now()]);
+    expect($slug())->toBe('notes-that-work')->and($slug(['program' => 'unknown']))->toBe('notes-that-work');
+    besideEnrolment()->update(['completed_at' => now()]);
+    expect($slug())->toBe('second');
+    $second->update(['state' => KnowiiProgramState::Draft]);
+    expect($slug())->toBeNull();
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The queries
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('the program costs one query to a page without it, whatever the person started, and a fixed number to a page with it', function (string $role) {
+    $asked = 0;
+    DB::listen(function ($query) use (&$asked) {
+        $asked += (int) preg_match('/program_enrolments.*program_steps|program_steps.*program_enrolments/s', $query->sql);
+    });
+    foreach (['lesson', 'page'] as $target) {
+        $page = $this->{$target}->page;
+        $visit = static fn (array $query) => besideVisit(besideUrl($page, $query), $role)->assertOk();
+        // The first visit of the day writes its date
+        $visit([]);
+        $asked = 0;
+        $before = besideQueries(static fn () => $visit([]));
+        expect($asked)->toBe(1);
+        // The path of a program that this person did not start is not read
+        expect(besideQueries(static fn () => $visit(['program' => 'notes-that-work'])))->toBe($before);
+
+        besideStart(role: $role);
+        foreach (['b', 'c', 'd'] as $slug) {
+            besideStart(besideOther($slug.$target, $page), $role);
+        }
+        expect(besideQueries(static fn () => $visit([])))->toBe($before)
+            ->and(besideQueries(static fn () => $visit(['program' => 'unknown'])))->toBe($before);
+
+        $totals = [];
+        foreach ([1, 2] as $_) {
+            // The path, and the write of the step that was open last
+            $totals[] = besideQueries(static fn () => $visit(['program' => 'notes-that-work'])) - $before;
+            for ($more = 0; $more < 18; $more++) {
+                besideStep($this->guides);
+                besideStep($this->closed);
+                besideStep($this->course);
+            }
+        }
+        expect($totals[1])->toBe($totals[0])->and($totals[0])->toBeLessThanOrEqual(18);
+        ProgramStep::query()->where('program_id', $this->program->id)->where('position', '>', $this->last->position)->delete();
+        app(FollowsPrograms::class)->leave($this->c[$role], $this->program, false);
+    }
+})->with(['owner', 'member']);
