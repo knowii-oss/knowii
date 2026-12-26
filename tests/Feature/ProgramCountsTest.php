@@ -57,7 +57,7 @@ function programCountsFor(string $role): array
     return [test()->getJson($list)->assertOk()->json('data.0.counts'), test()->getJson($list.'/'.test()->program->cuid)->assertOk()->json('data.counts')];
 }
 
-test('a list and a program give the same numbers, for a member and for a person who writes the programs', function (array $stages, array $expected) {
+test('a list and a program give the same numbers, for a member and for a person who writes the programs', function (array $stages, array $expected, ?int $shownStages = null) {
     foreach ($stages as $steps) {
         programStageWith($this->program, $steps);
     }
@@ -65,7 +65,7 @@ test('a list and a program give the same numbers, for a member and for a person 
     foreach (['member', 'owner'] as $role) {
         [$list, $page] = programCountsFor($role);
         $closed = $role === 'owner' ? 0 : $expected['closed'];
-        expect($page)->toBe([...$expected, 'closed' => $closed]);
+        expect($page)->toBe([...$expected, 'stages' => $role === 'owner' ? $expected['stages'] : $shownStages ?? $expected['stages'], 'closed' => $closed]);
         unset($page['closed']);
         expect($list)->toBe($page);
     }
@@ -77,7 +77,7 @@ test('a list and a program give the same numbers, for a member and for a person 
     'an optional step is in no number' => [[[['open', 10, true], ['closed', 60, false], ['link', null, false]]], ['stages' => 1, 'steps' => 1, 'minutes' => 10, 'closed' => 0]],
     'optional steps only' => [[[['open', 10, false]]], ['stages' => 1, 'steps' => 0, 'minutes' => null, 'closed' => 0]],
     'a step that lost its target is in no number' => [[[['open', 10, true], ['gone', 60, true], ['gone', null, true]]], ['stages' => 1, 'steps' => 1, 'minutes' => 10, 'closed' => 0]],
-    'several stages, one with a lost step only' => [[[['open', 10, true]], [['gone', 5, true]], [['open', 5, true], ['link', 5, true]]], ['stages' => 3, 'steps' => 3, 'minutes' => 20, 'closed' => 0]],
+    'several stages, one with a lost step only' => [[[['open', 10, true]], [['gone', 5, true]], [['open', 5, true], ['link', 5, true]]], ['stages' => 3, 'steps' => 3, 'minutes' => 20, 'closed' => 0], 2],
     'a closed step counts, with its time' => [[[['open', 10, true], ['closed', 20, true], ['closed', 30, true]]], ['stages' => 1, 'steps' => 3, 'minutes' => 60, 'closed' => 2]],
 ]);
 

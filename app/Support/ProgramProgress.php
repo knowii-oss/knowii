@@ -55,6 +55,10 @@ final readonly class ProgramProgress
             }
             // What the person did decides on the steps that count
             $program->counts = ProgramCounts::ofPath($program);
+            foreach ($program->stages as $stage) {
+                $stage->counts = ProgramCounts::of($stage);
+                $stage->done = $stage->steps->filter(static fn (ProgramStep $step): bool => ProgramCounts::countsStep($step) && $step->isDone === true)->count();
+            }
 
             $counting = array_filter(self::stepsOf($program), ProgramCounts::countsStep(...));
             $left = array_filter($counting, static fn (ProgramStep $step): bool => ! $step->isDone);

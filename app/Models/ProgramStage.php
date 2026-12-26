@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Http\Resources\ProgramStageResource;
+use App\Support\ProgramCounts;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Database\Factories\ProgramStageFactory;
@@ -38,6 +39,13 @@ class ProgramStage extends Model
 
     /** @use HasFactory<ProgramStageFactory> */
     use HasFactory;
+
+    /**
+     * The numbers of its steps for the reader, and how many of the ones that count they did. Set by ProgramPaths::load
+     */
+    public ?ProgramCounts $counts = null;
+
+    public int $done = 0;
 
     /**
      * @var list<string>

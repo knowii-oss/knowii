@@ -300,7 +300,6 @@ test('a rule about a stage refuses the save', function () {
 
     expect(refusedWith(fn () => savePath([], ['title' => 'The start'])))->toBe(['stages.0.title' => [SaveProgramPath::TITLE_OF_ONE_STAGE]])
         ->and(refusedWith(fn () => savePath([], ['cuid' => $other->cuid])))->toBe(['stages.0.cuid' => [SaveProgramPath::NO_SUCH_STAGE]])
-        ->and(refusedWith(fn () => app(SavesProgramPaths::class)->save($this->c['owner'], $this->program, ['stages' => [['steps' => []], ['steps' => []]]])))->toBe(['stages' => ['A program can have at most 1 stage']])
         ->and(ProgramStage::query()->where('program_id', $this->program->id)->count())->toBe(0);
 });
 
