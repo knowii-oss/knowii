@@ -81,6 +81,18 @@ function renderSection(overrides: Partial<Parameters<typeof CommentSection>[0]> 
 }
 
 /**
+ * What the status region of the comment field says from now on. The region is in the page before its words: a screen reader
+ * does not say the words of a region that comes with them
+ */
+function watchStatus() {
+  const composer = screen.getByRole('form', { name: 'Write a comment' }).parentElement as HTMLElement;
+  const region = within(composer).getByRole('status');
+  const said: string[] = [];
+  new MutationObserver(() => said.push(region.textContent ?? '')).observe(region, { childList: true, characterData: true, subtree: true });
+  return () => said;
+}
+
+/**
  * The comments as the server sends them to a moderator who ranks above every author
  */
 const deletable = (items: Comment[]): Comment[] =>
@@ -205,6 +217,54 @@ describe('CommentSection', () => {
     expect(editor).toHaveFocus();
     // The focus left the button before it became disabled
     expect(send).toBeDisabled();
+  });
+
+  it('says "Comment posted" after each comment that is sent, and nothing when one is refused (#1585)', async () => {
+    const create = vi.spyOn(knowiiApiClient.communities.comments, 'create');
+    renderSection();
+    const said = watchStatus();
+    const form = screen.getByRole('form', { name: 'Write a comment' });
+    const editor = within(form).getByRole('textbox', { name: 'Write a comment' });
+    const send = async (cuid: string, text: string) => {
+      // An answer takes time: the page renders during the request
+      create.mockImplementationOnce(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return { ok: true, message: '', data: comment(cuid, ada, text) };
+      });
+      await userEvent.type(editor, text);
+      await userEvent.click(within(form).getByRole('button', { name: 'Comment' }));
+      await screen.findByText(text, { selector: 'p' });
+    };
+
+    await send('c3', 'Hello');
+    await waitFor(() => expect(said()).toEqual(['Comment posted']));
+    await send('c4', 'Hello again');
+    // The same words again: the region is empty in between, else a screen reader says nothing
+    await waitFor(() => expect(said()).toEqual(['Comment posted', '', 'Comment posted']));
+
+    create.mockResolvedValueOnce({ ok: false, status: 500, message: 'Not sent', errors: {} });
+    await userEvent.type(editor, 'No');
+    await userEvent.click(within(form).getByRole('button', { name: 'Comment' }));
+    await within(form).findByText('Not sent');
+    expect(said().at(-1)).toBe('');
+  });
+
+  it('does not say "Comment posted" after a reply: the focus goes to the reply, which is read (#1624)', async () => {
+    vi.spyOn(knowiiApiClient.communities.comments, 'create').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: comment('r2', ada, 'My reply', 'c1'),
+    });
+    renderSection();
+    const said = watchStatus();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reply to Ada' }));
+    const form = screen.getByRole('form', { name: /^Reply to/ });
+    await userEvent.type(within(form).getByRole('textbox'), 'My reply');
+    await userEvent.click(within(form).getByRole('button', { name: 'Reply' }));
+
+    await waitFor(() => expect(document.getElementById('comment-r2')).toHaveFocus());
+    expect(said()).toEqual([]);
   });
 
   it('keeps the text and the focus when a comment cannot be sent (#1618)', async () => {
