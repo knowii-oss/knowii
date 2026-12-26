@@ -14,13 +14,16 @@ use App\Http\Resources\AccessGroupMembershipResource;
 use App\Http\Resources\AuthorResource;
 use App\Models\AccessGroup;
 use App\Models\Community;
+use App\Models\Program;
 use App\Models\User;
+use App\Support\InvitationGrants;
 use App\Support\OidcEntitlements;
 use App\Support\Pagination;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -38,14 +41,23 @@ class AccessGroupApiController extends Controller
 
     /**
      * List the access groups of the community, by name, with their member and space counts.
+     *
+     * `programs` holds the programs that the people of the group can start (`cuid`, `title`, `slug`, `state`), for the people who
+     * write the programs only, and for a token with `programs:read`. After the delete of the group, the programs stay.
+     *
+     * @throws AuthenticationException
      */
-    final public function index(Community $community): JsonResponse
+    final public function index(Request $request, Community $community): JsonResponse
     {
         Gate::authorize('viewAccessGroups', $community);
+
+        $user = $request->user() ?? throw new AuthenticationException;
+        $showsPrograms = Gate::allows('manage', [Program::class, $community]) && InvitationGrants::tokenAllows($user, 'programs:read');
 
         $groups = $community->accessGroups()->withCount(['members', 'spaces', 'spaceGroups'])->with('spaceGroups')->orderBy('name')
             // The keys that give a group are for the people who manage the groups, in a community that may use rules (#1386, ADR 0047)
             ->when(self::showsRules($community), static fn ($query) => $query->with('rules'))
+            ->when($showsPrograms, static fn ($query) => $query->with(['programs' => static fn (BelongsToMany $programs) => $programs->orderBy('position')->orderBy('programs.id')]))
             ->get();
 
         return self::success('Access groups', null, $groups->toResourceCollection());

@@ -4,7 +4,11 @@ use App\Actions\AccessGroups\AddAccessGroupMember;
 use App\Actions\SpaceGroups\UpdateSpaceGroup;
 use App\ApiRoutes;
 use App\Constants;
+use App\Contracts\AccessGroups\DeletesAccessGroups;
+use App\Contracts\Programs\FollowsPrograms;
 use App\Enums\KnowiiApiResponseType;
+use App\Enums\KnowiiProgramDoor;
+use App\Enums\KnowiiProgramState;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Events\AccessGroups\AccessGroupsChanged;
@@ -12,6 +16,7 @@ use App\Events\Spaces\SpaceTreeChanged;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\Post;
+use App\Models\Program;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
@@ -236,6 +241,44 @@ test('deleting a group closes its spaces to its members; the admins still see th
 
     expect(canView($this->insider->fresh(), $this->paid))->toBeFalse()
         ->and(canView($this->c['admin'], $this->paid))->toBeTrue();
+});
+
+test('a group says which programs its people can start, to the people who write the programs (#1867)', function () {
+    $community = $this->c['community'];
+    $other = AccessGroup::query()->create(['community_id' => $community->id, 'name' => 'Another group']);
+    $second = Program::factory()->forGroups($this->group)->create(['community_id' => $community->id, 'title' => 'Still a draft', 'position' => 2]);
+    $first = Program::factory()->published()->forGroups($other, $this->group)->create(['community_id' => $community->id, 'title' => 'Notes that work', 'position' => 1]);
+    Program::factory()->published()->create(['community_id' => $community->id, 'title' => 'For every member']);
+    $read = function (string $role, array $abilities = ['*']) use ($community): array {
+        app('auth')->forgetGuards();
+        Sanctum::actingAs(User::findOrFail($this->c[$role]->id), $abilities);
+
+        return collect($this->getJson(accessGroupsPath($community))->assertOk()->json('data'))->firstWhere('cuid', $this->group->cuid);
+    };
+
+    $programs = [['cuid' => $first->cuid, 'title' => 'Notes that work', 'slug' => $first->slug, 'state' => 'published'], ['cuid' => $second->cuid, 'title' => 'Still a draft', 'slug' => $second->slug, 'state' => 'draft']];
+    expect($read('owner')['programs'])->toBe($programs)
+        ->and($read('owner', ['groups:read', 'programs:read'])['programs'])->toBe($programs)
+        ->and($read('owner', ['groups:read']))->not->toHaveKey('programs');
+
+    // A moderator who manages the members reads the groups, and does not write the programs
+    $community->update(['moderator_permissions' => [...$community->moderatorPermissions(), 'manage_members' => true, 'manage_spaces' => false]]);
+    expect($read('moderator'))->not->toHaveKey('programs');
+    $community->update(['moderator_permissions' => [...$community->moderatorPermissions(), 'manage_spaces' => true]]);
+    expect($read('moderator')['programs'])->toBe($programs);
+});
+
+test('the delete of the last group of a door keeps the program, its state and its people, and nobody new can start it (#1867)', function () {
+    $program = Program::factory()->published()->forGroups($this->group)->create(['community_id' => $this->c['community']->id]);
+    app(FollowsPrograms::class)->start(User::findOrFail($this->insider->id), $program);
+    app(DeletesAccessGroups::class)->delete($this->c['owner'], $this->group);
+
+    $program = Program::query()->findOrFail($program->id);
+    expect($program->only(['door', 'state']))->toBe(['door' => KnowiiProgramDoor::Groups, 'state' => KnowiiProgramState::Published])
+        ->and($program->hasDoorWithoutGroup())->toBeTrue()
+        ->and($program->enrolments()->count())->toBe(1)
+        ->and(Gate::forUser($this->c['member'])->allows('start', $program))->toBeFalse()
+        ->and(Gate::forUser($this->c['member'])->allows('view', $program))->toBeTrue();
 });
 
 test('a member removed from the community leaves its groups (#1241)', function () {

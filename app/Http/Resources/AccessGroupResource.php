@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\AccessGroup;
+use App\Models\Program;
 use App\Models\SpaceGroup;
 use Illuminate\Http\Request;
 
@@ -29,6 +30,8 @@ class AccessGroupResource extends AbstractKnowiiJsonResource
             'space_groups' => $this->whenLoaded('spaceGroups', fn () => $this->spaceGroups->map(fn (SpaceGroup $group) => ['cuid' => $group->cuid, 'name' => $group->name])->values()->all()),
             // The keys that give the group (#1386, ADR 0047): only for the people who manage the groups, in a community that may use rules
             'entitlement_keys' => $this->whenLoaded('rules', fn () => $this->rules->pluck('entitlement_key')->sort()->values()->all()),
+            // The programs that the group lets its people start (#1867), drafts too: only for the people who write the programs
+            'programs' => $this->whenLoaded('programs', fn () => $this->programs->map(static fn (Program $program): array => ['cuid' => $program->cuid, 'title' => $program->title, 'slug' => $program->slug, 'state' => $program->state->value])->values()->all()),
             // Every new member gets the group (#1398, ADR 0083): the setting "New members" writes it
             'for_new_members' => $this->isForNewMembers(),
             'created_at' => $this->created_at,
