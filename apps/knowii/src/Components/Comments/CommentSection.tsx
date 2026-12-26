@@ -101,6 +101,14 @@ function focusAfterDeletion(before: Comment[], target: Comment, marker: boolean)
 }
 
 /**
+ * The comment of a delete is not in the page any more, or it is a marker now
+ */
+const isGone = (target: Comment, comments: Comment[]) => {
+  const now = allComments(comments).find((comment) => comment.cuid === target.cuid);
+  return now === undefined || (now.deleted_at !== null && target.deleted_at === null);
+};
+
+/**
  * A saved comment in the list, once: the live update may have brought it before the response of the API (#1624)
  */
 function withCreated(comments: Comment[], created: Comment): Comment[] {
@@ -197,6 +205,8 @@ export function CommentSection(props: CommentSectionProps) {
   const [deleting, setDeleting] = useState(false);
   // The element that gets the focus once the delete dialog is closed (#1565)
   const focusAfterClose = useRef<(() => HTMLElement | null) | null>(null);
+  // The comments around the comment of the question, when it opened
+  const askedBeside = useRef<Comment[]>([]);
 
   // An answer that comes after the member left the page shows no comment: its lines stay new
   const mounted = useRef(true);
@@ -558,6 +568,7 @@ export function CommentSection(props: CommentSectionProps) {
   };
 
   const askDeletion = (comment: Comment) => {
+    askedBeside.current = comments;
     setDeleteReplies(false);
     setDeletionTarget(comment);
     setPendingDeletion(comment);
@@ -565,6 +576,9 @@ export function CommentSection(props: CommentSectionProps) {
 
   // A marker goes only with its replies: only a moderator sees its "Delete" (#1565)
   const deletesReplies = (target: Comment) => target.deleted_at !== null || (canModerate && deleteReplies);
+
+  // Another person deleted the comment of the question at the same moment: there is nothing to ask any more
+  const deletedElsewhere = pendingDeletion !== null && !deleting && isGone(pendingDeletion, comments);
 
   const confirmDeletion = async (reason: ContentRemovalInput | null): Promise<RemovalErrors | void> => {
     const target = pendingDeletion;
@@ -577,15 +591,22 @@ export function CommentSection(props: CommentSectionProps) {
       ...(withReplies ? { delete_replies: true } : {}),
       ...reason,
     });
-    setDeleting(false);
     if (!result.ok) {
       const errors = removalErrorsOf(result.errors);
+      if (!errors) {
+        // The comment can be gone already: then the question closes (deletedElsewhere)
+        await loadShownAgain();
+      }
+      setDeleting(false);
       if (errors) {
         return errors;
       }
-      showToast({ severity: 'error', summary: result.message });
+      if (!isGone(target, latest.current.comments)) {
+        showToast({ severity: 'error', summary: result.message });
+      }
       return;
     }
+    setDeleting(false);
     // The comments of now: a live update may have changed them during the request
     const before = latest.current.comments;
     const marker = commentBecomesMarker(target, currentUserCuid, withReplies);
@@ -597,6 +618,12 @@ export function CommentSection(props: CommentSectionProps) {
   };
 
   const afterDeletionDialog = () => {
+    if (deletedElsewhere) {
+      const marker = allComments(comments).some((comment) => comment.cuid === pendingDeletion.cuid);
+      focusAfterClose.current = focusAfterDeletion(askedBeside.current, pendingDeletion, marker);
+      setPendingDeletion(null);
+      showToast({ severity: 'info', summary: 'This comment was deleted already' });
+    }
     const find = focusAfterClose.current;
     focusAfterClose.current = null;
     setDeletionTarget(null);
@@ -873,7 +900,7 @@ export function CommentSection(props: CommentSectionProps) {
       )}
 
       <DeleteContentDialog
-        open={pendingDeletion !== null}
+        open={pendingDeletion !== null && !deletedElsewhere}
         onClose={() => setPendingDeletion(null)}
         onAfterClose={afterDeletionDialog}
         authorName={deletionTarget?.author && deletionTarget.author.cuid !== currentUserCuid ? deletionTarget.author.name : null}
