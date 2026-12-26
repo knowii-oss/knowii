@@ -7,6 +7,7 @@ import { programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/progra
 import EditProgramPage from './Edit';
 
 vi.mock('@inertiajs/react', () => ({
+  usePage: () => ({ props: { auth: { user: { cuid: 'u1' } } } }),
   router: { on: () => () => undefined, replace: vi.fn(), visit: vi.fn() },
   Link: ({ children, preserveState: _state, ...props }: React.ComponentProps<'a'> & { preserveState?: boolean }) => (
     <a {...props}>{children}</a>

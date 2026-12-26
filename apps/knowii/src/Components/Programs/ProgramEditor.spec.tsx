@@ -7,6 +7,8 @@ import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { closedStepOf, programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
 import { ProgramEditor } from './ProgramEditor';
+import * as samePage from '@/same-page';
+import { draftKey, readDraft } from './stored-draft';
 
 type Listener = (event: { detail: { visit: { only: string[]; except: string[]; url: URL } }; preventDefault: () => void }) => void;
 const routerMock = vi.hoisted(() => ({
@@ -37,6 +39,8 @@ const calls = {
   findTargets: vi.spyOn(api, 'findTargets'),
   targetCourse: vi.spyOn(api, 'targetCourse'),
 };
+
+const newAddress = vi.spyOn(samePage, 'addressOfNewItem');
 
 let previousRoute: unknown;
 beforeAll(() => {
@@ -109,6 +113,7 @@ const refusal = (status: number, message: string, errors: Record<string, string[
 let server: Program;
 beforeEach(() => {
   vi.clearAllMocks();
+  window.sessionStorage.clear();
   routerMock.listeners.clear();
   server = NEW;
   const save = (input: ProgramInput | ProgramChanges): ApiReplaceResult<Program> => {
@@ -120,21 +125,21 @@ beforeEach(() => {
     input.expected_version === server.version ? save(input) : { ...refusal(409, 'Changed'), current: server },
   );
   calls.publish.mockImplementation(async () => {
-    server = { ...server, state: 'published' };
+    server = { ...server, state: 'published', version: (server.version ?? 0) + 1 };
     return { ok: true, message: '', data: server };
   });
   calls.unpublish.mockImplementation(async () => {
-    server = { ...server, state: 'draft' };
+    server = { ...server, state: 'draft', version: (server.version ?? 0) + 1 };
     return { ok: true, message: '', data: server };
   });
   calls.remove.mockResolvedValue({ ok: true, message: '', data: undefined });
   calls.findTargets.mockResolvedValue({ ok: true, message: '', data: { courses: [], pages: PAGES } });
 });
 
-const pageOf = (program: Program | null) => (
+const pageOf = (program: Program | null, account = 'u1') => (
   <AppDataProvider>
     <main>
-      <ProgramEditor community={PROGRAM_COMMUNITY} program={program} />
+      <ProgramEditor account={account} community={PROGRAM_COMMUNITY} program={program} />
     </main>
     <Toaster />
   </AppDataProvider>
@@ -202,7 +207,11 @@ describe('a first program', () => {
     // "Publish" is gone, and the page is now the page of this program
     await waitFor(() => expect(button('Save')).toHaveFocus());
     expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Open the program' })).toHaveAttribute('href', '/programs.show/tests/notes-that-work');
+    // In the message that goes away, and in the bar, where it stays
+    expect(bar().getByRole('link', { name: 'Open the program' })).toHaveAttribute('href', '/programs.show/tests/notes-that-work');
+    expect(screen.getAllByRole('link', { name: 'Open the program' })).toHaveLength(2);
+    // The new address is still this page, with what the person typed in it
+    expect(newAddress).toHaveBeenNthCalledWith(1, expect.any(String), '/programs.edit/tests/notes-that-work');
     expect(routerMock.replace).toHaveBeenLastCalledWith(
       expect.objectContaining({ url: '/programs.edit/tests/notes-that-work', preserveState: true, preserveScroll: true }),
     );
@@ -217,11 +226,11 @@ describe('a first program', () => {
     expect(bar().getByText('3 things are missing before you can publish:')).toBeInTheDocument();
     await user.click(button('Add a step.'));
     expect(button('Add steps')).toHaveFocus();
-    await user.click(button('Write the outcome.'));
+    await user.click(button('Say what the person has at the end.'));
     expect(outcome()).toHaveFocus();
-    expect(outcome()).toHaveAccessibleDescription(/^Write the outcome\./);
+    expect(outcome()).toHaveAccessibleDescription(/^Say what the person has at the end\./);
     await user.keyboard('ten notes');
-    expect(bar().queryByRole('button', { name: 'Write the outcome.' })).toBeNull();
+    expect(bar().queryByRole('button', { name: 'Say what the person has at the end.' })).toBeNull();
     expect(calls.create).not.toHaveBeenCalled();
     expect(await violations()).toEqual([]);
   });
@@ -455,7 +464,7 @@ describe('a save that is refused', () => {
     const { user } = open(stored([managed('a')], { state: 'published' }));
     await user.clear(outcome());
     await user.click(button('Save'));
-    expect(status()).toHaveTextContent('Not saved: a published program needs this. Write the outcome.');
+    expect(status()).toHaveTextContent('Not saved: a published program needs this. Say what the person has at the end.');
     expect(outcome()).toHaveFocus();
     expect(calls.update).not.toHaveBeenCalled();
   });
@@ -477,6 +486,7 @@ describe('a save that is refused', () => {
     await user.keyboard('{Control>}s{/Control}');
     expect(calls.update).toHaveBeenCalledOnce();
     await act(async () => answer());
+    expect(status()).toHaveTextContent('Saved. Your last changes are not saved yet');
     expect(outcome()).toHaveValue('a small set of notes that you use each day and more');
     expect(rowTitles()).toEqual(['Step b', 'Step a', 'Step c']);
     server = { ...server, version: 5 };
@@ -521,8 +531,8 @@ describe('two managers', () => {
     await user.type(title(), '!');
     await user.click(button('Save the draft'));
     const dialog = within(await screen.findByRole('dialog', { name: 'Another manager changed this program' }));
-    expect(dialog.getByText('The outcome').closest('li')).toHaveTextContent(
-      'The outcometen notesBefore: a small set of notes that you use each day',
+    expect(dialog.getByText("The words after 'At the end'").closest('li')).toHaveTextContent(
+      "The words after 'At the end'ten notesBefore: a small set of notes that you use each day",
     );
     expect(dialog.getByText('You changed the title. That is another part, so both can stay.')).toBeInTheDocument();
     expect(await violations()).toEqual([]);
@@ -630,5 +640,377 @@ describe('the life of a program', () => {
     await user.click(button('Save the draft'));
     await waitFor(() => expect(status()).toHaveTextContent('Saved'));
     expect(leave()).toBe(false);
+  });
+});
+
+/**
+ * A call that waits until the test answers it
+ */
+function late(call: { mockImplementationOnce: (run: () => Promise<never>) => unknown }, answer: () => unknown) {
+  let give: () => void = () => undefined;
+  call.mockImplementationOnce(() => new Promise((resolve) => (give = () => resolve(answer() as never))));
+  return () => act(async () => give());
+}
+const published = (steps: ProgramStep[], changes: Partial<Program> = {}) => stored(steps, { state: 'published', ...changes });
+
+describe('a publication', () => {
+  it('keeps what the person writes and moves while it runs, as changes of the published program', async () => {
+    const { user } = open(three());
+    const answer = late(calls.publish, () => {
+      server = { ...server, state: 'published', version: (server.version ?? 0) + 1 };
+      return { ok: true, message: '', data: server };
+    });
+    await user.click(button('Publish'));
+    await waitFor(() => expect(calls.publish).toHaveBeenCalled());
+    await user.type(outcome(), ' and more');
+    await user.click(button('Move down: Step a'));
+    await answer();
+    expect(await screen.findByText('Members see each change that you save.')).toBeInTheDocument();
+    expect(outcome()).toHaveValue('a small set of notes that you use each day and more');
+    expect(rowTitles()).toEqual(['Step b', 'Step a', 'Step c']);
+    expect(status()).toHaveTextContent('Published. Your last changes are not saved yet');
+    await user.click(button('Save'));
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    expect(calls.update.mock.lastCall?.[2]).toMatchObject({ outcome: 'a small set of notes that you use each day and more' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('does not come when a page went away since the program was loaded: the step says it', async () => {
+    const { user } = open(three());
+    calls.update.mockImplementationOnce(async () => ({
+      ok: true,
+      message: '',
+      data: stored([managed('a'), closed('b', { gone: true, own_title: 'Read the guide' }), managed('c')], { version: 5 }),
+    }));
+    await user.click(button('Publish'));
+    await waitFor(() => expect(status()).toHaveTextContent('Saved, but not published yet.'));
+    expect(calls.publish).not.toHaveBeenCalled();
+    await waitFor(() => expect(row('Read the guide')).toHaveFocus());
+  });
+
+  it('does not say more than the server did when another manager saved in between: the next save asks', async () => {
+    const { user } = open(three());
+    calls.publish.mockImplementationOnce(async () => {
+      server = { ...server, title: 'Another title', state: 'published', version: (server.version ?? 0) + 2 };
+      return { ok: true, message: '', data: server };
+    });
+    await user.click(button('Publish'));
+    await waitFor(() => expect(button('Save')).toBeInTheDocument());
+    await user.type(outcome(), '!');
+    await user.click(button('Save'));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Another manager changed this program' }));
+    expect(dialog.queryByText(/^Another manager (published|set)/)).toBeNull();
+    expect(dialog.getByText('Another title')).toBeInTheDocument();
+  });
+
+  it('is not stopped for a save of a published program with a step that lost its page', async () => {
+    const { user } = open(published([managed('a'), closed('b', { gone: true })]));
+    await user.type(title(), '!');
+    await user.click(button('Save'));
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    expect(calls.update).toHaveBeenCalledOnce();
+  });
+
+  it('has a calm "Save" and the way to the program until there is a change', async () => {
+    const { user } = open(published([managed('a')]));
+    expect(button('Save')).not.toHaveClass('bg-primary');
+    const calm = button('Save').className;
+    expect(bar().getByRole('link', { name: 'Open the program' })).toBeInTheDocument();
+    await user.type(title(), '!');
+    expect(button('Save').className).not.toBe(calm);
+    expect(bar().queryByRole('link', { name: 'Open the program' })).toBeNull();
+  });
+});
+
+describe('the state, when another manager changes it', () => {
+  it.each([
+    ['draft', 'published', 'Another manager published this program. Your next save shows your changes to every member.', 'Save'],
+    ['published', 'draft', 'Another manager set this program back to draft. Only the team sees your next save.', 'Save the draft'],
+  ] as const)('goes from %s to %s at once, also under the hands of a person who writes', async (before, now, words, save) => {
+    const start = stored([managed('a')], { state: before });
+    const { user, rerender } = open(start);
+    await user.type(title(), '!');
+    server = { ...start, state: now, version: 5 };
+    rerender(pageOf(server));
+    await waitFor(() => expect(status()).toHaveTextContent(words));
+    expect(title()).toHaveValue('Notes that work!');
+    // The person knows it, and nothing else changed: the save goes
+    await user.click(button(save));
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    expect(calls.update).toHaveBeenCalledExactlyOnceWith('c1', 'p1', { title: 'Notes that work!', expected_version: 5 });
+  });
+
+  it.each([
+    [true, 'with the live event before'],
+    [false, 'without a live event'],
+  ])('is the first line of the window of a conflict (%s: %s)', async (isLive) => {
+    const { user, rerender } = open(three());
+    await user.type(title(), '!');
+    server = published([managed('a')], { version: 6, outcome: 'ten notes' });
+    if (isLive) {
+      rerender(pageOf(server));
+      await waitFor(() => expect(button('Save')).toBeInTheDocument());
+    }
+    await user.click(button(isLive ? 'Save' : 'Save the draft'));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Another manager changed this program' }));
+    expect(dialog.getByText('Another manager published this program.')).toBeInTheDocument();
+    expect(calls.update).toHaveBeenCalledOnce();
+  });
+
+  it('is never silent, also when nothing else changed', async () => {
+    const { user } = open(three());
+    await user.type(title(), '!');
+    server = { ...server, state: 'published', version: 5 };
+    await user.click(button('Save the draft'));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Another manager changed this program' }));
+    expect(dialog.getByText('Another manager published this program.')).toBeInTheDocument();
+    expect(calls.update).toHaveBeenCalledOnce();
+    expect(await violations()).toEqual([]);
+    await user.click(dialog.getByRole('button', { name: 'Save mine too' }));
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    expect(button('Save')).toBeInTheDocument();
+  });
+
+  it('takes the state only from "Back to draft": the changes of another manager wait for the next save', async () => {
+    const { user } = open(published([managed('a')]));
+    server = { ...server, title: 'Another title', version: 5 };
+    await user.click(button('More for this program'));
+    await user.click(await screen.findByRole('menuitem', { name: 'Back to draft' }));
+    await waitFor(() => expect(button('Publish')).toBeInTheDocument());
+    expect(title()).toHaveValue('Notes that work');
+    await user.type(outcome(), '!');
+    await user.click(button('Save the draft'));
+    expect(await screen.findByRole('dialog', { name: 'Another manager changed this program' })).toBeInTheDocument();
+  });
+
+  it('lets the next save of the same person go after a publication and after "Back to draft"', async () => {
+    const { user } = open(published([managed('a')]));
+    await user.click(button('More for this program'));
+    await user.click(await screen.findByRole('menuitem', { name: 'Back to draft' }));
+    await waitFor(() => expect(button('Publish')).toBeInTheDocument());
+    await user.type(title(), '!');
+    await user.click(button('Save the draft'));
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    expect(calls.update).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the window of a conflict', () => {
+  it('shows the words and the steps of this person where both changed the same', async () => {
+    const { user } = open(three());
+    server = stored([managed('a'), managed('b')], { version: 5, title: 'Their title', outcome: 'ten notes' });
+    await user.type(title(), '!');
+    await user.click(button('Move down: Step a'));
+    await user.click(button('Save the draft'));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Another manager changed this program' }));
+    expect(dialog.getByText('Their title').closest('li')).toHaveTextContent('Yours: Notes that work!');
+    expect(dialog.getByText('1 step removed').closest('li')).toHaveTextContent('Yours: The order of the steps');
+    expect(dialog.getByText('ten notes').closest('li')).not.toHaveTextContent('Yours');
+    expect(await violations()).toEqual([]);
+  });
+
+  it('asks nothing about a change that both made', async () => {
+    const { user } = open(three());
+    server = { ...server, version: 5, title: 'Notes that work!', outcome: 'ten notes' };
+    await user.type(title(), '!');
+    await user.click(button('Save the draft'));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Another manager changed this program' }));
+    expect(dialog.queryByText(/^You both changed/)).toBeNull();
+    expect(dialog.queryByText(/^Yours/)).toBeNull();
+    expect(dialog.getByRole('button', { name: 'Save mine too' })).toBeInTheDocument();
+  });
+});
+
+describe('a page that is refused at the save', () => {
+  it('says it at the step and in the bar, and the button for another page has the focus', async () => {
+    const { user } = open(three());
+    await user.click(button('Move down: Step a'));
+    calls.update.mockResolvedValueOnce(
+      refusal(422, 'Check the steps', { 'stages.0.steps.1.target': ['No page that you can open matches'] }),
+    );
+    await user.click(button('Save the draft'));
+    await waitFor(() => expect(status()).toHaveTextContent('Not saved: No page that you can open matches'));
+    const another = screen.getByRole('button', { name: 'Choose another page' });
+    await waitFor(() => expect(another).toHaveFocus());
+    expect(another).toHaveAccessibleDescription('No page that you can open matches');
+    expect(another.closest('li')).toHaveTextContent('Step a');
+    expect(await violations()).toEqual([]);
+  });
+});
+
+describe('a program that another manager deleted', () => {
+  it('is saved again as a new one, without the steps that have no page for this person, and the page says it', async () => {
+    const { user } = open(stored([managed('a'), closed('x')]));
+    await user.type(title(), '!');
+    calls.update.mockResolvedValueOnce(refusal(404, 'Not found'));
+    expect(screen.queryByRole('button', { name: 'Save as a new program' })).toBeNull();
+    await user.click(button('Save the draft'));
+    server = { ...NEW, cuid: 'p9', slug: 'the-new-one' };
+    await user.click(await screen.findByRole('button', { name: 'Save as a new program' }));
+    await waitFor(() =>
+      expect(status()).toHaveTextContent('Saved as a new program. It is a draft. 1 step has no page that you can open, and is not in it.'),
+    );
+    expect(calls.create).toHaveBeenCalledExactlyOnceWith(
+      'c1',
+      expect.objectContaining({ title: 'Notes that work!', outcome: 'a small set of notes that you use each day' }),
+    );
+    expect(stepsSent(calls.create.mock.calls[0]?.[1])).toEqual([expect.objectContaining({ target: { type: 'page', cuid: 'page-a' } })]);
+    expect(screen.queryByRole('button', { name: 'Save as a new program' })).toBeNull();
+    expect(rows()).toHaveLength(1);
+    // The page is now the page of the new program
+    await user.type(title(), '?');
+    await user.click(button('Save the draft'));
+    await waitFor(() => expect(calls.update).toHaveBeenLastCalledWith('c1', 'p9', { title: 'Notes that work!?', expected_version: 1 }));
+  });
+
+  it('has other words when the community is not there for a new program', async () => {
+    const { user } = open(null);
+    await user.keyboard('Notes');
+    calls.create.mockResolvedValueOnce(refusal(404, 'Not found'));
+    await user.click(button('Save the draft'));
+    await waitFor(() =>
+      expect(status()).toHaveTextContent('Not saved: you can no longer open this community. Your changes are still here.'),
+    );
+    expect(screen.queryByRole('button', { name: 'Save as a new program' })).toBeNull();
+  });
+});
+
+describe('the undo after a save', () => {
+  it('takes back what was saved, as a new change', async () => {
+    const { user } = open(three());
+    await user.click(row('Step b'));
+    await user.click(button('Remove'));
+    await user.click(button('Save the draft'));
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    await user.click(button('Undo: removing Step b'));
+    expect(rowTitles()).toEqual(['Step a', 'Step b', 'Step c']);
+    await user.click(button('Save the draft'));
+    await waitFor(() => expect(calls.update).toHaveBeenCalledTimes(2));
+    expect(stepsSent(calls.update.mock.lastCall?.[2])?.[1]).toMatchObject({ target: { type: 'page', cuid: 'page-b' } });
+  });
+
+  it('has nothing of a version that another manager made', async () => {
+    const { user, rerender } = open(three());
+    await user.click(button('Move down: Step a'));
+    await user.click(button('Move up: Step a'));
+    rerender(pageOf({ ...three(), version: 5, title: 'Another title' }));
+    await waitFor(() => expect(title()).toHaveValue('Another title'));
+    expect(bar().queryByRole('button', { name: /^Undo/ })).toBeNull();
+  });
+});
+
+describe('the choice in the picker', () => {
+  it('stays after the window was closed, and a page is a step once', async () => {
+    const { user } = open(stored([managed('a'), closed('b', { gone: true, own_title: 'Read the guide' })]));
+    await user.click(button('Add steps'));
+    await user.click(await screen.findByRole('checkbox', { name: /A weekly review/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Why notes are lost/ }));
+    await user.click(button('Cancel'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // One of the two becomes a step in another way
+    await user.click(button('Choose another page for: Read the guide'));
+    await user.click(await screen.findByRole('button', { name: /A weekly review/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await user.click(button('Add steps'));
+    expect(await screen.findByText('1 chosen')).toBeInTheDocument();
+    await user.click(button('Add 1 step'));
+    await waitFor(() => expect(rowTitles()).toEqual(['Step a', 'A weekly review', 'Why notes are lost']));
+  });
+});
+
+describe('changes that the tab kept', () => {
+  const key = draftKey('u1', 'c1', 'p1');
+  const leaveWithChanges = async (program: Program | null = three()) => {
+    const { user, unmount } = open(program);
+    await user.type(title(), '!!!');
+    if (program !== null) {
+      await user.click(button('Move down: Step a'));
+    }
+    unmount();
+  };
+  const question = () => screen.queryByRole('region', { name: 'You have changes that are not saved.' });
+
+  it('are offered at the next opening, and come back with their steps', async () => {
+    await leaveWithChanges();
+    const { user } = open(three());
+    expect(question()).toBeInTheDocument();
+    expect(title()).toHaveValue('Notes that work');
+    // One version of the changes at a time
+    expect(title().closest('[inert]')).not.toBeNull();
+    expect(await violations()).toEqual([]);
+    await user.click(button('Take them back'));
+    expect(question()).toBeNull();
+    expect(title()).toHaveValue('Notes that work!!!');
+    expect(rowTitles()).toEqual(['Step b', 'Step a', 'Step c']);
+    await waitFor(() => expect(title()).toHaveFocus());
+    await user.click(button('Save the draft'));
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    expect(readDraft(key)).toBeNull();
+  });
+
+  it('are gone after "Throw them away", after "Discard" and when nothing is changed any more', async () => {
+    await leaveWithChanges();
+    const { user, unmount } = open(three());
+    await user.click(button('Throw them away'));
+    expect(question()).toBeNull();
+    expect(title()).toHaveValue('Notes that work');
+    expect(readDraft(key)).toBeNull();
+
+    await user.type(title(), '!');
+    expect(readDraft(key)).not.toBeNull();
+    await user.keyboard('{Backspace}');
+    expect(readDraft(key)).toBeNull();
+
+    await user.type(title(), '!');
+    act(() =>
+      routerMock.listeners.forEach((listener) =>
+        listener({ detail: { visit: { only: [], except: [], url: new URL('http://localhost/x') } }, preventDefault: vi.fn() }),
+      ),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Discard' }));
+    expect(readDraft(key)).toBeNull();
+    unmount();
+  });
+
+  it('are never offered to another account, for another program, or after the text in the storage was damaged', async () => {
+    await leaveWithChanges();
+    const other = render(pageOf(three(), 'u2'));
+    expect(question()).toBeNull();
+    other.unmount();
+    const another = open({ ...three(), cuid: 'p2' });
+    expect(question()).toBeNull();
+    another.unmount();
+    window.sessionStorage.setItem(key, '{"version":4,"draft":{"words":1}}');
+    open(three());
+    expect(question()).toBeNull();
+  });
+
+  it('of an older version go through the window of a conflict', async () => {
+    await leaveWithChanges();
+    const { user } = open(stored([managed('a'), managed('b'), managed('c')], { version: 5, outcome: 'ten notes', state: 'published' }));
+    await user.click(button('Take them back'));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Another manager changed this program' }));
+    expect(dialog.getByText('Another manager published this program.')).toBeInTheDocument();
+    expect(dialog.getByText('ten notes')).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Save mine too' }));
+    await waitFor(() => expect(status()).toHaveTextContent('Saved, with the changes of the other manager'));
+    expect(calls.update.mock.lastCall?.[2]).toMatchObject({ title: 'Notes that work!!!', expected_version: 5 });
+    expect(calls.update.mock.lastCall?.[2]).not.toHaveProperty('outcome');
+    expect(outcome()).toHaveValue('ten notes');
+  });
+
+  it('of a new program come back too, and get the key of the program at the first save', async () => {
+    await leaveWithChanges(null);
+    const { user } = open(null);
+    await user.click(button('Take them back'));
+    expect(title()).toHaveValue('!!!');
+    await user.click(button('Save the draft'));
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    expect(readDraft(draftKey('u1', 'c1', null))).toBeNull();
+    await user.type(title(), '?');
+    expect(readDraft(draftKey('u1', 'c1', null))).toBeNull();
+    expect(readDraft(key)).toMatchObject({ version: 1, draft: { words: { title: '!!!?' } } });
   });
 });

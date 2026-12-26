@@ -281,7 +281,7 @@ function StepFields({ panelId, community, step, index, steps, error, onClose, on
           <InputError id={`${id('minutes')}-error`} className="mt-1" message={errorOf('minutes')} />
           <p id={`${id('minutes')}-help`} className={help}>
             {step.textMinutes === null
-              ? 'It has a video: write how long it takes.'
+              ? 'Its text does not say how long it takes: write it here.'
               : step.textMinutes === undefined
                 ? 'To read it and to do it.'
                 : `About ${step.textMinutes} min to read. Add the time to do it.`}
@@ -329,6 +329,8 @@ function StepFields({ panelId, community, step, index, steps, error, onClose, on
           </div>
         )}
       </div>
+      {/* A page that is gone, or closed, since it was chosen */}
+      <InputError id={`${id('target')}-error`} message={errorOf('target')} />
       <div className="flex flex-wrap items-center gap-2">
         {openHref !== null && (
           <a
@@ -341,7 +343,14 @@ function StepFields({ panelId, community, step, index, steps, error, onClose, on
           </a>
         )}
         {isPage && (
-          <Button size="sm" variant="secondary" className={small} onClick={onReplace}>
+          <Button
+            id={id('target')}
+            size="sm"
+            variant="secondary"
+            className={small}
+            aria-describedby={describedBy('target')}
+            onClick={onReplace}
+          >
             Choose another page
           </Button>
         )}

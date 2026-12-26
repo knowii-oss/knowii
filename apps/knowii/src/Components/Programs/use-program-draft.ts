@@ -9,17 +9,29 @@ import { addressOfNewItem } from '@/same-page';
 import type { Missing, PathAction, ProgramDraft, StepError, StepField } from './path-editor';
 import {
   afterSave,
+  asNewProgram,
   changedParts,
   draftOf,
   EMPTY_DRAFT,
   inputOf,
   mergeMine,
   missingOf,
+  onRowsOf,
   pathOf,
   pathReducer,
   refusedSteps,
   stepErrorOf,
 } from './path-editor';
+import { countOf } from './program-words';
+import type { StoredDraft } from './stored-draft';
+import { draftKey, forgetDraft, keepDraft, readDraft } from './stored-draft';
+
+/**
+ * The version after a change of the state only. When another manager changed the program in between, it stays the old one: the
+ * next save then says what they changed
+ */
+const versionAfter = (before: Program, answer: Program): Pick<Program, 'version'> =>
+  answer.version !== undefined && answer.version === (before.version ?? 0) + 1 ? { version: answer.version } : {};
 
 const programs = knowiiApiClient.communities.programs;
 
@@ -32,7 +44,7 @@ export type EditorPlace = Missing['at'] | 'emoji' | 'description' | 'save' | { s
  * What the last save did
  */
 export interface SaveNote {
-  kind: 'saved' | 'error';
+  kind: 'saved' | 'error' | 'info';
   text: string;
 }
 
@@ -42,12 +54,16 @@ export interface SaveNote {
 interface Base {
   program: Program | null;
   draft: ProgramDraft;
+  /**
+   * The state of that version, when the page already shows a newer one
+   */
+  loadedState?: ProgramState | null;
 }
 
 /**
  * The words that say why a save did not work. What the person wrote is still in the page in each case
  */
-function refusalText({ status, message }: Extract<ApiResult<never>, { ok: false }>): string {
+function refusalText({ status, message }: Extract<ApiResult<never>, { ok: false }>, isNew: boolean): string {
   switch (status) {
     case 0:
       return 'Not saved: no connection. Your changes are still here.';
@@ -56,11 +72,21 @@ function refusalText({ status, message }: Extract<ApiResult<never>, { ok: false 
     case HttpStatus.FORBIDDEN:
       return 'Not saved: you can no longer change the programs of this community. Your changes are still here.';
     case HttpStatus.NOT_FOUND:
-      return 'Not saved: this program was deleted. Your changes are still here.';
+      return isNew
+        ? 'Not saved: you can no longer open this community. Your changes are still here.'
+        : 'Not saved: this program was deleted. Your changes are still here.';
     default:
       return `Not saved: ${message}`;
   }
 }
+
+const stateOf = (program: Program | null): ProgramState | null => (program === null ? null : (program.state ?? 'draft'));
+
+/**
+ * What another manager did to the state of the program
+ */
+export const stateWords = (state: ProgramState): string =>
+  state === 'draft' ? 'Another manager set this program back to draft.' : 'Another manager published this program.';
 
 function firstOf(errors: ReadonlyMap<string, StepError>): EditorPlace | undefined {
   const [first] = errors;
@@ -68,6 +94,10 @@ function firstOf(errors: ReadonlyMap<string, StepError>): EditorPlace | undefine
 }
 
 export interface UseProgramDraftOptions {
+  /**
+   * The cuid of the person: the changes that the tab keeps are theirs only
+   */
+  account: string;
   community: Pick<Community, 'cuid' | 'slug'>;
   /**
    * The program of the page. Null: a new one, which the first save creates
@@ -80,7 +110,7 @@ export interface UseProgramDraftOptions {
  * The program while a person changes it (#1863): the words, the path with its history, and the saves. Nothing is sent before
  * the person saves, and what they wrote stays in the page after each refusal and while a save runs.
  */
-export function useProgramDraft({ community, program, goTo }: UseProgramDraftOptions) {
+export function useProgramDraft({ account, community, program, goTo }: UseProgramDraftOptions) {
   const { showToast } = useAppData();
   const [base, setBase] = useState<Base>(() => ({ program, draft: program === null ? EMPTY_DRAFT : draftOf(program) }));
   const form = useForm<ProgramWords>({ resolver: zodResolver(programWordsSchema), defaultValues: base.draft.words });
@@ -94,9 +124,11 @@ export function useProgramDraft({ community, program, goTo }: UseProgramDraftOpt
   // The version of another manager that refused the last save
   const [theirs, setTheirs] = useState<Program | null>(null);
   const [conflictOpen, setConflictOpen] = useState(false);
+  // A save said that the program is not there any more
+  const [isDeleted, setIsDeleted] = useState(false);
 
   const draft: ProgramDraft = { words, steps: path.steps };
-  const state: ProgramState | null = base.program === null ? null : (base.program.state ?? 'draft');
+  const state = stateOf(base.program);
   const isPublic = state !== null && state !== 'draft';
   const dirty = changedParts(base.draft, draft).length > 0;
 
@@ -107,17 +139,86 @@ export function useProgramDraft({ community, program, goTo }: UseProgramDraftOpt
     latest.current = draft;
   });
 
+  // `again`: the same version, saved or loaded again, so "Undo" still takes back what the person did in it
   const show = useCallback(
-    (next: Base, now: ProgramDraft, text?: string) => {
+    (
+      next: Base,
+      now: ProgramDraft,
+      { text, kind = 'saved', again }: { text?: string; kind?: SaveNote['kind']; again?: 'saved' | 'loaded' | undefined } = {},
+    ) => {
       setBase(next);
       if (text !== undefined) {
-        setNote({ kind: 'saved', text });
+        setNote({ kind, text });
       }
       form.reset(now.words);
-      change({ do: 'load', steps: now.steps });
+      change(
+        again === undefined
+          ? { do: 'load', steps: now.steps }
+          : { do: 'saved', steps: now.steps, stored: next.draft.steps, keepsMessage: again === 'loaded' },
+      );
     },
     [form],
   );
+
+  // What the tab kept from the last time, until the person says what to do with it
+  const key = draftKey(account, community.cuid, base.program?.cuid ?? null);
+  const [kept, setKept] = useState<StoredDraft | null>(() => {
+    const found = readDraft(key);
+    return found !== null && changedParts(base.draft, found.draft).length > 0 ? found : null;
+  });
+  const keptAt = useRef(key);
+  const { steps: stepsNow } = path;
+  useEffect(() => {
+    if (kept !== null) {
+      return;
+    }
+    // The first save gives the program its own key
+    if (keptAt.current !== key) {
+      forgetDraft(keptAt.current);
+      keptAt.current = key;
+    }
+    if (dirty) {
+      keepDraft(key, {
+        version: base.program?.version ?? null,
+        state: stateOf(base.program),
+        base: base.draft,
+        draft: { words, steps: stepsNow },
+      });
+    } else {
+      forgetDraft(key);
+    }
+  }, [kept, key, dirty, base, words, stepsNow]);
+
+  /**
+   * The answer to "You have changes that are not saved". An older version goes through the window of a conflict
+   */
+  const answerKept = (takesBack: boolean): void => {
+    setKept(null);
+    if (kept === null || !takesBack) {
+      return;
+    }
+    const [mine, before] = [onRowsOf(kept.draft, base.draft), onRowsOf(kept.base, base.draft)];
+    const { program: now } = base;
+    if (now === null || (changedParts(before, base.draft).length === 0 && kept.state === stateOf(now))) {
+      show(base, mine);
+      return;
+    }
+    const { state: _state, version: _version, ...rest } = now;
+    show(
+      {
+        program: {
+          ...rest,
+          ...(kept.state === null ? {} : { state: kept.state }),
+          ...(kept.version === null ? {} : { version: kept.version }),
+        },
+        draft: before,
+      },
+      mine,
+    );
+    setTheirs(now);
+    setConflictOpen(true);
+    setNote({ kind: 'error', text: 'Not saved: another manager changed this program. Your changes are on this page.' });
+  };
 
   /**
    * The address and the page of the history follow the save: a reload and "Back" show the program as it is saved
@@ -129,22 +230,54 @@ export function useProgramDraft({ community, program, goTo }: UseProgramDraftOpt
   };
 
   // The shell loads the program again after a live event. Without changes of the person, the page shows the new version. With
-  // changes, nothing moves under their hands: the next save says what another manager changed
+  // changes, nothing moves under their hands, and the next save says what another manager changed. Only the state is shown at
+  // once: whether every member sees the next save is not a surprise
   const applied = useRef(program);
   useEffect(() => {
-    const isKnown = applied.current === program;
-    applied.current = program;
-    const [shown, now] = [base.program?.version ?? 0, program?.version ?? 0];
-    if (isKnown || program === null || running.current || dirty || program === base.program || now < shown) {
+    if (program === null || program.cuid !== base.program?.cuid || running.current || theirs !== null) {
       return;
     }
+    const [shown, now] = [base.program.version ?? 0, program.version ?? 0];
+    if (program === base.program || now < shown) {
+      applied.current = program;
+      return;
+    }
+    const isSame = changedParts(base.draft, draftOf(program)).length === 0;
     const next = afterSave(base.draft, base.draft, draftOf(program));
+    const newState = stateOf(program) === stateOf(base.program) ? null : (stateOf(program) as ProgramState);
+    if (dirty) {
+      if (newState !== null && now > shown) {
+        // Who sees the next save changed: the rest of the page stays as it is
+        show(
+          isSame
+            ? { program, draft: next.saved }
+            : { ...base, program: { ...base.program, state: newState }, loadedState: base.loadedState ?? stateOf(base.program) },
+          latest.current,
+          {
+            kind: 'info',
+            text: `${stateWords(newState)} ${newState === 'draft' ? 'Only the team sees your next save.' : 'Your next save shows your changes to every member.'}`,
+            again: 'loaded',
+          },
+        );
+      }
+      return;
+    }
+    if (now === shown && applied.current === program) {
+      return;
+    }
+    applied.current = program;
     show(
       { program, draft: next.saved },
       next.saved,
-      now > shown ? 'Another manager changed this program: this is the version of now' : undefined,
+      now === shown
+        ? { again: 'loaded' }
+        : {
+            text: newState !== null && isSame ? stateWords(newState) : 'Another manager changed this program: this is the version of now',
+            again: isSame ? 'loaded' : undefined,
+          },
     );
-  }, [program, base, dirty, show]);
+    // `busy`: a version that came during a save is looked at when the save is over
+  }, [program, base, dirty, busy, theirs, show]);
 
   const fail = (text: string, place?: EditorPlace) => {
     setNote({ kind: 'error', text });
@@ -153,14 +286,23 @@ export function useProgramDraft({ community, program, goTo }: UseProgramDraftOpt
     }
   };
 
-  const refused = (result: Extract<ApiResult<never>, { ok: false }>, sent: ProgramDraft) => {
+  const refused = (result: Extract<ApiResult<never>, { ok: false }>, sent: ProgramDraft, isNew: boolean) => {
     const steps = refusedSteps(result.errors, sent.steps);
     setStepErrors(steps);
     const field = (['title', 'emoji', 'outcome', 'description'] as const).find((name) => result.errors[name]?.[0] !== undefined);
     if (field !== undefined) {
       form.setError(field, { type: 'server', message: field === 'emoji' ? 'Choose another emoji.' : (result.errors[field]?.[0] ?? '') });
     }
-    fail(refusalText(result), field ?? firstOf(steps));
+    setIsDeleted(!isNew && result.status === HttpStatus.NOT_FOUND);
+    const [first] = steps.values();
+    fail(
+      field === undefined && first
+        ? steps.size === 1
+          ? `Not saved: ${first.text}`
+          : `Not saved: ${steps.size} steps need a repair.`
+        : refusalText(result, isNew),
+      field ?? firstOf(steps),
+    );
   };
 
   const send = async (sent: ProgramDraft, from: Base, publish: boolean, savedText: string, isSecond = false): Promise<void> => {
@@ -177,10 +319,10 @@ export function useProgramDraft({ community, program, goTo }: UseProgramDraftOpt
     if (!result.ok) {
       const now = result.current;
       if (result.status !== HttpStatus.CONFLICT || now === undefined) {
-        refused(result, sent);
+        refused(result, sent, from.program === null);
         return;
       }
-      if (changedParts(from.draft, draftOf(now)).length === 0) {
+      if (changedParts(from.draft, draftOf(now)).length === 0 && stateOf(now) === stateOf(from.program)) {
         // The other manager changed something and put it back: there is nothing to choose. One new try, never a loop
         if (isSecond) {
           fail('Not saved: another manager is saving this program too. Your changes are still here. Try again.');
@@ -195,30 +337,24 @@ export function useProgramDraft({ community, program, goTo }: UseProgramDraftOpt
       return;
     }
 
-    const next = afterSave(sent, latest.current, draftOf(result.data));
-    let saved = result.data;
-    const settle = () => {
-      setTheirs(null);
-      show({ program: saved, draft: next.saved }, next.now);
-      stayOn(saved);
-    };
+    // Before the publication: what the person writes while it runs is then a change of the saved program
+    const saved = result.data;
+    const next = afterSave(sent, latest.current, draftOf(saved));
+    setTheirs(null);
+    setIsDeleted(false);
+    show({ program: saved, draft: next.saved }, next.now, { again: 'saved' });
+    stayOn(saved);
     if (!publish) {
-      settle();
-      setNote({ kind: 'saved', text: savedText });
+      setNote({ kind: 'saved', text: `${savedText}${sinceThen(next.saved)}` });
       return;
     }
     // A page can be deleted since the program was loaded: the answer of the save knows it
     const [stillMissing] = missingOf(next.saved);
     if (stillMissing) {
-      settle();
       fail('Saved, but not published yet.', stillMissing.at);
       return;
     }
     const published = await programs.publish(community.cuid, saved.cuid);
-    if (published.ok) {
-      saved = { ...saved, state: published.data.state ?? 'published', published_at: published.data.published_at };
-    }
-    settle();
     if (!published.ok) {
       const [line] = Object.values(published.errors).flat();
       fail(
@@ -228,8 +364,16 @@ export function useProgramDraft({ community, program, goTo }: UseProgramDraftOpt
       );
       return;
     }
+    const shown: Program = {
+      ...saved,
+      state: published.data.state ?? 'published',
+      published_at: published.data.published_at,
+      ...versionAfter(saved, published.data),
+    };
+    setBase(({ draft: was }) => ({ program: shown, draft: was }));
+    stayOn(shown);
     setAsked(false);
-    setNote({ kind: 'saved', text: 'Published' });
+    setNote({ kind: 'saved', text: `Published${sinceThen(next.saved)}` });
     showToast({
       severity: 'success',
       summary: 'Published. Every member can see it now.',
@@ -238,6 +382,10 @@ export function useProgramDraft({ community, program, goTo }: UseProgramDraftOpt
     // "Publish" goes away: "Save" takes its place
     goTo('save');
   };
+
+  // What the person wrote while the request ran
+  const sinceThen = (saved: ProgramDraft): string =>
+    changedParts(saved, latest.current).length === 0 ? '' : '. Your last changes are not saved yet';
 
   const run = async (kind: 'save' | 'publish', task: () => Promise<void>): Promise<void> => {
     if (running.current) {
@@ -258,8 +406,8 @@ export function useProgramDraft({ community, program, goTo }: UseProgramDraftOpt
   /**
    * What the page can say before it asks the server. True: the save can go
    */
-  const isReady = async (publish: boolean): Promise<boolean> => {
-    if (publish || isPublic) {
+  const isReady = async (publish: boolean, staysPublic = isPublic): Promise<boolean> => {
+    if (publish || staysPublic) {
       setAsked(true);
       const first = missingOf(draft).find((line) => publish || line.onlyToPublish !== true);
       if (first) {
@@ -309,6 +457,26 @@ export function useProgramDraft({ community, program, goTo }: UseProgramDraftOpt
   };
 
   /**
+   * Another manager deleted the program: the same words and steps again, as a new program
+   */
+  const saveAsNew = async (): Promise<void> => {
+    if (running.current || !(await isReady(false, false))) {
+      return;
+    }
+    const { draft: again, lost } = asNewProgram(draft);
+    const from: Base = { program: null, draft: EMPTY_DRAFT };
+    setIsDeleted(false);
+    show(from, again);
+    latest.current = again;
+    const left =
+      lost === 0
+        ? ''
+        : ` ${countOf(lost, 'step')} ${lost === 1 ? 'has' : 'have'} no page that you can open, and ${lost === 1 ? 'is' : 'are'} not in it.`;
+    await run('save', () => send(again, from, false, `Saved as a new program. It is a draft.${left}`));
+    goTo('save');
+  };
+
+  /**
    * The answer to a conflict: what this person changed goes on top of the version of the other manager. Without a change of
    * this person, the page only shows that version
    */
@@ -342,14 +510,17 @@ export function useProgramDraft({ community, program, goTo }: UseProgramDraftOpt
     if (stored === null || running.current) {
       return;
     }
+    // A version that the live event brings before the answer waits for it
+    running.current = true;
     const result = await programs.unpublish(community.cuid, stored.cuid);
+    running.current = false;
     if (!result.ok) {
       showToast({ severity: 'error', summary: result.status === 0 ? 'No connection. The members still see the program.' : result.message });
       return;
     }
     // The state only: another manager can have changed the rest, and the next save says it
-    const draftAgain: Program = { ...stored, state: result.data.state ?? 'draft' };
-    setBase((was) => ({ ...was, program: draftAgain }));
+    const draftAgain: Program = { ...stored, state: result.data.state ?? 'draft', ...versionAfter(stored, result.data) };
+    setBase(({ draft: was }) => ({ program: draftAgain, draft: was }));
     setAsked(false);
     setNote(null);
     stayOn(draftAgain);
@@ -367,6 +538,7 @@ export function useProgramDraft({ community, program, goTo }: UseProgramDraftOpt
     if (!result.ok && result.status !== HttpStatus.NOT_FOUND) {
       return result.status === 0 ? 'No connection. Nothing was deleted.' : result.message;
     }
+    forgetDraft(key);
     leaveWithoutQuestion(route(PROGRAMS_URL, { communitySlug: community.slug }), { replace: true });
     showToast({ severity: 'success', summary: 'The program is deleted.' });
     return undefined;
@@ -398,9 +570,16 @@ export function useProgramDraft({ community, program, goTo }: UseProgramDraftOpt
       change(action);
     },
     save,
+    /**
+     * Undefined while the program is there
+     */
+    saveAsNew: isDeleted ? saveAsNew : undefined,
+    kept: { isThere: kept !== null, answer: answerKept, forget: () => forgetDraft(key) },
     conflict: {
       open: conflictOpen,
       theirs: theirs === null ? null : draftOf(theirs),
+      // Said when the state is not the one that this person began with
+      stateText: theirs === null || stateOf(theirs) === (base.loadedState ?? state) ? undefined : stateWords(stateOf(theirs) ?? 'draft'),
       show: () => setConflictOpen(true),
       close: () => setConflictOpen(false),
       resolve: saveOverTheirs,

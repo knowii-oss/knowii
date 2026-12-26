@@ -1,5 +1,5 @@
 import type { Community, NavigationSpaceGroup, Program } from '@knowii/common';
-import { COMMUNITY_URL, isolate, PROGRAM_URL, PROGRAMS_URL } from '@knowii/common';
+import { COMMUNITY_URL, isolate, PROGRAM_URL, PROGRAMS_URL, useTypedPage } from '@knowii/common';
 import { FaRoute } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
@@ -22,6 +22,7 @@ interface Props {
  * The page where a person who writes the programs makes one or changes one (#1863, design 6.5)
  */
 export default function EditProgramPage({ community, spaceGroups, program }: Props) {
+  const account = useTypedPage().props.auth.user?.cuid ?? '';
   const title = program === null ? PROGRAM_WORDS.newProgram : `${PROGRAM_WORDS.edit}: ${isolate(program.title)}`;
   return (
     <AppLayout
@@ -47,7 +48,7 @@ export default function EditProgramPage({ community, spaceGroups, program }: Pro
       breadcrumbHome={breadcrumbHome()}
     >
       <CommunityShell community={community} spaceGroups={spaceGroups}>
-        <ProgramEditor community={community} program={program} />
+        <ProgramEditor account={account} community={community} program={program} />
       </CommunityShell>
     </AppLayout>
   );

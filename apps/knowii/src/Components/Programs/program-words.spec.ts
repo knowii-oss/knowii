@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { PROGRAM_WORDS, roundTimeText, timeText } from './program-words';
 
+// A number stays with its unit on one line
+const joined = (text: string) => text.replace(/(\d+) (h|min)\b/g, '$1\u00A0$2');
+
 describe('the time of a step and of a program (#1862)', () => {
   it.each([
     [1, '1 min', '1 min'],
@@ -18,8 +21,8 @@ describe('the time of a step and of a program (#1862)', () => {
     [330, '5 h 30 min', '6 h'],
     [1440, '24 h', '24 h'],
   ])('%i minutes: "%s" for a step, "about %s" for a program', (minutes, exact, round) => {
-    expect(timeText(minutes)).toBe(exact);
-    expect(roundTimeText(minutes)).toBe(round);
+    expect(timeText(minutes)).toBe(joined(exact));
+    expect(roundTimeText(minutes)).toBe(joined(round));
   });
 });
 
@@ -32,8 +35,8 @@ describe('the facts of a program (#1862)', () => {
     [{ stages: 0, steps: 0, minutes: null }, 'No steps yet', 'No steps yet'],
     [{ stages: 2, steps: 0, minutes: null }, 'No steps yet', 'No steps yet'],
   ])('%j', (counts, facts, short) => {
-    expect(PROGRAM_WORDS.facts(counts)).toBe(facts);
-    expect(PROGRAM_WORDS.shortFacts(counts)).toBe(short);
+    expect(PROGRAM_WORDS.facts(counts)).toBe(joined(facts));
+    expect(PROGRAM_WORDS.shortFacts(counts)).toBe(joined(short));
   });
 
   it('counts one and several', () => {

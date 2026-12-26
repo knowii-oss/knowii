@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Community, Program, ProgramTarget } from '@knowii/common';
-import { MAX_STEPS_PER_PROGRAM } from '@knowii/common';
+import { MAX_STEPS_PER_PROGRAM, PROGRAM_URL } from '@knowii/common';
 import { FaEllipsis } from 'react-icons/fa6';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import {
   Badge,
+  Button,
   buttonClasses,
   cn,
   ConfirmDialog,
@@ -29,6 +30,10 @@ import type { EditorPlace } from './use-program-draft';
 import { useProgramDraft } from './use-program-draft';
 
 export interface ProgramEditorProps {
+  /**
+   * The cuid of the person who writes
+   */
+  account: string;
   community: Community;
   /**
    * With its path, as this person gets it. Null: a new program
@@ -40,7 +45,7 @@ export interface ProgramEditorProps {
  * The editor of a program (#1863, design 6.5): the page that the members see, with its words and its steps in place. One save
  * for everything, and "Undo" in the place of questions.
  */
-export function ProgramEditor({ community, program }: ProgramEditorProps) {
+export function ProgramEditor({ account, community, program }: ProgramEditorProps) {
   const id = useId();
   const [view, setView] = useState<'edit' | 'member'>('edit');
   const [openStep, setOpenStep] = useState<string | null>(null);
@@ -83,12 +88,19 @@ export function ProgramEditor({ community, program }: ProgramEditorProps) {
     }
   };
 
-  const editor = useProgramDraft({ community, program, goTo });
-  const { draft, path, state, isPublic, asked, missing, conflict } = editor;
+  const editor = useProgramDraft({ account, community, program, goTo });
+  const { draft, path, state, isPublic, asked, missing, conflict, kept } = editor;
   const { steps } = draft;
   const stored = editor.base.program;
   const missingAt = (place: string) => (asked ? missing.find((line) => line.at === place)?.text : undefined);
   const preview = previewOf(draft, stored);
+
+  const answerKept = (takesBack: boolean) => {
+    kept.answer(takesBack);
+    if (view === 'edit') {
+      focusOn(`${id}-title`);
+    }
+  };
 
   const undo = () => {
     const last = path.history.at(-1);
@@ -109,7 +121,8 @@ export function ProgramEditor({ community, program }: ProgramEditorProps) {
   // The keys that people press by habit. In a field, the browser takes back the words, as everywhere
   const keys = useRef<{ save: () => void; undo: () => void } | null>(null);
   useEffect(() => {
-    keys.current = { save: () => void editor.save(false), undo };
+    // The older changes wait for an answer: nothing is saved before it
+    keys.current = kept.isThere ? { save: () => undefined, undo: () => undefined } : { save: () => void editor.save(false), undo };
   });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -167,7 +180,26 @@ export function ProgramEditor({ community, program }: ProgramEditorProps) {
 
   return (
     <div className="readable-width flex flex-col gap-6">
-      <LeaveGuard when={editor.dirty} />
+      <LeaveGuard when={editor.dirty} onDiscard={kept.forget} />
+      {kept.isThere && (
+        <div
+          role="region"
+          aria-labelledby={`${id}-kept`}
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-well p-3"
+        >
+          <p id={`${id}-kept`} className="min-w-0 grow font-bold">
+            You have changes that are not saved.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button className="h-11 sm:h-10" onClick={() => answerKept(true)}>
+              Take them back
+            </Button>
+            <Button variant="secondary" className="h-11 sm:h-10" onClick={() => answerKept(false)}>
+              Throw them away
+            </Button>
+          </div>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-xl font-extrabold tracking-normal md:text-xl lg:text-xl">
@@ -178,7 +210,8 @@ export function ProgramEditor({ community, program }: ProgramEditorProps) {
             <span className="max-sm:sr-only">{isPublic ? 'Members see each change that you save.' : PROGRAM_WORDS.draftNote}</span>
           </p>
         </div>
-        <div className="flex items-center gap-2 max-sm:w-full max-sm:justify-between">
+        {/* One version of the changes at a time: the page waits for the answer about the older ones */}
+        <div inert={kept.isThere} className="flex items-center gap-2 inert:opacity-50 max-sm:w-full max-sm:justify-between">
           {(steps.length > 0 || state !== null) && (
             <SegmentedControl
               aria-label="Show the program"
@@ -214,7 +247,7 @@ export function ProgramEditor({ community, program }: ProgramEditorProps) {
       </div>
 
       {view === 'edit' ? (
-        <div className="flex flex-col gap-10">
+        <div inert={kept.isThere} className="flex flex-col gap-10 inert:opacity-50">
           <ProgramWordsFields
             id={id}
             words={draft.words}
@@ -254,6 +287,11 @@ export function ProgramEditor({ community, program }: ProgramEditorProps) {
       )}
 
       <SaveBar
+        inert={kept.isThere}
+        programHref={
+          stored !== null && isPublic ? route(PROGRAM_URL, { communitySlug: community.slug, programSlug: stored.slug }) : undefined
+        }
+        onSaveAsNew={editor.saveAsNew === undefined ? undefined : () => void editor.saveAsNew?.()}
         isPublic={isPublic}
         isNew={state === null}
         dirty={editor.dirty}
@@ -272,7 +310,7 @@ export function ProgramEditor({ community, program }: ProgramEditorProps) {
       />
 
       <StepPicker
-        communityCuid={community.cuid}
+        community={community}
         open={picker !== null}
         replacing={replaced ? titleOf(replaced) : undefined}
         used={new Set(steps.flatMap((step) => (step.page ? [step.page.cuid] : [])))}
@@ -299,6 +337,7 @@ export function ProgramEditor({ community, program }: ProgramEditorProps) {
           saved={editor.base.draft}
           mine={draft}
           theirs={conflict.theirs}
+          stateText={conflict.stateText}
           onClose={conflict.close}
           onResolve={(replaces) => void conflict.resolve(replaces)}
         />
