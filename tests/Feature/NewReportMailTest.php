@@ -299,6 +299,36 @@ test('the time tells two reports with the same reason and space apart, in the zo
     }
 });
 
+test('the time is the one of the last report on the item (#1480)', function () {
+    $this->owner->forceFill(['time_zone' => 'Europe/Brussels'])->save();
+    $second = User::factory()->withUserProfile()->create();
+    $this->community->users()->attach($second, ['role' => KnowiiCommunityMemberRole::Member]);
+    nrmAt('2026-12-01T23:10:00Z');
+    $post = Post::factory()->inSpace($this->space)->create(['author_id' => $this->author->id]);
+    nrmReport($post);
+    nrmAt('2026-12-02T00:10:00Z');
+    nrmReport($post, $second);
+    nrmAt('2026-12-02T08:00:00Z');
+    nrmWork();
+
+    expect(nrmSubjects())->toHaveCount(1)
+        ->and((string) nrmSent()[0]->getTextBody())->toContain('reported on December 2, 2026 at 01:10 (Europe/Brussels)')->not->toContain('at 00:10');
+});
+
+test('in the hour that comes twice in the zone of the reader, the time has its offset, and only then (#1480)', function (string $at, string $time) {
+    $this->owner->forceFill(['time_zone' => 'Europe/Brussels'])->save();
+    $line = new Notification;
+    $line->updated_at = Carbon::parse($at);
+
+    expect(NewReportMailWords::time($line, $this->owner))->toBe($time);
+})->with([
+    'before' => ['2026-10-24T23:59:00Z', 'October 25, 2026 at 01:59'],
+    'the first one' => ['2026-10-25T00:30:00Z', 'October 25, 2026 at 02:30 UTC+02:00'],
+    'the second one' => ['2026-10-25T01:30:00Z', 'October 25, 2026 at 02:30 UTC+01:00'],
+    'after' => ['2026-10-25T02:00:00Z', 'October 25, 2026 at 03:00'],
+    'the hour that does not exist in March' => ['2026-03-29T01:00:00Z', 'March 29, 2026 at 03:00'],
+]);
+
 // When it goes
 
 test('it goes at once, whatever the rhythm and the groups of the other emails (#1480)', function () {
