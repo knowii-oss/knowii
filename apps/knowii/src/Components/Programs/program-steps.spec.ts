@@ -305,6 +305,9 @@ describe('the way past each kind of step (#1865)', () => {
     expect(nextEventOf(programOf([later, cancelled, toCome]))?.cuid).toBe('call');
     expect(nextEventOf(programOf([later, { ...toCome, done: true }]))?.cuid).toBe('later');
     expect(nextEventOf(programOf([{ ...later, required: false }, cancelled]))).toBeNull();
+    // One that runs now comes first
+    const now = { ...toCome, cuid: 'now', event: { ...toCome.event!, starts_at: new Date(Date.now() - HOUR) } };
+    expect(nextEventOf(programOf([later, now]))?.cuid).toBe('now');
     expect(eventState(page('a'))).toBeNull();
   });
 

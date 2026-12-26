@@ -945,6 +945,12 @@ describe('every kind of step on the page of the program (#1865)', () => {
     expect(await violations()).toEqual([]);
   });
 
+  it('leaves an event that is over without a replay out of "I know this already"', async () => {
+    show(followedOf(programOf([programStepOf('a'), programStepOf('b'), over])));
+    await userEvent.click(screen.getByRole('button', { name: 'I know this already' }));
+    expect(await screen.findByRole('dialog', { name: 'Mark 2 steps as done?' })).toBeInTheDocument();
+  });
+
   it('has no control for a course that is done: its lessons did it', () => {
     show(followedOf(programOf([programStepOf('a', { title: 'Write one note', done: true }), { ...course, done: true }])));
     expect(within(rowOf('Write one note')).getAllByRole('button').length).toBeGreaterThan(0);

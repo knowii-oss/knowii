@@ -43,7 +43,13 @@ vi.mock('@/Layouts/AppLayout', () => ({
     <main data-crumbs={breadcrumbItems.map((item) => item.label).join(' > ')}>{children}</main>
   ),
 }));
-vi.mock('@/Components/Spaces/CommunityShell', () => ({ CommunityShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+vi.mock('@/Components/Spaces/CommunityShell', () => ({
+  CommunityShell: ({ children, contentWidth }: { children: React.ReactNode; contentWidth: string }) => (
+    <div data-testid="shell" data-width={contentWidth}>
+      {children}
+    </div>
+  ),
+}));
 vi.mock('@/Components/Spaces/SpaceHeader', () => ({ SpaceHeader: ({ space }: { space: Space }) => <h1>{space.name}</h1> }));
 vi.mock('@/Components/Comments/CommentSection', () => ({ CommentSection: () => <p>The comments</p> }));
 vi.mock('@/Components/Chat/ChatSpace', () => ({
@@ -54,7 +60,18 @@ vi.mock('@/Components/Chat/ChatSpace', () => ({
     </>
   ),
 }));
-vi.mock('@/Components/SpacePages/LessonQuiz', () => ({ LessonQuiz: () => <p>The quiz</p> }));
+vi.mock('@/Components/SpacePages/LessonQuiz', () => ({
+  LessonQuiz: ({ onAnswered }: { onAnswered: (attempt: unknown) => void }) => (
+    <button
+      type="button"
+      onClick={() =>
+        onAnswered({ result: { passed: true }, progress: { completed_lessons: ['l1'], completed: 1, total: 3, next_lesson: 'l2' } })
+      }
+    >
+      Pass the quiz
+    </button>
+  ),
+}));
 vi.mock('@/Components/SpacePages/CourseMaterials', () => ({ CourseMaterials: () => null }));
 
 Element.prototype.scrollIntoView = () => undefined;
@@ -202,7 +219,7 @@ const spacePage = (all: ProgramStep[] | null, space = HELLO, lessonsDone: string
     resources={null}
     events={null}
     eventsScope={null}
-    pages={lessonsDone && LESSONS}
+    pages={lessonsDone && PAGES}
     progress={lessonsDone && progressOf(lessonsDone)}
     chat={space === HELLO ? { messages: [], has_more: false, first_unread_cuid: null } : null}
     program={all && program(all)}
@@ -211,6 +228,8 @@ const spacePage = (all: ProgramStep[] | null, space = HELLO, lessonsDone: string
 );
 const showSpace = (...args: Parameters<typeof spacePage>) => inApp(spacePage(...args));
 const LESSONS = [1, 2, 3].map((at) => ({ cuid: `l${at}`, slug: `l${at}`, title: `Lesson ${at}`, kind: 'page' })) as unknown as Page[];
+/** The pages of the course: its lessons under one heading */
+const PAGES = [{ cuid: 's', slug: 's', title: 'Part one', kind: 'section' } as unknown as Page, ...LESSONS];
 const progressOf = (done: string[]): CourseProgress =>
   ({
     completed_lessons: done,
@@ -230,13 +249,14 @@ const lessonPage = (all: ProgramStep[], at: number, done: string[], more: Partia
     section={null}
     progress={{ done: done.includes(`l${at}`), course: progressOf(done) }}
     quiz={null}
-    pages={[{ cuid: 's', slug: 's', title: 'Part one', kind: 'section' } as unknown as Page, ...LESSONS]}
+    pages={PAGES}
     program={program(all)}
     inProgram={null}
     permissions={{ canManagePages: false }}
     {...more}
   />
 );
+const QUIZ = { quiz: { cuid: 'q', updated_at: new Date(0) }, result: null } as unknown as React.ComponentProps<typeof LessonPage>['quiz'];
 const showLesson = (...args: Parameters<typeof lessonPage>) => inApp(lessonPage(...args));
 
 const end = () => screen.getByRole('region', { name: 'Go on' });
@@ -394,6 +414,19 @@ describe('the page of an event (#1865)', () => {
       expect.stringMatching(/live\/the-first-call\?program=notes-that-work$/),
     );
   });
+
+  it('leaves the strong look to the way on before its start', () => {
+    showEvent([FIRST, eventAt(24, 25), LAST]);
+    expect(isStrong(nextLink())).toBe(true);
+  });
+
+  it('has room for the outline only with a program', () => {
+    const { unmount } = showEvent([FIRST, NOW, LAST]);
+    expect(screen.getByTestId('shell')).toHaveAttribute('data-width', 'wide');
+    unmount();
+    showEvent(null);
+    expect(screen.getByTestId('shell')).toHaveAttribute('data-width', 'readable');
+  });
 });
 
 describe('the page of a resource (#1865)', () => {
@@ -420,6 +453,27 @@ describe('the page of a resource (#1865)', () => {
       expect.stringMatching(/library\/talk\?program=notes-that-work$/),
     );
     expect(screen.queryByRole('navigation', { name: 'Steps of the program' })).toBeNull();
+  });
+
+  it('can be left again when the next page did not load', async () => {
+    showResource([FIRST, RESOURCE, LAST]);
+    await userEvent.click(nextLink());
+    await waitFor(() => expect(router.visit).toHaveBeenCalledOnce());
+    expect(nextLink()).toHaveAttribute('aria-busy', 'true');
+    const options = vi.mocked(router.visit).mock.calls[0]?.[1];
+    await act(async () => options?.onFinish?.({} as never));
+    expect(nextLink()).not.toHaveAttribute('aria-busy');
+  });
+
+  it('sends the mark of a web address that leaves the program while the mark waits: the server says it', async () => {
+    const give = later();
+    showResource([FIRST, RESOURCE, LINK, LAST]);
+    await userEvent.click(nextLink());
+    // The mark of the resource runs. The web address is marked, and waits
+    await userEvent.click(nextLink());
+    steps = steps.filter((step) => step.cuid !== LINK.cuid);
+    await give();
+    await waitFor(() => expect(markStep.mock.calls.map((call) => call[2])).toEqual(['it', 'web']));
   });
 });
 
@@ -633,6 +687,46 @@ describe('a step that is a whole space (#1865)', () => {
       expect.stringMatching(/hello\?program=notes-that-work$/),
     );
   });
+
+  it('shows the end of a complete program on an optional last step', () => {
+    showSpace([FIRST, { ...SPACE, required: false }]);
+    expect(bar().getByText(COMPLETED)).toBeInTheDocument();
+  });
+
+  it('has the lessons of a course in its steps, without the sections', async () => {
+    showSpace([FIRST, courseStep(0), LAST], COURSE, []);
+    await userEvent.click(screen.getByRole('button', { name: /^Step 2 of 3/ }));
+    expect(bar().getByText('Lesson 1')).toBeInTheDocument();
+    expect(bar().queryByText('Part one')).toBeNull();
+  });
+
+  it('gives the program to the lessons of a course only, not to the pages of another space', () => {
+    const NOTES = spaceOf('notes', 'pages', 'Notes');
+    const step = programStepOf('it', {
+      title: 'Read the notes',
+      type: 'space',
+      target: { type: 'space', cuid: 'notes', slug: 'notes', space_type: 'pages' },
+    });
+    showSpace([FIRST, step, LAST], NOTES, []);
+    expect(screen.getByRole('link', { name: /Lesson 2/ })).toHaveAttribute('href', '/pages.show/notes/l2');
+  });
+
+  it.each([
+    ['a course that is a step: the lessons and the program', [FIRST, courseStep(1), LAST], ['pages', 'progress', 'program']],
+    ['a course without a program: its lessons', null, ['pages', 'progress']],
+  ])('reads again, after a live change of the lessons of %s', (_what, all, only) => {
+    const handlers = new Map<string, (payload: unknown) => void>();
+    const channel = {
+      listen: (event: string, handler: (payload: unknown) => void) => handlers.set(event, handler),
+      stopListening: (event: string) => handlers.delete(event),
+      error: () => undefined,
+      subscribed: () => undefined,
+    };
+    vi.stubGlobal('Echo', { private: () => channel, leaveChannel: () => undefined });
+    showSpace(all, COURSE, ['l1']);
+    act(() => handlers.get('.space.page.created')?.({ community_cuid: 'c1', space_cuid: 'basics' }));
+    expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only });
+  });
 });
 
 describe('a lesson of a whole course (#1865)', () => {
@@ -714,11 +808,8 @@ describe('a lesson of a whole course (#1865)', () => {
   });
 
   it('has a quiet "Next" that marks nothing until the quiz is passed, also after a mark by hand', async () => {
-    const quiz = { quiz: { cuid: 'q', updated_at: new Date(0) }, result: null } as unknown as React.ComponentProps<
-      typeof LessonPage
-    >['quiz'];
     complete.mockResolvedValue({ ok: true, message: 'Done', data: progressOf(['l1']) });
-    showLesson([FIRST, courseStep(0), LAST], 1, [], { quiz });
+    showLesson([FIRST, courseStep(0), LAST], 1, [], { quiz: QUIZ });
     const next = () => screen.getByRole('link', { name: /^You did not do the quiz\. Next: Lesson 2/ });
     expect(isStrong(next())).toBe(false);
     await userEvent.click(next());
@@ -729,10 +820,7 @@ describe('a lesson of a whole course (#1865)', () => {
   });
 
   it('says it for the quiz of the only lesson that is left too', () => {
-    const quiz = { quiz: { cuid: 'q', updated_at: new Date(0) }, result: null } as unknown as React.ComponentProps<
-      typeof LessonPage
-    >['quiz'];
-    showLesson([FIRST, courseStep(2)], 3, ['l1', 'l2'], { quiz });
+    showLesson([FIRST, courseStep(2)], 3, ['l1', 'l2'], { quiz: QUIZ });
     expect(end()).toHaveTextContent('This is the last lesson of the course. You did not do the quiz.');
     expect(isStrong(button('Mark as done'))).toBe(false);
   });
@@ -878,6 +966,37 @@ describe('a lesson of a whole course (#1865)', () => {
     expect(reopen).toHaveBeenCalledExactlyOnceWith('c1', 'basics', 'l1');
     await waitFor(() => expect(button('Mark as done')).toBeInTheDocument());
   });
+
+  it('says of which course it is', () => {
+    showLesson([FIRST, courseStep(0), LAST], 1, []);
+    expect(screen.getByText(/^Lesson of/)).toHaveTextContent('Lesson of The basics');
+  });
+
+  it('is done at once after a passed quiz', async () => {
+    showLesson([FIRST, courseStep(0), LAST], 1, [], { quiz: QUIZ });
+    await userEvent.click(button('Pass the quiz'));
+    expect(await screen.findByText('Lesson 1 is done')).toBeInTheDocument();
+  });
+
+  it('gives no message about the end after an undo, when the person is on another page', async () => {
+    let give: () => void = () => undefined;
+    reopen.mockImplementationOnce(
+      () => new Promise((resolve) => (give = () => resolve({ ok: true, message: '', data: progressOf(['l2', 'l3']) }))),
+    );
+    const { rerender } = showLesson([FIRST, courseStep(2), { ...LAST, done: true }], 1, ['l1', 'l2', 'l3']);
+    await userEvent.click(button('Undo'));
+    rerender(appOf(<p>Another page</p>));
+    await act(async () => give());
+    expect(reopen).toHaveBeenCalledOnce();
+    expect(screen.queryByText(COMPLETED)).toBeNull();
+  });
+
+  it('has a busy button until the answer', async () => {
+    complete.mockImplementationOnce(() => new Promise(() => undefined));
+    showLesson([FIRST, courseStep(0), LAST], 1, []);
+    await userEvent.click(button('Mark as done'));
+    expect(button('Undo')).toHaveAttribute('aria-busy', 'true');
+  });
 });
 
 const DONE = { ...LAST, done: true };
@@ -921,6 +1040,11 @@ describe.each([
     await userEvent.click(button('Mark as done'));
     expect(await screen.findByText(NOTHING_NOW)).toBeInTheDocument();
     expect(screen.queryByText(COMPLETED)).toBeNull();
+    // The event is open, so nobody has to give access to it
+    expect(screen.queryByText(/You now have:/)).toBeNull();
+    expect(screen.queryByText(/not open for you yet/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'See the other programs' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ask the team' })).toBeNull();
   });
 
   it('is a message when the person opened a page without the program before the answer', async () => {
@@ -995,6 +1119,16 @@ it('keeps the one button of the mark busy until the answer, when an event is the
   expect(screen.queryByText(COMPLETED)).toBeNull();
   await give();
   expect(await screen.findByText(COMPLETED)).toBeInTheDocument();
+});
+
+it.each([
+  ['an event', eventPage, NOW],
+  ['a resource', resourcePage, RESOURCE],
+])('has the outline as one column after the page of %s on a wide screen (#1865)', (_kind, page, step) => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  inApp(page([FIRST, step, LAST]));
+  const outline = screen.getByRole('navigation', { name: 'Steps of the program' });
+  expect(end().compareDocumentPosition(outline)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
 describe('an event that starts while its page is open (#1865)', () => {
