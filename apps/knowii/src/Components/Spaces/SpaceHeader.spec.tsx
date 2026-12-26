@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { Community, Space } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
 import { SpaceHeader } from './SpaceHeader';
@@ -10,7 +11,7 @@ vi.mock('@/Components/Communities/JoinCommunity', () => ({ JoinCommunity: () => 
 const community = { cuid: 'c1', name: 'Tests', slug: 'tests', is_member: false } as Community;
 const space = { cuid: 's1', name: 'General', slug: 'general', type: 'chat', visibility: 'members', posting_policy: 'members' } as Space;
 
-function title(folds: boolean) {
+function title(folds: boolean | 'low') {
   render(
     <AppDataProvider>
       <SpaceHeader community={community} space={space} folds={folds} />
@@ -27,5 +28,31 @@ describe('the title of a space', () => {
 
   it('has the size of every page for the other spaces (#1598)', () => {
     expect(title(false)).toHaveClass('text-2xl', 'sm:text-3xl');
+  });
+});
+
+describe('the fold of the header of a chat', () => {
+  const LOW = '[@media(height<50rem)]:hidden';
+  const parts = () => {
+    const button = screen.getByRole('button', { name: 'About this space' });
+    return { button, details: document.getElementById(button.getAttribute('aria-controls') ?? '') as HTMLElement };
+  };
+
+  it('is for a phone only without a program', () => {
+    title(true);
+    expect(parts().button).toHaveClass('md:hidden');
+    expect(parts().details).toHaveClass('max-md:hidden');
+    expect(parts().details).not.toHaveClass(LOW);
+  });
+
+  it('is for each low window under the bar of a program, and the button is there with it (#1865)', async () => {
+    title('low');
+    const { button, details } = parts();
+    expect(button).toHaveClass('md:[@media(height>=50rem)]:hidden');
+    expect(button).not.toHaveClass('md:hidden');
+    expect(details).toHaveClass('max-md:hidden', LOW);
+    await userEvent.click(button);
+    expect(details).not.toHaveClass('max-md:hidden');
+    expect(details).not.toHaveClass(LOW);
   });
 });

@@ -12,9 +12,10 @@ export interface SpaceHeaderProps {
   space: Space;
   /**
    * For a chat that fills a small screen (#1582): under md, the header is one row, and a button shows the rest. The page has
-   * no footer there, so the rest holds the legal links and "Report content" too
+   * no footer there, so the rest holds the legal links and "Report content" too. `low`: in a low window too, at each width
+   * (#1865). The bar of a program is above it, and the message field must stay in the window
    */
-  folds?: boolean;
+  folds?: boolean | 'low';
 }
 
 /**
@@ -26,13 +27,20 @@ export function SpaceHeader({ community, space, folds = false }: SpaceHeaderProp
   const typeLabel = SPACE_TYPE_LABELS[space.type];
   const descriptionId = `${baseId}-description`;
   const detailsId = `${baseId}-details`;
-  const foldedClass = folds && !open ? 'max-md:hidden' : undefined;
+  const isLow = folds === 'low';
+  const foldedClass = folds && !open ? cn('max-md:hidden', isLow && '[@media(height<50rem)]:hidden') : undefined;
 
   return (
-    <header className={cn('mb-6 flex flex-col gap-2 border-b border-border pb-4', folds && 'max-md:mb-2 max-md:pb-1')}>
+    <header
+      className={cn(
+        'mb-6 flex flex-col gap-2 border-b border-border pb-4',
+        folds && 'max-md:mb-2 max-md:pb-1',
+        isLow && '[@media(height<50rem)]:mb-2 [@media(height<50rem)]:pb-1',
+      )}
+    >
       <div className="flex items-center justify-between gap-2">
         {/* Two lines of a long name in a chat are not higher than the button */}
-        <PageHeading dense={folds} className={cn('flex items-center gap-3', folds && 'max-md:gap-2')}>
+        <PageHeading dense={folds !== false} className={cn('flex items-center gap-3', folds && 'max-md:gap-2')}>
           <span aria-hidden="true">{space.emoji || typeLabel.emoji}</span>
           <span dir="auto" className="min-w-0 wrap-anywhere">
             {space.name}
@@ -42,7 +50,7 @@ export function SpaceHeader({ community, space, folds = false }: SpaceHeaderProp
           <Button
             variant="ghost"
             size="sm"
-            className="h-11 shrink-0 md:hidden"
+            className={cn('h-11 shrink-0', isLow ? 'md:[@media(height>=50rem)]:hidden' : 'md:hidden')}
             aria-expanded={open}
             aria-controls={space.description ? `${descriptionId} ${detailsId}` : detailsId}
             onClick={() => setOpen(!open)}
