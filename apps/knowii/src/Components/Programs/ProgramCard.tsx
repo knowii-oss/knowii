@@ -9,7 +9,7 @@ export interface ProgramCardProps {
 }
 
 /**
- * A program in a list (#1862): the card answers "is this for me?" and stops. The title is its one link, and the whole card is
+ * A program in a list (#1862): the card answers "is this for me?" and stops: the title, the time, then the outcome. The title is its one link, and the whole card is
  * the target. Give it a list.
  */
 export function ProgramCard({ community, program }: ProgramCardProps) {
@@ -29,13 +29,13 @@ export function ProgramCard({ community, program }: ProgramCardProps) {
             <span dir="auto">{program.title}</span>
           </Link>
         </h2>
+        <p className="text-sm text-muted">{PROGRAM_WORDS.shortFacts(program.counts)}</p>
         {/* On the page, the outcome follows "At the end:". Here it stands alone, so it starts with a capital */}
         {program.outcome && (
-          <p dir="auto" className="wrap-break-word first-letter:uppercase">
-            {program.outcome}
+          <p className="wrap-break-word first-letter:uppercase">
+            <span dir="auto">{program.outcome}</span>
           </p>
         )}
-        <p className="mt-auto pt-1 text-sm text-muted">{PROGRAM_WORDS.shortFacts(program.counts)}</p>
       </div>
     </li>
   );

@@ -1,4 +1,5 @@
-import type { ProgramCounts, ProgramStepType } from '@knowii/common';
+import type { Program, ProgramCounts, ProgramStepType } from '@knowii/common';
+import { sentence } from '@/Components/ui';
 
 const countOf = (count: number, one: string): string => `${count} ${count === 1 ? one : `${one}s`}`;
 
@@ -52,20 +53,24 @@ export const PROGRAM_WORDS = {
 
   openFirstStep: 'Open the first step',
   openTheStep: 'Open the step',
+  // Under "How to get access", when no step is open: the space that the button opens
+  forTheSpace: (space: string) => sentence`For the space ${space}`,
+  askTheTeam: 'Ask the team',
 
   steps: 'Steps',
-  // "Lesson, 10 min"
-  aboutStep: (type: ProgramStepType, minutes: number | null) => [TYPES[type], ...(minutes === null ? [] : [timeText(minutes)])].join(', '),
+  // "Lesson, 10 min". A web address has its host in the place of "Link": "example.com, 10 min"
+  aboutStep: (type: ProgramStepType, minutes: number | null, host: string | null = null) =>
+    [host ?? TYPES[type], ...(minutes === null ? [] : [timeText(minutes)])].join(', '),
   // The title of a closed step without words of the managers: it says nothing of the page
   closedStep: (type: ProgramStepType) => `${TYPES[type]}, not open for you yet`,
   closedNote: 'Not open for you yet',
+  // The space shows itself locked to this person, so they know its name. Without a title, the row says "not open" already
+  closedNoteIn: (space: string) => sentence`Not open for you yet: it is in ${space}`,
+  closedPlace: (space: string) => sentence`It is in ${space}`,
   wayIn: 'How to get access',
 
   // For the people who write the programs
-  draft: 'Draft',
+  states: { draft: 'Draft', published: 'Published', archived: 'Archived' } satisfies Record<NonNullable<Program['state']>, string>,
   draftNote: 'Only the team sees it.',
-  published: 'Published',
   goneSteps: (count: number) => (count === 1 ? '1 step lost its target.' : `${count} steps lost their target.`),
-
-  offline: 'No connection. Nothing was lost: try again.',
 } as const;

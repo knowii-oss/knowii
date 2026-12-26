@@ -229,9 +229,9 @@ export function CommunityShell({
 
   const channel = useMemo(() => ({ type: 'community' as const, communityCuid: community.cuid }), [community.cuid]);
   // The navigation changed, or the current space (renamed, moved, other visibility): load both again (#1180, #1128).
-  // The steps of a program follow the spaces of their pages (#1862). Inertia ignores a prop that the page does not have.
+  // The steps of a program, and the numbers of its card, follow the spaces of their pages (#1862). Inertia ignores a prop that the page does not have.
   const reloadSpaceTree = useCallback(() => {
-    reloadProps(['spaceGroups', 'space', 'program']);
+    reloadProps(['spaceGroups', 'space', 'programs', 'program']);
   }, [reloadProps]);
 
   useSocket({

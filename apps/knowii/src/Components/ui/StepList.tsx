@@ -1,5 +1,6 @@
+import type { ReactNode } from 'react';
 import { useId } from 'react';
-import { FaArrowUpRightFromSquare, FaChevronDown, FaLock } from 'react-icons/fa6';
+import { FaArrowUpRightFromSquare, FaChevronDown, FaChevronRight, FaLock } from 'react-icons/fa6';
 import { cn } from './cn';
 import { useToolkit } from './ToolkitContext';
 
@@ -10,7 +11,7 @@ export interface StepListItem {
   id: string;
   title: string;
   /**
-   * What the step is and how long it takes: "Lesson, 10 min"
+   * What the step is and how long it takes: "Lesson, 10 min", or where it leads: "example.com, 10 min"
    */
   about?: string | undefined;
   /**
@@ -26,13 +27,13 @@ export interface StepListItem {
    */
   note?: string | undefined;
   /**
-   * Why the person cannot open a closed step. Leave it out when the title says it
+   * Why the person cannot open a closed step. Leave it out when the title says it. With a name in it, a `sentence`
    */
-  closedNote?: string | undefined;
+  closedNote?: ReactNode;
   /**
-   * The page that says how to get a closed step
+   * The page that says how to get a closed step. `of` is what it opens, for a screen reader: several steps can have a way in
    */
-  wayIn?: { label: string; href: string } | undefined;
+  wayIn?: { label: string; of: string; href: string } | undefined;
 }
 
 export interface StepListProps {
@@ -63,8 +64,8 @@ const linkFocus = 'rounded focus-visible:outline-2 focus-visible:outline-offset-
  * Not a list of what is done (`Checklist`), not the parts of one form (`Stepper`), and not a navigation (`NavItem`).
  *
  * Accessibility: an ordered list, so a screen reader gives the place of each step. The title is the one link of a step, and
- * the whole row is its target. A closed step is text, never a disabled control: a lock and words say it. The numbers, the
- * lock and the arrow are hidden from screen readers. The optional steps are in a native `<details>`.
+ * the whole row is its target. A closed step is text, never a disabled control: a lock and words say it. An open row ends
+ * with a chevron, or with an arrow when it leaves the application. The numbers and these shapes are hidden from screen readers. The optional steps are in a native `<details>`.
  */
 export function StepList({ items, optionalItems = [], start = 1, 'aria-labelledby': labelledBy, className }: StepListProps) {
   const optionalId = useId();
@@ -120,25 +121,26 @@ function StepRow({ item, number }: { item: StepListItem; number: number | null }
       </span>
       {/* A narrow list: the title, what it is, then the notes. A wide one has what it is at the end of the first line */}
       <div className="grid min-w-0 grow grid-cols-1 gap-x-4 gap-y-0.5 pt-0.5 @xl:grid-cols-[minmax(0,1fr)_auto] @xl:items-baseline">
-        <p dir="auto" className={cn('min-w-0 font-bold wrap-break-word', isClosed && 'text-muted')}>
-          {isClosed ? title : <StepLink item={item} href={href} />}
+        {/* The direction is on the text, not on the row: a title in Arabic stays beside its number */}
+        <p className={cn('min-w-0 font-bold wrap-break-word', isClosed && 'text-muted')}>
+          {isClosed ? <span dir="auto">{title}</span> : <StepLink item={item} href={href} />}
         </p>
-        {about && <p className="text-sm text-muted">{about}</p>}
+        {about && <p className="min-w-0 text-sm wrap-anywhere text-muted @xl:max-w-64 @xl:text-end">{about}</p>}
         {(note || closedNote || wayIn) && (
           <div className="flex min-w-0 flex-col gap-0.5 text-sm text-muted @xl:col-start-1">
             {note && (
-              <p dir="auto" className="wrap-break-word">
-                {note}
+              <p className="wrap-break-word">
+                <span dir="auto">{note}</span>
               </p>
             )}
             {(closedNote || wayIn) && (
               <p className="flex flex-wrap items-center gap-x-3">
-                {closedNote && <span>{closedNote}</span>}
+                {closedNote && <span className="min-w-0 wrap-break-word">{closedNote}</span>}
                 {wayIn && (
                   <Link href={wayIn.href} className={cn('touch-target text-secondary-text underline underline-offset-2', linkFocus)}>
                     {wayIn.label}
                     <span className="sr-only">
-                      : <span dir="auto">{title}</span>
+                      : <span dir="auto">{wayIn.of}</span>
                     </span>
                   </Link>
                 )}
@@ -147,6 +149,9 @@ function StepRow({ item, number }: { item: StepListItem; number: number | null }
           </div>
         )}
       </div>
+      <span aria-hidden="true" className="mt-0.5 flex h-7 w-3 shrink-0 items-center justify-center text-muted">
+        {!isClosed && (item.external ? <FaArrowUpRightFromSquare className="size-3" /> : <FaChevronRight className="size-3" />)}
+      </span>
     </li>
   );
 }
@@ -166,8 +171,7 @@ function StepLink({ item, href }: { item: StepListItem; href: string }) {
   }
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
-      <span dir="auto">{item.title}</span> <FaArrowUpRightFromSquare aria-hidden="true" className="mb-0.5 inline size-3 text-muted" />
-      <span className="sr-only">(opens in a new tab)</span>
+      <span dir="auto">{item.title}</span> <span className="sr-only">(opens in a new tab)</span>
     </a>
   );
 }

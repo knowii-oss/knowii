@@ -55,7 +55,7 @@ const HELD_TEXTS: Record<string, string[]> = {
   'Components/ui/Breadcrumb.tsx': ['item.label'],
   'Components/ui/Combobox.tsx': ['option.label', 'option.description'],
   'Components/ui/MarkdownEditor.tsx': ['suggestion.name'],
-  'Components/ui/StepList.tsx': ['title', 'note'],
+  'Components/ui/StepList.tsx': ['title', 'note', 'wayIn.of'],
   'Components/ui/Select.tsx': ['selected.label', 'option.label'],
   'Pages/Posts/Show.tsx': ['postTitle'],
   'Pages/Profile/Partials/SpaceLevelsForm.tsx': ['space.space_name'],

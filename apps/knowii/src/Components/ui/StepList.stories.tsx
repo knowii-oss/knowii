@@ -11,8 +11,8 @@ import { StepList } from './StepList';
  *
  * Accessibility: an ordered list, named by the heading above it, so a screen reader gives the place of each step. The title
  * is the one link of a step, and the whole row is its target. A closed step is text, never a disabled control: a lock and
- * words say it. The numbers, the lock and the arrow are hidden from screen readers. The optional steps are in a native
- * `<details>`.
+ * words say it. An open row ends with a chevron, or with an arrow when it leaves the application. The numbers and these
+ * shapes are hidden from screen readers. The optional steps are in a native `<details>`.
  */
 const meta = {
   component: StepList,
@@ -29,7 +29,7 @@ const meta = {
     items: [
       { id: 'tools', title: 'Choose your tools', about: 'Lesson, 10 min', href: '#tools' },
       { id: 'soil', title: 'Prepare the soil', about: 'Page, 15 min', href: '#soil' },
-      { id: 'sow', title: 'Watch how to sow', about: 'Link, 5 min', href: 'https://example.com/sow', external: true },
+      { id: 'sow', title: 'Watch how to sow', about: 'example.com, 5 min', href: 'https://example.com/sow', external: true },
     ],
   },
 } satisfies Meta<typeof StepList>;
@@ -65,8 +65,8 @@ export const WithClosedSteps: Story = {
         id: 'club',
         title: 'Swap seeds with the club',
         about: 'Page, 5 min',
-        closedNote: 'Not open for you yet',
-        wayIn: { label: 'How to get access', href: '#club' },
+        closedNote: 'Not open for you yet: it is in Seed club',
+        wayIn: { label: 'How to get access', of: 'Seed club', href: '#club' },
       },
     ],
   },
@@ -74,7 +74,7 @@ export const WithClosedSteps: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole('link', { name: 'Visit the greenhouse' })).toBeNull();
     await expect(canvas.getByText('Lesson, not open for you yet')).toBeVisible();
-    await expect(canvas.getByRole('link', { name: 'How to get access: Swap seeds with the club' })).toBeVisible();
+    await expect(canvas.getByRole('link', { name: 'How to get access: Seed club' })).toBeVisible();
   },
 };
 

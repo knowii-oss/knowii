@@ -28,7 +28,7 @@ export const closedStepOf = (cuid: string, changes: Partial<ProgramStep> = {}): 
 /**
  * A program with one stage, as the server gives it to a member. Its numbers are those of the steps
  */
-export const programOf = (steps: ProgramStep[], changes: Partial<Program> = {}): Program => {
+export const programOf = (steps: ProgramStep[], changes: Partial<Program> = {}, text: string | null = null): Program => {
   const counting = steps.filter((step) => step.required && step.gone !== true);
   const minutes = counting.map((step) => step.minutes);
   return {
@@ -47,7 +47,7 @@ export const programOf = (steps: ProgramStep[], changes: Partial<Program> = {}):
       minutes: minutes.length === 0 || minutes.includes(null) ? null : minutes.reduce<number>((sum, time) => sum + (time ?? 0), 0),
       closed: counting.filter((step) => !step.can_open).length,
     },
-    stages: [{ cuid: 's1', title: null, text: null, result: 'Ten notes', steps }],
+    stages: [{ cuid: 's1', title: null, text, result: 'Ten notes', steps }],
     ...changes,
   };
 };

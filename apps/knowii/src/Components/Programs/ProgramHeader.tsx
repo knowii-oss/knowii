@@ -1,6 +1,8 @@
 import type { Community, Program } from '@knowii/common';
+import { COMMUNITY_ABOUT_URL } from '@knowii/common';
+import type { BadgeVariant } from '@/Components/ui';
 import { Badge, buttonClasses, cn, LinkButton } from '@/Components/ui';
-import { firstOpenStep, goneStepsOf } from './program-steps';
+import { firstOpenStep, firstWayIn, goneStepsOf, lockedSpaceHref, stepHost } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
 
 /**
@@ -35,7 +37,6 @@ export function ProgramHeader({ community, program, titleId }: ProgramHeaderProp
           )}
           <h1
             id={titleId}
-            dir="auto"
             className={cn(
               'min-w-0 font-extrabold tracking-tight wrap-break-word',
               program.title.length > LONG_TITLE
@@ -43,7 +44,7 @@ export function ProgramHeader({ community, program, titleId }: ProgramHeaderProp
                 : 'text-3xl leading-tight md:text-4xl md:leading-tight lg:text-4xl lg:leading-tight',
             )}
           >
-            {program.title}
+            <span dir="auto">{program.title}</span>
           </h1>
         </div>
         {program.outcome && (
@@ -56,7 +57,7 @@ export function ProgramHeader({ community, program, titleId }: ProgramHeaderProp
           {closed > 0 && <p className="text-muted">{PROGRAM_WORDS.closedSteps(closed)}</p>}
         </div>
       </div>
-      <FirstStep community={community} program={program} />
+      <FirstAction community={community} program={program} />
       {program.description && (
         <p dir="auto" className="wrap-break-word whitespace-pre-line">
           {program.description}
@@ -66,6 +67,8 @@ export function ProgramHeader({ community, program, titleId }: ProgramHeaderProp
   );
 }
 
+const STATE_VARIANTS: Record<NonNullable<Program['state']>, BadgeVariant> = { draft: 'warning', published: 'success', archived: 'neutral' };
+
 /**
  * For the people who write the programs only: who sees the program, and what they have to repair
  */
@@ -73,37 +76,37 @@ function TeamLine({ program }: { program: Program }) {
   if (program.state === undefined) {
     return null;
   }
-  const isDraft = program.state === 'draft';
   const gone = goneStepsOf(program);
   return (
     <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-      <Badge variant={isDraft ? 'warning' : 'success'}>{isDraft ? PROGRAM_WORDS.draft : PROGRAM_WORDS.published}</Badge>
-      {isDraft && <span>{PROGRAM_WORDS.draftNote}</span>}
+      <Badge variant={STATE_VARIANTS[program.state]}>{PROGRAM_WORDS.states[program.state]}</Badge>
+      {program.state === 'draft' && <span>{PROGRAM_WORDS.draftNote}</span>}
       {gone > 0 && <span>{PROGRAM_WORDS.goneSteps(gone)}</span>}
     </p>
   );
 }
 
+const actionSize = 'w-full @md:w-auto';
+
 /**
- * The one action of the page: the first step that is open. Nothing without one, the line above says why
+ * The one action of the page: the first step that is open. Without one, the way to a closed step
  */
-function FirstStep({ community, program }: Omit<ProgramHeaderProps, 'titleId'>) {
+function FirstAction({ community, program }: Omit<ProgramHeaderProps, 'titleId'>) {
   const first = firstOpenStep(community, program);
   if (first === null) {
-    return null;
+    return (program.counts.closed ?? 0) > 0 ? <WayIn community={community} program={program} /> : null;
   }
   const { step, href } = first;
   const isOnlyStep = program.counts.steps === 1;
   const words = isOnlyStep ? PROGRAM_WORDS.openTheStep : PROGRAM_WORDS.openFirstStep;
-  const size = 'w-full @md:w-auto';
   return (
     <div className="flex flex-col items-start gap-2">
       {step.type === 'link' ? (
-        <a href={href} target="_blank" rel="noopener noreferrer" className={cn(buttonClasses({ size: 'lg' }), size)}>
+        <a href={href} target="_blank" rel="noopener noreferrer" className={cn(buttonClasses({ size: 'lg' }), actionSize)}>
           {words} <span className="sr-only">(opens in a new tab)</span>
         </a>
       ) : (
-        <LinkButton href={href} size="lg" className={size}>
+        <LinkButton href={href} size="lg" className={actionSize}>
           {words}
         </LinkButton>
       )}
@@ -111,9 +114,28 @@ function FirstStep({ community, program }: Omit<ProgramHeaderProps, 'titleId'>) 
       {!isOnlyStep && (
         <p className="max-w-full text-sm wrap-break-word text-muted">
           <span dir="auto">{step.title}</span>
-          {step.minutes !== null && `, ${timeText(step.minutes)}`}
+          {[stepHost(step), step.minutes === null ? null : timeText(step.minutes)].filter(Boolean).map((fact) => `, ${fact}`)}
         </p>
       )}
+    </div>
+  );
+}
+
+/**
+ * No step is open: the page of the first space that says how to get in, else the people to ask
+ */
+function WayIn({ community, program }: Omit<ProgramHeaderProps, 'titleId'>) {
+  const space = firstWayIn(program);
+  return space === null ? (
+    <LinkButton href={route(COMMUNITY_ABOUT_URL, { communitySlug: community.slug })} size="lg" className={actionSize}>
+      {PROGRAM_WORDS.askTheTeam}
+    </LinkButton>
+  ) : (
+    <div className="flex flex-col items-start gap-2">
+      <LinkButton href={lockedSpaceHref(community, space)} size="lg" className={actionSize}>
+        {PROGRAM_WORDS.wayIn}
+      </LinkButton>
+      <p className="max-w-full text-sm wrap-break-word text-muted">{PROGRAM_WORDS.forTheSpace(space.name)}</p>
     </div>
   );
 }

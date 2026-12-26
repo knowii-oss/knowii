@@ -1,4 +1,4 @@
-import type { Community, Program, ProgramStep } from '@knowii/common';
+import type { Community, LockedSpace, Program, ProgramStep } from '@knowii/common';
 import { PAGE_URL, safeHttpUrl, SPACE_URL } from '@knowii/common';
 import type { StepListItem } from '@/Components/ui';
 import { PROGRAM_WORDS } from './program-words';
@@ -19,6 +19,20 @@ export function stepHref(community: CommunityAddress, { target }: ProgramStep): 
 }
 
 /**
+ * Where a web address leads, as a person reads it: "example.com". Null for another step
+ */
+export function stepHost({ target }: ProgramStep): string | null {
+  const address = target?.type === 'link' ? safeHttpUrl(target.url) : null;
+  return address ? new URL(address).hostname.replace(/^www\./, '') : null;
+}
+
+/**
+ * The page of a space that shows itself locked: it says how to get in (ADR 0082)
+ */
+export const lockedSpaceHref = (community: CommunityAddress, space: Pick<LockedSpace, 'slug'>): string =>
+  route(SPACE_URL, { communitySlug: community.slug, spaceSlug: space.slug });
+
+/**
  * A step as the list of the toolkit shows it. A closed step has the words of the managers or, without them, its type only
  */
 export function stepListItem(community: CommunityAddress, step: ProgramStep): StepListItem {
@@ -27,20 +41,20 @@ export function stepListItem(community: CommunityAddress, step: ProgramStep): St
     id: step.cuid,
     title: step.title ?? PROGRAM_WORDS.closedStep(step.type),
     // Without a title, the type is in the place of the title
-    about: step.title === null ? undefined : PROGRAM_WORDS.aboutStep(step.type, step.minutes),
+    about: step.title === null ? undefined : PROGRAM_WORDS.aboutStep(step.type, step.minutes, stepHost(step)),
     note: step.only_if ?? undefined,
   };
   if (href !== undefined) {
     return { ...item, href, external: step.type === 'link' };
   }
+  const space = step.locked_space;
+  if (!space) {
+    return { ...item, closedNote: step.title === null ? undefined : PROGRAM_WORDS.closedNote };
+  }
   return {
     ...item,
-    closedNote: step.title === null ? undefined : PROGRAM_WORDS.closedNote,
-    // The space answers with its lock screen, which says how to get in (ADR 0082)
-    wayIn: step.locked_space && {
-      label: PROGRAM_WORDS.wayIn,
-      href: route(SPACE_URL, { communitySlug: community.slug, spaceSlug: step.locked_space.slug }),
-    },
+    closedNote: step.title === null ? PROGRAM_WORDS.closedPlace(space.name) : PROGRAM_WORDS.closedNoteIn(space.name),
+    wayIn: { label: PROGRAM_WORDS.wayIn, of: space.name, href: lockedSpaceHref(community, space) },
   };
 }
 
@@ -68,3 +82,9 @@ export function firstOpenStep(community: CommunityAddress, { stages = [] }: Prog
   }
   return null;
 }
+
+/**
+ * The first space that shows itself locked to this person among the closed required steps. Null when none does
+ */
+export const firstWayIn = ({ stages = [] }: Program): LockedSpace | null =>
+  stages.flatMap((stage) => stage.steps).find((step) => step.required && step.locked_space)?.locked_space ?? null;
