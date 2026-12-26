@@ -2,12 +2,14 @@
 
 use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiProgramState;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Community;
 use App\Models\Page;
 use App\Models\Program;
+use App\Models\ProgramEnrolment;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
 use App\Models\Space;
@@ -133,6 +135,16 @@ test('the catalog gives a member the published programs, without their steps', f
         ->and($page['programs'][0])->not->toHaveKeys(['state'])
         ->and(json_encode($page['programs']))->not->toContain(PROGRAM_PAGE_SECRET);
 })->with(['member', 'moderator']);
+
+test('the catalog tells the reader which programs they started and completed, and nothing of another person (#1864)', function () {
+    $program = Program::query()->where('community_id', $this->community->id)->where('state', KnowiiProgramState::Published)->firstOrFail();
+    ProgramEnrolment::query()->create(['user_id' => $this->c['member']->id, 'community_id' => $this->community->id, 'program_id' => $program->id, 'started_at' => now(), 'last_activity_at' => now(), 'completed_at' => now()]);
+    $progress = fn (string $role): array => collect(programVisit($role, programCatalogUrl())->assertOk()->json('props.programs'))->firstWhere('cuid', $program->cuid)['progress'];
+
+    $date = $program->fresh()->enrolments()->sole()->started_at->toJSON();
+    expect($progress('member'))->toBe(['started_at' => $date, 'completed_at' => $date])
+        ->and($progress('admin'))->toBe(['started_at' => null, 'completed_at' => null]);
+});
 
 test('the catalog gives the drafts too, with their state, to the people who write the programs', function (string $role) {
     programPagesModeratorsManage();

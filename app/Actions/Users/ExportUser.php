@@ -435,15 +435,19 @@ final class ExportUser implements ExportsUsers
     }
 
     /**
+     * The title only while the person can read the lesson
+     *
      * @return Generator<int, Row>
      */
     private function lessonsDone(User $user): Generator
     {
-        foreach (LessonProgress::query()->where('user_id', $user->id)->with(['space', 'page'])->lazyById(self::CHUNK) as $progress) {
+        $gate = Gate::forUser($user);
+        foreach (LessonProgress::query()->where('user_id', $user->id)->with(['space.community', 'space.accessGroups', 'space.spaceGroup.accessGroups', 'page'])->lazyById(self::CHUNK) as $progress) {
+            $isReadable = $gate->allows('view', $progress->space);
             yield [
-                ...$this->place($progress->community_id, $progress->space),
+                ...$this->place($progress->community_id, $progress->space, $isReadable),
                 'page' => $progress->page->cuid,
-                'page_title' => $progress->page->title,
+                'page_title' => $isReadable ? $progress->page->title : null,
                 'completed_at' => $this->date($progress->completed_at),
             ];
         }
@@ -482,12 +486,13 @@ final class ExportUser implements ExportsUsers
         $gate = Gate::forUser($user);
         foreach (ProgramMark::query()->where('user_id', $user->id)->with(['page.space.community', 'page.space.accessGroups', 'page.space.spaceGroup.accessGroups', 'step.stage.program.community'])->lazyById(self::CHUNK) as $mark) {
             [$page, $step] = [$mark->page, $mark->step];
+            $isReadable = $page !== null && $gate->allows('view', $page->space);
             yield [
-                ...$this->place($mark->community_id, $page?->space),
+                ...$this->place($mark->community_id, $page?->space, $isReadable),
                 'page' => $page?->cuid,
                 'step' => $step?->cuid,
                 'title' => match (true) {
-                    $page !== null => $gate->allows('view', $page->space) ? $page->title : null,
+                    $page !== null => $isReadable ? $page->title : null,
                     $step !== null => $gate->allows('view', $step->stage->program) ? $step->title : null,
                     default => null,
                 },
@@ -1137,11 +1142,12 @@ final class ExportUser implements ExportsUsers
     }
 
     /**
-     * The community of an item (cuid and slug), and its space when it has one
+     * The community of an item (cuid and slug), and its space when it has one. A space that the person cannot read any more
+     * keeps its cuid only: its slug says its name
      *
      * @return array<string, string|null>
      */
-    private function place(int $communityId, ?Space $space): array
+    private function place(int $communityId, ?Space $space, bool $isReadable = true): array
     {
         if (! array_key_exists($communityId, $this->communities)) {
             $community = Community::query()->find($communityId, ['id', 'cuid', 'name', 'slug']);
@@ -1152,7 +1158,7 @@ final class ExportUser implements ExportsUsers
         $place = ['community' => $community['cuid'] ?? null, 'community_slug' => $community['slug'] ?? null];
         if ($space !== null) {
             $place['space'] = $space->cuid;
-            $place['space_slug'] = $space->slug;
+            $place['space_slug'] = $isReadable ? $space->slug : null;
         }
 
         return $place;

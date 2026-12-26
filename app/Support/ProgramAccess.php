@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\ApiRoutes;
 use App\Enums\KnowiiProgramState;
+use App\Http\Controllers\API\ProgramProgressApiController;
 use App\Models\Community;
 use App\Models\Program;
 use App\Models\User;
@@ -19,7 +20,8 @@ final class ProgramAccess
 {
     /**
      * The binding of `{program}`: the program of the community of the route, when this reader sees it. The explicit bindings
-     * run before the implicit ones, so nothing of the program is read before this check
+     * run before the implicit ones, so nothing of the program is read before this check. A person who started a program can
+     * leave it whatever its state: their start and their marks are their own, also while it is a draft again (#1864)
      *
      * @throws ModelNotFoundException<Program>
      */
@@ -33,11 +35,17 @@ final class ProgramAccess
         $program = is_string($communityCuid)
             ? Program::query()->where('cuid', $cuid)->whereRelation('community', 'cuid', $communityCuid)->with('community')->first()
             : null;
-        if ($program === null || $reader === null || ! Gate::forUser($reader)->allows('view', $program)) {
+        if ($program === null || $reader === null || ! (Gate::forUser($reader)->allows('view', $program) || self::leavesTheirStart($reader, $program, $route))) {
             throw (new ModelNotFoundException)->setModel(Program::class, [$cuid]);
         }
 
         return $program;
+    }
+
+    private static function leavesTheirStart(User $reader, Program $program, Route $route): bool
+    {
+        return $route->getActionName() === ProgramProgressApiController::class.'@leave'
+            && $program->enrolments()->where('user_id', $reader->id)->exists();
     }
 
     /**

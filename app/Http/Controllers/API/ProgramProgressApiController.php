@@ -54,6 +54,7 @@ class ProgramProgressApiController extends Controller
     /**
      * Leave a program. What you marked as done stays, and a new start finds it. With `forget`, your marks on the steps of
      * this program go too, but for a page that is in another program that you started. The lessons that you did stay done.
+     * It works for each program that you started, also when the managers took it back to draft.
      *
      * @throws AuthenticationException
      */
@@ -84,7 +85,7 @@ class ProgramProgressApiController extends Controller
 
     /**
      * Take back the mark of a step. It works also when you left the program, and when the step is closed for you now. The
-     * mark that completed the program takes the day of completion back with it.
+     * mark that completed the program takes the day of completion back with it, within 24 hours.
      *
      * @throws AuthenticationException
      */

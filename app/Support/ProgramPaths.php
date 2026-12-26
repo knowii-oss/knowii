@@ -118,7 +118,11 @@ final class ProgramPaths
 
         $views = [];
         foreach ($pages as $page) {
-            $space = $spaces[$page->space_id];
+            // The space can go between the two reads, with this page
+            $space = $spaces->get($page->space_id);
+            if ($space === null) {
+                continue;
+            }
             $type = $space->type === KnowiiSpaceType::Course ? KnowiiProgramStepType::Lesson : KnowiiProgramStepType::Page;
             $views[$page->id] = $readable->has($page->space_id)
                 ? ProgramStepView::openPage($type, $page->setRelation('space', $space))

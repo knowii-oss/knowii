@@ -9,6 +9,7 @@ use App\Models\Page;
 use App\Models\User;
 use App\Support\DoneItems;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -26,7 +27,10 @@ class TrackLessonProgress implements TracksLessonProgress
     {
         $this->authorize($user, $page);
 
-        DoneItems::add($user, $page->space->community_id, [$page]);
+        if (DoneItems::add($user, $page->space->community_id, [$page]) === []) {
+            // Somebody deleted the lesson meanwhile
+            throw (new ModelNotFoundException)->setModel(Page::class, [$page->cuid]);
+        }
     }
 
     /**
