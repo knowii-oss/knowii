@@ -26,15 +26,7 @@ vi.mock('@inertiajs/react', () => ({
     </a>
   ),
 }));
-// The layout holds the main heading
-vi.mock('@/Layouts/AppLayout', () => ({
-  default: ({ children, pageTitle }: { children: React.ReactNode; pageTitle?: string }) => (
-    <div>
-      <h1>{pageTitle}</h1>
-      <main>{children}</main>
-    </div>
-  ),
-}));
+vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
 
 function ToolkitLink({ href, children, className, 'aria-current': ariaCurrent }: ToolkitLinkProps) {
   return (

@@ -6,7 +6,7 @@ import { FaDoorOpen, FaLinkSlash } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import { INVITE_LINK_WORDS } from '@/Components/InviteLinks/invite-link-words';
-import { Button, LinkButton, NoAccessPanel, Spinner } from '@/Components/ui';
+import { Button, LinkButton, NoAccessPanel, PageHeading, Spinner } from '@/Components/ui';
 
 // The links and the button of the next step: 44 px high on a phone (WCAG 2.5.8)
 const NEXT_STEP_TARGET = 'touch-target';
@@ -34,7 +34,13 @@ export default function InviteLinkPage({ community, state }: InviteLinkPageProps
 
   if (state === 'unusable' || community === null) {
     return (
-      <AppLayout browserPageTitle={INVITE_LINK_WORDS.unusableTitle} breadcrumbHome={breadcrumbHome()} contentWidth="form">
+      <AppLayout
+        browserPageTitle={INVITE_LINK_WORDS.unusableTitle}
+        breadcrumbItems={[{ label: INVITE_LINK_WORDS.unusableTitle }]}
+        breadcrumbHome={breadcrumbHome()}
+        titleInContent
+        contentWidth="form"
+      >
         <NoAccessPanel
           icon={<FaLinkSlash />}
           title={INVITE_LINK_WORDS.unusableTitle}
@@ -69,11 +75,15 @@ export default function InviteLinkPage({ community, state }: InviteLinkPageProps
   const title = INVITE_LINK_WORDS.pageTitle(community.name);
 
   return (
-    <AppLayout browserPageTitle={title} breadcrumbHome={breadcrumbHome()} contentWidth="form">
+    <AppLayout
+      browserPageTitle={title}
+      breadcrumbItems={[{ label: title }]}
+      breadcrumbHome={breadcrumbHome()}
+      titleInContent
+      contentWidth="form"
+    >
       <section aria-labelledby="invite-link-title" className="mx-auto mt-6 flex max-w-3xl flex-col gap-4">
-        <h1 id="invite-link-title" className="text-2xl font-extrabold tracking-tight wrap-anywhere sm:text-3xl">
-          {title}
-        </h1>
+        <PageHeading id="invite-link-title">{title}</PageHeading>
         {/* Plain text: the description of a community is never Markdown */}
         {community.description && (
           <p dir="auto" className="text-base whitespace-pre-line text-muted">

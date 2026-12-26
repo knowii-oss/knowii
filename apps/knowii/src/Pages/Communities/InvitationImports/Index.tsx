@@ -25,6 +25,7 @@ import {
   InputError,
   InputLabel,
   LoadMoreButton,
+  PageHeading,
   Select,
   Stepper,
   useAccountTimeZone,
@@ -180,7 +181,7 @@ export default function InvitationImportsIndexPage(props: InvitationImportPagePr
       titleInContent
     >
       <div className="flex flex-col gap-8">
-        <h1 className="text-2xl font-bold">{INVITATION_WORDS.importTitle}</h1>
+        <PageHeading>{INVITATION_WORDS.importTitle}</PageHeading>
         <Stepper steps={INVITATION_WORDS.importSteps} currentStep={0} />
 
         <form

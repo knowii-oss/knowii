@@ -21,15 +21,7 @@ vi.mock('@inertiajs/react', () => ({
 vi.mock('ziggy-js', () => ({
   useRoute: () => (name: string, params: Record<string, string>) => `/${name}/${Object.values(params).join('/')}`,
 }));
-// The layout holds the main heading
-vi.mock('@/Layouts/AppLayout', () => ({
-  default: ({ children, pageTitle }: { children: React.ReactNode; pageTitle?: string }) => (
-    <div>
-      <h1>{pageTitle}</h1>
-      <main>{children}</main>
-    </div>
-  ),
-}));
+vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
 
 const communities = [
   { cuid: 'c1', slug: 'knowii', name: 'Knowii' },
@@ -67,6 +59,7 @@ describe('the page "Notifications" (#1476, design 5.1 and 5.5)', () => {
   let catchUp: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
+    vi.stubGlobal('route', (name: string) => `/${name}`);
     shared.props = { communityCount: 2, catchUp: { since: '2026-11-01' } };
     api = spyOnNotificationApi();
     api.list.mockImplementation((input) =>
@@ -84,6 +77,7 @@ describe('the page "Notifications" (#1476, design 5.1 and 5.5)', () => {
       );
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 

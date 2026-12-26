@@ -19,7 +19,7 @@ import { isPlainRefusal, isServerFailure } from '@/Components/Spaces/refused-rel
 import { ModerationCaseList } from '@/Components/Moderation/ModerationCaseList';
 import { MODERATION_WORDS } from '@/Components/Moderation/moderation-words';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { EmptyState, focusInView, LinkTabs, LoadMoreButton } from '@/Components/ui';
+import { EmptyState, focusInView, LinkTabs, LoadMoreButton, PageHeading } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with ModerationCasePageController::index
@@ -141,7 +141,7 @@ export default function ModerationIndexPage({ community, spaceGroups, status, ca
     >
       <CommunityShell community={community} spaceGroups={spaceGroups}>
         <div ref={listRef} className="flex flex-col gap-6">
-          <h1 className="text-2xl font-extrabold">{MODERATION_WORDS.queueTitle}</h1>
+          <PageHeading>{MODERATION_WORDS.queueTitle}</PageHeading>
           <LinkTabs
             ariaLabel={MODERATION_WORDS.tabsLabel}
             items={[

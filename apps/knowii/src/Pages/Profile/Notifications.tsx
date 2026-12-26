@@ -7,7 +7,7 @@ import ActionSection from '@/Components/ActionSection';
 import { EMAIL_SETTINGS_WORDS } from '@/Components/Notifications/email-settings-words';
 import { EmailStatusBox } from '@/Components/Notifications/EmailStatusBox';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Divider, sentence } from '@/Components/ui';
+import { Divider, PageHeading, sentence } from '@/Components/ui';
 import { EmailSettingsForm } from '@/Pages/Profile/Partials/EmailSettingsForm';
 import { PopupsForm } from '@/Pages/Profile/Partials/PopupsForm';
 import { SpaceLevelsForm } from '@/Pages/Profile/Partials/SpaceLevelsForm';
@@ -55,8 +55,14 @@ export default function NotificationSettings({ communities }: Props) {
   const breadcrumbItems: BreadcrumbItem[] = [{ label: 'Notifications', icon: <FaBell /> }];
 
   return (
-    <AppLayout contentWidth="form" browserPageTitle="Notifications" breadcrumbItems={breadcrumbItems} breadcrumbHome={breadcrumbHome()}>
-      <h1 className="sr-only">Notification settings</h1>
+    <AppLayout
+      contentWidth="form"
+      browserPageTitle="Notifications"
+      breadcrumbItems={breadcrumbItems}
+      breadcrumbHome={breadcrumbHome()}
+      titleInContent
+    >
+      <PageHeading className="mb-6">Notification settings</PageHeading>
       <div
         role="status"
         aria-live="polite"

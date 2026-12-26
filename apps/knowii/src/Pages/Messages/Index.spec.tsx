@@ -114,6 +114,21 @@ describe('the Messages page on a small screen (#1582)', () => {
     expect(list()).toHaveClass('hidden', '@3xl:flex', 'max-md:h-0', 'max-md:min-h-full', 'max-md:overflow-y-auto');
   });
 
+  it('shows its title on the line of the way back, so that the messages keep their room (#1598)', () => {
+    renderPage(null, true, { cuid: 'd1', is_direct: true, participants: [quinn] } as unknown as Conversation);
+
+    const title = screen.getByRole('heading', { level: 1, name: 'Messages' });
+    expect(title).toHaveClass('text-base', 'leading-5', 'md:text-3xl');
+    expect(title.parentElement).toContainElement(screen.getByRole('link', { name: 'All conversations' }));
+  });
+
+  it('shows its title above the list, in the size of every page (#1598)', () => {
+    renderPage(null);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Messages' })).toHaveClass('text-2xl', 'sm:text-3xl');
+    expect(screen.queryByRole('link', { name: 'All conversations' })).toBeNull();
+  });
+
   it('keeps the usual page, with its footer, for the list alone', () => {
     renderPage(null);
 

@@ -169,6 +169,20 @@ describe('AppLayout for a visitor (#1387)', () => {
   });
 });
 
+describe('"Skip to content" (#1598)', () => {
+  it.each([
+    ['a visitor', null],
+    ['a member', { cuid: 'u1', name: 'Ada', email: 'ada@example.com', avatar_url: null }],
+  ])('is the first stop of the keyboard for %s, before the bars', async (_who, user) => {
+    page.user = user;
+    renderLayout();
+
+    await userEvent.tab();
+
+    expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveFocus();
+  });
+});
+
 describe('the bars of the page on a phone (#1873)', () => {
   // jsdom has no layout: the classes are what a test can see
   it.each([

@@ -37,6 +37,7 @@ export * from './markdown-format';
 export * from './NavItem';
 export * from './NewDot';
 export * from './NoAccessPanel';
+export * from './PageHeading';
 export * from './DropdownMenu';
 export * from './PasswordInput';
 export * from './QuestionBanner';

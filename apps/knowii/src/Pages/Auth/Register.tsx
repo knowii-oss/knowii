@@ -55,7 +55,7 @@ export default function RegisterPage({ turnstileSiteKey = null, status = null }:
     return (
       <>
         <Head title="Register" />
-        <AuthenticationCard>
+        <AuthenticationCard title="Register">
           <div className="flex flex-col gap-4">
             <p role="status" className="text-sm font-medium text-success">
               {status}
@@ -73,7 +73,7 @@ export default function RegisterPage({ turnstileSiteKey = null, status = null }:
   return (
     <>
       <Head title="Register" />
-      <AuthenticationCard>
+      <AuthenticationCard title="Register">
         <OpenIdConnectButton />
         <form ref={fields} onSubmit={submit}>
           {/* Name */}
