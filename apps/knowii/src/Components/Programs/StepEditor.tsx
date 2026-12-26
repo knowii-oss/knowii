@@ -5,14 +5,9 @@ import { characterCount, MAX_LENGTH_PROGRAM_STEP_ONLY_IF, MAX_LENGTH_PROGRAM_STE
 import { FaArrowDown, FaArrowUp, FaArrowUpRightFromSquare, FaChevronDown, FaLock, FaTrash, FaTriangleExclamation } from 'react-icons/fa6';
 import { Button, CharacterCount, Checkbox, cn, InputError, InputLabel, Select, TextInput } from '@/Components/ui';
 import type { EditStep, StepError, StepField } from './path-editor';
-import { nameOf, titleOf, webAddressIn } from './path-editor';
+import { nameOf, numbersOf, titleOf, webAddressIn } from './path-editor';
 import { hostOf } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
-
-/**
- * A title of this many characters fits beside the buttons of its row on a phone of 360 px
- */
-const SHORT_TITLE = 15;
 
 export interface StepEditorProps {
   community: Pick<Community, 'slug'>;
@@ -67,7 +62,6 @@ export function StepEditor({
   const about = step.gone
     ? PROGRAM_WORDS.aboutStep(step.type, null)
     : `${PROGRAM_WORDS.aboutStep(step.type, step.minutes === '' ? null : Number(step.minutes), host)}${step.minutes === '' ? ', no time yet' : ''}`;
-  const isShort = characterCount(title) <= SHORT_TITLE;
 
   const move = (by: 'up' | 'down'): ReactNode => (
     <Button
@@ -88,7 +82,6 @@ export function StepEditor({
       <div
         className={cn(
           'relative grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-start gap-x-3 px-3 pt-3 pb-1 @xl:grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] @xl:items-center @xl:px-4 @xl:py-2',
-          isShort && 'pb-3',
           !open && 'transition-colors hover:bg-overlay/5',
         )}
       >
@@ -101,7 +94,7 @@ export function StepEditor({
         >
           {step.gone ? <FaTriangleExclamation className="size-4" /> : step.canOpen ? number : <FaLock className="size-3.5" />}
         </span>
-        <div className={cn('min-w-0 pt-0.5 @xl:col-span-1 @xl:pt-0', !isShort && 'col-span-2')}>
+        <div className="col-span-2 min-w-0 pt-0.5 @xl:col-span-1 @xl:pt-0">
           <button
             type="button"
             id={stepTitleId(step)}
@@ -134,13 +127,8 @@ export function StepEditor({
           {error !== undefined && !open && <p className="text-sm text-danger-text">{error.text}</p>}
         </div>
         <p className="col-start-2 self-center text-sm wrap-anywhere text-muted @xl:col-start-3 @xl:row-start-1">{about}</p>
-        <div
-          className={cn(
-            above,
-            '-mr-1 flex items-center @xl:col-start-4 @xl:row-start-1',
-            isShort && 'col-start-3 row-span-2 row-start-1 -mt-1 @xl:row-span-1 @xl:mt-0',
-          )}
-        >
+        {/* On a narrow list, below the title: each row is then the same, whatever the length of its title */}
+        <div className={cn(above, '-mr-1 flex items-center @xl:col-start-4 @xl:row-start-1')}>
           {move('up')}
           {move('down')}
           <FaChevronDown
@@ -193,10 +181,12 @@ function StepFields({ panelId, community, step, index, steps, error, onClose, on
   const errorOf = (field: StepField) => (error?.field === field ? error.text : undefined);
   const describedBy = (field: StepField, ...ids: string[]) =>
     [...(errorOf(field) === undefined ? [] : [`${id(field)}-error`]), ...ids].join(' ') || undefined;
-  const others = steps.filter((other) => other.key !== step.key);
+  // With the number that the members see, a step is easy to find in a long list
+  const numbers = numbersOf(steps);
+  const others = steps.flatMap((other, at) => (other.key === step.key ? [] : [{ name: nameOf(other), number: numbers[at] ?? null }]));
   const places = [
     { value: '0', label: 'First' },
-    ...others.map((other, at) => ({ value: String(at + 1), label: `After: ${nameOf(other)}` })),
+    ...others.map(({ name, number }, at) => ({ value: String(at + 1), label: `After: ${number === null ? '' : `${number}. `}${name}` })),
   ];
   const hasNumber = /\b(step|part|lesson|stage)\s*\d|^\s*\d+\s*[.):-]/i.test(step.ownTitle);
   const titleLength = characterCount(step.ownTitle);

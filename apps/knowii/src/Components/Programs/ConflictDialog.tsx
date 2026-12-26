@@ -2,7 +2,7 @@ import type { Community, Program } from '@knowii/common';
 import { PROGRAM_URL } from '@knowii/common';
 import { Button, Dialog } from '@/Components/ui';
 import type { ProgramDraft } from './path-editor';
-import { changedParts, differences, mergeMine, nameOf, partNames, yoursOf } from './path-editor';
+import { changedParts, differences, mergeMine, nameOf, partNames, undoneSteps, yoursOf } from './path-editor';
 
 export interface ConflictDialogProps {
   community: Pick<Community, 'slug'>;
@@ -122,8 +122,11 @@ export function ConflictDialog({ community, program, open, saved, mine, theirs, 
           <p className="mt-2 font-bold">Changed here and in the other place: {partNames(both)}</p>
           <p className="mt-1">
             &quot;Replace with mine&quot; keeps yours, and the other one is gone.
-            {both.includes('steps') && ' The steps that were added there go, and the steps that were removed there come back.'} The other
-            changes stay.
+            {both.includes('steps') &&
+              undoneSteps(saved, mine, theirs)
+                .map((sentence) => ` ${sentence}`)
+                .join('')}{' '}
+            The other changes stay.
           </p>
           {lost.length > 0 && (
             <p className="mt-1">

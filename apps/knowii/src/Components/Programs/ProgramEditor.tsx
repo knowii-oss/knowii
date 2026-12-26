@@ -69,6 +69,14 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
     });
   };
 
+  // The last step opens under the save bar: the person must see that something opened
+  const openAt = (key: string | null) => {
+    setOpenStep(key);
+    if (key !== null) {
+      requestAnimationFrame(() => document.getElementById(stepTitleId({ key }))?.closest('li')?.scrollIntoView({ block: 'nearest' }));
+    }
+  };
+
   const goTo = (place: EditorPlace) => {
     if (typeof place === 'object') {
       setView('edit');
@@ -188,12 +196,13 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
     <div className="readable-width flex flex-col gap-6">
       <LeaveGuard when={editor.dirty} onDiscard={kept.forget} />
       {kept.isThere && (
+        // Sticky: the browser goes back to the scroll position of before the reload, and the question must be in view there
         <div
           ref={question}
           role="region"
           tabIndex={-1}
           aria-labelledby={`${id}-kept`}
-          className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-well p-3"
+          className="sticky top-0 z-30 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-well p-3 shadow-lg"
         >
           <p id={`${id}-kept`} className="min-w-0 grow font-bold">
             You have changes that are not saved.
@@ -279,7 +288,7 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
             openStep={openStep}
             errors={editor.stepErrors}
             missing={missingAt('steps')}
-            onOpenStep={setOpenStep}
+            onOpenStep={openAt}
             onEdit={(step, changes) => editor.changePath({ do: 'edit', key: step.key, changes })}
             onPlace={place}
             onRemove={remove}

@@ -152,7 +152,7 @@ export function SaveBar(props: SaveBarProps) {
           <p role="status" className="flex min-w-0 items-start gap-2 wrap-anywhere">
             {status}
           </p>
-          {undoText !== undefined && note?.kind !== 'error' && (
+          {undoText !== undefined && (
             <Button
               size="sm"
               variant="ghost"

@@ -240,6 +240,15 @@ describe('after a save', () => {
     expect(now).toEqual(saved);
     expect(now.words.title).toBe('Notes');
     expect(changedParts(saved, now)).toEqual([]);
+    // Where the time comes from: the help under "Minutes" says the same after the save
+    expect(saved.steps[0]).toMatchObject({ minutes: '10', textMinutes: 4 });
+    expect(saved.steps[1]).not.toHaveProperty('textMinutes');
+    expect(
+      afterSave(saved, { ...saved, steps: saved.steps.map((step) => ({ ...step, minutes: '7' })) }, answer).now.steps[0],
+    ).toMatchObject({
+      minutes: '7',
+      textMinutes: 4,
+    });
   });
 
   it('keeps what the person wrote, moved and added while the save ran', () => {
