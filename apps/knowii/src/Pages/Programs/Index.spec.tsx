@@ -158,6 +158,22 @@ describe('the programs of a community (#1862)', () => {
     expect(screen.queryByText('Not open for you yet')).toBeNull();
   });
 
+  it('says to the people who write the programs that no group can start a program (#1867)', () => {
+    const forGroups = { state: 'published', door: 'groups' } as const;
+    show(
+      [
+        listed('one', 'Without a group', { ...forGroups, access_groups: [] }),
+        listed('two', 'With a group', { ...forGroups, access_groups: [{ cuid: 'g1', name: 'Gold' }] }),
+        listed('three', 'For a reader of the API', { ...forGroups, access_groups: null }),
+        listed('four', 'For everybody', { state: 'published', door: 'members', access_groups: [] }),
+      ],
+      true,
+    );
+    expect(
+      screen.getAllByText('No group can start this program.').map((line) => line.closest('li')?.querySelector('h2, h3')?.textContent),
+    ).toEqual(['Without a group']);
+  });
+
   it('opens the drafts when nothing is published', () => {
     show([listed('draft', 'Still a draft', { state: 'draft' })], true);
 

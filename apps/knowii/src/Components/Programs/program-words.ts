@@ -81,6 +81,7 @@ export const hourText = (at: Date | string, zone?: string | null): string =>
  * nowhere else. The specs read these values.
  */
 export const PROGRAM_WORDS = {
+  noGroup: 'No group can start this program.',
   chooseGroup: 'Choose at least one group, or open the program to every member.',
   title: 'Programs',
   introduction: 'Guided paths through this community. Each one ends with something that you can use.',

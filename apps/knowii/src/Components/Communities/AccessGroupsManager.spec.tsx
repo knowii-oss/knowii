@@ -280,11 +280,26 @@ describe('AccessGroupsManager (#1241)', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Delete Paid members' }));
     const dialog = await screen.findByRole('dialog', { name: 'Delete Paid members?' });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect(within(dialog).queryByText(/can start/)).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete the group' }));
 
     await waitFor(() => expect(destroy).toHaveBeenCalledWith('c1', 'g1'));
     // Its row goes with the next load: the title gets the focus, because no other group is there
     await waitFor(() => expect(screen.getByText('Access groups', { selector: '#access-groups-title' })).toHaveFocus());
+  });
+
+  it('names the programs that the people of the group can start, before its delete (#1867)', async () => {
+    const programs = [
+      { cuid: 'p1', title: 'Notes that work', slug: 'notes', state: 'published' as const },
+      { cuid: 'p2', title: 'A tour', slug: 'tour', state: 'draft' as const },
+    ];
+    vi.spyOn(knowiiApiClient.communities.accessGroups, 'list').mockResolvedValue({ ok: true, message: '', data: [{ ...paid, programs }] });
+    renderManager();
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete Paid members' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Delete Paid members?' }));
+    const list = within(dialog.getByRole('list', { name: 'People of this group can start these programs:' }));
+    expect(list.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Notes that work ', 'A tour Draft']);
+    expect(dialog.getByText(/^People who started a program go on with it/)).toBeVisible();
   });
 
   it('says that nothing undoes the delete, and shows the refusal of the server in the question (#1577)', async () => {
@@ -298,7 +313,7 @@ describe('AccessGroupsManager (#1241)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Delete Paid members' }));
     const dialog = await screen.findByRole('dialog', { name: 'Delete Paid members?' });
     expect(dialog).toHaveAccessibleDescription(/ This cannot be undone\.$/);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete the group' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Not allowed');
   });
@@ -760,7 +775,7 @@ describe('AccessGroupsManager and the setting "New members" (#1398, design 6.1)'
       ['Edit Free tier', 'Edit Free tier', 'Save'],
       ['Entitlement rules of Free tier', 'Entitlement rules of Free tier', 'Save'],
       ['Space groups of Free tier', 'Space groups of Free tier', 'Save'],
-      ['Delete Free tier', 'Delete Free tier?', 'Delete'],
+      ['Delete Free tier', 'Delete Free tier?', 'Delete the group'],
     ];
     for (const [index, [button, dialogName, action]] of steps.entries()) {
       await userEvent.click(await screen.findByRole('button', { name: button }));
