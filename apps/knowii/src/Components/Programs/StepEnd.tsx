@@ -143,6 +143,8 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
   );
   const isAtTheEnd = goesOn === null;
   const isEndHere = isAtTheEnd && !isDone(here);
+  // At the end, and after a mark that did not work, a button above does it
+  const hasMark = isDone(step) || !((isEndHere && here === step) || unmarked.includes(step.cuid));
 
   return (
     <section ref={box} aria-label={PROGRAM_WORDS.goOn} className="@container mt-4 flex flex-col gap-4 border-t border-border pt-6">
@@ -214,11 +216,10 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
       ))}
       {!(isAtTheEnd && !isEndHere) && <Passed community={community} program={program} steps={passed} />}
 
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
-        {/* One button that keeps its place and its focus when the step changes state. At the end, and after a mark that did not
-            work, the button above does it */}
-        <div className="flex items-center gap-2 empty:hidden">
-          <p role="status" className={cn(isDone(step) && 'flex items-center gap-2 font-bold')}>
+      <div className="flex flex-wrap items-center gap-y-1">
+        {/* One button that keeps its place and its focus when the step changes state */}
+        <div className={cn('flex items-center', hasMark && 'mr-6')}>
+          <p role="status" className={cn(isDone(step) && 'mr-2 flex items-center gap-2 font-bold')}>
             {isDone(step) && (
               <>
                 <FaCircleCheck aria-hidden="true" className="shrink-0 text-success" />
@@ -226,7 +227,7 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
               </>
             )}
           </p>
-          {(isDone(step) || !((isEndHere && here === step) || unmarked.includes(step.cuid))) && (
+          {hasMark && (
             <Button
               variant={isDone(step) ? 'ghost' : 'secondary'}
               size={isDone(step) ? 'sm' : 'md'}
