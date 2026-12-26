@@ -321,7 +321,7 @@ The body of `PUT .../path` is `{"stages": [{"steps": [...]}]}`, in the order of 
 3. A stage or a step that is not in the body goes.
 4. A target is a page that you can read. A page that you cannot read, a page of another community and a page that does not exist get the same 422. A section heading is not a step, and a page is a step of a program once.
 
-`PATCH` and `PUT .../path` take `expected_version`, the `version` that you read. When the stored one is another one, nothing is saved, and the 409 holds the program of now in `data`. Without it, the request replaces what is stored. The refusals come in this order: 404 for a program that you do not see, with the body of one that does not exist; 403 without the right; 400 for the shape of the body and 422 for a limit; 409; 422 for a rule, on its place (`stages.0.steps.3.target`).
+`PATCH` and `PUT .../path` take `expected_version`, the `version` that you read. When the stored one is another one, nothing is saved, and the 409 holds the program of now in `data`. Without it, the request replaces what is stored. A request that changes nothing gives 200 and keeps the `version`. The refusals come in this order: 404 for a program that you do not see, with the body of one that does not exist; 403 without the right; 400 for the shape of the body and 422 for a limit; 409; 422 for a rule, on its place (`stages.0.steps.3.target`).
 
 ## Notifications, follows and levels
 

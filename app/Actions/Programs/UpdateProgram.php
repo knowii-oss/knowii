@@ -31,8 +31,11 @@ class UpdateProgram implements UpdatesPrograms
             $stored = ProgramInputRules::lock($program, $expectedVersion);
             $stored->fill($validated);
             ProgramPublication::ensureStaysPublished($stored);
-            $stored->version++;
-            $stored->save();
+            // A request that changes nothing: another person keeps the version that they read
+            if ($stored->isDirty()) {
+                $stored->version++;
+                $stored->save();
+            }
 
             return $stored;
         });

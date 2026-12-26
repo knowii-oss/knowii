@@ -5,6 +5,7 @@ namespace App\Actions\Programs;
 use App\Contracts\Programs\SavesProgramPaths;
 use App\Enums\KnowiiPageKind;
 use App\Enums\KnowiiProgramStepKind;
+use App\Enums\KnowiiSpaceType;
 use App\Exceptions\BusinessException;
 use App\Exceptions\ConflictException;
 use App\Models\Page;
@@ -83,14 +84,19 @@ class SaveProgramPath implements SavesProgramPaths
             // The rows that go make room first: two steps can then exchange their pages
             $kept = array_filter(array_map(static fn (array $planned): ?int => $planned['stored']?->id, $plan));
             ProgramStep::query()->where('program_id', $stored->id)->whereKeyNot(array_values($kept))->delete();
-            $stageIds = self::writeStages($stored, $path['stages'], $stages);
-            self::writeSteps($stored, $plan, $stageIds);
+            $writtenStages = self::writeStages($stored, $path['stages'], $stages);
+            $stageIds = array_map(static fn (ProgramStage $stage): int => $stage->id, $writtenStages);
+            $writtenSteps = self::writeSteps($stored, $plan, $stageIds);
             // Last: a step can move out of a stage that goes
             ProgramStage::query()->where('program_id', $stored->id)->whereKeyNot($stageIds)->delete();
 
             ProgramPublication::ensureStaysPublished($stored);
-            $stored->version++;
-            $stored->save();
+            // The same path again is no change: another person keeps the version that they read
+            $removed = $steps->whereNotIn('id', $kept)->isNotEmpty() || $stages->whereNotIn('id', $stageIds)->isNotEmpty();
+            if ($removed || array_any([...$writtenStages, ...$writtenSteps], static fn (ProgramStage|ProgramStep $row): bool => $row->wasRecentlyCreated || $row->wasChanged())) {
+                $stored->version++;
+                $stored->save();
+            }
 
             return $stored;
         }, self::ATTEMPTS);
@@ -192,12 +198,12 @@ class SaveProgramPath implements SavesProgramPaths
             return new Collection;
         }
 
-        $pages = Page::query()->select(Page::LIST_COLUMNS)->where('community_id', $program->community_id)->whereIn('cuid', $cuids)->orderBy('id')->lock('for key share')->get();
-        $spaces = Space::query()->whereKey($pages->pluck('space_id')->unique()->all())->get();
+        $spaces = Space::query()->where('community_id', $program->community_id)->whereIn('type', [KnowiiSpaceType::Pages, KnowiiSpaceType::Course])->get();
         $spaces->each(static fn (Space $space) => $space->setRelation('community', $program->community));
         $readable = ReadableSpaces::among($user, $spaces);
 
-        return $pages->filter(static fn (Page $page): bool => $readable->has($page->space_id))->keyBy('cuid');
+        return Page::query()->select(Page::LIST_COLUMNS)->where('community_id', $program->community_id)->whereIn('space_id', $readable->modelKeys())->whereIn('cuid', $cuids)
+            ->orderBy('id')->lock('for key share')->get()->keyBy('cuid');
     }
 
     /**
@@ -215,11 +221,11 @@ class SaveProgramPath implements SavesProgramPaths
     /**
      * @param  list<StageEntry>  $entries
      * @param  Collection<string, ProgramStage>  $stages  By cuid
-     * @return list<int> The ids of the stages, in the order of the entries
+     * @return list<ProgramStage> In the order of the entries
      */
     private static function writeStages(Program $program, array $entries, Collection $stages): array
     {
-        $ids = [];
+        $written = [];
         foreach ($entries as $position => $entry) {
             $stage = $stages->get($entry['cuid'] ?? '') ?? new ProgramStage(['community_id' => $program->community_id, 'program_id' => $program->id]);
             $stage->position = $position;
@@ -229,20 +235,22 @@ class SaveProgramPath implements SavesProgramPaths
                 }
             }
             $stage->save();
-            $ids[] = $stage->id;
+            $written[] = $stage;
         }
 
-        return $ids;
+        return $written;
     }
 
     /**
      * @param  list<PlannedStep>  $plan
      * @param  list<int>  $stageIds
+     * @return list<ProgramStep>
      *
      * @throws BusinessException
      */
-    private static function writeSteps(Program $program, array $plan, array $stageIds): void
+    private static function writeSteps(Program $program, array $plan, array $stageIds): array
     {
+        $written = [];
         foreach ($plan as ['place' => $place, 'stage' => $stage, 'position' => $position, 'entry' => $entry, 'stored' => $stored, 'page' => $page]) {
             $step = $stored ?? new ProgramStep([
                 'community_id' => $program->community_id,
@@ -272,7 +280,10 @@ class SaveProgramPath implements SavesProgramPaths
             self::ensure($step->kind !== KnowiiProgramStepKind::Link || $step->title !== null, $place.'.title', self::LINK_WITHOUT_TITLE);
 
             $step->save();
+            $written[] = $step;
         }
+
+        return $written;
     }
 
     /**
