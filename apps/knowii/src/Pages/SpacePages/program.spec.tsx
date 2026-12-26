@@ -1043,6 +1043,17 @@ describe('the last mark, wherever its step is in the path', () => {
     expect(screen.queryByText(others)).toBeNull();
   });
 
+  it('is a message on a step of another program', async () => {
+    const wait = later();
+    vi.spyOn(programs, 'markStep').mockReturnValue(wait.promise);
+    const { rerender } = show([A, F], 'a', ['f']);
+    await markIt();
+    rerender(elsewhere);
+    rerender(pageOf({ ...withDone([B, D]), cuid: 'p2', title: 'A calm week' }, 'b'));
+    await wait.answer(good(withDone([A, F], ['a', 'f'])));
+    expect(await screen.findByText('You completed this program.')).toBeInTheDocument();
+  });
+
   it('is there once when the page that the person opened shows it', async () => {
     const wait = later();
     vi.spyOn(programs, 'markStep').mockReturnValue(wait.promise);
