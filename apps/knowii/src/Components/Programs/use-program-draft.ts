@@ -90,6 +90,8 @@ const stateOf = (program: Program | null): ProgramState | null => (program === n
 export const stateWords = (state: ProgramState): string =>
   state === 'draft' ? 'This program was set back to draft in another place.' : 'This program was published in another place.';
 
+const VERSION_OF_NOW = 'This program was changed in another place: this is the version of now';
+
 function firstOf(errors: ReadonlyMap<string, StepError>): EditorPlace | undefined {
   const [first] = errors;
   return first && { step: first[0], field: first[1].field };
@@ -229,11 +231,15 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
   /**
    * The address and the page of the history follow the save: a reload and "Back" show the program as it is saved
    */
-  const stayOn = (saved: Program) => {
-    const url = route(EDIT_PROGRAM_URL, { communitySlug: community.slug, programSlug: saved.slug });
-    addressOfNewItem(window.location.pathname, url);
-    router.replace({ url, props: (current) => ({ ...current, program: saved }), preserveState: true, preserveScroll: true });
-  };
+  const { slug: communitySlug } = community;
+  const stayOn = useCallback(
+    (saved: Program) => {
+      const url = route(EDIT_PROGRAM_URL, { communitySlug, programSlug: saved.slug });
+      addressOfNewItem(window.location.pathname, url);
+      router.replace({ url, props: (current) => ({ ...current, program: saved }), preserveState: true, preserveScroll: true });
+    },
+    [communitySlug],
+  );
 
   // The shell loads the program again after a live event. Without changes of the person, the page shows the new version. With
   // changes, nothing moves under their hands, and the next save says what another manager changed. Only the state is shown at
@@ -278,13 +284,26 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
       now === shown
         ? { again: 'loaded' }
         : {
-            text:
-              newState !== null && isSame ? stateWords(newState) : 'This program was changed in another place: this is the version of now',
+            text: newState !== null && isSame ? stateWords(newState) : VERSION_OF_NOW,
             again: isSame ? 'loaded' : undefined,
           },
     );
     // `busy`: a version that came during a save is looked at when the save is over
   }, [program, base, dirty, busy, theirs, show]);
+
+  // After a conflict and "Go on editing", the person can take back all that they changed. Then nothing is left to choose, and
+  // the page shows the version of now and says it: "Everything is saved" is never about a version that is gone
+  useEffect(() => {
+    if (theirs === null || dirty || conflictOpen || running.current) {
+      return;
+    }
+    const isNewer = program !== null && program.cuid === theirs.cuid && (program.version ?? 0) > (theirs.version ?? 0);
+    const now = isNewer ? program : theirs;
+    const { saved } = afterSave(base.draft, base.draft, draftOf(now));
+    setTheirs(null);
+    show({ program: now, draft: saved }, saved, { text: VERSION_OF_NOW });
+    stayOn(now);
+  }, [theirs, dirty, conflictOpen, busy, program, base, show, stayOn]);
 
   const fail = (text: string, place?: EditorPlace) => {
     setNote({ kind: 'error', text });
@@ -524,9 +543,14 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     setAsked(false);
     setNote(null);
     stayOn(draftAgain);
-    showToast({ severity: 'success', summary: 'Back to draft. The members do not see it any more.' });
     return undefined;
   };
+
+  /**
+   * The bar says it, as for a publication: a message would cover the bar. What came in the meantime is newer, so it stays
+   */
+  const sayBackToDraft = () =>
+    setNote((was) => was ?? { kind: 'saved', text: savedWords('Back to draft. The members do not see it any more.', base.draft) });
 
   /**
    * The text is why it did not work
@@ -586,6 +610,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
       resolve: saveOverTheirs,
     },
     unpublish,
+    sayBackToDraft,
     remove,
   };
 }

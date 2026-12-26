@@ -46,8 +46,9 @@ export function ProgramAction({ community, program, follow }: ProgramActionProps
   );
   if (progress.completed_at) {
     const fresh = progress.new_steps ?? 0;
-    const openAgain = total - done - fresh;
-    const news = [...(fresh > 0 ? [PROGRAM_WORDS.newSteps(fresh)] : []), ...(openAgain > 0 ? [PROGRAM_WORDS.openAgain(openAgain)] : [])];
+    const left = total - done;
+    // "3 steps are left. 1 step is new since then.": the first number has the new ones too
+    const news = [...(left > fresh ? [PROGRAM_WORDS.stillLeft(left)] : []), ...(fresh > 0 ? [PROGRAM_WORDS.newSteps(fresh)] : [])];
     return (
       <div className="flex flex-col items-start gap-4">
         <div className="flex items-start gap-3">
@@ -92,15 +93,15 @@ export function ProgramAction({ community, program, follow }: ProgramActionProps
 
 /**
  * Before the start: the button, what the person did already, how long the first step takes, and who sees the progress. When no
- * step is open, there is nothing to start: the way in. The editor shows it without `follow`, and the button then does nothing
+ * step is open, there is nothing to start: the way in, or nothing without a step. The editor shows it without `follow`, and the button then does nothing
  */
 export function BeforeStart({ community, program, follow }: Omit<ProgramActionProps, 'follow'> & { follow?: ProgramFollow | undefined }) {
   const noteId = useId();
   const total = program.counts.steps;
   const done = program.progress?.done ?? 0;
   const minutes = nextStepOf(program)?.minutes ?? null;
-  if (total > 0 && !hasOpenStep(program)) {
-    return <WayIn community={community} program={program} />;
+  if (!hasOpenStep(program)) {
+    return total > 0 ? <WayIn community={community} program={program} /> : null;
   }
   return (
     <div className="flex flex-col items-start gap-2">

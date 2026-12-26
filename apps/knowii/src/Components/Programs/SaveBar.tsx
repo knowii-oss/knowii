@@ -101,6 +101,8 @@ export function SaveBar(props: SaveBarProps) {
   }, []);
 
   const isError = note?.kind === 'error';
+  // What to do comes after a sentence: on a phone, below it
+  const wraps = isError || onShowConflict !== undefined;
   const status: ReactNode =
     note !== null ? (
       <>
@@ -149,9 +151,8 @@ export function SaveBar(props: SaveBarProps) {
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 in-[[inert]]:opacity-50">
-        {/* An error is a sentence, and what to do comes after it: on a phone, below it */}
-        <div className={cn('flex min-h-8 min-w-0 grow basis-60 items-center gap-x-3 text-sm', isError && 'flex-wrap')}>
-          <p role="status" className={cn('flex min-w-0 items-start gap-2 wrap-anywhere', isError && 'flex-1 basis-40')}>
+        <div className={cn('flex min-h-8 min-w-0 grow basis-60 items-center gap-x-3 text-sm', wraps && 'flex-wrap')}>
+          <p role="status" className={cn('flex min-w-0 items-start gap-2 wrap-anywhere', wraps && 'flex-1 basis-40')}>
             {status}
           </p>
           {undoText !== undefined && (
@@ -163,7 +164,9 @@ export function SaveBar(props: SaveBarProps) {
               aria-keyshortcuts="Control+Z Meta+Z"
               onClick={onUndo}
             >
-              Undo<span className="sr-only">: {undoText}</span>
+              Undo
+              {/* Beside an error, the bar does not say the last change any more: "Undo" says what it takes back */}
+              <span className={isError ? 'max-w-60 truncate max-sm:sr-only' : 'sr-only'}>: {undoText}</span>
             </Button>
           )}
           {onShowConflict !== undefined && (

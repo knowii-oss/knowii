@@ -467,7 +467,8 @@ export function previewOf({ words, steps }: ProgramDraft, stored: Program | null
     published_at: null,
     created_at: stored?.created_at ?? new Date(),
     updated_at: stored?.updated_at ?? new Date(),
-    can_start: true,
+    // The rule of the server for a member: a program that is published, and that has a step that counts
+    can_start: counting.length > 0 && stored?.state !== 'archived',
     progress: {
       started_at: null,
       completed_at: null,

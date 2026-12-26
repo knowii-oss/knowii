@@ -58,6 +58,7 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
   const [added, setAdded] = useState<OptionalWord[]>([]);
   const [deleting, setDeleting] = useState(false);
   const [unpublishing, setUnpublishing] = useState(false);
+  const wentToDraft = useRef(false);
   const focusAfterRender = useFocusAfterRender();
   // The picker is a window: what gets the focus after it waits until it is closed
   const afterPicker = useRef<string | null>(null);
@@ -352,7 +353,7 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
         onRepair={(line) => goTo(line.at)}
         onSave={() => void editor.save(false)}
         onPublish={() => void editor.save(true)}
-        onShowConflict={conflict.theirs !== null && editor.note?.kind === 'error' ? conflict.show : undefined}
+        onShowConflict={conflict.theirs !== null ? conflict.show : undefined}
       />
 
       <StepPicker
@@ -393,6 +394,13 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
         // Another manager can take it back meanwhile
         open={unpublishing && state === 'published'}
         onClose={() => setUnpublishing(false)}
+        onAfterClose={() => {
+          if (wentToDraft.current) {
+            wentToDraft.current = false;
+            // The window gives the page back in this turn, and a screen reader hears nothing of a page behind a window
+            window.setTimeout(editor.sayBackToDraft, 0);
+          }
+        }}
         title={PROGRAM_WORDS.backToDraftTitle}
         description={PROGRAM_WORDS.backToDraftText}
         confirmLabel={PROGRAM_WORDS.backToDraft}
@@ -400,6 +408,7 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
         onConfirm={async () => {
           const error = await editor.unpublish();
           if (error === undefined) {
+            wentToDraft.current = true;
             setUnpublishing(false);
           }
           return error;

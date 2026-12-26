@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { ApiReplaceResult, Program, ProgramChanges, ProgramInput, ProgramStep, ProgramTarget } from '@knowii/common';
@@ -481,6 +481,22 @@ describe('the steps', () => {
     expect(title()).toHaveValue('Notes that work for you');
   });
 
+  it.each([
+    ['without a step', [], false],
+    ['with optional steps only', [managed('a', { required: false })], false],
+    ['with a required step', [managed('a')], true],
+  ])('offers a start only for a program that can be published: %s', async (_what, steps, can) => {
+    const { user } = open(stored(steps));
+    await user.click(screen.getByRole('radio', { name: 'As a member' }));
+    expect(screen.queryAllByRole('button', { name: 'Start this program' })).toHaveLength(can ? 1 : 0);
+  });
+
+  it('offers no start for an archived program', async () => {
+    const { user } = open(stored([managed('a')], { state: 'archived' }));
+    await user.click(screen.getByRole('radio', { name: 'As a member' }));
+    expect(screen.queryByRole('button', { name: 'Start this program' })).toBeNull();
+  });
+
   it('shows the way in as a member sees it when no step is open', async () => {
     const { user } = open(stored([closed('x')]));
     await user.click(screen.getByRole('radio', { name: 'As a member' }));
@@ -773,12 +789,32 @@ describe('the life of a program', () => {
     expect(calls.unpublish).not.toHaveBeenCalled();
   });
 
+  it('goes back to draft: the bar says it when the window is gone, and no message covers it', async () => {
+    const { user } = open(stored([managed('a')], { state: 'published' }));
+    await backToDraft(user);
+    await saysOnly('Back to draft. The members do not see it any more.');
+    // A screen reader hears nothing of a page behind a window
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(status().closest('[inert], [aria-hidden=true]')).toBeNull();
+    expect(screen.getAllByText('Back to draft. The members do not see it any more.')).toHaveLength(1);
+    // The bar does not say it again after the same window with "Cancel"
+    await user.click(button('Publish'));
+    await saysOnly('Published');
+    await user.type(title(), '!');
+    await user.click(button('More for this program'));
+    await user.click(await screen.findByRole('menuitem', { name: 'Back to draft' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await windowIsGone();
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(status()).toHaveTextContent('Not saved yet');
+  });
+
   it('goes back to draft, and what is not saved stays', async () => {
     const { user } = open(stored([managed('a')], { state: 'published' }));
     expect(screen.getByText('Members see each change that you save.')).toBeInTheDocument();
     await user.type(title(), '!');
     await backToDraft(user);
-    expect(await screen.findByText('Back to draft. The members do not see it any more.')).toBeInTheDocument();
+    await saysOnly('Back to draft. The members do not see it any more. Your last changes are not saved yet');
     expect(button('Publish')).toBeInTheDocument();
     expect(title()).toHaveValue('Notes that work!');
   });
@@ -969,6 +1005,12 @@ describe('a live version at a bad moment', () => {
     expect(title()).toHaveValue('Notes that work');
     await answer();
     await waitFor(() => expect(title()).toHaveValue('Another title'));
+    if (works) {
+      await windowIsGone();
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+      // What came last
+      expect(status()).toHaveTextContent('This program was changed in another place: this is the version of now');
+    }
   });
 
   it('does not move the page while a conflict waits for its answer', async () => {
@@ -1058,6 +1100,79 @@ describe('the state, when another manager changes it', () => {
   });
 });
 
+describe('after "Go on editing" in a conflict', () => {
+  const inConflict = async () => {
+    const page = open(three());
+    server = { ...server, version: 5, outcome: 'ten notes' };
+    await page.user.click(button('Move down: Step a'));
+    await page.user.click(button('Save the draft'));
+    await page.user.click(await screen.findByRole('button', { name: 'Go on editing' }));
+    await windowIsGone();
+    return page;
+  };
+  const NOW = 'This program was changed in another place: this is the version of now';
+
+  it('keeps the way to the other version, whatever the bar says', async () => {
+    const { user } = await inConflict();
+    await user.type(title(), '!');
+    expect(status()).not.toHaveTextContent('Not saved: this program was changed');
+    await user.click(button('See what changed'));
+    const dialog = within(await screen.findByRole('dialog', { name: 'This program was changed in another place' }));
+    expect(dialog.getByText('ten notes')).toBeInTheDocument();
+  });
+
+  it.each(['the button', 'Ctrl+Z'])('shows the version of now when "Undo" took back the last change: %s', async (way) => {
+    const { user, rerender } = await inConflict();
+    if (way === 'the button') {
+      await user.click(button('Undo: moving Step a'));
+    } else {
+      button('More for this program').focus();
+      await user.keyboard('{Control>}z{/Control}');
+    }
+
+    await saysOnly(NOW);
+    expect(outcome()).toHaveValue('ten notes');
+    expect(rowTitles()).toEqual(['Step a', 'Step b', 'Step c']);
+    expect(bar().queryByRole('button', { name: 'See what changed' })).toBeNull();
+    expect(routerMock.replace).toHaveBeenLastCalledWith(expect.objectContaining({ url: '/programs.edit/tests/notes-that-work' }));
+    // Now it is true, without a request
+    await user.click(button('Save the draft'));
+    await saysOnly('Everything is saved');
+    expect(calls.update).toHaveBeenCalledOnce();
+    // The next live event shows its version again, and the next save goes from there
+    server = { ...server, version: 6, outcome: 'twelve notes' };
+    rerender(pageOf(server));
+    await waitFor(() => expect(outcome()).toHaveValue('twelve notes'));
+    await user.type(title(), '!');
+    await user.click(button('Save the draft'));
+    await saysOnly('Saved');
+    expect(calls.update.mock.lastCall?.[2]).toEqual({ title: 'Notes that work!', expected_version: 6 });
+  });
+
+  it('shows the newest version when a live event came in between', async () => {
+    const { user, rerender } = await inConflict();
+    server = { ...server, version: 6, outcome: 'twelve notes' };
+    rerender(pageOf(server));
+    expect(outcome()).toHaveValue('a small set of notes that you use each day');
+    await user.click(button('Undo: moving Step a'));
+    await saysOnly(NOW);
+    expect(outcome()).toHaveValue('twelve notes');
+    // The props of the page never go back to the version of the conflict
+    const { props } = routerMock.replace.mock.lastCall?.[0] as { props: (current: object) => { program: Program } };
+    expect(props({}).program.version).toBe(6);
+  });
+
+  it('shows the version of now to a person who changed nothing, and published nothing', async () => {
+    const { user } = open(three());
+    server = { ...server, version: 5, title: 'Another title' };
+    await user.click(button('Publish'));
+    await user.click(await screen.findByRole('button', { name: 'Go on editing' }));
+    await saysOnly(NOW);
+    expect(title()).toHaveValue('Another title');
+    expect(calls.publish).not.toHaveBeenCalled();
+  });
+});
+
 describe('the window of a conflict', () => {
   it('shows the words and the steps of this person where both changed the same', async () => {
     const { user } = open(three());
@@ -1090,6 +1205,18 @@ describe('the window of a conflict', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'This program was changed in another place' }));
     expect(dialog.getByText(/keeps yours/)).toHaveTextContent(
       `"Replace with mine" keeps yours, and the other one is gone. ${words} The other changes stay.`,
+    );
+  });
+
+  it('says nothing about the steps when only the other person changed them', async () => {
+    const { user } = open(three());
+    server = stored([managed('b'), managed('a')], { version: 5, title: 'Their title' });
+    await user.type(title(), '!');
+    await user.click(button('Save the draft'));
+    const dialog = within(await screen.findByRole('dialog', { name: 'This program was changed in another place' }));
+    expect(dialog.getByText('Changed here and in the other place: the title')).toBeInTheDocument();
+    expect(dialog.getByText(/keeps yours/).textContent).toBe(
+      '"Replace with mine" keeps yours, and the other one is gone. The other changes stay.',
     );
   });
 
@@ -1254,8 +1381,14 @@ describe('changes that the tab kept', () => {
     expect(readDraft(key)).toBeNull();
   });
 
-  it('are asked in view, also when the browser goes back to the end of the page, until the person moves', async () => {
+  it.each([
+    ['a key', () => fireEvent.keyDown(window, { key: 'Tab' })],
+    ['the wheel', () => fireEvent.wheel(window)],
+    ['a finger', () => fireEvent.touchStart(window)],
+    ['a pointer', () => fireEvent.pointerDown(window)],
+  ])('are asked in view, also when the browser goes back to the end of the page, until the person moves: %s', async (_what, move) => {
     let see: (entries: { intersectionRatio: number }[]) => void = () => undefined;
+    const observe = vi.fn();
     const disconnect = vi.fn();
     vi.stubGlobal(
       'IntersectionObserver',
@@ -1263,13 +1396,14 @@ describe('changes that the tab kept', () => {
         constructor(callback: typeof see) {
           see = callback;
         }
-        observe = vi.fn();
+        observe = observe;
         disconnect = disconnect;
       },
     );
     try {
       await leaveWithChanges();
-      const { user } = open(three());
+      open(three());
+      expect(observe).toHaveBeenCalledExactlyOnceWith(question());
       const scrolled = vi.mocked(Element.prototype.scrollIntoView);
       scrolled.mockClear();
       see([{ intersectionRatio: 1 }]);
@@ -1277,8 +1411,11 @@ describe('changes that the tab kept', () => {
       see([{ intersectionRatio: 0 }]);
       expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
       expect(scrolled.mock.contexts[0]).toBe(question());
+      // A part of it is not enough
+      see([{ intersectionRatio: 0.5 }]);
+      expect(scrolled).toHaveBeenCalledTimes(2);
       expect(disconnect).not.toHaveBeenCalled();
-      await user.keyboard('{Tab}');
+      move();
       expect(disconnect).toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
