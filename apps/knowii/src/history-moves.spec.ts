@@ -42,7 +42,7 @@ describe('startHistoryMoves (#1582)', () => {
 describe('cameFromHistory (#1864)', () => {
   const visit = (changes: object = {}) => {
     const before = vi.mocked(router.on).mock.calls.find(([name]) => name === 'before')?.[1];
-    before?.({ detail: { visit: { async: false, prefetch: false, ...changes } } } as never);
+    before?.({ detail: { visit: { async: false, ...changes } } } as never);
   };
 
   it('is true after "Back" until the person opens a page, and not for a load in the background', () => {
@@ -53,7 +53,6 @@ describe('cameFromHistory (#1864)', () => {
     move();
     expect(cameFromHistory()).toBe(true);
     visit({ async: true });
-    visit({ prefetch: true });
     expect(cameFromHistory()).toBe(true);
     visit();
     expect(cameFromHistory()).toBe(false);
