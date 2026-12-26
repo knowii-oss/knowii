@@ -56,6 +56,7 @@ class CreateProgramFromCourse implements CreatesProgramsFromCourses
             // The name of a space can be shorter than the title of a program
             'title' => mb_strlen($course->name) < Constants::MIN_LENGTH_PROGRAM_TITLE ? 'The course '.$course->name : $course->name,
             'emoji' => $course->emoji,
+            'description' => $course->description,
             'stages' => $stages,
         ]);
     }
