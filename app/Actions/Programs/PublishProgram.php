@@ -10,19 +10,25 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
 
 class PublishProgram implements PublishesPrograms
 {
     /**
      * Show a program to the members (#1861, ADR 0085): the people who manage the spaces of the community. A second publish
-     * changes nothing. The date is the one of the first publication, and the version stays: the words did not change.
+     * changes nothing. The date is the one of the first publication. With `expected_version`, only the version that the person
+     * read becomes public.
      */
-    final public function publish(User $user, Program $program): Program
+    final public function publish(User $user, Program $program, array $input = []): Program
     {
         Gate::forUser($user)->authorize('manage', [Program::class, $program->community]);
 
-        return DB::transaction(static function () use ($program): Program {
-            $stored = ProgramInputRules::lock($program);
+        /** @var array{expected_version?: int|string} $validated */
+        $validated = Validator::make($input, ProgramInputRules::expectedVersion())->validate();
+        $expectedVersion = $validated[ProgramInputRules::FIELD_EXPECTED_VERSION] ?? null;
+
+        return DB::transaction(static function () use ($program, $expectedVersion): Program {
+            $stored = ProgramInputRules::lock($program, $expectedVersion);
             if ($stored->state === KnowiiProgramState::Published) {
                 return $stored;
             }

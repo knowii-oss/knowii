@@ -359,6 +359,8 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
     );
   };
 
+  const versionOf = ({ version }: Program) => (version === undefined ? {} : { expected_version: version });
+
   // Gives CONFLICT when the window of a conflict is open now
   const send = async (
     sent: ProgramDraft,
@@ -374,7 +376,7 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
         ? await programs.create(community.cuid, { ...input, title: sent.words.title.trim() })
         : await programs.update(community.cuid, from.program.cuid, {
             ...input,
-            ...(from.program.version === undefined ? {} : { expected_version: from.program.version }),
+            ...versionOf(from.program),
           });
 
     if (!result.ok) {
@@ -419,8 +421,16 @@ export function useProgramDraft({ account, community, program, goTo, mayPublish 
       setNote({ kind: 'saved', text: 'Saved as a draft. Not published yet.' });
       return;
     }
-    const published = await programs.publish(community.cuid, saved.cuid);
+    // The version that the person saw and the check read, and no other one
+    const published = await programs.publish(community.cuid, saved.cuid, versionOf(saved));
     if (!published.ok) {
+      const now = published.current;
+      if (published.status === HttpStatus.CONFLICT && now !== undefined) {
+        setTheirs(now);
+        setConflictOpen(true);
+        fail('Saved as a draft. Not published: this program was changed in another place.');
+        return CONFLICT;
+      }
       const [line] = Object.values(published.errors).flat();
       fail(
         published.status === 0

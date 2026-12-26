@@ -136,11 +136,11 @@ function DoorGroups({
 
   const isLoaded = typeof groups !== 'string';
   // A chosen group that is not in the list was deleted meanwhile, or the list is not there: the person still sees it
-  const rows: (ProgramDoorGroup & { members?: number | undefined })[] = [
+  const rows: (ProgramDoorGroup & { members?: number | undefined; isDeleted?: boolean })[] = [
     ...(isLoaded ? groups.map(({ cuid, name, members_count }) => ({ cuid, name, members: members_count })) : []),
-    ...[...atFirst, ...chosen.filter(({ cuid }) => !atFirst.some((group) => group.cuid === cuid))].filter(
-      ({ cuid }) => !isLoaded || !groups.some((group) => group.cuid === cuid),
-    ),
+    ...[...atFirst, ...chosen.filter(({ cuid }) => !atFirst.some((group) => group.cuid === cuid))]
+      .filter(({ cuid }) => !isLoaded || !groups.some((group) => group.cuid === cuid))
+      .map((group) => ({ ...group, isDeleted: isLoaded })),
   ];
   const isChosen = (cuid: string) => chosen.some((group) => group.cuid === cuid);
   const describedBy = isWrong ? `${id}-groups-error` : undefined;
@@ -151,7 +151,7 @@ function DoorGroups({
         <fieldset aria-describedby={describedBy}>
           <legend className="sr-only">The access groups that can start it</legend>
           <ul className="grid grid-cols-1 gap-x-6 @lg:grid-cols-2">
-            {rows.map(({ cuid, name, members }, at) => (
+            {rows.map(({ cuid, name, members, isDeleted }, at) => (
               <li key={cuid}>
                 <label className={CHOICE}>
                   <Checkbox
@@ -167,6 +167,7 @@ function DoorGroups({
                       {name}
                     </span>{' '}
                     {members !== undefined && <span className="text-sm text-muted">{countOf(members, 'member')}</span>}
+                    {isDeleted === true && <span className="text-sm text-muted">deleted</span>}
                   </span>
                 </label>
               </li>

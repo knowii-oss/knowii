@@ -335,7 +335,7 @@ describe('a first program', () => {
         },
       ],
     });
-    expect(calls.publish).toHaveBeenCalledExactlyOnceWith('c1', 'p1');
+    expect(calls.publish).toHaveBeenCalledExactlyOnceWith('c1', 'p1', { expected_version: server.version! - 1 });
     // "Publish" is gone, and the page is now the page of this program
     await waitFor(() => expect(button('Save')).toHaveFocus());
     expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
@@ -1032,6 +1032,29 @@ describe('a publication', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'This program was changed in another place' }));
     expect(dialog.queryByText(/^This program was (published|set back)/)).toBeNull();
     expect(dialog.getByText('Another title')).toBeInTheDocument();
+  });
+
+  it('publishes the version of the page only: a change in between opens the window, and is not published', async () => {
+    const { user } = open(three());
+    calls.publish.mockImplementationOnce(async (_community, _program, { expected_version }) => {
+      expect(expected_version).toBe(server.version);
+      server = { ...server, outcome: 'ten notes', version: (server.version ?? 0) + 1 };
+      return { ...refusal(409, 'Changed'), current: server };
+    });
+    await user.type(title(), '!');
+    await user.click(button('Publish'));
+    const dialog = within(await screen.findByRole('dialog', { name: 'This program was changed in another place' }));
+    expect(dialog.getByText('ten notes')).toBeInTheDocument();
+    expect(status()).toHaveTextContent('Saved as a draft. Not published: this program was changed in another place.');
+    expect(calls.publish).toHaveBeenCalledOnce();
+
+    // The person looks at the new version, and publishes that one
+    await user.click(dialog.getByRole('button', { name: 'Show the new version' }));
+    expect(outcome()).toHaveValue('ten notes');
+    expect(title()).toHaveValue('Notes that work!');
+    await user.click(button('Publish'));
+    await waitFor(() => expect(status()).toHaveTextContent('Published'));
+    expect(calls.publish).toHaveBeenCalledTimes(2);
   });
 
   it('is not stopped for a save of a published program with a step that lost its page', async () => {
@@ -2293,6 +2316,18 @@ describe('the check of the program', () => {
     expect(calls.check).toHaveBeenCalledTimes(2);
     expect(box().queryByText('None of this stops you.')).toBeNull();
     expect(await violations()).toEqual([]);
+  });
+
+  it('is not there for a program without a step, and never says that no group stops nobody', async () => {
+    answerCheck(line('no_group', 'No group can start this program.'));
+    const { unmount } = open(stored([], { door: 'groups', access_groups: [], offer: null }));
+    await waitFor(() => expect(calls.check).toHaveBeenCalled());
+    expect(screen.queryByRole('complementary')).toBeNull();
+    unmount();
+
+    open(stored([managed('a')], { door: 'groups', access_groups: [], offer: null }));
+    await says('People who started it go on.');
+    expect(box().queryByText('None of this stops you.')).toBeNull();
   });
 
   it('leads each line to its place', async () => {

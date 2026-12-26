@@ -78,6 +78,8 @@ class ProgramApiController extends Controller
 
     private const string STAGES_WITH_WORDS = 'The path, with the words of the program in one save: the body of `PUT .../path`, with its rules. Without it, the path stays';
 
+    private const string EXPECTED_VERSION_TO_PUBLISH = 'The `version` that you read. The request answers 409 when the stored one is another one, and nothing is published. Without it, the request publishes what is stored';
+
     private const string EXPECTED_VERSION = 'The `version` that you read before the change. The request answers 409 when the stored one is another one, and nothing is saved. Without it, the request replaces what is stored';
 
     /**
@@ -275,13 +277,15 @@ class ProgramApiController extends Controller
      *
      * @throws AuthenticationException
      */
+    #[BodyParameter('expected_version', description: self::EXPECTED_VERSION_TO_PUBLISH, required: false, type: 'int', example: 3)]
+    #[OpenApiResponse(409, 'The stored version is not the `expected_version`: nothing was published, and `data` holds the program of now', type: 'array{message: string, data: '.ProgramResource::class.'}')]
+    #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
     #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
     #[OpenApiResponse(422, 'The program cannot be published yet: `errors` has a line for each thing that is missing, under `outcome`, `stages`, or the place in a stage, for example `stages.1.result`', type: self::MESSAGE_WITH_ERRORS)]
     final public function publish(Request $request, Community $community, Program $program): JsonResponse
     {
-        $user = self::user($request);
-
-        return self::success('Program published', null, self::withPath($user, app(PublishesPrograms::class)->publish($user, $program)));
+        return self::saved($request, $program, 'Program published', static fn (User $user): Program => app(PublishesPrograms::class)
+            ->publish($user, $program, $request->only([ProgramInputRules::FIELD_EXPECTED_VERSION])));
     }
 
     /**
@@ -304,9 +308,9 @@ class ProgramApiController extends Controller
      * nothing and stops nothing. No line: the check found nothing.
      *
      * The codes: `no_group` (nobody can start it), `nobody_completes` (no group of the door opens every required step),
-     * `closed` (steps that are closed for some of the people who can start), `unknown` (steps that you cannot open, or whose kind
-     * your token does not read: nothing else in the answer is about them), `draft_event`, `cancelled_event`, `past_event`,
-     * `empty_course`, `no_minutes` and `long_start`. A step has the number that the pages give it.
+     * `closed` (steps that are closed for some of the people who can start), `unknown` (required steps that you cannot open, or
+     * whose kind your token does not read: nothing else in the answer is about them), `draft_event`, `cancelled_event`,
+     * `past_event`, `empty_course`, `no_minutes` and `long_start`. A step has the number that the pages give it.
      *
      * @throws AuthenticationException
      */
