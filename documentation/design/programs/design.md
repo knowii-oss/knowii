@@ -1,6 +1,6 @@
 # Programs and cohorts design for the Knowii Platform (2026-12-25)
 
-Status: Accepted (2026-12-25). Built: slice 1, a program by the API (#1861), slice 2, the page of a program and the catalog (#1862), slice 3, the small editor (#1863), and slice 4, start and "Continue" (#1864). Tracking issue: #1835. Decision record: [ADR 0085](../../adr/0085-a-program-points-at-its-steps-and-opens-nothing.md). Cohorts get their own decision record before their build (section 11).
+Status: Accepted (2026-12-25). Built: slice 1, a program by the API (#1861), slice 2, the page of a program and the catalog (#1862), slice 3, the small editor (#1863), slice 4, start and "Continue" (#1864), and slice 6, the program beside the step (#1866), before slice 5. Tracking issue: #1835. Decision record: [ADR 0085](../../adr/0085-a-program-points-at-its-steps-and-opens-nothing.md). Cohorts get their own decision record before their build (section 11).
 
 A program is a guided path through what a community already has: an outcome, some stages, and in each stage a few steps that point at a course, a lesson, a page, an event, a resource, a space or a link. The first version serves one person: the member who does not know where to start. They open one page, they see the path, and there is always one next step.
 
@@ -349,19 +349,21 @@ One column at 360 px, with the time under the title and the action in the flow: 
 
 ### 6.3 A step with the program beside it (S6)
 
-The links of a program add `?program=<slug>` to the address of a page. For a person who started this program, and only then, the page changes:
+The links of a program, "Continue" and "Next" add `?program=<slug>` to the address of a page. For a person who started this program, and only then, the page changes. It is the same page: the text, the quiz and the files stay as they are. S6 builds it for the kinds of step that exist then (pages, lessons and links), and S5 adds its own kinds.
 
-1. The breadcrumb has the program in the place of the space.
-2. On a lesson, the outline of the program takes the place of the outline of the course: a column from 1600 px, a disclosure below, titled "Step 4 of 12: Notes that work". A course step that is open shows its lessons. There is one outline, never two.
-3. "Step 4 of 12", or "Step 4 of 12, lesson 3 of 8". "Optional step, after step 4" for an optional one. A closed step keeps its number. When the disclosure says it, the header does not say it again.
-4. "Previous" and "Next" follow the program: from lesson to lesson, then to the next step, also in another space. "Next" says where it goes, with the type and the time. It goes to the next step that is open and can be done now, whether it is done or not, and to an optional one only from an optional one. It says what it goes past: "2 steps are not open yet".
-5. After the last step of a stage: "You will have: ..." and "I have the result". It does not stop the way. After the last step of the path: "You completed this program." or the words of 4.3, and "See what comes next".
+1. **The header.** The breadcrumb has the program in the place of the space. The line above the title says "Lesson, 10 min" in the place of "Lesson 3 of 4".
+2. **The outline** takes the place of the outline of the course. There is one outline, never two. From 1600 px it is a column beside the text, on the page of each step. Below 1600 px it is a closed bar after the header and before the text, in the code too: "Step 4 of 8: Notes that work". It has the title of the program as a link to the page of the program, the count and every step. A closed step keeps its number, and gives what 5.2 allows: the title that the managers wrote for the program with "Not open for you yet", else "Lesson, not open for you yet". The optional steps are in a fold, open when the page is one of them: "Optional step, after step 4". The person can go to any open step there, and this marks nothing.
+3. **The end** has one large button: "Done, next:" with the title of the next step, its type, its time and its space when it is another one. A press marks this step, then opens the next one. When this step is done, it is a link: "Next:". Under it are "Mark as done", which stays on the page and takes it back at the same place, and "Previous". They take the place of the two links of the space.
+4. **The next step** is the next one of the path that is open, whether it is done or not, also in another space and in the next stage. An optional one comes only after an optional one. The end names the closed steps that it goes past: "Step 5 is not open for you yet.", "Steps 5 and 6 are not open for you yet.", with "How to get access" when a space of theirs shows locked.
+5. **A web address** has no page here. "Next" is then a link of the browser to a new tab, and its press marks this step. The page stays, and its end becomes the end of the web address: "Step 7 of 8, open in another tab", "Did it? Then go on from here.", "Done, next: ..." and "Open it again". To open the address marks nothing: only "Done, next" does.
+6. **The last step.** When earlier steps are left: "This is the last step. 2 steps before it are not done yet.", and the button leads to the first of them: "Done, go back to:". When nothing is left, the button is "Mark as done", and then the end says "You completed this program." with the outcome and "See the other programs" ("What comes next" from S8), or the words of 4.3 with the way to get access.
+7. **After the last step of a stage** (S5): "You will have: ..." and "I have the result", above the button. It does not stop the way.
+8. **When a mark does not work**, a toast has the message of the server and the person stays. The end says "Step 4 is not marked as done." with "Try again", also when a web address is open in the other tab. The button becomes "Next:", so a second press goes on without a mark.
+9. **What stays on the page keeps the program**: a live update, a passed quiz (the program is read again, because the quiz did the lesson), and the sign-in after a session that ended. When the page is not a step of this program any more, a toast says so and the page is the page of its space.
 
-A page, an event, a resource and a space have a bar under the breadcrumb with the step and the disclosure, and at the end "Mark as done" and "Next". An event says: "Mark it when you were there, or when you watched the replay." The page of a discussion or a chat has all of it in the bar, because its end moves.
+An event, a resource and a space get the same bar and the same end in S5. An event says: "Mark it when you were there, or when you watched the replay." The page of a discussion or a chat has all of it in the bar, because its end moves. A course step that is open shows its lessons: "Step 4 of 12, lesson 3 of 8".
 
-**Without the parameter**, the page is the page of today. A person who started a program that holds this page reads one line under the header: "Step 4 of Notes that work. Go on there." It is the one with the last activity.
-
-When the mark of "Next" fails, a toast has the message of the server and the person stays. A second press goes on.
+**Without the parameter**, the page is the page of today, with one quiet line of text under the header when a program that the person follows holds it: "Step 4 of Notes that work. Go on there." It has no number for an optional step. With several programs it is the one with the last activity, and a completed program gives no line. A long title is cut, so it takes two lines at most.
 
 **The pattern**: the outline beside the text, and the end of one thing leads to the next. **Calmer**: nothing starts by itself, and there is no countdown.
 
@@ -467,8 +469,8 @@ Each slice with a screen adds its lines to `documentation/design/programs/releas
 | Every page of a community           | 1 for the role of a member who is not the owner, and 1 for the entry "Programs" of a person who does not write the programs. The right to read the reports uses the same read of the role |
 | The catalog                         | 4                                                                                                                                                                                         |
 | The page of a program               | 18: the path, the program, its door, its links                                                                                                                                            |
-| A step with the program             | 19: the path, the program, the titles and the state of the lessons of the one open course, the write of the pointer. `CourseProgress` is not read then (2 less)                           |
-| A lesson without the parameter      | 1                                                                                                                                                                                         |
+| A step with the program             | 19: the path, the program, the titles and the state of the lessons of the one open course (S5), the write of the pointer after the answer. `CourseProgress` is not read then (2 less)     |
+| A page without the parameter        | 1, also with several programs; 0 for a visitor                                                                                                                                            |
 | "Your programs", 10 programs        | 20                                                                                                                                                                                        |
 | The editor; a search of the picker  | 20; 4                                                                                                                                                                                     |
 | The card of the home, the dashboard | 2 each                                                                                                                                                                                    |
