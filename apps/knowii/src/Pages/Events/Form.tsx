@@ -7,6 +7,7 @@ import { EventForm } from '@/Components/Events/EventForm';
 import { EVENT_WORDS } from '@/Components/Events/event-words';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import type { BreadcrumbItem } from '@/Components/ui';
+import { PageHeading } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with EventController::form
@@ -60,9 +61,7 @@ export default function EventFormPage({ community, space, spaceGroups, event, ti
     >
       <CommunityShell community={community} spaceGroups={spaceGroups} activeSpaceCuid={space.cuid} contentWidth="readable">
         <div className="flex flex-col gap-6">
-          <h1 id="event-form-title" className="text-2xl font-extrabold wrap-anywhere">
-            {title}
-          </h1>
+          <PageHeading id="event-form-title">{title}</PageHeading>
           <EventForm
             // Another event (after "Duplicate", the form of the copy) starts a new form
             key={event?.cuid ?? 'new'}

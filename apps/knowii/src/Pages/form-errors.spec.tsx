@@ -171,6 +171,22 @@ it('a recovery code is no code of the app: a password manager does not write tha
   expect(screen.getByLabelText('Recovery code')).toHaveAttribute('autocomplete', 'off');
 });
 
+it.each<[string, ReactElement]>([
+  ['Log in', <LoginPage canResetPassword status="" />],
+  ['Register', <RegisterPage />],
+  ['Register', <RegisterPage status="Look in your mailbox." />],
+  ['Finish your sign-up', <FinishSignUpPage token="a-token" valid email="grace@example.com" name="" />],
+  ['Finish your sign-up', <FinishSignUpPage token="a-token" valid={false} email={null} name={null} />],
+  ['Forgot password', <ForgotPasswordPage status="" />],
+  ['Reset password', <ResetPasswordPage token="a-token" email="" />],
+  ['Confirm password', <ConfirmPasswordPage />],
+  ['Two-factor authentication', <TwoFactorChallengePage />],
+])('the page has one title, "%s", above its form (#1598)', async (title, form) => {
+  await show(form);
+
+  expect(screen.getAllByRole('heading').map((heading) => [heading.tagName, heading.textContent])).toEqual([['H1', title]]);
+});
+
 async function show(form: ReactElement, button?: string) {
   render(<AppDataProvider>{form}</AppDataProvider>);
   if (button !== undefined) {

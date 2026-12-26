@@ -69,7 +69,11 @@ describe('The page without access (#1561)', () => {
     expect(screen.queryByText('This community is by invitation. Ask the team for an invitation.')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Go to your communities' })).toBeNull();
     expect(layout.title).toBe('You do not have access to this page');
-    expect(layout.breadcrumb).toEqual([expect.objectContaining({ label: 'Atlas Garden', href: '/communities.show/atlas-garden' })]);
+    // The community is a link of the path, and the page is where the person is
+    expect(layout.breadcrumb).toEqual([
+      expect.objectContaining({ label: 'Atlas Garden', href: '/communities.show/atlas-garden' }),
+      { label: 'You do not have access to this page' },
+    ]);
   });
 
   it('a page of the community itself: "This page is for the members of"', () => {
@@ -108,6 +112,6 @@ describe('The page without access (#1561)', () => {
     expect(screen.getAllByRole('link')).toHaveLength(1);
     expect(screen.queryByRole('button')).toBeNull();
     expect(container.textContent).not.toContain('Atlas Garden');
-    expect(layout.breadcrumb).toEqual([]);
+    expect(layout.breadcrumb).toEqual([{ label: 'You do not have access to this page' }]);
   });
 });

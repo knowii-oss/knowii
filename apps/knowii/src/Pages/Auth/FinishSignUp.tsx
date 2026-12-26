@@ -68,11 +68,10 @@ export default function FinishSignUpPage({ token, valid, email, name }: Props) {
   return (
     <>
       <Head title="Finish your sign-up" />
-      <AuthenticationCard>
+      <AuthenticationCard title="Finish your sign-up">
         {valid ? (
           <form ref={fields} onSubmit={submit}>
-            <h1 className="text-lg font-semibold">Finish your sign-up</h1>
-            <p className="mt-2">
+            <p>
               Choose a password to create your account for <strong className="break-all">{email}</strong>.
             </p>
 

@@ -3,7 +3,6 @@ import type { BreadcrumbItem } from '@/Components/ui';
 import { Breadcrumb } from '@/Components/ui';
 
 interface Props {
-  pageTitle?: string | undefined;
   breadcrumbItems?: BreadcrumbItem[] | undefined;
   home?: BreadcrumbItem | undefined;
   pageActions?: ReactElement | null | undefined;
@@ -18,14 +17,11 @@ interface Props {
 }
 
 /**
- * The title bar under the header: the title, or the path with the page actions. On a phone (#1873) it is one row of 44 px:
- * the path, the page actions from `sm` (under it, `CommunityShell` has them in its drawer), then the end of the bar.
+ * The bar under the header: the path with the page actions. The title of the page is in its content (`PageHeading`, #1598).
+ * On a phone (#1873) the bar is one row of 44 px: the path, the page actions from `sm` (under it, `CommunityShell` has them
+ * in its drawer), then the end of the bar.
  */
-export default function PageTitle({ pageTitle, home, breadcrumbItems, pageActions, titleInContent, endRef }: Props) {
-  if (pageTitle) {
-    return <h1 className="text-2xl font-extrabold tracking-tight max-md:py-1.5 sm:text-3xl">{pageTitle}</h1>;
-  }
-
+export default function PageTitle({ home, breadcrumbItems, pageActions, titleInContent, endRef }: Props) {
   const items = [...(home ? [home] : []), ...(breadcrumbItems ?? [])];
 
   return (

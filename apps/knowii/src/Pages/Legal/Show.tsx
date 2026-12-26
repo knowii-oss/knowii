@@ -52,7 +52,10 @@ export default function LegalPage({ title, updated, draft, html }: LegalPageProp
                 Last updated: <time dateTime={updated}>{updated}</time>
               </p>
             )}
-            <MarkdownContent html={html} className="prose-table:text-sm [&_table]:block [&_table]:overflow-x-auto" />
+            <MarkdownContent
+              html={html}
+              className="prose-h1:text-2xl prose-h1:leading-7 prose-h1:font-extrabold prose-h1:tracking-tight sm:prose-h1:text-3xl sm:prose-h1:leading-9 prose-table:text-sm [&_table]:block [&_table]:overflow-x-auto"
+            />
           </article>
           <Footer variant="compact" />
         </PageContentWrapper>

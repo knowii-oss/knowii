@@ -73,7 +73,7 @@ const NOT_OF_A_MEMBER: Record<string, string[]> = {
 };
 
 // The components that give `dir` to their element. Another component can drop it, so it does not count there
-const GIVES_DIRECTION = ['Link', 'Title', 'SectionTitle'];
+const GIVES_DIRECTION = ['Link', 'PageHeading', 'Title', 'SectionTitle'];
 
 // A fragment (`<>...</>`) holds a text too, and has no attribute
 type Holder = ts.JsxElement | ts.JsxFragment;

@@ -12,7 +12,7 @@ import { NewConversationDialog } from '@/Components/Messages/NewConversationDial
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { useSpacedRun } from '@/Components/Spaces/use-spaced-run';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Button, cn, EmptyState } from '@/Components/ui';
+import { Button, cn, EmptyState, PageHeading } from '@/Components/ui';
 
 // What a message in any conversation changes on this page
 const LIST_PROPS = ['conversations', 'community', 'conversation'];
@@ -112,10 +112,23 @@ export default function MessagesPage(props: Props) {
       browserPageTitle={`Messages - ${community.name}`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
+      titleInContent
       fillsScreen={chatIsOpen}
     >
       <CommunityShell community={community} spaceGroups={props.spaceGroups} fillsScreen={chatIsOpen}>
-        <h1 className="sr-only">Messages</h1>
+        {/* With an open conversation on a small screen, the title and the way back share one line: the messages keep their room */}
+        <div className={cn('flex items-center justify-between gap-3', chatIsOpen ? 'mb-1 md:mb-4' : 'mb-4')}>
+          <PageHeading dense={chatIsOpen}>Messages</PageHeading>
+          {chatIsOpen && (
+            <Link
+              href={route(MESSAGES_URL, { communitySlug: community.slug })}
+              className="touch-target flex items-center gap-2 text-sm text-muted hover:text-primary @3xl:hidden"
+            >
+              <FaArrowLeft aria-hidden="true" />
+              All conversations
+            </Link>
+          )}
+        </div>
         <div className={cn('grid gap-6 @3xl:grid-cols-[20rem_1fr]', chatIsOpen && 'max-md:grow max-md:basis-0 max-md:grid-rows-[1fr]')}>
           <section
             aria-labelledby="conversations-title"
@@ -150,14 +163,7 @@ export default function MessagesPage(props: Props) {
 
           <div className={cn('min-w-0', chatIsOpen ? 'fill-screen-part' : 'hidden @3xl:block')}>
             {conversation && props.messages ? (
-              <div className="fill-screen-part flex flex-col gap-2 max-md:gap-1">
-                <Link
-                  href={route(MESSAGES_URL, { communitySlug: community.slug })}
-                  className="touch-target flex items-center gap-2 text-sm text-muted hover:text-primary @3xl:hidden"
-                >
-                  <FaArrowLeft aria-hidden="true" />
-                  All conversations
-                </Link>
+              <div className="fill-screen-part">
                 <ConversationView
                   communityCuid={community.cuid}
                   communitySlug={community.slug}

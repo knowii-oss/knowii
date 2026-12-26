@@ -16,7 +16,7 @@ import { leaveWithoutQuestion } from '@/Components/LeaveGuard/LeaveGuard';
 import { AccessGroupsManager } from '@/Components/Communities/AccessGroupsManager';
 import { router } from '@inertiajs/react';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Divider } from '@/Components/ui';
+import { Divider, PageHeading } from '@/Components/ui';
 import { FaGear } from 'react-icons/fa6';
 import DeleteCommunityForm from '@/Pages/Communities/Partials/DeleteCommunityForm';
 import TransferOwnershipForm from '@/Pages/Communities/Partials/TransferOwnershipForm';
@@ -130,7 +130,9 @@ export default function CommunitySettingsPage(props: Props) {
       browserPageTitle={`${props.community.name} - Settings`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
+      titleInContent
     >
+      <PageHeading className="mb-6">Settings</PageHeading>
       {/* This page has no CommunityShell: the dialog that removes a member gets the rules here (#1480) */}
       <ModerationRulesProvider community={props.community}>
         {props.permissions.canUpdateCommunity && (

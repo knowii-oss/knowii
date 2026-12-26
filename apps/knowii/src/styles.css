@@ -197,13 +197,7 @@
     tab-size: 4;
   }
 
-  h1 {
-    @apply text-4xl leading-none font-extrabold tracking-tight md:text-5xl lg:text-6xl;
-  }
-
-  h2 {
-    @apply text-xl font-bold md:text-2xl;
-  }
+  /* No rule for the headings: the title of a page is `PageHeading`, and each other heading says its own size (#1598) */
 
   /* Visible focus for every interactive element: the text color has enough contrast on all the surfaces */
   :focus-visible {

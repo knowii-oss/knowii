@@ -13,7 +13,7 @@ import ConnectedAccountsForm from '@/Pages/Profile/Partials/ConnectedAccountsFor
 import EntitlementsCard from '@/Pages/Profile/Partials/EntitlementsCard';
 import ActionProofNotice from '@/Components/ActionProofNotice';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Divider } from '@/Components/ui';
+import { Divider, PageHeading } from '@/Components/ui';
 import { breadcrumbHome } from '../../Components/BreadcrumbHome';
 import { FaUser } from 'react-icons/fa';
 
@@ -40,7 +40,14 @@ export default function UserProfile(props: Props) {
   const breadcrumbItems: BreadcrumbItem[] = [{ label: 'Edit profile', icon: <FaUser /> }];
 
   return (
-    <AppLayout contentWidth="form" browserPageTitle="Profile" breadcrumbItems={breadcrumbItems} breadcrumbHome={breadcrumbHome()}>
+    <AppLayout
+      contentWidth="form"
+      browserPageTitle="Profile"
+      breadcrumbItems={breadcrumbItems}
+      breadcrumbHome={breadcrumbHome()}
+      titleInContent
+    >
+      <PageHeading className="mb-6">Edit profile</PageHeading>
       <ActionProofNotice proof={props.actionProof} />
       {page.props.auth.user && (
         <>

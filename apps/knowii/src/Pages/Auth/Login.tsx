@@ -63,7 +63,7 @@ export default function LoginPage({ canResetPassword, status, warning }: Props) 
   return (
     <>
       <Head title="Log in" />
-      <AuthenticationCard>
+      <AuthenticationCard title="Log in">
         {warning && (
           <p
             role="alert"

@@ -38,7 +38,7 @@ import { RemovalNote } from '@/Components/Reports/RemovalNote';
 import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { ThreadFollowControl } from '@/Components/Notifications/ThreadFollowControl';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Button, Checkbox, cn, ErrorBoundary, MarkdownContent, RelativeTime, useFocusAfterRender } from '@/Components/ui';
+import { Button, Checkbox, cn, ErrorBoundary, MarkdownContent, PageHeading, RelativeTime, useFocusAfterRender } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with PostController.php
@@ -230,17 +230,17 @@ export default function PostPage(props: Props) {
             {/* The focus goes to the title of the marker after the delete (#1565). On a phone the title is the first line, before
                 "Pinned" (#1873) */}
             <div className="flex items-start justify-between gap-2 max-md:order-first">
-              <h1
+              <PageHeading
                 id="post-title"
                 dir="auto"
                 tabIndex={-1}
                 className={cn(
-                  'min-w-0 rounded-sm text-2xl wrap-anywhere font-extrabold outline-none focus:outline-2 focus:outline-offset-2 focus:outline-solid focus:outline-primary',
+                  'rounded-sm outline-none focus:outline-2 focus:outline-offset-2 focus:outline-solid focus:outline-primary',
                   isMarker && 'text-muted italic',
                 )}
               >
                 {postTitle}
-              </h1>
+              </PageHeading>
               {!isMarker && <ReportMenu target={{ kind: 'post', cuid: post.cuid, author: post.author }} />}
             </div>
             {isMarker && post.removal_case_cuid !== undefined && (

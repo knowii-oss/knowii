@@ -19,7 +19,7 @@ import { GettingStartedCard } from '@/Components/Communities/GettingStartedCard'
 import { Link, router } from '@inertiajs/react';
 import { FaCircleInfo, FaGear } from 'react-icons/fa6';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { buttonClasses, Card, CardBody, CardHeader } from '@/Components/ui';
+import { buttonClasses, Card, CardBody, CardHeader, PageHeading } from '@/Components/ui';
 import { CatchUpCard } from '@/Components/Notifications/CatchUpCard';
 import { NextEvents } from '@/Components/Events/NextEvents';
 import { RunningProgramCard } from '@/Components/Programs/RunningProgramCard';
@@ -73,6 +73,7 @@ export default function CommunityPage(props: Props) {
       browserPageTitle={props.community.name}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
+      titleInContent
       pageActions={
         <>
           {/* The details page: what the community is, its team, what each role can do (#1135) */}
@@ -98,9 +99,9 @@ export default function CommunityPage(props: Props) {
       }
     >
       <CommunityShell community={props.community} spaceGroups={props.spaceGroups}>
-        <h1 dir="auto" className="sr-only">
+        <PageHeading dir="auto" className="mb-4 md:mb-6">
           {props.community.name}
-        </h1>
+        </PageHeading>
         <div className="flex flex-col gap-6 lg:flex-row">
           {/* First Column */}
           <div className="flex flex-col gap-6 lg:w-4/5">
