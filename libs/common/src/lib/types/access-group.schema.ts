@@ -7,6 +7,7 @@ import {
   MIN_LENGTH_ACCESS_GROUP_NAME,
 } from '../constants';
 import { authorSchema } from './post.schema';
+import { programStateSchema } from './program.schema';
 
 /**
  * An access group (#1241, ADR 0025): a named group of members that opens the spaces with the "groups" visibility.
@@ -25,6 +26,8 @@ export const accessGroupSchema = z.object({
   entitlement_keys: z.array(z.string()).optional(),
   // Every new member gets the group (#1398, ADR 0083): the setting "New members" writes it
   for_new_members: z.boolean(),
+  // The programs that its people can start (#1867): only for the people who write the programs
+  programs: z.array(z.object({ cuid: z.string(), title: z.string(), slug: z.string(), state: programStateSchema })).optional(),
   created_at: z.string(),
 });
 export type AccessGroup = z.infer<typeof accessGroupSchema>;

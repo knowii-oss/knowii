@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { AccessGroup, AccessGroupForm, AccessGroupMember, CommunityPermissions, Pagination, SpaceGroup } from '@knowii/common';
 import {
   accessGroupFormSchema,
@@ -17,6 +17,7 @@ import {
   Card,
   CardBody,
   CardHeader,
+  Badge,
   cn,
   Checkbox,
   ConfirmDialog,
@@ -635,6 +636,31 @@ function GroupSpaceGroupsDialog(props: { communityCuid: string; group: AccessGro
 }
 
 /**
+ * The programs that the people of a group can start (#1867), in the question before its delete
+ */
+function ProgramsOfGroup({ programs }: { programs: NonNullable<AccessGroup['programs']> }) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-3">
+      <p id={id} className="font-bold">
+        {programs.length === 1 ? 'People of this group can start this program:' : 'People of this group can start these programs:'}
+      </p>
+      <ul aria-labelledby={id} className="flex flex-col divide-y divide-border rounded-lg border border-border">
+        {programs.map(({ cuid, title, state }) => (
+          <li key={cuid} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-3 font-bold">
+            <span dir="auto" className="min-w-0 wrap-anywhere">
+              {title}
+            </span>{' '}
+            {state === 'draft' && <Badge variant="warning">Draft</Badge>}
+          </li>
+        ))}
+      </ul>
+      <p>People who started a program go on with it. Without another group, nobody new can start it until you choose one in its editor.</p>
+    </div>
+  );
+}
+
+/**
  * Access groups (#1241, ADR 0025): named groups of members that open the spaces with the "Access groups only"
  * visibility. The owner and the admins create, rename and delete groups; moderators with the "manage members" right
  * add and remove their members. The API checks every action again.
@@ -917,9 +943,12 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
         title={sentence`Delete ${deleting?.name ?? ''}?`}
         description="Its members lose the spaces that only this group opens. A space without any group left stays visible to the owner and the admins only."
         cannotBeUndone
-        confirmLabel="Delete"
+        size="md"
+        confirmLabel="Delete the group"
         onConfirm={destroy}
-      />
+      >
+        {deleting?.programs?.length ? <ProgramsOfGroup programs={deleting.programs} /> : null}
+      </ConfirmDialog>
 
       <GroupRulesDialog communityCuid={communityCuid} group={rulesOf} onClose={() => setRulesOf(null)} onSaved={changed} />
 

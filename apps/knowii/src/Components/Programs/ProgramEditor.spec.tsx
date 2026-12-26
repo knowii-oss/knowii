@@ -2325,6 +2325,8 @@ describe('the check of the program', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Go back to the steps' }));
     await saysOnly('Saved as a draft. Not published yet.');
     await waitFor(() => expect(row('Step b')).toHaveFocus());
+    // At the opening, and one time for the version of the save
+    expect(calls.check).toHaveBeenCalledTimes(2);
     expect(calls.update).toHaveBeenCalledTimes(1);
     expect(calls.publish).not.toHaveBeenCalled();
 

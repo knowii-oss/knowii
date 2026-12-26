@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import type { Community, Program } from '@knowii/common';
 import { PROGRAM_URL } from '@knowii/common';
-import { FaCircleCheck, FaLock } from 'react-icons/fa6';
+import { FaCircleCheck, FaLock, FaTriangleExclamation } from 'react-icons/fa6';
 import { PROGRAM_WORDS } from './program-words';
 
 export interface ProgramCardProps {
@@ -45,6 +45,13 @@ export function ProgramCard({ community, program, level = 2 }: ProgramCardProps)
         {program.outcome && (
           <p className="wrap-break-word first-letter:uppercase">
             <span dir="auto">{program.outcome}</span>
+          </p>
+        )}
+        {/* Only the people who write the programs get the door */}
+        {program.door === 'groups' && program.access_groups?.length === 0 && (
+          <p className="flex items-start gap-1.5 text-sm font-bold">
+            <FaTriangleExclamation aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+            {PROGRAM_WORDS.noGroup}
           </p>
         )}
         <Mine progress={program.progress} />
