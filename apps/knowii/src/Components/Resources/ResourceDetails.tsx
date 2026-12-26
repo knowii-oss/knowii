@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react';
-import { Link } from '@inertiajs/react';
 import type { CommunityResource } from '@knowii/common';
-import { MEMBER_URL, resourceLevelSchemaOptions, resourceTypeSchemaOptions, safeHttpUrl, useAppData } from '@knowii/common';
+import { resourceLevelSchemaOptions, resourceTypeSchemaOptions, safeHttpUrl, useAppData } from '@knowii/common';
 import { FaArrowUpRightFromSquare, FaLink, FaRotateRight } from 'react-icons/fa6';
-import { Button, buttonClasses, cn, RelativeTime } from '@/Components/ui';
-import { useIsVisitor } from '@/Components/Reader/Reader';
+import { Button, buttonClasses, cn, MetaLine, RelativeTime } from '@/Components/ui';
+import { MemberIdentity } from '@/Components/Members/MemberIdentity';
 import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { CaptureStatus } from './CaptureStatus';
 import { ResourceTypeIcon } from './ResourceTypeIcon';
@@ -49,8 +48,6 @@ export function ResourceDetails({
   program = null,
 }: ResourceDetailsProps) {
   const { showToast } = useAppData();
-  // The member page is for members: a visitor sees the name of the curator, not a link (#1387)
-  const isVisitor = useIsVisitor();
   const page = resource.resource;
   const name = resource.name || page.name;
   const articleUrl = safeHttpUrl(page.url);
@@ -87,10 +84,17 @@ export function ResourceDetails({
           </h1>
           <ReportMenu target={{ kind: 'resource', cuid: resource.cuid, author: curator ?? null }} />
         </div>
-        {host && (
+        {(host || page.published_at) && (
           <p className="flex items-center gap-2 text-sm text-muted">
             {page.favicon_url && <img src={page.favicon_url} alt="" className="size-4 rounded-sm" />}
-            {host}
+            <MetaLine className="text-sm">
+              {host}
+              {page.published_at && (
+                <>
+                  published <RelativeTime date={page.published_at} />
+                </>
+              )}
+            </MetaLine>
           </p>
         )}
         <p className="flex flex-wrap gap-2 text-xs text-muted">
@@ -173,37 +177,11 @@ export function ResourceDetails({
         </ul>
       )}
 
-      <p className="text-sm wrap-anywhere text-muted">
-        Added by{' '}
-        {curator ? (
-          <>
-            {curator.username && !isVisitor ? (
-              <Link
-                dir="auto"
-                href={route(MEMBER_URL, { communitySlug, username: curator.username })}
-                preserveState={true}
-                className="font-bold text-primary underline"
-              >
-                {curator.name}
-              </Link>
-            ) : (
-              <span dir="auto" className="font-bold text-primary">
-                {curator.name}
-              </span>
-            )}{' '}
-          </>
-        ) : (
-          // The curator deleted the account (#1261): the resource stays
-          <span className="font-bold">Deleted member </span>
-        )}
-        <RelativeTime date={resource.created_at} />
-        {page.published_at && (
-          <>
-            {' '}
-            · published <RelativeTime date={page.published_at} />
-          </>
-        )}
-      </p>
+      <MemberIdentity author={curator ?? null} communitySlug={communitySlug}>
+        <>
+          added <RelativeTime date={resource.created_at} />
+        </>
+      </MemberIdentity>
 
       <div className="flex flex-wrap gap-2">
         {articleUrl && (

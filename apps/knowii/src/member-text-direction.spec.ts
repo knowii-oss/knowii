@@ -40,10 +40,9 @@ const NAME_OF = /(^|\.)(name|community|space|spaceGroup|group|title|author|owner
 
 // The texts of members that the rule cannot know by their name
 const HELD_TEXTS: Record<string, string[]> = {
-  'Components/Chat/ChatMessageItem.tsx': ['authorName'],
-  'Components/Comments/CommentSection.tsx': ['authorName'],
   'Components/Communities/InviteLinksManager.tsx': ['link.name'],
   'Components/Events/EventMeeting.tsx': ['place'],
+  'Components/Members/MemberIdentity.tsx': ['name'],
   'Components/Messages/ConversationList.tsx': ['title'],
   'Components/Messages/ConversationView.tsx': ['title'],
   'Components/Notifications/CatchUpCard.tsx': ['catchUpLineHeadline(line, zone)'],

@@ -18,7 +18,10 @@ vi.mock('@inertiajs/react', () => ({
 }));
 
 beforeAll(() => {
-  Object.defineProperty(globalThis, 'route', { value: (name: string) => `/${name}`, writable: true });
+  Object.defineProperty(globalThis, 'route', {
+    value: (_name: string, params: Record<string, string>) => `/community/${params['communitySlug']}/member/${params['username']}`,
+    writable: true,
+  });
 });
 
 const now = new Date();
@@ -52,7 +55,7 @@ function show(values: Partial<Post> = {}, { visitor = false } = {}) {
     <AppDataProvider>
       <VisitorProvider value={visitor}>
         <ReportContext.Provider value={{ canReport: () => !visitor, report: vi.fn() }}>
-          <PostCard post={postOf(values)} href="/post" communityCuid="c1" canReact={!visitor} />
+          <PostCard post={postOf(values)} href="/post" communityCuid="c1" communitySlug="atlas" canReact={!visitor} />
         </ReportContext.Provider>
       </VisitorProvider>
     </AppDataProvider>,
@@ -61,7 +64,7 @@ function show(values: Partial<Post> = {}, { visitor = false } = {}) {
 }
 
 describe('PostCard (#1593)', () => {
-  it('has one heading, of level 2, and one link: the title of the post', () => {
+  it('has one heading, of level 2: the title of the post, which is the only link when the author cannot be opened', () => {
     const { card } = show();
 
     expect(within(card).getByRole('heading', { level: 2, name: 'The garden in April' })).toBeInTheDocument();
@@ -76,6 +79,16 @@ describe('PostCard (#1593)', () => {
         .getAllByRole('link')
         .map((link) => link.getAttribute('href')),
     ).toEqual(['/post']);
+  });
+
+  it('has the title, then the name of the author, as its links when the author can be opened (#1586)', () => {
+    const { card } = show({ author: { cuid: 'u1', name: 'Ada', username: 'ada', can_open: true } });
+
+    expect(
+      within(card)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['/post', '/community/atlas/member/ada']);
   });
 
   it('shows the excerpt as text, also when it looks like HTML', () => {
@@ -176,7 +189,7 @@ describe('PostCard (#1593)', () => {
 
     expect(within(card).getByRole('heading')).toHaveClass('min-w-0', 'wrap-anywhere');
     expect(within(card).getByText(word, { selector: 'p' })).toHaveClass('min-w-0', 'wrap-anywhere');
-    expect(within(card).getByText(/^b+$/).parentElement).toHaveClass('wrap-anywhere');
+    expect(within(card).getByText(/^b+$/)).toHaveClass('wrap-anywhere');
   });
 
   it('has no automated violation (axe)', async () => {

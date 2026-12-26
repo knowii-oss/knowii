@@ -801,6 +801,7 @@ export function ChatRoom(props: ChatRoomProps) {
   };
 
   const item = {
+    communitySlug: props.communitySlug,
     reactionTargetFor: backend.reactionTarget,
     currentUserCuid,
     canReact: props.canReact,

@@ -33,6 +33,7 @@ import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog
 import { ModerationRulesProvider } from '@/Components/Moderation/ModerationRules';
 import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
+import { MemberIdentity } from '@/Components/Members/MemberIdentity';
 import { ReactionBar } from '@/Components/Reactions/ReactionBar';
 import { RemovalNote } from '@/Components/Reports/RemovalNote';
 import { ReportMenu } from '@/Components/Reports/ReportMenu';
@@ -247,15 +248,14 @@ export default function PostPage(props: Props) {
               <RemovalNote communityName={community.name} caseCuid={post.removal_case_cuid} />
             )}
             {!isMarker && (
-              <p className="text-sm wrap-anywhere text-muted">
-                <span dir="auto">{post.author ? post.author.name : 'Deleted member'}</span> · <RelativeTime date={post.created_at} />
+              <MemberIdentity author={post.author} communitySlug={community.slug}>
+                <RelativeTime date={post.created_at} />
                 {post.edited_at && (
                   <>
-                    {' '}
-                    · edited <RelativeTime date={post.edited_at} />
+                    edited <RelativeTime date={post.edited_at} />
                   </>
                 )}
-              </p>
+              </MemberIdentity>
             )}
             {/* The state of the thread for the member, with Follow, Stop following and Mute this thread (#1497) */}
             {!isMarker && community.is_member === true && (

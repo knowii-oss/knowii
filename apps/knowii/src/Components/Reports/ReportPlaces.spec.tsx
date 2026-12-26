@@ -73,6 +73,7 @@ const message: ChatMessage = {
 
 const messageItem = (props: Partial<Parameters<typeof ChatMessageItem>[0]> = {}) => (
   <ChatMessageItem
+    communitySlug="atlas"
     message={message}
     reactionTargetFor={() => ({ communityCuid: 'c1', spaceCuid: 's1', messageCuid: 'm1' })}
     currentUserCuid="me"
@@ -166,7 +167,7 @@ describe('where a member reports an item (#1394, design 6.1)', () => {
   });
 
   it('a post of a list', async () => {
-    show(<PostCard post={post} href="/post" communityCuid="c1" canReact />);
+    show(<PostCard post={post} href="/post" communityCuid="c1" communitySlug="atlas" canReact />);
     expect(await reportFrom('More actions for A loud post', 'Report this post')).toMatchObject({ kind: 'post', cuid: 'p1' });
   });
 
@@ -190,7 +191,13 @@ describe('where a member reports an item (#1394, design 6.1)', () => {
         {messageItem({ message: { ...message, deleted_at: dates.created_at, body: null, body_html: null, author: null } })}
         {messageItem({ message: { ...message, notice: 'left' } })}
         {comments([comment({ deleted_at: dates.created_at, author: null, body_html: '' })])}
-        <PostCard post={{ ...post, deleted_at: dates.created_at, author: null }} href="/post" communityCuid="c1" canReact />
+        <PostCard
+          post={{ ...post, deleted_at: dates.created_at, author: null }}
+          href="/post"
+          communityCuid="c1"
+          communitySlug="atlas"
+          canReact
+        />
       </>,
     );
     expect(screen.queryByRole('button', { name: /^More actions/ })).not.toBeInTheDocument();

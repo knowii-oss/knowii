@@ -53,7 +53,7 @@ export function eventFixture(cuid: string, title: string, changes: Partial<Recor
     capacity: null,
     cover: null,
     cover_alt: null,
-    host: { cuid: 'u1', name: 'Ada Lovelace', username: 'ada', avatar_url: null },
+    host: { cuid: 'u1', name: 'Ada Lovelace', username: 'ada', avatar_url: null, can_open: true },
     space: { cuid: 's1', slug: 'office-hours', name: 'Office hours' },
     // The community of the event, as "My events" gets it (#1515)
     community: { cuid: 'c1', slug: 'tests', name: 'Tests' },

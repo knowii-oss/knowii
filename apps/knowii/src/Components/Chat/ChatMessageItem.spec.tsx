@@ -23,6 +23,7 @@ const message: ChatMessage = {
 function renderItem(props: Partial<ChatMessageItemProps> = {}) {
   return render(
     <ChatMessageItem
+      communitySlug="atlas"
       message={message}
       reactionTargetFor={() => ({}) as ReturnType<ChatMessageItemProps['reactionTargetFor']>}
       currentUserCuid="me"
@@ -40,6 +41,20 @@ it('breaks a long name of an author', () => {
   renderItem();
 
   expect(screen.getByText('Ada Lovelace')).toHaveClass('min-w-0', 'wrap-anywhere');
+});
+
+it('links the name of the author to the member page when the reader can open it (#1586)', () => {
+  vi.stubGlobal(
+    'route',
+    (_name: string, params: Record<string, string>) => `/community/${params['communitySlug']}/member/${params['username']}`,
+  );
+  const { unmount } = renderItem({ message: { ...message, author: { ...message.author!, can_open: true } } });
+  expect(screen.getByRole('link', { name: 'Ada Lovelace' })).toHaveAttribute('href', '/community/atlas/member/ada');
+  unmount();
+
+  renderItem({ message: { ...message, author: { ...message.author!, can_open: false } } });
+  expect(screen.queryByRole('link')).toBeNull();
+  vi.unstubAllGlobals();
 });
 
 it('keeps the space of a comment above a message that a link opens (#1393)', () => {

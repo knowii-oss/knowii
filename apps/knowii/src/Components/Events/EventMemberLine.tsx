@@ -7,7 +7,7 @@ export interface EventMemberLineProps {
   member: Author;
   communitySlug: string;
   /**
-   * The name is a link to the member page: for a reader who is a member of the community. Else it is text
+   * The name is a link to the member page: for a reader who can open it. Else it is text
    */
   link: boolean;
 }
