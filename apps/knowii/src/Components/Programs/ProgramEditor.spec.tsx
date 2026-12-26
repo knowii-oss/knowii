@@ -1254,6 +1254,37 @@ describe('changes that the tab kept', () => {
     expect(readDraft(key)).toBeNull();
   });
 
+  it('are asked in view, also when the browser goes back to the end of the page, until the person moves', async () => {
+    let see: (entries: { intersectionRatio: number }[]) => void = () => undefined;
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: typeof see) {
+          see = callback;
+        }
+        observe = vi.fn();
+        disconnect = disconnect;
+      },
+    );
+    try {
+      await leaveWithChanges();
+      const { user } = open(three());
+      const scrolled = vi.mocked(Element.prototype.scrollIntoView);
+      scrolled.mockClear();
+      see([{ intersectionRatio: 1 }]);
+      expect(scrolled).not.toHaveBeenCalled();
+      see([{ intersectionRatio: 0 }]);
+      expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+      expect(scrolled.mock.contexts[0]).toBe(question());
+      expect(disconnect).not.toHaveBeenCalled();
+      await user.keyboard('{Tab}');
+      expect(disconnect).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('are gone after "Throw them away", after "Discard" and when nothing is changed any more', async () => {
     await leaveWithChanges();
     const { user, unmount } = open(three());

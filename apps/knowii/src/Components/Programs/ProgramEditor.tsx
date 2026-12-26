@@ -110,7 +110,34 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
 
   // The rest of the page waits for the answer, so the question has the focus. The region, not a button: no key answers by accident
   const question = useRef<HTMLDivElement>(null);
-  useEffect(() => question.current?.focus(), []);
+  useEffect(() => {
+    const element = question.current;
+    if (!element) {
+      return;
+    }
+    element.focus();
+    if (typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+    // The browser goes back to the scroll position of before the reload, at a time of its own. The question is sticky, so it is
+    // in view all along the editor, and not at the end of the page. Until the person does something, it comes back into view
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry && entry.intersectionRatio < 1) {
+          element.scrollIntoView({ block: 'nearest' });
+        }
+      },
+      { threshold: [0, 1] },
+    );
+    observer.observe(element);
+    const stop = () => observer.disconnect();
+    const moves = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    moves.forEach((move) => window.addEventListener(move, stop, { once: true, passive: true }));
+    return () => {
+      stop();
+      moves.forEach((move) => window.removeEventListener(move, stop));
+    };
+  }, []);
   const answerKept = (takesBack: boolean) => {
     kept.answer(takesBack);
     if (view === 'edit') {
@@ -198,7 +225,6 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
     <div className="readable-width flex flex-col gap-6">
       <LeaveGuard when={editor.dirty} onDiscard={kept.forget} />
       {kept.isThere && (
-        // Sticky: the browser goes back to the scroll position of before the reload, and the question must be in view there
         <div
           ref={question}
           role="region"

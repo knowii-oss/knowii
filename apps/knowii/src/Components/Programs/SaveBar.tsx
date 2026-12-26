@@ -100,6 +100,7 @@ export function SaveBar(props: SaveBarProps) {
     };
   }, []);
 
+  const isError = note?.kind === 'error';
   const status: ReactNode =
     note !== null ? (
       <>
@@ -148,8 +149,9 @@ export function SaveBar(props: SaveBarProps) {
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 in-[[inert]]:opacity-50">
-        <div className="flex min-h-8 min-w-0 grow basis-60 items-center gap-3 text-sm">
-          <p role="status" className="flex min-w-0 items-start gap-2 wrap-anywhere">
+        {/* An error is a sentence, and what to do comes after it: on a phone, below it */}
+        <div className={cn('flex min-h-8 min-w-0 grow basis-60 items-center gap-x-3 text-sm', isError && 'flex-wrap')}>
+          <p role="status" className={cn('flex min-w-0 items-start gap-2 wrap-anywhere', isError && 'flex-1 basis-40')}>
             {status}
           </p>
           {undoText !== undefined && (
