@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { stubPointer } from '@/test-utils/pointer';
@@ -14,12 +14,12 @@ afterEach(() => {
 
 function renderComposer(props: Partial<ChatComposerProps> = {}) {
   const onSend = vi.fn(() => Promise.resolve(true));
-  render(
+  const { unmount } = render(
     <AppDataProvider>
       <ChatComposer id="composer" communityCuid="c1" label="Message General" onSend={onSend} {...props} />
     </AppDataProvider>,
   );
-  return { onSend, field: screen.getByRole('textbox', { name: 'Message General' }) };
+  return { onSend, unmount, field: screen.getByRole('textbox', { name: 'Message General' }) };
 }
 
 describe('the button "Send" (#1582)', () => {
@@ -48,18 +48,96 @@ describe('the button "Send" (#1582)', () => {
   });
 });
 
+/*
+ * jsdom has no layout: the test says where the field is
+ */
 describe('a window that gets lower', () => {
-  it('keeps the field in view while the member writes in it, and moves nothing for a member who reads', async () => {
-    const show = vi.fn();
-    const { field } = renderComposer();
-    field.scrollIntoView = show;
+  const HEIGHT = window.innerHeight;
+  const resizeTo = (height: number) => {
+    window.innerHeight = height;
     fireEvent(window, new Event('resize'));
-    expect(show).not.toHaveBeenCalled();
+  };
+  afterEach(() => {
+    window.innerHeight = HEIGHT;
+  });
 
-    await userEvent.click(field);
-    show.mockClear();
-    fireEvent(window, new Event('resize'));
-    expect(show).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+  const open = (pointer: 'fine' | 'coarse', height: number, place = { top: height - 60, bottom: height - 10 }) => {
+    stubPointer(pointer);
+    window.innerHeight = height;
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
+    const { field } = renderComposer({ onCancel: () => undefined });
+    vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(place as DOMRect);
+    act(() => field.focus());
+    shown.mockClear();
+    return { field, shown };
+  };
+
+  it.each([
+    ['the keyboard of a phone', 'coarse', 740, 400],
+    ['a tablet that turns, and stays high', 'coarse', 1100, 700],
+    ['a low window of a computer', 'fine', 700, 400],
+  ] as const)('shows the field, and the buttons of an edit with it: %s', (_case, pointer, from, to) => {
+    const { field, shown } = open(pointer, from);
+    resizeTo(to);
+    const form = field.closest('[data-edits-message]') as HTMLElement;
+    expect(within(form).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    expect(shown.mock.contexts).toEqual([form]);
+    expect(shown).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
+  it('shows the field alone in a window that is lower than the form', () => {
+    const { field, shown } = open('coarse', 740);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(161);
+    resizeTo(160);
+    expect(shown.mock.contexts).toEqual([field]);
+  });
+
+  it.each([
+    ['a higher window', 'coarse', 400, 740],
+    ['the same height, and another width', 'coarse', 400, 400],
+    ['the address bar of a phone', 'coarse', 740, 680],
+    ['a window of a computer that stays high', 'fine', 1000, 600],
+  ] as const)('moves nothing for %s', (_case, pointer, from, to) => {
+    const { shown } = open(pointer, from);
+    resizeTo(to);
+    expect(shown).not.toHaveBeenCalled();
+  });
+
+  it('counts what the window lost in small steps, from its highest', () => {
+    const { shown } = open('coarse', 600);
+    [740, 700, 660].forEach(resizeTo);
+    expect(shown).not.toHaveBeenCalled();
+    resizeTo(630);
+    expect(shown).toHaveBeenCalledTimes(1);
+    resizeTo(600);
+    expect(shown).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['under the window', { top: 900, bottom: 950 }],
+    ['above it', { top: -80, bottom: -30 }],
+  ])('leaves the place of a member who scrolled away from the field: %s', (_case, place) => {
+    const { shown } = open('coarse', 740, place);
+    resizeTo(400);
+    expect(shown).not.toHaveBeenCalled();
+  });
+
+  it('moves nothing for a member who does not write', () => {
+    const { field, shown } = open('coarse', 740);
+    act(() => field.blur());
+    resizeTo(400);
+    expect(shown).not.toHaveBeenCalled();
+  });
+
+  it('listens as long as the field is there', () => {
+    const [add, remove] = [vi.spyOn(window, 'addEventListener'), vi.spyOn(window, 'removeEventListener')];
+    stubPointer('coarse');
+    const { unmount } = renderComposer();
+    const listeners = add.mock.calls.filter(([type]) => type === 'resize').map(([, listener]) => listener);
+    expect(listeners).not.toHaveLength(0);
+    unmount();
+    const gone = remove.mock.calls.filter(([type]) => type === 'resize').map(([, listener]) => listener);
+    expect(gone).toEqual(expect.arrayContaining(listeners));
   });
 });
 
