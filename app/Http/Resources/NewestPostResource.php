@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Constants;
+use App\Http\Resources\Concerns\HasAuthor;
 use App\Models\Post;
 use App\Support\ContentPreview;
 use Illuminate\Http\Request;
@@ -15,6 +16,8 @@ use Illuminate\Http\Request;
  */
 class NewestPostResource extends AbstractKnowiiJsonResource
 {
+    use HasAuthor;
+
     /**
      * WARNING: aligned with newestPostSchema (post.schema.ts)
      *
@@ -33,7 +36,7 @@ class NewestPostResource extends AbstractKnowiiJsonResource
             // The same words as in the list of its space (PostResource)
             'excerpt' => ContentPreview::ofHtml($post->body_html, Constants::POST_EXCERPT_LENGTH)->excerpt,
             // null when the author deleted their account
-            'author' => $post->author?->toResource(AuthorResource::class),
+            'author' => self::authorOf($request, $post->community_id, $post->author),
             'space' => ['cuid' => $space->cuid, 'slug' => $space->slug, 'name' => $space->name, 'emoji' => $space->emoji ?? ''],
             'created_at' => $post->created_at,
         ];

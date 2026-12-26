@@ -7,6 +7,7 @@ use App\Enums\KnowiiResourceType;
 use App\Enums\KnowiiSpaceType;
 use App\Models\Community;
 use App\Models\CommunityResource;
+use App\Support\AuthorLinks;
 use App\Support\CommentThread;
 use App\Support\Markdown;
 use App\Support\ProgramContext;
@@ -46,6 +47,8 @@ class CommunityResourceController extends Controller
 
         JsonResource::withoutWrapping();
         $comments = CommentThread::page($resource, CommentThread::firstPage(), $request->user());
+        // The authors of the page, with one query (#1586)
+        AuthorLinks::preload($request, [$resource, ...$comments['items']]);
 
         // WARNING: The props passed here must remain aligned with the props expected by the page (Pages/Resources/Show.tsx)
         return Jetstream::inertia()->render($request, 'Resources/Show', [

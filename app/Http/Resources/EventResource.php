@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Http\Resources\Concerns\HasAuthor;
 use App\Models\Community;
 use App\Models\Event;
 use App\Models\Space;
@@ -42,6 +43,8 @@ use Laravel\Sanctum\TransientToken;
  */
 class EventResource extends AbstractKnowiiJsonResource
 {
+    use HasAuthor;
+
     private const string ANSWERS_ABILITY = 'event-answers:read';
 
     /**
@@ -90,11 +93,11 @@ class EventResource extends AbstractKnowiiJsonResource
             // Empty: a decorative image
             'cover_alt' => $event->cover_alt,
             // Null when the account of the host was deleted ("Deleted member")
-            'host' => $this->whenLoaded('host', fn (?User $host) => $host?->toResource(AuthorResource::class), null),
+            'host' => $this->whenLoaded('host', fn (?User $host) => self::authorOf($request, $event->community_id, $host), null),
             // Who created the event (ADR 0053 point 5): for the owner and the admins, when a read of one event loaded it and
             // the creator is not the host. Null for every other reader, in a list, and when the account was deleted
             'created_by' => $this->whenLoaded('creator', fn (?User $creator) => $creator !== null && $creator->id !== $event->host_id && $user instanceof User && CommunityRoles::isOwnerOrAdmin($user, $event->community)
-                ? $creator->toResource(AuthorResource::class)
+                ? self::authorOf($request, $event->community_id, $creator)
                 : null, null),
             'space' => $this->whenLoaded('space', fn (Space $space) => ['cuid' => $space->cuid, 'slug' => $space->slug, 'name' => $space->name]),
             // The community of the event, when a read loaded it (#1515): "My events" names it. A reader of the event knows it

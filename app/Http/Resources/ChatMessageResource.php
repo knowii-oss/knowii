@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Http\Resources\Concerns\HasAuthor;
 use App\Models\ChatMessage;
 use App\Support\MentionLinks;
 use Illuminate\Http\Request;
@@ -13,6 +14,8 @@ use Illuminate\Http\Request;
  */
 class ChatMessageResource extends AbstractKnowiiJsonResource
 {
+    use HasAuthor;
+
     /**
      * @return array<string, mixed>
      */
@@ -29,7 +32,7 @@ class ChatMessageResource extends AbstractKnowiiJsonResource
             // A mention is a link for a member of the community only (MentionLinks): a signed-in person who is not a member
             // reads a public chat space
             'body_html' => $deleted ? null : MentionLinks::forReader($this->body_html, $request, $this->community_id),
-            'author' => $deleted ? null : $this->author?->toResource(AuthorResource::class),
+            'author' => $deleted ? null : self::authorOf($request, $this->community_id, $this->author),
             // `left`: a line that says that the author left the group conversation (ADR 0028), without a text. Null for a message
             'notice' => $this->notice,
             'parent_cuid' => $this->parent_id === null ? null : ($this->relationLoaded('parent') ? $this->parent?->cuid : $this->parent()->value('cuid')),

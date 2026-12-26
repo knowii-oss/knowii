@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Http\Resources\Concerns\HasAuthor;
 use App\Models\CommunityResource;
 use App\Models\Resource;
 use App\Models\ResourceCapture;
@@ -12,6 +13,8 @@ use Illuminate\Http\Request;
 /** @mixin CommunityResource **/
 class CommunityResourceResource extends AbstractKnowiiJsonResource
 {
+    use HasAuthor;
+
     /**
      * Transform the resource into an array.
      *
@@ -35,7 +38,7 @@ class CommunityResourceResource extends AbstractKnowiiJsonResource
             // The captured content: loaded for the single resource only, the Markdown with withLargeFields() only
             'capture' => $this->whenLoaded('capture', fn (?ResourceCapture $capture) => $capture?->toResource()->withLargeFields($this->serializeLargeFields)),
             // The public summary only: never the phone, location or links of the profile (#1234)
-            'curator' => $this->whenLoaded('curator', fn (?UserProfile $curator) => $curator?->toResource(AuthorResource::class)),
+            'curator' => $this->whenLoaded('curator', fn (?UserProfile $curator) => self::authorOf($request, $this->community_id, $curator)),
             'space' => $this->whenLoaded('space', fn (Space $space) => $space->toResource()),
             'is_featured' => $this->is_featured,
             'created_at' => $this->created_at,

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Inertia;
 
 use App\Contracts\Notifications\TracksSpaceVisits;
+use App\Support\AuthorLinks;
 use App\Support\CommentThread;
 use App\Support\ModerationCases;
 use App\Support\SpaceAccess;
@@ -34,6 +35,8 @@ class PostController extends Controller
         JsonResource::withoutWrapping();
         ModerationCases::attachRemovals($request->user(), [$post]);
         $comments = CommentThread::page($post, CommentThread::firstPage(), $request->user());
+        // The authors of the page, with one query (#1586)
+        AuthorLinks::preload($request, [$post, ...$comments['items']]);
 
         // WARNING: The props passed here must remain aligned with the props expected by the page (Pages/Posts/Show.tsx)
         return Jetstream::inertia()->render($request, 'Posts/Show', [

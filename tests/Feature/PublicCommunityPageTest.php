@@ -503,9 +503,12 @@ test('API: the newest posts are the same list as on the page, and a member gets 
     publicPageCommunity('discussion');
 
     $page = publicPageAs('visitor', publicPageUrl())->viewData('page')['props']['newestPosts'];
-    foreach (['visitor', 'outsider', 'member'] as $reader) {
+    foreach (['visitor', 'outsider'] as $reader) {
         expect(publicPageApiAs($reader, publicPageApiUrls()['newest posts'])->json('data'))->toBe($page);
     }
+    // A member can open the authors who are members (#1586)
+    $ofMember = publicPageApiAs('member', publicPageApiUrls()['newest posts'])->json('data');
+    expect($ofMember)->toBe(array_map(static fn (array $post): array => [...$post, 'author' => [...$post['author'], 'can_open' => true]], $page));
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

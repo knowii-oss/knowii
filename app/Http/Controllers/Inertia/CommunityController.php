@@ -15,6 +15,7 @@ use App\Models\ModerationCase;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\AuthorLinks;
 use App\Support\CommunityMemberQuery;
 use App\Support\CommunityRoles;
 use App\Support\EventAnswers;
@@ -70,6 +71,8 @@ class CommunityController extends Controller
         $recentResources = $community->recentResources($resourcesSpaceIds);
         // "Next events" (#1514): the first upcoming events of the events spaces of the navigation of the member
         $nextEvents = UpcomingEvents::next($community, $request->user(), $spaceGroups);
+        // The authors of the page, with one query (#1586)
+        AuthorLinks::preload($request, [...$recentResources, ...$nextEvents]);
 
         // Disable wrapping for the data we return to the frontend from this controller
         // This lets us use the API Resources classes without the wrapping that is normally applied

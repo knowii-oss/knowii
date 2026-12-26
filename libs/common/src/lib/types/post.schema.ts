@@ -12,6 +12,9 @@ export const authorSchema = z.object({
   username: z.string(),
   // Null without an avatar: the initials show (#109)
   avatar_url: z.string().nullable().optional(),
+  // Whether the reader can open the member page of the author: a member who reads what another member wrote (#1586). The name is a
+  // link when it is true. Absent for a reader who is not a member, and where the server does not say it
+  can_open: z.boolean().optional(),
 });
 export type Author = z.infer<typeof authorSchema>;
 
