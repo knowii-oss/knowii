@@ -42,7 +42,7 @@ export function StepBar({ spaceName, community, spaceGroups, beside: { program, 
     'h-11 shrink-0 gap-2 px-3.5 @lg:max-w-48 @3xl:max-w-60',
   );
   // The whole of it is the name of the link at each width, and its tooltip: the button has room for a part of it only
-  const nextAbout = next && [aboutOf(next, { zone }), ...(space ? [PROGRAM_WORDS.inSpace(space)] : [])].join(', ');
+  const nextAbout = next && [aboutOf(next, { zone }), ...(space ? [PROGRAM_WORDS.inSpaceText(space)] : [])].join(', ');
   const nextWords = next && (
     <>
       <span className="sr-only @lg:not-sr-only @lg:truncate">

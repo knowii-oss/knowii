@@ -180,6 +180,8 @@ export const PROGRAM_WORDS = {
   doneBack: 'Done, go back to:',
   goBack: 'Go back to:',
   inSpace: (space: string) => sentence`in ${space}`,
+  // The same as plain text, for a tooltip
+  inSpaceText: (space: string) => `in ${space}`,
   inNewTab: 'in a new tab',
   previous: 'Previous',
   // "Step 4", in a line about its mark
