@@ -10,6 +10,7 @@ use App\Models\Post;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The comments of a post, a resource (#1034) or an event (#1516) as shown on the page: top-level comments, oldest first, each with its
@@ -28,11 +29,37 @@ final class CommentThread
     public const string POSITION = 'COALESCE(threads.created_at, comments.created_at), COALESCE(threads.id, comments.id), comments.parent_id IS NOT NULL, comments.created_at, comments.id';
 
     /**
-     * The page of the request (`limit` and `offset`): at most Constants::COMMENTS_PER_PAGE comments
+     * The page of the request (`limit` and `offset`): at most Constants::COMMENTS_PER_PAGE comments. With `comment`, the
+     * page that holds this comment, whatever the offset. For a reader who may read the list: a comment that is not in it
+     * (deleted, unknown, of another item) gives one and the same 404
      */
-    public static function pagination(Request $request): Pagination
+    public static function pagination(Request $request, Post|CommunityResource|Event $subject): Pagination
     {
-        return Pagination::fromRequest($request, Constants::COMMENTS_PER_PAGE, Constants::COMMENTS_PER_PAGE);
+        $pagination = Pagination::fromRequest($request, Constants::COMMENTS_PER_PAGE, Constants::COMMENTS_PER_PAGE);
+        $comment = $request->query('comment');
+        if ($comment === null) {
+            return $pagination;
+        }
+
+        $position = is_string($comment) ? self::positionOf($subject, $comment) : null;
+        abort_if($position === null, 404);
+
+        return new Pagination($pagination->limit, intdiv($position, $pagination->limit) * $pagination->limit);
+    }
+
+    /**
+     * How many comments of the item are before this one, in the order of the page, or null when the list does not hold it
+     */
+    private static function positionOf(Post|CommunityResource|Event $subject, string $cuid): ?int
+    {
+        $ranked = $subject->comments()
+            ->reorder()
+            ->leftJoin('comments as threads', 'threads.id', '=', 'comments.parent_id')
+            ->select('comments.cuid')
+            ->selectRaw('ROW_NUMBER() OVER (ORDER BY '.self::POSITION.') - 1 AS position');
+        $position = DB::query()->fromSub($ranked->getQuery(), 'ranked')->where('cuid', $cuid)->value('position');
+
+        return is_numeric($position) ? (int) $position : null;
     }
 
     /**

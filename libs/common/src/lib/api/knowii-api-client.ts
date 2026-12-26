@@ -421,6 +421,20 @@ const resourcesPath = (communityCuid: string, spaceCuid: string) =>
 const htmlSchema = z.object({ html: z.string() });
 const nameAvailabilitySchema = z.object({ available: z.boolean() });
 
+const commentPage = async (subject: CommentSubject, query: Record<string, string>): Promise<ApiResult<CommentPage>> => {
+  const result = await apiPageRequestWith(
+    `${commentsPath(subject)}?${new URLSearchParams(query).toString()}`,
+    commentSchema,
+    z.object({ unseenNotifications: z.array(unseenLineSchema) }),
+    'Failed to load the comments.',
+  );
+  if (!result.ok) {
+    return result;
+  }
+  const { items, pagination, metadata } = result.data;
+  return { ok: true, message: result.message, data: { items, pagination, unseenNotifications: metadata.unseenNotifications } };
+};
+
 const defaultHeaders: Headers = new Headers({
   Accept: 'application/json',
   'Content-Type': 'application/json',
@@ -1211,19 +1225,13 @@ export const knowiiApiClient = {
        * one. A page that starts inside a thread has its top-level comment again, with the next replies only.
        * `unseenNotifications`: the lines whose last comment is on this page (#1853)
        */
-      list: async (subject: CommentSubject, offset = 0, limit: number = COMMENTS_PER_PAGE): Promise<ApiResult<CommentPage>> => {
-        const result = await apiPageRequestWith(
-          `${commentsPath(subject)}?${new URLSearchParams({ limit: String(limit), offset: String(offset) }).toString()}`,
-          commentSchema,
-          z.object({ unseenNotifications: z.array(unseenLineSchema) }),
-          'Failed to load the comments.',
-        );
-        if (!result.ok) {
-          return result;
-        }
-        const { items, pagination, metadata } = result.data;
-        return { ok: true, message: result.message, data: { items, pagination, unseenNotifications: metadata.unseenNotifications } };
-      },
+      list: (subject: CommentSubject, offset = 0, limit: number = COMMENTS_PER_PAGE): Promise<ApiResult<CommentPage>> =>
+        commentPage(subject, { limit: String(limit), offset: String(offset) }),
+      /**
+       * The page that holds a comment (`pagination.offset` says which one): 404 when the list does not hold it
+       */
+      pageOf: (subject: CommentSubject, commentCuid: string): Promise<ApiResult<CommentPage>> =>
+        commentPage(subject, { limit: String(COMMENTS_PER_PAGE), comment: commentCuid }),
       create: (subject: CommentSubject, input: CommentForm & { parent_cuid?: string | null }): Promise<ApiResult<Comment>> =>
         apiRequest('post', commentsPath(subject), commentSchema, 'Failed to publish the comment.', input),
       update: (subject: CommentSubject, commentCuid: string, input: CommentForm): Promise<ApiResult<Comment>> =>

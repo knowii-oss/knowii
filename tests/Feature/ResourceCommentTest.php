@@ -89,6 +89,10 @@ test('a comment is only reachable through its own resource (#1034)', function ()
     $this->patchJson(resourceCommentsPath($other, $comment), ['body' => 'x'])->assertNotFound();
     $this->patchJson(resourceCommentsPath($this->resource, $postComment), ['body' => 'x'])->assertNotFound();
     $this->postJson(resourceCommentsPath($other), ['body' => 'x', 'parent_cuid' => $comment->cuid])->assertStatus(400);
+    // The page of a comment (ADR 0073)
+    $this->getJson(resourceCommentsPath($this->resource, null, "?comment={$comment->cuid}"))->assertOk()->assertJsonPath('data.0.cuid', $comment->cuid);
+    $this->getJson(resourceCommentsPath($other, null, "?comment={$comment->cuid}"))->assertNotFound();
+    $this->getJson(resourceCommentsPath($this->resource, null, "?comment={$postComment->cuid}"))->assertNotFound();
 });
 
 test('a comment belongs to exactly one post or one resource (#1034, ADR 0014)', function () {

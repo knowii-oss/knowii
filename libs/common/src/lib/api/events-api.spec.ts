@@ -421,5 +421,9 @@ describe('the calls of the comments of an event (#1516)', () => {
     fetchMock = answer({ data: [] });
     await knowiiApiClient.communities.comments.list({ communityCuid: 'c1', spaceCuid: 's1', resourceCuid: 'r1' }, 200);
     expect(callOf(fetchMock).url).toBe('/api/v1/communities/c1/spaces/s1/resources/r1/comments?limit=100&offset=200');
+
+    fetchMock = answer({ data: [] });
+    await knowiiApiClient.communities.comments.pageOf({ communityCuid: 'c1', spaceCuid: 's1', postCuid: 'p1' }, 'x1');
+    expect(callOf(fetchMock).url).toBe('/api/v1/communities/c1/spaces/s1/posts/p1/comments?limit=100&comment=x1');
   });
 });

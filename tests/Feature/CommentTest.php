@@ -192,6 +192,42 @@ test('the comments are paged, the replies counted, and a page that starts inside
         ->and($three->json('metadata.pagination.nextOffset'))->toBeNull();
 });
 
+test('the page of a comment: the list gives the page that holds it, whatever the offset, in the order of the page (ADR 0073)', function () {
+    $first = Comment::factory()->onPost($this->post)->create(['created_at' => now()->subMinutes(10)]);
+    $second = Comment::factory()->onPost($this->post)->create(['created_at' => now()->subMinutes(9)]);
+    // Later than the second thread in time, and before it on the page
+    $replies = array_map(fn (int $minute) => Comment::factory()->replyTo($first)->create(['created_at' => now()->subMinutes(5 - $minute)]), [1, 2, 3]);
+    $other = Comment::factory()->onPost(Post::factory()->inSpace($this->space)->create())->create();
+    $this->actingAs($this->c['member']);
+
+    $offsetOf = fn (Comment $comment, string $more = '') => $this->getJson(commentsPath($this->post)."?limit=2&comment={$comment->cuid}{$more}")->assertOk()->json('metadata.pagination.offset');
+    expect(array_map($offsetOf, [$first, ...$replies, $second]))->toBe([0, 0, 2, 2, 4])
+        ->and($offsetOf($second, '&offset=1'))->toBe(4);
+
+    $page = $this->getJson(commentsPath($this->post)."?limit=2&comment={$replies[2]->cuid}")->assertOk();
+    expect($page->json('data.*.cuid'))->toBe([$first->cuid])
+        ->and($page->json('data.0.replies.*.cuid'))->toBe([$replies[1]->cuid, $replies[2]->cuid])
+        ->and($page->json('metadata.pagination.nextOffset'))->toBe(4);
+
+    // One and the same answer for each comment that the list does not hold
+    $deleted = $second->cuid;
+    $second->delete();
+    $answers = array_map(fn (string $cuid) => $this->getJson(commentsPath($this->post)."?{$cuid}")->assertNotFound()->json(), ["comment={$deleted}", 'comment=unknown', "comment={$other->cuid}", 'comment[]=x']);
+    expect(array_unique($answers, SORT_REGULAR))->toHaveCount(1);
+});
+
+test('the page of a comment has the access rule of the list: a comment that exists says nothing more than one that does not', function () {
+    $comment = Comment::factory()->onPost($this->post)->create();
+    $this->actingAs($this->c['outsider']);
+
+    $answers = array_map(fn (string $query) => $this->getJson(commentsPath($this->post).$query), ['', "?comment={$comment->cuid}", '?comment=unknown']);
+
+    expect($answers[0]->status())->toBeGreaterThanOrEqual(400)
+        ->and($answers[1]->status())->toBe($answers[0]->status())
+        ->and($answers[2]->status())->toBe($answers[0]->status())
+        ->and($answers[1]->json())->toBe($answers[2]->json());
+});
+
 test('one page holds at most 100 comments, and the post page gets the first page with its pagination', function () {
     Comment::factory()->count(Constants::COMMENTS_PER_PAGE + 5)->onPost($this->post)->create();
     $this->actingAs($this->c['member']);

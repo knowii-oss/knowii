@@ -59,6 +59,7 @@ function setVisibility(state: 'visible' | 'hidden') {
 describe('the lines of the comments that the page shows are seen (#1853)', () => {
   let api: ReturnType<typeof spyOnNotificationApi>;
   let list: MockInstance<typeof knowiiApiClient.communities.comments.list>;
+  let pageOf: MockInstance<typeof knowiiApiClient.communities.comments.pageOf>;
 
   // The member goes to another page: the provider stays
   let leave: () => void = () => undefined;
@@ -75,6 +76,11 @@ describe('the lines of the comments that the page shows are seen (#1853)', () =>
             : { items: [comment('c2')], pagination: pagination(null), unseenNotifications: [line(`second-${name}`)] },
       }),
     );
+    pageOf.mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { items: [comment('c2')], pagination: { ...pagination(null), offset: 1 }, unseenNotifications: [line(`second-${name}`)] },
+    });
     const application = (content: React.ReactNode) => (
       <AppDataProvider>
         <NotificationsProvider userCuid="u1">{content}</NotificationsProvider>
@@ -112,6 +118,7 @@ describe('the lines of the comments that the page shows are seen (#1853)', () =>
     window.history.replaceState(null, '', '/posts.show/knowii/open/post-n1');
     api = spyOnNotificationApi();
     list = vi.spyOn(knowiiApiClient.communities.comments, 'list');
+    pageOf = vi.spyOn(knowiiApiClient.communities.comments, 'pageOf');
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -160,7 +167,7 @@ describe('the lines of the comments that the page shows are seen (#1853)', () =>
 
     // The new line can be about a comment of the later page: only the lines of the first page are seen
     await waitFor(() => expect(api.seen).toHaveBeenLastCalledWith(['new-arrival'], { 'new-arrival': at }));
-    expect(list).toHaveBeenCalledExactlyOnceWith({ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }, 0);
+    expect(list).toHaveBeenCalledExactlyOnceWith({ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }, 0, 1);
     expect(api.seen).toHaveBeenCalledTimes(2);
   });
 
@@ -216,13 +223,13 @@ describe('the lines of the comments that the page shows are seen (#1853)', () =>
     await waitFor(() => expect(api.seen).toHaveBeenCalledTimes(1));
     let answer: () => void = () => undefined;
     const data = { items: [comment('c2')], pagination: pagination(null), unseenNotifications: [line(`late-line-${name}`)] };
-    list.mockReturnValue(
-      new Promise((resolve) => {
-        answer = () => resolve({ ok: true, message: '', data });
-      }),
-    );
+    const late = new Promise<Awaited<ReturnType<typeof knowiiApiClient.communities.comments.list>>>((resolve) => {
+      answer = () => resolve({ ok: true, message: '', data });
+    });
+    list.mockReturnValue(late);
+    pageOf.mockReturnValue(late);
     await act(async () => start());
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(list.mock.calls.length + pageOf.mock.calls.length).toBe(1));
 
     leave();
     await act(async () => answer());
