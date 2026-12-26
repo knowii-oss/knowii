@@ -4,8 +4,9 @@ import type { ApiResult, Community, Program, ProgramStep } from '@knowii/common'
 import { knowiiApiClient, PROGRAM_CONTINUE_URL, useAppData } from '@knowii/common';
 import { useFocusAfterRender } from '@/Components/ui';
 import { cameFromHistory } from '@/history-moves';
-import { isOutdated, markRefusalToast, refusalText, refusalToast } from './mark-refusal';
-import { isComplete, nextStepOf } from './program-steps';
+import type { Refusal } from './mark-refusal';
+import { isOutdated, leftProgram, leftToast, markRefusalToast, refusalText, refusalToast, showRefusal } from './mark-refusal';
+import { isComplete, nextStepOf, stepNumber } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 
 /**
@@ -235,6 +236,17 @@ export function useProgramProgress(
     return result;
   };
 
+  // The person left the program in another tab: the page shows that, and the way back
+  const showLeft = async (refusal: Refusal): Promise<boolean> => {
+    const left = await leftProgram(community.cuid, loaded.cuid, refusal);
+    if (left === null) {
+      return false;
+    }
+    show(left);
+    showToast(leftToast(community, left));
+    return true;
+  };
+
   const mark = (step: ProgramStep, done: boolean): Promise<Program | null> => {
     // A second press before the answer changes nothing
     const first = waiting.current.get(step.cuid);
@@ -253,7 +265,12 @@ export function useProgramProgress(
         return result.data;
       }
       failed.current = true;
-      showToast(markRefusalToast(result));
+      if (await showLeft(result)) {
+        return null;
+      }
+      const name = PROGRAM_WORDS.thisStep(step.required ? stepNumber(now.current, step) || null : null);
+      const toast = markRefusalToast(result, done ? PROGRAM_WORDS.notMarked(name) : PROGRAM_WORDS.stillMarked(name));
+      void showRefusal(showToast, result, toast);
       if (isOutdated(result)) {
         isStale.current = true;
         lostStep.current = true;
@@ -297,7 +314,7 @@ export function useProgramProgress(
     }
     if (!result.ok) {
       setStarting(false);
-      showToast(refusalToast(result));
+      void showRefusal(showToast, result, refusalToast(result, PROGRAM_WORDS.notStarted));
       return;
     }
     const next = nextStepOf(result.data);
@@ -341,7 +358,7 @@ export function useProgramProgress(
             readAgain();
             return { ...result, message: PROGRAM_WORDS.programChanged };
           }
-          return { ...result, message: refusalText(result) };
+          return { ...result, message: (await showLeft(result)) ? PROGRAM_WORDS.youLeft : refusalText(result) };
         }
         show(result.data.data);
         return { ok: true, message: result.message, data: result.data.metadata.marked };
@@ -354,7 +371,7 @@ export function useProgramProgress(
           showToast({ severity: 'error', summary: PROGRAM_WORDS.programChanged });
           readAgain();
         } else {
-          showToast(refusalToast(result));
+          void showRefusal(showToast, result, refusalToast(result, PROGRAM_WORDS.stepsStillMarked));
         }
         return result.ok;
       },

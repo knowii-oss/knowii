@@ -5,7 +5,7 @@ import { knowiiApiClient, PROGRAM_URL, useAppData } from '@knowii/common';
 import { Button, useFocusAfterRender } from '@/Components/ui';
 import { pageTitle } from '@/page-title';
 import { ContinueButton, NextLine } from './ContinueButton';
-import { isOutdated, markRefusalToast } from './mark-refusal';
+import { isOutdated, leftProgram, leftToast, markRefusalToast, showRefusal } from './mark-refusal';
 import { PROGRAM_WORDS } from './program-words';
 import { ProgramProgressBar } from './ProgramProgressBar';
 
@@ -53,10 +53,15 @@ function TheCard({
     setMarking(true);
     const result = await knowiiApiClient.communities.programs.markStep(community.cuid, program.cuid, next.cuid);
     if (!result.ok) {
-      showToast(markRefusalToast(result));
-      if (!isOutdated(result)) {
-        setMarking(false);
-        return;
+      const left = await leftProgram(community.cuid, program.cuid, result);
+      if (left !== null) {
+        showToast(leftToast(community, left));
+      } else {
+        void showRefusal(showToast, result, markRefusalToast(result, PROGRAM_WORDS.notMarked(PROGRAM_WORDS.thisStep(null))));
+        if (!isOutdated(result)) {
+          setMarking(false);
+          return;
+        }
       }
     } else if (result.data.progress?.completed_at) {
       showToast({ severity: 'success', summary: PROGRAM_WORDS.completed });

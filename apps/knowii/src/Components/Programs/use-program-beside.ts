@@ -47,14 +47,18 @@ export function useProgramBeside(
   const { program: shown, follow } = useProgramProgress(community, loaded ?? NO_PROGRAM);
   // The state follows the props one render later
   const program = loaded !== null && shown.cuid === loaded.cuid ? shown : loaded;
-  const step = program === null ? null : stepOfPage(program, pageCuid);
+  // In another tab. The message about it comes with the change that the server refused
+  const hasLeft = program !== null && !program.progress?.started_at;
+  const step = program === null || hasLeft ? null : stepOfPage(program, pageCuid);
 
   const isBeside = step !== null;
   const wasBeside = useRef(isBeside);
   useEffect(() => {
     // Not after "Back" to the same page without the program in its address
     if (wasBeside.current && !isBeside && new URLSearchParams(window.location.search).has('program')) {
-      showToast({ severity: 'info', summary: PROGRAM_WORDS.notYourStep });
+      if (!hasLeft) {
+        showToast({ severity: 'info', summary: PROGRAM_WORDS.notYourStep });
+      }
       // The program had the progress of the lesson
       router.reload({ only: ['progress', 'inProgram'] });
       // The outline and the end of the step are gone, with the focus that they had
@@ -63,7 +67,7 @@ export function useProgramBeside(
       }
     }
     wasBeside.current = isBeside;
-  }, [isBeside, showToast]);
+  }, [isBeside, hasLeft, showToast]);
 
   return program === null || step === null ? null : { program, step, follow };
 }

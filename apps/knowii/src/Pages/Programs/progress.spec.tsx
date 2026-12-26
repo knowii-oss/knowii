@@ -386,6 +386,18 @@ describe('a started program (#1864)', () => {
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Steps' })).toHaveFocus());
   });
 
+  it('shows the way back when the person left the program in another tab', async () => {
+    vi.spyOn(programs, 'markStep').mockResolvedValue({ ok: false, status: 422, message: 'Start it first', errors: {} });
+    vi.spyOn(programs, 'get').mockResolvedValue(good(programOf(steps, { can_start: true })));
+    show(followedOf(programOf(steps)));
+    await userEvent.click(markOf('Write one note'));
+
+    expect(await screen.findByText('You left this program.')).toBeInTheDocument();
+    // This is the page that the link would open
+    expect(await screen.findByRole('button', { name: 'Start this program' })).toBeInTheDocument();
+    expect(screen.queryByText('Start it first')).toBeNull();
+  });
+
   it('keeps the undo of a closed step that is done', async () => {
     const unmark = vi.spyOn(programs, 'unmarkStep').mockResolvedValue(good(followedOf(programOf(steps))));
     show(followedOf(programOf(doneOf(steps, ['d']))));
