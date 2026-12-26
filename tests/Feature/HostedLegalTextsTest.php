@@ -653,7 +653,7 @@ test('the lists of sub-processors name the emails about a decision on a report (
 })->with(['resources/legal-templates/subprocessors.example.json', 'deploy/knowii.net/legal/subprocessors.json']);
 
 test('the privacy policy and the data processing agreement tell about the programs that a person started, who reads it and how long it stays (#1864)', function () {
-    $collects = 'the programs that you started, the step that you opened last in each, the steps that you marked as done, and the day you completed a program, which only you can read,';
+    $collects = 'the programs that you started, the step that you opened last in each, the steps that you marked as done, with the dates, and the day you completed a program, which only you can read,';
     $keeps = 'The programs that you started and what you marked as done in them: while you are a member of the community, or until you remove them.';
     $processes = 'the programs that they started and what they marked as done in them';
 
