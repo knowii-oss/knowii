@@ -1162,6 +1162,34 @@ describe('after "Go on editing" in a conflict', () => {
     expect(props({}).program.version).toBe(6);
   });
 
+  it('waits for the answer of a save that runs before it shows another version', async () => {
+    const { user } = await inConflict();
+    const answer = late(calls.update, () => refusal(0, ''));
+    await user.click(button('Save the draft'));
+    await user.click(button('Undo: moving Step a'));
+    expect(rowTitles()).toEqual(['Step a', 'Step b', 'Step c']);
+    expect(screen.queryByText(NOW)).toBeNull();
+    expect(outcome()).toHaveValue('a small set of notes that you use each day');
+
+    await answer();
+    await saysOnly(NOW);
+    expect(outcome()).toHaveValue('ten notes');
+  });
+
+  it('keeps the focus in the window when the next save finds another version again', async () => {
+    const { user } = await inConflict();
+    await user.click(button('See what changed'));
+    const answer = late(calls.update, () => ({ ...refusal(409, 'Changed'), current: { ...server, version: 6, outcome: 'twelve notes' } }));
+    await user.click(await screen.findByRole('button', { name: 'Save mine too' }));
+    await windowIsGone();
+    await answer();
+
+    const dialog = await screen.findByRole('dialog', { name: 'This program was changed in another place' });
+    expect(within(dialog).getByText('twelve notes')).toBeInTheDocument();
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+  });
+
   it('shows the version of now to a person who changed nothing, and published nothing', async () => {
     const { user } = open(three());
     server = { ...server, version: 5, title: 'Another title' };
