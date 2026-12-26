@@ -257,7 +257,7 @@ const lessonPage = (all: ProgramStep[], at: number, done: string[], more: Partia
     pages={PAGES}
     program={program(all)}
     inProgram={null}
-    permissions={{ canManagePages: false }}
+    permissions={{ canManagePages: false, canManageFreePreview: false }}
     {...more}
   />
 );

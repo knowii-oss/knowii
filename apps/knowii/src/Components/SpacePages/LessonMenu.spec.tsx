@@ -1,0 +1,183 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
+import type { ApiResult, Community, Page, Space } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
+import { LessonMenu } from './LessonMenu';
+
+/*
+ * "More" of a lesson: the free preview and the delete (#1881, free-preview.md 9.6)
+ */
+beforeAll(() => {
+  Object.defineProperty(globalThis, 'route', {
+    value: (_name: string, params: Record<string, string>) => `https://knowii.example/${Object.values(params).join('/')}`,
+    writable: true,
+  });
+});
+
+const community = { cuid: 'c1', slug: 'writers', name: 'Writers Club', visibility: 'private' } as Community;
+const course = { cuid: 's1', slug: 'writing', name: 'Writing course', type: 'course', visibility: 'groups', show_locked: true } as Space;
+const lesson = { cuid: 'p1', slug: 'first', title: 'What a note is for', free_preview: false } as Page;
+
+const write = vi.spyOn(knowiiApiClient.communities.pages, 'setFreePreview');
+const onDelete = vi.fn();
+const onChanged = vi.fn();
+const good: ApiResult<Page> = { ok: true, message: '', data: lesson };
+const refused = (status: number, message: string): ApiResult<Page> => ({ ok: false, status, message, errors: {} });
+
+beforeEach(() => {
+  write.mockReset().mockResolvedValue(good);
+  onDelete.mockReset();
+  onChanged.mockReset();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+type Props = React.ComponentProps<typeof LessonMenu>;
+const menuOf = (props: Partial<Props> = {}) => (
+  <AppDataProvider>
+    <main>
+      <LessonMenu {...{ community, space: course, page: lesson, onDelete, onChanged }} canManageFreePreview {...props} />
+    </main>
+    <Toaster />
+  </AppDataProvider>
+);
+const free = { ...lesson, free_preview: true };
+const more = () => screen.getByRole('button', { name: 'More for: What a note is for' });
+const entries = async () => {
+  await userEvent.click(more());
+  return (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
+};
+const pick = async (name: string) => {
+  await userEvent.click(more());
+  await userEvent.click(await screen.findByRole('menuitem', { name }));
+};
+const makeFree = async () => {
+  await pick('Make it a free preview');
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Make it free' }));
+};
+
+describe('the entries', () => {
+  it.each<[string, Partial<Props>, string[]]>([
+    ['a person who sets the mark', {}, ['Make it a free preview', 'Delete']],
+    ['the same person, on a free lesson', { page: free }, ['Take the free preview away', 'Copy the link', 'Delete']],
+    ['a person who writes the lessons only', { canManageFreePreview: false }, ['Delete']],
+    ['the same person, on a free lesson', { canManageFreePreview: false, page: free }, ['Copy the link', 'Delete']],
+    ['a space that every member reads', { space: { ...course, visibility: 'members' } }, ['Delete']],
+    ['a public space', { space: { ...course, visibility: 'public' } }, ['Delete']],
+    ['a personal community', { community: { ...community, visibility: 'personal' } }, ['Delete']],
+  ])('of %s', async (_who, props, wanted) => {
+    render(menuOf(props));
+    expect(await entries()).toEqual(wanted);
+  });
+
+  it('asks the page to delete', async () => {
+    render(menuOf());
+    await pick('Delete');
+    expect(onDelete).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the question', () => {
+  it('names the community and the space, and "Cancel" changes nothing', async () => {
+    render(menuOf());
+    await pick('Make it a free preview');
+    const dialog = await screen.findByRole('dialog', { name: 'Make this lesson a free preview?' });
+
+    expect(dialog).toHaveAccessibleDescription(
+      'Every member of Writers Club can open this lesson, also in the programs that have it. They see the name of its space: Writing course.',
+    );
+    expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(more()).toHaveFocus());
+    expect(write).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('says where members find a page of a hidden space', async () => {
+    render(menuOf({ space: { ...course, type: 'pages', name: 'Editors desk', show_locked: false } }));
+    await pick('Make it a free preview');
+    expect(await screen.findByRole('dialog', { name: 'Make this page a free preview?' })).toHaveAccessibleDescription(
+      'Every member of Writers Club can open this page, also in the programs that have it. They see the name of its space: Editors desk. This space is hidden, so members find the page only by its link or in a program.',
+    );
+  });
+
+  it('stays open with the reason of the server for a rule, and with one text for each other failure', async () => {
+    const limit = 'A space has at most 20 free previews. Take one away first.';
+    write.mockResolvedValueOnce(refused(422, limit)).mockResolvedValueOnce(refused(0, 'Failed to fetch'));
+    render(menuOf());
+    await makeFree();
+    const dialog = screen.getByRole('dialog');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(limit);
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Make it free' }));
+    await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('The free preview did not change. Try again.'));
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+});
+
+describe('after the press', () => {
+  it('says it, with the focus on the menu, then "Copy the link" and "Undo" at the next two stops', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    const { rerender } = render(menuOf());
+    await makeFree();
+
+    expect(write).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'p1', true);
+    expect(onChanged).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('This lesson is free now.'));
+    await waitFor(() => expect(more()).toHaveFocus());
+    rerender(menuOf({ page: free }));
+
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Copy the link' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    // The address of the lesson, without the program of the page
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('https://knowii.example/writers/writing/first');
+    expect(await screen.findByText('Link copied')).toBeInTheDocument();
+
+    await user.tab();
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    expect(undo).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('This lesson is not free any more.'));
+    expect(write).toHaveBeenLastCalledWith('c1', 's1', 'p1', false);
+    expect(screen.queryByRole('button', { name: 'Copy the link' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBe(undo);
+    expect(undo).toHaveFocus();
+  });
+
+  it('takes the mark away at once, and "Undo" gives it back', async () => {
+    render(menuOf({ page: free }));
+    await pick('Take the free preview away');
+    expect(write).toHaveBeenLastCalledWith('c1', 's1', 'p1', false);
+    expect(await screen.findByText('This lesson is not free any more.')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(write).toHaveBeenLastCalledWith('c1', 's1', 'p1', true);
+    expect(await screen.findByText('This lesson is free now.')).toBeInTheDocument();
+  });
+
+  it('says that nothing changed when the server refuses, and sends one request for two presses', async () => {
+    render(menuOf({ page: free }));
+    await pick('Take the free preview away');
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+
+    let answer: (result: ApiResult<Page>) => void = () => undefined;
+    write.mockReset().mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await userEvent.click(undo);
+    await userEvent.click(undo);
+    expect(undo).toHaveAttribute('aria-busy', 'true');
+    expect(write).toHaveBeenCalledOnce();
+    answer(refused(500, 'Server Error'));
+
+    expect(await screen.findByText('The free preview did not change. Try again.')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('This lesson is not free any more.');
+    expect(undo).toHaveFocus();
+  });
+});

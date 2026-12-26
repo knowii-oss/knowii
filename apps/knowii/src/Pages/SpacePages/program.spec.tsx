@@ -138,7 +138,7 @@ const pageOf = (program: Program | null, cuid: string, extra: Partial<React.Comp
       pages={null}
       program={program}
       inProgram={null}
-      permissions={{ canManagePages: false }}
+      permissions={{ canManagePages: false, canManageFreePreview: false }}
       {...extra}
     />
     <Toaster />
@@ -1360,7 +1360,7 @@ describe('what stays on the page (#1866)', () => {
   });
 
   it('reads the program again after a manager saves the page', async () => {
-    show([A, B], 'b', [], { permissions: { canManagePages: true } });
+    show([A, B], 'b', [], { permissions: { canManagePages: true, canManageFreePreview: false } });
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
     await userEvent.click(screen.getByRole('button', { name: 'Save the page' }));
     expect(router.reload).toHaveBeenLastCalledWith({ only: ['page', 'previous', 'next', 'position', 'section', 'pages', 'program'] });

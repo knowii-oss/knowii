@@ -3,7 +3,8 @@ import { Link } from '@inertiajs/react';
 import type { CourseProgress, Page } from '@knowii/common';
 import { FaCircleCheck, FaListCheck, FaRegCircle, FaVideo } from 'react-icons/fa6';
 import type { useFocusAfterRemoval } from '@/Components/ui';
-import { cn, focusTargetClasses } from '@/Components/ui';
+import { Badge, cn, focusTargetClasses } from '@/Components/ui';
+import { FREE_PREVIEW_WORDS } from './free-preview-words';
 
 export interface PageRowsProps {
   pages: Page[];
@@ -30,7 +31,8 @@ export interface PageRowsProps {
 /**
  * The rows of a page space or a course space, in their order: the sections as headings, the pages or lessons numbered
  * without them, with a check on each lesson that the member marked as done, a video mark and a quiz mark. The page of
- * the space (`PageList`) and the lesson page (`CourseOutline`) show the same rows.
+ * the space (`PageList`) and the lesson page (`CourseOutline`) show the same rows. The people who manage the pages also see
+ * which ones are a free preview (#1881), on the page of the space only: the outline has no room for it.
  */
 export function PageRows({ pages, href, progress = null, currentCuid, rowProps, actions }: PageRowsProps) {
   const isOutline = currentCuid !== undefined;
@@ -80,18 +82,22 @@ export function PageRows({ pages, href, progress = null, currentCuid, rowProps, 
               ) : (
                 <FaRegCircle aria-hidden="true" className="shrink-0 text-muted" />
               ))}
-            <Link
-              href={href(page)}
-              aria-current={isCurrent ? 'page' : undefined}
-              className={cn(
-                'touch-target min-w-0 grow wrap-anywhere hover:underline',
-                isOutline && 'py-0.5',
-                (!isOutline || isCurrent) && 'font-bold',
-              )}
-            >
-              <span dir="auto">{page.title}</span>
-              {progress && <span className="sr-only">{done.has(page.cuid) ? ' (done)' : ' (not done)'}</span>}
-            </Link>
+            {/* The label goes under a long title, and both keep their words */}
+            <span className="flex min-w-0 grow flex-wrap items-center gap-x-3 gap-y-1">
+              <Link
+                href={href(page)}
+                aria-current={isCurrent ? 'page' : undefined}
+                className={cn(
+                  'touch-target min-w-0 wrap-anywhere hover:underline',
+                  isOutline && 'py-0.5',
+                  (!isOutline || isCurrent) && 'font-bold',
+                )}
+              >
+                <span dir="auto">{page.title}</span>
+                {progress && <span className="sr-only">{done.has(page.cuid) ? ' (done)' : ' (not done)'}</span>}
+              </Link>
+              {!isOutline && page.free_preview === true && <Badge variant="info">{FREE_PREVIEW_WORDS.label}</Badge>}
+            </span>
             {page.video && (
               <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
                 <FaVideo aria-hidden="true" />
