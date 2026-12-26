@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Link } from '@inertiajs/react';
 import type { Community, Program, ProgramStep } from '@knowii/common';
 import { PROGRAM_URL } from '@knowii/common';
@@ -27,6 +27,18 @@ export interface ProgramOutlineProps {
 }
 
 /**
+ * A fold that opens at the end of the list comes into view, as much of it as the list can show. Only the list scrolls. The fold of
+ * the current step is open from the start, and the list shows that step already
+ */
+function showFold({ currentTarget: list, target: fold }: Event) {
+  if (!(list instanceof HTMLElement && fold instanceof HTMLDetailsElement) || !fold.open || fold.querySelector('[aria-current]')) {
+    return;
+  }
+  const [box, row] = [list.getBoundingClientRect(), fold.getBoundingClientRect()];
+  list.scrollTop += Math.max(0, Math.min(row.bottom - box.bottom, row.top - box.top));
+}
+
+/**
  * The program beside the page of a step (#1866, design 6.3): where the person is, what they did, and a way to every other step.
  * Nothing here marks a step
  */
@@ -45,6 +57,12 @@ export function ProgramOutline({ community, program, step, layout }: ProgramOutl
       showCurrent();
     }
   }, [layout, step.cuid]);
+  // The event of a fold does not go up: the list hears it on its way down
+  useEffect(() => {
+    const box = list.current;
+    box?.addEventListener('toggle', showFold, true);
+    return () => box?.removeEventListener('toggle', showFold, true);
+  }, [layout]);
 
   const steps = pathOf(program);
   const itemsOf = (required: boolean) =>

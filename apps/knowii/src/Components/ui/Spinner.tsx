@@ -8,6 +8,13 @@ const sizeClasses: Record<SpinnerSize, string> = {
   lg: 'size-12 border-4',
 };
 
+// The small ring stands beside words, in a button of any color: it has the color of these words
+const colorClasses: Record<SpinnerSize, string> = {
+  sm: 'border-current/30 border-t-current',
+  md: 'border-overlay/20 border-t-secondary',
+  lg: 'border-overlay/20 border-t-secondary',
+};
+
 interface SpinnerProps {
   size?: SpinnerSize;
   /**
@@ -26,10 +33,7 @@ export function Spinner({ size = 'md', label = 'Loading', className }: SpinnerPr
       {/* Forced colors give the four sides one color: the top side takes the color of the page, so the turn shows */}
       <span
         aria-hidden="true"
-        className={cn(
-          'animate-spin rounded-full border-overlay/20 border-t-secondary forced-colors:border-t-[color:Canvas]',
-          sizeClasses[size],
-        )}
+        className={cn('animate-spin rounded-full forced-colors:border-t-[color:Canvas]', colorClasses[size], sizeClasses[size])}
       />
       <span className="sr-only">{label}</span>
     </span>
