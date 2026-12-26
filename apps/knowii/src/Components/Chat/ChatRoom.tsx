@@ -34,6 +34,7 @@ import type { TypedText } from './typed-texts';
 import { textsOfRoom } from './typed-texts';
 import { answerInTime, useMissedMessages } from './use-missed-messages';
 import { useOpenThread } from './use-open-thread';
+import { ROOM_HEIGHT, useRoomTop } from './use-room-top';
 import { isOutOfView, useStickToBottom } from './use-stick-to-bottom';
 import { threadInAddress, useThreadAddress } from './use-thread-address';
 
@@ -814,18 +815,22 @@ export function ChatRoom(props: ChatRoomProps) {
     setToDelete(message);
   };
 
+  const frameRef = useRef<HTMLDivElement>(null);
+  useRoomTop(frameRef);
+
   const newLineCuid = caughtUpLine?.cuid ?? props.firstUnreadCuid;
   const newLineText = caughtUpLine ? newMessagesText(caughtUpLine) : 'New messages';
 
   return (
-    <div className="fill-screen-part lg:flex lg:gap-6">
+    <div ref={frameRef} className="fill-screen-part lg:flex lg:gap-6">
       <section
         aria-label={props.label}
         // On a small screen, the room takes the height that the page leaves (#1582), with a minimum: under it, the page
         // scrolls. In a low window (the keyboard of a phone is open, a large zoom) the page scrolls in any case, so the minimum
         // is larger, and never more than the window: the message field shows with the last messages above it
         className={cn(
-          'flex h-[70vh] min-h-96 min-w-0 flex-col gap-3 lg:grow lg:basis-0',
+          'flex min-w-0 flex-col gap-3 lg:grow lg:basis-0',
+          ROOM_HEIGHT,
           // The page of a chat space is wide, for the column of a thread: the messages keep a width that reads well
           backend.thread && 'max-w-3xl',
           'max-md:h-auto max-md:min-h-68 max-md:grow max-md:basis-0 max-md:gap-2',

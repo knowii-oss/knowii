@@ -9,6 +9,7 @@ import type { ListLayout } from '@/test-utils/list-layout';
 import { stubListLayout, stubMessagePlaces } from '@/test-utils/list-layout';
 import { stubPointer } from '@/test-utils/pointer';
 import { spaceChatBackend } from './chat-backend';
+import { ROOM_HEIGHT } from './use-room-top';
 import { ChatRoom } from './ChatRoom';
 import type { ChatRoomProps } from './ChatRoom';
 
@@ -119,6 +120,17 @@ describe('the room on a small screen (#1582)', () => {
     const section = screen.getByRole('region', { name: 'The room' });
     expect(section).toHaveClass('max-md:h-auto', 'max-md:grow', 'max-md:basis-0', 'max-md:min-h-68');
     expect(section).toHaveClass('max-md:[@media(height<30rem)]:min-h-[min(20rem,100dvh)]');
+  });
+});
+
+describe('the room from md (#1598)', () => {
+  it('has the rest of the window under it, so that the message field shows when the page opens', () => {
+    render(room());
+
+    const section = screen.getByRole('region', { name: 'The room' });
+    expect(section).toHaveClass(...ROOM_HEIGHT.split(' '));
+    // The room and the column of a thread read the measure from the element around them
+    expect(section.parentElement?.style.getPropertyValue('--room-top')).toMatch(/^\d+px$/);
   });
 });
 

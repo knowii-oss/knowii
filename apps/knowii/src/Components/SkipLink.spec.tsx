@@ -63,6 +63,20 @@ describe('"Skip to content" (#1598)', () => {
     expect(screen.getByRole('button', { name: 'First' })).toHaveFocus();
   });
 
+  it('gives the focus to the card on a page of the sign-in, after the logo and the button of the theme', async () => {
+    render(
+      <AuthenticationCard title="Log in">
+        <button type="button">First</button>
+      </AuthenticationCard>,
+    );
+
+    await userEvent.tab();
+    await userEvent.keyboard('{Enter}');
+    await userEvent.tab();
+
+    expect(screen.getByRole('button', { name: 'First' })).toHaveFocus();
+  });
+
   it('goes after the navigation of the spaces on a page of a community', async () => {
     render(
       page(

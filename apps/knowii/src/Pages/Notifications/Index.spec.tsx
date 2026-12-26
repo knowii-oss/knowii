@@ -164,6 +164,15 @@ describe('the page "Notifications" (#1476, design 5.1 and 5.5)', () => {
     expect(screen.getByRole('heading', { name: 'Needs you' })).toHaveFocus();
   });
 
+  it('gives the focus to its title when the last line that needs an answer goes (#1598)', async () => {
+    renderPage();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Done: Ben replied to your post: Title of a' }));
+
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Notifications' })).toHaveFocus());
+  });
+
   it('has no automated violation (axe) with the card, the lists and "Earlier" open', async () => {
     const { container } = renderPage();
     const user = userEvent.setup();

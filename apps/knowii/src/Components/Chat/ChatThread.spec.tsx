@@ -16,6 +16,7 @@ import { ChatRoom } from './ChatRoom';
 import type { ChatRoomProps } from './ChatRoom';
 import { THREAD_COLUMN_QUERY } from './thread-column';
 import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from './typed-texts';
+import { ROOM_HEIGHT } from './use-room-top';
 
 /*
  * The thread of a chat (#1582): a column beside the room on a large screen, else a drawer, with the address that follows it
@@ -172,7 +173,7 @@ describe('the place of the thread (#1582)', () => {
 
     // jsdom has no layout: the classes are what a test can see
     expect(screen.getByRole('region', { name: 'Chat of General' })).toHaveClass('max-w-3xl', 'min-w-0', 'lg:grow', 'lg:basis-0');
-    expect(column()).toHaveClass('w-96', 'shrink-0', 'h-[70vh]', 'min-h-96');
+    expect(column()).toHaveClass('w-96', 'shrink-0', ...ROOM_HEIGHT.split(' '));
     expect(column().parentElement).toHaveClass('fill-screen-part', 'lg:flex');
   });
 

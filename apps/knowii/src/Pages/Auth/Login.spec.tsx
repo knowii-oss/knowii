@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type * as Common from '@knowii/common';
 import LoginPage from './Login';
+
+// The last send of the form: a test answers it. The fields are disabled until `finish`, as with the real form
+const sent = vi.hoisted(() => ({ refuse: (_errors: Record<string, string>) => undefined as void, finish: () => undefined as void }));
 
 vi.mock('@inertiajs/react', async () => {
   const React = await import('react');
@@ -10,13 +14,22 @@ vi.mock('@inertiajs/react', async () => {
     Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
     useForm: (initial: Record<string, unknown>) => {
       const [data, setState] = React.useState(initial);
+      const [processing, setProcessing] = React.useState(false);
+      const [errors, setErrors] = React.useState<Record<string, string>>({});
       return {
         data,
         setData: (key: string, value: unknown) => setState((current) => ({ ...current, [key]: value })),
-        post: vi.fn(),
+        post: (_url: string, options: { onError: () => void }) => {
+          setProcessing(true);
+          sent.refuse = (refused) => {
+            setErrors(refused);
+            options.onError();
+          };
+          sent.finish = () => setProcessing(false);
+        },
         reset: vi.fn(),
-        processing: false,
-        errors: {},
+        processing,
+        errors,
       };
     },
   };
@@ -29,6 +42,25 @@ vi.mock('@knowii/common', async (importOriginal) => ({
   ...(await importOriginal<typeof Common>()),
   useTypedPage: () => page,
 }));
+
+describe('LoginPage after a refusal (#1573)', () => {
+  it('waits for the end of the send: a disabled field cannot take the focus', async () => {
+    page.props = { oidc: null };
+    render(<LoginPage canResetPassword status="" />);
+    await userEvent.type(screen.getByLabelText('Email'), 'ada@example.com');
+    await userEvent.type(screen.getByLabelText('Password', { exact: true }), 'secret');
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
+
+    await act(async () => {
+      sent.refuse({ email: 'Not correct.' });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(screen.getByLabelText('Email')).toBeDisabled();
+    act(() => sent.finish());
+
+    await waitFor(() => expect(screen.getByLabelText('Email')).toHaveFocus());
+  });
+});
 
 describe('LoginPage with an OpenID Connect provider (#1385)', () => {
   it('shows the provider above the password, and keeps the other ways', () => {
