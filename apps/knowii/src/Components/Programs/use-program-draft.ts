@@ -394,6 +394,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     // A page can be deleted since the program was loaded: the answer of the save knows it
     const [stillMissing] = missingOf(next.saved);
     if (stillMissing) {
+      setAsked(true);
       fail('Saved, but not published yet.', stillMissing.at);
       return;
     }
@@ -447,8 +448,9 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
    */
   const isReady = async (publish: boolean, staysPublic = isPublic): Promise<boolean> => {
     if (publish || staysPublic) {
-      setAsked(true);
       const first = missingOf(draft).find((line) => publish || line.onlyToPublish !== true);
+      // Nothing is missing: what the person adds next is not red before they write
+      setAsked(first !== undefined);
       if (first) {
         if (publish) {
           setNote(null);

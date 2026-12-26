@@ -269,6 +269,8 @@ describe('a first program', () => {
   it('is made with the keyboard alone, and nothing is sent before the save', async () => {
     const { user } = open(null);
     expect(title()).toHaveFocus();
+    // Its label stays in view when the browser scrolls to a field
+    expect(title()).toHaveClass('scroll-mt-14');
     expect(status()).toHaveTextContent('Not saved yet');
     await user.keyboard('Notes that work');
     await user.tab();
@@ -989,6 +991,8 @@ describe('a publication', () => {
     await waitFor(() => expect(status()).toHaveTextContent('Saved, but not published yet.'));
     expect(calls.publish).not.toHaveBeenCalled();
     await waitFor(() => expect(row('Read the guide')).toHaveFocus());
+    // Nothing was missing at the press: the line is there now
+    expect(bar().getByRole('button', { name: '1 step lost what it points at.' })).toBeInTheDocument();
   });
 
   it('does not say more than the server did when another manager saved in between: the next save asks', async () => {
@@ -1910,6 +1914,25 @@ describe('the stages (#1865)', () => {
     await user.click(bar().getByRole('button', { name: 'Add a step to stage 2, or delete it.' }));
     await waitFor(() => expect(button('Add steps to stage 2')).toHaveFocus());
     expect(calls.publish).not.toHaveBeenCalled();
+  });
+
+  it('are not red before the person writes, also after the saves of a published program', async () => {
+    const { user } = open(two({ state: 'published', published_at: new Date('2026-12-20T10:00:00Z') }));
+    const missing = (number: number) => screen.queryByText(`Write the title of stage ${number}.`);
+    // A save that says what is missing, then one that works
+    await user.clear(field(2, 'Title'));
+    await user.click(button('Save'));
+    await waitFor(() => expect(status()).toHaveTextContent('Not saved: a published program needs this. Write the title of stage 2.'));
+    expect(field(2, 'Title')).toHaveAccessibleDescription(/^Write the title of stage 2\./);
+    await user.type(field(2, 'Title'), 'Link');
+    await user.click(button('Save'));
+    await saysOnly('Saved');
+    await user.click(button('Add a stage'));
+    await waitFor(() => expect(field(3, 'Title')).toHaveFocus());
+    expect(missing(3)).toBeNull();
+    expect(field(3, 'Title')).not.toHaveAttribute('aria-invalid', 'true');
+    await user.click(button('Save'));
+    await waitFor(() => expect(field(3, 'Title')).toHaveAccessibleDescription(/^Write the title of stage 3\./));
   });
 
   it('have the refusals of the server and a text that is too long at their fields', async () => {

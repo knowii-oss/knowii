@@ -43,7 +43,8 @@ export function LineField({ id, label, inline = false, help, value, max, autoFoc
           rows={1}
           autoFocus={autoFocus}
           invalid={error !== undefined}
-          className={cn('field-sizing-content min-h-0 resize-none', className)}
+          // The label above it stays in view when the field gets the focus at the top of the window
+          className={cn('field-sizing-content min-h-0 scroll-mt-14 resize-none', className)}
           value={value}
           aria-describedby={`${error === undefined ? '' : `${id}-error `}${id}-help ${id}-count`}
           onKeyDown={(event) => {
