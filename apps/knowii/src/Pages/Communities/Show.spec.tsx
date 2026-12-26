@@ -14,7 +14,11 @@ import CommunityPage from './Show';
 const shared = vi.hoisted(() => ({ props: {} as Record<string, unknown> }));
 
 vi.mock('@inertiajs/react', () => ({
-  Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
+  Link: ({ children, href, className }: { children: React.ReactNode; href: string; className?: string }) => (
+    <a href={href} className={className}>
+      {children}
+    </a>
+  ),
   router: { visit: vi.fn(), reload: vi.fn() },
   usePage: () => ({ props: shared.props, url: '/community/knowii' }),
 }));
@@ -42,22 +46,27 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     nextEvents: SpaceEvent[] = [],
     gettingStarted: GettingStarted | null = null,
     runningProgram: RunningProgram | null = null,
-  ) =>
-    render(
-      <AppDataProvider>
-        <NotificationsProvider userCuid="u1">
-          <CommunityPage
-            community={community}
-            permissions={permissions}
-            recentResources={[]}
-            nextEvents={nextEvents}
-            spaceGroups={[]}
-            gettingStarted={gettingStarted}
-            runningProgram={runningProgram}
-          />
-        </NotificationsProvider>
-      </AppDataProvider>,
-    );
+  ) => render(homeOf(community, nextEvents, gettingStarted, runningProgram));
+  const homeOf = (
+    community: Community,
+    nextEvents: SpaceEvent[] = [],
+    gettingStarted: GettingStarted | null = null,
+    runningProgram: RunningProgram | null = null,
+  ) => (
+    <AppDataProvider>
+      <NotificationsProvider userCuid="u1">
+        <CommunityPage
+          community={community}
+          permissions={permissions}
+          recentResources={[]}
+          nextEvents={nextEvents}
+          spaceGroups={[]}
+          gettingStarted={gettingStarted}
+          runningProgram={runningProgram}
+        />
+      </NotificationsProvider>
+    </AppDataProvider>
+  );
 
   it('shows the program that the member goes on with (#1864)', () => {
     const next = programStepOf('a', { title: 'Link two notes' });
@@ -74,9 +83,19 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     unmount();
 
     vi.spyOn(history, 'cameFromHistory').mockReturnValue(true);
-    renderHome();
+    const { rerender } = renderHome();
     expect(router.reload).toHaveBeenCalledTimes(1);
     expect(router.reload).toHaveBeenCalledWith({ only: ['runningProgram', 'gettingStarted'] });
+    rerender(homeOf(community));
+    expect(router.reload).toHaveBeenCalledTimes(1);
+    // The home of another community, on the same component
+    rerender(homeOf({ ...community, cuid: 'c2', slug: 'other', name: 'Other' }));
+    expect(router.reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives "See the team" 44 px on a touch screen', () => {
+    renderHome();
+    expect(screen.getByRole('link', { name: 'See the team' })).toHaveClass('touch-target');
   });
 
   it('shows the program that the member goes on with before "Getting started"', () => {

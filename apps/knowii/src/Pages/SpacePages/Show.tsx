@@ -339,6 +339,7 @@ export default function SpacePage(props: Props) {
                 <Button
                   variant={progress.done ? 'ghost' : 'primary'}
                   size={progress.done ? 'sm' : 'md'}
+                  className="touch-target"
                   aria-busy={savingProgress || undefined}
                   onClick={() => {
                     if (!savingProgress) {
