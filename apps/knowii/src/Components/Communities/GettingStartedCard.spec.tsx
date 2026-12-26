@@ -104,6 +104,8 @@ describe('the "Getting started" card on the community home (#1398, design 6.2)',
       '/programs.show/garden/notes-that-work',
     ],
     [{ programs: 2 }, 'Choose where to start', '2 paths, each with one next step at a time.', '/programs.index/garden'],
+    // One is marked, and the member started another one
+    [{ programs: 1 }, 'Choose where to start', 'A path with one next step at a time.', '/programs.index/garden'],
   ])('leads to the program that is marked "Start here", or to the list of several (#1864): %j', async (details, label, help, href) => {
     const card = gettingStartedFixture();
     render(home({ ...card, steps: [...(card.steps ?? []), { key: 'program', done: false, ...details }] }));

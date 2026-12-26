@@ -31,10 +31,6 @@ export interface GettingStartedCardProps {
 }
 
 /**
- * The types of space where a member writes a post or a message: only these get the link of the step "first post"
- */
-
-/**
  * The card to show after the props of the page loaded again. The page load that finds every step done stores it, so the next
  * load gives null, or on the dashboard the card of another community. The screen keeps what the member has in front of
  * them: a finished card stays until "Close" or until the member leaves the page, and null takes no card away. The card
