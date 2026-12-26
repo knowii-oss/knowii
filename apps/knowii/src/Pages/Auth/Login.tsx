@@ -49,7 +49,8 @@ export default function LoginPage({ canResetPassword, status, warning }: Props) 
   const submit: FormEventHandler = (e) => {
     e.preventDefault();
     form.post(route(LOGIN_URL), {
-      onFinish: () => form.reset('password'),
+      // Not in onFinish: without an answer of the server, the password stays, and the person tries again
+      onError: () => form.reset('password'),
     });
   };
 
