@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { use, useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { router, usePage } from '@inertiajs/react';
-import type { Community, NavigationSpace, NavigationSpaceGroup } from '@knowii/common';
+import type { Community, FreePreview, NavigationSpace, NavigationSpaceGroup } from '@knowii/common';
 import {
   COMMUNITY_URL,
   communityOnlineChannel,
@@ -27,6 +27,7 @@ import { useContentKey } from '@/Components/content-key';
 import { OnlineMembers } from '@/Components/Presence/OnlineMembers';
 import { MODERATION_WORDS } from '@/Components/Moderation/moderation-words';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
+import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
 import { ModerationRulesProvider } from '@/Components/Moderation/ModerationRules';
 import { ReportDialogProvider } from '@/Components/Reports/ReportDialogProvider';
 import type { RefusedAnswer } from './refused-reload';
@@ -43,7 +44,11 @@ export const SHELL_RELOAD_GAP_MS = 10_000;
  * What a page of a community shows and an ended live connection can have left behind. Inertia ignores a prop that the page
  * does not have
  */
-const SHELL_PROPS = ['community', 'spaceGroups', 'space', 'programs', 'program', 'canManage'];
+const SHELL_PROPS = ['community', 'spaceGroups', 'space', 'programs', 'program', 'canManage', 'freePreviews'];
+
+// The two pages of a lesson: for the readers of its space, and for every other member while it is free (PageController.php)
+const LESSON_PAGE = 'SpacePages/Show';
+const FREE_LESSON_PAGE = 'SpacePages/Preview';
 
 export interface CommunityShellProps {
   community: Community;
@@ -90,7 +95,7 @@ export function CommunityShell({
   // when its row says public
   const markPublicSpaces = isMember && community.visibility !== 'personal';
   const showsOnlineStatus = user?.show_online_status !== false;
-  const pageUrl = usePage().url;
+  const { url: pageUrl, component } = usePage();
   const messagesHref = route(MESSAGES_URL, { communitySlug: community.slug });
   const onMessagesPage = isCurrentUrl(messagesHref, pageUrl, 'prefix');
   // The programs (#1862): the entry is marked on the catalog and on the page of each program ("/program/...")
@@ -114,12 +119,21 @@ export function CommunityShell({
   const leaving = useRef(false);
   // The message of a failure shows once, until a reload works
   const failed = useRef(false);
+  // Two reloads can bring the page of a free lesson one after the other: one message
+  const toldFree = useRef(false);
   const reloadProps = useCallback(
     (only: string[], onFinish?: () => void) => {
       const path = window.location.pathname;
       router.reload({
         only,
-        onSuccess: () => {
+        onSuccess: (answer) => {
+          // The space closed for the member, and the open lesson is free: its page stays as the page of a free lesson (#1881)
+          const isFreeNow = component === LESSON_PAGE && answer.component === FREE_LESSON_PAGE && window.location.pathname === path;
+          if (isFreeNow && !toldFree.current) {
+            toldFree.current = true;
+            const { space, page } = answer.props as unknown as Pick<FreePreview, 'space'> & { page: Pick<FreePreview, 'type'> };
+            showToast({ severity: 'info', summary: FREE_PREVIEW_WORDS.lostAccess(page.type, space.name), life: LOST_ACCESS_TOAST_LIFE });
+          }
           leaving.current = false;
           failed.current = false;
         },
@@ -159,7 +173,7 @@ export function CommunityShell({
         ...(onFinish ? { onFinish } : {}),
       });
     },
-    [homeHref, showToast],
+    [component, homeHref, showToast],
   );
   // A direct message arrived or went: the unread count of the navigation follows (#1186). The messages page reloads it itself
   const userChannel = useMemo(() => ({ type: 'user' as const, userCuid: user?.cuid ?? '' }), [user?.cuid]);
@@ -233,9 +247,10 @@ export function CommunityShell({
 
   const channel = useMemo(() => ({ type: 'community' as const, communityCuid: community.cuid }), [community.cuid]);
   // The navigation changed, or the current space (renamed, moved, other visibility): load both again (#1180, #1128).
-  // The steps of a program, and the numbers of its card, follow the spaces of their pages (#1862). Inertia ignores a prop that the page does not have.
+  // The steps of a program, and the numbers of its card, follow the spaces of their pages (#1862), and the lock page lists the
+  // free lessons of now (#1881). Inertia ignores a prop that the page does not have.
   const reloadSpaceTree = useCallback(() => {
-    reloadProps(['spaceGroups', 'space', 'programs', 'program']);
+    reloadProps(['spaceGroups', 'space', 'programs', 'program', 'freePreviews']);
   }, [reloadProps]);
 
   useSocket({

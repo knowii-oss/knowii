@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import axe from 'axe-core';
-import type { Community, SpaceLockScreen } from '@knowii/common';
+import type { Community, FreePreviewLink, SpaceLockScreen } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
 import LockedSpacePage from './Locked';
 
@@ -78,13 +78,18 @@ const lockScreen: SpaceLockScreen = {
   ways_in: [{ name: 'Buy the course', text: 'Lifetime access', url: 'https://shop.example.com/course' }],
 };
 
-function renderPage() {
-  return render(
-    <AppDataProvider>
-      <LockedSpacePage community={community} spaceGroups={[]} space={lockScreen.space} lockScreen={lockScreen} freePreviews={[]} />
-    </AppDataProvider>,
-  );
-}
+const pageOf = (freePreviews: FreePreviewLink[], screenOfSpace = lockScreen) => (
+  <AppDataProvider>
+    <LockedSpacePage
+      community={community}
+      spaceGroups={[]}
+      space={screenOfSpace.space}
+      lockScreen={screenOfSpace}
+      freePreviews={freePreviews}
+    />
+  </AppDataProvider>
+);
+const renderPage = (freePreviews: FreePreviewLink[] = []) => render(pageOf(freePreviews));
 
 describe('The lock page (#1421, design 6.2)', () => {
   it('the title of the page and the breadcrumb name the space; the lock screen is in the community shell', async () => {
@@ -175,5 +180,44 @@ describe('The lock page (#1421, design 6.2)', () => {
     const crumb = layout.breadcrumb[1] as { label: string; icon?: unknown };
     expect(crumb.label).toBe('Partner shop');
     expect(crumb.icon).toBeUndefined();
+  });
+});
+
+describe('"Try it first" on the lock page (#1881, free-preview.md 9.6)', () => {
+  const free = (slug: string, title: string, type: 'lesson' | 'page' = 'lesson') => ({ cuid: slug, slug, title, type });
+  const words = () => screen.getByRole('region', { name: 'Try it first' }).querySelector('p')?.textContent;
+
+  it('lists the free lessons after the text of the managers and before the ways in, in the order of the server', async () => {
+    const { container } = render(
+      pageOf([free('b', 'What a note is for'), free('a', 'Link two notes')], { ...lockScreen, body_html: '<p>Six weeks.</p>' }),
+    );
+
+    const block = screen.getByRole('region', { name: 'Try it first' });
+    expect(words()).toBe('These lessons are free for every member of Atlas Garden.');
+    expect(within(block).getByRole('heading', { level: 2 })).toHaveTextContent('Try it first');
+    expect(
+      within(block)
+        .getAllByRole('link')
+        .map((link) => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      ['What a note is for', '/pages.show/atlas/advanced-course/b'],
+      ['Link two notes', '/pages.show/atlas/advanced-course/a'],
+    ]);
+    expect(screen.getByText('Six weeks.').compareDocumentPosition(block)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(block.compareDocumentPosition(screen.getByRole('region', { name: 'Ways in' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations).toEqual(
+      [],
+    );
+  });
+
+  it('has its own words for one lesson and for pages, and follows the list of now', () => {
+    const { rerender } = renderPage([free('a', 'One')]);
+    expect(words()).toBe('This lesson is free for every member of Atlas Garden.');
+    rerender(pageOf([free('a', 'One', 'page')]));
+    expect(words()).toBe('This page is free for every member of Atlas Garden.');
+    rerender(pageOf([free('a', 'One', 'page'), free('b', 'Two', 'page')]));
+    expect(words()).toBe('These pages are free for every member of Atlas Garden.');
+    rerender(pageOf([]));
+    expect(screen.queryByRole('region', { name: 'Try it first' })).toBeNull();
   });
 });
