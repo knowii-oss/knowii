@@ -104,6 +104,18 @@ final readonly class ProgramProgress
     }
 
     /**
+     * The event to come that is first in time, among the steps that count and that the person can open (design 6.4): what they
+     * wait for when nothing is left to do now
+     */
+    public static function nextEvent(Program $program): ?ProgramStep
+    {
+        $toCome = array_filter(self::stepsOf($program), static fn (ProgramStep $step): bool => ProgramCounts::countsStep($step) && $step->isDone !== true
+            && $step->view?->event()?->hasStarted() === false);
+
+        return collect($toCome)->sortBy(static fn (ProgramStep $step): ?Carbon => $step->view?->event()?->starts_at)->first();
+    }
+
+    /**
      * "Continue" (design 4.3): the step that the person opened last, optional or not, while they can do it now. Else the first
      * required step that they can do now: in the stage of that step, then in the later stages, then in the earlier ones. A
      * step that is not open, that is done, that is on hold, an event that did not start and a draft are passed

@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Program;
+use App\Support\ProgramProgress;
 use Illuminate\Http\Request;
 
 /**
@@ -30,7 +31,8 @@ class RunningProgramResource extends AbstractKnowiiJsonResource
             'emoji' => $program->emoji ?? '',
             'steps' => $program->counts?->steps,
             'done' => $program->progress?->done,
-            'next' => $program->progress?->next?->toResource(ProgramStepResource::class),
+            // Nothing to do now: the event that the person waits for
+            'next' => ($program->progress->next ?? ProgramProgress::nextEvent($program))?->toResource(ProgramStepResource::class),
         ];
     }
 }
