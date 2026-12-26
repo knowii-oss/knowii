@@ -26,6 +26,7 @@ import {
   stepHref,
   stepNumber,
   stepPlace,
+  wayOn,
   wayOut,
 } from './program-steps';
 import { dayText, hourText, PROGRAM_WORDS } from './program-words';
@@ -166,7 +167,10 @@ export function WayOn({
 
   return (
     <>
-      {isEndHere && <p className="font-bold">{lastWords(program, { next, passed })}</p>}
+      {/* Not for a web address before this page: this page is still to do */}
+      {isEndHere && !(opened && wayOn(program, opened).next?.cuid === step.cuid) && (
+        <p className="font-bold">{lastWords(program, { next, passed })}</p>
+      )}
       {/* At the end, its button waits for the answer: it is the only control of the mark */}
       {byHand && (!isDone(step) || isEndHere) && (
         <HandMark step={step} isSaving={isDone(step)} isRefused={refusals.includes(step)} onMark={() => ask(step.cuid, true)} />

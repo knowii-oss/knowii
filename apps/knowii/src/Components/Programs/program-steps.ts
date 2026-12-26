@@ -356,7 +356,9 @@ export interface WayOut extends WayOn {
  */
 export function wayOut(program: Program, step: ProgramStep, page = step): WayOut {
   const way = wayOn(program, step);
-  return { ...way, goesOn: way.next ?? way.left.find((other) => other.cuid !== page.cuid) ?? null };
+  // After a web address that the person went back to, the next step can be the page that is open
+  const next = way.next?.cuid === page.cuid ? null : way.next;
+  return { ...way, next, goesOn: next ?? way.left.find((other) => other.cuid !== page.cuid) ?? null };
 }
 
 /**

@@ -367,6 +367,7 @@ describe('the page of an event (#1865)', () => {
       as('running', eventAt(-1, 1)),
       as('past', eventAt(-3, -2, {}, { counts: false })),
       as('lost', eventAt(5, 6, { state: 'cancelled' }, { counts: false })),
+      as('secret', eventAt(5, 6, { state: 'draft' }, { counts: false })),
       as('course', courseStep(1)),
       as('all of it', courseStep(3, { done: true })),
       eventAt(-3, -2, { has_replay: true }),
@@ -380,6 +381,7 @@ describe('the page of an event (#1865)', () => {
     expect(row('running')).toHaveTextContent('Now');
     expect(row('past')).toHaveTextContent('Over');
     expect(row('lost')).toHaveTextContent('Cancelled');
+    expect(row('secret')).toHaveTextContent('Draft');
     expect(row('course')).toHaveTextContent('1 of 3');
     expect(row('all of it')).toHaveTextContent(/10\smin/);
   });
@@ -720,6 +722,21 @@ describe('a step that is a whole space (#1865)', () => {
       await userEvent.keyboard('{Enter}');
       expect(markStep.mock.calls.map(([, , cuid]) => cuid)).toEqual(['web', 'web2']);
       await waitFor(() => expect(router.visit).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('page-last'), expect.anything()));
+    });
+
+    it('never leads back to this same page after an address that is before it', async () => {
+      showSpace([FIRST, LINK, SPACE]);
+      expect(nextLink()).toHaveAccessibleName(/^Go back to: Read this/);
+      await userEvent.click(nextLink());
+      expect(region()).toHaveTextContent('Step 2 of 3, open in another tabRead thisDid it? Then go on from here.');
+      expect(screen.queryByRole('link', { name: /^(Done, n|N)ext: Say hello/ })).toBeNull();
+      expect(screen.queryByText('This is the last step.')).toBeNull();
+      const [, markOfTheAddress] = screen.getAllByRole('button', { name: 'Mark as done' });
+      await userEvent.click(markOfTheAddress as HTMLElement);
+      expect(markStep).toHaveBeenCalledExactlyOnceWith('c1', 'p1', 'web');
+      await waitFor(() => expect(region()).toBeEmptyDOMElement());
+      expect(isStrong(button('Mark as done'))).toBe(true);
+      expect(router.visit).not.toHaveBeenCalled();
     });
 
     it('shows the end of the program after it, in the bar and one time', async () => {

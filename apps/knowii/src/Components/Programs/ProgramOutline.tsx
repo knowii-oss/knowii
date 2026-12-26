@@ -197,6 +197,9 @@ const lessonsOf = (
  * One short word about the step: the day of an event to come, the lessons of a course, else the time
  */
 function shortAbout(step: ProgramStep, zone: string | null): string | undefined {
+  if (step.event?.state === 'draft') {
+    return PROGRAM_WORDS.states.draft;
+  }
   const state = eventState(step);
   if (step.event && state !== null && state !== 'replay') {
     return { 'to come': dayText(step.event.starts_at, zone), now: 'Now', over: 'Over', cancelled: PROGRAM_WORDS.cancelled }[state];
