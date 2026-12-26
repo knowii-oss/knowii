@@ -118,6 +118,12 @@ class Constants
 
     public const int MAX_STEPS_PER_PROGRAM = 100;
 
+    // The steps that are a whole course (#1865)
+    public const int MAX_COURSES_PER_PROGRAM = 20;
+
+    // The lessons of the courses of one stage, in the body that takes "I know this already" back
+    public const int MAX_LESSONS_TO_TAKE_BACK = self::MAX_COURSES_PER_PROGRAM * self::MAX_PAGES_PER_SPACE;
+
     public const int MIN_LENGTH_PROGRAM_TITLE = 3;
 
     public const int MAX_LENGTH_PROGRAM_TITLE = 100;
@@ -145,6 +151,9 @@ class Constants
     public const int MAX_PROGRAM_TARGETS = 20;
 
     public const int MAX_PROGRAM_TARGET_COURSES = 8;
+
+    // The events, the resources and the whole spaces of one answer of the picker, each (#1865)
+    public const int MAX_PROGRAM_TARGETS_OF_A_KIND = 8;
 
     public const int MAX_LENGTH_PROGRAM_TARGET_SEARCH = 100;
 

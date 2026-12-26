@@ -6,6 +6,8 @@ use App\Enums\KnowiiProgramStepKind;
 use App\Enums\KnowiiProgramStepType;
 use App\Enums\KnowiiSpaceType;
 use App\Models\Community;
+use App\Models\CommunityResource;
+use App\Models\Event;
 use App\Models\Page;
 use App\Models\Program;
 use App\Models\ProgramStage;
@@ -25,6 +27,18 @@ use stdClass;
 final class ProgramPaths
 {
     /**
+     * What a step and its reading rule need of a target
+     */
+    private const array OF_AN_EVENT = ['id', 'cuid', 'community_id', 'space_id', 'host_id', 'slug', 'title', 'starts_at', 'ends_at', 'state', 'replay_url'];
+
+    private const array OF_A_RESOURCE = ['id', 'cuid', 'community_id', 'space_id', 'slug', 'name', 'type'];
+
+    /**
+     * The relation of a step for the column of each target
+     */
+    private const array RELATIONS = ['page_id' => 'page', 'space_id' => 'space', 'event_id' => 'event', 'community_resource_id' => 'communityResource'];
+
+    /**
      * Loads the stages and the steps of the programs, and puts on each step what the reader gets of it (`ProgramStep::$view`).
      * The page of a closed step is not on its model. A step that lost its target stays for the managers only. The progress of
      * the reader comes with the path (ProgramProgress).
@@ -39,54 +53,54 @@ final class ProgramPaths
 
         $communities = [];
         $stages = [];
-        $pageIds = [];
+        $ids = array_fill_keys(KnowiiProgramStepKind::columns(), []);
         foreach ($programs as $program) {
             $program->readerManages = $manages;
             $communities[$program->community_id] = $program->community;
             foreach ($program->stages as $stage) {
                 $stages[] = $stage;
                 foreach ($stage->steps as $step) {
-                    if ($step->page_id !== null) {
-                        $pageIds[$step->page_id] = $step->page_id;
+                    $column = $step->kind->column();
+                    $id = $step->targetId();
+                    if ($column !== null && $id !== null) {
+                        $ids[$column][$id] = $id;
                     }
                 }
             }
         }
 
         // One read of the role for every space: the reading rule and the locked shape ask for it
-        CommunityRoles::withKnownAdminsIn($communities, [$reader->id], static function () use ($reader, $stages, $pageIds, $communities, $manages): void {
-            $views = self::viewsOfPages($reader, array_values($pageIds), $communities);
+        CommunityRoles::withKnownAdminsIn($communities, [$reader->id], static function () use ($reader, $stages, $ids, $communities, $manages): void {
+            $views = self::viewsOf($reader, $ids, $communities, $manages);
             foreach ($stages as $stage) {
-                self::show($stage, $views, $manages);
+                self::show($reader, $stage, $views, $manages);
             }
         });
 
-        foreach ($programs as $program) {
-            $program->counts = ProgramCounts::ofPath($program);
-        }
         ProgramProgress::load($reader, $programs);
     }
 
     /**
-     * Puts the numbers of a list on its programs (`Program::$counts`), with one query and without a target: a list does not
-     * say what a person can open. They are the numbers that `load` gives for the same programs.
+     * Puts the numbers of a list on its programs (`Program::$counts`), without the steps. They are the numbers that `load`
+     * gives to the same reader, but for how many steps are closed. One query for the numbers and one for the steps on hold,
+     * and the rights of the reader when a step is an event or a course (StepsOnHold)
      *
      * @param  Collection<int, Program>  $programs
      */
-    public static function counts(Collection $programs): void
+    public static function counts(User $reader, Collection $programs): void
     {
-        // A step that lost its target does not count (ProgramStep::hasLostItsTarget)
-        $counts = 'program_steps.required AND NOT (program_steps.kind = ? AND program_steps.page_id IS NULL)';
-        $page = KnowiiProgramStepKind::Page->value;
+        $onHold = StepsOnHold::arrayOf(StepsOnHold::among($reader, $programs));
+        // As ProgramCounts::countsStep
+        $counts = 'program_steps.required AND '.StepsOnHold::there('program_steps').' AND program_steps.id <> ALL(?)';
         $rows = ProgramStage::query()->toBase()
             ->leftJoin('program_steps', 'program_steps.program_stage_id', '=', 'program_stages.id')
             ->whereIn('program_stages.program_id', $programs->modelKeys())
             ->groupBy('program_stages.program_id')
             ->select('program_stages.program_id')
             ->selectRaw('count(DISTINCT program_stages.id) AS stages')
-            ->selectRaw('count(*) FILTER (WHERE '.$counts.') AS steps', [$page])
+            ->selectRaw('count(*) FILTER (WHERE '.$counts.') AS steps', [$onHold])
             // Null when one step has no time
-            ->selectRaw('CASE WHEN bool_and(program_steps.minutes IS NOT NULL) FILTER (WHERE '.$counts.') THEN sum(program_steps.minutes) FILTER (WHERE '.$counts.') END AS minutes', [$page, $page])
+            ->selectRaw('CASE WHEN bool_and(program_steps.minutes IS NOT NULL) FILTER (WHERE '.$counts.') THEN sum(program_steps.minutes) FILTER (WHERE '.$counts.') END AS minutes', [$onHold, $onHold])
             ->get()->keyBy('program_id');
 
         $number = static fn (?stdClass $row, string $column): ?int => is_numeric($row?->{$column}) ? (int) $row->{$column} : null;
@@ -97,54 +111,88 @@ final class ProgramPaths
     }
 
     /**
-     * What the reader gets of each page, by the id of the page
+     * What the reader gets of each target, by the column and the id of the target. Nothing for a member of an event that is a
+     * draft: its step is not there for them. A person who writes the programs and cannot see the draft has a closed step, also
+     * where they follow the program as a member: their count, "Continue" and the completion say what the page says
      *
-     * @param  list<int>  $pageIds
+     * @param  array<string, array<int, int>>  $ids  By the column of the target
      * @param  array<int, Community>  $communities  By id
-     * @return array<int, ProgramStepView>
+     * @return array<string, array<int, ProgramStepView>>
      */
-    private static function viewsOfPages(User $reader, array $pageIds, array $communities): array
+    private static function viewsOf(User $reader, array $ids, array $communities, bool $manages): array
     {
-        if ($pageIds === []) {
+        /** @var Collection<int, Page> $pages */
+        $pages = $ids['page_id'] === [] ? new Collection : Page::query()->select(Page::LIST_COLUMNS)->whereKey($ids['page_id'])->get();
+        /** @var Collection<int, Event> $events */
+        $events = $ids['event_id'] === [] ? new Collection : Event::query()->select(self::OF_AN_EVENT)->whereKey($ids['event_id'])->get();
+        /** @var Collection<int, CommunityResource> $resources */
+        $resources = $ids['community_resource_id'] === [] ? new Collection : CommunityResource::query()->select(self::OF_A_RESOURCE)->whereKey($ids['community_resource_id'])->get();
+        $spaceIds = $ids['space_id'];
+        foreach ([...$pages, ...$events, ...$resources] as $target) {
+            $spaceIds[$target->space_id] = $target->space_id;
+        }
+        if ($spaceIds === []) {
             return [];
         }
 
-        $pages = Page::query()->select(Page::LIST_COLUMNS)->whereKey($pageIds)->get();
-        $spaces = Space::query()->whereKey($pages->pluck('space_id')->unique()->all())->get()->keyBy('id');
+        $spaces = Space::query()->whereKey(array_values($spaceIds))->get()->keyBy('id');
         $spaces->each(static fn (Space $space) => $space->setRelation('community', $communities[$space->community_id]));
         $readable = ReadableSpaces::among($reader, $spaces);
         $gate = Gate::forUser($reader);
         $locked = $spaces->diffKeys($readable)->filter(static fn (Space $space): bool => $gate->allows('viewLocked', $space));
 
         $views = [];
-        foreach ($pages as $page) {
-            // The space can go between the two reads, with this page
-            $space = $spaces->get($page->space_id);
-            if ($space === null) {
-                continue;
+        foreach ($ids['space_id'] as $id) {
+            $space = $spaces->get($id);
+            if ($space !== null) {
+                $type = $space->type === KnowiiSpaceType::Course ? KnowiiProgramStepType::Course : KnowiiProgramStepType::Space;
+                $views['space_id'][$id] = $readable->has($id) ? ProgramStepView::open($type, $space) : ProgramStepView::closed($type, $locked->get($id));
             }
-            $type = $space->type === KnowiiSpaceType::Course ? KnowiiProgramStepType::Lesson : KnowiiProgramStepType::Page;
-            $views[$page->id] = $readable->has($page->space_id)
-                ? ProgramStepView::openPage($type, $page->setRelation('space', $space))
-                : ProgramStepView::closed($type, $locked->get($page->space_id));
+        }
+        foreach (['page_id' => $pages, 'event_id' => $events, 'community_resource_id' => $resources] as $column => $targets) {
+            foreach ($targets as $target) {
+                // The space can go between the two reads, with this target
+                $space = $spaces->get($target->space_id);
+                if ($space === null) {
+                    continue;
+                }
+                $type = match (true) {
+                    $target instanceof Event => KnowiiProgramStepType::Event,
+                    $target instanceof CommunityResource => KnowiiProgramStepType::Resource,
+                    $space->type === KnowiiSpaceType::Course => KnowiiProgramStepType::Lesson,
+                    default => KnowiiProgramStepType::Page,
+                };
+                $target->setRelation('space', $space);
+                // The rule of an event holds the one of its space, and more: a draft is for few people
+                $canOpen = $target instanceof Event ? $gate->allows('view', $target->setRelation('community', $space->community)) : $readable->has($space->id);
+                if (! $manages && $target instanceof Event && $target->isDraft() && ($canOpen || ! $gate->allows('manage', [Program::class, $space->community]))) {
+                    continue;
+                }
+                $views[$column][$target->id] = $canOpen ? ProgramStepView::open($type, $target) : ProgramStepView::closed($type, $locked->get($space->id));
+            }
         }
 
         return $views;
     }
 
     /**
-     * @param  array<int, ProgramStepView>  $views  By the id of the page
+     * @param  array<string, array<int, ProgramStepView>>  $views  By the column and the id of the target
      */
-    private static function show(ProgramStage $stage, array $views, bool $manages): void
+    private static function show(User $reader, ProgramStage $stage, array $views, bool $manages): void
     {
         foreach ($stage->steps as $step) {
             $step->readerManages = $manages;
-            $step->view = match (true) {
-                $step->kind === KnowiiProgramStepKind::Link => ProgramStepView::link(),
-                // The page can go between the read of the step and the read of the page
-                default => $views[$step->page_id ?? 0] ?? ProgramStepView::gone(),
-            };
-            $step->setRelation('page', $step->view->page);
+            $column = $step->kind->column();
+            $step->view = $column === null
+                ? ProgramStepView::link()
+                // The target can go between the read of the step and the read of the target
+                : $views[$column][$step->targetId() ?? 0] ?? ProgramStepView::gone($step->kind);
+            $step->readerReadsKind = ProgramTargets::canRead($reader, $step->view->type);
+            // Nothing of a closed target stays on the model
+            $target = $step->view->target;
+            foreach (self::RELATIONS as $relationColumn => $relation) {
+                $step->setRelation($relation, $relationColumn === $column ? $target : null);
+            }
         }
 
         if (! $manages) {

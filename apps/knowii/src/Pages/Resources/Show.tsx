@@ -1,5 +1,14 @@
 import AppLayout from '@/Layouts/AppLayout';
-import type { Comment, Community, CommunityResource, ContentRemovalInput, Pagination, Space, NavigationSpaceGroup } from '@knowii/common';
+import type {
+  Comment,
+  Community,
+  CommunityResource,
+  ContentRemovalInput,
+  Pagination,
+  Space,
+  NavigationSpaceGroup,
+  Program,
+} from '@knowii/common';
 import { useMemo, useState } from 'react';
 import { router } from '@inertiajs/react';
 import {
@@ -26,6 +35,12 @@ import type { CapturedArticleData } from '@/Components/Resources/CapturedArticle
 import { CapturedArticle } from '@/Components/Resources/CapturedArticle';
 import { ResourceChangesForm } from '@/Components/Resources/ResourceChangesForm';
 import { ResourceDetails } from '@/Components/Resources/ResourceDetails';
+import type { InProgram } from '@/Components/Programs/InProgramLine';
+import { InProgramLine } from '@/Components/Programs/InProgramLine';
+import { programCrumb } from '@/Components/Programs/program-crumb';
+import { StepEnd } from '@/Components/Programs/StepEnd';
+import { useProgramBeside } from '@/Components/Programs/use-program-beside';
+import { WithProgram } from '@/Components/Programs/WithProgram';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { CommentSection } from '@/Components/Comments/CommentSection';
 
@@ -42,6 +57,10 @@ interface Props {
   // The captured article (#1247): members only, null otherwise
   article: CapturedArticleData | null;
   permissions: { canComment: boolean; canModerate: boolean; canCapture: boolean; canUpdate: boolean; canDelete: boolean };
+  // The program that the reader follows from step to step (#1865), when the address has it; null without one
+  program: Program | null;
+  // The program that the reader follows and that has this resource as a step, when the address has no program
+  inProgram: InProgram | null;
 }
 
 /**
@@ -49,6 +68,7 @@ interface Props {
  */
 export default function ResourcePage(props: Props) {
   const { community, space, resource } = props;
+  const beside = useProgramBeside(community, props.program, { type: 'resource', cuid: resource.cuid });
   const name = resource.name || resource.resource.name;
   const page = useTypedPage();
   const { showToast } = useAppData();
@@ -117,11 +137,13 @@ export default function ResourcePage(props: Props) {
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
       icon: <CommunityIcon visibility={community.visibility} />,
     },
-    {
-      label: space.name,
-      href: route(SPACE_URL, { communitySlug: community.slug, spaceSlug: space.slug }),
-      icon: <span aria-hidden="true">{space.emoji || SPACE_TYPE_LABELS[space.type].emoji}</span>,
-    },
+    beside
+      ? programCrumb(community, beside.program)
+      : {
+          label: space.name,
+          href: route(SPACE_URL, { communitySlug: community.slug, spaceSlug: space.slug }),
+          icon: <span aria-hidden="true">{space.emoji || SPACE_TYPE_LABELS[space.type].emoji}</span>,
+        },
     { label: name, icon: <ResourceIcon /> },
   ];
 
@@ -132,46 +154,73 @@ export default function ResourcePage(props: Props) {
       breadcrumbHome={breadcrumbHome()}
       titleInContent
     >
-      <CommunityShell community={community} spaceGroups={props.spaceGroups} activeSpaceCuid={space.cuid} contentWidth="readable">
-        <ResourceDetails
-          communitySlug={community.slug}
-          resource={resource}
-          shareUrl={route(RESOURCE_URL, { communitySlug: community.slug, spaceSlug: space.slug, resourceSlug: resource.slug })}
-          onCaptureAgain={props.permissions.canCapture ? captureAgain : undefined}
-          captureStarting={captureStarting}
-        />
+      <CommunityShell
+        community={community}
+        spaceGroups={props.spaceGroups}
+        activeSpaceCuid={space.cuid}
+        contentWidth={beside ? 'wide' : 'readable'}
+      >
+        <WithProgram community={community} beside={beside}>
+          {(bar) => (
+            <>
+              <ResourceDetails
+                communitySlug={community.slug}
+                resource={resource}
+                shareUrl={route(RESOURCE_URL, { communitySlug: community.slug, spaceSlug: space.slug, resourceSlug: resource.slug })}
+                onCaptureAgain={props.permissions.canCapture ? captureAgain : undefined}
+                captureStarting={captureStarting}
+                program={
+                  bar ??
+                  (!beside && props.inProgram && (
+                    <InProgramLine
+                      inProgram={props.inProgram}
+                      href={route(RESOURCE_URL, {
+                        communitySlug: community.slug,
+                        spaceSlug: space.slug,
+                        resourceSlug: resource.slug,
+                        program: props.inProgram.slug,
+                      })}
+                    />
+                  ))
+                }
+              />
 
-        {props.permissions.canUpdate && (
-          <ResourceChangesForm
-            // A new type from the capture or from another member resets the form
-            key={`${resource.type}-${resource.level}`}
-            communityCuid={community.cuid}
-            spaceCuid={space.cuid}
-            resource={resource}
-            onSaved={() => router.reload({ only: ['resource'] })}
-          />
-        )}
+              {props.permissions.canUpdate && (
+                <ResourceChangesForm
+                  // A new type from the capture or from another member resets the form
+                  key={`${resource.type}-${resource.level}`}
+                  communityCuid={community.cuid}
+                  spaceCuid={space.cuid}
+                  resource={resource}
+                  onSaved={() => router.reload({ only: ['resource'] })}
+                />
+              )}
 
-        {props.permissions.canDelete && (
-          <div className="flex justify-end">
-            <Button variant="ghost" size="sm" onClick={() => setConfirmingDeletion(true)}>
-              <FaTrash aria-hidden="true" />
-              Delete the resource
-            </Button>
-          </div>
-        )}
+              {props.permissions.canDelete && (
+                <div className="flex justify-end">
+                  <Button variant="ghost" size="sm" onClick={() => setConfirmingDeletion(true)}>
+                    <FaTrash aria-hidden="true" />
+                    Delete the resource
+                  </Button>
+                </div>
+              )}
 
-        <CapturedArticle article={props.article} excerpt={resource.resource.excerpt} />
+              <CapturedArticle article={props.article} excerpt={resource.resource.excerpt} />
 
-        <CommentSection
-          community={community}
-          subject={{ communityCuid: community.cuid, spaceCuid: space.cuid, resourceCuid: resource.cuid }}
-          initialComments={props.comments}
-          initialPagination={props.commentsPagination}
-          currentUserCuid={page.props.auth.user?.cuid ?? null}
-          canComment={props.permissions.canComment}
-          canModerate={props.permissions.canModerate}
-        />
+              {beside && <StepEnd community={community} spaceGroups={props.spaceGroups} beside={beside} />}
+
+              <CommentSection
+                community={community}
+                subject={{ communityCuid: community.cuid, spaceCuid: space.cuid, resourceCuid: resource.cuid }}
+                initialComments={props.comments}
+                initialPagination={props.commentsPagination}
+                currentUserCuid={page.props.auth.user?.cuid ?? null}
+                canComment={props.permissions.canComment}
+                canModerate={props.permissions.canModerate}
+              />
+            </>
+          )}
+        </WithProgram>
       </CommunityShell>
 
       {/* Outside CommunityShell, which gives the rules to its content only */}

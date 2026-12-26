@@ -3,10 +3,15 @@
 namespace App\Support;
 
 use App\Constants;
+use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiPageKind;
+use App\Enums\KnowiiProgramStepType;
 use App\Enums\KnowiiSpaceType;
 use App\Models\Community;
+use App\Models\CommunityResource;
+use App\Models\Event;
 use App\Models\Page;
+use App\Models\ResourceCapture;
 use App\Models\Space;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -14,11 +19,14 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
- * What a person can add to a program (#1863, ADR 0085): the pages and the lessons that they read themselves. The picker and
- * the save of a path take the spaces from here, so the picker offers nothing that a save refuses.
+ * What a person can add to a program (#1863, #1865, ADR 0085): the courses, the lessons, the pages, the events, the resources
+ * and the spaces that they read themselves, each by the reading rule of its kind. The picker and the save of a path both ask
+ * here, so the picker offers nothing that a save refuses.
  *
  * Everything starts from the spaces that the person reads. A space that they do not read is in no list, in no number and in
- * no error, and a course that they do not read takes the same queries as one that does not exist.
+ * no error, and what they do not read takes the same queries as what does not exist.
+ *
+ * @phpstan-type ProgramTargetsFound array{courses: Collection<int, Space>, pages: Collection<int, Page>, events: Collection<int, Event>, resources: Collection<int, CommunityResource>, spaces: Collection<int, Space>}
  */
 final class ProgramTargets
 {
@@ -34,53 +42,191 @@ final class ProgramTargets
     private const string LETTERS_WITHOUT_SPACES = "regexp_count(pages.body, '[\u0E01-\u0EDF\u1000-\u109F\u1780-\u17FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF]')";
 
     /**
-     * The page spaces and the courses of the community that the person reads, by id
-     *
-     * @return Collection<int, Space>
+     * Whether the credential of the person can read things of this kind: a personal API token needs the ability of the read of
+     * the kind itself (KnowiiProgramStepType::readAbility), and a session has them all. The one rule for what a token gets of
+     * a target: the steps of a program, the picker, the save and the marks all ask here
      */
-    public static function spaces(User $user, Community $community): Collection
+    public static function canRead(User $user, KnowiiProgramStepType $type): bool
     {
-        return self::readable($user, $community, array_filter(KnowiiSpaceType::cases(), static fn (KnowiiSpaceType $type): bool => $type->holdsPages()));
+        $ability = $type->readAbility();
+
+        return $ability === null || InvitationGrants::tokenAllows($user, $ability);
     }
 
     /**
-     * @param  array<KnowiiSpaceType>  $types
+     * Every space of the community that the person reads, by id. Not a link space: its address is a step of its own
+     *
      * @return Collection<int, Space>
      */
-    private static function readable(User $user, Community $community, array $types): Collection
+    private static function spaces(User $user, Community $community): Collection
     {
-        $spaces = Space::query()->where('community_id', $community->id)->whereIn('type', $types)->get();
+        $spaces = Space::query()->where('community_id', $community->id)->where('type', '!=', KnowiiSpaceType::Link)->get();
         $spaces->each(static fn (Space $space) => $space->setRelation('community', $community));
 
         return ReadableSpaces::among($user, $spaces);
     }
 
     /**
-     * The courses and the pages whose title has this text, the ones that start with it first. Without a text: the courses,
-     * and the pages that changed last; the lessons are in their courses then.
+     * The spaces of these types. Nothing without the ability to read what is in them
      *
-     * @return array{courses: Collection<int, Space>, pages: Collection<int, Page>} At most MAX_PROGRAM_TARGETS together
+     * @param  Collection<int, Space>  $spaces
+     * @param  list<KnowiiSpaceType>  $types
+     * @return Collection<int, Space>
+     */
+    private static function of(User $user, KnowiiProgramStepType $ability, Collection $spaces, array $types): Collection
+    {
+        return self::canRead($user, $ability) ? $spaces->filter(static fn (Space $space): bool => in_array($space->type, $types, true)) : new Collection;
+    }
+
+    /**
+     * What the person asks for by its cuid, for the save of a path. Each row is locked against a delete until the steps are
+     * written, in the order of ProgramLocks: the spaces, the pages, the events, the resources, each by id. A target that the
+     * person cannot read is not in the answer, and takes the queries of one that does not exist
+     *
+     * @param  array<string, list<string>>  $cuids  By the type of the target, as the body of a path has it
+     * @return array<string, Collection<string, Page>|Collection<string, Space>|Collection<string, Event>|Collection<string, CommunityResource>> By the type, then by cuid
+     */
+    public static function named(User $user, Community $community, array $cuids): array
+    {
+        if ($cuids === []) {
+            return [];
+        }
+        $spaces = self::spaces($user, $community);
+        $asked = static fn (KnowiiProgramStepType $type): array => $cuids[$type->value] ?? [];
+        [$page, $course, $event, $resource, $space] = [KnowiiProgramStepType::Page, KnowiiProgramStepType::Course, KnowiiProgramStepType::Event, KnowiiProgramStepType::Resource, KnowiiProgramStepType::Space];
+
+        $found = [];
+        if ($asked($course) !== [] || $asked($space) !== []) {
+            $courses = self::of($user, $course, $spaces, [KnowiiSpaceType::Course])->whereIn('cuid', $asked($course));
+            $whole = self::of($user, $space, $spaces, self::wholeSpaces())->whereIn('cuid', $asked($space));
+            $there = Space::query()->whereKey([...$courses->modelKeys(), ...$whole->modelKeys()])->orderBy('id')->lock('for key share')->pluck('id')->all();
+            $found[$course->value] = $courses->whereIn('id', $there)->keyBy('cuid');
+            $found[$space->value] = $whole->whereIn('id', $there)->keyBy('cuid');
+        }
+        if ($asked($page) !== []) {
+            $found[$page->value] = Page::query()->select(Page::LIST_COLUMNS)->whereIn('space_id', self::of($user, $page, $spaces, self::withPages())->modelKeys())
+                ->whereIn('cuid', $asked($page))->orderBy('id')->lock('for key share')->get()->keyBy('cuid');
+        }
+        if ($asked($event) !== []) {
+            $found[$event->value] = Event::query()->whereIn('space_id', self::of($user, $event, $spaces, [KnowiiSpaceType::Events])->modelKeys())->visibleTo($user, $community)
+                ->whereIn('cuid', $asked($event))->orderBy('id')->lock('for key share')->get()->keyBy('cuid');
+        }
+        if ($asked($resource) !== []) {
+            $found[$resource->value] = CommunityResource::query()->whereIn('space_id', self::of($user, $resource, $spaces, [KnowiiSpaceType::Resources])->modelKeys())
+                ->whereIn('cuid', $asked($resource))->orderBy('id')->lock('for key share')->get()->keyBy('cuid');
+        }
+
+        return $found;
+    }
+
+    /**
+     * @return list<KnowiiSpaceType>
+     */
+    private static function withPages(): array
+    {
+        return array_values(array_filter(KnowiiSpaceType::cases(), static fn (KnowiiSpaceType $type): bool => $type->holdsPages()));
+    }
+
+    /**
+     * The types of a space that is a step as a whole. A course is one too, with its own word
+     *
+     * @return list<KnowiiSpaceType>
+     */
+    private static function wholeSpaces(): array
+    {
+        return array_values(array_filter(KnowiiSpaceType::cases(), static fn (KnowiiSpaceType $type): bool => $type !== KnowiiSpaceType::Course && $type !== KnowiiSpaceType::Link));
+    }
+
+    /**
+     * What has this text in its title, the ones that start with it first: the courses, the pages, the events, the resources
+     * and the spaces. Without a text: the courses, the pages that changed last, the next events, the newest resources and the
+     * spaces; the lessons are in their courses then. A cancelled event is not offered: nobody can do it
+     *
+     * @return ProgramTargetsFound The courses and the pages are at most MAX_PROGRAM_TARGETS together
      */
     public static function search(User $user, Community $community, ?string $search): array
     {
         $spaces = self::spaces($user, $community);
-
-        $courses = $spaces->where('type', KnowiiSpaceType::Course)
-            ->filter(static fn (Space $space): bool => $search === null || mb_stripos($space->name, $search) !== false)
-            ->sortBy(static fn (Space $space): array => [$search !== null && mb_stripos($space->name, $search) !== 0, mb_strtolower($space->name), $space->id])
-            ->take(Constants::MAX_PROGRAM_TARGET_COURSES);
+        $courses = self::withName(self::of($user, KnowiiProgramStepType::Course, $spaces, [KnowiiSpaceType::Course]), $search)->take(Constants::MAX_PROGRAM_TARGET_COURSES);
         self::countLessons($courses);
 
         $like = $search === null ? null : addcslashes($search, '%_\\');
         $pages = Page::query()
             ->where('kind', KnowiiPageKind::Page)
-            ->whereIn('space_id', ($like === null ? $spaces->where('type', KnowiiSpaceType::Pages) : $spaces)->modelKeys())
+            ->whereIn('space_id', self::of($user, KnowiiProgramStepType::Page, $spaces, $like === null ? [KnowiiSpaceType::Pages] : self::withPages())->modelKeys())
             ->when($like === null, static fn (Builder $query) => $query->orderByDesc('updated_at'))
             ->when($like !== null, static fn (Builder $query) => $query->whereRaw('title ILIKE ?', ['%'.$like.'%'])->orderByRaw('title ILIKE ? DESC', [$like.'%'])->orderBy('title'))
             ->orderBy('id')
             ->limit(Constants::MAX_PROGRAM_TARGETS - $courses->count());
 
-        return ['courses' => $courses->values(), 'pages' => self::measured($pages, $spaces)];
+        $now = now();
+        $events = self::eventsOf($user, $community, $spaces)->where('state', '!=', KnowiiEventState::Cancelled)
+            ->when($like !== null, static fn (Builder $query) => $query->whereRaw('title ILIKE ?', ['%'.$like.'%'])->orderByRaw('title ILIKE ? DESC', [$like.'%']))
+            // The next one first, then the one that was last
+            ->orderByRaw('ends_at >= ? DESC', [$now])->orderByRaw('CASE WHEN ends_at >= ? THEN starts_at END', [$now])->orderByDesc('starts_at')->orderBy('id')
+            ->limit(Constants::MAX_PROGRAM_TARGETS_OF_A_KIND);
+        $resources = self::resourcesOf($user, $spaces)
+            ->when($like === null, static fn (Builder $query) => $query->orderByDesc('created_at'))
+            ->when($like !== null, static fn (Builder $query) => $query->whereRaw('name ILIKE ?', ['%'.$like.'%'])->orderByRaw('name ILIKE ? DESC', [$like.'%'])->orderBy('name'))
+            ->orderBy('id')
+            ->limit(Constants::MAX_PROGRAM_TARGETS_OF_A_KIND);
+
+        return [
+            'courses' => $courses->values(),
+            'pages' => self::measured($pages, $spaces),
+            'events' => self::inSpaces($events->get(), $spaces),
+            'resources' => self::inSpaces($resources->get(), $spaces),
+            'spaces' => self::withName(self::of($user, KnowiiProgramStepType::Space, $spaces, self::wholeSpaces()), $search)->take(Constants::MAX_PROGRAM_TARGETS_OF_A_KIND)->values(),
+        ];
+    }
+
+    /**
+     * The spaces with this text in their name, the ones that start with it first
+     *
+     * @param  Collection<int, Space>  $spaces
+     * @return Collection<int, Space>
+     */
+    private static function withName(Collection $spaces, ?string $search): Collection
+    {
+        return $spaces
+            ->filter(static fn (Space $space): bool => $search === null || mb_stripos($space->name, $search) !== false)
+            ->sortBy(static fn (Space $space): array => [$search !== null && mb_stripos($space->name, $search) !== 0, mb_strtolower($space->name), $space->id]);
+    }
+
+    /**
+     * The events that the person can see: a draft for its host, the owner and the admins only
+     *
+     * @param  Collection<int, Space>  $spaces
+     * @return Builder<Event>
+     */
+    private static function eventsOf(User $user, Community $community, Collection $spaces): Builder
+    {
+        return Event::query()->whereIn('space_id', self::of($user, KnowiiProgramStepType::Event, $spaces, [KnowiiSpaceType::Events])->modelKeys())->visibleTo($user, $community);
+    }
+
+    /**
+     * The resources that the person reads, with the time of their saved copy
+     *
+     * @param  Collection<int, Space>  $spaces
+     * @return Builder<CommunityResource>
+     */
+    private static function resourcesOf(User $user, Collection $spaces): Builder
+    {
+        return CommunityResource::query()->whereIn('space_id', self::of($user, KnowiiProgramStepType::Resource, $spaces, [KnowiiSpaceType::Resources])->modelKeys())
+            ->select('community_resources.*')
+            ->addSelect(['reading_time' => ResourceCapture::query()->select('reading_time')->whereColumn('community_resource_id', 'community_resources.id')->limit(1)]);
+    }
+
+    /**
+     * @template T of Event|CommunityResource
+     *
+     * @param  Collection<int, T>  $items
+     * @param  Collection<int, Space>  $spaces  By id
+     * @return Collection<int, T>
+     */
+    private static function inSpaces(Collection $items, Collection $spaces): Collection
+    {
+        return $items->each(static fn (Event|CommunityResource $item) => $item->setRelation('space', $spaces[$item->space_id]));
     }
 
     /**
@@ -91,7 +237,7 @@ final class ProgramTargets
     public static function course(User $user, Community $community, string $cuid): Space
     {
         $spaces = self::spaces($user, $community);
-        $course = $spaces->where('type', KnowiiSpaceType::Course)->firstWhere('cuid', $cuid);
+        $course = self::of($user, KnowiiProgramStepType::Course, $spaces, [KnowiiSpaceType::Course])->firstWhere('cuid', $cuid);
         if ($course === null) {
             throw (new ModelNotFoundException)->setModel(Space::class, [$cuid]);
         }
@@ -100,31 +246,38 @@ final class ProgramTargets
     }
 
     /**
-     * What is behind an address of the community, by its slugs: a page or a lesson, or a course for the address of a space.
-     * Nothing for the address of another space that the person reads: only its web address can be a step.
+     * What is behind an address of the community, by its slugs: a page or a lesson, an event, a resource, a course or another
+     * space
      *
-     * @return array{courses: Collection<int, Space>, pages: Collection<int, Page>}
+     * @param  array{page: string|null, event: string|null, resource: string|null}  $item  The slug of the item. None: the space itself
+     * @return ProgramTargetsFound With one item
      *
      * @throws ModelNotFoundException<Page> The same for what the person does not read and for what does not exist
      */
-    public static function at(User $user, Community $community, string $spaceSlug, ?string $pageSlug): array
+    public static function at(User $user, Community $community, string $spaceSlug, array $item): array
     {
-        $spaces = self::readable($user, $community, KnowiiSpaceType::cases());
+        $spaces = self::spaces($user, $community);
         $space = $spaces->firstWhere('slug', $spaceSlug);
-        if ($pageSlug !== null) {
-            // With a space that is not there, the same query finds nothing
-            $pages = self::measured(Page::query()->where('kind', KnowiiPageKind::Page)->where('space_id', $space->id ?? 0)->where('slug', $pageSlug), $spaces);
+        // With a space that is not there, the same query finds nothing
+        $in = new Collection($space === null ? [] : [$space->id => $space]);
+        $found = ['courses' => new Collection, 'pages' => new Collection, 'events' => new Collection, 'resources' => new Collection, 'spaces' => new Collection];
 
-            return $pages->isEmpty() ? throw (new ModelNotFoundException)->setModel(Page::class) : ['courses' => new Collection, 'pages' => $pages];
+        if ($item['page'] !== null) {
+            $found['pages'] = self::measured(Page::query()->where('kind', KnowiiPageKind::Page)->whereIn('space_id', self::of($user, KnowiiProgramStepType::Page, $in, self::withPages())->modelKeys())->where('slug', $item['page']), $spaces);
+        } elseif ($item['event'] !== null) {
+            $found['events'] = self::inSpaces(self::eventsOf($user, $community, $in)->where('slug', $item['event'])->get(), $spaces);
+        } elseif ($item['resource'] !== null) {
+            $found['resources'] = self::inSpaces(self::resourcesOf($user, $in)->where('slug', $item['resource'])->get(), $spaces);
+        } else {
+            $found['courses'] = self::of($user, KnowiiProgramStepType::Course, $in, [KnowiiSpaceType::Course]);
+            $found['spaces'] = self::of($user, KnowiiProgramStepType::Space, $in, self::wholeSpaces());
+            self::countLessons($found['courses']);
         }
-
-        if ($space === null) {
+        if (array_all($found, static fn (Collection $of): bool => $of->isEmpty())) {
             throw (new ModelNotFoundException)->setModel(Page::class);
         }
-        $courses = $space->type === KnowiiSpaceType::Course ? new Collection([$space]) : new Collection;
-        self::countLessons($courses);
 
-        return ['courses' => $courses, 'pages' => new Collection];
+        return ['courses' => $found['courses']->values(), 'pages' => $found['pages'], 'events' => $found['events'], 'resources' => $found['resources'], 'spaces' => $found['spaces']->values()];
     }
 
     /**
@@ -137,6 +290,16 @@ final class ProgramTargets
         $letters = $page->getAttribute('letters_without_spaces');
 
         return $page->video_url !== null || ! is_numeric($words) || (is_numeric($letters) && $letters > $words) ? null : max(1, (int) ceil($words / Constants::READING_WORDS_PER_MINUTE));
+    }
+
+    /**
+     * How long an event lasts. Null for one of more than a day, which no step holds
+     */
+    public static function minutesOfEvent(Event $event): ?int
+    {
+        $minutes = max(1, (int) round($event->starts_at->diffInMinutes($event->ends_at)));
+
+        return $minutes > Constants::MAX_PROGRAM_STEP_MINUTES ? null : $minutes;
     }
 
     /**
@@ -163,8 +326,18 @@ final class ProgramTargets
      */
     private static function countLessons(Collection $courses): void
     {
+        if ($courses->isEmpty()) {
+            return;
+        }
+        // The minutes as `minutes` gives them for one page. None for the course when one of its lessons says none
         $counts = Page::query()->toBase()->whereIn('space_id', $courses->modelKeys())->where('kind', KnowiiPageKind::Page)
-            ->groupBy('space_id')->selectRaw('space_id, count(*) AS lessons')->pluck('lessons', 'space_id');
-        $courses->each(static fn (Space $course) => $course->setAttribute('lessons_count', $counts->get($course->id, 0)));
+            ->groupBy('space_id')->selectRaw('space_id, count(*) AS lessons')
+            ->selectRaw('CASE WHEN bool_and(video_url IS NULL AND '.self::LETTERS_WITHOUT_SPACES.' <= '.self::WORDS.') THEN sum(greatest(1, ceil('.self::WORDS.'::numeric / ?))) END AS minutes', [Constants::READING_WORDS_PER_MINUTE])
+            ->get()->keyBy('space_id');
+        $courses->each(static function (Space $course) use ($counts): void {
+            $count = $counts->get($course->id);
+            $course->setAttribute('lessons_count', $count->lessons ?? 0);
+            $course->setAttribute('lessons_minutes', $count?->minutes);
+        });
     }
 }

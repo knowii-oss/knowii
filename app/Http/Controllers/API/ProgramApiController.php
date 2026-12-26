@@ -61,7 +61,7 @@ class ProgramApiController extends Controller
 
     private const string WRONG_FIELD = 'A field has another shape: `errors` holds the messages by field';
 
-    private const string STAGES_TYPE = 'list<array{cuid?: string, title?: string|null, text?: string|null, result?: string|null, steps: list<array{cuid?: string, target?: array{type: "page"|"link", cuid?: string, url?: string}, title?: string|null, minutes?: int|null, required?: bool, only_if?: string|null}>}>';
+    private const string STAGES_TYPE = 'list<array{cuid?: string, title?: string|null, text?: string|null, result?: string|null, steps: list<array{cuid?: string, target?: array{type: "page"|"course"|"event"|"resource"|"space"|"link", cuid?: string, url?: string}, title?: string|null, minutes?: int|null, required?: bool, only_if?: string|null}>}>';
 
     private const string STAGES_WITH_WORDS = 'The path, with the words of the program in one save: the body of `PUT .../path`, with its rules. Without it, the path stays';
 
@@ -89,7 +89,8 @@ class ProgramApiController extends Controller
 
         $programs = $community->programs()->orderBy('position')->orderBy('id');
         $page = Pagination::fromRequest($request)->apply($manages ? $programs : $programs->where('state', KnowiiProgramState::Published));
-        ProgramPaths::counts($page['items']);
+        $page['items']->each(static fn (Program $program) => $program->setRelation('community', $community));
+        ProgramPaths::counts($user, $page['items']);
         ProgramProgress::dates($user, $page['items']);
         $page['items']->each(static function (Program $program) use ($manages): void {
             $program->readerManages = $manages;
@@ -141,9 +142,12 @@ class ProgramApiController extends Controller
      * `is_new` when it came after your start. `can_start` says whether you can start the program.
      *
      * The people who write the programs also get `state`, `version`, and for each step `own_title` (the title as the program
-     * gives it, or null), `target_title` (the title of the page; null for a link and a step that you cannot open) and `gone` (the target was deleted; the members do not get this step).
+     * gives it, or null), `target_title` (the title of the target; null for a link and a step that you cannot open) and `gone` (the target was deleted; the members do not get this step).
      *
-     * `programs:read` is enough for the titles and the addresses of the open pages. Their text needs `pages:read`.
+     * A token gets what a step points at with the ability to read its kind only: `pages:read` for a page, a lesson and a
+     * course, `events:read`, `resources:read`, and `communities:read` for a space. Without it, `target`, `event`, `course` and
+     * `resource_type` are null, and `title` is the one that the program gives, or null. The place, the type, the time and your
+     * own `done` are always there. A web address is a part of the program.
      *
      * @throws AuthenticationException
      */
@@ -183,18 +187,19 @@ class ProgramApiController extends Controller
      * not in the body goes. A program has one stage and at most 100 steps; the stage has no title.
      *
      * A step with its `cuid` stays the same step: a field that is not in the entry keeps its value, null clears it, and
-     * without `target` it keeps its target, also when you cannot open it. A step with another page is a new step, with the
+     * without `target` it keeps its target, also when you cannot open it. A step with another target is a new step, with the
      * words of the request only; another address of a link is a correction of the same step. A step without a `cuid` needs a
      * `target`, and a link needs a `title`.
      *
-     * A 422 names the place (`stages.0.steps.3.target`). A page that you cannot read, a page of another community and a page
-     * that does not exist get the same answer. A section heading is not a step, a page is a step of a program once, and
-     * `only_if` is for an optional step. A published program keeps at least one required step. The same path again keeps the
+     * A 422 names the place (`stages.0.steps.3.target`). A target that you or your token cannot read, one of another community
+     * and one that does not exist get the same answer. A section heading and a link space are not a step, a target is a step of
+     * a program once, a lesson is not a step beside its whole course, and `only_if` is for an optional step. A program has at
+     * most 20 whole courses. A published program keeps at least one required step. The same path again keeps the
      * `version`.
      *
      * @throws AuthenticationException
      */
-    #[BodyParameter('stages', description: 'The whole path. `target` is `{"type": "page", "cuid"}` for a page or a lesson, or `{"type": "link", "url"}` for an http or https address. `minutes` goes from 1 to 1440. `required` is true by default', required: true, type: self::STAGES_TYPE, example: [['result' => 'Ten notes that link to each other', 'steps' => [['target' => ['type' => 'page', 'cuid' => 'tz4a98xxat96iws9zmbrgj3a'], 'minutes' => 10], ['target' => ['type' => 'link', 'url' => 'https://example.com/video'], 'title' => 'The video', 'required' => false, 'only_if' => 'Only if you use a tablet']]]])]
+    #[BodyParameter('stages', description: 'The whole path. `target` is `{"type": "page", "cuid"}` for a page or a lesson, the same with `course`, `event`, `resource` or `space`, or `{"type": "link", "url"}` for an http or https address. `minutes` goes from 1 to 1440. `required` is true by default', required: true, type: self::STAGES_TYPE, example: [['result' => 'Ten notes that link to each other', 'steps' => [['target' => ['type' => 'page', 'cuid' => 'tz4a98xxat96iws9zmbrgj3a'], 'minutes' => 10], ['target' => ['type' => 'link', 'url' => 'https://example.com/video'], 'title' => 'The video', 'required' => false, 'only_if' => 'Only if you use a tablet']]]])]
     #[BodyParameter('expected_version', description: self::EXPECTED_VERSION, required: false, type: 'int', example: 3)]
     #[OpenApiResponse(409, 'The stored version is not the `expected_version`: nothing was saved, and `data` holds the program of now', type: 'array{message: string, data: '.ProgramResource::class.'}')]
     #[OpenApiResponse(400, 'The body has another shape: `errors` holds the messages by place, for example `stages.0.steps.3.minutes`', type: self::MESSAGE_WITH_ERRORS)]
@@ -207,7 +212,7 @@ class ProgramApiController extends Controller
     }
 
     /**
-     * Show a program to the members. It needs an outcome, a step, a required step, and no step that lost its page: the 422
+     * Show a program to the members. It needs an outcome, a step, a required step, and no step that lost its target: the 422
      * has a line for each thing that is missing (`outcome`, `stages`). The `version` rises. A second
      * publish changes nothing.
      *

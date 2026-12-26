@@ -8,7 +8,9 @@ import {
 } from '../constants';
 import { characterCount } from './space-lock-screen.schema';
 import { baseEntitySchema } from './base-entity.schema';
-import { lockedSpaceSchema } from './space.schema';
+import { eventStateSchema } from './event.schema';
+import { resourceTypeSchema } from './resource.schema';
+import { lockedSpaceSchema, spaceTypeSchema } from './space.schema';
 
 /**
  * The state of a program (#1861, ADR 0085): a draft is for the people who write the programs only. WARNING: aligned with
@@ -20,27 +22,45 @@ export type ProgramState = z.infer<typeof programStateSchema>;
 /**
  * What a step of a program points at. WARNING: aligned with KnowiiProgramStepType.php
  */
-export const programStepTypeSchema = z.enum(['lesson', 'page', 'link']);
+export const programStepTypeSchema = z.enum(['lesson', 'page', 'link', 'course', 'event', 'resource', 'space']);
 export type ProgramStepType = z.infer<typeof programStepTypeSchema>;
 
 /**
- * Where an open step goes: a page or a lesson with what its address needs, or a web address (use `safeHttpUrl()` before a
- * link)
+ * When an event is, and whether it can still be watched (#1865)
+ */
+const programEventSchema = z.object({
+  starts_at: z.coerce.date(),
+  ends_at: z.coerce.date(),
+  state: eventStateSchema,
+  has_replay: z.boolean(),
+});
+
+const targetSpaceSchema = z.object({ cuid: z.string(), slug: z.string() });
+
+/**
+ * Where an open step goes: a page, a lesson, an event, a resource, a course or a space with what its address needs, or a web
+ * address (use `safeHttpUrl()` before a link)
  */
 export const programStepTargetSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('page'), cuid: z.string(), slug: z.string(), space: targetSpaceSchema }),
+  z.object({ type: z.literal('link'), url: z.string() }),
+  // A whole course (#1865): `lesson` is the one that the person goes on with. Null: the course has no lesson
   z.object({
-    type: z.literal('page'),
+    type: z.literal('course'),
     cuid: z.string(),
     slug: z.string(),
-    space: z.object({ cuid: z.string(), slug: z.string() }),
+    lesson: z.object({ slug: z.string(), title: z.string() }).nullable(),
   }),
-  z.object({ type: z.literal('link'), url: z.string() }),
+  z.object({ type: z.literal('event'), cuid: z.string(), slug: z.string(), space: targetSpaceSchema }),
+  z.object({ type: z.literal('resource'), cuid: z.string(), slug: z.string(), space: targetSpaceSchema }),
+  z.object({ type: z.literal('space'), cuid: z.string(), slug: z.string(), space_type: spaceTypeSchema }),
 ]);
 export type ProgramStepTarget = z.infer<typeof programStepTargetSchema>;
 
 /**
  * A step of a program, as this reader gets it. A closed step (`can_open` is false) has no `target`, and no title when the
- * program gives none. WARNING: aligned with ProgramStepResource.php
+ * program gives none. For an API token that cannot read things of its kind, the fields of the target are null: a session never
+ * gets that. WARNING: aligned with ProgramStepResource.php
  */
 export const programStepSchema = z.object({
   cuid: z.string(),
@@ -50,7 +70,7 @@ export const programStepSchema = z.object({
   required: z.boolean(),
   only_if: z.string().nullable(),
   can_open: z.boolean(),
-  target: programStepTargetSchema.optional(),
+  target: programStepTargetSchema.nullish(),
   // A closed step in a space that its managers show locked
   locked_space: lockedSpaceSchema.optional(),
   // For the people who write the programs only: the title as they wrote it, the one of the page (null for a link and for a
@@ -61,6 +81,16 @@ export const programStepSchema = z.object({
   // What the reader of the answer did, and whether the step came after their start (#1864)
   done: z.boolean(),
   is_new: z.boolean(),
+  // False: an open step that nobody can do now, as a cancelled event. It has no number and the totals leave it out (#1865)
+  counts: z.boolean().optional(),
+  // When the event is, for an open step (#1865)
+  event: programEventSchema.nullish(),
+  // The lessons of an open course, and the ones that came after the person did all the others (#1865)
+  course: z.object({ lessons: z.number().int(), done: z.number().int(), new_lessons: z.number().int() }).nullish(),
+  // The person did lessons in a course that is closed for them now
+  did_lessons: z.literal(true).optional(),
+  // What an open resource is
+  resource_type: resourceTypeSchema.nullish(),
 });
 export type ProgramStep = z.infer<typeof programStepSchema>;
 
@@ -187,7 +217,7 @@ export type ProgramChanges = Partial<ProgramInput> & { expected_version?: number
  */
 export interface ProgramStepInput {
   cuid?: string;
-  target?: { type: 'page'; cuid: string } | { type: 'link'; url: string };
+  target?: { type: 'page' | 'course' | 'event' | 'resource' | 'space'; cuid: string } | { type: 'link'; url: string };
   title?: string | null;
   minutes?: number | null;
   required?: boolean;
@@ -214,35 +244,57 @@ export interface ProgramPathInput {
 }
 
 /**
- * A page or a lesson that the person can add to a program (#1863). `minutes` comes from the text: null when the text does
- * not say it. WARNING: aligned with ProgramTargetResource.php
+ * A page, a lesson, an event, a resource or a whole space that the person can add to a program (#1863, #1865). `minutes` comes
+ * from the text or from the hours of the event: null when nothing says it. WARNING: aligned with ProgramTargetResource.php
  */
 export const programTargetSchema = z.object({
-  type: z.enum(['lesson', 'page']),
+  type: z.enum(['lesson', 'page', 'event', 'resource', 'space']),
   cuid: z.string(),
   slug: z.string(),
   title: z.string(),
   minutes: z.number().int().nullable(),
+  // For a space, the space itself
   space: z.object({ cuid: z.string(), slug: z.string(), name: z.string() }),
+  event: programEventSchema.optional(),
+  resource_type: resourceTypeSchema.optional(),
+  space_type: spaceTypeSchema.optional(),
 });
 export type ProgramTarget = z.infer<typeof programTargetSchema>;
 
 /**
- * A course whose lessons the person can add. The lessons before the first heading are in a section without a title.
+ * A course that the person can add, whole or by its lessons. The lessons before the first heading are in a section without a title.
  * WARNING: aligned with ProgramTargetCourseResource.php
  */
 export const programTargetCourseSchema = z.object({
   cuid: z.string(),
+  slug: z.string(),
   name: z.string(),
   emoji: z.string(),
   lessons_count: z.number().int(),
+  // The time of its lessons. Null when one says none
+  minutes: z.number().int().nullable(),
   // Not in a search
   sections: z.array(z.object({ title: z.string().nullable(), lessons: z.array(programTargetSchema) })).optional(),
 });
 export type ProgramTargetCourse = z.infer<typeof programTargetCourseSchema>;
 
 /**
- * What a search of the picker finds
+ * What a search of the picker finds, by kind
  */
-export const programTargetsSchema = z.object({ courses: z.array(programTargetCourseSchema), pages: z.array(programTargetSchema) });
+export const programTargetsSchema = z.object({
+  courses: z.array(programTargetCourseSchema),
+  pages: z.array(programTargetSchema),
+  events: z.array(programTargetSchema),
+  resources: z.array(programTargetSchema),
+  spaces: z.array(programTargetSchema),
+});
 export type ProgramTargets = z.infer<typeof programTargetsSchema>;
+
+/**
+ * The slugs of an address of the community: a space, or one page, event or resource in it
+ */
+export type ProgramTargetAddress = { space: string } & (
+  | { page?: string; event?: never; resource?: never }
+  | { event: string; page?: never; resource?: never }
+  | { resource: string; page?: never; event?: never }
+);

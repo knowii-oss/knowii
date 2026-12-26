@@ -181,4 +181,21 @@ describe('ResourceDetails', () => {
     );
     expect(withoutLevel).not.toHaveTextContent(/Unknown|❓/);
   });
+
+  it('has the program under the title, and both before the picture on a phone only (#1865)', () => {
+    const show = (program?: string) => (
+      <AppDataProvider>
+        <ResourceDetails communitySlug="tests" resource={resource()} shareUrl="https://knowii.test/r" program={program} />
+      </AppDataProvider>
+    );
+    const { rerender } = render(show());
+    const header = () => screen.getByRole('heading', { level: 1 }).closest('header');
+    expect(header()).not.toHaveClass('max-md:order-first');
+
+    rerender(show('Step 4 of 8'));
+    expect(header()).toHaveClass('max-md:order-first');
+    expect(header()?.nextElementSibling).toBe(screen.getByText('Step 4 of 8'));
+    expect(screen.getByText('Step 4 of 8')).toHaveClass('max-md:order-first');
+    expect(screen.getByRole('img', { name: 'A notebook' })).not.toHaveClass('max-md:order-first');
+  });
 });

@@ -1,12 +1,15 @@
 <?php
 
 use App\Models\Community;
+use App\Models\CommunityResource;
+use App\Models\Event;
 use App\Models\Page;
 use App\Models\Program;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
 use App\Models\Space;
 use App\Models\SpaceGroup;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
@@ -29,6 +32,26 @@ function programTablesPage(Community $community): Page
 {
     return Page::factory()->inSpace(Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $community->id]))->create(['type' => 'pages']))->create();
 }
+
+/**
+ * A target of each kind, in a space of its own in the community
+ */
+function programTablesTarget(string $kind, Community $community): Model
+{
+    $space = fn (string $type): Space => Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $community->id]))->create(['type' => $type]);
+
+    return match ($kind) {
+        'page' => programTablesPage($community),
+        'space' => $space('chat'),
+        'event' => Event::factory()->inSpace($space('events'))->create(),
+        'resource' => CommunityResource::factory()->create(['space_id' => $space('resources')->id]),
+    };
+}
+
+/**
+ * The column of the target of each kind, with its table
+ */
+const PROGRAM_TARGET_COLUMNS = ['page' => ['page_id', 'pages'], 'space' => ['space_id', 'spaces'], 'event' => ['event_id', 'events'], 'resource' => ['community_resource_id', 'community_resources']];
 
 /**
  * A row of the table, valid, with these values in place of its own
@@ -105,9 +128,9 @@ test('a cuid is unique in each table', function (string $table) {
 })->with(['programs', 'program_stages', 'program_steps']);
 
 test('the keys that later tables point at are unique with the community and with the program', function () {
-    $indexes = DB::table('pg_indexes')->whereIn('tablename', ['pages', 'programs', 'program_stages', 'program_steps'])->where('indexdef', 'like', 'CREATE UNIQUE%')->pluck('indexname')->all();
+    $indexes = DB::table('pg_indexes')->whereIn('tablename', ['pages', 'spaces', 'events', 'community_resources', 'programs', 'program_stages', 'program_steps'])->where('indexdef', 'like', 'CREATE UNIQUE%')->pluck('indexname')->all();
 
-    expect($indexes)->toContain('pages_id_community_id_unique', 'programs_id_community_id_unique', 'program_stages_id_program_id_unique', 'program_stages_id_community_id_unique', 'program_steps_id_program_id_unique', 'program_steps_id_community_id_unique');
+    expect($indexes)->toContain('pages_id_community_id_unique', 'spaces_id_community_id_unique', 'events_id_community_id_unique', 'community_resources_id_community_id_unique', 'programs_id_community_id_unique', 'program_stages_id_program_id_unique', 'program_stages_id_community_id_unique', 'program_steps_id_program_id_unique', 'program_steps_id_community_id_unique');
 });
 
 test('a deleted page leaves its step, with its words, its place and its community', function (string $way) {
@@ -197,3 +220,57 @@ test('a deleted page, program, person or community takes the starts and the mark
 
     expect(DB::table('program_enrolments')->count())->toBe($starts)->and(DB::table('program_marks')->count())->toBe($marks);
 })->with([['page', 1, 1], ['step', 1, 1], ['program', 0, 1], ['person', 0, 0], ['community', 0, 0]]);
+
+test('a step of each kind points at one target of its community, once in a program (#1865)', function (string $kind) {
+    [$column, $table] = PROGRAM_TARGET_COLUMNS[$kind];
+    $target = programTablesTarget($kind, $this->community);
+    $insert = fn (array $values): ?string => programTablesRefusal(fn () => programTablesInsert('program_steps', ['kind' => $kind, ...$values]));
+
+    expect($insert([$column => $target->id]))->toBeNull()
+        ->and($insert([$column => null]))->toBeNull()
+        ->and($insert([$column => $target->id]))->toBe("program_steps_program_id_{$column}_unique")
+        ->and($insert([$column => programTablesTarget($kind, $this->other)->id]))->toBe("program_steps_{$column}_community_id_foreign")
+        ->and($insert([$column => programTablesTarget($kind, $this->community)->id, 'url' => 'https://example.com']))->toBe('program_steps_url_check');
+
+    // Each column is of one kind, so a step has one target at most
+    foreach (array_diff_key(PROGRAM_TARGET_COLUMNS, [$kind => true]) as $other => [$otherColumn]) {
+        $check = $other === 'page' ? 'program_steps_page_check' : "program_steps_{$otherColumn}_check";
+        expect($insert([$otherColumn => programTablesTarget($other, $this->community)->id]))->toBe($check);
+    }
+
+    // The database does it by itself: the step stays, without its target
+    DB::table($table)->where('id', $target->id)->delete();
+    $left = (array) DB::table('program_steps')->where('kind', $kind)->orderBy('id')->first(array_column(PROGRAM_TARGET_COLUMNS, 0));
+    expect($left)->toBe(['page_id' => null, 'space_id' => null, 'event_id' => null, 'community_resource_id' => null])
+        ->and(DB::table('program_steps')->where('community_id', $this->community->id)->count())->toBe(2);
+})->with(array_keys(PROGRAM_TARGET_COLUMNS));
+
+test('a mark is of one item of the community, once for a person, and goes with the item (#1865)', function (string $kind) {
+    $user = $this->community->users()->firstOrFail();
+    [$column, $table] = [...PROGRAM_TARGET_COLUMNS, 'stage' => ['program_stage_id', 'program_stages']][$kind];
+    $make = fn (Community $community): int => $kind === 'stage'
+        ? ProgramStage::factory()->ofProgram(Program::factory()->create(['community_id' => $community->id]))->create()->id
+        : programTablesTarget($kind, $community)->id;
+    $item = $make($this->community);
+    $insert = fn (array $values): ?string => programTablesRefusal(fn () => DB::table('program_marks')->insert(['user_id' => $user->id, 'community_id' => $this->community->id, 'marked_at' => now(), ...$values]));
+
+    expect($insert([$column => $item]))->toBeNull()
+        ->and($insert([$column => $item]))->toBe("program_marks_user_id_{$column}_unique")
+        ->and($insert([$column => $make($this->other)]))->toBe("program_marks_{$column}_community_id_foreign")
+        ->and($insert([$column => $make($this->community), 'program_step_id' => programTablesInsert('program_steps', ['kind' => 'link', 'url' => 'https://example.com', 'title' => 'The video'])]))->toBe('program_marks_item_check');
+
+    DB::table($table)->where('id', $item)->delete();
+    expect(DB::table('program_marks')->count())->toBe(0);
+})->with([...array_keys(PROGRAM_TARGET_COLUMNS), 'stage']);
+
+test('the lesson that was open last is of the community, and a deleted one leaves the start (#1865)', function () {
+    $user = $this->community->users()->firstOrFail();
+    $start = ['user_id' => $user->id, 'community_id' => $this->community->id, 'program_id' => $this->program->id, 'started_at' => now(), 'last_activity_at' => now()];
+    $lesson = programTablesPage($this->community);
+
+    expect(programTablesRefusal(fn () => DB::table('program_enrolments')->insert([...$start, 'last_page_id' => programTablesPage($this->other)->id])))->toBe('program_enrolments_last_page_id_community_id_foreign')
+        ->and(programTablesRefusal(fn () => DB::table('program_enrolments')->insert([...$start, 'last_page_id' => $lesson->id])))->toBeNull();
+
+    DB::table('pages')->where('id', $lesson->id)->delete();
+    expect(DB::table('program_enrolments')->sole())->last_page_id->toBeNull()->program_id->toBe($this->program->id);
+});

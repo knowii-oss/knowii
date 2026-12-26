@@ -4,9 +4,20 @@ import type { Community, LockedSpace, Program, ProgramStage, ProgramStep } from 
 import { PROGRAMS_URL, useAppData } from '@knowii/common';
 import { FaCircleCheck } from 'react-icons/fa6';
 import type { StepListItem } from '@/Components/ui';
-import { StepList } from '@/Components/ui';
+import { StepList, useAccountTimeZone } from '@/Components/ui';
 import { KnowAlready } from './KnowAlready';
-import { firstWayIn, hasOpenStep, lockedSpaceHref, shownSteps, stepHref, stepListItem } from './program-steps';
+import {
+  canMark,
+  eventState,
+  firstWayIn,
+  hasOpenStep,
+  isCounted,
+  lockedSpaceHref,
+  nextEventOf,
+  shownSteps,
+  stepHref,
+  stepListItem,
+} from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 import type { ProgramFollow } from './use-program-progress';
 
@@ -31,29 +42,35 @@ export function ProgramSteps({ community, stage, program, follow }: ProgramSteps
   const { progress } = program;
   const id = useId();
   const steps = shownSteps(stage.steps);
+  const zone = useAccountTimeZone();
   const mine = progress?.started_at ? follow : undefined;
   const isDone = (step: ProgramStep) => mine?.pending[step.cuid] ?? step.done;
 
   const itemOf = (step: ProgramStep): StepListItem => {
-    const item = stepListItem(community, step, program);
+    const item = stepListItem(community, step, program, { zone });
     if (!mine) {
       // Before a start, and after a leave, the list is to read: it shows what the person did, without a control
       return { ...item, done: step.done };
     }
     const done = isDone(step);
+    const fresh = step.course?.new_lessons ?? 0;
     return {
       ...item,
       done,
       isNext: step.cuid === progress?.next_step && !done,
       isNew: step.is_new,
-      // A closed step that is done: the person can still take their own mark back
-      onMark: step.can_open || done ? (wanted) => void mine.mark(step, wanted) : undefined,
+      newLabel: fresh > 0 ? PROGRAM_WORDS.newLessons(fresh) : undefined,
+      // An event to come and a course have no control: the day and the lessons do it (#1865). A closed step that is done has
+      // one: the person can still take their own mark back
+      onMark: step.type !== 'course' && (done || (step.can_open && canMark(step))) ? (wanted) => void mine.mark(step, wanted) : undefined,
       onOpen: step.type === 'link' ? () => mine.openedLink(step) : undefined,
-      hint: mine.opened === step.cuid && !done ? PROGRAM_WORDS.pressThisNumber : undefined,
+      hint: done ? undefined : hintOf(step, mine.opened),
     };
   };
   const items = (required: boolean) => steps.filter((step) => step.required === required).map(itemOf);
-  const left = steps.filter((step) => step.required && !step.done && stepHref(community, step) !== undefined);
+  const left = steps.filter(
+    (step) => isCounted(step) && !step.done && stepHref(community, step) !== undefined && (step.type === 'course' || canMark(step)),
+  );
   const didNothing = mine !== undefined && hasOpenStep(program) && mine.opened === null && !steps.some(isDone);
 
   return (
@@ -71,7 +88,15 @@ export function ProgramSteps({ community, stage, program, follow }: ProgramSteps
         {didNothing && <p className="col-span-2 text-muted">{PROGRAM_WORDS.pressTheNumber}</p>}
       </div>
       <StepList items={items(true)} optionalItems={items(false)} aria-labelledby={id} />
-      {mine && <EndLine ended={mine.ended} community={community} outcome={program.outcome} wayIn={firstWayIn(program)} />}
+      {mine && (
+        <EndLine
+          ended={mine.ended}
+          community={community}
+          outcome={program.outcome}
+          wayIn={firstWayIn(program)}
+          waitsForAnEvent={nextEventOf(program) !== null}
+        />
+      )}
     </section>
   );
 }
@@ -80,6 +105,16 @@ const isInWindow = (element: Element | null): boolean => {
   const place = element?.getBoundingClientRect();
   return place !== undefined && place.top >= 0 && place.top + LINE_HEIGHT <= window.innerHeight;
 };
+
+/**
+ * What to do with the circle of a step that waits for the person: they opened its web address, or its event is over
+ */
+const hintOf = (step: ProgramStep, opened: string | null): string | undefined =>
+  opened === step.cuid
+    ? PROGRAM_WORDS.pressThisNumber
+    : step.can_open && eventState(step) === 'over'
+      ? PROGRAM_WORDS.wereYouThere
+      : undefined;
 
 /**
  * The height of the first line, which says the end
@@ -96,15 +131,24 @@ function EndLine({
   community,
   outcome,
   wayIn,
+  waitsForAnEvent,
 }: {
   ended: ProgramFollow['ended'];
   community: Pick<Community, 'slug'>;
   outcome: string | null;
   wayIn: LockedSpace | null;
+  waitsForAnEvent: boolean;
 }) {
   const { showToast } = useAppData();
   const line = useRef<HTMLParagraphElement>(null);
-  const words = ended === null ? null : ended === 'program' ? PROGRAM_WORDS.completed : PROGRAM_WORDS.nothingOpen;
+  const words =
+    ended === null
+      ? null
+      : ended === 'program'
+        ? PROGRAM_WORDS.completed
+        : waitsForAnEvent
+          ? PROGRAM_WORDS.nothingNow
+          : PROGRAM_WORDS.nothingOpen;
   const [isSaidAbove, setSaidAbove] = useState(false);
   // Before the browser paints: the line never shows for a moment
   useLayoutEffect(() => {

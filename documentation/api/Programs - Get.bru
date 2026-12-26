@@ -15,5 +15,5 @@ headers {
 }
 
 docs {
-  Reads a program with its stages and their steps (#1861). An open step has its target; a closed step (can_open is false) has none. The people who write the programs also get state, version, and own_title and gone for each step. A program that the caller does not see gives a 404, as one that does not exist. Token ability: programs:read.
+  Reads a program with its stages and their steps (#1861). An open step has its target; a closed step (can_open is false) has none. The people who write the programs also get state, version, and own_title and gone for each step. A program that the caller does not see gives a 404, as one that does not exist. Token ability: programs:read. What a step points at (target, event, course, resource_type, and its title when the program gives none) comes with the ability to read its kind: pages:read, events:read, resources:read, communities:read for a space. Without it, these fields are null.
 }

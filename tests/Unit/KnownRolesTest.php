@@ -34,5 +34,6 @@ test('only these classes read with a known role, and none of them changes a role
         'app/Support/ReadableSpaces.php',
         'app/Support/SpaceNotificationLevels.php',
         'app/Support/SpaceTree.php',
+        'app/Support/StepsOnHold.php',
     ]);
 });

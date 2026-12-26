@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ProgramTargetCourse, ProgramTargets } from '@knowii/common';
+import type { ProgramTargetAddress, ProgramTargetCourse, ProgramTargets } from '@knowii/common';
 import { HttpStatus, knowiiApiClient, MAX_LENGTH_PROGRAM_TARGET_SEARCH } from '@knowii/common';
 
 const programs = knowiiApiClient.communities.programs;
@@ -20,19 +20,19 @@ export interface TargetSearch {
   retry: () => void;
 }
 
-// The same for a page that is not there and for one that this person cannot open. WARNING: aligned with SaveProgramPath.php
-const NO_SUCH_PAGE = 'No page that you can open matches';
+// The same for a target that is not there and for one that this person cannot open. WARNING: aligned with SaveProgramPath.php
+const NO_SUCH_TARGET = 'Nothing that you can open matches';
 
 /**
  * What the person can add, for the text of the search field, or behind an address of this community. An older answer never
  * comes over a newer one. Null: no search (the window is closed, or the text is an address outside)
  */
-export function useTargetSearch(communityCuid: string, wanted: string | { space: string; page?: string } | null): TargetSearch {
+export function useTargetSearch(communityCuid: string, wanted: string | ProgramTargetAddress | null): TargetSearch {
   // The limit counts characters: a cut in the middle of an emoji is no text
   const text = typeof wanted === 'string' ? [...wanted.trim()].slice(0, MAX_LENGTH_PROGRAM_TARGET_SEARCH).join('') : '';
-  const space = wanted !== null && typeof wanted === 'object' ? wanted.space : null;
-  const page = wanted !== null && typeof wanted === 'object' ? wanted.page : undefined;
-  const query = wanted === null ? null : space === null ? text : `at:${space}/${page ?? ''}`;
+  // A text, so the same address in the next render is the same search
+  const address = wanted !== null && typeof wanted === 'object' ? JSON.stringify(wanted) : null;
+  const query = wanted === null ? null : address === null ? text : `at:${address}`;
   const [answer, setAnswer] = useState<{ query: string; found: ProgramTargets } | null>(null);
   const [failure, setFailure] = useState<{ query: string; text: string; canRetry: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -44,9 +44,9 @@ export function useTargetSearch(communityCuid: string, wanted: string | { space:
     const controller = new AbortController();
     const load = async () => {
       const result =
-        space === null
+        address === null
           ? await programs.findTargets(communityCuid, text, controller.signal)
-          : await programs.targetsAt(communityCuid, { space, ...(page === undefined ? {} : { page }) }, controller.signal);
+          : await programs.targetsAt(communityCuid, JSON.parse(address) as ProgramTargetAddress, controller.signal);
       if (controller.signal.aborted) {
         return;
       }
@@ -54,21 +54,21 @@ export function useTargetSearch(communityCuid: string, wanted: string | { space:
         setAnswer({ query, found: result.data });
         setFailure(null);
       } else {
-        const isNothing = space !== null && result.status === HttpStatus.NOT_FOUND;
+        const isNothing = address !== null && result.status === HttpStatus.NOT_FOUND;
         setFailure({
           query,
           canRetry: !isNothing,
-          text: isNothing ? NO_SUCH_PAGE : result.status === 0 ? 'No connection. What you chose stays.' : result.message,
+          text: isNothing ? NO_SUCH_TARGET : result.status === 0 ? 'No connection. What you chose stays.' : result.message,
         });
       }
     };
     // Not at each key. The first list needs no wait
-    const timer = setTimeout(() => void load(), query === '' || space !== null ? 0 : SEARCH_DELAY_MS);
+    const timer = setTimeout(() => void load(), query === '' || address !== null ? 0 : SEARCH_DELAY_MS);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [communityCuid, query, text, space, page, attempt]);
+  }, [communityCuid, query, text, address, attempt]);
 
   const failed = failure !== null && failure.query === query;
   return {

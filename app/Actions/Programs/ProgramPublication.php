@@ -32,9 +32,13 @@ final class ProgramPublication
     {
         /** @var array<string, list<string>> $errors */
         $errors = self::missing($program);
-        $gone = ProgramStep::query()->where('program_id', $program->id)->where('kind', KnowiiProgramStepKind::Page)->whereNull('page_id')->count();
-        if ($gone > 0) {
-            $errors['stages'][] = $gone === 1 ? '1 step lost its page.' : $gone.' steps lost their page.';
+        $gone = ProgramStep::query()->where('program_id', $program->id)->get()->filter(static fn (ProgramStep $step): bool => $step->hasLostItsTarget());
+        if ($gone->isNotEmpty()) {
+            $pagesOnly = $gone->every(static fn (ProgramStep $step): bool => $step->kind === KnowiiProgramStepKind::Page);
+            $errors['stages'][] = match (true) {
+                $pagesOnly => $gone->count() === 1 ? '1 step lost its page.' : $gone->count().' steps lost their page.',
+                default => $gone->count() === 1 ? '1 step lost what it points at.' : $gone->count().' steps lost what they point at.',
+            };
         }
 
         if ($errors !== []) {

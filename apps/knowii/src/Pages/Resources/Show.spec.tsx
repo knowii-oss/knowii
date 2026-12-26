@@ -48,6 +48,8 @@ function renderPage(curator: CommunityResource['curator']) {
         comments={[]}
         commentsPagination={{ totalCount: 0 } as Pagination}
         article={null}
+        program={null}
+        inProgram={null}
         permissions={{ canComment: true, canModerate: true, canCapture: false, canUpdate: false, canDelete: true }}
       />
     </AppDataProvider>,

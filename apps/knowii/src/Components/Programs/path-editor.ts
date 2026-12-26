@@ -4,8 +4,10 @@ import type {
   ProgramStageInput,
   ProgramStep,
   ProgramStepInput,
+  ProgramStepTarget,
   ProgramStepType,
   ProgramTarget,
+  ProgramTargetCourse,
   ProgramWords,
 } from '@knowii/common';
 import {
@@ -17,6 +19,7 @@ import {
   MIN_LENGTH_PROGRAM_TITLE,
   safeHttpUrl,
 } from '@knowii/common';
+import { eventState } from './program-steps';
 import { countOf, PROGRAM_WORDS } from './program-words';
 
 /**
@@ -33,18 +36,28 @@ export interface EditStep {
   cuid?: string;
   type: ProgramStepType;
   /**
+   * The course, the event, the resource or the space, when the person can open it (#1865)
+   */
+  target?: Exclude<ProgramStepTarget, { type: 'page' | 'link' }>;
+  event?: ProgramStep['event'];
+  resource_type?: ProgramStep['resource_type'];
+  /**
+   * The number of lessons of a course
+   */
+  lessons?: number;
+  /**
    * The page, when the person can open it
    */
   page?: { cuid: string; slug: string; space: { cuid: string; slug: string } };
   /**
-   * The title of the page now. Null for a link, for a page that was deleted and for one that the person cannot open
+   * The title of the target now. Null for a link, for a target that was deleted and for one that the person cannot open
    */
   pageTitle: string | null;
   url: string;
   ownTitle: string;
   minutes: string;
   /**
-   * For a new step, the time that comes from the text of the page: null when the text does not say it, as for a video
+   * For a new step, the time that the target says, as the text of a page: null when it does not, as for a video
    */
   textMinutes?: number | null;
   required: boolean;
@@ -54,18 +67,23 @@ export interface EditStep {
 }
 
 /**
- * What the picker gives: a page of the community, or a web address with its title
+ * Something that the community has: a whole course, or anything else that can be a step
  */
-export type PickedTarget = ProgramTarget | { type: 'link'; url: string; title: string };
+export type CommunityTarget = ProgramTarget | ({ type: 'course' } & ProgramTargetCourse);
+
+/**
+ * What the picker gives: something of the community, or a web address with its title
+ */
+export type PickedTarget = CommunityTarget | { type: 'link'; url: string; title: string };
 
 /**
  * The words that stand for a step in a list, in a button and in a message. A step that this person cannot open gives nothing
- * of its page
+ * of its target
  */
 export const titleOf = (step: EditStep): string =>
   step.ownTitle.trim() ||
   step.pageTitle ||
-  (step.gone ? 'A step without a page' : step.canOpen ? step.url || 'A link without a title' : 'A step that you cannot open');
+  (step.gone ? 'A step without its target' : step.canOpen ? step.url || 'A link without a title' : 'A step that you cannot open');
 
 /**
  * The title of a step in a sentence that is a plain string: an accessible name, the state in the bar. A title of another
@@ -78,19 +96,42 @@ const newKey = (): string => `new-${++made}`;
 
 export function newStep(target: PickedTarget, words: Partial<Pick<EditStep, 'ownTitle' | 'required' | 'onlyIf'>> = {}): EditStep {
   const step = { key: newKey(), required: true, onlyIf: '', canOpen: true, gone: false };
-  return target.type === 'link'
-    ? { ...step, type: 'link', url: target.url, pageTitle: null, ownTitle: target.title, minutes: '', ...words }
-    : {
-        ...step,
-        type: target.type,
-        page: { cuid: target.cuid, slug: target.slug, space: target.space },
-        pageTitle: target.title,
-        url: '',
-        ownTitle: '',
-        minutes: target.minutes === null ? '' : String(target.minutes),
-        textMinutes: target.minutes,
-        ...words,
-      };
+  if (target.type === 'link') {
+    return { ...step, type: 'link', url: target.url, pageTitle: null, ownTitle: target.title, minutes: '', ...words };
+  }
+  return {
+    ...step,
+    type: target.type,
+    ...whereIs(target),
+    pageTitle: target.type === 'course' ? target.name : target.title,
+    url: '',
+    ownTitle: '',
+    minutes: target.minutes === null ? '' : String(target.minutes),
+    textMinutes: target.minutes,
+    ...words,
+  };
+}
+
+/**
+ * What a new step points at, and what its row says about it
+ */
+function whereIs(picked: CommunityTarget): Pick<EditStep, 'page' | 'target' | 'event' | 'resource_type' | 'lessons'> {
+  const { type, cuid, slug } = picked;
+  if (type === 'course') {
+    return { target: { type, cuid, slug, lesson: null }, lessons: picked.lessons_count };
+  }
+  const { space, event, resource_type, space_type } = picked;
+  switch (type) {
+    case 'event':
+      return { target: { type, cuid, slug, space }, ...(event ? { event } : {}) };
+    case 'resource':
+      return { target: { type, cuid, slug, space }, ...(resource_type ? { resource_type } : {}) };
+    case 'space':
+      return space_type ? { target: { type, cuid, slug, space_type } } : {};
+    case 'lesson':
+    case 'page':
+      return { page: { cuid, slug, space } };
+  }
 }
 
 const storedStep = (step: ProgramStep): EditStep => ({
@@ -98,6 +139,10 @@ const storedStep = (step: ProgramStep): EditStep => ({
   cuid: step.cuid,
   type: step.type,
   ...(step.target?.type === 'page' ? { page: { cuid: step.target.cuid, slug: step.target.slug, space: step.target.space } } : {}),
+  ...(step.target && step.target.type !== 'page' && step.target.type !== 'link' ? { target: step.target } : {}),
+  ...(step.event ? { event: step.event } : {}),
+  ...(step.resource_type ? { resource_type: step.resource_type } : {}),
+  ...(step.course ? { lessons: step.course.lessons } : {}),
   pageTitle: step.target_title ?? null,
   url: step.target?.type === 'link' ? step.target.url : '',
   ownTitle: step.own_title ?? '',
@@ -197,15 +242,14 @@ export function inputOf(
   return { ...words, stages: [stage] };
 }
 
+const targetInput = ({ page, target }: EditStep): ProgramStepInput['target'] =>
+  page ? { type: 'page', cuid: page.cuid } : target && { type: target.type, cuid: target.cuid };
+
 function stepInput(step: EditStep): ProgramStepInput {
   const { ownTitle, minutes, required, onlyIf, url } = contentOf(step);
-  // A stored step keeps its page without a target: also the page that this person cannot open, and the one that is gone
+  // A stored step keeps its target without a word: also the one that this person cannot open, and the one that is gone
   const target: ProgramStepInput['target'] =
-    step.type === 'link'
-      ? { type: 'link', url: webAddressIn(url) ?? url }
-      : step.cuid === undefined && step.page
-        ? { type: 'page', cuid: step.page.cuid }
-        : undefined;
+    step.type === 'link' ? { type: 'link', url: webAddressIn(url) ?? url } : step.cuid === undefined ? targetInput(step) : undefined;
   return {
     ...(step.cuid === undefined ? {} : { cuid: step.cuid }),
     ...(target === undefined ? {} : { target }),
@@ -256,10 +300,10 @@ export function afterSave(sent: ProgramDraft, now: ProgramDraft, answer: Program
 
 /**
  * A step whose row is not on the server (any more), as a new step with the same words. Null when it cannot be one: the person
- * cannot open its page, or it has none
+ * cannot open its target, or it has none
  */
 function asNewStep(step: EditStep): EditStep | null {
-  if (step.type !== 'link' && step.page === undefined) {
+  if (step.type !== 'link' && targetInput(step) === undefined) {
     return null;
   }
   const { cuid: _gone, ...again } = step;
@@ -327,7 +371,14 @@ export type PathAction =
 
 export const pathOf = (steps: EditStep[]): PathState => ({ steps, history: [], message: '', turn: 0 });
 
-const counts = (step: EditStep): boolean => step.required && !step.gone;
+const counts = (step: EditStep): boolean => step.required && !step.gone && !isOnHold(step);
+
+/**
+ * Nobody can do it now, so no total counts it (#1865): an event that is cancelled, over without a replay or still a draft, and
+ * a course without a lesson. WARNING: aligned with StepsOnHold.php
+ */
+export const isOnHold = (step: Pick<EditStep, 'event' | 'lessons'>): boolean =>
+  step.lessons === 0 || step.event?.state === 'draft' || ['cancelled', 'over'].includes(eventState(step) ?? '');
 
 /**
  * Where a moved step is now: its number when it has one, and the step before it by its name
@@ -421,7 +472,8 @@ export function pathReducer(state: PathState, action: PathAction): PathState {
 }
 
 /**
- * The numbers that a member sees: none for an optional step, and none for a step that lost its page
+ * The numbers that a member sees: none for an optional step, for one that nobody can do now, and for one that lost its
+ * target
  */
 export function numbersOf(steps: EditStep[]): (number | null)[] {
   let number = 0;
@@ -432,6 +484,15 @@ export function numbersOf(steps: EditStep[]): (number | null)[] {
  * The required steps without a time: the members see no total while there is one
  */
 export const untimedOf = (steps: EditStep[]): EditStep[] => steps.filter((step) => counts(step) && step.minutes === '');
+
+/**
+ * What the row of a step says about its target, in the form of the server
+ */
+export const aboutTarget = ({ event, resource_type, lessons }: EditStep): Pick<ProgramStep, 'event' | 'resource_type' | 'course'> => ({
+  ...(event ? { event } : {}),
+  ...(resource_type ? { resource_type } : {}),
+  ...(lessons === undefined ? {} : { course: { lessons, done: 0, new_lessons: 0 } }),
+});
 
 /**
  * The program with these words and steps, before a save, as a member sees it who did not start it
@@ -454,7 +515,11 @@ export function previewOf({ words, steps }: ProgramDraft, stored: Program | null
         ? { target: { type: 'link' as const, url: webAddressIn(step.url) ?? '' } }
         : step.page
           ? { target: { type: 'page' as const, ...step.page } }
-          : {}),
+          : step.target
+            ? { target: step.target }
+            : {}),
+      ...aboutTarget(step),
+      ...(isOnHold(step) ? { counts: false } : {}),
     }));
   return {
     cuid: stored?.cuid ?? 'new',
@@ -473,7 +538,8 @@ export function previewOf({ words, steps }: ProgramDraft, stored: Program | null
       started_at: null,
       completed_at: null,
       done: 0,
-      next_step: counting.find((step) => step.canOpen)?.key ?? null,
+      // "Continue" goes past an event that did not start (design 4.3)
+      next_step: counting.find((step) => step.canOpen && eventState(step) !== 'to come')?.key ?? null,
       new_steps: 0,
     },
     counts: {
@@ -523,7 +589,7 @@ export function missingOf({ words, steps }: ProgramDraft): Missing[] {
 }
 
 /**
- * `target`: the page of a step, which the person chooses again
+ * `target`: what a step points at, which the person chooses again
  */
 export type StepField = 'url' | 'target' | 'title' | 'minutes' | 'onlyIf';
 
@@ -737,7 +803,7 @@ export function undoneSteps(saved: ProgramDraft, mine: ProgramDraft, theirs: Pro
 
 /**
  * The version of the other manager with the changes of this person on top. A step that the other one removed comes back as a
- * new step with the words that it has here; without a page that this person can open, it cannot
+ * new step with the words that it has here; without a target that this person can open, it cannot
  */
 export function mergeMine(saved: ProgramDraft, mine: ProgramDraft, theirs: ProgramDraft): { draft: ProgramDraft; lost: EditStep[] } {
   const parts = changedParts(saved, mine);

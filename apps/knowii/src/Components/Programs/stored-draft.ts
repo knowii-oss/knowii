@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ProgramState } from '@knowii/common';
+import { programStepSchema, programStepTypeSchema } from '@knowii/common';
 import type { ProgramDraft } from './path-editor';
 
 /*
@@ -14,7 +15,11 @@ const PREFIX = 'knowii:program-draft:';
 const stepSchema = z.object({
   key: z.string(),
   cuid: z.string().optional(),
-  type: z.enum(['lesson', 'page', 'link']),
+  type: programStepTypeSchema,
+  target: programStepSchema.shape.target,
+  event: programStepSchema.shape.event,
+  resource_type: programStepSchema.shape.resource_type,
+  lessons: z.number().optional(),
   page: z.object({ cuid: z.string(), slug: z.string(), space: z.object({ cuid: z.string(), slug: z.string() }) }).optional(),
   pageTitle: z.string().nullable(),
   url: z.string(),

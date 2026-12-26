@@ -4,7 +4,8 @@ import { PROGRAMS_URL } from '@knowii/common';
 import { FaCircleCheck } from 'react-icons/fa6';
 import { Button, LinkButton } from '@/Components/ui';
 import { ContinueButton, NextLine } from './ContinueButton';
-import { firstWayIn, hasOpenStep, nextStepOf } from './program-steps';
+import { NextEvent } from './NextEvent';
+import { firstWayIn, hasOpenStep, nextEventOf, nextStepOf } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 import { ProgramProgressBar } from './ProgramProgressBar';
 import type { ProgramFollow } from './use-program-progress';
@@ -75,7 +76,12 @@ export function ProgramAction({ community, program, follow }: ProgramActionProps
       <div className="flex flex-col items-start gap-4">
         {(isOpen || done > 0) && (
           <div className="flex w-full flex-col gap-3">
-            {done > 0 && <p className="text-lg leading-tight font-bold">{PROGRAM_WORDS.nothingOpen}</p>}
+            {done > 0 && (
+              <p className="text-lg leading-tight font-bold">
+                {nextEventOf(program) === null ? PROGRAM_WORDS.nothingOpen : PROGRAM_WORDS.nothingNow}
+              </p>
+            )}
+            <NextEvent community={community} program={program} />
             <ProgramProgressBar done={done} total={total} />
           </div>
         )}
@@ -87,6 +93,7 @@ export function ProgramAction({ community, program, follow }: ProgramActionProps
     <div className="flex flex-col items-start gap-4">
       {go}
       <ProgramProgressBar done={done} total={total} />
+      {nextEventOf(program)?.cuid !== next?.cuid && <NextEvent community={community} program={program} />}
     </div>
   );
 }

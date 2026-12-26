@@ -10,6 +10,7 @@ use App\Models\Event;
 use App\Models\Space;
 use App\Support\CommentThread;
 use App\Support\CommunityRoles;
+use App\Support\ProgramContext;
 use App\Support\SpaceAccess;
 use App\Support\SpaceTree;
 use App\Support\TimeZones;
@@ -37,6 +38,8 @@ class EventController extends Controller
         [$community, $space] = self::space($request, $communitySlug, $spaceSlug);
         $event = self::event($community, $space, $eventSlug);
         $user = $request->user();
+        $beside = ProgramContext::of($user, $community, $event, $request->query('program'));
+        $beside->followVisit($request);
 
         JsonResource::withoutWrapping();
         $comments = CommentThread::page($event, CommentThread::firstPage(), $request->user());
@@ -51,6 +54,7 @@ class EventController extends Controller
             // The resource cuts the meeting address and the place for the readers who may not see them. The Markdown sources are
             // for the reader who may change the event (ADR 0044): every reader gets the HTML
             'event' => $event->toResource()->withLargeFields()->withSource(Gate::check('update', $event)),
+            ...$beside->toProps(),
             // The comments of the event (#1516), for every reader of the event: a visitor of a public space too
             'comments' => $comments['items']->toResourceCollection(),
             // The pagination of the comments (ADR 0073): the page loads the next ones

@@ -2,16 +2,20 @@
 
 namespace App\Support;
 
+use App\Enums\KnowiiPageKind;
 use App\Enums\KnowiiProgramStepKind;
 use App\Enums\KnowiiProgramStepType;
 use App\Models\LessonProgress;
+use App\Models\Page;
 use App\Models\Program;
 use App\Models\ProgramEnrolment;
 use App\Models\ProgramMark;
 use App\Models\ProgramStep;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -33,22 +37,25 @@ final readonly class ProgramProgress
     ) {}
 
     /**
-     * Puts on each program and on its steps what this person did. ProgramPaths gave the path to the same person before
+     * Puts on each program and on its steps what this person did, and the numbers of the program (`Program::$counts`).
+     * ProgramPaths gave the path to the same person before
      *
      * @param  Collection<int, Program>  $programs
      */
     public static function load(User $reader, Collection $programs): void
     {
         $enrolments = self::enrolmentsOf($reader, $programs);
-        $done = self::doneSteps($reader, $programs);
+        self::loadDoneSteps($reader, $programs, $enrolments);
         $gate = Gate::forUser($reader);
 
         foreach ($programs as $program) {
             $enrolment = $enrolments->get($program->id);
             foreach (self::stepsOf($program) as $step) {
-                $step->isDone = isset($done[$step->id]);
-                $step->isNew = $enrolment !== null && ! $step->isDone && $step->created_at->greaterThan($enrolment->started_at);
+                $step->isNew = $enrolment !== null && $step->isDone !== true && $step->created_at->greaterThan($enrolment->started_at);
             }
+            // What the person did decides on the steps that count
+            $program->counts = ProgramCounts::ofPath($program);
+
             $counting = array_filter(self::stepsOf($program), ProgramCounts::countsStep(...));
             $left = array_filter($counting, static fn (ProgramStep $step): bool => ! $step->isDone);
             $completedAt = $enrolment?->completed_at;
@@ -97,13 +104,14 @@ final readonly class ProgramProgress
     }
 
     /**
-     * "Continue" (design 4.3): the step that the person opened last, optional or not, while it is open and not done. Else the
-     * first required step that is open and not done: in the stage of that step, then in the later stages, then in the earlier
-     * ones
+     * "Continue" (design 4.3): the step that the person opened last, optional or not, while they can do it now. Else the first
+     * required step that they can do now: in the stage of that step, then in the later stages, then in the earlier ones. A
+     * step that is not open, that is done, that is on hold, an event that did not start and a draft are passed
      */
     private static function nextStep(Program $program, ?int $lastStepId): ?ProgramStep
     {
-        $canDo = static fn (ProgramStep $step): bool => $step->view?->isOpen === true && $step->isDone !== true;
+        $canDo = static fn (ProgramStep $step): bool => $step->view?->isOpen === true && $step->isDone !== true && ! $step->isOnHold()
+            && ! $step->view->isDraft() && $step->view->event()?->hasStarted() !== false;
         $stages = array_values($program->stages->all());
         $from = 0;
         foreach ($stages as $index => $stage) {
@@ -127,48 +135,113 @@ final readonly class ProgramProgress
     }
 
     /**
-     * The ids of the steps whose item this person did, as keys. A closed step too: it is their own data
+     * Whether this person did the item of each step (`ProgramStep::$isDone`), and what they did in each course. A closed step
+     * too: it is their own data. But not for a closed course: whether it is done says how many lessons it has now
      *
      * @param  Collection<int, Program>  $programs
-     * @return array<int, true>
+     * @param  Collection<int, ProgramEnrolment>  $enrolments
      */
-    private static function doneSteps(User $reader, Collection $programs): array
+    private static function loadDoneSteps(User $reader, Collection $programs, Collection $enrolments): void
     {
+        $steps = array_merge(...array_values($programs->map(self::stepsOf(...))->all()));
         $lessons = [];
-        $pages = [];
-        $links = [];
-        foreach ($programs as $program) {
-            foreach (self::stepsOf($program) as $step) {
-                if ($step->kind === KnowiiProgramStepKind::Link) {
-                    $links[] = $step->id;
-                } elseif ($step->page_id !== null) {
-                    $step->view?->type === KnowiiProgramStepType::Lesson ? $lessons[] = $step->page_id : $pages[] = $step->page_id;
+        $courses = [];
+        $marked = [];
+        foreach ($steps as $step) {
+            $id = $step->targetId();
+            if ($step->kind === KnowiiProgramStepKind::Link) {
+                $marked['program_step_id'][] = $step->id;
+            } elseif ($id !== null) {
+                match ($step->view?->type) {
+                    KnowiiProgramStepType::Lesson => $lessons[] = $id,
+                    KnowiiProgramStepType::Course => $courses[] = $id,
+                    default => $marked[(string) $step->kind->column()][] = $id,
+                };
+            }
+        }
+
+        $done = self::marksOf($reader, $marked);
+        if ($lessons !== []) {
+            $done['lesson'] = LessonProgress::query()->where('user_id', $reader->id)->whereIn('page_id', $lessons)->pluck('page_id')->flip()->all();
+        }
+        $progress = self::coursesOf($reader, $courses, array_values(array_filter($enrolments->pluck('last_page_id')->all(), is_int(...))));
+
+        foreach ($steps as $step) {
+            $id = $step->targetId() ?? 0;
+            $step->course = $step->view?->type === KnowiiProgramStepType::Course ? $progress[$id] ?? new CourseStepProgress(0, 0, 0, null) : null;
+            $step->isDone = match ($step->view?->type) {
+                KnowiiProgramStepType::Lesson => isset($done['lesson'][$id]),
+                KnowiiProgramStepType::Course => $step->view->isOpen && $step->course?->isDone() === true,
+                KnowiiProgramStepType::Link => isset($done['program_step_id'][$step->id]),
+                default => isset($done[(string) $step->kind->column()][$id]),
+            };
+        }
+    }
+
+    /**
+     * What this person marked among these items
+     *
+     * @param  array<string, list<int>>  $items  The ids of the items, by the column of a mark
+     * @return array<string, array<int, true>> The same, with the ids that are marked as keys
+     */
+    private static function marksOf(User $reader, array $items): array
+    {
+        if ($items === []) {
+            return [];
+        }
+        $marks = ProgramMark::query()->where('user_id', $reader->id)->where(static function (Builder $mark) use ($items): void {
+            foreach ($items as $column => $ids) {
+                $mark->orWhereIn($column, $ids);
+            }
+        })->toBase()->get(array_keys($items));
+
+        $marked = [];
+        foreach ($marks as $mark) {
+            foreach (array_keys($items) as $column) {
+                if (is_numeric($mark->{$column})) {
+                    $marked[$column][(int) $mark->{$column}] = true;
                 }
             }
         }
 
-        $done = [];
-        $donePages = $lessons === [] ? [] : LessonProgress::query()->where('user_id', $reader->id)->whereIn('page_id', $lessons)->pluck('page_id')->flip()->all();
-        if ($pages !== [] || $links !== []) {
-            $marks = ProgramMark::query()->where('user_id', $reader->id)
-                ->where(static fn ($mark) => $mark->whereIn('page_id', $pages)->orWhereIn('program_step_id', $links))->get(['page_id', 'program_step_id']);
-            foreach ($marks as $mark) {
-                if ($mark->program_step_id !== null) {
-                    $done[$mark->program_step_id] = true;
-                } elseif ($mark->page_id !== null) {
-                    $donePages[$mark->page_id] = true;
-                }
-            }
+        return $marked;
+    }
+
+    /**
+     * The lessons of these courses, counted by the database with one query. Lessons are new when the person did all the others
+     * and every one that is left came after that
+     *
+     * @param  list<int>  $spaceIds
+     * @param  list<int>  $lastPageIds  The lessons that the person opened last
+     * @return array<int, CourseStepProgress> By the id of the space
+     */
+    private static function coursesOf(User $reader, array $spaceIds, array $lastPageIds): array
+    {
+        if ($spaceIds === []) {
+            return [];
         }
-        foreach ($programs as $program) {
-            foreach (self::stepsOf($program) as $step) {
-                if ($step->page_id !== null && isset($donePages[$step->page_id])) {
-                    $done[$step->id] = true;
-                }
-            }
+        $last = StepsOnHold::arrayOf($lastPageIds);
+
+        $rows = Page::query()->toBase()
+            ->leftJoin('lesson_progress', static fn (JoinClause $join) => $join->on('lesson_progress.page_id', '=', 'pages.id')->where('lesson_progress.user_id', $reader->id))
+            ->whereIn('pages.space_id', $spaceIds)->where('pages.kind', KnowiiPageKind::Page)
+            ->groupBy('pages.space_id')
+            ->select('pages.space_id')
+            ->selectRaw('count(*) AS lessons, count(lesson_progress.id) AS done')
+            ->selectRaw('CASE WHEN min(pages.created_at) FILTER (WHERE lesson_progress.id IS NULL) > max(lesson_progress.completed_at) THEN count(*) - count(lesson_progress.id) ELSE 0 END AS new_lessons')
+            // The first lesson that is left, after the one that was open last
+            ->selectRaw('(array_agg(pages.slug ORDER BY pages.id = ANY(?) DESC, pages.position, pages.id) FILTER (WHERE lesson_progress.id IS NULL))[1] AS next_slug', [$last])
+            ->selectRaw('(array_agg(pages.title ORDER BY pages.id = ANY(?) DESC, pages.position, pages.id) FILTER (WHERE lesson_progress.id IS NULL))[1] AS next_title', [$last])
+            ->get();
+
+        $courses = [];
+        foreach ($rows as $row) {
+            $number = static fn (string $column): int => is_numeric($row->{$column}) ? (int) $row->{$column} : 0;
+            $lesson = is_string($row->next_slug) && is_string($row->next_title) ? ['slug' => $row->next_slug, 'title' => $row->next_title] : null;
+            $courses[$number('space_id')] = new CourseStepProgress($number('lessons'), $number('done'), $number('new_lessons'), $lesson);
         }
 
-        return $done;
+        return $courses;
     }
 
     /**

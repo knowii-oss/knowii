@@ -15,5 +15,5 @@ headers {
 }
 
 docs {
-  Marks every required step of a stage that is open for the current member and not done (#1864). metadata.marked holds the cuid of each step that this request marked: send this list to take them back. 422 when the member did not start the program. Token abilities: programs:read, and pages:read when one of the steps is a lesson.
+  Marks every required step of a stage that is open for the current member and not done (#1864). Of a whole course, it marks each lesson. metadata.marked holds the cuid of each step that this request marked, and metadata.marked_lessons the cuid of each lesson of a whole course: send both lists to take them back. 422 when the member did not start the program. Token abilities: programs:read, pages:read when one of the steps is a lesson or a whole course, and events:read when one is an event.
 }

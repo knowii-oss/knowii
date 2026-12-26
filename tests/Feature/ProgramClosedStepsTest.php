@@ -169,7 +169,7 @@ test('the model of a closed step does not hold its page, and a step without a re
     $link = ProgramStep::factory()->inStage($this->stage)->create(['title' => 'The video']);
     foreach ([[$open, 'page', null], [$link, 'link', 'The video']] as [$step, $word, $title]) {
         expect($step->toResource()->resolve(Request::create('/')))->toBe([
-            'cuid' => $step->cuid, 'type' => $word, 'title' => $title, 'minutes' => null, 'required' => true, 'only_if' => null, 'can_open' => false,
+            'cuid' => $step->cuid, 'type' => $word, 'title' => $title, 'minutes' => null, 'required' => true, 'only_if' => null, 'can_open' => false, 'target' => null,
         ]);
     }
 });

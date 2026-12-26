@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { Community, Program, ProgramTarget } from '@knowii/common';
+import type { Community, Program } from '@knowii/common';
 import { MAX_STEPS_PER_PROGRAM, PROGRAM_URL } from '@knowii/common';
 import { FaEllipsis } from 'react-icons/fa6';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
@@ -16,7 +16,7 @@ import {
   useFocusAfterRender,
 } from '@/Components/ui';
 import { ConflictDialog } from './ConflictDialog';
-import type { EditStep, PickedTarget } from './path-editor';
+import type { CommunityTarget, EditStep, PickedTarget } from './path-editor';
 import { isWord, newStep, previewOf, titleOf } from './path-editor';
 import { addStepsId, PathEditor } from './PathEditor';
 import { PROGRAM_WORDS } from './program-words';
@@ -53,7 +53,7 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
   const [view, setView] = useState<'edit' | 'member'>('edit');
   const [openStep, setOpenStep] = useState<string | null>(null);
   const [picker, setPicker] = useState<{ replacing?: string } | null>(null);
-  const [chosen, setChosen] = useState<ProgramTarget[]>([]);
+  const [chosen, setChosen] = useState<CommunityTarget[]>([]);
   // The optional fields show when they have words, or when the person asked for them
   const [added, setAdded] = useState<OptionalWord[]>([]);
   const [deleting, setDeleting] = useState(false);
@@ -206,10 +206,12 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
   };
 
   const replaced = steps.find((step) => step.key === picker?.replacing);
+  // The step that gets another target is in nobody's way: its course can take the place of its lesson
+  const others = steps.filter((step) => step !== replaced);
   const add = (targets: PickedTarget[]) => {
     const [target] = targets;
     if (replaced && target) {
-      // The words that say what the step is for stay. The title goes: it named the other page
+      // The words that say what the step is for stay. The title goes: it named the other target
       const step = newStep(target, { required: replaced.required, onlyIf: replaced.onlyIf });
       editor.changePath({ do: 'replace', key: replaced.key, step });
       afterPicker.current = stepTitleId(step);
@@ -360,7 +362,8 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
         community={community}
         open={picker !== null}
         replacing={replaced ? titleOf(replaced) : undefined}
-        used={new Set(steps.flatMap((step) => (step.page ? [step.page.cuid] : [])))}
+        used={new Set(others.flatMap((step) => step.page?.cuid ?? step.target?.cuid ?? []))}
+        lessonsUsedOf={new Set(others.flatMap((step) => (step.type === 'lesson' && step.page ? [step.page.space.cuid] : [])))}
         room={MAX_STEPS_PER_PROGRAM - steps.length}
         chosen={chosen}
         onChoose={setChosen}

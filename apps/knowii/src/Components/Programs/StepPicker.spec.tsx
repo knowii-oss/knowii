@@ -4,8 +4,9 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { ApiResult, ProgramTarget, ProgramTargetCourse, ProgramTargets } from '@knowii/common';
-import { knowiiApiClient } from '@knowii/common';
+import { knowiiApiClient, MAX_PROGRAM_TARGETS_OF_A_KIND } from '@knowii/common';
 import { PROGRAM_COMMUNITY } from '@/test-utils/programs';
+import type { CommunityTarget } from './path-editor';
 import type { StepPickerProps } from './StepPicker';
 import { inCourseOrder, StepPicker } from './StepPicker';
 
@@ -30,7 +31,7 @@ const page = (title: string): ProgramTarget => ({
   minutes: 4,
   space: { cuid: 'guides', slug: 'guides', name: 'Guides' },
 });
-const COURSE: ProgramTargetCourse = { cuid: 'notes', name: 'Better notes', emoji: '🎓', lessons_count: 5 };
+const COURSE: ProgramTargetCourse = { cuid: 'notes', slug: 'notes', name: 'Better notes', emoji: '🎓', lessons_count: 5, minutes: 25 };
 const WITH_LESSONS: ProgramTargetCourse = {
   ...COURSE,
   sections: [
@@ -39,6 +40,9 @@ const WITH_LESSONS: ProgramTargetCourse = {
   ],
 };
 const ok = <T,>(data: T): ApiResult<T> => ({ ok: true, message: '', data });
+/** What the server found: the lists that are not named are empty */
+const found = (some: Partial<ProgramTargets>): ApiResult<ProgramTargets> =>
+  ok({ courses: [], pages: [], events: [], resources: [], spaces: [], ...some });
 const no = (status: number, message = 'Refused'): ApiResult<never> => ({ ok: false, status, message, errors: {} });
 
 const onAdd = vi.fn();
@@ -50,18 +54,19 @@ beforeAll(() => {
 beforeEach(() => {
   vi.clearAllMocks();
   findTargets.mockImplementation(async (_community, search) =>
-    ok<ProgramTargets>({ courses: search === '' ? [COURSE] : [], pages: [page(`The guide ${search}`.trim())] }),
+    found({ courses: search === '' ? [COURSE] : [], pages: [page(`The guide ${search}`.trim())] }),
   );
   targetCourse.mockResolvedValue(ok(WITH_LESSONS));
 });
 
 function Picker(props: Partial<StepPickerProps>) {
-  const [chosen, setChosen] = useState<ProgramTarget[]>([]);
+  const [chosen, setChosen] = useState<CommunityTarget[]>([]);
   return (
     <StepPicker
       community={PROGRAM_COMMUNITY}
       open
       used={new Set()}
+      lessonsUsedOf={new Set()}
       room={100}
       chosen={chosen}
       onChoose={setChosen}
@@ -74,7 +79,7 @@ function Picker(props: Partial<StepPickerProps>) {
 }
 const open = (props: Partial<StepPickerProps> = {}) => ({ user: userEvent.setup(), ...render(<Picker {...props} />) });
 const field = () => screen.getByRole('textbox', { name: 'Search, or paste a web address' });
-const courseButton = () => screen.findByRole('button', { name: /Better notes/ });
+const courseButton = () => screen.findByRole('button', { name: 'Lessons of Better notes' });
 const addButton = () => screen.getByRole('button', { name: /^Add/ });
 
 describe('what is there to add', () => {
@@ -124,7 +129,7 @@ describe('what is there to add', () => {
   it('refuses a choice that does not fit in the program, and says how many are too many', async () => {
     const { user } = open({ room: 3 });
     await user.click(await courseButton());
-    await user.click(await screen.findByRole('checkbox', { name: 'All 5 lessons' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'All 5 lessons, each as a step' }));
     expect(screen.getByText('A program holds 100 steps: choose 2 fewer.')).toBeInTheDocument();
     expect(addButton()).toHaveAttribute('aria-disabled', 'true');
     expect(addButton()).toHaveAccessibleDescription('A program holds 100 steps: choose 2 fewer.');
@@ -134,6 +139,92 @@ describe('what is there to add', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Connect (2 lessons)' }));
     await user.click(addButton());
     expect(onAdd).toHaveBeenCalledOnce();
+  });
+});
+
+const inSpace = (type: 'event' | 'resource' | 'space', title: string, space: string): ProgramTarget => ({
+  type,
+  cuid: title,
+  slug: 'it',
+  title,
+  minutes: null,
+  space: { cuid: space, slug: space, name: space },
+});
+const CHAT: ProgramTarget = { ...inSpace('space', 'Say hello', 'hello'), space_type: 'chat' };
+const CALL: ProgramTarget = {
+  ...inSpace('event', 'The first call', 'Live'),
+  minutes: 60,
+  event: { starts_at: new Date('2020-01-14T18:00:00Z'), ends_at: new Date('2020-01-14T19:00:00Z'), state: 'published', has_replay: true },
+};
+const VIDEO: ProgramTarget = { ...inSpace('resource', 'A talk', 'Library'), minutes: 12, resource_type: 'video' };
+
+describe('every kind of target (#1865)', () => {
+  const courseBox = () => screen.findByRole('checkbox', { name: /^🎓 Better notes|^Better notes/ });
+
+  it('has a list for each kind, with what each one is, and counts them all', async () => {
+    findTargets.mockResolvedValue(found({ courses: [COURSE], pages: [page('Read')], events: [CALL], resources: [VIDEO], spaces: [CHAT] }));
+    const { user } = open();
+    for (const [list, name] of [
+      ['Events', 'The first call Event in Live, Replay, 1\u00A0h'],
+      ['Resources', 'A talk Video in Library, 12\u00A0min'],
+      ['Whole spaces', 'Say hello Chat'],
+    ] as const) {
+      const region = within(await screen.findByRole('region', { name: list }));
+      await user.click(region.getByRole('checkbox', { name }));
+    }
+    await user.type(field(), 'a');
+    expect(await screen.findByText('5 results')).toBeInTheDocument();
+    expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+    await user.click(addButton());
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith([CALL, VIDEO, CHAT]);
+  });
+
+  it('adds a whole course as one step: its lessons are in it, and a lesson that was chosen goes', async () => {
+    const { user } = open();
+    await user.click(await courseButton());
+    await user.click(await screen.findByRole('checkbox', { name: /Lesson 2/ }));
+    expect(await courseBox()).toHaveAccessibleName(/Course, 5 lessons, 25\u00A0min/);
+    await user.click(await courseBox());
+    expect(screen.getByText('1 chosen')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Lesson 2/ })).toBeNull();
+    expect(screen.getByText('You chose the whole course: its lessons are in it.')).toBeInTheDocument();
+    await user.click(addButton());
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith([{ ...COURSE, type: 'course' }]);
+  });
+
+  it('offers no whole course beside one of its lessons, and no lesson beside its whole course', async () => {
+    const { user, unmount } = open({ used: new Set(['notes-2']), lessonsUsedOf: new Set(['notes']) });
+    await courseButton();
+    expect(screen.queryByRole('checkbox', { name: /Better notes/ })).toBeNull();
+    expect(screen.getByText('Some of its lessons are steps already')).toBeInTheDocument();
+    unmount();
+
+    findTargets.mockResolvedValue(found({ courses: [COURSE], pages: [lesson(2)] }));
+    open({ used: new Set(['notes']) });
+    await user.click(await courseButton());
+    expect(await screen.findByText('The course is one step of the program: its lessons are in it.')).toBeInTheDocument();
+    // Neither in the course nor among the lessons that the search found
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('offers no course without a lesson: nobody can do it', async () => {
+    findTargets.mockResolvedValue(found({ courses: [{ ...COURSE, lessons_count: 0, minutes: null }], pages: [page('Read')] }));
+    open();
+    expect(await courseButton()).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Better notes/ })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: /^Read/ })).toBeInTheDocument();
+  });
+
+  it('says that there are more when one kind is full', async () => {
+    const spaces = Array.from({ length: MAX_PROGRAM_TARGETS_OF_A_KIND }, (_, at) => ({ ...CHAT, cuid: `s${at}`, title: `Space ${at}` }));
+    findTargets.mockResolvedValue(found({ spaces: spaces.slice(1) }));
+    const { unmount } = open();
+    await screen.findByRole('checkbox', { name: /Space 1/ });
+    expect(screen.queryByText('Type a title to find the others.')).toBeNull();
+    unmount();
+    findTargets.mockResolvedValue(found({ spaces }));
+    open();
+    expect(await screen.findByText('Type a title to find the others.')).toBeInTheDocument();
   });
 });
 
@@ -177,7 +268,7 @@ describe('a title with a dot', () => {
   });
 
   it('goes to the address when nothing was found, and offers none for the page of a step', async () => {
-    findTargets.mockResolvedValue(ok({ courses: [], pages: [] }));
+    findTargets.mockResolvedValue(found({ courses: [], pages: [] }));
     const { user, unmount } = open();
     await user.type(field(), 'node.js{Enter}');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Add the web address node.js' })).toHaveFocus());
@@ -200,7 +291,7 @@ describe('an address of this community', () => {
   };
 
   it('is the page behind it, and not a link', async () => {
-    targetsAt.mockResolvedValue(ok({ courses: [], pages: [page('Why notes are lost')] }));
+    targetsAt.mockResolvedValue(found({ courses: [], pages: [page('Why notes are lost')] }));
     const user = await paste(at('tests/space/guides/page/why?from=mail#start'));
     await user.click(await screen.findByRole('checkbox', { name: /Why notes are lost/ }));
     expect(targetsAt).toHaveBeenCalledExactlyOnceWith('c1', { space: 'guides', page: 'why' }, expect.any(AbortSignal));
@@ -210,7 +301,7 @@ describe('an address of this community', () => {
   });
 
   it('is the course behind it, also for another page of a step', async () => {
-    targetsAt.mockResolvedValue(ok({ courses: [COURSE], pages: [] }));
+    targetsAt.mockResolvedValue(found({ courses: [COURSE], pages: [] }));
     const user = await paste(at('tests/space/notes'), { replacing: 'Read the guide' });
     await waitFor(() => expect(targetsAt).toHaveBeenCalledExactlyOnceWith('c1', { space: 'notes' }, expect.any(AbortSignal)));
     await user.click(await courseButton());
@@ -221,17 +312,25 @@ describe('an address of this community', () => {
   it('says one thing for a page that this person cannot open and for one that is not there', async () => {
     targetsAt.mockResolvedValue(no(404, 'Not found'));
     await paste(at('tests/space/guides/page/secret'));
-    expect(await screen.findByRole('alert')).toHaveTextContent('No page that you can open matches');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nothing that you can open matches');
     // Not the count of the list before
     expect(screen.queryByText(/result/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Title of this step' })).toBeNull();
   });
 
-  it('stays a link for a space without steps in it', async () => {
-    targetsAt.mockResolvedValue(ok({ courses: [], pages: [] }));
-    await paste(at('tests/space/talk'));
-    expect(await screen.findByRole('textbox', { name: 'Title of this step' })).toBeInTheDocument();
+  it('is the event, the resource or the whole space behind it (#1865)', async () => {
+    targetsAt.mockResolvedValue(found({ spaces: [CHAT] }));
+    const user = await paste(at('tests/space/hello'));
+    await user.click(await screen.findByRole('checkbox', { name: 'Say hello Chat' }));
+    expect(targetsAt).toHaveBeenLastCalledWith('c1', { space: 'hello' }, expect.any(AbortSignal));
+    targetsAt.mockResolvedValue(found({ events: [CALL] }));
+    await user.clear(field());
+    await user.paste(at('tests/space/live/event/the-call'));
+    await user.click(await screen.findByRole('checkbox', { name: /The first call/ }));
+    expect(targetsAt).toHaveBeenLastCalledWith('c1', { space: 'live', event: 'the-call' }, expect.any(AbortSignal));
+    await user.click(addButton());
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith([CHAT, CALL]);
   });
 
   it.each([at('other/space/guides/page/why'), at('tests/members'), 'https://example.com/community/tests/space/guides'])(
@@ -253,8 +352,8 @@ describe('answers that are late, and answers that do not come', () => {
     await waitFor(() => expect(answers.has('a')).toBe(true));
     await user.type(field(), 'b');
     await waitFor(() => expect(answers.has('ab')).toBe(true));
-    await act(async () => answers.get('ab')?.(ok({ courses: [], pages: [page('New')] })));
-    await act(async () => answers.get('a')?.(ok({ courses: [], pages: [page('Old')] })));
+    await act(async () => answers.get('ab')?.(found({ courses: [], pages: [page('New')] })));
+    await act(async () => answers.get('a')?.(found({ courses: [], pages: [page('Old')] })));
     expect(screen.getByRole('checkbox', { name: /New/ })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: /Old/ })).toBeNull();
   });
@@ -309,9 +408,9 @@ describe('answers that are late, and answers that do not come', () => {
   });
 
   it('says that nothing is there yet, or that nothing was found', async () => {
-    findTargets.mockResolvedValue(ok({ courses: [], pages: [] }));
+    findTargets.mockResolvedValue(found({ courses: [], pages: [] }));
     const { user } = open();
-    expect(await screen.findByText('There is no course and no page that you can open yet')).toBeInTheDocument();
+    expect(await screen.findByText('There is nothing that you can open yet')).toBeInTheDocument();
     await user.type(field(), 'zebra');
     expect(await screen.findAllByText('Nothing found')).toHaveLength(2);
   });
@@ -320,7 +419,7 @@ describe('answers that are late, and answers that do not come', () => {
 describe('another page for a step', () => {
   it('is one choice, and the choice is the answer', async () => {
     const { user } = open({ replacing: 'Read the guide', used: new Set(['notes-1']) });
-    expect(screen.getByRole('dialog', { name: 'Choose another page' })).toHaveAccessibleDescription('In the place of: Read the guide');
+    expect(screen.getByRole('dialog', { name: 'Choose another target' })).toHaveAccessibleDescription('In the place of: Read the guide');
     await user.click(await courseButton());
     expect(await screen.findByRole('button', { name: /Lesson 2/ })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).toBeNull();

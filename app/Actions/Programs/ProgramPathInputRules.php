@@ -15,13 +15,18 @@ use Illuminate\Validation\ValidationException;
  * The shape of the body of a path (#1861, ADR 0085): stages with their steps, in their order. The rules that need the stored
  * program are in SaveProgramPath.
  *
- * @phpstan-type StepTarget array{type: 'page', cuid: string}|array{type: 'link', url: string}
+ * @phpstan-type StepTarget array{type: 'page'|'course'|'event'|'resource'|'space', cuid: string}|array{type: 'link', url: string}
  * @phpstan-type StepEntry array{cuid?: string, target?: StepTarget, title?: string|null, minutes?: int|string|null, required?: bool, only_if?: string|null}
  * @phpstan-type StageEntry array{cuid?: string, title?: string|null, text?: string|null, result?: string|null, steps: list<StepEntry>}
  */
 final class ProgramPathInputRules
 {
-    public const string FIELDS_OF_A_TARGET = 'A target takes these fields only: type, and cuid for a page or url for a link';
+    public const string FIELDS_OF_A_TARGET = 'A target takes these fields only: type, and url for a link or cuid for everything else';
+
+    /**
+     * What a target with a cuid is. A page is a lesson too, in a course
+     */
+    private const string WITH_CUID = 'page,course,event,resource,space';
 
     /**
      * The names of the fields in the messages that have no words of their own
@@ -38,7 +43,7 @@ final class ProgramPathInputRules
         'stages.*.steps.*.cuid' => 'step',
         'stages.*.steps.*.target' => 'target',
         'stages.*.steps.*.target.type' => 'type of the target',
-        'stages.*.steps.*.target.cuid' => 'page',
+        'stages.*.steps.*.target.cuid' => 'cuid of the target',
         'stages.*.steps.*.target.url' => 'address',
         'stages.*.steps.*.title' => 'title',
         'stages.*.steps.*.minutes' => 'minutes',
@@ -86,8 +91,8 @@ final class ProgramPathInputRules
             $step.'cuid' => ['sometimes', 'bail', 'string', 'regex:'.Constants::CUID_PATTERN],
             // Without a target, a stored step keeps its own. An empty one is a mistake: the rule of the type sees it as none
             $step.'target' => ['bail', 'required_without:'.$step.'cuid', 'array:type,cuid,url', 'min:1'],
-            $step.'target.type' => ['bail', 'required_with:'.$step.'target', 'string', 'in:'.KnowiiProgramStepKind::Page->value.','.KnowiiProgramStepKind::Link->value],
-            $step.'target.cuid' => ['bail', 'required_if:'.$step.'target.type,'.KnowiiProgramStepKind::Page->value, 'prohibited_unless:'.$step.'target.type,'.KnowiiProgramStepKind::Page->value, 'string', 'regex:'.Constants::CUID_PATTERN],
+            $step.'target.type' => ['bail', 'required_with:'.$step.'target', 'string', 'in:'.self::WITH_CUID.','.KnowiiProgramStepKind::Link->value],
+            $step.'target.cuid' => ['bail', 'required_if:'.$step.'target.type,'.self::WITH_CUID, 'prohibited_unless:'.$step.'target.type,'.self::WITH_CUID, 'string', 'regex:'.Constants::CUID_PATTERN],
             $step.'target.url' => ['bail', 'required_if:'.$step.'target.type,'.KnowiiProgramStepKind::Link->value, 'prohibited_unless:'.$step.'target.type,'.KnowiiProgramStepKind::Link->value, 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_SPACE_URL],
             $step.'title' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_PROGRAM_STEP_TITLE],
             $step.'minutes' => ['sometimes', 'nullable', 'bail', new WholeNumber, 'integer', 'min:1', 'max:'.Constants::MAX_PROGRAM_STEP_MINUTES],

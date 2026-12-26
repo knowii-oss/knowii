@@ -7,7 +7,12 @@ use App\Enums\KnowiiNoAccessKind;
 use App\Enums\KnowiiProgramState;
 use App\Http\Resources\ProgramResource;
 use App\Models\Community;
+use App\Models\CommunityResource;
+use App\Models\Event;
+use App\Models\Page;
 use App\Models\Program;
+use App\Models\ProgramStep;
+use App\Models\Space;
 use App\Models\User;
 use App\Support\CommunityRoles;
 use App\Support\NoAccess;
@@ -60,7 +65,8 @@ class ProgramController extends Controller
                 $manages = $canManage();
                 $states = $manages ? [KnowiiProgramState::Published, KnowiiProgramState::Draft] : [KnowiiProgramState::Published];
                 $programs = $community->programs()->whereIn('state', $states)->orderBy('position')->orderBy('id')->get();
-                ProgramPaths::counts($programs);
+                $programs->each(static fn (Program $program) => $program->setRelation('community', $community));
+                ProgramPaths::counts($reader, $programs);
                 ProgramProgress::dates($reader, $programs);
                 $programs->each(static function (Program $program) use ($manages): void {
                     $program->readerManages = $manages;
@@ -161,12 +167,30 @@ class ProgramController extends Controller
         $program = ProgramAccess::findBySlug($reader, $community, $programSlug);
         $step = app(FollowsPrograms::class)->next($reader, $program, Visit::isMade($request));
 
-        $page = $step?->view?->page;
-        $address = $page !== null
-            ? route('pages.show', ['communitySlug' => $community->slug, 'spaceSlug' => $page->space->slug, 'pageSlug' => $page->slug, 'program' => $program->slug])
-            : route('programs.show', ['communitySlug' => $community->slug, 'programSlug' => $program->slug]).($step === null ? '' : '#step-'.$step->cuid);
+        $address = $step === null ? null : self::addressOf($step, ['communitySlug' => $community->slug, 'program' => $program->slug]);
+        $address ??= route('programs.show', ['communitySlug' => $community->slug, 'programSlug' => $program->slug]).($step === null ? '' : '#step-'.$step->cuid);
 
         return redirect()->to($address, Response::HTTP_SEE_OTHER, ['Cache-Control' => 'no-store, private']);
+    }
+
+    /**
+     * The page of a step, with its program beside it. In a course, the lesson that the person goes on with (#1865). Null for a
+     * web address: it has no page here
+     *
+     * @param  array{communitySlug: string, program: string}  $of
+     */
+    private static function addressOf(ProgramStep $step, array $of): ?string
+    {
+        $target = $step->view?->target;
+
+        return match (true) {
+            $target instanceof Page => route('pages.show', [...$of, 'spaceSlug' => $target->space->slug, 'pageSlug' => $target->slug]),
+            $target instanceof Event => route('events.show', [...$of, 'spaceSlug' => $target->space->slug, 'eventSlug' => $target->slug]),
+            $target instanceof CommunityResource => route('resources.show', [...$of, 'spaceSlug' => $target->space->slug, 'resourceSlug' => $target->slug]),
+            $target instanceof Space && $step->course?->next !== null => route('pages.show', [...$of, 'spaceSlug' => $target->slug, 'pageSlug' => $step->course->next['slug']]),
+            $target instanceof Space => route('spaces.show', [...$of, 'spaceSlug' => $target->slug]),
+            default => null,
+        };
     }
 
     /**

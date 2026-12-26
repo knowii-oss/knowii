@@ -1,7 +1,7 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { Community, ProgramTarget, ProgramTargetCourse } from '@knowii/common';
-import { MAX_PROGRAM_TARGET_COURSES, MAX_PROGRAM_TARGETS, MAX_STEPS_PER_PROGRAM } from '@knowii/common';
+import type { Community, ProgramTarget, ProgramTargetCourse, ProgramTargets } from '@knowii/common';
+import { MAX_PROGRAM_TARGET_COURSES, MAX_PROGRAM_TARGETS, MAX_PROGRAM_TARGETS_OF_A_KIND, MAX_STEPS_PER_PROGRAM } from '@knowii/common';
 import { FaChevronDown, FaMagnifyingGlass, FaPlus } from 'react-icons/fa6';
 import {
   Button,
@@ -13,25 +13,30 @@ import {
   InputLabel,
   Spinner,
   TextInput,
+  useAccountTimeZone,
   useFocusAfterRender,
 } from '@/Components/ui';
-import type { PickedTarget } from './path-editor';
+import type { CommunityTarget, PickedTarget } from './path-editor';
 import { isSurelyAddress, webAddressIn } from './path-editor';
-import { placeAt } from './program-steps';
-import { countOf, timeText } from './program-words';
+import { placeAt, resourceName, whenOf } from './program-steps';
+import { countOf, SPACE_NAMES, timeText } from './program-words';
 import { useTargetCourses, useTargetSearch } from './use-program-targets';
 
 export interface StepPickerProps {
   community: Pick<Community, 'cuid' | 'slug'>;
   open: boolean;
   /**
-   * The title of the step that gets another page: one choice, and the choice is the answer
+   * The title of the step that gets another target: one choice, and the choice is the answer
    */
   replacing?: string | undefined;
   /**
-   * The cuids of the pages that are steps already: a page is a step of a program once
+   * The cuids of what is a step already: a target is a step of a program once
    */
   used: ReadonlySet<string>;
+  /**
+   * The courses with a lesson that is a step already: such a course is not one step too (#1865)
+   */
+  lessonsUsedOf: ReadonlySet<string>;
   /**
    * How many steps the program can still take
    */
@@ -39,8 +44,8 @@ export interface StepPickerProps {
   /**
    * What is chosen stays after another search, and after the window was closed
    */
-  chosen: ProgramTarget[];
-  onChoose: (chosen: ProgramTarget[]) => void;
+  chosen: CommunityTarget[];
+  onChoose: (chosen: CommunityTarget[]) => void;
   onAdd: (targets: PickedTarget[]) => void;
   onClose: () => void;
   onAfterClose: () => void;
@@ -48,13 +53,37 @@ export interface StepPickerProps {
 
 const lessonsOf = (course: ProgramTargetCourse): ProgramTarget[] => (course.sections ?? []).flatMap((section) => section.lessons);
 
+const KINDS = { lesson: 'Lesson', page: 'Page', event: 'Event' } as const;
+
+/**
+ * What the target is, in one word: "Lesson", "Article", "Chat"
+ */
+function kindOf(target: ProgramTarget): string {
+  switch (target.type) {
+    case 'space':
+      return target.space_type ? SPACE_NAMES[target.space_type] : 'Space';
+    case 'resource':
+      return resourceName(target.resource_type);
+    default:
+      return KINDS[target.type];
+  }
+}
+
+/**
+ * Whether a list holds as much as the server gives at once: there can be more
+ */
+const isCut = ({ courses, pages, events, resources, spaces }: ProgramTargets): boolean =>
+  courses.length + pages.length >= MAX_PROGRAM_TARGETS ||
+  courses.length >= MAX_PROGRAM_TARGET_COURSES ||
+  [events, resources, spaces].some((found) => found.length >= MAX_PROGRAM_TARGETS_OF_A_KIND);
+
 /**
  * The targets in the order in which they become steps: as they were chosen, and the lessons of one course together, in the
  * order of the course
  */
-export function inCourseOrder(chosen: ProgramTarget[], courses: ProgramTargetCourse[]): ProgramTarget[] {
+export function inCourseOrder(chosen: CommunityTarget[], courses: ProgramTargetCourse[]): CommunityTarget[] {
   const position = new Map(courses.flatMap(lessonsOf).map((lesson, at) => [lesson.cuid, at]));
-  const groups = new Map<string, ProgramTarget[]>();
+  const groups = new Map<string, CommunityTarget[]>();
   for (const target of chosen) {
     const group = target.type === 'lesson' ? target.space.cuid : target.cuid;
     groups.set(group, [...(groups.get(group) ?? []), target]);
@@ -68,11 +97,23 @@ export function inCourseOrder(chosen: ProgramTarget[], courses: ProgramTargetCou
 }
 
 /**
- * One field that finds everything that can be a step (#1863): the pages, the lessons and the courses that this person can
- * open, or a web address
+ * One field that finds everything that can be a step (#1863, #1865): what this person can open in the community, or a web address
  */
-export function StepPicker({ community, open, replacing, used, room, chosen, onChoose, onAdd, onClose, onAfterClose }: StepPickerProps) {
+export function StepPicker({
+  community,
+  open,
+  replacing,
+  used,
+  lessonsUsedOf,
+  room,
+  chosen,
+  onChoose,
+  onAdd,
+  onClose,
+  onAfterClose,
+}: StepPickerProps) {
   const id = useId();
+  const zone = useAccountTimeZone();
   const [text, setText] = useState('');
   const [openCourse, setOpenCourse] = useState<string | null>(null);
   const [linkTitle, setLinkTitle] = useState('');
@@ -93,20 +134,20 @@ export function StepPicker({ community, open, replacing, used, room, chosen, onC
   // "Node.js" is searched, and becomes an address when the person says so
   const isOutside = typed !== null && place === null && (isSurelyAddress(text) || saidAddress === text);
   const { found, loading, error, canRetry, retry } = useTargetSearch(community.cuid, !open || isOutside ? null : (place ?? text));
-  const total = found === null ? 0 : found.courses.length + found.pages.length;
-  // The address of a space without steps in it, as a chat, stays an address
-  const address = isOutside || (place !== null && !loading && error === null && total === 0) ? typed : null;
+  const total =
+    found === null ? 0 : found.courses.length + found.pages.length + found.events.length + found.resources.length + found.spaces.length;
+  const address = isOutside ? typed : null;
   const canBeAddress = typed !== null && place === null && !isOutside && !single;
   const { courses, load, clear } = useTargetCourses(community.cuid);
 
   const link: PickedTarget | null =
     address !== null && linkTitle.trim() !== '' ? { type: 'link', url: address, title: linkTitle.trim() } : null;
-  // A page that became a step after it was chosen is not added a second time
+  // A target that became a step after it was chosen is not added a second time
   const picks = chosen.filter((target) => !used.has(target.cuid));
   const many = picks.length + (link ? 1 : 0);
   const tooMany = many - room;
   const chosenCuids = new Set(chosen.map((target) => target.cuid));
-  const free = (targets: ProgramTarget[]) => targets.filter((target) => !used.has(target.cuid));
+  const free = (targets: CommunityTarget[]) => targets.filter((target) => !used.has(target.cuid));
 
   const startAgain = () => {
     setText('');
@@ -156,8 +197,16 @@ export function StepPicker({ community, open, replacing, used, room, chosen, onC
     const loaded = [...courses.values()].flatMap((state) => (state.status === 'ready' ? [state.course] : []));
     onAdd([...inCourseOrder(picks, loaded), ...(link ? [link] : [])]);
   };
-  const toggle = (targets: ProgramTarget[], on: boolean) => {
-    const cuids = new Set(targets.map((target) => target.cuid));
+  const isCourseTaken = (cuid: string) => used.has(cuid) || chosenCuids.has(cuid);
+  const toggle = (targets: CommunityTarget[], on: boolean) => {
+    // A course is one step, or its lessons are: the last choice wins
+    const cuids = new Set(
+      targets.flatMap((target) =>
+        target.type === 'course'
+          ? [target.cuid, ...chosen.flatMap((one) => (one.type === 'lesson' && one.space.cuid === target.cuid ? [one.cuid] : []))]
+          : [target.cuid],
+      ),
+    );
     const others = chosen.filter((other) => !cuids.has(other.cuid));
     onChoose(on ? [...others, ...targets] : others);
   };
@@ -207,10 +256,18 @@ export function StepPicker({ community, open, replacing, used, room, chosen, onC
           <>
             {!inCourse && (
               <>
-                {target.type === 'lesson' ? 'Lesson' : 'Page'} in <span dir="auto">{target.space.name}</span>,{' '}
+                {kindOf(target)}
+                {target.type !== 'space' && (
+                  <>
+                    {' '}
+                    in <span dir="auto">{target.space.name}</span>,{' '}
+                  </>
+                )}
               </>
             )}
-            {target.minutes === null ? 'no time yet' : timeText(target.minutes)}
+            {/* A space has no time of its own */}
+            {target.type !== 'space' &&
+              (target.event ? whenOf(target, { zone }) : target.minutes === null ? 'no time yet' : timeText(target.minutes))}
           </>
         )}
       </span>
@@ -218,11 +275,13 @@ export function StepPicker({ community, open, replacing, used, room, chosen, onC
   );
 
   const row = (target: ProgramTarget, inCourse = false): ReactNode => {
-    if (used.has(target.cuid)) {
+    // The whole course is a step, or is chosen to be one: its lessons are in it
+    const isInTheCourse = target.type === 'lesson' && isCourseTaken(target.space.cuid);
+    if (used.has(target.cuid) || isInTheCourse) {
       return (
         <li key={target.cuid} className={cn('flex min-h-11 items-start gap-3 px-3 py-2.5', inCourse && 'pl-10')}>
           {!single && <span className="w-6 shrink-0" />}
-          {rowText(target, true, inCourse)}
+          {rowText(target, used.has(target.cuid) || used.has(target.space.cuid), inCourse)}
         </li>
       );
     }
@@ -320,15 +379,28 @@ export function StepPicker({ community, open, replacing, used, room, chosen, onC
     }
     return (
       <div className="pb-2">
-        {!single && chooseAll(targets, targets.length === 1 ? 'The one lesson' : `All ${targets.length} lessons`)}
+        {!single &&
+          (isCourseTaken(cuid) ? (
+            <p className="py-2 pr-3 pl-10 text-sm text-muted">
+              {used.has(cuid)
+                ? 'The course is one step of the program: its lessons are in it.'
+                : 'You chose the whole course: its lessons are in it.'}
+            </p>
+          ) : (
+            chooseAll(
+              targets,
+              targets.length === 1 ? 'The one lesson, as a step of its own' : `All ${targets.length} lessons, each as a step`,
+              'pl-10',
+            )
+          ))}
         {(state.course.sections ?? []).map((section, at) => {
           const isOnlyOne = section.title === null && state.course.sections?.length === 1;
           const name = section.title ?? 'Before the first section';
           return (
             <div key={at}>
               {!isOnlyOne &&
-                (single ? (
-                  <p dir="auto" className="px-3 pt-3 pb-1 text-sm font-bold wrap-break-word text-muted">
+                (single || isCourseTaken(cuid) ? (
+                  <p dir="auto" className="px-10 pt-3 pb-1 text-sm font-bold wrap-break-word text-muted">
                     {name}
                   </p>
                 ) : (
@@ -337,7 +409,7 @@ export function StepPicker({ community, open, replacing, used, room, chosen, onC
                     <>
                       <span dir="auto">{name}</span> ({countOf(section.lessons.length, 'lesson')})
                     </>,
-                    'sticky top-0 z-10 mt-1 rounded-none bg-surface hover:bg-surface',
+                    'sticky top-0 z-10 mt-1 rounded-none bg-surface pl-10 hover:bg-surface',
                   )
                 ))}
               <ul aria-label={isOnlyOne ? 'Lessons' : name}>{section.lessons.map((lesson) => row(lesson, true))}</ul>
@@ -350,34 +422,75 @@ export function StepPicker({ community, open, replacing, used, room, chosen, onC
 
   const courseRow = (course: ProgramTargetCourse) => {
     const isOpen = openCourse === course.cuid;
+    const isUsed = used.has(course.cuid);
+    const hasStep = lessonsUsedOf.has(course.cuid);
+    const isChosen = chosenCuids.has(course.cuid);
+    const about = isUsed
+      ? 'In the program'
+      : hasStep
+        ? 'Some of its lessons are steps already'
+        : ['Course', countOf(course.lessons_count, 'lesson'), ...(course.minutes === null ? [] : [timeText(course.minutes)])].join(', ');
+    const words = (
+      <span className="grid min-w-0 grow grid-cols-1 gap-x-3 @lg:grid-cols-[minmax(0,1fr)_auto] @lg:items-baseline">
+        <span className={cn('min-w-0 font-bold wrap-break-word', isUsed && 'font-normal text-muted')}>
+          {course.emoji !== '' && <span aria-hidden="true">{course.emoji} </span>}
+          <span dir="auto">{course.name}</span>
+        </span>{' '}
+        <span className="text-sm text-muted">{about}</span>
+      </span>
+    );
+    const canBeStep = !isUsed && !hasStep && course.lessons_count > 0;
     return (
       <li key={course.cuid}>
-        <button
-          type="button"
-          data-row
-          data-course={course.cuid}
-          id={`${id}-course-${course.cuid}`}
-          aria-expanded={isOpen}
-          className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-overlay/5 focus-visible:-outline-offset-2"
-          onClick={() => {
-            setOpenCourse(isOpen ? null : course.cuid);
-            if (!isOpen && courses.get(course.cuid)?.status !== 'ready') {
-              load(course.cuid);
-            }
-          }}
-        >
-          <FaChevronDown
-            aria-hidden="true"
-            className={cn('mx-1.5 size-3 shrink-0 transition-transform motion-reduce:transition-none', !isOpen && '-rotate-90')}
-          />
-          <span className="grid min-w-0 grow grid-cols-1 gap-x-3 @lg:grid-cols-[minmax(0,1fr)_auto] @lg:items-baseline">
-            <span className="min-w-0 font-bold wrap-break-word">
-              {course.emoji !== '' && <span aria-hidden="true">{course.emoji} </span>}
-              <span dir="auto">{course.name}</span>
-            </span>{' '}
-            <span className="text-sm text-muted">Course, {countOf(course.lessons_count, 'lesson')}</span>
-          </span>
-        </button>
+        <div className={cn('flex items-stretch rounded-lg', isChosen && 'bg-overlay/5')}>
+          {/* The whole course is one step: the box. Its lessons, each as a step, are behind "Lessons" */}
+          {single && canBeStep ? (
+            <button
+              type="button"
+              data-row
+              className="flex min-h-11 grow cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-overlay/5 focus-visible:-outline-offset-2"
+              onClick={() => onAdd([{ ...course, type: 'course' }])}
+            >
+              {words}
+            </button>
+          ) : single || !canBeStep ? (
+            <div className="flex min-h-11 min-w-0 grow items-start gap-3 px-3 py-2.5">
+              {!single && <span className="w-6 shrink-0" />}
+              {words}
+            </div>
+          ) : (
+            <label className="flex min-h-11 min-w-0 grow cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5 hover:bg-overlay/5">
+              <Checkbox
+                data-row
+                className="[&>input]:scroll-mt-16 [&>input]:scroll-mb-4"
+                checked={isChosen}
+                onChange={(event) => toggle([{ ...course, type: 'course' }], event.target.checked)}
+              />
+              {words}
+            </label>
+          )}
+          <button
+            type="button"
+            data-row
+            data-course={course.cuid}
+            id={`${id}-course-${course.cuid}`}
+            aria-expanded={isOpen}
+            aria-label={`Lessons of ${course.name}`}
+            className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm text-secondary-text hover:bg-overlay/5 focus-visible:-outline-offset-2"
+            onClick={() => {
+              setOpenCourse(isOpen ? null : course.cuid);
+              if (!isOpen && courses.get(course.cuid)?.status !== 'ready') {
+                load(course.cuid);
+              }
+            }}
+          >
+            Lessons
+            <FaChevronDown
+              aria-hidden="true"
+              className={cn('size-3 shrink-0 transition-transform motion-reduce:transition-none', isOpen && 'rotate-180')}
+            />
+          </button>
+        </div>
         {isOpen && lessons(course.cuid)}
       </li>
     );
@@ -402,7 +515,7 @@ export function StepPicker({ community, open, replacing, used, room, chosen, onC
         <div className="mx-2 flex flex-col gap-3 rounded-lg border border-border-strong p-4">
           <p className="font-bold wrap-anywhere">{address}</p>
           {single ? (
-            <p className="text-sm">A step with a page cannot become a web address. Remove the step, then add the address.</p>
+            <p className="text-sm">This step cannot become a web address. Remove the step, then add the address.</p>
           ) : (
             <div>
               <InputLabel htmlFor={`${id}-link`}>Title of this step</InputLabel>
@@ -447,17 +560,17 @@ export function StepPicker({ community, open, replacing, used, room, chosen, onC
     if (found === null || (loading && total === 0)) {
       return (
         <div className="flex justify-center py-8">
-          <Spinner label="Loading the courses and the pages" />
+          <Spinner label="Loading what this community has" />
         </div>
       );
     }
     if (total === 0) {
       return (
         <div className="px-3 py-8 text-center">
-          <p className="font-bold">{hasText ? 'Nothing found' : 'There is no course and no page that you can open yet'}</p>
+          <p className="font-bold">{hasText ? 'Nothing found' : 'There is nothing that you can open yet'}</p>
           <p className="mt-1 text-sm text-muted">
             {hasText
-              ? 'The search reads the titles of the courses, the lessons and the pages that you can open.'
+              ? 'The search reads the titles of the courses, the lessons, the pages, the events, the resources and the spaces that you can open.'
               : 'Write one first, or paste a web address above.'}
           </p>
         </div>
@@ -481,7 +594,24 @@ export function StepPicker({ community, open, replacing, used, room, chosen, onC
             <ul className="flex flex-col">{found.pages.map((target) => row(target))}</ul>
           </section>
         )}
-        {(total >= MAX_PROGRAM_TARGETS || found.courses.length >= MAX_PROGRAM_TARGET_COURSES) && (
+        {(
+          [
+            ['events', 'Events'],
+            ['resources', 'Resources'],
+            ['spaces', 'Whole spaces'],
+          ] as const
+        ).map(
+          ([kind, title]) =>
+            found[kind].length > 0 && (
+              <section key={kind} aria-labelledby={`${id}-${kind}`}>
+                <h3 id={`${id}-${kind}`} className={heading}>
+                  {title}
+                </h3>
+                <ul className="flex flex-col">{found[kind].map((target) => row(target))}</ul>
+              </section>
+            ),
+        )}
+        {isCut(found) && (
           <p className="px-3 py-2 text-sm text-muted">
             {hasText ? 'Type more words to see the others.' : 'Type a title to find the others.'}
           </p>
@@ -500,7 +630,7 @@ export function StepPicker({ community, open, replacing, used, room, chosen, onC
         onAfterClose();
       }}
       size="lg"
-      title={single ? 'Choose another page' : 'Add steps'}
+      title={single ? 'Choose another target' : 'Add steps'}
       description={
         single ? (
           <>

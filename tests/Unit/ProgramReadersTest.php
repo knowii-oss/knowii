@@ -47,6 +47,8 @@ test('only these classes read the steps of a program', function () {
         'app/Actions/Programs/ProgramPublication.php',
         'app/Actions/Programs/SaveProgramPath.php',
         'app/Contracts/Programs/FollowsPrograms.php',
+        // The address of the step that "Continue" opens
+        'app/Http/Controllers/Inertia/ProgramController.php',
         'app/Http/Resources/ProgramStageResource.php',
         'app/Http/Resources/ProgramStepResource.php',
         'app/Http/Resources/RunningProgramResource.php',
@@ -54,11 +56,13 @@ test('only these classes read the steps of a program', function () {
         'app/Models/ProgramMark.php',
         'app/Models/ProgramStage.php',
         'app/Models/ProgramStep.php',
-        'app/Support/ProgramCompletion.php',
+        'app/Support/DoableItems.php',
         'app/Support/ProgramContext.php',
         'app/Support/ProgramCounts.php',
         'app/Support/ProgramLocks.php',
         'app/Support/ProgramPaths.php',
         'app/Support/ProgramProgress.php',
+        // The steps that nobody can do now, for the numbers of a list
+        'app/Support/StepsOnHold.php',
     ]);
 });

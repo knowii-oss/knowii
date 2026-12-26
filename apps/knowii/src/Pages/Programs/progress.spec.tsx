@@ -220,7 +220,7 @@ describe('a started program (#1864)', () => {
     show(followedOf(programOf(doneOf(steps, ['a']))));
 
     expect(screen.getByRole('link', { name: 'Continue' })).toHaveAttribute('href', '/programs.continue/tests/notes-that-work');
-    expect(screen.getByText('Next:').parentElement).toHaveTextContent('Next: Link two notes, 10 min');
+    expect(screen.getByText('Next:').parentElement).toHaveTextContent('Next: Link two notes, Page, 10 min');
     expect(screen.getByText('1 of 4 steps done')).toBeInTheDocument();
     expect(rowOf('Link two notes')).toHaveAttribute('aria-current', 'step');
     expect(rowOf('Link two notes')).toHaveTextContent('Next');
@@ -565,7 +565,9 @@ describe('"I know this already" (#1864)', () => {
   it('asks with the number of steps, marks them in one call, and "Undo" takes back these only', async () => {
     const markStage = vi
       .spyOn(programs, 'markStage')
-      .mockResolvedValue(good({ data: followedOf(programOf(doneOf(steps, ['a', 'b', 'c']))), metadata: { marked: ['b', 'c'] } }));
+      .mockResolvedValue(
+        good({ data: followedOf(programOf(doneOf(steps, ['a', 'b', 'c']))), metadata: { marked: ['b', 'c'], marked_lessons: ['l1'] } }),
+      );
     const unmarkStage = vi.spyOn(programs, 'unmarkStage').mockResolvedValue(good(followedOf(programOf(doneOf(steps, ['a'])))));
     show(followedOf(programOf(doneOf(steps, ['a']))));
 
@@ -579,7 +581,7 @@ describe('"I know this already" (#1864)', () => {
     const undo = await screen.findByRole('button', { name: 'Undo' });
     await waitFor(() => expect(undo).toHaveFocus());
     await userEvent.click(undo);
-    expect(unmarkStage).toHaveBeenCalledWith('c1', 'p1', 's1', ['b', 'c']);
+    expect(unmarkStage).toHaveBeenCalledWith('c1', 'p1', 's1', { steps: ['b', 'c'], lessons: ['l1'] });
     expect(await screen.findByRole('button', { name: 'I know this already' })).toHaveFocus();
   });
 
@@ -608,7 +610,7 @@ describe('"I know this already" (#1864)', () => {
 
   it.each([404, 403])('says that the program changed when "Undo" gets a %i, and reads it again', async (status) => {
     vi.spyOn(programs, 'markStage').mockResolvedValue(
-      good({ data: followedOf(programOf(doneOf(steps, ['a', 'b', 'c']))), metadata: { marked: ['a', 'b', 'c'] } }),
+      good({ data: followedOf(programOf(doneOf(steps, ['a', 'b', 'c']))), metadata: { marked: ['a', 'b', 'c'], marked_lessons: [] } }),
     );
     vi.spyOn(programs, 'unmarkStage').mockResolvedValue({ ok: false, status, message: 'Not found', errors: {} });
     show(followedOf(programOf(steps)));
@@ -648,7 +650,7 @@ describe('"I know this already" (#1864)', () => {
   it('says that the steps are still marked when "Undo" finds the person signed out', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('')));
     vi.spyOn(programs, 'markStage').mockResolvedValue(
-      good({ data: followedOf(programOf(doneOf(steps, ['a', 'b', 'c']))), metadata: { marked: ['a', 'b', 'c'] } }),
+      good({ data: followedOf(programOf(doneOf(steps, ['a', 'b', 'c']))), metadata: { marked: ['a', 'b', 'c'], marked_lessons: [] } }),
     );
     vi.spyOn(programs, 'unmarkStage').mockResolvedValue(refusal(401));
     show(followedOf(programOf(steps)));
@@ -899,5 +901,99 @@ describe('to leave a program (#1864)', () => {
 
     expect(leave).toHaveBeenCalledWith('c1', 'p1', false);
     expect(await screen.findByRole('alert')).toHaveTextContent(bad.message);
+  });
+});
+
+describe('every kind of step on the page of the program (#1865)', () => {
+  const HOUR = 60 * 60 * 1000;
+  const eventAt = (from: number, to: number, changes: Partial<NonNullable<ProgramStep['event']>> = {}) =>
+    ({
+      type: 'event',
+      target: { type: 'event', cuid: 'e', slug: 'call', space: { cuid: 'live', slug: 'live' } },
+      event: {
+        starts_at: new Date(Date.now() + from * HOUR),
+        ends_at: new Date(Date.now() + to * HOUR),
+        state: 'published',
+        has_replay: false,
+        ...changes,
+      },
+    }) as const;
+  const toCome = programStepOf('call', { title: 'The first call', ...eventAt(24, 25) });
+  const over = programStepOf('old', { title: 'The old call', ...eventAt(-3, -2), counts: false });
+  const cancelled = programStepOf('off', { title: 'The lost call', ...eventAt(5, 6, { state: 'cancelled' }), counts: false });
+  const course = programStepOf('basics', {
+    title: 'The basics',
+    type: 'course',
+    target: { type: 'course', cuid: 'c', slug: 'basics', lesson: { slug: 'tags', title: 'Tags' } },
+    course: { lessons: 8, done: 3, new_lessons: 0 },
+  });
+  const noMark = (title: string) => expect(screen.queryByRole('button', { name: `Mark as done: ${title}` })).toBeNull();
+
+  it('gives a mark to an event from its start on, and none to an event to come, to a cancelled one and to a course', async () => {
+    show(followedOf(programOf([programStepOf('a', { title: 'Write one note', done: true }), over, toCome, cancelled, course])));
+
+    expect(markOf('The old call')).toBeInTheDocument();
+    expect(within(rowOf('The old call')).getByText('Were you there? Press the circle.')).toBeInTheDocument();
+    for (const title of ['The first call', 'The lost call', 'The basics']) {
+      noMark(title);
+    }
+    expect(rowOf('The basics')).toHaveTextContent('Course, 3 of 8 lessons done');
+    // Only what somebody can do has a number: 1, then the call, then the course
+    expect(rowOf('The first call')).toHaveAttribute('value', '2');
+    expect(rowOf('The basics')).toHaveAttribute('value', '3');
+    expect(rowOf('The lost call')).not.toHaveAttribute('value');
+    expect(await violations()).toEqual([]);
+  });
+
+  it('has no control for a course that is done: its lessons did it', () => {
+    show(followedOf(programOf([programStepOf('a', { title: 'Write one note', done: true }), { ...course, done: true }])));
+    expect(within(rowOf('Write one note')).getAllByRole('button').length).toBeGreaterThan(0);
+    expect(within(rowOf('The basics')).queryByRole('button')).toBeNull();
+  });
+
+  it('continues in the course at the lesson that is next, and says the day of the next event beside it', () => {
+    show(followedOf(programOf([toCome, course]), { next_step: 'basics' }));
+
+    expect(screen.getByText('Next:').parentElement).toHaveTextContent('Next: Tags, The basics, 3 of 8 lessons done');
+    expect(screen.getByText(/^On .*:$/, { selector: 'span' })).toHaveTextContent('The first call');
+    expect(screen.getAllByRole('link', { name: 'The first call' })[0]).toHaveAttribute(
+      'href',
+      expect.stringContaining('/live/call/notes-that-work'),
+    );
+  });
+
+  it('says that everything is done that can be done now, when only an event to come is left', () => {
+    show(followedOf(programOf([programStepOf('a', { done: true }), toCome]), { next_step: null }));
+
+    expect(screen.getByText('You did everything that you can do now.')).toBeInTheDocument();
+    expect(screen.queryByText('You did everything that is open for you.')).toBeNull();
+    expect(screen.getByText(/^On .*:$/, { selector: 'span' })).toHaveTextContent('The first call');
+  });
+
+  it('says the same at the top and under the list when the last mark leaves an event to come only', async () => {
+    const before = [programStepOf('a', { title: 'Write one note' }), toCome];
+    const after = [programStepOf('a', { title: 'Write one note', done: true }), toCome];
+    vi.spyOn(knowiiApiClient.communities.programs, 'markStep').mockResolvedValue({
+      ok: true,
+      message: 'Done',
+      data: followedOf(programOf(after), { next_step: null }),
+    });
+    show(followedOf(programOf(before)));
+    await userEvent.click(markOf('Write one note'));
+
+    expect((await screen.findAllByText('You did everything that you can do now.')).length).toBe(2);
+    expect(screen.queryByText('You did everything that is open for you.')).toBeNull();
+  });
+
+  it('counts a whole course among "I know this already", and not an event to come', () => {
+    show(followedOf(programOf([programStepOf('a', { title: 'Write one note' }), toCome, cancelled, course])));
+    return userEvent
+      .click(screen.getByRole('button', { name: 'I know this already' }))
+      .then(async () => expect(await screen.findByRole('dialog', { name: 'Mark 2 steps as done?' })).toBeInTheDocument());
+  });
+
+  it('says that a course has new lessons', () => {
+    show(followedOf(programOf([programStepOf('a'), { ...course, course: { lessons: 9, done: 8, new_lessons: 1 } }])));
+    expect(within(rowOf('The basics')).getAllByText('1 new lesson').length).toBeGreaterThan(0);
   });
 });

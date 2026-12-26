@@ -32,9 +32,11 @@ class ProgramProgressApiController extends Controller
 
     private const string NO_ABILITY = 'A token without the ability `programs:read`';
 
-    private const string NO_MARK = 'The step is not open for you, or the token cannot mark it: a lesson also needs the ability `pages:read`';
+    private const string NO_MARK = 'The step is not open for you, or the token cannot mark it: a lesson also needs the ability `pages:read`, and an event `events:read`';
 
     private const string NOT_STARTED = 'You did not start the program';
+
+    private const string NO_MARK_YET = 'You did not start the program, the event did not start or is cancelled, or the step is a whole course';
 
     /**
      * Start a published program. What you did before counts at once. A second start changes nothing. `progress` of the answer
@@ -69,12 +71,13 @@ class ProgramProgressApiController extends Controller
 
     /**
      * Mark a step of a program that you started as done. A step to a lesson marks the lesson itself. A page is then done in
-     * every program that has it. A step that is done already keeps its date.
+     * every program that has it, and so is an event, a resource or a space. An event can be marked from its start on. A whole
+     * course has no mark: it is done when its lessons are done. A step that is done already keeps its date.
      *
      * @throws AuthenticationException
      */
     #[OpenApiResponse(403, self::NO_MARK, type: self::MESSAGE)]
-    #[OpenApiResponse(422, self::NOT_STARTED, type: self::MESSAGE)]
+    #[OpenApiResponse(422, self::NO_MARK_YET, type: self::MESSAGE)]
     final public function mark(Request $request, Community $community, Program $program, string $step): JsonResponse
     {
         $user = self::user($request);
@@ -89,7 +92,7 @@ class ProgramProgressApiController extends Controller
      *
      * @throws AuthenticationException
      */
-    #[OpenApiResponse(403, 'The token cannot change this step: a lesson also needs the ability `pages:read`', type: self::MESSAGE)]
+    #[OpenApiResponse(403, 'The token cannot change this step: a lesson also needs the ability `pages:read`, and an event `events:read`', type: self::MESSAGE)]
     final public function unmark(Request $request, Community $community, Program $program, string $step): JsonResponse
     {
         $user = self::user($request);
@@ -100,33 +103,36 @@ class ProgramProgressApiController extends Controller
 
     /**
      * "I know this already": mark every required step of a stage that is open for you and not done. The optional steps stay
-     * as they are. `metadata.marked` holds the `cuid` of each step that this request marked: send this list to take them
-     * back.
+     * as they are, and so does an event that did not start. A whole course is done by its lessons, so each of its lessons is
+     * marked. `metadata.marked` holds the `cuid` of each step that this request marked, and `metadata.marked_lessons` the
+     * `cuid` of each lesson of a whole course: send both lists to take them back.
      *
      * @throws AuthenticationException
      */
-    #[OpenApiResponse(403, 'The token cannot mark a step of the stage: a lesson also needs the ability `pages:read`. Nothing is marked', type: self::MESSAGE)]
+    #[OpenApiResponse(403, 'The token cannot mark a step of the stage: a lesson and a whole course also need the ability `pages:read`, and an event `events:read`. Nothing is marked', type: self::MESSAGE)]
     #[OpenApiResponse(422, self::NOT_STARTED, type: self::MESSAGE)]
     final public function markStage(Request $request, Community $community, Program $program, string $stage): JsonResponse
     {
         $user = self::user($request);
         $marked = app(MarksProgramSteps::class)->markStage($user, $program, $stage);
 
-        return self::success('Steps marked as done', ['marked' => $marked], self::now($user, $program));
+        return self::success('Steps marked as done', ['marked' => $marked['steps'], 'marked_lessons' => $marked['lessons']], self::now($user, $program));
     }
 
     /**
-     * Take back several steps of a stage: the list that "I know this already" gave.
+     * Take back several steps of a stage: the lists that "I know this already" gave. Of a whole course, only the lessons of the
+     * list `lessons` are taken back.
      *
      * @throws AuthenticationException
      */
     #[BodyParameter('steps', description: 'The `cuid` of each step to take back', required: true, type: 'list<string>')]
+    #[BodyParameter('lessons', description: 'The `cuid` of each lesson to take back, of the steps that are a whole course', type: 'list<string>')]
     #[OpenApiResponse(400, 'A field has another shape: `errors` holds the messages by field', type: 'array{message: string, errors: array<string, list<string>>}')]
-    #[OpenApiResponse(403, 'The token cannot change a step of the list: a lesson also needs the ability `pages:read`', type: self::MESSAGE)]
+    #[OpenApiResponse(403, 'The token cannot change a step of the list: a lesson and a whole course also need the ability `pages:read`, and an event `events:read`', type: self::MESSAGE)]
     final public function unmarkStage(Request $request, Community $community, Program $program, string $stage): JsonResponse
     {
         $user = self::user($request);
-        app(MarksProgramSteps::class)->unmarkStage($user, $program, $stage, $request->only(['steps']));
+        app(MarksProgramSteps::class)->unmarkStage($user, $program, $stage, $request->only(['steps', 'lessons']));
 
         return self::success('Steps marked as not done', null, self::now($user, $program));
     }

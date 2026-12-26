@@ -81,7 +81,7 @@ test('a list and a program give the same numbers, for a member and for a person 
     'a closed step counts, with its time' => [[[['open', 10, true], ['closed', 20, true], ['closed', 30, true]]], ['stages' => 1, 'steps' => 3, 'minutes' => 60, 'closed' => 2]],
 ]);
 
-test('the numbers of a list take one query, for each number of programs', function () {
+test('the numbers of a list take two queries, for each number of programs', function () {
     foreach ([1, 12] as $total) {
         while (Program::query()->count() < $total) {
             programStageWith(Program::factory()->published()->create(['community_id' => $this->c['community']->id]), [['open', 10, true], ['link', 5, true]]);
@@ -89,9 +89,9 @@ test('the numbers of a list take one query, for each number of programs', functi
         $programs = Program::query()->get();
         DB::flushQueryLog();
         DB::enableQueryLog();
-        ProgramPaths::counts($programs);
+        ProgramPaths::counts($this->c['member'], $programs);
         DB::disableQueryLog();
-        expect(DB::getQueryLog())->toHaveCount(1);
+        expect(DB::getQueryLog())->toHaveCount(2);
     }
 
     // Each program has its own numbers
