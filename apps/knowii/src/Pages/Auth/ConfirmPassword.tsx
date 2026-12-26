@@ -1,5 +1,5 @@
 import Footer from '@/Components/Footer';
-import { Button, InputError, InputLabel, PasswordInput } from '@/Components/ui';
+import { Button, FormField, PasswordInput, useFocusOnRefusal } from '@/Components/ui';
 import { Head, useForm } from '@inertiajs/react';
 import type { FormEventHandler } from 'react';
 import { useRoute } from 'ziggy-js';
@@ -17,11 +17,16 @@ export default function ConfirmPasswordPage() {
     password: '',
   });
 
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>({ busy: form.processing });
+
   const submit: FormEventHandler = (e) => {
     e.preventDefault();
     form.post(route(PASSWORD_CONFIRM_URL), {
       // Not in onFinish: without an answer of the server, the password stays, and the person tries again
-      onError: () => form.reset(),
+      onError: () => {
+        form.reset();
+        refused();
+      },
     });
   };
 
@@ -32,24 +37,21 @@ export default function ConfirmPasswordPage() {
       <AuthenticationCard>
         <div className="mb-4 text-sm text-muted">For your security, confirm your password to continue.</div>
 
-        <form onSubmit={submit}>
-          <div className="mt-4">
-            <InputLabel htmlFor="password">Password</InputLabel>
-            <PasswordInput
-              icon={<FaLock />}
-              size="lg"
-              wrapperClassName="mt-1"
-              id="password"
-              value={form.data.password}
-              onChange={(e) => form.setData('password', e.target.value)}
-              required
-              autoComplete="current-password"
-              disabled={form.processing}
-              invalid={!!form.errors.password}
-              aria-describedby={form.errors.password ? 'password-error' : undefined}
-            />
-            <InputError id="password-error" className="mt-2" message={form.errors.password} />
-          </div>
+        <form ref={fields} onSubmit={submit}>
+          <FormField id="password" className="mt-4" label="Password" error={form.errors.password}>
+            {(field) => (
+              <PasswordInput
+                {...field}
+                icon={<FaLock />}
+                size="lg"
+                value={form.data.password}
+                onChange={(e) => form.setData('password', e.target.value)}
+                required
+                autoComplete="current-password"
+                disabled={form.processing}
+              />
+            )}
+          </FormField>
           <div className="mt-4 flex items-center justify-end">
             <Button type="submit" className="ml-4" loading={form.processing}>
               Confirm

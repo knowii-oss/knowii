@@ -23,6 +23,7 @@ export * from './Dot';
 export * from './Drawer';
 export * from './EmptyState';
 export * from './ErrorBoundary';
+export * from './FormField';
 export * from './ImageInsertPanel';
 export * from './ImageViewer';
 export * from './InputError';

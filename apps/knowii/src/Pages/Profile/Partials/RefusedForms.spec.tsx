@@ -6,8 +6,13 @@ import { http, router } from '@inertiajs/react';
 import type * as Inertia from '@inertiajs/react';
 import type * as Common from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
+import ConfirmPasswordPage from '@/Pages/Auth/ConfirmPassword';
 import FinishSignUpPage from '@/Pages/Auth/FinishSignUp';
+import ForgotPasswordPage from '@/Pages/Auth/ForgotPassword';
+import LoginPage from '@/Pages/Auth/Login';
 import RegisterPage from '@/Pages/Auth/Register';
+import ResetPasswordPage from '@/Pages/Auth/ResetPassword';
+import TwoFactorChallengePage from '@/Pages/Auth/TwoFactorChallenge';
 import DeleteUserForm from './DeleteUserForm';
 import LogoutOtherBrowserSessionsForm from './LogoutOtherBrowserSessionsForm';
 
@@ -20,7 +25,7 @@ vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/${name}` }));
 vi.mock('@/Components/Footer', () => ({ default: () => null }));
 vi.mock('@knowii/common', async (importOriginal) => ({
   ...(await importOriginal<typeof Common>()),
-  useTypedPage: () => ({ props: { auth: { user: { cuid: 'u1' } }, jetstream: { hasTermsAndPrivacyPolicyFeature: false } } }),
+  useTypedPage: () => ({ props: { oidc: null, auth: { user: { cuid: 'u1' } }, jetstream: { hasTermsAndPrivacyPolicyFeature: false } } }),
 }));
 
 const PAGE = { component: 'Page', url: '/', version: 'spec', props: { errors: {} }, flash: {}, rescuedProps: [], rememberedState: {} };
@@ -48,6 +53,80 @@ const deletion = { proof: 'password', two_factor: true, label: null, confirmed_u
 
 describe('the focus after a refusal', () => {
   it.each<[string, () => ReactElement, () => Promise<void>, string, string]>([
+    [
+      'the sign-in',
+      () => <LoginPage canResetPassword status="" />,
+      async () => {
+        await userEvent.type(screen.getByLabelText('Email'), 'g@example.com');
+        await userEvent.type(screen.getByLabelText('Password', { exact: true }), 'secret');
+        await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
+      },
+      'email',
+      'Email',
+    ],
+    [
+      'the sign-in link',
+      () => <LoginPage canResetPassword status="" />,
+      async () => {
+        await userEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link instead' }));
+        await userEvent.type(screen.getByLabelText('Email'), 'g@example.com');
+        await userEvent.click(screen.getByRole('button', { name: 'Email me a link' }));
+      },
+      'email',
+      'Email',
+    ],
+    [
+      'a forgotten password',
+      () => <ForgotPasswordPage />,
+      async () => {
+        await userEvent.type(screen.getByLabelText('Email'), 'g@example.com');
+        await userEvent.click(screen.getByRole('button', { name: 'Email me a link' }));
+      },
+      'email',
+      'Email',
+    ],
+    [
+      'a new password',
+      () => <ResetPasswordPage token="t" email="g@example.com" />,
+      async () => {
+        await userEvent.type(screen.getByLabelText('Password', { exact: true }), 'secret-secret');
+        await userEvent.type(screen.getByLabelText('Confirm password'), 'secret-secret');
+        await userEvent.click(screen.getByRole('button', { name: 'Reset password' }));
+      },
+      'password',
+      'Password',
+    ],
+    [
+      'the check of the password',
+      () => <ConfirmPasswordPage />,
+      async () => {
+        await userEvent.type(screen.getByLabelText('Password', { exact: true }), 'secret');
+        await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+      },
+      'password',
+      'Password',
+    ],
+    [
+      'the code of the second factor',
+      () => <TwoFactorChallengePage />,
+      async () => {
+        await userEvent.type(screen.getByLabelText('Code'), '123456');
+        await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+      },
+      'code',
+      'Code',
+    ],
+    [
+      'a recovery code',
+      () => <TwoFactorChallengePage />,
+      async () => {
+        await userEvent.click(screen.getByRole('button', { name: 'Use a recovery code' }));
+        await userEvent.type(screen.getByLabelText('Recovery code'), 'abc');
+        await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+      },
+      'recovery_code',
+      'Recovery code',
+    ],
     [
       'the sign-up',
       () => <RegisterPage turnstileSiteKey={null} />,

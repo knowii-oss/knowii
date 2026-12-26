@@ -8,7 +8,7 @@ import { FaAt, FaLock } from 'react-icons/fa';
 import { FaTriangleExclamation } from 'react-icons/fa6';
 import Footer from '@/Components/Footer';
 import OpenIdConnectButton from '@/Components/Auth/OpenIdConnectButton';
-import { Button, Checkbox, InputError, InputLabel, PasswordInput, TextInput } from '@/Components/ui';
+import { Button, Checkbox, FormField, PasswordInput, TextInput, useFocusOnRefusal } from '@/Components/ui';
 
 interface LoginFormData {
   email: string;
@@ -38,19 +38,25 @@ export default function LoginPage({ canResetPassword, status, warning }: Props) 
     remember: '',
   });
 
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>({ busy: form.processing });
+
   // Sign in with a link sent by email instead of the password (#703)
   const [linkMode, setLinkMode] = useState(false);
   const linkForm = useForm({ email: '' });
+  const { fields: linkFields, refused: linkRefused } = useFocusOnRefusal<HTMLFormElement>({ busy: linkForm.processing });
   const sendLink: FormEventHandler = (event) => {
     event.preventDefault();
-    linkForm.post(route(LOGIN_LINK_STORE_URL), { onSuccess: () => setLinkMode(false) });
+    linkForm.post(route(LOGIN_LINK_STORE_URL), { onSuccess: () => setLinkMode(false), onError: () => linkRefused() });
   };
 
   const submit: FormEventHandler = (e) => {
     e.preventDefault();
     form.post(route(LOGIN_URL), {
       // Not in onFinish: without an answer of the server, the password stays, and the person tries again
-      onError: () => form.reset('password'),
+      onError: () => {
+        form.reset('password');
+        refused();
+      },
     });
   };
 
@@ -78,28 +84,25 @@ export default function LoginPage({ canResetPassword, status, warning }: Props) 
         <OpenIdConnectButton />
 
         {linkMode ? (
-          <form onSubmit={sendLink} className="flex flex-col gap-4">
+          <form ref={linkFields} onSubmit={sendLink} className="flex flex-col gap-4">
             <p className="text-sm text-muted">
               We email you a link that signs you in, without your password. It works once, for 15 minutes.
             </p>
-            <div>
-              <InputLabel htmlFor="link-email">Email</InputLabel>
-              <TextInput
-                id="link-email"
-                type="email"
-                icon={<FaAt />}
-                size="lg"
-                wrapperClassName="mt-1"
-                value={linkForm.data.email}
-                onChange={(event) => linkForm.setData('email', event.target.value)}
-                autoComplete="username"
-                autoFocus
-                required
-                invalid={!!linkForm.errors.email}
-                aria-describedby={linkForm.errors.email ? 'link-email-error' : undefined}
-              />
-              <InputError id="link-email-error" className="mt-2" message={linkForm.errors.email} />
-            </div>
+            <FormField id="link-email" label="Email" error={linkForm.errors.email}>
+              {(field) => (
+                <TextInput
+                  {...field}
+                  type="email"
+                  icon={<FaAt />}
+                  size="lg"
+                  value={linkForm.data.email}
+                  onChange={(event) => linkForm.setData('email', event.target.value)}
+                  autoComplete="username"
+                  autoFocus
+                  required
+                />
+              )}
+            </FormField>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <Button type="button" variant="ghost" size="sm" className="touch-target" onClick={() => setLinkMode(false)}>
                 Use my password
@@ -110,46 +113,40 @@ export default function LoginPage({ canResetPassword, status, warning }: Props) 
             </div>
           </form>
         ) : (
-          <form onSubmit={submit}>
+          <form ref={fields} onSubmit={submit}>
             {/* Email */}
-            <div>
-              <InputLabel htmlFor="email">Email</InputLabel>
-              <TextInput
-                icon={<FaAt />}
-                size="lg"
-                wrapperClassName="mt-1"
-                id="email"
-                type="email"
-                value={form.data.email}
-                onChange={(e) => form.setData('email', e.target.value)}
-                autoComplete="username"
-                autoFocus={true}
-                required
-                disabled={form.processing}
-                invalid={!!form.errors.email}
-                aria-describedby={form.errors.email ? 'email-error' : undefined}
-              />
-              <InputError id="email-error" className="mt-2" message={form.errors.email} />
-            </div>
+            <FormField id="email" label="Email" error={form.errors.email}>
+              {(field) => (
+                <TextInput
+                  {...field}
+                  icon={<FaAt />}
+                  size="lg"
+                  type="email"
+                  value={form.data.email}
+                  onChange={(e) => form.setData('email', e.target.value)}
+                  autoComplete="username"
+                  autoFocus={true}
+                  required
+                  disabled={form.processing}
+                />
+              )}
+            </FormField>
 
             {/* Password */}
-            <div className="mt-4">
-              <InputLabel htmlFor="password">Password</InputLabel>
-              <PasswordInput
-                icon={<FaLock />}
-                size="lg"
-                wrapperClassName="mt-1"
-                id="password"
-                value={form.data.password}
-                onChange={(e) => form.setData('password', e.target.value)}
-                required
-                autoComplete="current-password"
-                disabled={form.processing}
-                invalid={!!form.errors.password}
-                aria-describedby={form.errors.password ? 'password-error' : undefined}
-              />
-              <InputError id="password-error" className="mt-2" message={form.errors.password} />
-            </div>
+            <FormField id="password" className="mt-4" label="Password" error={form.errors.password}>
+              {(field) => (
+                <PasswordInput
+                  {...field}
+                  icon={<FaLock />}
+                  size="lg"
+                  value={form.data.password}
+                  onChange={(e) => form.setData('password', e.target.value)}
+                  required
+                  autoComplete="current-password"
+                  disabled={form.processing}
+                />
+              )}
+            </FormField>
 
             {/* Remember me */}
             <div className="mt-4">
