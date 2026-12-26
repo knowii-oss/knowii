@@ -115,6 +115,7 @@ export const PROGRAM_WORDS = {
   programChanged: 'The program changed. Try again.',
   // Why something did not work, for each answer of the server that says nothing to a person
   signedOut: (what: string) => `${what.replace(/\.$/, '')}: you are signed out.`,
+  youAreSignedOut: 'You are signed out.',
   signIn: 'Sign in',
   signInFirst: 'You are signed out. Sign in, then try again.',
   notAllowed: 'You cannot do this any more.',

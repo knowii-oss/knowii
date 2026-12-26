@@ -17,7 +17,7 @@ export const isOutdated = ({ status }: Refusal): boolean => status === HttpStatu
  * What happened, in the words of the application. The text of the server stays only for what the server alone knows: a rule of
  * the program that refuses the change
  */
-function wordsOf({ status, message }: Refusal): string {
+export function refusalText({ status, message }: Refusal): string {
   if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
     return PROGRAM_WORDS.didNotWork;
   }
@@ -39,6 +39,8 @@ function wordsOf({ status, message }: Refusal): string {
   }
 }
 
+const signIn = () => ({ label: PROGRAM_WORDS.signIn, href: route(LOGIN_URL) });
+
 /**
  * @param what What did not happen, as a sentence: "Step 1 is not marked as done."
  */
@@ -50,10 +52,10 @@ export function refusalToast(refusal: Refusal, what: string): ToastMessage {
       return {
         severity: 'error',
         summary: PROGRAM_WORDS.signedOut(what),
-        action: { label: PROGRAM_WORDS.signIn, href: route(LOGIN_URL) },
+        action: signIn(),
       };
     default:
-      return { severity: 'error', summary: wordsOf(refusal) };
+      return { severity: 'error', summary: refusalText(refusal) };
   }
 }
 
@@ -64,11 +66,6 @@ export const markRefusalToast = (refusal: Refusal, what: string): ToastMessage =
   isOutdated(refusal)
     ? { severity: 'error', summary: refusal.status === HttpStatus.NOT_FOUND ? PROGRAM_WORDS.stepGone : PROGRAM_WORDS.stepClosed }
     : refusalToast(refusal, what);
-
-/**
- * The same in one text, for the place in a dialog
- */
-export const refusalText = (refusal: Refusal): string => wordsOf(refusal);
 
 /**
  * Shows the message of a refusal. The sign-in leads back to the last page that this browser asked for without a session. A page
@@ -104,4 +101,23 @@ export function leftToast(community: Pick<Community, 'slug'>, program: Pick<Prog
     summary: PROGRAM_WORDS.youLeft,
     ...(isHere ? {} : { action: { label: PROGRAM_WORDS.openProgram, href } }),
   };
+}
+
+/**
+ * The page reads the program again and gets none. The server gives the same answer for each reason, so this asks once more: the
+ * person signed out or left the program in another tab, or this page is not a step of it any more
+ */
+export async function showWhyGone(
+  showToast: (toast: ToastMessage) => void,
+  community: Pick<Community, 'cuid' | 'slug'>,
+  programCuid: string,
+): Promise<void> {
+  const now = await knowiiApiClient.communities.programs.get(community.cuid, programCuid);
+  if (now.ok && !now.data.progress?.started_at) {
+    showToast(leftToast(community, now.data));
+  } else if (!now.ok && now.status === HttpStatus.UNAUTHORIZED) {
+    await showRefusal(showToast, now, { severity: 'warn', summary: PROGRAM_WORDS.youAreSignedOut, action: signIn() });
+  } else {
+    showToast({ severity: 'info', summary: PROGRAM_WORDS.notYourStep });
+  }
 }
