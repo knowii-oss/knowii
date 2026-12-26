@@ -285,6 +285,12 @@ describe('the steps', () => {
 
     await user.click(row('Step a'));
     await user.click(button('Place of: Step a'));
+    // Each step has the number that the members see
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+      'First',
+      'After: 1. Step b',
+      'After: 3. Step c',
+    ]);
     await user.click(await screen.findByRole('option', { name: 'First' }));
     expect(rowTitles()).toEqual(['Step a', 'Step b', 'Step c']);
     await waitFor(() => expect(row('Step a')).toHaveFocus());
@@ -293,6 +299,30 @@ describe('the steps', () => {
     await user.click(button('Move down: Step a'));
     await user.click(button('Save the draft'));
     await waitFor(() => expect(stepsSent(calls.update.mock.calls[0]?.[2])?.map((step) => step.cuid)).toEqual(['b', 'a', 'c']));
+  });
+
+  it('gives no number to an optional step in "Place"', async () => {
+    const { user } = open(stored([managed('a'), managed('b', { required: false }), managed('c')]));
+    await user.click(row('Step a'));
+    await user.click(button('Place of: Step a'));
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+      'First',
+      'After: Step b',
+      'After: 2. Step c',
+    ]);
+  });
+
+  it('brings the step that opens into view, and not the one that closes', async () => {
+    const { user } = open(three());
+    const scrolled = vi.mocked(Element.prototype.scrollIntoView);
+    scrolled.mockClear();
+    await user.click(row('Step c'));
+    await waitFor(() => expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' }));
+    expect(scrolled.mock.contexts.at(-1)).toBe(rows()[2]);
+    scrolled.mockClear();
+    await user.click(row('Step c'));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(scrolled).not.toHaveBeenCalled();
   });
 
   it('removes a step without a question, and Undo or Ctrl+Z brings it back', async () => {
@@ -471,6 +501,8 @@ describe('a save that is refused', () => {
     calls.update.mockResolvedValueOnce(answer);
     await user.click(button('Save the draft'));
     await waitFor(() => expect(status()).toHaveTextContent(words));
+    // A phone has no Ctrl+Z
+    expect(button('Undo: moving Step a')).toBeInTheDocument();
     expect(title()).toHaveValue('Notes that work!');
     expect(rowTitles()).toEqual(['Step b', 'Step a', 'Step c']);
     // The same button sends it again
@@ -1037,6 +1069,38 @@ describe('the window of a conflict', () => {
     expect(await violations()).toEqual([]);
   });
 
+  it.each([
+    ['the order', [managed('b'), managed('a'), managed('c')], 'The order of the steps there goes.'],
+    ['an added step', [managed('a'), managed('b'), managed('c'), managed('d')], 'The step that was added there goes.'],
+    ['two removed steps', [managed('c')], 'The steps that were removed there come back.'],
+    [
+      'a step with other words, and an added one',
+      [managed('a', { minutes: 20 }), managed('b'), managed('c'), managed('d')],
+      'The step that was added there goes. What was changed in a step there goes.',
+    ],
+  ])('says what goes with "Replace with mine", and nothing else: %s', async (_what, theirs, words) => {
+    const { user } = open(three());
+    server = stored(theirs, { version: 5 });
+    await user.click(row('Step c'));
+    await user.type(screen.getByRole('textbox', { name: 'Minutes' }), '5');
+    await user.click(button('Save the draft'));
+    const dialog = within(await screen.findByRole('dialog', { name: 'This program was changed in another place' }));
+    expect(dialog.getByText(/keeps yours/)).toHaveTextContent(
+      `"Replace with mine" keeps yours, and the other one is gone. ${words} The other changes stay.`,
+    );
+  });
+
+  it('does not promise the return of a step that this person removed too, or cannot open', async () => {
+    const { user } = open(stored([managed('a'), managed('b'), closed('x')]));
+    server = stored([managed('a', { minutes: 20 })], { version: 5 });
+    await user.click(row('Step b'));
+    await user.click(button('Remove'));
+    await user.click(button('Save the draft'));
+    const dialog = within(await screen.findByRole('dialog', { name: 'This program was changed in another place' }));
+    expect(dialog.queryByText(/removed there comes? back/)).toBeNull();
+    expect(dialog.getByText(/so it does not come back/)).toBeInTheDocument();
+  });
+
   it('asks nothing about a change that both made', async () => {
     const { user } = open(three());
     server = { ...server, version: 5, title: 'Notes that work!', outcome: 'ten notes' };
@@ -1170,6 +1234,8 @@ describe('changes that the tab kept', () => {
     // One version of the changes at a time
     expect(title().closest('[inert]')).not.toBeNull();
     expect(button('Save the draft').closest('[inert]')).not.toBeNull();
+    // It stays in view at each scroll position: the browser goes back to the one of before the reload
+    expect(question()).toHaveClass('sticky', 'top-0');
     // The question has the focus, and its answers are the next stops
     expect(question()).toHaveFocus();
     await user.tab();

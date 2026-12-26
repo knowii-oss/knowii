@@ -229,10 +229,15 @@ export function afterSave(sent: ProgramDraft, now: ProgramDraft, answer: Program
         step.key,
     ]),
   );
-  const steps = answer.steps.map((step) => ({ ...step, key: keyOf.get(step.cuid) ?? step.key }));
+  const before = new Map(sent.steps.map((step) => [step.key, step]));
+  const steps = answer.steps.map((step) => {
+    const key = keyOf.get(step.cuid) ?? step.key;
+    const textMinutes = before.get(key)?.textMinutes;
+    // The server does not say where the time comes from: the help of the field stays as it was
+    return { ...step, key, ...(textMinutes === undefined ? {} : { textMinutes }) };
+  });
   const saved = { words: answer.words, steps };
   const stored = new Map(steps.map((step) => [step.key, step]));
-  const before = new Map(sent.steps.map((step) => [step.key, step]));
   const current = now.steps.map((step) => {
     const answered = stored.get(step.key);
     const old = before.get(step.key);
@@ -608,6 +613,25 @@ function stepChanges(was: EditStep, now: EditStep): Difference['items'] {
 }
 
 /**
+ * What differs between two versions of a path: the steps that came and went, the ones with other words, and the order
+ */
+function stepDifferences(before: EditStep[], now: EditStep[]) {
+  const old = new Map(before.map((step) => [step.cuid, step]));
+  const kept = new Map(now.map((step) => [step.cuid, step]));
+  const order = (steps: EditStep[], others: Map<string | undefined, EditStep>) =>
+    steps.flatMap((step) => (others.has(step.cuid) ? [step.cuid] : [])).join();
+  return {
+    added: now.filter((step) => !old.has(step.cuid)),
+    removed: before.filter((step) => !kept.has(step.cuid)),
+    rewritten: now.flatMap((step): [EditStep, EditStep][] => {
+      const was = old.get(step.cuid);
+      return was && !isSameContent(was, step) ? [[was, step]] : [];
+    }),
+    isMoved: order(before, kept) !== order(now, old),
+  };
+}
+
+/**
  * What another manager changed since this person loaded the program, from the two versions of the server
  */
 export function differences(before: ProgramDraft, now: ProgramDraft): Difference[] {
@@ -621,27 +645,18 @@ export function differences(before: ProgramDraft, now: ProgramDraft): Difference
       });
     }
   }
-  const old = new Map(before.steps.map((step) => [step.cuid, step]));
-  const kept = new Map(now.steps.map((step) => [step.cuid, step]));
+  const { added, removed, rewritten, isMoved } = stepDifferences(before.steps, now.steps);
   const named = (steps: EditStep[]) => steps.map((step) => ({ text: titleOf(step) }));
-  const added = now.steps.filter((step) => !old.has(step.cuid));
-  const removed = before.steps.filter((step) => !kept.has(step.cuid));
-  const rewritten = now.steps.flatMap((step) => {
-    const was = old.get(step.cuid);
-    return was && !isSameContent(was, step) ? [stepChanges(was, step)] : [];
-  });
   for (const [many, word, items] of [
     [added.length, 'added', named(added)],
     [removed.length, 'removed', named(removed)],
-    [rewritten.length, 'changed', rewritten.flat()],
+    [rewritten.length, 'changed', rewritten.flatMap(([was, step]) => stepChanges(was, step))],
   ] as const) {
     if (many > 0) {
       lines.push({ part: 'steps', what: `${countOf(many, 'step')} ${word}`, items: [...items] });
     }
   }
-  const order = (steps: EditStep[], others: Map<string | undefined, EditStep>) =>
-    steps.flatMap((step) => (others.has(step.cuid) ? [step.cuid] : [])).join();
-  if (order(before.steps, kept) !== order(now.steps, old)) {
+  if (isMoved) {
     lines.push({ part: 'steps', what: 'The order of the steps', items: [] });
   }
   return lines;
@@ -656,6 +671,27 @@ export function yoursOf(part: ProgramPart, saved: ProgramDraft, mine: ProgramDra
         [what, items.map((item) => isolate(item.text)).join(', ')].filter(Boolean).join(': '),
       )
     : [orEmpty(mine.words[part])];
+}
+
+/**
+ * What the steps of this person do to the ones of the other place, in sentences: only what really happened there
+ */
+export function undoneSteps(saved: ProgramDraft, mine: ProgramDraft, theirs: ProgramDraft): string[] {
+  const { added, removed, rewritten, isMoved } = stepDifferences(saved.steps, theirs.steps);
+  const lost = new Set(mergeMine(saved, mine, theirs).lost.map((step) => step.cuid));
+  const here = new Set(mine.steps.map((step) => step.cuid));
+  // A step that this person removed too, or whose page they cannot open, does not come back
+  const back = removed.filter((step) => here.has(step.cuid) && !lost.has(step.cuid));
+  return [
+    ...(added.length > 0 ? [added.length === 1 ? 'The step that was added there goes.' : 'The steps that were added there go.'] : []),
+    ...(back.length > 0
+      ? [back.length === 1 ? 'The step that was removed there comes back.' : 'The steps that were removed there come back.']
+      : []),
+    ...(rewritten.length > 0
+      ? [`What was changed in ${rewritten.length === 1 ? 'a step' : countOf(rewritten.length, 'step')} there goes.`]
+      : []),
+    ...(isMoved ? ['The order of the steps there goes.'] : []),
+  ];
 }
 
 /**
