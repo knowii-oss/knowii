@@ -108,7 +108,8 @@ export function ProgramOutline({ community, program, step, layout }: ProgramOutl
       <details
         className="group overflow-hidden rounded-xl border border-border bg-surface"
         onToggle={(event) => {
-          if (event.currentTarget.open) {
+          // React gives the event of the fold in the list here too
+          if (event.target === event.currentTarget && event.currentTarget.open) {
             showCurrent();
           }
         }}
