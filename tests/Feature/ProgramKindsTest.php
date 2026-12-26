@@ -12,7 +12,9 @@ use App\Enums\KnowiiProgramStepKind;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Resources\RunningProgramResource;
 use App\Models\AccessGroup;
+use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Models\Event;
 use App\Models\LessonProgress;
@@ -28,6 +30,8 @@ use App\Models\User;
 use App\Support\AccessGroupMemberships;
 use App\Support\ProgramCompletion;
 use App\Support\ProgramPaths;
+use App\Support\ProgramProgress;
+use App\Support\RunningPrograms;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
@@ -854,6 +858,45 @@ test('the home has the program that waits for an event to come, with the event t
     }
     // Only a closed event is left: it says nothing of its day
     expect($home())->toBeNull();
+});
+
+test('the home takes the last program that waits, never a draft nor an event that is done already, and no more queries', function () {
+    $waiting = function (?Program $program = null): array {
+        $program ??= Program::factory()->published()->create(['community_id' => $this->community->id]);
+        $this->stage = ProgramStage::factory()->ofProgram($program)->create();
+        $step = kindStep('event', 'to come');
+        $this->travel(1)->minutes();
+        app(FollowsPrograms::class)->start(kindMember('owner'), $program);
+
+        return [$program, $step];
+    };
+    $latest = fn (): ?Program => RunningPrograms::latest(kindMember('owner'), Community::query()->findOrFail($this->community->id));
+    [$first] = $waiting();
+    [$last, $event] = $waiting();
+    expect($latest()?->cuid)->toBe($last->cuid)->not->toBe($first->cuid);
+
+    // The home reads the path as a member does, also for the owner: a draft is not in it
+    $draft = kindStep('event', 'draft');
+    Event::query()->whereKey($draft->event_id)->update(['starts_at' => now()->addHour(), 'ends_at' => now()->addHours(2)]);
+    // It was moved after the mark
+    $done = kindStep('event', 'to come');
+    Event::query()->whereKey($done->event_id)->update(['starts_at' => now()->addHour(), 'ends_at' => now()->addHours(2)]);
+    kindDone($done, 'owner');
+    $program = $latest();
+    expect($program?->cuid)->toBe($last->cuid)
+        ->and(ProgramProgress::nextEvent($program)?->cuid)->toBe($event->cuid);
+
+    // The same queries as for a program with a step to do
+    $count = function () use ($latest): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        RunningProgramResource::make($latest())->resolve();
+
+        return count(DB::getQueryLog());
+    };
+    $waits = $count();
+    Event::query()->whereKey($event->event_id)->update(['starts_at' => now()->subHour()]);
+    expect($waits)->toBe($count());
 });
 
 test('"Continue" passes an event to come, also when the person opened it last', function () {
