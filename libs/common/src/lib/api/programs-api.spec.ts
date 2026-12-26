@@ -93,6 +93,11 @@ describe('the calls of the programs (#1861, ADR 0085)', () => {
     expect(await programs.unpublish('c1', 'p1')).toMatchObject({ ok: true });
     expect(callOf(fetchMock)).toEqual(['POST', '/api/v1/communities/c1/programs/p1/unpublish', undefined]);
 
+    const lines = [{ code: 'closed', text: 'Step 2 is not open for every member.', step: 's2', asks: false }];
+    fetchMock = answer({ message: 'Check', data: lines });
+    expect(await programs.check('c1', 'p1')).toMatchObject({ ok: true, data: lines });
+    expect(callOf(fetchMock)).toEqual(['GET', '/api/v1/communities/c1/programs/p1/check', undefined]);
+
     const lesson = {
       type: 'lesson',
       cuid: 'l1',

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { Community, Program } from '@knowii/common';
+import type { Community, Program, ProgramCheckLine } from '@knowii/common';
 import { MAX_STEPS_PER_PROGRAM, PROGRAM_URL } from '@knowii/common';
 import { FaEllipsis } from 'react-icons/fa6';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
@@ -34,6 +34,7 @@ import {
   titleOf,
 } from './path-editor';
 import { addStageId, addStepsId, PathEditor } from './PathEditor';
+import { CheckBox, PublishAnyway, useProgramCheck } from './ProgramCheck';
 import { isDoorField } from './program-door';
 import { ProgramStages } from './ProgramStages';
 import { hasStages } from './program-steps';
@@ -133,13 +134,32 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
     }
   };
 
-  const editor = useProgramDraft({ account, community, program, goTo });
+  const check = useProgramCheck(community);
+  const editor = useProgramDraft({ account, community, program, goTo, mayPublish: check.mayPublish });
   const { draft, path, state, isPublic, asked, missing, conflict, kept } = editor;
   const { stages, steps } = draft;
   useEffect(() => {
     firstStage.current = stages[0]?.key ?? '';
   });
   const stored = editor.base.program;
+  // Again after each save, by any person
+  const { follow } = check;
+  useEffect(() => {
+    if (stored !== null) {
+      follow(stored);
+    }
+  }, [follow, stored]);
+  const repair = (line: ProgramCheckLine) => {
+    const step = steps.find((one) => one.cuid !== undefined && one.cuid === line.step);
+    if (line.code === 'no_group') {
+      goTo('groups');
+    } else if (step === undefined) {
+      // The person took it out since the save
+      goTo('steps');
+    } else {
+      goTo(line.code === 'no_minutes' ? { step: step.key, field: 'minutes' } : step.key);
+    }
+  };
   const missingAt = (place: string) =>
     editor.stageErrors.get(place) ?? (asked ? missing.find((line) => line.at === place)?.text : undefined);
   const preview = previewOf(draft, stored);
@@ -306,261 +326,285 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
   };
 
   return (
-    <div className="readable-width flex flex-col gap-6">
-      <LeaveGuard when={editor.dirty} onDiscard={kept.forget} />
-      {kept.isThere && (
-        <div
-          ref={question}
-          role="region"
-          tabIndex={-1}
-          aria-labelledby={`${id}-kept`}
-          className="sticky top-0 z-30 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-well p-3 shadow-lg"
-        >
-          <p id={`${id}-kept`} className="min-w-0 grow font-bold">
-            You have changes that are not saved.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button className="touch-target" onClick={() => answerKept(true)}>
-              Take them back
-            </Button>
-            <Button variant="secondary" className="touch-target" onClick={() => answerKept(false)}>
-              Throw them away
-            </Button>
+    <div className="@container">
+      <div className="grid grid-cols-1 gap-x-8 gap-y-6 @4xl:grid-cols-[minmax(0,48rem)_18rem]">
+        <LeaveGuard when={editor.dirty} onDiscard={kept.forget} />
+        {kept.isThere && (
+          <div
+            ref={question}
+            role="region"
+            tabIndex={-1}
+            aria-labelledby={`${id}-kept`}
+            className="readable-width sticky top-0 z-30 col-start-1 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-well p-3 shadow-lg"
+          >
+            <p id={`${id}-kept`} className="min-w-0 grow font-bold">
+              You have changes that are not saved.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button className="touch-target" onClick={() => answerKept(true)}>
+                Take them back
+              </Button>
+              <Button variant="secondary" className="touch-target" onClick={() => answerKept(false)}>
+                Throw them away
+              </Button>
+            </div>
           </div>
-        </div>
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="text-xl font-extrabold tracking-normal md:text-xl lg:text-xl">
-            {state === null ? 'New program' : 'Edit the program'}
-          </h1>
-          <p className="flex items-center gap-2 text-sm">
-            <Badge variant={isPublic ? 'success' : 'warning'}>{PROGRAM_WORDS.states[state ?? 'draft']}</Badge>
-            <span className="max-sm:sr-only">{isPublic ? 'Members see each change that you save.' : PROGRAM_WORDS.draftNote}</span>
-          </p>
-        </div>
-        {/* One version of the changes at a time: the page waits for the answer about the older ones */}
-        <div inert={kept.isThere} className="flex items-center gap-2 inert:opacity-50 max-sm:w-full max-sm:justify-between">
-          {(steps.length > 0 || state !== null) && (
-            <SegmentedControl
-              aria-label="Show the program"
-              options={[
-                { value: 'edit', label: 'Edit' },
-                { value: 'member', label: 'As a member' },
-              ]}
-              value={view}
-              onChange={setView}
-            />
-          )}
-          {state !== null && (
-            <DropdownMenu
-              label="More for this program"
-              trigger={<FaEllipsis aria-hidden="true" />}
-              triggerClassName={cn(buttonClasses({ variant: 'ghost', iconOnly: true }), 'size-11 rounded-lg md:size-10')}
-            >
-              {state === 'published' && (
+        )}
+        <div className="readable-width col-start-1 flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="text-xl font-extrabold tracking-normal md:text-xl lg:text-xl">
+              {state === null ? 'New program' : 'Edit the program'}
+            </h1>
+            <p className="flex items-center gap-2 text-sm">
+              <Badge variant={isPublic ? 'success' : 'warning'}>{PROGRAM_WORDS.states[state ?? 'draft']}</Badge>
+              <span className="max-sm:sr-only">{isPublic ? 'Members see each change that you save.' : PROGRAM_WORDS.draftNote}</span>
+            </p>
+          </div>
+          {/* One version of the changes at a time: the page waits for the answer about the older ones */}
+          <div inert={kept.isThere} className="flex items-center gap-2 inert:opacity-50 max-sm:w-full max-sm:justify-between">
+            {(steps.length > 0 || state !== null) && (
+              <SegmentedControl
+                aria-label="Show the program"
+                options={[
+                  { value: 'edit', label: 'Edit' },
+                  { value: 'member', label: 'As a member' },
+                ]}
+                value={view}
+                onChange={setView}
+              />
+            )}
+            {state !== null && (
+              <DropdownMenu
+                label="More for this program"
+                trigger={<FaEllipsis aria-hidden="true" />}
+                triggerClassName={cn(buttonClasses({ variant: 'ghost', iconOnly: true }), 'size-11 rounded-lg md:size-10')}
+              >
+                {state === 'published' && (
+                  <DropdownMenuItem>
+                    <button type="button" className={menuItem} onClick={() => setUnpublishing(true)}>
+                      {PROGRAM_WORDS.backToDraft}
+                    </button>
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem>
-                  <button type="button" className={menuItem} onClick={() => setUnpublishing(true)}>
-                    {PROGRAM_WORDS.backToDraft}
+                  <button type="button" className={menuItem} onClick={() => setDeleting(true)}>
+                    Delete the program
                   </button>
                 </DropdownMenuItem>
-              )}
-              <DropdownMenuItem>
-                <button type="button" className={menuItem} onClick={() => setDeleting(true)}>
-                  Delete the program
-                </button>
-              </DropdownMenuItem>
-            </DropdownMenu>
-          )}
+              </DropdownMenu>
+            )}
+          </div>
         </div>
-      </div>
 
-      {madeFromCourse && state === 'draft' && view === 'edit' && <Callout title={PROGRAM_WORDS.madeFromCourse}>{madeFromCourse}</Callout>}
+        {madeFromCourse && state === 'draft' && view === 'edit' && (
+          <Callout className="readable-width col-start-1 min-w-0" title={PROGRAM_WORDS.madeFromCourse}>
+            {madeFromCourse}
+          </Callout>
+        )}
 
-      {view === 'edit' ? (
-        <div inert={kept.isThere} className="flex flex-col gap-10 inert:opacity-50">
-          <ProgramWordsFields
-            id={id}
-            words={draft.words}
-            errors={{
-              title: editor.wordErrors.title?.message ?? missingAt('title'),
-              emoji: editor.wordErrors.emoji?.message,
-              outcome: editor.wordErrors.outcome?.message ?? missingAt('outcome'),
-              description: editor.wordErrors.description?.message,
-              start_here_for: editor.wordErrors.start_here_for?.message,
-            }}
-            isNew={program === null}
-            added={added}
-            onAdd={goTo}
-            onChange={editor.write}
-          />
-          <PathEditor
-            id={id}
-            community={community}
-            stages={stages}
-            steps={steps}
-            factsOf={(stage) => {
-              const counts = stageCounts(steps, stage);
-              return counts.steps > 0
-                ? PROGRAM_WORDS.stageFacts(counts)
-                : stepsIn(steps, stage).length > 0
-                  ? 'No required step yet'
-                  : 'No step yet';
-            }}
-            missingAt={missingAt}
-            facts={
-              steps.length > 0 && preview.counts.steps === 0
-                ? 'No required step yet'
-                : PROGRAM_WORDS.facts({ ...preview.counts, stages: stages.length })
-            }
-            openStep={openStep}
-            errors={editor.stepErrors}
-            missing={missingAt('steps')}
-            onOpenStep={openAt}
-            onEdit={(step, changes) => editor.changePath({ do: 'edit', key: step.key, changes })}
-            onMove={move}
-            onPlace={place}
-            onSplit={split}
-            onAddStage={addStage}
-            onEditStage={(stage, changes) => editor.changePath({ do: 'edit stage', stage: stage.key, changes })}
-            onMoveStage={moveStage}
-            // An empty stage goes at once: "Undo" brings it back
-            onDeleteStage={(stage) => (stepsIn(steps, stage.key).length > 0 ? setDeletingStage(stage) : removeStage(stage, false))}
-            onRemove={remove}
-            onReplace={(step) => setPicker({ replacing: step.key })}
-            onAdd={(stage) => setPicker({ stage })}
-            onUntimed={(step) => goTo({ step: step.key, field: 'minutes' })}
-          />
-          <DoorFields
-            id={id}
-            community={community}
-            door={draft.door}
-            errors={{ ...editor.doorErrors, groups: editor.doorErrors.groups ?? missingAt('groups') }}
-            onChange={editor.changeDoor}
-          />
-        </div>
-      ) : (
-        <article aria-labelledby={`${id}-preview`} className="flex flex-col gap-10">
-          <ProgramHeader community={community} program={preview} titleId={`${id}-preview`} titleAs="h2" />
-          {hasStages(preview) ? (
-            <ProgramStages community={community} program={preview} />
-          ) : (
-            preview.stages?.[0] && <ProgramSteps community={community} stage={preview.stages[0]} program={preview} />
-          )}
-        </article>
-      )}
+        {view === 'edit' ? (
+          <>
+            <div inert={kept.isThere} className="readable-width col-start-1 min-w-0 inert:opacity-50">
+              <ProgramWordsFields
+                id={id}
+                words={draft.words}
+                errors={{
+                  title: editor.wordErrors.title?.message ?? missingAt('title'),
+                  emoji: editor.wordErrors.emoji?.message,
+                  outcome: editor.wordErrors.outcome?.message ?? missingAt('outcome'),
+                  description: editor.wordErrors.description?.message,
+                  start_here_for: editor.wordErrors.start_here_for?.message,
+                }}
+                isNew={program === null}
+                added={added}
+                onAdd={goTo}
+                onChange={editor.write}
+              />
+            </div>
+            {stored !== null && steps.length > 0 && (
+              <CheckBox result={check.result} dirty={editor.dirty} onGo={repair} onRetry={() => void check.load(stored)} />
+            )}
+            <div inert={kept.isThere} className="readable-width col-start-1 mt-4 flex min-w-0 flex-col gap-10 inert:opacity-50">
+              <PathEditor
+                id={id}
+                community={community}
+                stages={stages}
+                steps={steps}
+                factsOf={(stage) => {
+                  const counts = stageCounts(steps, stage);
+                  return counts.steps > 0
+                    ? PROGRAM_WORDS.stageFacts(counts)
+                    : stepsIn(steps, stage).length > 0
+                      ? 'No required step yet'
+                      : 'No step yet';
+                }}
+                missingAt={missingAt}
+                facts={
+                  steps.length > 0 && preview.counts.steps === 0
+                    ? 'No required step yet'
+                    : PROGRAM_WORDS.facts({ ...preview.counts, stages: stages.length })
+                }
+                openStep={openStep}
+                errors={editor.stepErrors}
+                missing={missingAt('steps')}
+                onOpenStep={openAt}
+                onEdit={(step, changes) => editor.changePath({ do: 'edit', key: step.key, changes })}
+                onMove={move}
+                onPlace={place}
+                onSplit={split}
+                onAddStage={addStage}
+                onEditStage={(stage, changes) => editor.changePath({ do: 'edit stage', stage: stage.key, changes })}
+                onMoveStage={moveStage}
+                // An empty stage goes at once: "Undo" brings it back
+                onDeleteStage={(stage) => (stepsIn(steps, stage.key).length > 0 ? setDeletingStage(stage) : removeStage(stage, false))}
+                onRemove={remove}
+                onReplace={(step) => setPicker({ replacing: step.key })}
+                onAdd={(stage) => setPicker({ stage })}
+                onUntimed={(step) => goTo({ step: step.key, field: 'minutes' })}
+              />
+              <DoorFields
+                id={id}
+                community={community}
+                door={draft.door}
+                errors={{ ...editor.doorErrors, groups: editor.doorErrors.groups ?? missingAt('groups') }}
+                onChange={editor.changeDoor}
+              />
+            </div>
+          </>
+        ) : (
+          <article aria-labelledby={`${id}-preview`} className="readable-width col-start-1 flex min-w-0 flex-col gap-10">
+            <ProgramHeader community={community} program={preview} titleId={`${id}-preview`} titleAs="h2" />
+            {hasStages(preview) ? (
+              <ProgramStages community={community} program={preview} />
+            ) : (
+              preview.stages?.[0] && <ProgramSteps community={community} stage={preview.stages[0]} program={preview} />
+            )}
+          </article>
+        )}
 
-      <SaveBar
-        inert={kept.isThere}
-        programHref={
-          stored !== null && isPublic ? route(PROGRAM_URL, { communitySlug: community.slug, programSlug: stored.slug }) : undefined
-        }
-        onSaveAsNew={editor.saveAsNew === undefined ? undefined : () => void editor.saveAsNew?.()}
-        isPublic={isPublic}
-        isNew={state === null}
-        dirty={editor.dirty}
-        hasSteps={steps.length > 0}
-        busy={editor.busy}
-        note={editor.note}
-        message={{ text: path.message, turn: path.turn }}
-        missing={asked && !isPublic ? missing : []}
-        undoText={path.history.at(-1)?.text}
-        saveId={`${id}-save`}
-        onUndo={undo}
-        onRepair={(line) => goTo(line.at)}
-        onSave={() => void editor.save(false)}
-        onPublish={() => void editor.save(true)}
-        onShowConflict={conflict.theirs !== null ? conflict.show : undefined}
-      />
-
-      <DeleteStageDialog
-        stage={deletingStage}
-        stages={stages}
-        steps={deletingStage ? stepsIn(steps, deletingStage.key).length : 0}
-        // A draft that was published once has members who started it
-        hasMarks={deletingStage?.cuid !== undefined && (isPublic || Boolean(stored?.published_at))}
-        onClose={() => setDeletingStage(null)}
-        onAfterClose={() => {
-          const wanted = afterDelete.current;
-          afterDelete.current = null;
-          if (wanted !== null) {
-            // The window gives the focus back in this turn
-            window.setTimeout(() => focusOn(wanted), 0);
+        <SaveBar
+          inert={kept.isThere}
+          programHref={
+            stored !== null && isPublic ? route(PROGRAM_URL, { communitySlug: community.slug, programSlug: stored.slug }) : undefined
           }
-        }}
-        onDelete={(keeps) => deletingStage && removeStage(deletingStage, keeps)}
-      />
-
-      <StepPicker
-        community={community}
-        open={picker !== null}
-        replacing={replaced ? titleOf(replaced) : undefined}
-        used={new Set(others.flatMap((step) => step.page?.cuid ?? step.target?.cuid ?? []))}
-        lessonsUsedOf={new Set(others.flatMap((step) => (step.type === 'lesson' && step.page?.space.cuid ? [step.page.space.cuid] : [])))}
-        stageNumber={stages.length > 1 && picker?.stage ? stages.findIndex((stage) => stage.key === picker.stage) + 1 : undefined}
-        room={MAX_STEPS_PER_PROGRAM - steps.length}
-        chosen={chosen}
-        onChoose={setChosen}
-        onAdd={add}
-        onClose={() => setPicker(null)}
-        onAfterClose={() => {
-          const wanted = afterPicker.current;
-          afterPicker.current = null;
-          if (wanted !== null) {
-            // The window gives the focus back in this turn. The first "Add steps" is gone then, with the empty list
-            window.setTimeout(() => focusOn(wanted), 0);
-          }
-        }}
-      />
-
-      {stored !== null && conflict.theirs !== null && (
-        <ConflictDialog
-          community={community}
-          program={stored}
-          open={conflict.open}
-          saved={editor.base.draft}
-          mine={draft}
-          theirs={conflict.theirs}
-          stateText={conflict.stateText}
-          onClose={conflict.close}
-          onResolve={(replaces) => void conflict.resolve(replaces)}
+          onSaveAsNew={editor.saveAsNew === undefined ? undefined : () => void editor.saveAsNew?.()}
+          isPublic={isPublic}
+          isNew={state === null}
+          dirty={editor.dirty}
+          hasSteps={steps.length > 0}
+          busy={editor.busy}
+          note={editor.note}
+          message={{ text: path.message, turn: path.turn }}
+          missing={asked && !isPublic ? missing : []}
+          undoText={path.history.at(-1)?.text}
+          saveId={`${id}-save`}
+          onUndo={undo}
+          onRepair={(line) => goTo(line.at)}
+          onSave={() => void editor.save(false)}
+          onPublish={() => void editor.save(true)}
+          onShowConflict={conflict.theirs !== null ? conflict.show : undefined}
         />
-      )}
 
-      <ConfirmDialog
-        // Another manager can take it back meanwhile
-        open={unpublishing && state === 'published'}
-        onClose={() => setUnpublishing(false)}
-        onAfterClose={() => {
-          if (wentToDraft.current) {
-            wentToDraft.current = false;
-            // The window gives the page back in this turn, and a screen reader hears nothing of a page behind a window
-            window.setTimeout(editor.sayBackToDraft, 0);
-          }
-        }}
-        title={PROGRAM_WORDS.backToDraftTitle}
-        description={PROGRAM_WORDS.backToDraftText}
-        confirmLabel={PROGRAM_WORDS.backToDraft}
-        confirmVariant="primary"
-        onConfirm={async () => {
-          const error = await editor.unpublish();
-          if (error === undefined) {
-            wentToDraft.current = true;
-            setUnpublishing(false);
-          }
-          return error;
-        }}
-      />
+        <PublishAnyway
+          asked={check.asked}
+          onAnswer={(yes) => {
+            const line = check.asked;
+            check.answer(yes);
+            if (!yes && line !== null) {
+              repair(line);
+            }
+          }}
+        />
 
-      <ConfirmDialog
-        open={deleting}
-        onClose={() => setDeleting(false)}
-        title="Delete this program?"
-        description={PROGRAM_WORDS.deleteText}
-        cannotBeUndone
-        confirmLabel="Delete the program"
-        onConfirm={editor.remove}
-      />
+        <DeleteStageDialog
+          stage={deletingStage}
+          stages={stages}
+          steps={deletingStage ? stepsIn(steps, deletingStage.key).length : 0}
+          // A draft that was published once has members who started it
+          hasMarks={deletingStage?.cuid !== undefined && (isPublic || Boolean(stored?.published_at))}
+          onClose={() => setDeletingStage(null)}
+          onAfterClose={() => {
+            const wanted = afterDelete.current;
+            afterDelete.current = null;
+            if (wanted !== null) {
+              // The window gives the focus back in this turn
+              window.setTimeout(() => focusOn(wanted), 0);
+            }
+          }}
+          onDelete={(keeps) => deletingStage && removeStage(deletingStage, keeps)}
+        />
+
+        <StepPicker
+          community={community}
+          open={picker !== null}
+          replacing={replaced ? titleOf(replaced) : undefined}
+          used={new Set(others.flatMap((step) => step.page?.cuid ?? step.target?.cuid ?? []))}
+          lessonsUsedOf={new Set(others.flatMap((step) => (step.type === 'lesson' && step.page?.space.cuid ? [step.page.space.cuid] : [])))}
+          stageNumber={stages.length > 1 && picker?.stage ? stages.findIndex((stage) => stage.key === picker.stage) + 1 : undefined}
+          room={MAX_STEPS_PER_PROGRAM - steps.length}
+          chosen={chosen}
+          onChoose={setChosen}
+          onAdd={add}
+          onClose={() => setPicker(null)}
+          onAfterClose={() => {
+            const wanted = afterPicker.current;
+            afterPicker.current = null;
+            if (wanted !== null) {
+              // The window gives the focus back in this turn. The first "Add steps" is gone then, with the empty list
+              window.setTimeout(() => focusOn(wanted), 0);
+            }
+          }}
+        />
+
+        {stored !== null && conflict.theirs !== null && (
+          <ConflictDialog
+            community={community}
+            program={stored}
+            open={conflict.open}
+            saved={editor.base.draft}
+            mine={draft}
+            theirs={conflict.theirs}
+            stateText={conflict.stateText}
+            onClose={conflict.close}
+            onResolve={(replaces) => void conflict.resolve(replaces)}
+          />
+        )}
+
+        <ConfirmDialog
+          // Another manager can take it back meanwhile
+          open={unpublishing && state === 'published'}
+          onClose={() => setUnpublishing(false)}
+          onAfterClose={() => {
+            if (wentToDraft.current) {
+              wentToDraft.current = false;
+              // The window gives the page back in this turn, and a screen reader hears nothing of a page behind a window
+              window.setTimeout(editor.sayBackToDraft, 0);
+            }
+          }}
+          title={PROGRAM_WORDS.backToDraftTitle}
+          description={PROGRAM_WORDS.backToDraftText}
+          confirmLabel={PROGRAM_WORDS.backToDraft}
+          confirmVariant="primary"
+          onConfirm={async () => {
+            const error = await editor.unpublish();
+            if (error === undefined) {
+              wentToDraft.current = true;
+              setUnpublishing(false);
+            }
+            return error;
+          }}
+        />
+
+        <ConfirmDialog
+          open={deleting}
+          onClose={() => setDeleting(false)}
+          title="Delete this program?"
+          description={PROGRAM_WORDS.deleteText}
+          cannotBeUndone
+          confirmLabel="Delete the program"
+          onConfirm={editor.remove}
+        />
+      </div>
     </div>
   );
 }
