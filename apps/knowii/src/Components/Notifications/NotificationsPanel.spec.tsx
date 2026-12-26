@@ -520,6 +520,25 @@ describe('the Notifications panel (#1484)', () => {
   });
 
   describe('events while the panel is open', () => {
+    /**
+     * Opens the panel. The returned function: the server has this list now, and says so
+     */
+    async function openWithEvents() {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      renderBell();
+      fireEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      return async (items: Parameters<typeof page>[0], nextOffset: number | null = null) => {
+        api.list.mockResolvedValue(page(items, nextOffset));
+        emitSocketEvent(channel, 'notifications.changed', { notification_cuid: null, community_cuid: 'c1' });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(NOTIFICATION_DEBOUNCE_MS + 50);
+        });
+      };
+    }
+
     it('does not add an arriving line by itself: "1 new. Show" loads it', async () => {
       api.list.mockResolvedValue(page([makeNotification('a'), makeNotification('b')]));
       vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -604,6 +623,53 @@ describe('the Notifications panel (#1484)', () => {
       expect(within(lineOf('Title of a')).getByText('New')).toBeInTheDocument();
       expect(lineOf('Title of a').compareDocumentPosition(lineOf('Second line')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(within(panel()).queryByRole('button', { name: /Show/ })).toBeNull();
+    });
+
+    it('leaves a line with newer activity as it is, and "1 new. Show" brings its new words', async () => {
+      api.list.mockResolvedValue(page([makeNotification('a', { title: 'Old words' }), makeNotification('b')]));
+      const change = await openWithEvents();
+
+      const newer = new Date('2026-11-15T12:00:00Z');
+      await change([makeNotification('a', { title: 'New words', updated_at: newer }), makeNotification('b')]);
+
+      expect(within(panel()).getByText('Old words')).toBeInTheDocument();
+      expect(within(panel()).queryByText('New words')).toBeNull();
+      fireEvent.click(within(panel()).getByRole('button', { name: '1 new. Show' }));
+      expect(within(panel()).getByText('New words')).toBeInTheDocument();
+    });
+
+    it('leaves a line alone while the member marks it as done', async () => {
+      api.list.mockResolvedValue(page([makeNotification('a'), makeNotification('b')]));
+      api.read.mockReturnValue(new Promise(() => undefined));
+      const change = await openWithEvents();
+      const button = within(lineOf('Title of a')).getByRole('button', { name: /^Done/ });
+      act(() => button.focus());
+      fireEvent.click(button);
+
+      await change([makeNotification('a', { title: 'Other words' }), makeNotification('b')]);
+      expect(within(panel()).getByText('Title of a')).toBeInTheDocument();
+
+      await change([makeNotification('b')]);
+      expect(within(panel()).getByText('Title of a')).toBeInTheDocument();
+      expect(within(panel()).queryByText('Done on another device')).toBeNull();
+    });
+
+    it('keeps the lines that newer ones moved to the next page, and drops one that left', async () => {
+      const at = (hour: number) => ({ updated_at: new Date(Date.UTC(2026, 10, 15, hour)) });
+      const lines = Array.from({ length: 20 }, (_, index) => makeNotification(`line-${index + 1}`, at(20 - index)));
+      api.list.mockResolvedValue(page(lines));
+      const change = await openWithEvents();
+      const titles = () =>
+        within(panel())
+          .getAllByText(/^Title of line-/)
+          .map((title) => title.textContent);
+
+      const arrived = [makeNotification('new-2', at(23)), makeNotification('new-1', at(22))];
+      await change([...arrived, ...lines.slice(0, 18)], 20);
+      expect(titles()).toEqual(lines.map(({ title }) => title));
+
+      await change([...arrived, ...lines.slice(0, 4), ...lines.slice(5, 19)], 20);
+      expect(titles()).toEqual(lines.filter((_, index) => index !== 4).map(({ title }) => title));
     });
 
     it('removes at once a line that left and had no focus', async () => {

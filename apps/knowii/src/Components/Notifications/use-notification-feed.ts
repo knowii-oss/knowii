@@ -5,6 +5,16 @@ import { knowiiApiClient, NOTIFICATIONS_PER_PAGE } from '@knowii/common';
 export type FeedStatus = 'loading' | 'ready' | 'error';
 
 /**
+ * The lines on the screen that left the list of the server. `page` is its first page: a line that is missing there because
+ * newer ones took the places (the page has a next one) did not leave
+ */
+export function linesThatLeft(shown: Notification[], page: Notification[], nextOffset: number | null): Notification[] {
+  const kept = new Set(page.map((item) => item.cuid));
+  const last = nextOffset === null ? undefined : page.at(-1);
+  return shown.filter((item) => !kept.has(item.cuid) && (!last || item.updated_at.getTime() > last.updated_at.getTime()));
+}
+
+/**
  * One list of the panel: the notifications of the last 14 days, or the older ones (#1484). It loads the first page, the
  * next pages with offsets, and gives the operations that the panel needs on the lines.
  */

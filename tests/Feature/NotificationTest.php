@@ -692,6 +692,21 @@ test('the number of communities counts each one that the member owns, once (#148
     $this->actingAs($this->author->fresh())->get('/dashboard')->assertInertia(fn ($page) => $page->where('communityCount', 2));
 });
 
+test('the personal community of an account does not count: a member of one community has one (#1484)', function (Closure $given, int $count) {
+    $user = User::factory()->withUserProfile()->withPersonalCommunity()->create();
+    $given($user);
+
+    $this->actingAs($user->fresh())->get('/dashboard')->assertInertia(fn ($page) => $page->where('communityCount', $count));
+})->with([
+    'no other community' => [fn (User $user) => null, 0],
+    'member of one' => [fn (User $user) => Community::factory()->create()->users()->attach($user, ['role' => 'member']), 1],
+    'owner of one' => [fn (User $user) => Community::factory()->create(['owner_id' => $user->id]), 1],
+    'member of one and owner of another one' => [function (User $user): void {
+        Community::factory()->create(['owner_id' => $user->id]);
+        Community::factory()->create()->users()->attach($user, ['role' => 'member']);
+    }, 2],
+]);
+
 test('the list is paginated 20 by 20, newest news first, and filters by community and age', function () {
     $post = ntfPost($this->author, $this->space);
     $comments = collect(range(1, 23))->map(fn () => Comment::factory()->onPost($post)->create(['author_id' => $this->replier->id]));

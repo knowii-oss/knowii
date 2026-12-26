@@ -4,7 +4,7 @@ import axe from 'axe-core';
 import type { Notification } from '@knowii/common';
 import { formatEventRange, formatEventSoon } from '@knowii/common';
 import { AccountTimeZoneProvider } from '@/Components/ui';
-import { emitSocketEvent } from '@/test-utils/fake-echo';
+import { emitConnectionState, emitSocketEvent } from '@/test-utils/fake-echo';
 import { makeNotification, page, person, spyOnNotificationApi } from '@/test-utils/notifications';
 import { NotificationBell } from './NotificationBell';
 import { NotificationPopup, popupDurationMs, POPUP_MAX_MS } from './NotificationPopup';
@@ -388,6 +388,91 @@ describe('when a pop-up shows (#1476, design 5.3.1 and 5.3.2)', () => {
       'href',
       '/posts.show/knowii/open/post-n2#comment-comment-n2',
     );
+  });
+
+  it('shows what its line says now', async () => {
+    renderApp();
+    await settle();
+    await arrival('n1', 'Ben');
+
+    const changed = makeNotification('n1', { actor: person('Benjamin'), actors: [person('Benjamin')] });
+    await listBecomes([changed]);
+
+    expect(screen.getByRole('link', { name: 'Benjamin replied to your post' })).toBeInTheDocument();
+  });
+
+  it('asks for as many lines as one page has while it has lines to follow, and for nothing without a pop-up', async () => {
+    renderApp();
+    await settle();
+    await listBecomes([]);
+    expect(api.list).not.toHaveBeenCalled();
+
+    await arrival('n1', 'Ben');
+    expect(api.list).toHaveBeenLastCalledWith({ limit: 5 });
+    await listBecomes(lines);
+    expect(api.list).toHaveBeenLastCalledWith({ limit: 100 });
+  });
+
+  it('looks again after a new connection', async () => {
+    renderApp();
+    await settle();
+    await arrival('n1', 'Ben');
+    api.list.mockResolvedValue(page([]));
+
+    act(() => emitConnectionState('connected', 'unavailable'));
+    act(() => emitConnectionState('unavailable', 'connected'));
+    await settle();
+
+    expect(popup()).toBeNull();
+  });
+
+  /**
+   * The next request waits: the returned function gives its answer
+   */
+  const holdNextList = () => {
+    let answer: (items: Notification[]) => void = () => undefined;
+    api.list.mockReturnValueOnce(new Promise((resolve) => (answer = (items) => resolve(page(items)))));
+    return async (items: Notification[]) => {
+      answer(items);
+      await settle();
+    };
+  };
+  const changed = async (cuid: string | null) => {
+    emitSocketEvent(channel, 'notifications.changed', { notification_cuid: cuid, community_cuid: 'c1' });
+    await settle(NOTIFICATION_DEBOUNCE_MS);
+  };
+
+  it('keeps a line that came while an older request was on its way', async () => {
+    renderApp();
+    await settle();
+    await arrival('n1', 'Ben');
+    const before = lines;
+    const answer = holdNextList();
+    await changed(null);
+    await arrival('n2', 'Carl');
+    expect(screen.getByRole('link', { name: '2 new for you' })).toBeInTheDocument();
+
+    await answer(before);
+
+    expect(screen.getByRole('link', { name: '2 new for you' })).toBeInTheDocument();
+  });
+
+  it('goes when its line went while the request for its arrival was on its way', async () => {
+    renderApp();
+    await settle();
+    const line = makeNotification('n1', { actor: person('Ben'), actors: [person('Ben')] });
+    const answer = holdNextList();
+    await changed('n1');
+    // The comment is deleted at once: no pop-up is there yet
+    api.list.mockResolvedValue(page([]));
+    await changed(null);
+    expect(popup()).toBeNull();
+    expect(api.list).toHaveBeenCalledTimes(1);
+
+    await answer([line]);
+
+    expect(popup()).toBeNull();
+    expect(api.list).toHaveBeenCalledTimes(2);
   });
 
   it('waits with the focus in it when its line goes, and goes when the focus leaves', async () => {
