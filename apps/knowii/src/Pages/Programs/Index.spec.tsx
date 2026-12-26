@@ -110,6 +110,24 @@ describe('the programs of a community (#1862)', () => {
     expect(await violations()).toEqual([]);
   });
 
+  it('puts the programs of "Start here" first, with the words of the managers, and says what the person did (#1864)', async () => {
+    const day = new Date(new Date().getFullYear(), 2, 3, 12);
+    show([
+      listed('one', 'A tour', { progress: { started_at: day, completed_at: day } }),
+      listed('two', 'Notes that work', { start_here_for: 'You are new to notes', progress: { started_at: day, completed_at: null } }),
+      listed('three', 'Read with a pen', { progress: { started_at: null, completed_at: null } }),
+    ]);
+
+    const first = within(screen.getByRole('list', { name: 'Start here' })).getAllByRole('listitem');
+    expect(first).toHaveLength(1);
+    expect(first[0]).toHaveTextContent(/^🌱You are new to notesNotes that work.*Started$/);
+    const others = within(screen.getByRole('list', { name: 'More programs' })).getAllByRole('listitem');
+    expect(others.map((card) => within(card).getByRole('heading', { level: 3 }).textContent)).toEqual(['A tour', 'Read with a pen']);
+    expect(others[0]).toHaveTextContent(/Completed on 3.March$/);
+    expect(others[1]).not.toHaveTextContent(/Started|Completed/);
+    expect(await violations()).toEqual([]);
+  });
+
   it('opens the drafts when nothing is published', () => {
     show([listed('draft', 'Still a draft', { state: 'draft' })], true);
 
