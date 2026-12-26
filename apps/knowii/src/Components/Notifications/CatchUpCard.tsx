@@ -29,6 +29,11 @@ export interface CatchUpCardProps {
    * heading of the list under the card. Without it the focus goes to the main heading of the page.
    */
   onCaughtUp?: () => void;
+  /**
+   * "Try again" found no line, and the card goes with its button: the element that gets the focus. In a panel, an element of
+   * the panel, because the page behind it can be inert. Without it, the main heading of the page
+   */
+  focusWhenEmpty?: () => HTMLElement | null;
 }
 
 // The status text stays a few seconds
@@ -50,7 +55,14 @@ function lineKey(line: CatchUpLine, index: number): string {
  * (#1588). It is a region with the heading "Catch up": not a dialog and
  * not a pop-up. "I am caught up" hides it everywhere and clears the lines of "Following".
  */
-export function CatchUpCard({ community, headingLevel = 2, showCommunity = false, onShowAll, onCaughtUp }: CatchUpCardProps) {
+export function CatchUpCard({
+  community,
+  headingLevel = 2,
+  showCommunity = false,
+  onShowAll,
+  onCaughtUp,
+  focusWhenEmpty = pageTitle,
+}: CatchUpCardProps) {
   const page = useTypedPage();
   const route = useRoute();
   // A line about an event that the member answered gives its times in the zone of the account (#1482)
@@ -179,7 +191,7 @@ export function CatchUpCard({ community, headingLevel = 2, showCommunity = false
               retrying={current.retrying}
               onRetry={retry}
               // The card goes when there is no line
-              focusAfterLoad={() => document.getElementById(headingId) ?? pageTitle()}
+              focusAfterLoad={() => document.getElementById(headingId) ?? focusWhenEmpty()}
             />
           )}
 

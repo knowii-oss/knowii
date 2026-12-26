@@ -117,6 +117,8 @@ export function CommunityMembersManager({
   const [invitationsNext, setInvitationsNext] = useState<number | null>(null);
   const [loadingInvitations, setLoadingInvitations] = useState(false);
   const [invitationsStatus, setInvitationsStatus] = useState('');
+  // The first invitations came, as for the members (`hasMembers`)
+  const hasInvitations = useRef(false);
   const invitationsRef = useRef<HTMLUListElement>(null);
   const focusAfterRender = useFocusAfterRender();
   // What the invitation gives at the join (#1390): the choices of the community, and the choice of the form
@@ -168,21 +170,25 @@ export function CommunityMembersManager({
     [communityCuid, showToast],
   );
 
-  const takeInvitations = useCallback((result: Awaited<ReturnType<typeof knowiiApiClient.communities.invitations.list>>) => {
-    if (result.ok) {
-      setInvitations(result.data.items);
-      setInvitationsNext(result.data.pagination.nextOffset ?? null);
-    }
-    // A failed load keeps the list that is there
-    setInvitationsState((current) => (result.ok || current === 'ready' ? 'ready' : 'failed'));
-  }, []);
+  const takeInvitations = useCallback(
+    (result: Awaited<ReturnType<typeof knowiiApiClient.communities.invitations.list>>) => {
+      if (result.ok) {
+        hasInvitations.current = true;
+        setInvitations(result.data.items);
+        setInvitationsNext(result.data.pagination.nextOffset ?? null);
+        setInvitationsState('ready');
+      } else if (hasInvitations.current) {
+        showToast({ severity: 'error', summary: result.message });
+      } else {
+        setInvitationsState('failed');
+      }
+    },
+    [showToast],
+  );
 
-  const loadInvitations = useCallback(async () => {
-    if (!permissions.canAddCommunityMembers) {
-      return;
-    }
-    takeInvitations(await knowiiApiClient.communities.invitations.list(communityCuid, INVITATIONS_PAGE_SIZE, 0));
-  }, [communityCuid, permissions.canAddCommunityMembers, takeInvitations]);
+  // How many times this screen asked for the invitations again
+  const [invitationsAsked, setInvitationsAsked] = useState(0);
+  const loadInvitations = () => setInvitationsAsked((count) => count + 1);
 
   const loadMoreInvitations = async () => {
     if (invitationsNext === null || loadingInvitations) {
@@ -229,7 +235,7 @@ export function CommunityMembersManager({
     return () => {
       active = false;
     };
-  }, [communityCuid, permissions.canAddCommunityMembers, refreshKey, takeInvitations]);
+  }, [communityCuid, permissions.canAddCommunityMembers, refreshKey, invitationsAsked, takeInvitations]);
 
   // The groups and the tags that an invitation can give (#1390): only for the people who may give them
   useEffect(() => {
@@ -313,7 +319,7 @@ export function CommunityMembersManager({
     form.reset({ email: '', role: data.role });
     setGrants(NO_INVITATION_GRANTS);
     showToast({ severity: 'success', summary: `Invitation sent to ${result.data.email}` });
-    void loadInvitations();
+    loadInvitations();
   });
 
   const changeRole = async (member: CommunityMember, role: AssignableCommunityRole) => {
@@ -598,7 +604,7 @@ export function CommunityMembersManager({
                 retrying={invitationsState === 'retrying'}
                 onRetry={() => {
                   setInvitationsState('retrying');
-                  void loadInvitations();
+                  loadInvitations();
                 }}
                 focusAfterLoad={() => document.getElementById('invitations-title')}
               />

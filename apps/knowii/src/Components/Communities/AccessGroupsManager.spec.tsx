@@ -72,6 +72,8 @@ describe('AccessGroupsManager (#1241)', () => {
     await act(async () => answer(failure));
     expect(screen.getByRole('alert')).toHaveTextContent('The access groups did not load.');
     expect(screen.queryByText('No access groups yet')).not.toBeInTheDocument();
+    // The card says it: no toast says it a second time
+    expect(screen.queryByText('The server failed')).not.toBeInTheDocument();
 
     list.mockResolvedValue({ ok: true, message: '', data: [paid] });
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -100,6 +102,25 @@ describe('AccessGroupsManager (#1241)', () => {
     await waitFor(() => expect(within(dialog).getByLabelText('Username or email')).toHaveFocus());
   });
 
+  it('never shows the members of the group before when another group opens (#1588)', async () => {
+    vi.spyOn(knowiiApiClient.communities.accessGroups, 'list').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: [paid, { ...paid, cuid: 'g2', name: 'Friends' }],
+    });
+    renderManager();
+    await userEvent.click(await screen.findByRole('button', { name: 'Members of Paid members' }));
+    await within(await screen.findByRole('dialog')).findByText('Ada Lovelace');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    vi.spyOn(knowiiApiClient.communities.accessGroups.members, 'list').mockReturnValue(never);
+    await userEvent.click(screen.getByRole('button', { name: 'Members of Friends' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Members of Friends' });
+    expect(within(dialog).queryByText('Ada Lovelace')).not.toBeInTheDocument();
+    expect(within(dialog).getByText('Loading the members of the group')).toBeInTheDocument();
+  });
+
   it('says that the space groups did not load, and does not offer to save (#1588)', async () => {
     const list = vi.spyOn(knowiiApiClient.communities.spaceGroups, 'list').mockResolvedValue(failure);
     renderManager(true, true, true);
@@ -113,6 +134,35 @@ describe('AccessGroupsManager (#1241)', () => {
     list.mockResolvedValue({ ok: true, message: '', data: [] });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
     expect(await within(dialog).findByText('This community has no space group yet.')).toBeInTheDocument();
+  });
+
+  it('forgets the error of the space groups when the dialog opens again (#1588)', async () => {
+    const list = vi.spyOn(knowiiApiClient.communities.spaceGroups, 'list').mockResolvedValue(failure);
+    renderManager(true, true, true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Space groups of Paid members' }));
+    await within(await screen.findByRole('dialog')).findByRole('alert');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    list.mockReturnValue(never);
+    await userEvent.click(screen.getByRole('button', { name: 'Space groups of Paid members' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(dialog).getByText('Loading the space groups…')).toBeInTheDocument();
+  });
+
+  it('keeps the space groups when they do not load again, and a toast says so (#1588)', async () => {
+    const list = vi.spyOn(knowiiApiClient.communities.spaceGroups, 'list').mockResolvedValue({ ok: true, message: '', data: [] });
+    renderManager(true, true, true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Space groups of Paid members' }));
+    await screen.findByText('This community has no space group yet.');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    list.mockResolvedValue(failure);
+    await userEvent.click(screen.getByRole('button', { name: 'Space groups of Paid members' }));
+    expect(await screen.findByText('The server failed')).toBeInTheDocument();
+    expect(screen.getByText('This community has no space group yet.')).toBeInTheDocument();
   });
 
   it('lists the groups with their counts', async () => {
@@ -654,7 +704,7 @@ describe('AccessGroupsManager and the setting "New members" (#1398, design 6.1)'
     expect(screen.queryByText('Every new member')).toBeNull();
   });
 
-  it('a load that fails later keeps the list', async () => {
+  it('a load that fails later keeps the list, and a toast says so', async () => {
     const list = vi.mocked(knowiiApiClient.communities.accessGroups.list);
     const manager = (refreshKey: number) => (
       <AppDataProvider>
@@ -663,6 +713,7 @@ describe('AccessGroupsManager and the setting "New members" (#1398, design 6.1)'
           permissions={{ canManageAccessGroups: true, canManageAccessGroupMembers: true }}
           refreshKey={refreshKey}
         />
+        <Toaster />
       </AppDataProvider>
     );
     const { rerender } = render(manager(0));
@@ -672,6 +723,7 @@ describe('AccessGroupsManager and the setting "New members" (#1398, design 6.1)'
     await act(async () => rerender(manager(1)));
 
     expect(list).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText('Failed')).toBeInTheDocument();
     expect(screen.getByText('Free tier')).toBeInTheDocument();
     expect(screen.queryByText('No access groups yet')).toBeNull();
   });
