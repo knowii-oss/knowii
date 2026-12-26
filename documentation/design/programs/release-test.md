@@ -116,7 +116,7 @@ Signed in as a member who is in no access group:
 
 What a person still does: at 360 x 640 px, "Try the first lesson" is on the first screen with the offer right after it, and the label is never cut. At 1280 px, they are on one line. Both themes and forced colors: the label and the state of the switch can be seen. A screen reader reads a row as "What a note is for, Lesson, 10 min, Free preview", and the switch with its sentence.
 
-### "Join" from a link to a program (#1883, not built yet)
+### "Join" from a link to a program (#1883)
 
 An open community without a public space, with a published program and a draft. Use a new browser profile at 360 px.
 

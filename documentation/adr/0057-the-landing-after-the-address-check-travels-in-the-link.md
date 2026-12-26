@@ -4,7 +4,7 @@
 - Date: 2026-11-20
 - Issue: #1612
 - Pull request: #1705
-- Extended by: [0062](0062-invite-links-a-shared-link-to-join-a-community-with-set-access-groups-and-tags.md) (the page of an invite link is kept in the session like the link of an invitation, `Landing::KEPT_ROUTES`, and is never a landing)
+- Extended by: [0062](0062-invite-links-a-shared-link-to-join-a-community-with-set-access-groups-and-tags.md) (the page of an invite link is kept in the session like the link of an invitation, `Landing::KEPT_ROUTES`, and is never a landing), and by #1883 ([0044](0044-public-spaces-for-visitors.md), "Who can join", point 7): `Landing::JOIN_ROUTES`, beside `Landing::ROUTES`, holds `programs.show`. The address of a program is a landing with the same checks of its form. The target is the address itself for a member and for an open shared community, else the home of the community
 
 ## Context
 
