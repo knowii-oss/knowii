@@ -575,6 +575,37 @@ describe('the Notifications panel (#1484)', () => {
       expect(within(panel()).getByText('Title of b')).toBeInTheDocument();
     });
 
+    it('shows what a line says now, in its place, with its "New" and the focus', async () => {
+      const newer = new Date('2026-11-15T11:00:00Z');
+      const before = [
+        makeNotification('a', { updated_at: newer, items_count: 3, others_count: 2 }),
+        makeNotification('b', { title: 'Second line', updated_at: newer }),
+      ];
+      api.list.mockResolvedValue(page(before));
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      renderBell();
+      fireEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(linkOf('Title of a')).toHaveTextContent('Ben and 2 others');
+      act(() => linkOf('Title of a').focus());
+
+      // Two of the three comments were deleted: the line is as old as the one that is left, and it was seen
+      api.list.mockResolvedValue(page([before[1]!, makeNotification('a', { seen_at: newer })]));
+      emitSocketEvent(channel, 'notifications.changed', { notification_cuid: null, community_cuid: 'c1' });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(NOTIFICATION_DEBOUNCE_MS + 50);
+      });
+
+      expect(linkOf('Title of a')).not.toHaveTextContent('others');
+      expect(linkOf('Title of a')).toHaveTextContent('Ben');
+      expect(linkOf('Title of a')).toHaveFocus();
+      expect(within(lineOf('Title of a')).getByText('New')).toBeInTheDocument();
+      expect(lineOf('Title of a').compareDocumentPosition(lineOf('Second line')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(within(panel()).queryByRole('button', { name: /Show/ })).toBeNull();
+    });
+
     it('removes at once a line that left and had no focus', async () => {
       api.list.mockResolvedValue(page([makeNotification('a'), makeNotification('b')]));
       vi.useFakeTimers({ shouldAdvanceTime: true });

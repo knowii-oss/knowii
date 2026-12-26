@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import axe from 'axe-core';
+import type { Notification } from '@knowii/common';
 import { formatEventRange, formatEventSoon } from '@knowii/common';
 import { AccountTimeZoneProvider } from '@/Components/ui';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
@@ -196,8 +197,14 @@ describe('when a pop-up shows (#1476, design 5.3.1 and 5.3.2)', () => {
       </NotificationsProvider>,
     );
 
+  // The list of the server: the newest line first
+  let lines: Notification[] = [];
+  beforeEach(() => {
+    lines = [];
+  });
   const arrival = async (cuid: string, name: string, changes = {}) => {
-    api.list.mockResolvedValue(page([makeNotification(cuid, { actor: person(name), actors: [person(name)], ...changes })]));
+    lines = [makeNotification(cuid, { actor: person(name), actors: [person(name)], ...changes }), ...lines];
+    api.list.mockResolvedValue(page(lines));
     emitSocketEvent(channel, 'notifications.changed', { notification_cuid: cuid, community_cuid: 'c1' });
     await settle(NOTIFICATION_DEBOUNCE_MS);
   };
@@ -336,6 +343,63 @@ describe('when a pop-up shows (#1476, design 5.3.1 and 5.3.2)', () => {
     await arrival('n2', 'Carl');
     expect(popup()).toBeInTheDocument();
     await settle(POPUP_MAX_MS);
+    expect(popup()).toBeNull();
+  });
+
+  // The server says that lines went, or changed: no line in the event
+  const listBecomes = async (next: Notification[]) => {
+    lines = next;
+    api.list.mockResolvedValue(page(lines));
+    emitSocketEvent(channel, 'notifications.changed', { notification_cuid: null, community_cuid: null });
+    await settle(NOTIFICATION_DEBOUNCE_MS);
+  };
+
+  it('goes when its line goes', async () => {
+    renderApp();
+    await settle();
+    await arrival('n1', 'Ben');
+    expect(popup()).toBeInTheDocument();
+
+    // Another change leaves it
+    await listBecomes(lines);
+    expect(popup()).toBeInTheDocument();
+
+    await listBecomes([]);
+    expect(popup()).toBeNull();
+
+    // The line that went does not count for the next one
+    await arrival('n2', 'Carl');
+    expect(screen.getByRole('link', { name: 'Carl replied to your post' })).toBeInTheDocument();
+  });
+
+  it('speaks about the lines that are left when one of several goes', async () => {
+    renderApp();
+    await settle();
+    await arrival('n1', 'Ben');
+    await arrival('n2', 'Carl');
+    await arrival('n3', 'Dana');
+    expect(screen.getByRole('link', { name: '3 new for you' })).toBeInTheDocument();
+
+    await listBecomes(lines.filter((line) => line.cuid !== 'n3'));
+    expect(screen.getByRole('link', { name: '2 new for you' })).toBeInTheDocument();
+
+    await listBecomes(lines.filter((line) => line.cuid !== 'n1'));
+    expect(screen.getByRole('link', { name: 'Carl replied to your post' })).toHaveAttribute(
+      'href',
+      '/posts.show/knowii/open/post-n2#comment-comment-n2',
+    );
+  });
+
+  it('waits with the focus in it when its line goes, and goes when the focus leaves', async () => {
+    renderApp();
+    await settle();
+    await arrival('n1', 'Ben');
+    act(() => screen.getByRole('link', { name: 'Ben replied to your post' }).focus());
+
+    await listBecomes([]);
+    expect(screen.getByRole('link', { name: 'Ben replied to your post' })).toHaveFocus();
+
+    act(() => screen.getByRole('button', { name: /^Notifications/ }).focus());
     expect(popup()).toBeNull();
   });
 

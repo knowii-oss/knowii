@@ -112,6 +112,20 @@ export function useNotificationFeed({
     setItems((current) => current.filter((item) => item.cuid !== cuid));
   }, []);
 
+  /**
+   * The lines that the list shows already take what the server says now, in their place: a line with one reply less, a name
+   * that changed. Not a line with newer activity: it waits behind "N new. Show". "New" stays (`freshCuids`).
+   */
+  const refreshKnown = useCallback((page: Notification[], except: (cuid: string) => boolean) => {
+    const latest = new Map(page.map((item) => [item.cuid, item]));
+    setItems((current) =>
+      current.map((item) => {
+        const now = latest.get(item.cuid);
+        return now && !except(item.cuid) && now.updated_at.getTime() <= item.updated_at.getTime() ? now : item;
+      }),
+    );
+  }, []);
+
   const insert = useCallback((notification: Notification, index: number) => {
     setItems((current) => {
       if (current.some((item) => item.cuid === notification.cuid)) {
@@ -123,5 +137,19 @@ export function useNotificationFeed({
     });
   }, []);
 
-  return { items, status, hasMore: nextOffset !== null, loadingMore, freshCuids, load, retry, loadMore, remove, insert, apply, setItems };
+  return {
+    items,
+    status,
+    hasMore: nextOffset !== null,
+    loadingMore,
+    freshCuids,
+    load,
+    retry,
+    loadMore,
+    remove,
+    refreshKnown,
+    insert,
+    apply,
+    setItems,
+  };
 }

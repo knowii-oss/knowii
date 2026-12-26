@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
+import { emitSocketEvent } from '@/test-utils/fake-echo';
 import { failure, makeFollowing, makeNotification, page, spyOnFollowApi, spyOnNotificationApi } from '@/test-utils/notifications';
 import { NotificationBell } from './NotificationBell';
 import { NotificationsProvider } from './NotificationsProvider';
@@ -171,6 +172,21 @@ describe('"Following" in the Notifications panel (#1497)', () => {
       expect(api.count).toHaveBeenCalledTimes(1);
       // The status text of the panel stays empty: nothing of "Following" is announced
       expect(within(panel()).getAllByRole('status')[0]).toHaveTextContent('');
+    });
+
+    it('shows what its lines say now, without the ones that went and without a new one', async () => {
+      const thread = (cuid: string, title: string, items_count: number) => makeFollowing(cuid, { title, items_count });
+      api.following.mockResolvedValue(page([thread('a', 'First', 3), thread('b', 'Second', 3)]));
+      renderBell();
+      await openPanel();
+      expect(await within(followingSection()).findByText(/3 new replies in First/)).toBeInTheDocument();
+
+      api.following.mockResolvedValue(page([thread('new', 'Third', 1), thread('a', 'First', 2)]));
+      emitSocketEvent('user.u1', 'notifications.changed', { notification_cuid: null, community_cuid: 'c1' });
+
+      expect(await within(followingSection()).findByText(/2 new replies in First/)).toBeInTheDocument();
+      await waitFor(() => expect(within(followingSection()).queryByText(/Second/)).toBeNull());
+      expect(within(followingSection()).queryByText(/Third/)).toBeNull();
     });
 
     it('shows an error with "Retry Following" that loads again, without touching "Needs you"', async () => {

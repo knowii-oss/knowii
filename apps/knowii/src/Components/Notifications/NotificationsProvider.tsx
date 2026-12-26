@@ -70,6 +70,10 @@ interface PopupState {
   lines: Notification[];
   text: string;
   href: string | null;
+  /**
+   * All its lines left the list while the focus is in the pop-up: it goes when the focus leaves
+   */
+  gone: boolean;
 }
 
 const NotificationsContext = createContext<NotificationsContextValue | null>(null);
@@ -80,6 +84,8 @@ export const NOTIFICATION_DEBOUNCE_MS = 300;
 export const NOTIFICATION_ANNOUNCE_WINDOW_MS = 30_000;
 // The lines that an event may have added: the newest ones of the list
 const ANNOUNCE_LOOKUP = 5;
+// While a pop-up has lines to follow: the most lines that the server gives in one page
+const POPUP_LOOKUP = 100;
 
 // The lines of the pages that were marked, each one in the state that the page knew. "Back" shows an old page with its old lines:
 // a line that got a new reply since then stays new
@@ -142,7 +148,7 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
   const [popup, setPopup] = useState<PopupState | null>(null);
   const popupRef = useRef<PopupState | null>(null);
   const popupId = useRef(0);
-  const popupWindow = useRef<{ startedAt: number; total: number; lines: Notification[] } | null>(null);
+  const popupWindow = useRef<{ startedAt: number; lines: Notification[] } | null>(null);
   const panelOpen = useRef(false);
   const panelOpener = useRef<(() => void) | null>(null);
   const popupsOnRef = useRef(popupsOn);
@@ -212,42 +218,70 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
     [say],
   );
 
+  // One line: its sentence and its item. Several lines: their number and the page "Notifications"
+  const popupContent = useCallback((lines: Notification[]): Pick<PopupState, 'text' | 'href'> => {
+    const only = lines.length === 1 ? lines[0] : undefined;
+    return only
+      ? { text: notificationSentence(only, zoneRef.current), href: notificationHref(only, routeRef.current) }
+      : { text: `${lines.length} new for you`, href: routeRef.current(NOTIFICATIONS_URL, {}) };
+  }, []);
+
   // The pop-up (design 5.3, 9.4): only for new level 1 lines, only when the tab is visible, never for the thread that is open
   // on the page, never while the panel is open. Its text is not announced again: the live region already said it.
-  const showPopup = useCallback((items: Notification[]) => {
-    if (!popupsOnRef.current || panelOpen.current || !isTabVisible()) {
-      return;
-    }
-    const candidates = items.filter((item) => item.level === 1 && !isOpenThread(notificationHref(item, routeRef.current)));
-    const first = candidates[0];
-    if (!first) {
-      return;
-    }
-    const now = Date.now();
-    popupId.current += 1;
-    const id = popupId.current;
-    const recent = popupWindow.current;
-    const listHref = routeRef.current(NOTIFICATIONS_URL, {});
-    let next: PopupState;
-    if (recent && now - recent.startedAt < NOTIFICATION_POPUP_WINDOW_MS) {
+  const showPopup = useCallback(
+    (items: Notification[]) => {
+      if (!popupsOnRef.current || panelOpen.current || !isTabVisible()) {
+        return;
+      }
+      const candidates = items.filter((item) => item.level === 1 && !isOpenThread(notificationHref(item, routeRef.current)));
+      if (candidates.length === 0) {
+        return;
+      }
+      const now = Date.now();
       // A second line within 30 seconds of the first one: one pop-up for all of them, also when the first pop-up already
       // closed (by its timer or by the member). The live region counts the same way.
-      const total = recent.total + candidates.length;
-      const lines = [...recent.lines, ...candidates];
-      popupWindow.current = { startedAt: recent.startedAt, total, lines };
-      next = { id, lines, text: `${total} new for you`, href: listHref };
-    } else {
-      popupWindow.current = { startedAt: now, total: candidates.length, lines: candidates };
-      next = {
-        id,
-        lines: candidates,
-        text: candidates.length === 1 ? notificationSentence(first, zoneRef.current) : `${candidates.length} new for you`,
-        href: candidates.length === 1 ? notificationHref(first, routeRef.current) : listHref,
-      };
-    }
-    popupRef.current = next;
-    setPopup(next);
+      const recent = popupWindow.current;
+      const inWindow = recent !== null && now - recent.startedAt < NOTIFICATION_POPUP_WINDOW_MS;
+      const lines = inWindow ? [...recent.lines, ...candidates] : candidates;
+      popupWindow.current = { startedAt: inWindow ? recent.startedAt : now, lines };
+      popupId.current += 1;
+      const next: PopupState = { id: popupId.current, lines, ...popupContent(lines), gone: false };
+      popupRef.current = next;
+      setPopup(next);
+    },
+    [popupContent],
+  );
+
+  // The lines that the pop-up shows, or that the next one counts
+  const popupLines = useCallback((): Notification[] => {
+    const recent = popupWindow.current;
+    const counted = recent && Date.now() - recent.startedAt < NOTIFICATION_POPUP_WINDOW_MS ? recent.lines : [];
+    return [...counted, ...(popupRef.current?.lines ?? [])];
   }, []);
+
+  // A line that left the list (its item was deleted, it was done elsewhere) leaves the pop-up. The pop-up goes with its last
+  // line. `looked`: the lines of the pop-up before the request for `items`
+  const followPopupLines = useCallback(
+    (looked: Notification[], items: Notification[]) => {
+      const current = new Map(items.map((item) => [item.cuid, item]));
+      const goneCuids = new Set(looked.map((line) => line.cuid).filter((cuid) => !current.has(cuid)));
+      const stillThere = (lines: Notification[]) =>
+        lines.filter((line) => !goneCuids.has(line.cuid)).map((line) => current.get(line.cuid) ?? line);
+
+      if (popupWindow.current) {
+        const lines = stillThere(popupWindow.current.lines);
+        popupWindow.current = lines.length > 0 ? { ...popupWindow.current, lines } : null;
+      }
+      const shown = popupRef.current;
+      if (shown) {
+        const lines = stillThere(shown.lines);
+        const next = lines.length > 0 ? { ...shown, lines, ...popupContent(lines) } : { ...shown, gone: true };
+        popupRef.current = next;
+        setPopup(next);
+      }
+    },
+    [popupContent],
+  );
 
   // A comment or a message that came on the open page is on screen (design 6.1): its line is seen. In a hidden tab, it waits
   // until the member comes back to the tab, and to this page
@@ -314,13 +348,20 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, [seeArrivals, seePage]);
 
-  // A new row of level 0 or 1 that the member did not see: say who and what, once (the count is never announced). The pop-up
-  // stays for level 1
-  const announceArrivals = useCallback(
+  // After a change, the pop-up follows its lines. A new row of level 0 or 1 that the member did not see: say who and what, once
+  // (the count is never announced). The pop-up stays for level 1
+  const lookAtList = useCallback(
     async (cuids: string[]) => {
-      const result = await knowiiApiClient.notifications.list({ limit: ANNOUNCE_LOOKUP });
+      const looked = popupLines();
+      if (cuids.length === 0 && looked.length === 0) {
+        return;
+      }
+      const result = await knowiiApiClient.notifications.list({ limit: looked.length > 0 ? POPUP_LOOKUP : ANNOUNCE_LOOKUP });
       if (!result.ok) {
         return;
+      }
+      if (looked.length > 0) {
+        followPopupLines(looked, result.data.items);
       }
       const fresh = result.data.items.filter((item) => {
         const updatedAt = item.updated_at.getTime();
@@ -342,17 +383,15 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
       arrivedOnPage.current.push(...onPage);
       seeArrivals();
     },
-    [announce, isOnPage, seeArrivals, showPopup],
+    [announce, followPopupLines, isOnPage, popupLines, seeArrivals, showPopup],
   );
 
   const notify = useCallback(
     (change: NotificationsChange) => {
       listeners.current.forEach((listener) => listener(change));
-      if (change.cuids.length > 0) {
-        void announceArrivals(change.cuids);
-      }
+      void lookAtList(change.cuids);
     },
-    [announceArrivals],
+    [lookAtList],
   );
 
   const schedule = useCallback(
@@ -390,7 +429,7 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
   // The socket comes back: load again, without a message (design 6.12.3)
   useSocketReconnected(() => {
     void loadCount();
-    listeners.current.forEach((listener) => listener({ cuids: [], many: true }));
+    notify({ cuids: [], many: true });
   });
 
   // Every signed-in page: the live connection is known by its account (ADR 0075)
@@ -468,6 +507,7 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
           key={popup.id}
           text={popup.text}
           href={popup.href}
+          gone={popup.gone}
           onOpen={() => {
             // A single line that the member opens is read, like a line of the panel
             const only = popup.lines.length === 1 ? popup.lines[0] : undefined;
