@@ -12,6 +12,7 @@ import type {
   Paginated,
 } from '@knowii/common';
 import { AppDataProvider, canActOnRole, grantableRoles, knowiiApiClient } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
 import { INVITATION_WORDS } from './invitation-words';
 import { CommunityMembersManager } from './CommunityMembersManager';
 import { WithModerationRules } from '@/test-utils/moderation-rules';
@@ -85,12 +86,21 @@ const allRights = {
 };
 
 function renderManager(currentRole: CommunityRole, permissions: Omit<typeof allRights, 'canRemoveMembersForContent'> = allRights) {
-  render(
+  const manager = (refreshKey: number) => (
     <AppDataProvider>
-      <CommunityMembersManager communityCuid="c1" communitySlug="tests" currentRole={currentRole} permissions={permissions} />
-    </AppDataProvider>,
-    { wrapper: WithModerationRules },
+      <CommunityMembersManager
+        communityCuid="c1"
+        communitySlug="tests"
+        currentRole={currentRole}
+        permissions={permissions}
+        refreshKey={refreshKey}
+      />
+      <Toaster />
+    </AppDataProvider>
   );
+  const { rerender } = render(manager(0), { wrapper: WithModerationRules });
+  // Another manager changed the members or the invitations
+  return { changeElsewhere: () => act(async () => rerender(manager(1))) };
 }
 
 beforeEach(() => {
@@ -140,6 +150,8 @@ describe('CommunityMembersManager', () => {
     const card = screen.getByText('Members', { selector: '#members-title' }).closest('[aria-labelledby="members-title"]') as HTMLElement;
     expect(await within(card).findByRole('alert')).toHaveTextContent('The members did not load.');
     expect(within(card).queryByText('No members yet')).not.toBeInTheDocument();
+    // The card says it: no toast says it a second time
+    expect(screen.queryByText('The server failed')).not.toBeInTheDocument();
 
     const button = within(card).getByRole('button', { name: 'Try again' });
     await userEvent.click(button);
@@ -160,10 +172,24 @@ describe('CommunityMembersManager', () => {
     const list = vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue(failure);
 
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search the members' }), 'a');
-    await waitFor(() => expect(list).toHaveBeenCalled());
+    // The toast comes with the answer: only then the page shows what the failure did
+    expect(await screen.findByText('The server failed')).toBeInTheDocument();
+    expect(list).toHaveBeenCalled();
 
     expect(screen.getByText('Olivia')).toBeInTheDocument();
     expect(screen.queryByText('The members did not load.')).not.toBeInTheDocument();
+  });
+
+  it('keeps the pending invitations on the screen when a later load fails, and a toast says so (#1588)', async () => {
+    const { changeElsewhere } = renderManager('admin');
+    await screen.findByText('grace@example.com');
+    vi.spyOn(knowiiApiClient.communities.invitations, 'list').mockResolvedValue({ ...failure, message: 'No invitations now' });
+
+    await changeElsewhere();
+
+    expect(await screen.findByText('No invitations now')).toBeInTheDocument();
+    expect(screen.getByText('grace@example.com')).toBeInTheDocument();
+    expect(screen.queryByText('The pending invitations did not load.')).not.toBeInTheDocument();
   });
 
   it('says that the pending invitations did not load, and loads them again with "Try again" (#1588)', async () => {
@@ -172,6 +198,7 @@ describe('CommunityMembersManager', () => {
 
     expect(await screen.findByText('The pending invitations did not load.')).toHaveAttribute('role', 'alert');
     expect(screen.queryByText('No pending invitations.')).not.toBeInTheDocument();
+    expect(screen.queryByText('The server failed')).not.toBeInTheDocument();
 
     list.mockResolvedValue({ ok: true, message: '', data: page([invitation]) });
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));

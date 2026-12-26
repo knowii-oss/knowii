@@ -98,6 +98,20 @@ describe('the panel in "where I am" (#1476)', () => {
     expect(within(panel()).queryByText('Older')).toBeNull();
   });
 
+  it('keeps the focus in the panel when "Catch up" loads again and has no line (#1588)', async () => {
+    catchUp.mockResolvedValue({ ok: false, status: 500, message: 'Failed', errors: {} });
+    renderBell();
+    const user = await openPanel();
+    const card = await within(panel()).findByRole('region', { name: 'Catch up' });
+    const button = await within(card).findByRole('button', { name: 'Try again' });
+
+    catchUp.mockResolvedValue(answer([]));
+    await user.click(button);
+
+    await waitFor(() => expect(within(panel()).getByRole('heading', { name: 'Needs you' })).toHaveFocus());
+    expect(within(panel()).queryByRole('region', { name: 'Catch up' })).toBeNull();
+  });
+
   it('shows the "Catch up" card of the community of the page at the top of the panel, above "Needs you"', async () => {
     renderBell();
     await openPanel();

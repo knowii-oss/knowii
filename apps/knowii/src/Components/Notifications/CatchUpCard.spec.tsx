@@ -180,6 +180,36 @@ describe('the "Catch up" card (#1476, design 5.5 and 9.7)', () => {
     await waitFor(() => expect(within(region).getByRole('heading', { name: 'Catch up' })).toHaveFocus());
   });
 
+  it('keeps the button, busy and with the focus, while it loads again (#1588)', async () => {
+    catchUp.mockResolvedValue({ ok: false, status: 500, message: 'Failed', errors: {} });
+    render(<CatchUpCard community={community} />);
+    const button = await screen.findByRole('button', { name: 'Try again' });
+
+    catchUp.mockReturnValue(new Promise(() => undefined));
+    await userEvent.click(button);
+
+    expect(screen.queryByText('Loading what you missed')).toBeNull();
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(button).toHaveFocus();
+  });
+
+  it('gives the focus to the element of the caller when the new try finds no line (#1588)', async () => {
+    catchUp.mockResolvedValue({ ok: false, status: 500, message: 'Failed', errors: {} });
+    render(
+      <>
+        <h1>Knowii</h1>
+        <CatchUpCard community={community} focusWhenEmpty={() => screen.getByRole('heading', { name: 'Needs you' })} />
+        <h2 tabIndex={-1}>Needs you</h2>
+      </>,
+    );
+    const button = await screen.findByRole('button', { name: 'Try again' });
+
+    catchUp.mockResolvedValue(answer([]));
+    await userEvent.click(button);
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Needs you' })).toHaveFocus());
+  });
+
   it('gives the focus to the main heading when the new try finds no line (#1588)', async () => {
     catchUp.mockResolvedValue({ ok: false, status: 500, message: 'Failed', errors: {} });
     render(

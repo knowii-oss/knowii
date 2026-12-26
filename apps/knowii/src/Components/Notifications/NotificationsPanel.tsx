@@ -715,6 +715,7 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
           headingLevel={variant === 'page' ? 2 : 3}
           showCommunity={catchUpCommunities.length > 1}
           onShowAll={() => needsYouHeading.current?.focus()}
+          focusWhenEmpty={() => needsYouHeading.current}
           onCaughtUp={() => {
             following.items.forEach((item) => ownChange(item.cuid));
             following.setItems([]);

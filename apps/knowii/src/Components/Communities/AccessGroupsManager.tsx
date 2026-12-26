@@ -499,13 +499,32 @@ function GroupSpaceGroupsDialog(props: { communityCuid: string; group: AccessGro
   const selected = edited ?? (group?.space_groups ?? []).map((spaceGroup) => spaceGroup.cuid);
   const [saving, setSaving] = useState(false);
 
-  const take = useCallback((result: Awaited<ReturnType<typeof knowiiApiClient.communities.spaceGroups.list>>) => {
-    if (result.ok) {
-      setSpaceGroups(result.data);
+  // The dialog opens again: the error of the time before is not the one of this load
+  const isOpen = group !== null;
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    if (isOpen && spaceGroups === null) {
+      setState('loading');
     }
-    // A failed load keeps the list that is there
-    setState((current) => (result.ok || current === 'ready' ? 'ready' : 'failed'));
-  }, []);
+  }
+
+  // The first space groups came: a load that fails after that keeps them, and a toast says so
+  const hasSpaceGroups = useRef(false);
+  const take = useCallback(
+    (result: Awaited<ReturnType<typeof knowiiApiClient.communities.spaceGroups.list>>) => {
+      if (result.ok) {
+        hasSpaceGroups.current = true;
+        setSpaceGroups(result.data);
+        setState('ready');
+      } else if (hasSpaceGroups.current) {
+        showToast({ severity: 'error', summary: result.message });
+      } else {
+        setState('failed');
+      }
+    },
+    [showToast],
+  );
 
   useEffect(() => {
     if (!group) {
@@ -636,13 +655,22 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
   const [rulesOf, setRulesOf] = useState<AccessGroup | null>(null);
   const focus = useFocusAfterRemoval(() => document.getElementById('access-groups-title'));
 
-  const take = useCallback((result: Awaited<ReturnType<typeof knowiiApiClient.communities.accessGroups.list>>) => {
-    if (result.ok) {
-      setGroups(result.data);
-    }
-    // A failed load keeps the list that is there
-    setState((current) => (result.ok || current === 'ready' ? 'ready' : 'failed'));
-  }, []);
+  // The first groups came: a load that fails after that keeps them, and a toast says so
+  const hasGroups = useRef(false);
+  const take = useCallback(
+    (result: Awaited<ReturnType<typeof knowiiApiClient.communities.accessGroups.list>>) => {
+      if (result.ok) {
+        hasGroups.current = true;
+        setGroups(result.data);
+        setState('ready');
+      } else if (hasGroups.current) {
+        showToast({ severity: 'error', summary: result.message });
+      } else {
+        setState('failed');
+      }
+    },
+    [showToast],
+  );
 
   const reload = useCallback(async () => {
     take(await knowiiApiClient.communities.accessGroups.list(communityCuid));
