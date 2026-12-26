@@ -243,18 +243,61 @@ describe('"I have the result"', () => {
     await waitFor(() => expect(router.reload).toHaveBeenCalled());
   });
 
-  it('takes one press at a time: a second one before the answer asks nothing', async () => {
-    held.done = ['a', 'b'];
+  describe('pressed again before the answer', () => {
     let answer: (result: ApiResult<Program>) => void = () => undefined;
-    markResult.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
-    show();
-    await userEvent.click(box());
-    await userEvent.click(box());
-    expect(markResult).toHaveBeenCalledOnce();
-    expect(unmarkResult).not.toHaveBeenCalled();
-    held.results = ['s1'];
-    await act(async () => answer(good(now())));
-    expect(box()).toBeChecked();
+    const press = async (times: number) => {
+      held.done = ['a', 'b'];
+      markResult.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+      const page = show();
+      for (let time = 0; time < times; time++) {
+        await userEvent.click(box());
+      }
+      return page;
+    };
+    const marked = () => {
+      held.results = ['s1'];
+      return good(now());
+    };
+
+    it('keeps the last wish, and sends it after the answer', async () => {
+      await press(2);
+      expect(box()).not.toBeChecked();
+      expect(unmarkResult).not.toHaveBeenCalled();
+      await act(async () => answer(marked()));
+      expect(unmarkResult).toHaveBeenCalledExactlyOnceWith('c1', 'p1', 's1');
+      expect(markResult).toHaveBeenCalledOnce();
+      expect(box()).not.toBeChecked();
+      expect(held.results).toEqual([]);
+      // The next press is a new one
+      await userEvent.click(box());
+      expect(markResult).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(held.results).toEqual(['s1']));
+      expect(box()).toBeChecked();
+    });
+
+    it('sends nothing more when the last wish is the one on its way', async () => {
+      await press(3);
+      expect(box()).toBeChecked();
+      await act(async () => answer(marked()));
+      expect(markResult).toHaveBeenCalledOnce();
+      expect(unmarkResult).not.toHaveBeenCalled();
+      expect(box()).toBeChecked();
+    });
+
+    it('says nothing of a refusal that the last wish replaced, and says the one of the last wish', async () => {
+      await press(2);
+      unmarkResult.mockResolvedValueOnce(refusal(401));
+      await act(async () => answer(refusal(401)));
+      expect(await screen.findByText(/^The result is still marked/)).toBeInTheDocument();
+      expect(screen.queryByText(/^The result is not marked/)).toBeNull();
+    });
+
+    it('sends the last wish also when the person went to another page', async () => {
+      const { unmount } = await press(2);
+      unmount();
+      await act(async () => answer(marked()));
+      expect(unmarkResult).toHaveBeenCalledExactlyOnceWith('c1', 'p1', 's1');
+    });
   });
 
   it('says that the person left the program in another tab', async () => {
