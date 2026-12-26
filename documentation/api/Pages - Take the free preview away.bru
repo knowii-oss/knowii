@@ -1,0 +1,19 @@
+meta {
+  name: Pages - Take the free preview away
+  type: http
+  seq: 296
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of a space for access groups>/pages/<page cuid>/free-preview
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Takes the free preview away (idempotent): the page is closed at the next request of a member without access to its space. What the members marked as done stays. Ability communities:write.
+}

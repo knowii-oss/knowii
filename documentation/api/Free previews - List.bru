@@ -1,0 +1,19 @@
+meta {
+  name: Free previews - List
+  type: http
+  seq: 290
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/free-previews?limit=20&offset=0
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Lists the lessons and pages that every member of the community reads, also without access to their space, in the order of the navigation. With space=<cuid>, only the ones of this space: a space without one, a closed space and an unknown space give an empty list. Members of the community. Ability pages:read.
+}

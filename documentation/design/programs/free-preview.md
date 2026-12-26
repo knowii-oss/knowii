@@ -1,6 +1,6 @@
 # Free preview of a program, and "Join" from a link to a program (2026-12-26)
 
-Status: Accepted (2026-12-26). Built: slice J, "Join" from a link (#1883). Tracking issues: #1881 (free preview) and #1883 ("Join" from a link), part of #1835. Decision records: [ADR 0086](../../adr/0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md) for the preview, and an amendment of [ADR 0044](../../adr/0044-public-spaces-for-visitors.md) ("Who can join", point 7) for the join. It adds to the [design of the programs](design.md).
+Status: Accepted (2026-12-26). Built: slice J, "Join" from a link (#1883), and the server of slice P1, a free lesson (#1881): the rule, the mark, the API, the exports and a plain page of a free lesson. The screens of P1 come next. Tracking issues: #1881 (free preview) and #1883 ("Join" from a link), part of #1835. Decision records: [ADR 0086](../../adr/0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md) for the preview, and an amendment of [ADR 0044](../../adr/0044-public-spaces-for-visitors.md) ("Who can join", point 7) for the join. It adds to the [design of the programs](design.md).
 
 A person who cannot start a program can try some of its lessons before they ask for access. The creator of the program chooses which ones. And a link to a program of an open community is a way in: the person joins, and arrives at the program.
 
@@ -309,7 +309,7 @@ Nothing opens by itself, there is no countdown, and no text says that time runs 
 ### 9.6 The lock page, the course and the lesson
 
 1. **The lock page** of a pages space or a course gets one block under the text of the managers: "Try it first", then "These lessons are free for every member of Writers Club.", then the titles as links, in the order of the course. Without a free lesson there is no block. It is the one exception to 3.6, point 3, of the design of the locked spaces. The list is a prop of its own, `freePreviews`, asked again at `community.space_tree.changed` and in `SHELL_PROPS`.
-2. **The menu of a lesson**, for a person of section 6: "Make it a free preview" and "Take the free preview away", from P1. The first one asks, with the sentence of 9.1. When the space is hidden, it adds: "This space is hidden, so members find the lesson only by its link or in a program." After the press: "This lesson is free now." with "Copy the link" and "Undo".
+2. **The menu of a lesson**, for a person of section 6: "Make it a free preview" and "Take the free preview away", from P1. The first one asks: "Every member of Writers Club can open this lesson, also in the programs that have it. They see the name of its space: Writing course." The editor of a program keeps the sentence of 9.1. When the space is hidden, it adds: "This space is hidden, so members find the lesson only by its link or in a program." After the press: "This lesson is free now." with "Copy the link" and "Undo".
 3. **The list and the editor of a course** show the badge "Free preview" to the people who manage its pages.
 4. **The settings of a space** with free lessons, when a manager chooses `members` or `public`: "Every member can then open the whole space, so its 3 free previews go."
 

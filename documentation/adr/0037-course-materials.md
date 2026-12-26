@@ -1,6 +1,6 @@
 # 0037. Course materials are private files and links, added by the managers of the course
 
-- Status: Accepted
+- Status: Accepted, amended in place on 2026-12-26 (#1881, [ADR 0086](0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md): point 2, the files of a free lesson)
 - Date: 2026-11-14
 - Issue: #1336
 - Pull request: #1361
@@ -14,7 +14,7 @@ Until now the only files that Knowii stores are images: re-encoded by the server
 ## Decision
 
 1. A material belongs to a course space, and to nothing else (`page_id` null), to a section or to a lesson. One table, `course_materials`, with a nullable foreign key to `pages` (sections and lessons are both pages, ADR 0029). A material is a file or a link, never both: a check constraint keeps it so ([ADR 0014](0014-explicit-foreign-keys-instead-of-polymorphic-relations.md) style).
-2. Only the managers of the course add, rename, reorder and delete materials (`SpacePolicy::managePages`). Members who can read the space (`SpacePolicy::view`) list and download them.
+2. Only the managers of the course add, rename, reorder and delete materials (`SpacePolicy::managePages`). Members who can read the space (`SpacePolicy::view`) list and download them. Each member of the community also reads and downloads the materials of a free lesson, at the addresses under `/free-previews`: the ones of this lesson only, never the ones of its section or of the course.
 3. Files are on a private disk: `COURSE_MATERIALS_DISK`, `local` by default (under `storage/app`, which the web server never serves), or an S3-compatible disk, where they are stored with a private visibility. A material has no public address. The API never returns the place of a file.
 4. A download goes through `GET .../materials/{material}/download`, which checks the access each time. From a local disk the server streams the file. From a storage service it redirects to a temporary signed address (5 minutes).
 5. A file never renders inside the Knowii origin: `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, always.

@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-25
-- Amended: 2026-12-26, point 11 (#1864: the undo of the last mark within one day, what moves the step that was open last, the order of the locks; #1865: the locks of every kind of item)
+- Amended: 2026-12-26, points 6 and 11 (#1881, [ADR 0086](0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md): a free lesson); point 11 (#1864: the undo of the last mark within one day, what moves the step that was open last, the order of the locks; #1865: the locks of every kind of item)
 - Issue: #1835
 - Design: [Programs and cohorts](../design/programs/design.md)
 - Amends: [0083](0083-new-members-get-marked-access-groups-and-a-landing-space.md) (point 13: one more step on the card "Getting started", #1864) and [0014](0014-explicit-foreign-keys-instead-of-polymorphic-relations.md) (for `program_steps` only: its target columns are set to null with their target, with the check "at most one")
@@ -27,7 +27,7 @@ One rule says who reads a space, `SpacePolicy::view` ([ADR 0025](0025-access-gro
 
 ### The access
 
-6. A program opens nothing. Each read of a target asks the rule of the target, `SpacePolicy::view` or `EventPolicy::view`, for that person at that moment. No policy of a space, a page, an event or a resource reads a program, a door or an enrolment.
+6. A program opens nothing. Each read of a target asks the rule of the target, `SpacePolicy::view`, `PagePolicy::view` or `EventPolicy::view`, for that person at that moment. So a step to a free lesson is open for each member, and the step of its whole course stays closed. No policy of a space, a page, an event or a resource reads a program, a door or an enrolment.
 7. The door of a program (`members` or `groups`) says who can start it. It is not an access to any target.
 8. A step that a person cannot open is a line without its target: its place, its type, its minutes, "required" or "optional", and the words that the managers wrote for the program. The answer never holds the title, the address, the identifier or the state of the target, and never the reason. There are two exceptions, both known to this person already: what they did themselves, and the locked shape of a space that is shown locked to them ([ADR 0082](0082-a-space-for-access-groups-can-show-locked.md)). A closed step counts in the total, whatever happens to its target.
 9. The people who manage the spaces write programs (`CommunityPolicy::manageSpaces`). They point only at what they can read. A program gives them no other read.
@@ -35,7 +35,7 @@ One rule says who reads a space, `SpacePolicy::view` ([ADR 0025](0025-access-gro
 ### The progress
 
 10. The state of a step belongs to its target, so what is done once is done in every program. A lesson is done by its row of `lesson_progress`. A course is done when all its lessons are done now, and this is computed. A page, an event, a resource and a space are done by a mark of the person on the item, and a web address by a mark on its step (`program_marks`, exactly one item).
-11. A member who starts a program has one row (`program_enrolments`): the start, the step and the lesson that were open last, and the day of the completion.
+11. A member who starts a program has one row (`program_enrolments`): the start, the step and the lesson that were open last, and the day of the completion. A member marks a free lesson without a start (ADR 0086, point 8). For a person who reads a free lesson and not its course, a program is beside the lesson, and has a visit, only when the lesson itself is the step.
     - The completion is stored once, and a later change of the program or of a course does not take it away. One thing does: the person takes back the mark that completed the program, less than 24 hours after it. Without this, a wrong press on the last step could not be undone. Later, the mark goes and the day stays: the person completed the program then.
     - Only the redirect of "Continue" writes the step that was open last, and from slice S6 a visit of the page of a step. A mark does not, so to take a mark back gives the same next step as before it. A prefetch and a `HEAD` write nothing.
     - A start, a mark, "Continue" and a leave take their locks in one order: the community (`FOR KEY SHARE`), the person (`FOR NO KEY UPDATE`: the row of the membership, or the row of the account for the owner, who has no membership), the programs by their `id` (`FOR SHARE`), then the spaces, the pages, the events and the resources of the items, each by their `id` (`FOR KEY SHARE`). So the changes of one person come one after the other, two last marks at the same moment complete the program, an item that is deleted meanwhile is not marked, and a person who leaves the community leaves no row behind. The change starts again after a deadlock, 3 attempts in all: the end of an account and the delete of a space take their rows in another order.

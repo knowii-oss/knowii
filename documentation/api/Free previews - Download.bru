@@ -1,0 +1,19 @@
+meta {
+  name: Free previews - Download
+  type: http
+  seq: 292
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/free-previews/<page cuid>/materials/<material cuid>/download
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Downloads a file of a free lesson, as an attachment or with a redirect to a temporary address (5 minutes). A file of another lesson, of the section or of the course gives 404. Ability pages:read.
+}

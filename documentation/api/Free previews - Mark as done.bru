@@ -1,0 +1,19 @@
+meta {
+  name: Free previews - Mark as done
+  type: http
+  seq: 293
+}
+
+put {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/free-previews/<page cuid>/done
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Marks a free lesson as done, for yourself (idempotent). A page that is not a lesson gives 422. Ability pages:read (it changes only your own data).
+}
