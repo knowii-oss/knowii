@@ -267,6 +267,16 @@ test('a full visit of the page of a step makes it the step that was open last, a
     expect(app(FollowsPrograms::class)->next($this->c['member'], $this->program, false)?->id)->toBe($this->page->id);
 });
 
+test('"Continue" leads to the page of the step with its program', function () {
+    besideStart();
+    app('auth')->forgetGuards();
+    $address = $this->actingAs(User::findOrFail($this->c['member']->id), 'web')
+        ->get(route('programs.continue', ['communitySlug' => $this->community->slug, 'programSlug' => 'notes-that-work']))->assertStatus(303)->headers->get('Location');
+
+    expect($address)->toBe(besideUrl($this->lesson->page))
+        ->and(besideVisit((string) $address)->assertOk()->json('props.program.slug'))->toBe('notes-that-work');
+});
+
 test('no other request writes the step that was open last', function (string $case, int $status) {
     besideStart();
     $before = besideEnrolment()->getAttributes();
