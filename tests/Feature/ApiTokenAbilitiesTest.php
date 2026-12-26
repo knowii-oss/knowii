@@ -159,6 +159,12 @@ test('a token reads the programs with programs:read and writes them with program
         expect($this->postJson($list.'/from-course/tz4a98xxat96iws9zmbrgj3a')->status())->toBe(array_diff(['programs:write', 'pages:read'], $abilities) === [] ? 404 : 403);
     }
 
+    // The check names the groups of the door (#1867)
+    foreach ([['programs:read', 'groups:read'], ['programs:write'], ['groups:read'], ['programs:write', 'groups:read']] as $abilities) {
+        Sanctum::actingAs($this->c['owner'], $abilities);
+        expect($this->getJson($list.'/tz4a98xxat96iws9zmbrgj3a/check')->status())->toBe(array_diff(['programs:write', 'groups:read'], $abilities) === [] ? 404 : 403);
+    }
+
     expect(Jetstream::$defaultPermissions)->toContain('programs:read')->not->toContain('programs:write')
         ->and(Jetstream::$permissions)->toContain('programs:read', 'programs:write');
 });

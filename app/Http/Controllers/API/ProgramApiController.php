@@ -13,12 +13,14 @@ use App\Contracts\Programs\UpdatesPrograms;
 use App\Enums\KnowiiProgramState;
 use App\Exceptions\ConflictException;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ProgramCheckLineResource;
 use App\Http\Resources\ProgramResource;
 use App\Models\Community;
 use App\Models\Program;
 use App\Models\User;
 use App\Support\Pagination;
 use App\Support\ProgramAccess;
+use App\Support\ProgramCheck;
 use App\Support\ProgramPaths;
 use App\Support\ProgramProgress;
 use App\Support\ProgramWayIn;
@@ -294,6 +296,27 @@ class ProgramApiController extends Controller
         $user = self::user($request);
 
         return self::success('Program taken back to draft', null, self::withPath($user, app(UnpublishesPrograms::class)->unpublish($user, $program)));
+    }
+
+    /**
+     * Check a program before people start it, as it is stored. Each line has its `text`, a `code`, the `step` that it is about
+     * (its `cuid`, or null), and `asks`: whether the editor asks before it publishes the program with it. The check changes
+     * nothing and stops nothing. No line: the check found nothing.
+     *
+     * The codes: `no_group` (nobody can start it), `nobody_completes` (no group of the door opens every required step),
+     * `closed` (steps that are closed for some of the people who can start), `unknown` (steps that you cannot open, or whose kind
+     * your token does not read: nothing else in the answer is about them), `draft_event`, `cancelled_event`, `past_event`,
+     * `empty_course`, `no_minutes` and `long_start`. A step has the number that the pages give it.
+     *
+     * @throws AuthenticationException
+     */
+    #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
+    final public function check(Request $request, Community $community, Program $program): JsonResponse
+    {
+        $user = self::user($request);
+        Gate::forUser($user)->authorize('manage', [Program::class, $community]);
+
+        return self::success('Check', null, ProgramCheckLineResource::collection(ProgramCheck::of($user, $program)));
     }
 
     /**

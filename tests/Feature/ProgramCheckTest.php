@@ -1,0 +1,374 @@
+<?php
+
+use App\ApiRoutes;
+use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiProgramDoor;
+use App\Enums\KnowiiProgramStepKind;
+use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
+use App\Models\AccessGroup;
+use App\Models\Event;
+use App\Models\Page;
+use App\Models\Program;
+use App\Models\ProgramMark;
+use App\Models\ProgramStage;
+use App\Models\ProgramStep;
+use App\Models\Space;
+use App\Models\SpaceGroup;
+use App\Models\User;
+use App\Support\ProgramCheck;
+use App\Support\ProgramPaths;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
+use Laravel\Sanctum\Sanctum;
+
+/*
+ * The check of a program (#1867, design 6.5): for whom its steps are closed, and what its members do not see. A step that the
+ * person who asks cannot open has its number in one line, and is in nothing else.
+ */
+
+beforeEach(function () {
+    $this->c = communityWithMembers();
+    $this->community = $this->c['community'];
+    $this->community->update(['moderator_permissions' => [...$this->community->moderatorPermissions(), 'manage_spaces' => true]]);
+    [$this->gold, $this->silver, $this->bronze] = array_map(fn (string $name) => AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => $name]), ['Gold', 'Silver', 'Bronze']);
+    $this->group = SpaceGroup::factory()->create(['community_id' => $this->community->id]);
+    $this->program = Program::factory()->create(['community_id' => $this->community->id, 'outcome' => 'Ten notes', 'door' => KnowiiProgramDoor::Groups]);
+    $this->stage = ProgramStage::factory()->ofProgram($this->program)->create();
+    $this->space = function (string $name, array $groups = [], array $more = []): Space {
+        $space = Space::factory()->inGroup($more['group'] ?? $this->group)->create(['name' => $name, 'type' => $more['type'] ?? KnowiiSpaceType::Pages, 'visibility' => $more['visibility'] ?? KnowiiSpaceVisibility::Groups]);
+        $space->accessGroups()->attach($groups);
+
+        return $space;
+    };
+    $this->open = ($this->space)('Open pages', more: ['visibility' => KnowiiSpaceVisibility::Members]);
+});
+
+/**
+ * Steps to new pages of the space, at the end of the path
+ *
+ * @param  array<string, mixed>  $more
+ * @return list<ProgramStep>
+ */
+function checkSteps(Space $space, int $count = 1, array $more = []): array
+{
+    return array_map(fn (): ProgramStep => ProgramStep::factory()->inStage(test()->stage)->toPage(Page::factory()->inSpace($space)->create())
+        ->create(['position' => ProgramStep::query()->count(), 'minutes' => 10, 'title' => null, ...$more]), range(1, $count));
+}
+
+function checkStepTo(KnowiiProgramStepKind $kind, Space|Event $target, array $more = []): ProgramStep
+{
+    return ProgramStep::factory()->inStage(test()->stage)->to($kind, $target)->create(['position' => ProgramStep::query()->count(), 'minutes' => 10, 'title' => null, ...$more]);
+}
+
+function checkDoor(AccessGroup ...$groups): void
+{
+    test()->program->accessGroups()->syncWithPivotValues(array_map(fn (AccessGroup $group): int => $group->id, $groups), ['community_id' => test()->community->id]);
+}
+
+/**
+ * @param  list<string>  $abilities
+ */
+function checkCall(string $role = 'owner', array $abilities = ['*'], ?Program $program = null): TestResponse
+{
+    app('auth')->forgetGuards();
+    Sanctum::actingAs(User::findOrFail(test()->c[$role]->id), $abilities);
+
+    return test()->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAM_CHECK, [ApiRoutes::PARAM_COMMUNITY => test()->community->cuid, ApiRoutes::PARAM_PROGRAM => ($program ?? test()->program)->cuid]));
+}
+
+/**
+ * The words of the lines, by their code
+ *
+ * @return list<array{string, string}>
+ */
+function checkLines(string $role = 'owner'): array
+{
+    return array_map(fn (array $line): array => [$line['code'], $line['text']], checkCall($role)->assertOk()->json('data'));
+}
+
+test('a path that every group of the door can do has no line', function () {
+    checkDoor($this->gold, $this->silver);
+    checkSteps($this->open);
+    checkSteps(($this->space)('For all', more: ['visibility' => KnowiiSpaceVisibility::Public]));
+    checkSteps(($this->space)('Both groups', [$this->gold->id, $this->silver->id]));
+    ProgramStep::factory()->inStage($this->stage)->create(['position' => 9, 'url' => 'https://example.com', 'title' => 'The video', 'minutes' => 5]);
+
+    expect(checkCall()->assertOk()->json('data'))->toBe([]);
+});
+
+test('the steps of one space that are closed for the same groups are one line, with their numbers and the first step', function () {
+    checkDoor($this->gold, $this->silver, $this->bronze);
+    checkSteps($this->open);
+    $table = ($this->space)('Review table', [$this->gold->id]);
+    $first = checkSteps($table, 2)[0];
+    checkSteps($this->open);
+    checkSteps($table, 4);
+    checkSteps($this->open, 1, ['required' => false]);
+    checkSteps(($this->space)('Silver room', [$this->gold->id, $this->silver->id]));
+
+    expect(checkCall()->assertOk()->json('data'))->toBe([
+        ['code' => 'closed', 'text' => 'Steps 2, 3, and 5 to 8 are not open for the people of Bronze and Silver: they are in Review table, a space for other groups.', 'step' => $first->cuid, 'asks' => false],
+        ['code' => 'closed', 'text' => 'Step 9 is not open for the people of Bronze: it is in Silver room, a space for other groups.', 'step' => ProgramStep::query()->orderByDesc('position')->first()->cuid, 'asks' => false],
+    ]);
+});
+
+test('three groups or more are a list, and a group that opens the space by its space group is no group that it is closed for', function () {
+    $iron = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Iron']);
+    checkDoor($this->gold, $this->silver, $this->bronze, $iron);
+    checkSteps($this->open);
+    $area = SpaceGroup::factory()->create(['community_id' => $this->community->id]);
+    $area->accessGroups()->attach($iron);
+    checkSteps(($this->space)('Workshop', more: ['group' => $area]));
+
+    expect(checkLines())->toBe([['closed', 'Step 2 is not open for the people of Bronze, Gold, and Silver: it is in Workshop, a space for other groups.']]);
+});
+
+test('the editor asks when a step is closed for each group of the door, and what the question says is in no other line', function () {
+    checkDoor($this->gold, $this->silver);
+    checkSteps($this->open);
+    $shut = checkSteps(($this->space)('Vault', [$this->bronze->id]), 2);
+    checkSteps(($this->space)('Gold room', [$this->gold->id]));
+
+    $lines = checkCall()->assertOk()->json('data');
+    expect($lines)->toBe([
+        ['code' => 'nobody_completes', 'text' => 'Nobody who starts by these groups can complete this program: steps 2 and 3 are closed for them.', 'step' => $shut[0]->cuid, 'asks' => true],
+        ['code' => 'closed', 'text' => 'Step 4 is not open for the people of Silver: it is in Gold room, a space for other groups.', 'step' => $lines[1]['step'], 'asks' => false],
+    ]);
+
+    checkDoor($this->silver);
+    expect(checkLines())->toBe([['nobody_completes', 'Nobody who starts by this group can complete this program: steps 2 to 4 are closed for them.']]);
+
+    // One group that can do every step is enough for no question
+    checkDoor($this->gold, $this->silver, $this->bronze);
+    ProgramStep::query()->whereIn('id', [ProgramStep::query()->orderByDesc('position')->first()->id])->delete();
+    expect(array_column(checkCall()->json('data'), 'asks'))->toBe([false]);
+});
+
+test('the editor asks too when each group misses another step', function () {
+    checkDoor($this->gold, $this->silver);
+    checkSteps($this->open);
+    checkSteps(($this->space)('Silver room', [$this->silver->id]));
+    checkSteps(($this->space)('Gold room', [$this->gold->id]), 3);
+
+    expect(checkLines())->toBe([['nobody_completes', 'Nobody who is in only one of these groups can complete this program: step 2 is closed for Gold, and steps 3 to 5 are closed for Silver.']]);
+});
+
+test('an optional step asks for nothing: it is in no line about the groups', function () {
+    checkDoor($this->gold);
+    checkSteps($this->open);
+    checkSteps(($this->space)('Vault', [$this->bronze->id]), 2, ['required' => false, 'minutes' => null]);
+
+    expect(checkLines())->toBe([]);
+});
+
+test('with the door for every member, a closed step has its line and no question', function () {
+    $this->program->update(['door' => 'members']);
+    checkSteps($this->open);
+    checkSteps(($this->space)('Review table', [$this->gold->id]));
+
+    expect(checkCall()->json('data'))->toMatchArray([['code' => 'closed', 'text' => 'Step 2 is not open for every member: it is in Review table, a space for some groups.', 'step' => ProgramStep::query()->orderByDesc('position')->first()->cuid, 'asks' => false]]);
+});
+
+test('a door without a group is the only line', function () {
+    checkSteps(($this->space)('Vault', [$this->bronze->id]), 1, ['minutes' => null]);
+
+    expect(checkCall()->json('data'))->toBe([['code' => 'no_group', 'text' => 'No group can start this program. Choose one, or open it to every member.', 'step' => null, 'asks' => false]]);
+});
+
+test('the lines about the events, the courses and the time', function () {
+    checkDoor($this->gold);
+    $events = ($this->space)('Sessions', more: ['visibility' => KnowiiSpaceVisibility::Members, 'type' => KnowiiSpaceType::Events]);
+    $event = fn (string $title, array $more = []): Event => Event::factory()->inSpace($events)->create(['title' => $title, 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour(), ...$more]);
+    $past = ['starts_at' => now()->subDay(), 'ends_at' => now()->subDay()->addHour()];
+
+    checkSteps($this->open, 1, ['minutes' => 90]);
+    checkStepTo(KnowiiProgramStepKind::Event, $event('To come'), ['minutes' => null]);
+    checkStepTo(KnowiiProgramStepKind::Event, $event('Read it aloud', ['state' => KnowiiEventState::Draft]), ['minutes' => null]);
+    checkStepTo(KnowiiProgramStepKind::Event, $event('Meet the team', ['state' => KnowiiEventState::Cancelled]), ['minutes' => null]);
+    checkStepTo(KnowiiProgramStepKind::Event, $event('Last week', $past), ['required' => false, 'title' => 'The first session']);
+    checkStepTo(KnowiiProgramStepKind::Event, $event('With a replay', [...$past, 'replay_url' => 'https://example.com/replay']));
+    checkStepTo(KnowiiProgramStepKind::Space, ($this->space)('Empty course', more: ['visibility' => KnowiiSpaceVisibility::Members, 'type' => KnowiiSpaceType::Course]));
+
+    expect(checkLines())->toBe([
+        ['draft_event', 'The event "Read it aloud" is a draft: members do not see this step.'],
+        ['cancelled_event', 'The event "Meet the team" is cancelled, so this step does not count.'],
+        ['past_event', 'The event "The first session" is over and has no replay, so this step does not count.'],
+        ['empty_course', 'The course "Empty course" has no lesson, so this step does not count.'],
+        ['no_minutes', '1 step has no minutes, so the page shows no total.'],
+        ['long_start', 'The first step takes 90 min. A first step of 30 min or less gets more people going.'],
+    ]);
+
+    ProgramStep::query()->where('position', 0)->update(['minutes' => 30]);
+    checkSteps($this->open, 1, ['minutes' => null]);
+    expect(array_slice(checkLines(), 4))->toBe([['no_minutes', '2 steps have no minutes, so the page shows no total.']]);
+});
+
+test('a step that nobody can do now is closed for no group', function () {
+    checkDoor($this->gold);
+    checkSteps($this->open);
+    checkStepTo(KnowiiProgramStepKind::Space, ($this->space)('Closed course', [$this->bronze->id], ['type' => KnowiiSpaceType::Course]));
+
+    // The owner did an event before it was cancelled: it counts for them, and the check says the same
+    $event = Event::factory()->inSpace(($this->space)('Closed sessions', [$this->bronze->id], ['type' => KnowiiSpaceType::Events]))->create(['title' => 'Meet the team', 'state' => KnowiiEventState::Cancelled]);
+    checkStepTo(KnowiiProgramStepKind::Event, $event);
+    ProgramMark::query()->create(['user_id' => $this->c['owner']->id, 'community_id' => $this->community->id, 'event_id' => $event->id, 'marked_at' => now()]);
+
+    expect(array_column(checkLines(), 0))->toBe(['empty_course', 'cancelled_event']);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A step that the person who asks cannot open (rule 5 of the plan). The moderator writes the programs and is in no group
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('the steps that a moderator cannot open are in one line, without a reason', function () {
+    checkDoor($this->gold);
+    checkSteps($this->open);
+    $vault = ($this->space)('Secret vault', [$this->bronze->id]);
+    $unknown = checkSteps($vault, 1, ['minutes' => null]);
+
+    expect(checkCall('moderator')->assertOk()->json('data'))->toBe([['code' => 'unknown', 'text' => 'You cannot open step 2, so this check says nothing about it.', 'step' => $unknown[0]->cuid, 'asks' => false]]);
+    checkSteps($vault, 2);
+    checkSteps($this->open);
+    checkSteps($vault, 1);
+    checkSteps($vault, 1, ['required' => false]);
+    expect(checkLines('moderator'))->toBe([['unknown', 'You cannot open steps 2 to 4 and 6, so this check says nothing about them.']]);
+
+    // The owner opens every space, and reads the reason
+    expect(checkLines()[0][1])->toContain('Nobody who starts by this group');
+});
+
+test('nothing that is true of a step that the moderator cannot open changes the check', function (Closure $change) {
+    checkDoor($this->gold, $this->silver);
+    checkSteps($this->open, 2, ['minutes' => null]);
+    $read = ($this->space)('Review table', [$this->gold->id]);
+    $mine = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Team']);
+    $read->accessGroups()->attach($mine);
+    $mine->members()->attach($this->c['moderator']);
+    checkSteps($read);
+    $this->vault = ($this->space)('Secret vault', [$this->gold->id, $this->silver->id]);
+    $this->sessions = ($this->space)('Secret sessions', [$this->gold->id, $this->silver->id], ['type' => KnowiiSpaceType::Events]);
+    $this->secret = checkSteps($this->vault)[0];
+    $this->event = Event::factory()->inSpace($this->sessions)->create(['title' => 'Secret session', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour()]);
+    checkStepTo(KnowiiProgramStepKind::Event, $this->event);
+
+    $before = checkCall('moderator')->assertOk()->json('data');
+    expect(array_column($before, 'text'))->toBe([
+        'Step 3 is not open for the people of Silver: it is in Review table, a space for other groups.',
+        'You cannot open steps 4 and 5, so this check says nothing about them.',
+        '2 steps have no minutes, so the page shows no total.',
+    ]);
+
+    $change->call($this);
+    expect(checkCall('moderator')->assertOk()->json('data'))->toBe($before);
+})->with([
+    'its space closes for one group of the door' => [fn () => $this->vault->accessGroups()->detach($this->silver)],
+    'its space closes for each group of the door' => [fn () => $this->vault->accessGroups()->detach()],
+    'its space opens by the space group' => [function () {
+        $area = SpaceGroup::factory()->create(['community_id' => $this->community->id]);
+        $area->accessGroups()->attach($this->silver);
+        $this->vault->accessGroups()->detach();
+        $this->vault->update(['space_group_id' => $area->id]);
+    }],
+    'its space has another name' => [fn () => $this->vault->update(['name' => 'Another vault'])],
+    'its page has another title' => [fn () => $this->secret->page->update(['title' => 'Another page'])],
+    'its minutes go' => [fn () => $this->secret->update(['minutes' => null])],
+    'its minutes rise' => [fn () => $this->secret->update(['minutes' => 500])],
+    'its event is a draft' => [fn () => $this->event->update(['state' => KnowiiEventState::Draft])],
+    'its event is cancelled' => [fn () => $this->event->update(['state' => KnowiiEventState::Cancelled])],
+    'its event is over' => [fn () => $this->event->update(['starts_at' => now()->subDay(), 'ends_at' => now()->subDay()->addHour()])],
+]);
+
+test('a change of the groups of the door says nothing of the steps that the moderator cannot open', function () {
+    checkSteps($this->open);
+    checkSteps(($this->space)('Secret vault', [$this->gold->id]));
+    checkSteps(($this->space)('Secret room', [$this->silver->id, $this->bronze->id]));
+
+    $answers = [];
+    foreach ([[$this->gold], [$this->silver], [$this->bronze], [$this->gold, $this->silver], [$this->gold, $this->silver, $this->bronze]] as $door) {
+        checkDoor(...$door);
+        $answers[] = checkCall('moderator')->assertOk()->json('data');
+    }
+    $this->program->update(['door' => 'members']);
+    $answers[] = checkCall('moderator')->assertOk()->json('data');
+
+    expect(array_column($answers[0], 'code'))->toBe(['unknown'])
+        ->and(array_unique($answers, SORT_REGULAR))->toHaveCount(1);
+});
+
+test('a question about the steps that the moderator can open counts no other step', function () {
+    checkDoor($this->gold);
+    $team = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Team']);
+    $team->members()->attach($this->c['moderator']);
+    checkSteps(($this->space)('Team room', [$team->id]));
+    checkSteps(($this->space)('Secret vault', [$this->silver->id]));
+
+    expect(checkLines('moderator'))->toBe([
+        ['nobody_completes', 'Nobody who starts by this group can complete this program: step 1 is closed for them.'],
+        ['unknown', 'You cannot open step 2, so this check says nothing about it.'],
+    ]);
+});
+
+test('a long first step that the moderator cannot open has no line of its own, and the next step is not the first one', function () {
+    checkDoor($this->gold);
+    checkSteps(($this->space)('Secret vault', [$this->gold->id]), 1, ['minutes' => 90]);
+    checkSteps($this->open, 1, ['minutes' => 90]);
+
+    expect(array_column(checkLines('moderator'), 0))->toBe(['unknown'])
+        ->and(array_column(checkLines(), 0))->toBe(['long_start']);
+});
+
+test('a step whose kind a token does not read is a step that it cannot open', function () {
+    checkDoor($this->gold);
+    checkSteps($this->open);
+    checkSteps(($this->space)('Review table', [$this->silver->id]));
+
+    expect(checkCall(abilities: ['programs:write', 'groups:read', 'pages:read'])->assertOk()->json('data.0.code'))->toBe('nobody_completes')
+        ->and(checkCall(abilities: ['programs:write', 'groups:read'])->assertOk()->json('data.*.text'))->toBe(['You cannot open steps 1 and 2, so this check says nothing about them.']);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Who asks
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('only the people who write the programs ask for the check', function () {
+    checkDoor($this->gold);
+    checkCall('member')->assertNotFound();
+    $this->program->update(['state' => 'published', 'published_at' => now()]);
+    checkCall('member')->assertForbidden();
+    checkCall('outsider')->assertNotFound();
+    foreach (['owner', 'admin', 'moderator'] as $role) {
+        checkCall($role)->assertOk();
+    }
+    $this->community->update(['moderator_permissions' => [...$this->community->moderatorPermissions(), 'manage_spaces' => false]]);
+    checkCall('moderator')->assertForbidden();
+});
+
+test('a step is open for a group by the space alone', function (KnowiiSpaceVisibility $visibility, bool $withoutGroup) {
+    $space = ($this->space)('A space', [$this->gold->id], ['visibility' => $visibility]);
+    checkSteps($space);
+    $program = Program::query()->findOrFail($this->program->id);
+    ProgramPaths::load($this->c['owner'], $program->newCollection([$program]), true);
+    $step = $program->stages[0]->steps[0];
+
+    expect(ProgramCheck::isOpenFor($this->gold, $step))->toBeTrue()
+        ->and(ProgramCheck::isOpenFor($this->silver, $step))->toBe($withoutGroup)
+        ->and(ProgramCheck::isOpenFor(null, $step))->toBe($withoutGroup);
+})->with([[KnowiiSpaceVisibility::Public, true], [KnowiiSpaceVisibility::Members, true], [KnowiiSpaceVisibility::Groups, false]]);
+
+test('the check takes the same number of queries for each number of steps and of groups', function (string $role) {
+    checkDoor($this->gold);
+    $queries = [];
+    foreach ([2, 40] as $more) {
+        checkSteps($this->open, $more);
+        checkSteps(($this->space)('Room '.$more, [$this->gold->id]), $more);
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        checkCall($role)->assertOk();
+        $queries[] = count(DB::getQueryLog());
+        DB::disableQueryLog();
+        checkDoor($this->gold, $this->silver, $this->bronze);
+    }
+
+    expect($queries[1])->toBe($queries[0])->and($queries[0])->toBeLessThanOrEqual(21);
+})->with(['owner', 'moderator']);
