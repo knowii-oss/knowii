@@ -142,5 +142,26 @@ describe('the program of a member on the community home (#1864)', () => {
       expect(await screen.findByText('This step is not in the program any more.')).toBeInTheDocument();
       expect(router.reload).toHaveBeenCalledTimes(1);
     });
+
+    it('says that the person is signed out, with the way to the sign-in', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('')));
+      vi.spyOn(programs, 'markStep').mockResolvedValue({ ok: false, status: 401, message: 'Unauthenticated.', errors: {} });
+      await open();
+      await press();
+      expect(await screen.findByText('This step is not marked as done: you are signed out.')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+      expect(screen.queryByText('Unauthenticated.')).toBeNull();
+      vi.unstubAllGlobals();
+    });
+
+    it('reads the card again when the person left the program in another tab', async () => {
+      vi.spyOn(programs, 'markStep').mockResolvedValue({ ok: false, status: 422, message: 'Start it first', errors: {} });
+      vi.spyOn(programs, 'get').mockResolvedValue({ ok: true, message: '', data: programOf([LINK], { can_start: true }) });
+      await open();
+      await press();
+      expect(await screen.findByText('You left this program.')).toBeInTheDocument();
+      expect(screen.queryByText('Start it first')).toBeNull();
+      expect(router.reload).toHaveBeenCalledTimes(1);
+    });
   });
 });

@@ -113,6 +113,19 @@ export const PROGRAM_WORDS = {
   stepGone: 'This step is not in the program any more.',
   stepClosed: 'This step is not open for you any more.',
   programChanged: 'The program changed. Try again.',
+  // Why something did not work, for each answer of the server that says nothing to a person
+  signedOut: (what: string) => `${what.replace(/\.$/, '')}: you are signed out.`,
+  signIn: 'Sign in',
+  signInFirst: 'You are signed out. Sign in, then try again.',
+  notAllowed: 'You cannot do this any more.',
+  programGone: 'This program is not here any more.',
+  pageTooOld: 'This page is too old. Load it again, then try again.',
+  tooMany: 'Too many changes at once. Wait a minute, then try again.',
+  didNotWork: 'This did not work. Try again in a moment.',
+  notStarted: 'The program is not started.',
+  stepsStillMarked: 'These steps are still marked as done.',
+  // The person left it in another tab
+  youLeft: 'You left this program.',
 
   // The card of the home, after a web address opened in another tab
   didIt: 'Did it?',
@@ -143,6 +156,11 @@ export const PROGRAM_WORDS = {
       : `Steps ${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)} are not open for you yet.`,
   lastStep: 'This is the last step.',
   lastOpenStep: 'This is the last step that is open for you.',
+  // Every other step that the person can open is done, and this one is not the last of the path
+  onlyStepLeft: (hasClosed: boolean) =>
+    hasClosed ? 'Only this step is left of the ones that are open for you.' : 'Only this step is left.',
+  // Before "Next:", at the end of a lesson with a quiz
+  quiz: { 'not done': 'You did not do the quiz.', 'not passed': 'You did not pass the quiz yet.' },
   stepsLeft: (count: number) => (count === 1 ? '1 step before it is not done yet.' : `${count} steps before it are not done yet.`),
   // The line on a page that has no program in its address: "Step 4 of Notes that work. Go on there."
   stepIn: (number: number | null) => (number === null ? 'Optional step of' : `Step ${number} of`),
