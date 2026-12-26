@@ -221,7 +221,7 @@ export const MAX_LENGTH_WAY_IN_TEXT = 200;
 // The programs of a community (#1861, ADR 0085); the address of a step has MAX_LENGTH_SPACE_URL at most, an emoji
 // MAX_LENGTH_SPACE_EMOJI. WARNING: aligned with Constants.php
 export const MAX_PROGRAMS_PER_COMMUNITY = 50;
-export const MAX_STAGES_PER_PROGRAM = 1;
+export const MAX_STAGES_PER_PROGRAM = 12;
 export const MAX_STEPS_PER_PROGRAM = 100;
 export const MAX_COURSES_PER_PROGRAM = 20;
 export const MIN_LENGTH_PROGRAM_TITLE = 3;

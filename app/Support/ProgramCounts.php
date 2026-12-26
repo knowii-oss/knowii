@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Program;
+use App\Models\ProgramStage;
 use App\Models\ProgramStep;
 
 /**
@@ -37,11 +38,19 @@ final readonly class ProgramCounts
      */
     public static function ofPath(Program $program): self
     {
+        return self::of(...array_values($program->stages->all()));
+    }
+
+    /**
+     * The numbers of these stages of one program
+     */
+    public static function of(ProgramStage ...$stages): self
+    {
         $steps = 0;
         $minutes = 0;
         $closed = 0;
         $withoutTime = false;
-        foreach ($program->stages as $stage) {
+        foreach ($stages as $stage) {
             foreach ($stage->steps as $step) {
                 if (! self::countsStep($step)) {
                     continue;
@@ -55,7 +64,7 @@ final readonly class ProgramCounts
             }
         }
 
-        return new self($program->stages->count(), $steps, $steps === 0 || $withoutTime ? null : $minutes, $closed);
+        return new self(count($stages), $steps, $steps === 0 || $withoutTime ? null : $minutes, $closed);
     }
 
     /**

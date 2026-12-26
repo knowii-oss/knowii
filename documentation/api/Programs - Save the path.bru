@@ -20,6 +20,7 @@ body:json {
     "expected_version": 2,
     "stages": [
       {
+        "title": "Collect",
         "text": "Start small.",
         "result": "Ten notes that link to each other",
         "steps": [
@@ -27,11 +28,18 @@ body:json {
           { "target": { "type": "event", "cuid": "<event cuid>" } },
           { "target": { "type": "link", "url": "https://example.com/video" }, "title": "The video", "required": false, "only_if": "Only if you use a tablet" }
         ]
+      },
+      {
+        "title": "Connect",
+        "result": "One page that leads to all of them",
+        "steps": [
+          { "target": { "type": "page", "cuid": "<another page cuid>" } }
+        ]
       }
     ]
   }
 }
 
 docs {
-  Replaces the whole path (#1861): a step that is not in the body goes. A step with its cuid keeps its row and the fields that are not in the entry; without a target it keeps its own. A target is a page or a lesson (type page), a course, an event, a resource or a space that the caller can read, or an http or https address. A lesson is not a step beside its whole course. Owner, admins, moderators with the manage spaces right. A 400 or a 422 names the place, for example stages.0.steps.3.target. With expected_version, a change of another person gives a 409. Token ability: programs:write.
+  Replaces the whole path (#1861): a stage or a step that is not in the body goes. A program has at most 12 stages (#1865); with one stage, the stage has no title. A step with its cuid keeps its row and the fields that are not in the entry, also in another stage; without a target it keeps its own. A target is a page or a lesson (type page), a course, an event, a resource or a space that the caller can read, or an http or https address. A lesson is not a step beside its whole course. Owner, admins, moderators with the manage spaces right. A 400 or a 422 names the place, for example stages.0.steps.3.target. With expected_version, a change of another person gives a 409. Token ability: programs:write.
 }

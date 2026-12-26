@@ -114,7 +114,7 @@ class Constants
     public const int MAX_PROGRAMS_TO_START_HERE = 3;
 
     // One stage for now: the body and the answer of a path hold a list of stages already
-    public const int MAX_STAGES_PER_PROGRAM = 1;
+    public const int MAX_STAGES_PER_PROGRAM = 12;
 
     public const int MAX_STEPS_PER_PROGRAM = 100;
 

@@ -90,7 +90,7 @@ class ProgramApiController extends Controller
         $programs = $community->programs()->orderBy('position')->orderBy('id');
         $page = Pagination::fromRequest($request)->apply($manages ? $programs : $programs->where('state', KnowiiProgramState::Published));
         $page['items']->each(static fn (Program $program) => $program->setRelation('community', $community));
-        ProgramPaths::counts($user, $page['items']);
+        ProgramPaths::counts($user, $page['items'], $manages);
         ProgramProgress::dates($user, $page['items']);
         $page['items']->each(static function (Program $program) use ($manages): void {
             $program->readerManages = $manages;
@@ -126,7 +126,9 @@ class ProgramApiController extends Controller
 
     /**
      * Read a program with its path: `stages`, and in each stage its `steps`, in their order. `type` of a step is `lesson`,
-     * `page` or `link`.
+     * `page`, `course`, `event`, `resource`, `space` or `link`. A stage has its `title` (null while the program has one stage),
+     * its `text`, its `result`, and `counts`: its required `steps`, their `minutes` and the ones that you did (`done`). With
+     * several stages, a stage without a step to show is for the people who write the programs only.
      *
      * A program opens nothing: `can_open` says whether you can read the target of the step. An open step has `target`: the
      * page (`cuid`, `slug`, and the `space`) or the address (`url`), and its `title` is the one of the program, else the one
@@ -184,7 +186,11 @@ class ProgramApiController extends Controller
 
     /**
      * Replace the path of a program: the whole list of its stages and their steps, in their order. A stage or a step that is
-     * not in the body goes. A program has one stage and at most 100 steps; the stage has no title.
+     * not in the body goes. A program has at most 12 stages, and 100 steps over all of them. Each stage has a `title` (100
+     * characters), a `text` of several lines (500) and a `result` (200): what the person has at its end. A program with one
+     * stage has no title of a stage (422), and the last stage that is left loses its own.
+     *
+     * A step can go to another stage with its `cuid`: it keeps its row and what the members marked, also when its old stage goes.
      *
      * A step with its `cuid` stays the same step: a field that is not in the entry keeps its value, null clears it, and
      * without `target` it keeps its target, also when you cannot open it. A step with another target is a new step, with the
@@ -194,8 +200,8 @@ class ProgramApiController extends Controller
      * A 422 names the place (`stages.0.steps.3.target`). A target that you or your token cannot read, one of another community
      * and one that does not exist get the same answer. A section heading and a link space are not a step, a target is a step of
      * a program once, a lesson is not a step beside its whole course, and `only_if` is for an optional step. A program has at
-     * most 20 whole courses. A published program keeps at least one required step. The same path again keeps the
-     * `version`.
+     * most 20 whole courses. A published program keeps at least one required step, and with several stages a title, a result
+     * and a required step in each one. The same path again keeps the `version`.
      *
      * @throws AuthenticationException
      */
@@ -212,14 +218,14 @@ class ProgramApiController extends Controller
     }
 
     /**
-     * Show a program to the members. It needs an outcome, a step, a required step, and no step that lost its target: the 422
-     * has a line for each thing that is missing (`outcome`, `stages`). The `version` rises. A second
-     * publish changes nothing.
+     * Show a program to the members. It needs an outcome, a step, a required step, and no step that lost its target. With
+     * several stages, each of them needs a title, a result and a required step. The 422 has a line for each thing that is
+     * missing, by its place (`outcome`, `stages`, `stages.1.title`). The `version` rises. A second publish changes nothing.
      *
      * @throws AuthenticationException
      */
     #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
-    #[OpenApiResponse(422, 'The program cannot be published yet: `errors` has a line for each thing that is missing, under `outcome` and `stages`', type: self::MESSAGE_WITH_ERRORS)]
+    #[OpenApiResponse(422, 'The program cannot be published yet: `errors` has a line for each thing that is missing, under `outcome`, `stages`, or the place in a stage, for example `stages.1.result`', type: self::MESSAGE_WITH_ERRORS)]
     final public function publish(Request $request, Community $community, Program $program): JsonResponse
     {
         $user = self::user($request);

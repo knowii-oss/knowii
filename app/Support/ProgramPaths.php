@@ -40,8 +40,9 @@ final class ProgramPaths
 
     /**
      * Loads the stages and the steps of the programs, and puts on each step what the reader gets of it (`ProgramStep::$view`).
-     * The page of a closed step is not on its model. A step that lost its target stays for the managers only. The progress of
-     * the reader comes with the path (ProgramProgress).
+     * The page of a closed step is not on its model. A step that lost its target stays for the managers only, and so does a
+     * stage without a step to show, when the program has several. The progress of the reader comes with the path
+     * (ProgramProgress).
      *
      * @param  Collection<int, Program>  $programs
      * @param  bool  $manages  Whether the reader writes the programs (`ProgramPolicy::manage`) of these communities
@@ -76,6 +77,11 @@ final class ProgramPaths
                 self::show($reader, $stage, $views, $manages);
             }
         });
+        foreach ($manages ? [] : $programs as $program) {
+            if ($program->stages->count() > 1) {
+                $program->setRelation('stages', $program->stages->filter(static fn (ProgramStage $stage): bool => $stage->steps->isNotEmpty())->values());
+            }
+        }
 
         ProgramProgress::load($reader, $programs);
     }
@@ -86,8 +92,9 @@ final class ProgramPaths
      * and the rights of the reader when a step is an event or a course (StepsOnHold)
      *
      * @param  Collection<int, Program>  $programs
+     * @param  bool  $manages  As for `load`
      */
-    public static function counts(User $reader, Collection $programs): void
+    public static function counts(User $reader, Collection $programs, bool $manages = false): void
     {
         $onHold = StepsOnHold::arrayOf(StepsOnHold::among($reader, $programs));
         // As ProgramCounts::countsStep
@@ -98,6 +105,9 @@ final class ProgramPaths
             ->groupBy('program_stages.program_id')
             ->select('program_stages.program_id')
             ->selectRaw('count(DISTINCT program_stages.id) AS stages')
+            // The ones with a step to show to a member, as `load` keeps them
+            ->selectRaw('count(DISTINCT program_stages.id) FILTER (WHERE '.StepsOnHold::there('program_steps')
+                ." AND NOT EXISTS (SELECT 1 FROM events WHERE events.id = program_steps.event_id AND events.state = 'draft')) AS shown_stages")
             ->selectRaw('count(*) FILTER (WHERE '.$counts.') AS steps', [$onHold])
             // Null when one step has no time
             ->selectRaw('CASE WHEN bool_and(program_steps.minutes IS NOT NULL) FILTER (WHERE '.$counts.') THEN sum(program_steps.minutes) FILTER (WHERE '.$counts.') END AS minutes', [$onHold, $onHold])
@@ -106,7 +116,8 @@ final class ProgramPaths
         $number = static fn (?stdClass $row, string $column): ?int => is_numeric($row?->{$column}) ? (int) $row->{$column} : null;
         foreach ($programs as $program) {
             $row = $rows->get($program->id);
-            $program->counts = new ProgramCounts($number($row, 'stages') ?? 0, $number($row, 'steps') ?? 0, $number($row, 'minutes'));
+            $stages = $number($row, 'stages') ?? 0;
+            $program->counts = new ProgramCounts($manages || $stages < 2 ? $stages : $number($row, 'shown_stages') ?? 0, $number($row, 'steps') ?? 0, $number($row, 'minutes'));
         }
     }
 

@@ -35,6 +35,8 @@ use Illuminate\Support\Facades\Log;
  *    one of another community and one that the person cannot read get one answer. An entry without a target keeps its own, so
  *    a person can move and remove a step that they cannot open.
  * 5. A target is a step of a program once, and a lesson is not beside its whole course: it would count twice (#1865).
+ * 6. A step that goes to another stage keeps its row, also when its old stage goes. A path with one stage has no stage title:
+ *    the last stage that is left loses its own.
  *
  * The locks, in this order: the community (`FOR KEY SHARE`), the program, the targets (ProgramTargets::named), then the rows of
  * the steps. A delete of a target takes the target before its steps too.
@@ -304,6 +306,7 @@ class SaveProgramPath implements SavesProgramPaths
                     $stage->setAttribute($field, $entry[$field]);
                 }
             }
+            $stage->title = count($entries) > 1 ? $stage->title : null;
             $stage->save();
             $written[] = $stage;
         }

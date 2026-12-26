@@ -8,7 +8,6 @@ use App\Exceptions\BusinessException;
 use App\Rules\WholeNumber;
 use App\Support\PlainText;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -114,7 +113,7 @@ final class ProgramPathInputRules
     {
         $stages = is_array($input['stages'] ?? null) ? $input['stages'] : [];
         if (count($stages) > Constants::MAX_STAGES_PER_PROGRAM) {
-            $message = 'A program can have at most '.Constants::MAX_STAGES_PER_PROGRAM.' '.Str::plural('stage', Constants::MAX_STAGES_PER_PROGRAM);
+            $message = 'A program can have at most '.Constants::MAX_STAGES_PER_PROGRAM.' stages';
             throw new BusinessException($message, errors: ['stages' => [$message]]);
         }
 
