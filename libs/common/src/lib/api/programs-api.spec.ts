@@ -12,6 +12,7 @@ const program = {
   published_at: null,
   created_at: '2026-12-26T10:00:00.000000Z',
   updated_at: '2026-12-26T10:00:00.000000Z',
+  counts: { stages: 0, steps: 0, minutes: null, closed: 0 },
   stages: [],
   state: 'draft',
   version: 3,

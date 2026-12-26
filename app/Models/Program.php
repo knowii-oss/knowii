@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\KnowiiProgramState;
 use App\Http\Resources\ProgramResource;
+use App\Support\ProgramCounts;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Closure;
@@ -67,6 +68,11 @@ class Program extends Model
      * set it
      */
     public bool $readerManages = false;
+
+    /**
+     * The numbers of the program: its steps, its time. Not a column: ProgramPaths sets it
+     */
+    public ?ProgramCounts $counts = null;
 
     /**
      * @var list<string>

@@ -64,6 +64,9 @@ class ProgramApiController extends Controller
      * who write the programs (owner, admins, moderators with the "manage spaces" right) get all of them, with `state` and
      * `version`. A person who is not a member gets a 404, and so does everyone in a personal community.
      *
+     * `counts` holds the number of `stages`, of required `steps`, and their time in `minutes`: null when a required step
+     * gives no time.
+     *
      * @throws AuthenticationException
      */
     #[QueryParameter('limit', description: 'Number of programs (default 20, maximum 100)', type: 'int', example: 20)]
@@ -77,6 +80,7 @@ class ProgramApiController extends Controller
 
         $programs = $community->programs()->orderBy('position')->orderBy('id');
         $page = Pagination::fromRequest($request)->apply($manages ? $programs : $programs->where('state', KnowiiProgramState::Published));
+        ProgramPaths::counts($page['items']);
         $page['items']->each(static function (Program $program) use ($manages): void {
             $program->readerManages = $manages;
         });
@@ -114,6 +118,9 @@ class ProgramApiController extends Controller
      * page (`cuid`, `slug`, and the `space`) or the address (`url`), and its `title` is the one of the program, else the one
      * of the page. A closed step has no `target`, and a `title` only when the program gives one. It has `locked_space` when
      * the managers of its space show the space locked to you.
+     *
+     * `counts` also has `closed`: the required steps that you cannot open. An optional step and a step whose target was
+     * deleted are in no number.
      *
      * The people who write the programs also get `state`, `version`, and for each step `own_title` (the title as the program
      * gives it, or null) and `gone` (the target was deleted; the members do not get this step).

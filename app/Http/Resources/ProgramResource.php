@@ -35,6 +35,8 @@ class ProgramResource extends AbstractKnowiiJsonResource
             'published_at' => $program->published_at,
             'created_at' => $program->created_at,
             'updated_at' => $program->updated_at,
+            // `closed` comes with the stages only
+            'counts' => $this->when($program->counts !== null, fn () => $program->counts?->toArray()),
             'stages' => $this->whenLoaded('stages', fn (Collection $stages) => $stages->toResourceCollection(ProgramStageResource::class)),
             // For the people who write the programs only
             'state' => $this->when($program->readerManages, fn () => $program->state->value),

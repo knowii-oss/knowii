@@ -45,6 +45,7 @@ test('only these classes read the steps of a program', function () {
         'app/Http/Resources/ProgramStepResource.php',
         'app/Models/ProgramStage.php',
         'app/Models/ProgramStep.php',
+        'app/Support/ProgramCounts.php',
         'app/Support/ProgramPaths.php',
     ]);
 });

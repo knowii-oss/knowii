@@ -35,6 +35,7 @@ describe('a program (#1861)', () => {
     published_at: null,
     created_at: '2026-12-26T10:00:00.000000Z',
     updated_at: '2026-12-26T10:00:00.000000Z',
+    counts: { stages: 1, steps: 4, minutes: null },
   };
 
   it('reads a program of a list, of a member and of a person who writes it', () => {
@@ -42,6 +43,12 @@ describe('a program (#1861)', () => {
     expect(programSchema.parse({ ...program, published_at: '2026-12-26T10:00:00.000000Z' }).published_at).toBeInstanceOf(Date);
     const stages = [{ cuid: 'st1', title: null, text: null, result: null, steps: [step] }];
     expect(programSchema.parse({ ...program, state: 'draft', version: 2, stages })).toMatchObject({ state: 'draft', version: 2, stages });
+    expect(programSchema.parse({ ...program, stages, counts: { stages: 1, steps: 4, minutes: 45, closed: 1 } }).counts).toEqual({
+      stages: 1,
+      steps: 4,
+      minutes: 45,
+      closed: 1,
+    });
     expect(programSchema.safeParse({ ...program, state: 'hidden' }).success).toBe(false);
   });
 });
