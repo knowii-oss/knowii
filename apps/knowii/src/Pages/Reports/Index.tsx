@@ -25,6 +25,7 @@ import {
   focusInView,
   LinkTabs,
   LoadMoreButton,
+  PageHeading,
   useAccountTimeZone,
   useFocusAfterRender,
 } from '@/Components/ui';
@@ -60,9 +61,9 @@ export default function UserReportsPage({ view, reports, decisions, nextOffset }
       contentWidth="form"
     >
       <div className="flex flex-col gap-6">
-        <h1 id="your-reports-title" tabIndex={-1} className="w-fit rounded-sm text-2xl font-extrabold focus-visible:outline-primary">
+        <PageHeading id="your-reports-title" tabIndex={-1} className="w-fit rounded-sm focus-visible:outline-primary">
           {REPORT_WORDS.yourReports}
-        </h1>
+        </PageHeading>
         <LinkTabs
           ariaLabel={REPORT_WORDS.viewsLabel}
           items={[
@@ -259,7 +260,7 @@ function SentList({ reports, nextOffset }: { reports: Report[]; nextOffset: numb
         <ul aria-label={REPORT_WORDS.sent} className="flex flex-col gap-3">
           {rows.items.map((report) => (
             <li key={report.cuid} id={reportAnchor(report.cuid)} tabIndex={-1} className={rowClasses}>
-              <h2 className="font-bold wrap-anywhere">{kindInCommunity(report)}</h2>
+              <h2 className="text-lg font-bold wrap-anywhere">{kindInCommunity(report)}</h2>
               <p className="flex flex-wrap gap-x-3 text-sm">
                 <span className="font-semibold">{report.result_label}</span>
                 <span className="text-muted">{caseDate(report.created_at, zone)}</span>
@@ -331,7 +332,7 @@ function DecisionList({ decisions, nextOffset }: { decisions: ModerationDecision
           {rows.items.map((decision) => (
             <li key={decision.cuid} id={decisionAnchor(decision.cuid)} tabIndex={-1} className={rowClasses}>
               {/* The statement of reasons: the words of the server, as they come */}
-              <h2 className="font-bold wrap-anywhere">{decision.statement.decision}</h2>
+              <h2 className="text-lg font-bold wrap-anywhere">{decision.statement.decision}</h2>
               {decision.statement.about !== null && <p>{decision.statement.about}</p>}
               {decision.statement.rule !== null && <p>{decision.statement.rule}</p>}
               {decision.note && (

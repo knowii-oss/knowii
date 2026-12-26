@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import type { InstancePageProp } from '@knowii/common';
 import ContactPage from './Contact';
 
@@ -38,6 +38,6 @@ describe('ContactPage (#1653)', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Contact' })).toBeInTheDocument();
     expect(screen.queryByText(/You can contact us/)).toBeNull();
-    expect(screen.queryByRole('link')).toBeNull();
+    expect(within(screen.getByRole('main')).queryByRole('link')).toBeNull();
   });
 });

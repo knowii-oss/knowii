@@ -21,7 +21,7 @@ import LeaveCommunityButton from '@/Components/Communities/LeaveCommunityButton'
 import { comeBackSentence, LEAVE_GROUP_CONVERSATIONS } from '@/Components/Communities/membership-texts';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Avatar, buttonClasses, Card, CardBody, CardHeader, RelativeTime } from '@/Components/ui';
+import { Avatar, buttonClasses, Card, CardBody, CardHeader, PageHeading, RelativeTime } from '@/Components/ui';
 
 interface Props {
   community: Community;
@@ -118,17 +118,12 @@ export default function CommunityAboutPage(props: Props) {
       }
     >
       <CommunityShell community={community} spaceGroups={props.spaceGroups}>
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-4 md:gap-6">
+          <PageHeading id="about-title">
+            About <span dir="auto">{community.name}</span>
+          </PageHeading>
           <Card as="section" aria-labelledby="about-title">
-            <CardHeader
-              title={
-                <span id="about-title">
-                  About <span dir="auto">{community.name}</span>
-                </span>
-              }
-              icon={<FaCircleInfo aria-hidden="true" />}
-            />
-            <CardBody className="flex flex-col gap-4">
+            <CardBody className="flex flex-col gap-4 pt-5">
               <p dir="auto" className="whitespace-pre-line">
                 {community.description || 'No description yet.'}
               </p>

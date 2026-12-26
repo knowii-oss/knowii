@@ -18,7 +18,7 @@ import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Avatar, Button, buttonClasses, Card, RelativeTime, sentence } from '@/Components/ui';
+import { Avatar, Button, buttonClasses, Card, PageHeading, RelativeTime, sentence } from '@/Components/ui';
 import { ReportProfileButton } from '@/Components/Reports/ReportProfileButton';
 import { MemberTagList } from '@/Components/Members/MemberTagList';
 
@@ -90,9 +90,9 @@ export default function MemberPage({ community, spaceGroups, member, memberTags 
           <header className="flex items-center gap-4">
             <Avatar name={member.name} imageUrl={member.avatar_url} size="lg" />
             <div className="min-w-0">
-              <h1 dir="auto" id="member-name" className="text-2xl font-extrabold wrap-anywhere">
+              <PageHeading dir="auto" id="member-name">
                 {member.name}
-              </h1>
+              </PageHeading>
               <MemberTagList tags={memberTags} className="my-1" />
               {/* The headline (#1688) is plain text: never HTML, Markdown or a link. A long word breaks, and nothing is cut */}
               {member.headline && (

@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 import type { SpaceLockScreen } from '@knowii/common';
 import { COMMUNITY_ABOUT_URL, lockedSpaceEmoji, safeHttpUrl } from '@knowii/common';
 import { FaArrowUpRightFromSquare, FaLock } from 'react-icons/fa6';
-import { MarkdownContent } from '@/Components/ui';
+import { MarkdownContent, PageHeading } from '@/Components/ui';
 
 export interface LockScreenProps {
   lockScreen: SpaceLockScreen;
@@ -41,9 +41,15 @@ export function LockScreen({ lockScreen, communitySlug, headingLevel = 1, idPref
   return (
     <article aria-labelledby={titleId} className="flex flex-col gap-5">
       <header className="flex flex-col gap-2 border-b border-border pb-4">
-        <Title dir="auto" id={titleId} className="text-2xl font-extrabold break-words">
-          {lockScreen.title}
-        </Title>
+        {Title === 'h1' ? (
+          <PageHeading dir="auto" id={titleId}>
+            {lockScreen.title}
+          </PageHeading>
+        ) : (
+          <Title dir="auto" id={titleId} className="text-2xl font-extrabold break-words">
+            {lockScreen.title}
+          </Title>
+        )}
         {lockScreen.title !== space.name && (
           <p className="flex items-center gap-2 text-muted">
             {emoji !== '' && <span aria-hidden="true">{emoji}</span>}

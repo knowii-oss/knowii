@@ -70,7 +70,7 @@ export function ResourceDetails({ communitySlug, resource, shareUrl, onCaptureAg
 
       <header className="flex flex-col gap-2">
         <div className="flex items-start justify-between gap-2">
-          <h1 dir="auto" className="min-w-0 text-2xl font-extrabold wrap-anywhere">
+          <h1 dir="auto" className="min-w-0 text-2xl leading-7 font-extrabold tracking-tight wrap-anywhere sm:text-3xl sm:leading-9">
             {name}
           </h1>
           <ReportMenu target={{ kind: 'resource', cuid: resource.cuid, author: curator ?? null }} />

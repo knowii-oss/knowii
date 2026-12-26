@@ -31,7 +31,7 @@ export default function ForgotPasswordPage(props: Props) {
   return (
     <>
       <Head title="Forgot Password" />
-      <AuthenticationCard>
+      <AuthenticationCard title="Forgot password">
         <div className="mb-4 text-sm text-muted">Enter the email address of your account. We send you a link to choose a new password.</div>
 
         {props.status && (

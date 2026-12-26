@@ -38,7 +38,7 @@ export default function TwoFactorChallengePage() {
   return (
     <>
       <Head title="Two-factor authentication" />
-      <AuthenticationCard>
+      <AuthenticationCard title="Two-factor authentication">
         <p className="mb-4 text-sm text-muted">
           {recovery
             ? 'Enter one of your recovery codes. Each code works once.'

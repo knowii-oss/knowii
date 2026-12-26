@@ -24,18 +24,19 @@ import type { BreadcrumbItem } from '@/Components/ui';
 import {
   Button,
   Checkbox,
+  cn,
   ConfirmDialog,
   Dialog,
   Divider,
+  focusTargetClasses,
   FormField,
   InputError,
   InputLabel,
-  SegmentedControl,
-  TextInput,
-  cn,
-  focusTargetClasses,
   neighbourOf,
+  PageHeading,
+  SegmentedControl,
   sentence,
+  TextInput,
   useFocusAfterRemoval,
 } from '@/Components/ui';
 
@@ -209,7 +210,14 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
   };
 
   return (
-    <AppLayout contentWidth="form" browserPageTitle="API tokens" breadcrumbItems={breadcrumbItems} breadcrumbHome={breadcrumbHome()}>
+    <AppLayout
+      contentWidth="form"
+      browserPageTitle="API tokens"
+      breadcrumbItems={breadcrumbItems}
+      breadcrumbHome={breadcrumbHome()}
+      titleInContent
+    >
+      <PageHeading className="mb-6">API tokens</PageHeading>
       <ActionProofNotice proof={actionProof} />
       <FormSection
         onSubmit={(event) => {

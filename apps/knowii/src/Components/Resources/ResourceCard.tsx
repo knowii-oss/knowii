@@ -10,6 +10,10 @@ import { ResourceTypeIcon } from './ResourceTypeIcon';
 export interface ResourceCardProps {
   resource: CommunityResource;
   href: string;
+  /**
+   * The level of the name: under the title of a card (the default), or right under the title of the page
+   */
+  titleAs?: 'h2' | 'h3';
 }
 
 /**
@@ -17,7 +21,7 @@ export interface ResourceCardProps {
  * ("Beginner · Article", #1592). The cover comes from the Knowii origin (ADR 0016); it is decorative, the name says what
  * the resource is.
  */
-export function ResourceCard({ resource, href }: ResourceCardProps) {
+export function ResourceCard({ resource, href, titleAs: Title = 'h3' }: ResourceCardProps) {
   const name = resource.name || resource.resource.name;
   const description = resource.description || resource.resource.description;
   const externalUrl = safeHttpUrl(resource.resource.url);
@@ -31,7 +35,7 @@ export function ResourceCard({ resource, href }: ResourceCardProps) {
     <div className="flex h-full items-start gap-3 rounded-lg border border-border bg-well p-3 transition-colors hover:border-overlay/40">
       {cover && <img src={cover} alt="" loading="lazy" className="h-16 w-24 shrink-0 rounded-md bg-overlay/10 object-cover" />}
       <Link href={href} preserveState={true} className="min-w-0 grow rounded">
-        <h3 className="flex items-center gap-2 text-base font-bold">
+        <Title className="flex items-center gap-2 text-base font-bold">
           {/* The line under the description names the type */}
           <span aria-hidden="true" className="shrink-0">
             <ResourceTypeIcon type={resource.type} className="text-sm text-muted" />
@@ -39,7 +43,7 @@ export function ResourceCard({ resource, href }: ResourceCardProps) {
           <span dir="auto" className="min-w-0 wrap-anywhere">
             {name}
           </span>
-        </h3>
+        </Title>
         {description && (
           <p dir="auto" className="my-1 line-clamp-2 text-sm text-muted">
             {description}

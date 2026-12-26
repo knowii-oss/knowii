@@ -6,6 +6,7 @@ import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { LockScreenForm } from '@/Components/Spaces/LockScreenForm';
 import type { BreadcrumbItem } from '@/Components/ui';
+import { PageHeading } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with SpaceLockScreenController::edit
@@ -50,9 +51,9 @@ export default function LockScreenEditorPage({ community, space, spaceGroups, lo
     >
       <CommunityShell community={community} spaceGroups={spaceGroups} activeSpaceCuid={space.cuid}>
         <div className="flex flex-col gap-6">
-          <h1 className="text-2xl font-extrabold wrap-anywhere">
+          <PageHeading>
             Lock screen of <span dir="auto">{space.name}</span>
-          </h1>
+          </PageHeading>
           <LockScreenForm community={community} space={space} lockScreen={lockScreen} canShowLocked={canShowLocked} />
         </div>
       </CommunityShell>

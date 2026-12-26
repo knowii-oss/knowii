@@ -52,7 +52,13 @@ export default function ErrorPage({ status }: Props) {
 
   if (signedIn) {
     return (
-      <AppLayout browserPageTitle={texts.title} breadcrumbHome={breadcrumbHome()} contentWidth="form">
+      <AppLayout
+        browserPageTitle={texts.title}
+        breadcrumbItems={[{ label: texts.title }]}
+        breadcrumbHome={breadcrumbHome()}
+        titleInContent
+        contentWidth="form"
+      >
         {panel}
       </AppLayout>
     );

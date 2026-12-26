@@ -11,7 +11,7 @@ import { MessageWindow } from '@/Components/Moderation/MessageWindow';
 import { ModerationDecisionForm } from '@/Components/Moderation/ModerationDecisionForm';
 import { caseDate, caseTitle, copiedOn, goneText, MODERATION_WORDS, stateLine } from '@/Components/Moderation/moderation-words';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { sentence, useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
+import { PageHeading, sentence, useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with ModerationCasePageController::show
@@ -79,7 +79,7 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
       <CommunityShell community={community} spaceGroups={spaceGroups} contentWidth="readable">
         <div className="flex flex-col gap-8">
           <div className="flex flex-col gap-2">
-            <h1 className="text-2xl font-extrabold wrap-anywhere">{title}</h1>
+            <PageHeading>{title}</PageHeading>
             {/* The form says it next to "Save decision" while it is there */}
             {notice !== null && (!isOpen || gone) && (
               <p

@@ -12,7 +12,7 @@ import CreateCommunityDialog from '@/Components/Communities/CreateCommunityDialo
 import { FaHome, FaSearch } from 'react-icons/fa';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Button, CardGroup, Select, TextInput } from '@/Components/ui';
+import { Button, CardGroup, PageHeading, Select, TextInput } from '@/Components/ui';
 
 const visibilityFilterOptions = communityVisibilityOptions.map((option) => ({
   value: option.visibility,
@@ -89,11 +89,11 @@ export default function DashboardPage(props: Props) {
   return (
     <>
       <AppLayout browserPageTitle="Dashboard" breadcrumbItems={breadcrumbItems}>
-        <h1 className="sr-only">Dashboard</h1>
+        <PageHeading className="mb-4 md:mb-6">Dashboard</PageHeading>
         <div className="mb-8 empty:hidden">
           <GettingStartedCard card={props.gettingStarted} />
         </div>
-        <h2 className="mb-6 text-center text-2xl font-extrabold sm:text-left">My Communities</h2>
+        <h2 className="mb-4 text-lg font-extrabold md:text-xl">My Communities</h2>
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-center md:justify-start">
           <TextInput
             type="search"

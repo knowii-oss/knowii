@@ -9,7 +9,7 @@ import { JoinCommunity } from '@/Components/Communities/JoinCommunity';
 import { NextEvents } from '@/Components/Events/NextEvents';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Avatar, Card, CardBody, CardHeader, RelativeTime } from '@/Components/ui';
+import { Avatar, Card, CardBody, CardHeader, PageHeading, RelativeTime } from '@/Components/ui';
 
 interface Props {
   // The public shape: no member count, no rights, no settings (#1485)
@@ -35,9 +35,9 @@ export default function PublicCommunityPage({ community, spaceGroups, newestPost
       <CommunityShell community={community} spaceGroups={spaceGroups} contentWidth="readable">
         <div className="flex flex-col gap-6">
           <section aria-labelledby="community-name" className="flex flex-col gap-3">
-            <h1 id="community-name" dir="auto" className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+            <PageHeading id="community-name" dir="auto">
               {community.name}
-            </h1>
+            </PageHeading>
             {community.description && (
               <p dir="auto" className="text-base text-muted">
                 {community.description}

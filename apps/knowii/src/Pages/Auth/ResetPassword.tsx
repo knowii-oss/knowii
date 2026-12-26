@@ -46,7 +46,7 @@ export default function ResetPasswordPage(props: Props) {
     <>
       <Head title="Reset Password" />
 
-      <AuthenticationCard>
+      <AuthenticationCard title="Reset password">
         <form ref={fields} onSubmit={submit}>
           {/* Email */}
           <FormField id="email" className="mt-4" label="Email" error={form.errors.email}>

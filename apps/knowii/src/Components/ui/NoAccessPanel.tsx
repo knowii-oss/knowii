@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useId } from 'react';
 import { cn } from './cn';
+import { PageHeading } from './PageHeading';
 
 export interface NoAccessPanelProps {
   /**
@@ -39,9 +40,7 @@ export function NoAccessPanel({ icon, title, reason, children, className }: NoAc
           {icon}
         </div>
       )}
-      <h1 id={headingId} className="text-2xl font-extrabold tracking-tight break-words sm:text-3xl">
-        {title}
-      </h1>
+      <PageHeading id={headingId}>{title}</PageHeading>
       <p className="max-w-prose text-base break-words text-muted">{reason}</p>
       {children && <div className="flex max-w-full min-w-0 flex-col items-start gap-3 break-words">{children}</div>}
     </section>

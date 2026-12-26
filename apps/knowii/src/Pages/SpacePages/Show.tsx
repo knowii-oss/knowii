@@ -243,7 +243,7 @@ export default function SpacePage(props: Props) {
                   </>
                 )}
               </p>
-              <h1 dir="auto" className="text-2xl font-extrabold max-md:order-first">
+              <h1 dir="auto" className="text-2xl leading-7 font-extrabold tracking-tight max-md:order-first sm:text-3xl sm:leading-9">
                 {page.title}
               </h1>
               <p className="text-xs wrap-anywhere text-muted">

@@ -34,7 +34,7 @@ export default function ConfirmPasswordPage() {
     <>
       <Head title="Confirm Password" />
 
-      <AuthenticationCard>
+      <AuthenticationCard title="Confirm password">
         <div className="mb-4 text-sm text-muted">For your security, confirm your password to continue.</div>
 
         <form ref={fields} onSubmit={submit}>
