@@ -60,6 +60,8 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
   const waiting = useRef(new Map<string, { step: ProgramStep; done: boolean }>());
   const isRunning = useRef(false);
   const goal = useRef<string | null>(null);
+  // The visit of the next page, while it loads
+  const leaving = useRef<{ cancel: () => void } | null>(null);
   // The program of the last answer, for the wishes that come between two renders
   const stored = useRef(program);
   useEffect(() => {
@@ -135,13 +137,24 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
     if (href === null) {
       setGoingOn(null);
     } else {
-      router.visit(href, { onFinish: () => mounted.current && setGoingOn(null) });
+      router.visit(href, {
+        onCancelToken: (token) => {
+          leaving.current = token;
+        },
+        onFinish: () => {
+          leaving.current = null;
+          if (mounted.current) {
+            setGoingOn(null);
+          }
+        },
+      });
     }
   };
   const ask = (one: ProgramStep, done: boolean) => {
     if (!done) {
       // The person stays with this step
       goal.current = null;
+      leaving.current?.cancel();
       setGoingOn(null);
       setOpenedCuid(null);
     }
