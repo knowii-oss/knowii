@@ -14,7 +14,7 @@ import { notificationHref } from './notification-link';
 import { threadOf } from './notification-thread';
 import { useNotifications } from './NotificationsProvider';
 import type { NotificationsChange } from './NotificationsProvider';
-import { useNotificationFeed } from './use-notification-feed';
+import { linesThatLeft, useNotificationFeed } from './use-notification-feed';
 
 // A line that was visible for one second is seen (design 6.1)
 export const SEEN_AFTER_MS = 1000;
@@ -24,6 +24,8 @@ export const UNDO_MS = 8000;
 export const SAME_PAGE_JUMP_DELAY_MS = 260;
 // The events that this tab caused are not news
 const OWN_CHANGE_MS = 5000;
+// Events load "Following" again once in this time at most
+const FOLLOWING_EVERY_MS = 2000;
 const SKELETON_LINES = 4;
 const FOLLOWING_SKELETON_LINES = 2;
 
@@ -63,6 +65,8 @@ interface MuteState {
 function markOwnChange(changes: Map<string, number>, cuid: string): void {
   changes.set(cuid, Date.now());
 }
+
+type Feed = ReturnType<typeof useNotificationFeed>;
 
 type FocusRequest = { cuid: string } | 'heading' | 'following-heading' | 'needs-you-heading';
 
@@ -245,6 +249,15 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
     };
   }, [unseenKey, main.status, refreshCount]);
 
+  // Lines that left go, unless the focus is on them: "Done on another device" until it leaves (`leaveLine`)
+  const takeAway = useCallback((feed: Feed, left: Notification[]) => {
+    const withFocus = left.filter((item) => lineElements.current.get(item.cuid)?.contains(document.activeElement));
+    if (withFocus.length > 0) {
+      setDoneElsewhere((current) => new Set([...current, ...withFocus.map((item) => item.cuid)]));
+    }
+    left.filter((item) => !withFocus.includes(item)).forEach((item) => feed.remove(item.cuid));
+  }, []);
+
   // The server changed something (an event, a reconnection): lines that arrived wait behind "N new. Show"; a line that
   // left (done on another device, deleted) goes, unless the focus is on it; a line that says something else now changes in its
   // place
@@ -267,20 +280,12 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
       setIncoming(added.length > 0 ? { items: added, fresh, nextOffset: result.data.pagination.nextOffset } : null);
       main.refreshKnown(fresh, isOwn);
 
-      const kept = new Set(fresh.map((item) => item.cuid));
-      const left = itemsRef.current.filter((item) => !kept.has(item.cuid) && !isOwn(item.cuid));
-      const toRemove: string[] = [];
-      const toKeep: string[] = [];
-      left.forEach((item) => {
-        const element = lineElements.current.get(item.cuid);
-        (element?.contains(document.activeElement) ? toKeep : toRemove).push(item.cuid);
-      });
-      if (toKeep.length > 0) {
-        setDoneElsewhere((currentSet) => new Set([...currentSet, ...toKeep]));
-      }
-      toRemove.forEach((cuid) => main.remove(cuid));
+      takeAway(
+        main,
+        linesThatLeft(itemsRef.current, fresh, result.data.pagination.nextOffset).filter((item) => !isOwn(item.cuid)),
+      );
     },
-    [main],
+    [main, takeAway],
   );
 
   // "Following" never announces a new line. The lines that it shows change and leave as the lines of "Needs you" do
@@ -297,11 +302,10 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
     }
     const isOwn = (cuid: string) => Date.now() - (ownChanges.current.get(cuid) ?? -Infinity) < OWN_CHANGE_MS;
     following.refreshKnown(result.data.items, isOwn);
-    const kept = new Set(result.data.items.map((item) => item.cuid));
-    shown
-      .slice(0, 100)
-      .filter((item) => !kept.has(item.cuid) && !isOwn(item.cuid) && !lineElements.current.get(item.cuid)?.contains(document.activeElement))
-      .forEach((item) => following.remove(item.cuid));
+    takeAway(
+      following,
+      linesThatLeft(shown, result.data.items, result.data.pagination.nextOffset).filter((item) => !isOwn(item.cuid)),
+    );
   };
   const applyChangeRef = useRef(applyChange);
   const applyChangeToFollowingRef = useRef(applyChangeToFollowing);
@@ -313,10 +317,24 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
     if (main.status !== 'ready') {
       return;
     }
-    return subscribe((change) => {
-      void applyChangeRef.current(change);
+    // "Following" can wait: many events in a short time give one request in FOLLOWING_EVERY_MS, and one after the last event
+    let followingAt = -Infinity;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const askFollowing = () => {
+      timer = null;
+      followingAt = Date.now();
       void applyChangeToFollowingRef.current();
+    };
+    const stop = subscribe((change) => {
+      void applyChangeRef.current(change);
+      timer ??= setTimeout(askFollowing, Math.max(0, followingAt + FOLLOWING_EVERY_MS - Date.now()));
     });
+    return () => {
+      stop();
+      if (timer) {
+        clearTimeout(timer);
+      }
+    };
   }, [main.status, subscribe]);
 
   const showIncoming = () => {
@@ -431,7 +449,7 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
       next.delete(notification.cuid);
       return next;
     });
-    main.remove(notification.cuid);
+    [main, following].forEach((feed) => feed.remove(notification.cuid));
   };
 
   // A line left by a button: the focus goes to the next line, else the line before, else the heading of its list

@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
+import type { Notification } from '@knowii/common';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
 import { failure, makeFollowing, makeNotification, page, spyOnFollowApi, spyOnNotificationApi } from '@/test-utils/notifications';
 import { NotificationBell } from './NotificationBell';
-import { NotificationsProvider } from './NotificationsProvider';
+import { NOTIFICATION_DEBOUNCE_MS, NotificationsProvider } from './NotificationsProvider';
 import { UNDO_MS } from './NotificationsPanel';
 
 vi.mock('@inertiajs/react', () => ({
@@ -187,6 +188,119 @@ describe('"Following" in the Notifications panel (#1497)', () => {
       expect(await within(followingSection()).findByText(/2 new replies in First/)).toBeInTheDocument();
       await waitFor(() => expect(within(followingSection()).queryByText(/Second/)).toBeNull());
       expect(within(followingSection()).queryByText(/Third/)).toBeNull();
+    });
+
+    describe('while events come', () => {
+      /**
+       * Opens the panel. The returned function: the server has this list now, and says so
+       */
+      async function openWithEvents() {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        renderBell();
+        fireEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
+        await wait(100);
+        return async (items: Notification[], nextOffset: number | null = null) => {
+          api.following.mockResolvedValue(page(items, nextOffset));
+          emitSocketEvent('user.u1', 'notifications.changed', { notification_cuid: null, community_cuid: 'c1' });
+          await wait(NOTIFICATION_DEBOUNCE_MS + 50);
+        };
+      }
+      const wait = (milliseconds: number) =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(milliseconds);
+        });
+      // What the page still waits for ends with the time of the test
+      afterEach(() => wait(1000));
+      const single = (cuid: string, changes: Partial<Notification> = {}) => makeFollowing(cuid, { title: `Thread ${cuid}.`, ...changes });
+
+      it('asks once at the start of two seconds and once at their end, however many events come', async () => {
+        const lines = [single('a'), single('b')];
+        api.following.mockResolvedValue(page(lines));
+        const change = await openWithEvents();
+        expect(api.following).toHaveBeenCalledTimes(1);
+
+        await change(lines);
+        expect(api.following).toHaveBeenCalledTimes(2);
+        await change(lines);
+        await change(lines);
+        await change([single('b')]);
+        expect(api.following).toHaveBeenCalledTimes(2);
+
+        await wait(2000);
+        expect(api.following).toHaveBeenCalledTimes(3);
+        expect(within(followingSection()).queryByText(/Thread a\./)).toBeNull();
+        await wait(10_000);
+        expect(api.following).toHaveBeenCalledTimes(3);
+      });
+
+      it('asks nothing when it shows no line', async () => {
+        const change = await openWithEvents();
+        await change([single('a')]);
+
+        expect(api.following).toHaveBeenCalledTimes(1);
+      });
+
+      it('asks nothing after the panel closed', async () => {
+        const lines = [single('a')];
+        api.following.mockResolvedValue(page(lines));
+        const change = await openWithEvents();
+        await change(lines);
+        await change(lines);
+        fireEvent.keyDown(document.getElementById('notifications-heading') as HTMLElement, { key: 'Escape' });
+        await wait(3000);
+
+        expect(screen.queryByRole('region', { name: 'Notifications' })).toBeNull();
+        expect(api.following).toHaveBeenCalledTimes(2);
+      });
+
+      it('keeps the lines that newer ones moved to the next page, and drops one that left', async () => {
+        const at = (hour: number) => ({ updated_at: new Date(Date.UTC(2026, 10, 15, hour)) });
+        const lines = Array.from({ length: 20 }, (_, index) => single(`t${index + 1}`, at(20 - index)));
+        api.following.mockResolvedValue(page(lines));
+        const change = await openWithEvents();
+        const count = () => within(followingSection()).getAllByText(/Thread t\d+\./).length;
+
+        const arrived = [single('new-2', at(23)), single('new-1', at(22))];
+        await change([...arrived, ...lines.slice(0, 18)], 20);
+        expect(count()).toBe(20);
+
+        await change([...arrived, ...lines.slice(0, 4), ...lines.slice(5, 19)], 20);
+        await wait(2000);
+        expect(count()).toBe(19);
+        expect(within(followingSection()).queryByText(/Thread t5\./)).toBeNull();
+      });
+
+      it('keeps a line that has the focus when another device marks it done, until the focus leaves it', async () => {
+        api.following.mockResolvedValue(page([single('a'), single('b')]));
+        const change = await openWithEvents();
+        act(() =>
+          within(lineOf(/Thread a\./))
+            .getByRole('link')
+            .focus(),
+        );
+
+        await change([single('b')]);
+        expect(within(lineOf(/Thread a\./)).getByText('Done on another device')).toBeInTheDocument();
+        expect(within(lineOf(/Thread a\./)).getByRole('link')).toHaveFocus();
+
+        act(() =>
+          within(lineOf(/Thread b\./))
+            .getByRole('link')
+            .focus(),
+        );
+        expect(within(followingSection()).queryByText(/Thread a\./)).toBeNull();
+        expect(within(followingSection()).getByText(/Thread b\./)).toBeInTheDocument();
+      });
+
+      it('leaves a line alone while the member stops the thread', async () => {
+        api.following.mockResolvedValue(page([single('a'), single('b')]));
+        follow.stopPost.mockReturnValue(new Promise(() => undefined));
+        const change = await openWithEvents();
+        fireEvent.click(within(lineOf(/Thread a\./)).getByRole('button', { name: /^Stop following/ }));
+
+        await change([single('b')]);
+        expect(within(followingSection()).getByText(/Thread a\./)).toBeInTheDocument();
+      });
     });
 
     it('shows an error with "Retry Following" that loads again, without touching "Needs you"', async () => {

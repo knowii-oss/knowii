@@ -350,7 +350,7 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
 
   // After a change, the pop-up follows its lines. A new row of level 0 or 1 that the member did not see: say who and what, once
   // (the count is never announced). The pop-up stays for level 1
-  const lookAtList = useCallback(
+  const lookOnce = useCallback(
     async (cuids: string[]) => {
       const looked = popupLines();
       if (cuids.length === 0 && looked.length === 0) {
@@ -384,6 +384,24 @@ export function NotificationsProvider({ userCuid, children }: { userCuid: string
       seeArrivals();
     },
     [announce, followPopupLines, isOnPage, popupLines, seeArrivals, showPopup],
+  );
+
+  // A line can go while the request for its arrival is on its way: at that moment no pop-up is there to follow. So an event
+  // that comes during a request looks again after the last one
+  const looking = useRef(0);
+  const lookAgain = useRef(false);
+  const lookAtList = useCallback(
+    async (cuids: string[]) => {
+      lookAgain.current ||= looking.current > 0;
+      looking.current += 1;
+      await lookOnce(cuids);
+      while (looking.current === 1 && lookAgain.current) {
+        lookAgain.current = false;
+        await lookOnce([]);
+      }
+      looking.current -= 1;
+    },
+    [lookOnce],
   );
 
   const notify = useCallback(

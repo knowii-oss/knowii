@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Constants;
+use App\Enums\KnowiiCommunityVisibility;
 use App\Http\Resources\UserProfileResource;
 use App\Models\Community;
 use App\Models\CommunityMember;
@@ -16,6 +17,7 @@ use App\Support\Newsletter;
 use App\Support\OpenIdConnect;
 use App\Support\SecretAddresses;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Middleware;
@@ -121,11 +123,14 @@ class HandleInertiaRequests extends Middleware
             $userProfile = UserProfile::query()->where('user_id', $user->id)->first();
             $retVal['userProfile'] = $userProfile === null ? null : static fn () => UserProfileResource::make($userProfile)->resolve($request);
             // The bell shows the name of the community on each notification when the member is in more than one (#1484). The owner
-            // of a community has no row of member there, and counts once also with one
+            // of a community has no row of member there, and counts once also with one. The personal community of an account is
+            // its own place, not a community that it shares: it does not count, as in "My events"
             // The closure keeps the user of this moment: a later middleware can change who the request answers for
             $retVal['communityCount'] = fn () => Community::query()
-                ->where('owner_id', $user->id)
-                ->orWhereIn('id', CommunityMember::query()->where('user_id', $user->id)->select('community_id'))
+                ->where('visibility', '!=', KnowiiCommunityVisibility::Personal)
+                ->where(static fn (Builder $mine) => $mine
+                    ->where('owner_id', $user->id)
+                    ->orWhereIn('id', CommunityMember::query()->where('user_id', $user->id)->select('community_id')))
                 ->count();
         }
 
