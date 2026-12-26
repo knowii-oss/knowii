@@ -6,6 +6,8 @@ A program is a guided path through what a community already has: an outcome, som
 
 Sections 1 to 10 are complete and ready to build. Section 11 has the model of cohorts and rooms only, deep enough to show that the first version blocks nothing of them.
 
+Two parts have their own design, [Free preview, and "Join" from a link](free-preview.md) (accepted 2026-12-26, not built yet): some lessons that a person can try without access (#1881), and the way from a link to a program into an open community (#1883). A line that starts with "With the free preview" or "With #1883" below says what they change here once they are built.
+
 Decided by the owner, and respected here:
 
 1. The first version serves the member who does not know where to start. The managers get only the tools that this page needs. Cohorts come second.
@@ -67,6 +69,8 @@ The code uses the same words. The row of a member who started a program is an en
 4. The state of a step comes from its target, never from the program.
 5. The server decides what a person sees of a step (section 5.2).
 6. A member opens any open step in any order.
+
+With the free preview, a page and a lesson get a reading rule of their own, `PagePolicy::view`: the rule of the space, or the mark "Free preview" on the page ([ADR 0086](../../adr/0086-a-page-can-be-a-free-preview-by-its-own-reading-rule.md)). Point 1 then asks this rule for a page. The rule "it never opens them" stays: the mark is on the lesson, not on the step.
 
 ## 3. The data model
 
@@ -283,6 +287,10 @@ The editor says beside the title of a step: "Everyone who sees this page reads t
 | Member export            | Their own rows                                  | The same, without the titles they cannot read | -                                                                           |
 | Community export         | The programs, no progress of a member           | -                                             | -                                                                           |
 
+With the free preview, a free lesson is an open step for every member, and `?program=` also gives the outline to a person who tries: a member who did not start the published program and whom its door does not let in. When a whole course is the step and it is closed, a free lesson in it does not open the step, and the program is not beside that lesson ([free-preview.md](free-preview.md), sections 2 and 5).
+
+With #1883, a person who is not a member of an open community gets a page with the name of the community and "Join" at the address of a program, the same for a published program, a draft and an unknown one ([free-preview.md](free-preview.md), section 13).
+
 The names of the groups of a door are never in an answer to a member: they are for the people with `viewAccessGroups` (`app/Policies/CommunityPolicy.php:183`).
 
 ## 6. The screens
@@ -323,11 +331,13 @@ With one stage there is no number, no stage title and no result: the outcome say
 | Started                       | "Continue", "Next:" with the title and the time of the next step, "5 of 12 steps done", and "On 14 January: First live session" when an event is next in the path but did not start                                                                                                                                                      |
 | At an end without a candidate | The words of 4.3, then "You now have:" with the results of the done stages as one list, then "What comes next"                                                                                                                                                                                                                           |
 | Completed                     | "You completed this program on 3 March.", the same list and "What comes next". With new steps: "2 steps are new since then." and "Continue". Any other step to do, for example one that the person took back or one that a manager made required, is not new: "1 step is left." With both: "3 steps are left. 1 step is new since then." |
-| Outside the door              | "This program is not open for you yet.", then the offer as a link, or "Ask the team", a link to the page "About". When some steps are open: "You can already open 4 of the 12 steps."                                                                                                                                                    |
+| Outside the door              | "This program is not open for you yet." when no step is open, then the offer as a link, or "Ask the team", a link to the page "About". When some steps are open, in the place of that sentence: "You can already open 4 of the 12 steps."                                                                                                |
 | Archived                      | "This program is not kept up to date any more.", and "Continue" for a person who started                                                                                                                                                                                                                                                 |
 | Manager                       | The action of a member, and above the title "Published" or "Draft" with "Only the team sees it.", and "Edit" (S3)                                                                                                                                                                                                                        |
 
 The offer never says that it opens the closed steps. Its words come from the managers.
+
+For a person outside the door of a published program, S7 makes "Try the first lesson" the one primary button when a lesson or a page is open for them, with the offer, "How to get access" or "Ask the team" as the secondary button beside it. The variants, the label "Free preview" and the end of the last free lesson are in [free-preview.md](free-preview.md), 9.3 to 9.5.
 
 **A step** is one row: a circle with its number, its title as a link, its type and time ("Lesson, 10 min"). A web address has its host in the place of the type ("example.com, 10 min"). An open row ends with a chevron, or with an arrow when it opens in a new tab: both are hidden from screen readers. A closed step has a lock in the place of the number, and keeps its place in the count. An optional step has no number. From S4 the circle is the control "Mark as done" for a person who started: it shows a check when the pointer or the focus is on it, it is 44 px to touch with 8 px between it and the link, and its name is "Mark as done: Read the guide". "Undo" is the same control. After a web address opened in its new tab, its row says "Did it? Press its number." When a manager took the step out or closed it meanwhile, a press says so ("This step is not in the program any more."), the page loads the program again, and the focus goes to "Steps". A course adds "3 of 8 lessons done", an event its date in the time zone of the person, an optional step its "Only if ..." line. A link opens in a new tab and says so.
 
@@ -415,6 +425,8 @@ After "Go on editing", "See what changed" stays in the bar until the next save t
 | Stops the publication (S3, S5)   | "Say what the person has at the end." "Add a step." "Stage 2 has no required step." "Stage 2 has no title." "Write the result of stage 2." "1 step lost its page." "Choose at least one group, or open the program to every member."                                   |
 | Stops nothing (S7)               | "Step 4 is not open for the people of Gold: it is in a space for other groups." "3 steps have no minutes, so the page shows no total." "The first step takes 90 min. A first step of 30 min or less gets more people going." The lines of 3.6 about events and courses |
 | Asks before the publication (S7) | "Nobody who starts by the door can complete this program: step 4 and step 9 are closed for them."                                                                                                                                                                      |
+
+With the free preview, the row of a lesson has the switch "Free preview", the editor has "Make the first 3 steps free" and the view "Without access", and the check has three more lines ([free-preview.md](free-preview.md), 9.1 and 9.2). S7 asks one method whether a step is open for a group, so that a free lesson is open for each of them.
 
 The access is computed for each group of the door alone: a step is open for a group when its space is public or for the members, or when the space or its space group has this group. For a step that the manager cannot open there is one line and no reason: "You cannot open step 4, so this check says nothing about it." The check runs at each opening of the editor.
 
@@ -560,6 +572,8 @@ Only the person reads it. `config/retention.php` gets a comment: this data lives
 | 14  | "Continue" moves only when the person moves                                      | A partial reload of step 2 leaves the pointer at step 9. An event to come is passed                                                                                               |
 | 15  | A mark is the person's own to take away                                          | After they leave the program, and when the step is closed                                                                                                                         |
 
+The free preview has its own rules and tests ([free-preview.md](free-preview.md), section 12), and so has "Join" from a link (13.5). Rule 11 then also lets a person who tries see the outline (5.3).
+
 ## 10. The people, step by step
 
 The release test of the first version walks these, at 360 px and at 1920 px.
@@ -637,12 +651,14 @@ One branch each, in this order: S1, S2, S3, S4, S6, S5, S7, S8. S6 comes before 
 7. **S7, the check, the door and the offer** (M): `ProgramCheck`, `access_group_program`, the page of the person outside. Tests: each line of the check, the names of the groups, the last group of a door.
 8. **S8, "Your programs" and "What comes next"** (S): the page, the card of the home, the dashboard, the main menu, the links, the archive, the order of the catalog. The words for a program that goes while its page is open (6.6, point 6). Tests: two communities, a link to a draft is not shown, the queries.
 
+The free preview and "Join" from a link have their slices in [free-preview.md](free-preview.md), section 14: J (S, #1883) goes with S7 or alone, P1 (M, a free lesson) after S5, then P2a (M, the member who tries) and P2b (M, the tools of the creator) after S7 and P1.
+
 After S4, a team can give one real path to one real member, and after S6 the program goes with them from step to step. S1 to S8 are the first version.
 
 ## 13. Later, and where each attaches
 
 1. **A program as the landing after a join.** The setting "New members" names a program beside a space, and `Landing::afterJoin` sends the member to its page when they can start it.
-2. **Visitors.** A switch on each program, `shown_to_visitors`, off by default, in a community with a public page (`PublicCommunity::exists`, asked at each read). A visitor sees the promise, the stages, the results and the offer, with the steps in public spaces open and the others as in 5.2, without a lock screen. An event that is over shows its date and counts, so the page says nothing about a replay. The action is "Join to start this program", and the join comes back to it: the page joins the group `auth.optional`, `Landing::ROUTES` and the target rule of `Landing`. The page follows the setting for search engines. #1811 decides the locked spaces for visitors.
+2. **Visitors.** A switch on each program, `shown_to_visitors`, off by default, in a community with a public page (`PublicCommunity::exists`, asked at each read). A visitor sees the promise, the stages, the results and the offer, with the steps in public spaces open and the others as in 5.2, without a lock screen. An event that is over shows its date and counts, so the page says nothing about a replay. The action is "Join to start this program", and the join comes back to it: the page joins the group `auth.optional`, `Landing::ROUTES` and the target rule of `Landing`. The page follows the setting for search engines. #1811 decides the locked spaces for visitors. The free lessons for visitors come at the same time, as a second choice on the lesson ([free-preview.md](free-preview.md), section 15).
 3. **Counts for the managers.** How many people started, completed, and did each step. From 10 people, rounded down to a multiple of 5, computed once a day. No name, list, filter, export or date. They hold only the people who started after the page said, under "Start this program": "The team sees rounded numbers, without names." The privacy policy says the same.
 4. **"Ask for access"**, with a queue: with #838, one queue and two doors. It is the first design after this one.
 5. **An archived program with a link to the new one**: `replaced_by_id`, cleared by "Publish again".
@@ -687,6 +703,8 @@ Decided here. The owner can overrule each one.
 22. The window says the end one time. The top of the page says it with the day. When the top is out of the window at the last mark, a line under the list says it too: "You completed this program. You now have: ..." with "See the other programs", or "You did everything that is open for you." with "How to get access". When both are out of the window, a message says it. A screen reader always gets the line. The page does not scroll, and the focus stays on the number (6.2, #1864).
 23. An undo takes the day of the completion back within 24 hours only (4.2, #1864). Refused: at any time, because a person who takes a mark back a year later would lose the day.
 
+The choices about the free preview and about "Join" from a link are in [free-preview.md](free-preview.md), section 16.
+
 ## 15. The existing issues
 
 | Issue | Title in short                                     | What happens                                                                                                                                                             |
@@ -718,3 +736,5 @@ Decided here. The owner can overrule each one.
 | #1811 | Lock screen for visitors                           | Linked: it decides the rule for visitors for both                                                                                                                        |
 | #1837 | Take a course along                                | Linked: a program uses the same export, for the steps that the person reads                                                                                              |
 | #1838 | Library of templates by the members                | Linked: an item can become a kind of step later                                                                                                                          |
+| #1881 | Free preview lessons                               | Its own design: [free-preview.md](free-preview.md)                                                                                                                       |
+| #1883 | "Join" from a link to a program                    | The same design, section 13                                                                                                                                              |
