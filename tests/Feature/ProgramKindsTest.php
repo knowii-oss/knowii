@@ -67,11 +67,14 @@ function kindEvent(string $state): array
 {
     return match ($state) {
         'to come' => ['starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHour()],
-        'now' => ['starts_at' => now(), 'ends_at' => now()->addHour()],
+        // It started a while ago
+        'now' => ['starts_at' => now()->subMinutes(30), 'ends_at' => now()->addHour()],
         'replay' => ['starts_at' => now()->subWeek(), 'ends_at' => now()->subWeek()->addHour(), 'replay_url' => 'https://example.com/'.KIND_SECRET],
         'over' => ['starts_at' => now()->subWeek(), 'ends_at' => now()->subWeek()->addHour()],
         'cancelled' => ['starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHour(), 'state' => KnowiiEventState::Cancelled],
-        'draft', 'deleted' => ['starts_at' => now()->subWeek(), 'ends_at' => now()->subWeek()->addHour(), 'state' => $state === 'draft' ? KnowiiEventState::Draft : KnowiiEventState::Published],
+        // To come, as most drafts: no other rule takes it out of the count
+        'draft' => ['starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHour(), 'state' => KnowiiEventState::Draft],
+        'deleted' => ['starts_at' => now()->subWeek(), 'ends_at' => now()->subWeek()->addHour()],
         default => ['starts_at' => now(), 'ends_at' => now()->addHour()],
     };
 }
@@ -179,6 +182,20 @@ function programStepCases(): array
     $cases = json_decode((string) file_get_contents(dirname(__DIR__, 2).'/apps/knowii/src/Components/Programs/step-cases.json'), true, flags: JSON_THROW_ON_ERROR);
 
     return array_combine(array_column($cases, 'case'), array_map(static fn (array $case): array => [$case], $cases));
+}
+
+/**
+ * The steps that count for this person, in a list and in the path
+ *
+ * @return array{int, int}
+ */
+function kindTotals(string $role = 'member'): array
+{
+    $read = static fn (): Collection => Program::query()->whereKey(test()->program->id)->with('community')->get();
+    ProgramPaths::counts(kindMember($role), $list = $read());
+    ProgramPaths::load(kindMember($role), $path = $read(), $role !== 'member');
+
+    return [$list->sole()->counts->steps, $path->sole()->counts->steps];
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -296,6 +313,24 @@ test('"Continue" passes a draft for the people who write the program too, whatev
     expect(kindSteps('owner')[$draft->cuid])->can_open->toBeTrue()->counts->toBeFalse()
         ->and(kindCall('GET', role: 'owner')->json('data.progress.next_step'))->toBe($page->cuid);
 })->with(['to come', 'now', 'replay', 'over']);
+
+test('a draft to come does not count for a writer who sees it, in the path and in a list', function () {
+    kindStep('event', 'draft');
+    kindStep('page');
+    expect(kindTotals('owner'))->toBe([1, 1]);
+});
+
+test('the mark of another person changes no total', function () {
+    kindDone(kindStep('event', 'over'), 'owner');
+    kindStep('page');
+    expect(kindTotals())->toBe([1, 1]);
+});
+
+test('an event that started a while ago and runs now counts, in the path and in a list', function () {
+    kindStep('event', 'now');
+    kindStep('page');
+    expect(kindTotals())->toBe([2, 2]);
+});
 
 test('a course with a section heading only does not count, in the path and in a list', function () {
     $step = kindStep('course', 'with a heading only');
@@ -440,8 +475,8 @@ test('a draft that a person who writes the programs cannot see is a closed step 
     }
     kindCall('PUT', '/steps/'.$draft->cuid.'/mark', role: 'moderator')->assertForbidden();
 
-    // It is published: the step opens, and its mark completes the program
-    $draft->event->update(['state' => KnowiiEventState::Published]);
+    // It is published and starts: the step opens, and its mark completes the program
+    $draft->event->update(['state' => KnowiiEventState::Published, ...kindEvent('now')]);
     kindCall('PUT', '/steps/'.$draft->cuid.'/mark', role: 'moderator')->assertOk();
     expect(kindCall('GET', role: 'moderator')->json('data.progress'))->done->toBe(2)->completed_at->not->toBeNull();
 });
@@ -614,6 +649,18 @@ test('a course that gets a lesson is open again, and the lesson is new only for 
         // The step is left, not new: its row says that the lesson is new
         ->and($program['progress']['new_steps'])->toBe(0);
 })->with([[0, 0], [1, 0], [2, 1]]);
+
+test('a lesson that was there before the last lesson was done is not new', function () {
+    $course = kindStep('course');
+    kindStart();
+    [$first, $second] = kindLessons($course)->all();
+    app(TracksLessonProgress::class)->complete(kindMember(), $first);
+    $this->travel(1)->day();
+    Page::factory()->inSpace($course->space)->create(['position' => 9]);
+    $this->travel(1)->day();
+    app(TracksLessonProgress::class)->complete(kindMember(), $second);
+    expect(kindSteps()[$course->cuid]['course'])->toBe(['lessons' => 3, 'done' => 2, 'new_lessons' => 0]);
+});
 
 test('"I know this already" marks each kind that a person can do now and each lesson of the courses, and its undo takes back these only', function () {
     $course = kindStep('course');
@@ -856,6 +903,26 @@ test('a lesson of a whole course carries the program, with the progress of the c
     expect(kindVisit(route('pages.show', ['communitySlug' => $this->community->slug, 'spaceSlug' => $pages->slug, 'pageSlug' => $page->slug, 'program' => $this->program->slug]))->assertOk()->json('props'))->program->toBeNull()->inProgram->toBeNull();
 });
 
+test('the page of another step keeps the lesson that was open last in a course', function () {
+    $course = kindStep('course');
+    $page = kindStep('page');
+    kindStart();
+    [, $second] = kindLessons($course)->all();
+    kindVisit(route('pages.show', ['communitySlug' => $this->community->slug, 'spaceSlug' => $course->space->slug, 'pageSlug' => $second->slug, 'program' => $this->program->slug]))->assertOk();
+    kindVisit(kindPageUrl($page))->assertOk();
+    expect(ProgramEnrolment::query()->sole())->last_step_id->toBe($page->id)->last_page_id->toBe($second->id);
+});
+
+test('a visit whose lesson somebody deletes meanwhile still writes its step', function () {
+    $course = kindStep('course');
+    kindStart();
+    $lesson = kindLessons($course)->first();
+    $id = $lesson->id;
+    $lesson->delete();
+    app(FollowsPrograms::class)->visited(kindMember(), $this->program, $course->id, $id);
+    expect(ProgramEnrolment::query()->sole())->last_step_id->toBe($course->id)->last_page_id->toBeNull();
+});
+
 test('the number of a step in the line is the one of the path: a step that does not count has none and moves no other', function () {
     $draft = kindStep('event', 'draft');
     $over = kindStep('event', 'over');
@@ -1012,3 +1079,30 @@ test('the numbers of the catalog are the ones of the path, for a step on hold be
     ['moderator', 5],
     ['owner', 1],
 ]);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The migration
+
+test('the way back of the migration keeps the pages and the links, and the way up gives the same tables again', function () {
+    $tables = "('program_steps', 'program_marks', 'program_enrolments', 'spaces', 'events', 'community_resources')";
+    $shape = static fn (): array => array_map(static fn (string $query): array => array_map(static fn (object $row): string => implode(' | ', (array) $row), DB::select($query)), [
+        'SELECT conrelid::regclass::text, conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid::regclass::text IN '.$tables.' ORDER BY 1, 2',
+        'SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND tablename IN '.$tables.' ORDER BY 1',
+        'SELECT table_name, column_name, is_nullable FROM information_schema.columns WHERE table_schema = current_schema() AND table_name IN '.$tables.' ORDER BY 1, 2',
+    ]);
+    foreach (['page', 'resource', 'space', 'event'] as $kind) {
+        kindDone(kindStep($kind));
+    }
+    $course = kindStep('course');
+    kindStart();
+    app(FollowsPrograms::class)->visited(kindMember(), $this->program, $course->id, kindLessons($course)->first()->id);
+    $before = $shape();
+
+    $migration = require base_path('database/migrations/2026_12_28_100000_add_every_kind_of_program_step.php');
+    $migration->down();
+    expect(DB::table('program_steps')->pluck('kind')->all())->toBe(['page'])
+        ->and(DB::table('program_marks')->pluck('page_id')->all())->toBe([ProgramStep::query()->sole()->page_id])
+        ->and(DB::table('program_enrolments')->count())->toBe(1);
+    $migration->up();
+    expect($shape())->toBe($before);
+});
