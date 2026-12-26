@@ -176,7 +176,7 @@ test('the routes of the programs document their refusals (#1861)', function (str
     'change' => ['/{program}', 'patch', [400, 403, 409, 422], [400, 422]],
     'delete' => ['/{program}', 'delete', [403], []],
     'save the path' => ['/{program}/path', 'put', [400, 403, 409, 422], [400, 422]],
-    'publish' => ['/{program}/publish', 'post', [403, 422], [422]],
+    'publish' => ['/{program}/publish', 'post', [400, 403, 409, 422], [400, 422]],
     'back to draft' => ['/{program}/unpublish', 'post', [403], []],
 ]);
 
