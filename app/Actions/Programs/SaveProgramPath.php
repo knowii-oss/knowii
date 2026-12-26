@@ -202,7 +202,8 @@ class SaveProgramPath implements SavesProgramPaths
             return new Collection;
         }
 
-        $spaces = Space::query()->where('community_id', $program->community_id)->whereIn('type', [KnowiiSpaceType::Pages, KnowiiSpaceType::Course])->get();
+        $types = array_filter(KnowiiSpaceType::cases(), static fn (KnowiiSpaceType $type): bool => $type->holdsPages());
+        $spaces = Space::query()->where('community_id', $program->community_id)->whereIn('type', $types)->get();
         $spaces->each(static fn (Space $space) => $space->setRelation('community', $program->community));
         $readable = ReadableSpaces::among($user, $spaces);
 

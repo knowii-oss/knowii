@@ -247,6 +247,26 @@ test('a target that the person cannot read answers as one that does not exist, a
         ->and($this->program->fresh()->version)->toBe(2);
 });
 
+test('a refused target takes the same number of queries', function () {
+    $targets = ['a closed page' => pathPage($this->hidden)->cuid, 'a cuid of nothing' => 'abcdefghijklmnopqrstuvwx', 'another community' => Page::factory()->create()->cuid];
+
+    $counts = [];
+    foreach ($targets as $case => $cuid) {
+        // New instances: the ones of the test keep the relations that an earlier save loaded
+        $moderator = User::findOrFail($this->c['moderator']->id);
+        $program = Program::findOrFail($this->program->id);
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $errors = refusedWith(fn () => app(SavesProgramPaths::class)->save($moderator, $program, ['stages' => [['steps' => [pathTo($cuid)]]]]));
+        DB::disableQueryLog();
+        expect($errors)->toBe(['stages.0.steps.0.target' => [SaveProgramPath::NO_SUCH_PAGE]], $case);
+        $counts[$case] = count(DB::getQueryLog());
+    }
+
+    expect(array_unique(array_values($counts)))->toHaveCount(1, (string) json_encode($counts))
+        ->and($counts['a closed page'])->toBeGreaterThan(3);
+});
+
 test('a rule refuses the save with the place of the entry, and nothing is saved', function (Closure $steps, array $errors) {
     savePath([pathTo(pathPage(), ['title' => 'Read the guide']), ['target' => ['type' => 'link', 'url' => 'https://example.com'], 'title' => 'The video']], ['text' => 'Why']);
     $before = storedPath();
