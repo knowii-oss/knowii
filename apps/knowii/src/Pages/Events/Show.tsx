@@ -9,8 +9,9 @@ import type {
   SpaceContentPayload,
   SpaceEvent,
   NavigationSpaceGroup,
+  Program,
 } from '@knowii/common';
-import { COMMUNITY_URL, EVENT_EDIT_URL, SPACE_TYPE_LABELS, SPACE_URL, useSocket, useTypedPage } from '@knowii/common';
+import { COMMUNITY_URL, EVENT_EDIT_URL, EVENT_URL, SPACE_TYPE_LABELS, SPACE_URL, useSocket, useTypedPage } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
@@ -25,6 +26,12 @@ import { EventStateLine } from '@/Components/Events/EventStateLine';
 import { EventWhen } from '@/Components/Events/EventWhen';
 import { EVENT_WORDS } from '@/Components/Events/event-words';
 import { useNow } from '@/Components/Events/event-state';
+import type { InProgram } from '@/Components/Programs/InProgramLine';
+import { InProgramLine } from '@/Components/Programs/InProgramLine';
+import { programCrumb } from '@/Components/Programs/program-crumb';
+import { StepEnd } from '@/Components/Programs/StepEnd';
+import { useProgramBeside } from '@/Components/Programs/use-program-beside';
+import { WithProgram } from '@/Components/Programs/WithProgram';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { CoverImage, ErrorBoundary, MarkdownContent } from '@/Components/ui';
@@ -52,6 +59,10 @@ interface Props {
   // The person who reads the rule that a delete names (#1394): another host, or the author of the open case that the delete
   // decides. Null: the delete names no rule, or the reader may not delete the event
   deleteReaderName: string | null;
+  // The program that the reader follows from step to step (#1865), when the address has it; null without one
+  program: Program | null;
+  // The program that the reader follows and that has this event as a step, when the address has no program
+  inProgram: InProgram | null;
 }
 
 /**
@@ -80,7 +91,10 @@ export default function EventPage({
   commentsPagination,
   permissions,
   deleteReaderName,
+  program,
+  inProgram,
 }: Props) {
+  const beside = useProgramBeside(community, program, { type: 'event', cuid: event.cuid });
   const user = useTypedPage().props.auth.user;
   const now = useNow();
   const isMember = community.is_member === true;
@@ -174,11 +188,13 @@ export default function EventPage({
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
       icon: <CommunityIcon visibility={community.visibility} />,
     },
-    {
-      label: space.name,
-      href: spaceUrl,
-      icon: <span aria-hidden="true">{space.emoji || SPACE_TYPE_LABELS[space.type].emoji}</span>,
-    },
+    beside
+      ? programCrumb(community, beside.program)
+      : {
+          label: space.name,
+          href: spaceUrl,
+          icon: <span aria-hidden="true">{space.emoji || SPACE_TYPE_LABELS[space.type].emoji}</span>,
+        },
     { label: event.title },
   ];
 
@@ -189,86 +205,110 @@ export default function EventPage({
       breadcrumbHome={breadcrumbHome()}
       titleInContent
     >
-      <CommunityShell community={community} spaceGroups={spaceGroups} activeSpaceCuid={space.cuid} contentWidth="readable">
-        <article aria-labelledby="event-title" className="flex flex-col gap-6">
-          <header className="flex flex-col gap-3">
-            <h1 dir="auto" id="event-title" className="text-2xl font-extrabold wrap-anywhere sm:text-3xl">
-              {event.title}
-            </h1>
-            <EventStateLine event={event} now={now} />
-            <EventActions
-              community={community}
-              space={space}
-              event={event}
-              permissions={permissions}
-              deleteReaderName={deleteReaderName}
-              now={now}
-              onChanged={reloadPage}
-            />
-          </header>
+      <CommunityShell
+        community={community}
+        spaceGroups={spaceGroups}
+        activeSpaceCuid={space.cuid}
+        contentWidth={beside ? 'wide' : 'readable'}
+      >
+        <WithProgram community={community} beside={beside}>
+          {(bar) => (
+            <>
+              <article aria-labelledby="event-title" className="flex flex-col gap-6">
+                <header className="flex flex-col gap-3">
+                  <h1 dir="auto" id="event-title" className="text-2xl font-extrabold wrap-anywhere sm:text-3xl">
+                    {event.title}
+                  </h1>
+                  <EventStateLine event={event} now={now} />
+                  <EventActions
+                    community={community}
+                    space={space}
+                    event={event}
+                    permissions={permissions}
+                    deleteReaderName={deleteReaderName}
+                    now={now}
+                    onChanged={reloadPage}
+                  />
+                  {!beside && inProgram && (
+                    <InProgramLine
+                      inProgram={inProgram}
+                      href={route(EVENT_URL, {
+                        communitySlug: community.slug,
+                        spaceSlug: space.slug,
+                        eventSlug: event.slug,
+                        program: inProgram.slug,
+                      })}
+                    />
+                  )}
+                </header>
+                {bar}
 
-          {/* An empty description marks a decoration: screen readers skip the picture */}
-          {event.cover && <CoverImage src={event.cover.url} alt={event.cover_alt ?? ''} loading="eager" />}
+                {/* An empty description marks a decoration: screen readers skip the picture */}
+                {event.cover && <CoverImage src={event.cover.url} alt={event.cover_alt ?? ''} loading="eager" />}
 
-          <EventWhen start={event.starts_at} end={event.ends_at} timeZone={event.time_zone} />
+                <EventWhen start={event.starts_at} end={event.ends_at} timeZone={event.time_zone} />
 
-          {/* The calendar file (#1515): for a member, never for a draft. Its name is its words: the title is the heading */}
-          <AddToCalendar communityCuid={community.cuid} spaceCuid={space.cuid} event={event} isMember={isMember} />
+                {/* The calendar file (#1515): for a member, never for a draft. Its name is its words: the title is the heading */}
+                <AddToCalendar communityCuid={community.cuid} spaceCuid={space.cuid} event={event} isMember={isMember} />
 
-          <EventHost host={event.host} createdBy={event.created_by} communitySlug={community.slug} isMember={isMember} />
+                <EventHost host={event.host} createdBy={event.created_by} communitySlug={community.slug} isMember={isMember} />
 
-          <EventAnswer
-            community={community}
-            space={space}
-            event={event}
-            isMember={isMember}
-            now={now}
-            onSaving={(saving) => {
-              savingAnswer.current = saving;
-              if (saving) {
-                // A load that started before the save holds the answer of before it
-                cancelLoad();
-              }
-            }}
-            onSaved={reloadEvent}
-            onGone={reloadPage}
-          />
+                <EventAnswer
+                  community={community}
+                  space={space}
+                  event={event}
+                  isMember={isMember}
+                  now={now}
+                  onSaving={(saving) => {
+                    savingAnswer.current = saving;
+                    if (saving) {
+                      // A load that started before the save holds the answer of before it
+                      cancelLoad();
+                    }
+                  }}
+                  onSaved={reloadEvent}
+                  onGone={reloadPage}
+                />
 
-          <EventMeeting event={event} isMember={isMember} />
+                <EventMeeting event={event} isMember={isMember} />
 
-          {event.body_html && (
-            <section aria-labelledby="event-description-title" className="flex flex-col gap-2">
-              <h2 id="event-description-title" className="sr-only">
-                {EVENT_WORDS.fieldDescription}
-              </h2>
-              <ErrorBoundary variant="block" label="the description of this event">
-                <MarkdownContent html={event.body_html} />
-              </ErrorBoundary>
-            </section>
-          )}
+                {event.body_html && (
+                  <section aria-labelledby="event-description-title" className="flex flex-col gap-2">
+                    <h2 id="event-description-title" className="sr-only">
+                      {EVENT_WORDS.fieldDescription}
+                    </h2>
+                    <ErrorBoundary variant="block" label="the description of this event">
+                      <MarkdownContent html={event.body_html} />
+                    </ErrorBoundary>
+                  </section>
+                )}
 
-          {/* After the event (#1516, design 6.2 point 2): the replay, the notes, and the link of the host to the form */}
-          <EventAfter
-            event={event}
-            canUpdate={permissions.canUpdate}
-            editHref={`${route(EVENT_EDIT_URL, { communitySlug: community.slug, spaceSlug: space.slug, eventSlug: event.slug })}#event-after`}
-            now={now}
-          />
-        </article>
+                {/* After the event (#1516, design 6.2 point 2): the replay, the notes, and the link of the host to the form */}
+                <EventAfter
+                  event={event}
+                  canUpdate={permissions.canUpdate}
+                  editHref={`${route(EVENT_EDIT_URL, { communitySlug: community.slug, spaceSlug: space.slug, eventSlug: event.slug })}#event-after`}
+                  now={now}
+                />
+                {beside && <StepEnd community={community} spaceGroups={spaceGroups} beside={beside} />}
+              </article>
 
-        {/* The comments come last, after the article (design 6.2 point 2), with their own live updates. A draft takes
+              {/* The comments come last, after the article (design 6.2 point 2), with their own live updates. A draft takes
             no comments and never holds one: no section */}
-        {event.state !== 'draft' && (
-          <CommentSection
-            community={community}
-            subject={{ communityCuid: community.cuid, spaceCuid: space.cuid, eventCuid: event.cuid }}
-            initialComments={comments}
-            initialPagination={commentsPagination}
-            currentUserCuid={user?.cuid ?? null}
-            canComment={permissions.canComment}
-            canModerate={permissions.canModerate}
-          />
-        )}
+              {event.state !== 'draft' && (
+                <CommentSection
+                  community={community}
+                  subject={{ communityCuid: community.cuid, spaceCuid: space.cuid, eventCuid: event.cuid }}
+                  initialComments={comments}
+                  initialPagination={commentsPagination}
+                  currentUserCuid={user?.cuid ?? null}
+                  canComment={permissions.canComment}
+                  canModerate={permissions.canModerate}
+                />
+              )}
+            </>
+          )}
+        </WithProgram>
       </CommunityShell>
     </AppLayout>
   );

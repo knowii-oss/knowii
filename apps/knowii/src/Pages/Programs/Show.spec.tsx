@@ -199,7 +199,7 @@ describe('the page of a program (#1862)', () => {
       ['hidden', '@xl:block'],
       ['@xl:hidden'],
     ]);
-    expect(screen.getByText('1 step lost its page.')).toBeInTheDocument();
+    expect(screen.getByText('1 step lost what it points at.')).toBeInTheDocument();
     expect(screen.queryByText('An older guide')).toBeNull();
     expect(screen.getByRole('link', { name: 'Repair it' })).toHaveAttribute('href', '/programs.edit/tests/notes-that-work');
 

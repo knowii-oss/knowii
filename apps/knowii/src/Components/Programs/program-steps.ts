@@ -1,7 +1,7 @@
-import type { Community, LockedSpace, Program, ProgramStep } from '@knowii/common';
-import { PAGE_URL, safeHttpUrl, SPACE_URL } from '@knowii/common';
+import type { Community, LockedSpace, Program, ProgramStep, ProgramStepTarget, ProgramTargetAddress, ResourceType } from '@knowii/common';
+import { EVENT_URL, PAGE_URL, RESOURCE_URL, resourceTypeSchemaOptions, safeHttpUrl, SPACE_URL } from '@knowii/common';
 import type { StepListItem } from '@/Components/ui';
-import { PROGRAM_WORDS } from './program-words';
+import { dayText, hourText, PROGRAM_WORDS, SPACE_NAMES, timeText } from './program-words';
 
 type CommunityAddress = Pick<Community, 'slug'>;
 
@@ -18,14 +18,118 @@ export function stepHref(
   if (target === undefined) {
     return undefined;
   }
-  return target.type === 'link'
-    ? (safeHttpUrl(target.url) ?? undefined)
-    : route(PAGE_URL, {
-        communitySlug: community.slug,
-        spaceSlug: target.space.slug,
-        pageSlug: target.slug,
-        ...(program?.progress?.started_at ? { program: program.slug } : {}),
-      });
+  return hrefOfTarget(community, target, program?.progress?.started_at ? { program: program.slug } : {});
+}
+
+/**
+ * The address of what a step points at
+ */
+export function hrefOfTarget(
+  community: CommunityAddress,
+  target: ProgramStepTarget,
+  beside: { program?: string } = {},
+): string | undefined {
+  const { slug: communitySlug } = community;
+  switch (target.type) {
+    case 'link':
+      return safeHttpUrl(target.url) ?? undefined;
+    case 'page':
+      return route(PAGE_URL, { communitySlug, spaceSlug: target.space.slug, pageSlug: target.slug, ...beside });
+    case 'event':
+      return route(EVENT_URL, { communitySlug, spaceSlug: target.space.slug, eventSlug: target.slug, ...beside });
+    case 'resource':
+      return route(RESOURCE_URL, { communitySlug, spaceSlug: target.space.slug, resourceSlug: target.slug, ...beside });
+    case 'course':
+      // The lesson where the person goes on, without a stop on the page of the course (#1865)
+      return target.lesson === null
+        ? route(SPACE_URL, { communitySlug, spaceSlug: target.slug, ...beside })
+        : route(PAGE_URL, { communitySlug, spaceSlug: target.slug, pageSlug: target.lesson.slug, ...beside });
+    case 'space':
+      return route(SPACE_URL, { communitySlug, spaceSlug: target.slug, ...beside });
+  }
+}
+
+/**
+ * The time and the zone in which a page reads the events
+ */
+export interface Clock {
+  now?: Date | undefined;
+  zone?: string | null | undefined;
+}
+
+/**
+ * Where an event is in time (#1865)
+ */
+export function eventState(
+  { event }: Pick<ProgramStep, 'event'>,
+  now = new Date(),
+): 'cancelled' | 'to come' | 'now' | 'replay' | 'over' | null {
+  if (event === undefined) {
+    return null;
+  }
+  if (event.state === 'cancelled') {
+    return 'cancelled';
+  }
+  return new Date(event.starts_at) > now ? 'to come' : new Date(event.ends_at) > now ? 'now' : event.has_replay ? 'replay' : 'over';
+}
+
+/**
+ * The day of an event, or what became of it: "14 January, 18:00, 1 h", "Replay, 1 h", "Cancelled" (#1865)
+ */
+export function whenOf(step: Pick<ProgramStep, 'event' | 'minutes'>, { now, zone }: Clock = {}): string {
+  const time = step.minutes === null ? [] : [timeText(step.minutes)];
+  switch (eventState(step, now)) {
+    case 'cancelled':
+      return PROGRAM_WORDS.cancelled;
+    case 'now':
+      return PROGRAM_WORDS.nowUntil(hourText(step.event?.ends_at ?? '', zone));
+    case 'over':
+      return PROGRAM_WORDS.over;
+    case 'replay':
+      return [PROGRAM_WORDS.replay, ...time].join(', ');
+    case 'to come': {
+      const start = step.event?.starts_at ?? '';
+      return [dayText(start, zone), hourText(start, zone), ...time].join(', ');
+    }
+    case null:
+      return time.join('');
+  }
+}
+
+/**
+ * "Video", "Book": what a resource is, in one word
+ */
+export const resourceName = (wanted: ResourceType | undefined): string =>
+  resourceTypeSchemaOptions.find(({ type }) => type === wanted)?.name ?? 'Resource';
+
+/**
+ * What a step is, and what a person must know before they open it: "Lesson, 10 min", "Event, 14 January, 18:00",
+ * "Course, 3 of 8 lessons done" (#1865)
+ */
+export function aboutOf(step: ProgramStep, clock: Clock = {}): string {
+  const time = step.minutes === null ? [] : [timeText(step.minutes)];
+  if (step.event) {
+    const when = whenOf(step, clock);
+    return `Event, ${when.charAt(0).toLowerCase()}${when.slice(1)}`;
+  }
+  if (step.lessons_done) {
+    return `Course. ${PROGRAM_WORDS.didLessons(step.lessons_done)}`;
+  }
+  if (step.course) {
+    const { lessons, done } = step.course;
+    return lessons === 0
+      ? `Course, ${PROGRAM_WORDS.noLessonYet}`
+      : done > 0
+        ? `Course, ${PROGRAM_WORDS.lessonsDone(done, lessons)}`
+        : ['Course', PROGRAM_WORDS.lessonCount(lessons), ...time].join(', ');
+  }
+  if (step.target?.type === 'space') {
+    return [SPACE_NAMES[step.target.space_type], ...time].join(', ');
+  }
+  if (step.resource_type) {
+    return [resourceName(step.resource_type), ...time].join(', ');
+  }
+  return PROGRAM_WORDS.aboutStep(step.type, step.minutes, stepHost(step));
 }
 
 /**
@@ -44,18 +148,24 @@ export function hostOf(url: string): string | null {
 }
 
 /**
- * The place behind an address of this application, in this community: a space, or a page of it. Null for every other address
+ * The place behind an address of this application, in this community: a space, or a page, an event or a resource of it. Null
+ * for every other address
  */
-export function placeAt(address: string, communitySlug: string): { space: string; page?: string } | null {
+export function placeAt(address: string, communitySlug: string): ProgramTargetAddress | null {
   const { host, pathname } = new URL(address);
   if (host !== window.location.host) {
     return null;
   }
   try {
-    const [community, space, page] = (/^\/community\/([^/]+)\/space\/([^/]+)(?:\/page\/([^/]+))?\/?$/i.exec(pathname) ?? [])
+    const [community, space, kind, slug] = (
+      /^\/community\/([^/]+)\/space\/([^/]+)(?:\/(page|event|resource)\/([^/]+))?\/?$/i.exec(pathname) ?? []
+    )
       .slice(1)
       .map((part?: string) => (part === undefined ? undefined : decodeURIComponent(part)));
-    return community?.toLowerCase() !== communitySlug || space === undefined ? null : page === undefined ? { space } : { space, page };
+    if (community?.toLowerCase() !== communitySlug || space === undefined) {
+      return null;
+    }
+    return kind === undefined ? { space } : ({ space, [kind.toLowerCase()]: slug } as ProgramTargetAddress);
   } catch {
     // A "%" that is no code
     return null;
@@ -71,14 +181,16 @@ export const lockedSpaceHref = (community: CommunityAddress, space: Pick<LockedS
 /**
  * A step as the list of the toolkit shows it. A closed step has the words of the managers or, without them, its type only
  */
-export function stepListItem(community: CommunityAddress, step: ProgramStep, program?: Program): StepListItem {
+export function stepListItem(community: CommunityAddress, step: ProgramStep, program?: Program, clock?: Clock): StepListItem {
   const href = stepHref(community, step, program);
   const item: StepListItem = {
     id: step.cuid,
     title: step.title ?? PROGRAM_WORDS.closedStep(step.type),
     // Without a title, the type is in the place of the title
-    about: step.title === null ? undefined : PROGRAM_WORDS.aboutStep(step.type, step.minutes, stepHost(step)),
+    about: step.title !== null ? aboutOf(step, clock) : step.lessons_done ? PROGRAM_WORDS.didLessons(step.lessons_done) : undefined,
     note: step.only_if ?? undefined,
+    // A step that nobody can do now has no number
+    ...(program ? { number: numberOf(program, step) } : {}),
   };
   if (href !== undefined) {
     return { ...item, href, external: step.type === 'link' };
@@ -117,17 +229,47 @@ export const pathOf = ({ stages = [] }: Program): ProgramStep[] => stages.flatMa
 export const isComplete = (program: Program): boolean => Boolean(program.progress?.completed_at);
 
 /**
+ * What a page shows, as a step can point at it. A lesson is also a page of its course (#1865)
+ */
+export interface Place {
+  type: 'page' | 'event' | 'resource' | 'space';
+  cuid: string;
+  course?: string | undefined;
+}
+
+const isAt = (target: ProgramStepTarget | undefined, place: Place): boolean =>
+  target !== undefined &&
+  target.type !== 'link' &&
+  (target.type === 'course' ? target.cuid === (place.course ?? place.cuid) : target.type === place.type && target.cuid === place.cuid);
+
+/**
  * The step whose page this is. Null when the program does not hold it any more
  */
-export const stepOfPage = (program: Program, pageCuid: string): ProgramStep | null =>
-  pathOf(program).find(({ target }) => target?.type === 'page' && target.cuid === pageCuid) ?? null;
+export const stepOfPage = (program: Program, place: Place): ProgramStep | null =>
+  pathOf(program).find(({ target }) => isAt(target, place)) ?? null;
+
+/**
+ * Whether the totals count the step: a required one that somebody can do, or that the person did
+ */
+export const isCounted = (step: ProgramStep): boolean => step.required && step.counts !== false;
+
+/**
+ * The number of a step that counts. Null for an optional one, and for one that nobody can do now
+ */
+export const numberOf = (program: Program, step: ProgramStep): number | null => (isCounted(step) ? stepNumber(program, step) : null);
+
+/**
+ * An event can be marked from its start on. Never a draft or a cancelled one, and never a course: its lessons do it
+ */
+export const canMark = (step: ProgramStep, now = new Date()): boolean =>
+  step.type !== 'course' && step.event?.state !== 'draft' && !['to come', 'cancelled'].includes(eventState(step, now) ?? '');
 
 /**
  * The number of a required step in the whole path. A closed step keeps its number
  */
 export const stepNumber = (program: Program, step: ProgramStep): number =>
   pathOf(program)
-    .filter((other) => other.required)
+    .filter(isCounted)
     .findIndex((other) => other.cuid === step.cuid) + 1;
 
 /**
@@ -135,12 +277,13 @@ export const stepNumber = (program: Program, step: ProgramStep): number =>
  */
 export function stepPlace(program: Program, step: ProgramStep): string {
   const path = pathOf(program);
-  const required = path.filter((other) => other.required);
-  if (step.required) {
+  const required = path.filter(isCounted);
+  if (isCounted(step)) {
     return PROGRAM_WORDS.stepOf(stepNumber(program, step), required.length);
   }
   const at = path.findIndex((other) => other.cuid === step.cuid);
-  return PROGRAM_WORDS.optionalStep(path.slice(0, at).filter((other) => other.required).length);
+  const after = path.slice(0, at).filter(isCounted).length;
+  return step.required ? PROGRAM_WORDS.stepAfter(after) : PROGRAM_WORDS.optionalStep(after);
 }
 
 export interface WayOn {
@@ -163,9 +306,22 @@ export interface WayOn {
 }
 
 /**
- * What is left to do for this person now: the required steps that are open and not done
+ * What is left to do for this person now: the steps that count, are open and are not done. Not an event to come: nobody can do
+ * it now (#1865)
  */
-export const openLeft = (program: Program): ProgramStep[] => pathOf(program).filter((step) => step.required && isOpen(step) && !step.done);
+export const openLeft = (program: Program): ProgramStep[] =>
+  pathOf(program).filter((step) => isCounted(step) && isOpen(step) && !step.done && (step.type === 'course' || canMark(step)));
+
+/**
+ * The required steps that are not done. When nothing is left to do, they are the closed ones and the events to come
+ */
+export const requiredLeft = (program: Program): ProgramStep[] => pathOf(program).filter((step) => isCounted(step) && !step.done);
+
+/**
+ * What the end of the path says, by the name of the words: on the page, and in the message for a person who is on another one
+ */
+export const endOf = (program: Program): 'completed' | 'nothingNow' | 'nothingOpen' =>
+  requiredLeft(program).length === 0 ? 'completed' : nextEventOf(program) !== null ? 'nothingNow' : 'nothingOpen';
 
 /**
  * The way through the path from one step (#1866, design 6.3): to the next space and to the next stage too
@@ -173,12 +329,13 @@ export const openLeft = (program: Program): ProgramStep[] => pathOf(program).fil
 export function wayOn(program: Program, step: ProgramStep): WayOn {
   const path = pathOf(program);
   const at = path.findIndex((other) => other.cuid === step.cuid);
-  const isOnTheWay = (other: ProgramStep) => isOpen(other) && (other.required || !step.required);
+  // An event that is cancelled, or over without a replay, is no way on: nobody can do it now
+  const isOnTheWay = (other: ProgramStep) => isOpen(other) && other.counts !== false && (other.required || !step.required);
   const after = path.slice(at + 1);
   const nextAt = after.findIndex(isOnTheWay);
   return {
     next: after[nextAt] ?? null,
-    passed: after.slice(0, nextAt < 0 ? undefined : nextAt).filter((other) => other.required && !isOpen(other)),
+    passed: after.slice(0, nextAt < 0 ? undefined : nextAt).filter((other) => isCounted(other) && !isOpen(other)),
     previous: path.slice(0, at).findLast((other) => isOnTheWay(other) && other.type !== 'link') ?? null,
     left: openLeft(program).filter((other) => other.cuid !== step.cuid),
   };
@@ -212,6 +369,14 @@ export const hasOpenStep = ({ stages = [] }: Program): boolean => stages.flatMap
  */
 export const nextStepOf = ({ stages = [], progress }: Program): ProgramStep | null =>
   stages.flatMap((stage) => stage.steps).find((step) => step.cuid === progress?.next_step) ?? null;
+
+/**
+ * The event to do that comes first in time: it runs now, or it is to come (#1865, design 6.2)
+ */
+export const nextEventOf = (program: Program, now = new Date()): ProgramStep | null =>
+  pathOf(program)
+    .filter((step) => isCounted(step) && step.can_open && !step.done && ['to come', 'now'].includes(eventState(step, now) ?? ''))
+    .toSorted((one, other) => new Date(one.event?.starts_at ?? 0).getTime() - new Date(other.event?.starts_at ?? 0).getTime())[0] ?? null;
 
 /**
  * The first space that shows itself locked to this person among the closed required steps. Null when none does

@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Link } from '@inertiajs/react';
 import type { Community, Program, ProgramStep } from '@knowii/common';
-import { PROGRAM_URL } from '@knowii/common';
+import { PAGE_URL, PROGRAM_URL } from '@knowii/common';
 import { FaChevronDown } from 'react-icons/fa6';
 import type { StepOutlineItem } from '@/Components/ui';
-import { cn, StepOutline } from '@/Components/ui';
-import { pathOf, stepHref, stepPlace } from './program-steps';
-import { PROGRAM_WORDS, timeText } from './program-words';
+import { cn, StepOutline, useAccountTimeZone } from '@/Components/ui';
+import { eventState, numberOf, pathOf, stepHref, stepPlace } from './program-steps';
+import { dayText, PROGRAM_WORDS, timeText } from './program-words';
 import { ProgramProgressBar } from './ProgramProgressBar';
+import type { ProgramBeside } from './use-program-beside';
 
 export interface ProgramOutlineProps {
   community: Pick<Community, 'slug'>;
@@ -24,6 +25,10 @@ export interface ProgramOutlineProps {
    * both
    */
   layout: 'column' | 'disclosure';
+  /**
+   * The lessons under the open course (#1865)
+   */
+  course?: ProgramBeside['course'];
 }
 
 /**
@@ -40,7 +45,7 @@ function showFold({ target: fold }: Event) {
  * The program beside the page of a step (#1866, design 6.3): where the person is, what they did, and a way to every other step.
  * Nothing here marks a step
  */
-export function ProgramOutline({ community, program, step, layout }: ProgramOutlineProps) {
+export function ProgramOutline({ community, program, step, layout, course }: ProgramOutlineProps) {
   const list = useRef<HTMLDivElement>(null);
   // A long list opens with the current step in its middle. Only the list scrolls, not the page
   const showCurrent = () => {
@@ -62,11 +67,7 @@ export function ProgramOutline({ community, program, step, layout }: ProgramOutl
     return () => box?.removeEventListener('toggle', showFold, true);
   }, [layout]);
 
-  const steps = pathOf(program);
-  const itemsOf = (required: boolean) =>
-    steps.filter((other) => other.required === required).map((other) => outlineItem(community, program, other));
-  const rows = <StepOutline items={itemsOf(true)} optionalItems={itemsOf(false)} currentId={step.cuid} flush={layout === 'disclosure'} />;
-  const place = stepPlace(program, step);
+  const place = placeOf(program, step, course);
   const progress = <ProgramProgressBar done={program.progress?.done ?? 0} total={program.counts.steps} />;
   const title = (className: string) => (
     <Link
@@ -98,7 +99,7 @@ export function ProgramOutline({ community, program, step, layout }: ProgramOutl
       </div>
       {progress}
       <div ref={list} className="min-h-0 overflow-y-auto">
-        {rows}
+        <OutlineRows community={community} program={program} step={step} course={course} />
       </div>
     </nav>
   ) : (
@@ -134,20 +135,85 @@ export function ProgramOutline({ community, program, step, layout }: ProgramOutl
           {progress}
         </div>
         <div ref={list} className="max-h-[60dvh] overflow-y-auto border-t border-border">
-          {rows}
+          <OutlineRows community={community} program={program} step={step} course={course} flush />
         </div>
       </details>
     </nav>
   );
 }
 
-function outlineItem(community: ProgramOutlineProps['community'], program: Program, step: ProgramStep): StepOutlineItem {
+/**
+ * "Step 4 of 12", and in a course "Step 4 of 12, lesson 3 of 8"
+ */
+export function placeOf(program: Program, step: ProgramStep, course: ProgramBeside['course']): string {
+  const at = course ? course.lessons.findIndex((lesson) => lesson.cuid === course.current) : -1;
+  return [stepPlace(program, step), ...(course && at >= 0 ? [PROGRAM_WORDS.lessonOf(at + 1, course.lessons.length)] : [])].join(', ');
+}
+
+/**
+ * The rows of the path, with the lessons under the open course (#1865)
+ */
+export function OutlineRows({
+  community,
+  program,
+  step,
+  course,
+  flush = false,
+}: Omit<ProgramOutlineProps, 'layout'> & { flush?: boolean }) {
+  const zone = useAccountTimeZone();
+  const itemsOf = (required: boolean) =>
+    pathOf(program)
+      .filter((other) => other.required === required)
+      .map((other) => ({
+        ...outlineItem(community, program, other, zone),
+        ...(other.cuid === step.cuid && course ? { parts: lessonsOf(community, program, other, course) } : {}),
+      }));
+  return <StepOutline items={itemsOf(true)} optionalItems={itemsOf(false)} currentId={step.cuid} flush={flush} />;
+}
+
+const lessonsOf = (
+  community: ProgramOutlineProps['community'],
+  program: Program,
+  { target }: ProgramStep,
+  { lessons, completed, current }: NonNullable<ProgramBeside['course']>,
+): StepOutlineItem['parts'] =>
+  target?.type === 'course'
+    ? lessons.map((lesson) => ({
+        id: lesson.cuid,
+        title: lesson.title,
+        href: route(PAGE_URL, { communitySlug: community.slug, spaceSlug: target.slug, pageSlug: lesson.slug, program: program.slug }),
+        done: completed.includes(lesson.cuid),
+        isCurrent: lesson.cuid === current,
+      }))
+    : undefined;
+
+/**
+ * One short word about the step: the day of an event to come, the lessons of a course, else the time
+ */
+function shortAbout(step: ProgramStep, zone: string | null): string | undefined {
+  const state = eventState(step);
+  if (step.event && state !== null && state !== 'replay') {
+    return { 'to come': dayText(step.event.starts_at, zone), now: 'Now', over: 'Over', cancelled: PROGRAM_WORDS.cancelled }[state];
+  }
+  if (step.course && step.course.done > 0 && !step.done) {
+    return `${step.course.done} of ${step.course.lessons}`;
+  }
+  return step.minutes === null ? undefined : timeText(step.minutes);
+}
+
+function outlineItem(
+  community: ProgramOutlineProps['community'],
+  program: Program,
+  step: ProgramStep,
+  zone: string | null,
+): StepOutlineItem {
   const href = stepHref(community, step, program);
   return {
     id: step.cuid,
     // A closed step without words of the managers has its type only
     title: step.title ?? PROGRAM_WORDS.closedStep(step.type),
-    about: step.minutes === null ? undefined : timeText(step.minutes),
+    number: numberOf(program, step),
+    about: shortAbout(step, zone),
     href,
     external: step.type === 'link',
     closedNote: href === undefined && step.title !== null ? PROGRAM_WORDS.closedNote : undefined,

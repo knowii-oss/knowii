@@ -8,16 +8,22 @@ import type {
   Page,
   Paginated,
   Post,
+  Program,
   Space,
   SpaceEvent,
   NavigationSpaceGroup,
   SpacePermissions,
 } from '@knowii/common';
-import { COMMUNITY_SETTINGS_URL, COMMUNITY_URL, safeHttpUrl, SPACE_TYPE_LABELS, useTypedPage } from '@knowii/common';
+import { COMMUNITY_SETTINGS_URL, COMMUNITY_URL, safeHttpUrl, SPACE_TYPE_LABELS, SPACE_URL, useTypedPage } from '@knowii/common';
 import { FaArrowUpRightFromSquare, FaGear } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
+import type { InProgram } from '@/Components/Programs/InProgramLine';
+import { InProgramLine } from '@/Components/Programs/InProgramLine';
+import { programCrumb } from '@/Components/Programs/program-crumb';
+import { StepBar } from '@/Components/Programs/StepBar';
+import { useProgramBeside } from '@/Components/Programs/use-program-beside';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { SpaceHeader } from '@/Components/Spaces/SpaceHeader';
 import type { BreadcrumbItem } from '@/Components/ui';
@@ -48,6 +54,9 @@ interface Props {
   progress: CourseProgress | null;
   // Chat spaces (#1185): the newest messages and where the unread ones start
   chat: { messages: ChatMessage[]; has_more: boolean; first_unread_cuid: string | null } | null;
+  // The program that the reader follows from step to step (#1865), when the space is one of its steps
+  program: Program | null;
+  inProgram: InProgram | null;
 }
 
 const EMPTY_STATES: Record<Space['type'], { title: string; description: string }> = {
@@ -87,6 +96,14 @@ function LinkSpace({ space }: { space: Space }) {
 export default function SpacePage(props: Props) {
   const page = useTypedPage();
   const { community, space } = props;
+  const beside = useProgramBeside(
+    community,
+    props.program,
+    { type: 'space', cuid: space.cuid },
+    props.pages && props.progress
+      ? { lessons: props.pages.filter((item) => item.kind !== 'section'), completed: props.progress.completed_lessons, current: null }
+      : undefined,
+  );
   const typeLabel = SPACE_TYPE_LABELS[space.type];
   // On a small screen, a chat fills the screen (#1582)
   const isChat = space.type === 'chat' && props.chat !== null;
@@ -97,6 +114,8 @@ export default function SpacePage(props: Props) {
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
       icon: <CommunityIcon visibility={community.visibility} />,
     },
+    // The way back is to the program, as on the page of every other step
+    ...(beside ? [programCrumb(community, beside.program)] : []),
     { label: space.name, icon: <span aria-hidden="true">{space.emoji || typeLabel.emoji}</span> },
   ];
 
@@ -130,6 +149,15 @@ export default function SpacePage(props: Props) {
         fillsScreen={isChat}
       >
         <div className={isChat ? 'readable-width' : undefined}>
+          {beside && <StepBar spaceName={space.name} community={community} spaceGroups={props.spaceGroups} beside={beside} />}
+          {!beside && props.inProgram && (
+            <div className="mb-3">
+              <InProgramLine
+                inProgram={props.inProgram}
+                href={route(SPACE_URL, { communitySlug: community.slug, spaceSlug: space.slug, program: props.inProgram.slug })}
+              />
+            </div>
+          )}
           <SpaceHeader community={community} space={space} folds={isChat} />
         </div>
 

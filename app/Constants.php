@@ -122,7 +122,7 @@ class Constants
     public const int MAX_COURSES_PER_PROGRAM = 20;
 
     // The lessons of the courses of one stage, in the body that takes "I know this already" back
-    public const int MAX_LESSONS_TO_TAKE_BACK = 2000;
+    public const int MAX_LESSONS_TO_TAKE_BACK = self::MAX_COURSES_PER_PROGRAM * self::MAX_PAGES_PER_SPACE;
 
     public const int MIN_LENGTH_PROGRAM_TITLE = 3;
 

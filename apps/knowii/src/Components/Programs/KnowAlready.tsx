@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { ProgramStep } from '@knowii/common';
 import { Button, cn, ConfirmDialog } from '@/Components/ui';
 import { PROGRAM_WORDS } from './program-words';
-import type { ProgramFollow } from './use-program-progress';
+import type { ProgramFollow, StageMarks } from './use-program-progress';
 
 /**
  * A quiet control of the page of a program: 44 px high on a phone, and its words start where the text does
@@ -24,16 +24,16 @@ export interface KnowAlreadyProps {
  */
 export function KnowAlready({ left, stageCuid, follow }: KnowAlreadyProps) {
   const [asking, setAsking] = useState(false);
-  const [marked, setMarked] = useState<string[] | null>(null);
+  const [marked, setMarked] = useState<StageMarks | null>(null);
   const [undoing, setUndoing] = useState(false);
   // One step has its number to press
   if (marked === null && left.length < 2 && !asking) {
     return null;
   }
 
-  const undo = async (steps: string[]) => {
+  const undo = async (marks: StageMarks) => {
     setUndoing(true);
-    if (await follow.unmarkStage(stageCuid, steps)) {
+    if (await follow.unmarkStage(stageCuid, marks)) {
       setMarked(null);
     }
     setUndoing(false);
@@ -41,7 +41,7 @@ export function KnowAlready({ left, stageCuid, follow }: KnowAlreadyProps) {
   return (
     <div className="flex flex-wrap items-center text-sm">
       <p role="status" className={cn(marked !== null && 'mr-3')}>
-        {marked !== null && PROGRAM_WORDS.markedAsDone(marked.length)}
+        {marked !== null && PROGRAM_WORDS.markedAsDone(marked.steps.length)}
       </p>
       <Button
         variant="ghost"
@@ -64,7 +64,7 @@ export function KnowAlready({ left, stageCuid, follow }: KnowAlreadyProps) {
           if (!result.ok) {
             return result.message;
           }
-          setMarked(result.data.length > 0 ? result.data : null);
+          setMarked(result.data.steps.length > 0 ? result.data : null);
           setAsking(false);
           return undefined;
         }}

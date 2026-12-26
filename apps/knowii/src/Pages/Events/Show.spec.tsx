@@ -152,6 +152,8 @@ function renderPage(
         commentsPagination={ONE_PAGE(comments)}
         permissions={permissions}
         deleteReaderName={deleteReaderName}
+        program={null}
+        inProgram={null}
       />
       <Toaster />
     </AppDataProvider>,
@@ -551,6 +553,8 @@ describe('the page of an event (#1514, design 6.2)', () => {
             commentsPagination={ONE_PAGE([])}
             permissions={NONE}
             deleteReaderName={null}
+            program={null}
+            inProgram={null}
           />
           <Toaster />
         </AppDataProvider>
@@ -852,6 +856,8 @@ describe('the page of an event (#1514, design 6.2)', () => {
             commentsPagination={ONE_PAGE([])}
             permissions={ALL}
             deleteReaderName={null}
+            program={null}
+            inProgram={null}
           />
         </AppDataProvider>
       );
@@ -1267,6 +1273,8 @@ describe('the page of an event (#1514, design 6.2)', () => {
               commentsPagination={ONE_PAGE([])}
               permissions={ALL}
               deleteReaderName={null}
+              program={null}
+              inProgram={null}
             />
             <Toaster />
           </AppDataProvider>
@@ -1343,6 +1351,8 @@ describe('the page of an event (#1514, design 6.2)', () => {
               commentsPagination={ONE_PAGE([])}
               permissions={NONE}
               deleteReaderName={null}
+              program={null}
+              inProgram={null}
             />
             <Toaster />
           </AppDataProvider>,
@@ -1442,6 +1452,8 @@ describe('the page of an event (#1514, design 6.2)', () => {
           commentsPagination={ONE_PAGE([])}
           permissions={NONE}
           deleteReaderName={null}
+          program={null}
+          inProgram={null}
         />
         <Toaster />
       </AppDataProvider>

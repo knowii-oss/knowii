@@ -1,20 +1,20 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { useId } from 'react';
-import type { Community } from '@knowii/common';
+import type { Community, ProgramStep } from '@knowii/common';
 import { characterCount, MAX_LENGTH_PROGRAM_STEP_ONLY_IF, MAX_LENGTH_PROGRAM_STEP_TITLE, PAGE_URL } from '@knowii/common';
 import { FaArrowDown, FaArrowUp, FaArrowUpRightFromSquare, FaChevronDown, FaLock, FaTrash, FaTriangleExclamation } from 'react-icons/fa6';
-import { Button, CharacterCount, Checkbox, cn, InputError, InputLabel, Select, TextInput } from '@/Components/ui';
+import { Button, CharacterCount, Checkbox, cn, InputError, InputLabel, Select, TextInput, useAccountTimeZone } from '@/Components/ui';
 import type { EditStep, StepError, StepField } from './path-editor';
-import { nameOf, numbersOf, titleOf, webAddressIn } from './path-editor';
-import { hostOf } from './program-steps';
-import { PROGRAM_WORDS } from './program-words';
+import { aboutTarget, isOnHold, nameOf, numbersOf, titleOf, webAddressIn } from './path-editor';
+import { aboutOf, eventState, hostOf, hrefOfTarget } from './program-steps';
+import { PROGRAM_WORDS, timeText } from './program-words';
 
 export interface StepEditorProps {
   community: Pick<Community, 'slug'>;
   step: EditStep;
   index: number;
   /**
-   * The number that the members see. Null for an optional step, and for one that lost its page
+   * The number that the members see. Null for an optional step, and for one that nobody can do now or that lost its target
    */
   number: number | null;
   steps: EditStep[];
@@ -59,9 +59,11 @@ export function StepEditor({
   const isPage = step.type !== 'link';
   // The host of a web address, as the members read it
   const host = isPage ? null : hostOf(webAddressIn(step.url) ?? '');
+  const minutes = step.minutes === '' ? null : Number(step.minutes);
+  const zone = useAccountTimeZone();
   const about = step.gone
     ? PROGRAM_WORDS.aboutStep(step.type, null)
-    : `${PROGRAM_WORDS.aboutStep(step.type, step.minutes === '' ? null : Number(step.minutes), host)}${step.minutes === '' ? ', no time yet' : ''}`;
+    : `${step.target ? aboutOf(asShown(step, minutes), { zone }) : PROGRAM_WORDS.aboutStep(step.type, minutes, host)}${minutes === null ? ', no time yet' : ''}`;
 
   const move = (by: 'up' | 'down'): ReactNode => (
     <Button
@@ -112,7 +114,8 @@ export function StepEditor({
               </>
             )}
           </button>
-          {step.gone && <p className="text-sm">The page of this step was deleted. Members do not see the step.</p>}
+          {step.gone && <p className="text-sm">What this step points at was deleted. Members do not see the step.</p>}
+          {!step.gone && isOnHold(step) && <p className="text-sm">{holdText(step)}</p>}
           {!step.gone && !step.canOpen && step.ownTitle.trim() === '' && <p className="text-sm text-muted">Another manager added it.</p>}
           {!step.required && (
             <p className="text-sm text-muted">
@@ -142,7 +145,7 @@ export function StepEditor({
         {step.gone && !open && (
           <div className={cn(above, 'col-span-2 col-start-2 flex flex-wrap gap-2 pt-1 pb-2')}>
             <Button size="sm" variant="secondary" className={small} onClick={onReplace}>
-              Choose another <span className="sr-only">page for: {nameOf(step)}</span>
+              Choose another <span className="sr-only">target for: {nameOf(step)}</span>
             </Button>
             <Button size="sm" variant="ghost" className={small} onClick={onRemove}>
               Remove<span className="sr-only">: {nameOf(step)}</span>
@@ -169,6 +172,56 @@ export function StepEditor({
   );
 }
 
+/**
+ * A step with another target than a page, as its row shows it to the members
+ */
+const asShown = (step: EditStep, minutes: number | null): ProgramStep => ({
+  cuid: step.key,
+  type: step.type,
+  title: titleOf(step),
+  minutes,
+  required: step.required,
+  only_if: null,
+  can_open: step.canOpen,
+  done: false,
+  is_new: false,
+  ...(step.target ? { target: step.target } : {}),
+  ...aboutTarget(step),
+});
+
+/**
+ * Why nobody can do the step now, and what the members see of it
+ */
+const holdText = (step: EditStep): string =>
+  step.event?.state === 'draft'
+    ? 'The event is a draft. Members do not see the step.'
+    : step.lessons === 0
+      ? 'The course has no lesson yet. Members do not wait for it.'
+      : eventState(step) === 'cancelled'
+        ? 'Members do not wait for it.'
+        : 'Members do not wait for it, until it has a replay.';
+
+/**
+ * Where the time of a new step comes from
+ */
+function timeHelp({ type, textMinutes }: EditStep): string {
+  if (textMinutes === undefined) {
+    return 'To read it and to do it.';
+  }
+  if (type === 'space') {
+    return 'How long the task in this space takes: write it here.';
+  }
+  if (textMinutes === null) {
+    return type === 'course'
+      ? 'Not every lesson says how long it takes: write the time here.'
+      : 'Nothing says how long it takes: write it here.';
+  }
+  if (type === 'event') {
+    return `The event takes ${timeText(textMinutes)}.`;
+  }
+  return `About ${timeText(textMinutes)} to read. Add the time to do it.`;
+}
+
 type StepFieldsProps = Omit<StepEditorProps, 'open' | 'number' | 'onOpen'> & { panelId: string; onClose: () => void };
 
 /**
@@ -176,7 +229,6 @@ type StepFieldsProps = Omit<StepEditorProps, 'open' | 'number' | 'onOpen'> & { p
  */
 function StepFields({ panelId, community, step, index, steps, error, onClose, onEdit, onPlace, onRemove, onReplace }: StepFieldsProps) {
   const isPage = step.type !== 'link';
-  const kind = step.type === 'lesson' ? 'lesson' : step.type;
   const id = (field: StepField) => stepFieldId(step, field);
   const errorOf = (field: StepField) => (error?.field === field ? error.text : undefined);
   const describedBy = (field: StepField, ...ids: string[]) =>
@@ -191,11 +243,13 @@ function StepFields({ panelId, community, step, index, steps, error, onClose, on
   const hasNumber = /\b(step|part|lesson|stage)\s*\d|^\s*\d+\s*[.):-]/i.test(step.ownTitle);
   const titleLength = characterCount(step.ownTitle);
   const openHref =
-    step.page !== undefined
-      ? route(PAGE_URL, { communitySlug: community.slug, spaceSlug: step.page.space.slug, pageSlug: step.page.slug })
-      : isPage
-        ? null
-        : webAddressIn(step.url);
+    step.target !== undefined
+      ? (hrefOfTarget(community, step.target) ?? null)
+      : step.page !== undefined
+        ? route(PAGE_URL, { communitySlug: community.slug, spaceSlug: step.page.space.slug, pageSlug: step.page.slug })
+        : isPage
+          ? null
+          : webAddressIn(step.url);
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && !event.defaultPrevented) {
@@ -242,7 +296,7 @@ function StepFields({ panelId, community, step, index, steps, error, onClose, on
         />
         <InputError id={`${id('title')}-error`} className="mt-1" message={errorOf('title')} />
         <p id={`${id('title')}-help`} className={help}>
-          Members read this title, also when they cannot open the step.{isPage && !step.gone && ` Empty: the title of the ${kind}.`}
+          Members read this title, also when they cannot open the step.{isPage && !step.gone && ` Empty: the title of the ${step.type}.`}
         </p>
         <CharacterCount
           id={`${id('title')}-count`}
@@ -270,11 +324,7 @@ function StepFields({ panelId, community, step, index, steps, error, onClose, on
           />
           <InputError id={`${id('minutes')}-error`} className="mt-1" message={errorOf('minutes')} />
           <p id={`${id('minutes')}-help`} className={help}>
-            {step.textMinutes === null
-              ? 'Its text does not say how long it takes: write it here.'
-              : step.textMinutes === undefined
-                ? 'To read it and to do it.'
-                : `About ${step.textMinutes} min to read. Add the time to do it.`}
+            {timeHelp(step)}
           </p>
         </div>
         <div className={block}>
@@ -319,7 +369,7 @@ function StepFields({ panelId, community, step, index, steps, error, onClose, on
           </div>
         )}
       </div>
-      {/* A page that is gone, or closed, since it was chosen */}
+      {/* A target that is gone, or closed, since it was chosen */}
       <InputError id={`${id('target')}-error`} message={errorOf('target')} />
       <div className="flex flex-wrap items-center gap-2">
         {openHref !== null && (
@@ -329,7 +379,7 @@ function StepFields({ panelId, community, step, index, steps, error, onClose, on
             rel="noopener noreferrer"
             className="touch-target mr-auto text-sm text-secondary-text underline underline-offset-2"
           >
-            Open the {kind} in a new tab
+            Open the {step.type} in a new tab
           </a>
         )}
         {isPage && (
@@ -341,7 +391,7 @@ function StepFields({ panelId, community, step, index, steps, error, onClose, on
             aria-describedby={describedBy('target')}
             onClick={onReplace}
           >
-            Choose another page
+            Choose another target
           </Button>
         )}
         <Button size="sm" variant="secondary" className={small} leftIcon={<FaTrash aria-hidden="true" />} onClick={onRemove}>

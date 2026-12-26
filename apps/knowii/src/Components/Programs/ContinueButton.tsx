@@ -2,9 +2,9 @@ import type { MouseEvent } from 'react';
 import type { Community, Program, ProgramStep } from '@knowii/common';
 import { PROGRAM_CONTINUE_URL } from '@knowii/common';
 import { FaArrowUpRightFromSquare } from 'react-icons/fa6';
-import { buttonClasses, cn, LinkButton, Spinner } from '@/Components/ui';
-import { stepHost, stepHref } from './program-steps';
-import { PROGRAM_WORDS, timeText } from './program-words';
+import { buttonClasses, cn, LinkButton, Spinner, useAccountTimeZone } from '@/Components/ui';
+import { aboutOf, stepHref } from './program-steps';
+import { PROGRAM_WORDS } from './program-words';
 
 export interface ContinueButtonProps {
   community: Pick<Community, 'slug'>;
@@ -82,14 +82,25 @@ export function ContinueButton({ community, program, next, onOpenLink, onPress, 
  * What "Continue" opens: "Next: Link two notes, 9 min". A web address has its host before the time
  */
 export function NextLine({ step }: { step: ProgramStep }) {
-  const facts = [stepHost(step), step.minutes === null ? null : timeText(step.minutes)].filter(Boolean);
+  const zone = useAccountTimeZone();
+  // In a course, the lesson that opens: "Continue" leads there
+  const lesson = step.target?.type === 'course' ? step.target.lesson?.title : undefined;
   return (
     <p className="max-w-full wrap-break-word">
       <span className="text-muted">{PROGRAM_WORDS.nextLabel}</span>{' '}
       <span dir="auto" className="font-bold">
-        {step.title}
+        {lesson ?? step.title}
       </span>
-      {facts.length > 0 && <span className="text-muted">{facts.map((fact) => `, ${fact}`)}</span>}
+      <span className="text-muted">
+        ,{' '}
+        {lesson !== undefined && step.course ? (
+          <>
+            {<span dir="auto">{step.title}</span>}, {PROGRAM_WORDS.lessonsDone(step.course.done, step.course.lessons)}
+          </>
+        ) : (
+          aboutOf(step, { zone })
+        )}
+      </span>
     </p>
   );
 }

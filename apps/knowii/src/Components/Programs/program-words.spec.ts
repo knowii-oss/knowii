@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayText, PROGRAM_WORDS, roundTimeText, timeText } from './program-words';
+import { dayText, hourText, PROGRAM_WORDS, roundTimeText, timeText } from './program-words';
 
 const NO_BREAK = '\u00a0';
 
@@ -43,16 +43,26 @@ describe('the facts of a program (#1862)', () => {
 
   it('counts one and several', () => {
     expect([1, 2].map(PROGRAM_WORDS.closedSteps)).toEqual(['1 step is not open for you yet', '2 steps are not open for you yet']);
-    expect([1, 2].map(PROGRAM_WORDS.goneSteps)).toEqual(['1 step lost its page.', '2 steps lost their page.']);
+    expect([1, 2].map(PROGRAM_WORDS.goneSteps)).toEqual(['1 step lost what it points at.', '2 steps lost what they point at.']);
   });
 });
 
 describe('the progress of a person (#1864)', () => {
   it('says a day without its year in this year, and with it in another one', () => {
     const today = new Date(2026, 11, 26);
-    expect(dayText(new Date(2026, 2, 3, 12), today).replaceAll(NO_BREAK, ' ')).toBe('3 March');
+    expect(dayText(new Date(2026, 2, 3, 12), null, today).replaceAll(NO_BREAK, ' ')).toBe('3 March');
     // A prop of a page is a text
-    expect(dayText(new Date(2025, 2, 3, 12).toISOString(), today).replaceAll(NO_BREAK, ' ')).toBe('3 March 2025');
+    expect(dayText(new Date(2025, 2, 3, 12).toISOString(), null, today).replaceAll(NO_BREAK, ' ')).toBe('3 March 2025');
+  });
+
+  it('says no year for a day to come in the next six months, and the day of the clock of the reader (#1865)', () => {
+    const today = new Date(2026, 11, 26);
+    const say = (at: Date | string, zone?: string) => dayText(at, zone, today).replaceAll(NO_BREAK, ' ');
+    expect(say(new Date(2027, 0, 14, 12))).toBe('14 January');
+    expect(say(new Date(2027, 7, 14, 12))).toBe('14 August 2027');
+    expect(say('2027-01-14T23:30:00Z', 'UTC')).toBe('14 January');
+    expect(say('2027-01-14T23:30:00Z', 'Asia/Tokyo')).toBe('15 January');
+    expect(hourText('2027-01-14T23:30:00Z', 'Asia/Tokyo')).toBe('08:30');
   });
 
   it('counts one and several', () => {

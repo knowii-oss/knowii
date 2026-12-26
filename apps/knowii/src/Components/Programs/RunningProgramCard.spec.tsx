@@ -58,7 +58,7 @@ describe('the program of a member on the community home (#1864)', () => {
 
     expect(screen.getByRole('region', { name: 'Notes that work' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Notes that work' })).toHaveAttribute('href', '/programs.show/tests/notes-that-work');
-    expect(screen.getByText('Next:').parentElement).toHaveTextContent('Next: Link two notes, 9 min');
+    expect(screen.getByText('Next:').parentElement).toHaveTextContent('Next: Link two notes, Lesson, 9 min');
     expect(screen.getByText('3 of 7 steps done')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Continue' })).toHaveAttribute('href', '/programs.continue/tests/notes-that-work');
     expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);

@@ -1,10 +1,31 @@
-import type { Program, ProgramCounts, ProgramStepType } from '@knowii/common';
+import type { Program, ProgramCounts, ProgramStepType, SpaceType } from '@knowii/common';
 import { isolate } from '@knowii/common';
 import { sentence } from '@/Components/ui';
 
 export const countOf = (count: number, one: string): string => `${count} ${count === 1 ? one : `${one}s`}`;
 
-const TYPES: Record<ProgramStepType, string> = { lesson: 'Lesson', page: 'Page', link: 'Link' };
+const TYPES: Record<ProgramStepType, string> = {
+  lesson: 'Lesson',
+  page: 'Page',
+  link: 'Link',
+  course: 'Course',
+  event: 'Event',
+  resource: 'Resource',
+  space: 'Space',
+};
+
+/**
+ * What a space is, in a row: "Chat", "Discussion"
+ */
+export const SPACE_NAMES: Record<SpaceType, string> = {
+  discussion: 'Discussion',
+  chat: 'Chat',
+  pages: 'Pages',
+  resources: 'Resources',
+  events: 'Calendar',
+  course: 'Course',
+  link: 'Link',
+};
 
 // A number and its unit stay on one line
 const NO_BREAK = '\u00A0';
@@ -29,19 +50,33 @@ export function roundTimeText(minutes: number): string {
 
 const aboutTime = ({ minutes }: ProgramCounts): string[] => (minutes === null ? [] : [`about ${roundTimeText(minutes)}`]);
 
+const HALF_A_YEAR_MS = 182 * 24 * 60 * 60 * 1000;
+
 /**
- * A day as a person says it: "3 March", and "3 March 2025" for another year
+ * A day as a person says it: "3 March". With its year for another year, but not for a day to come in the next six months:
+ * "14 January" says enough in December (#1865)
  */
-export function dayText(at: Date | string, today = new Date()): string {
+export function dayText(at: Date | string, zone?: string | null, today = new Date()): string {
   const day = new Date(at);
+  const wait = day.getTime() - today.getTime();
+  const needsNoYear = day.getFullYear() === today.getFullYear() || (wait > 0 && wait < HALF_A_YEAR_MS);
   return new Intl.DateTimeFormat('en-GB', {
     day: 'numeric',
     month: 'long',
-    ...(day.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }),
+    ...(needsNoYear ? {} : { year: 'numeric' }),
+    ...(zone ? { timeZone: zone } : {}),
   })
     .format(day)
     .replaceAll(' ', '\u00a0');
 }
+
+/**
+ * An hour as the reader reads it on their clock: "18:00"
+ */
+export const hourText = (at: Date | string, zone?: string | null): string =>
+  new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...(zone ? { timeZone: zone } : {}) }).format(
+    new Date(at),
+  );
 
 /**
  * The words of the catalog of the programs and of the page of a program (#1862), in one place. A word changes here, and
@@ -98,6 +133,7 @@ export const PROGRAM_WORDS = {
   continue: 'Continue',
   nextLabel: 'Next:',
   stepsDone: (done: number, total: number) => `${done} of ${countOf(total, 'step')} done`,
+  nothingNow: 'You did everything that you can do now.',
   nothingOpen: 'You did everything that is open for you.',
 
   // At the end, before the words of the managers, in the place of "At the end:"
@@ -136,6 +172,8 @@ export const PROGRAM_WORDS = {
   outline: 'Steps of the program',
   stepOf: (number: number, total: number) => `Step ${number} of ${total}`,
   optionalStep: (after: number) => (after === 0 ? 'Optional step, before step 1' : `Optional step, after step ${after}`),
+  // A step that nobody can do now has no number
+  stepAfter: (after: number) => (after === 0 ? 'Before step 1' : `After step ${after}`),
   goOn: 'Go on',
   // Before the title of the step that the button opens. "Done" when the press marks this step too
   doneNext: 'Done, next:',
@@ -169,8 +207,36 @@ export const PROGRAM_WORDS = {
   // After a web address opened from the page of the step before it
   inOtherTab: (place: string) => `${place}, open in another tab`,
   goOnFromHere: 'Did it? Then go on from here.',
-  openAgain: 'Open it again',
+  openItAgain: 'Open it again',
   notYourStep: 'This page is not a step of your program any more.',
+
+  // An event as a step
+  over: 'Over, no replay yet',
+  cancelled: 'Cancelled',
+  nowUntil: (hour: string) => `Now, until ${hour}`,
+  replay: 'Replay',
+  // Before the title of the next event: "On 14 January, 18:00:"
+  onDay: (day: string, hour: string) => `On ${day}, ${hour}:`,
+  markEvent: 'Mark it when you were there, or when you watched the replay.',
+  markEventOver: 'It is over and has no replay yet. Were you there? Then mark it. If not, your program does not wait for it.',
+  markEventNow: 'Mark it when you were there.',
+  markFrom: (day: string, hour: string) => `It starts on ${day} at ${hour}. You can mark it from then on.`,
+  wereYouThere: 'Were you there? Press the circle.',
+  eventCancelled: 'This event is cancelled. Your program does not wait for it.',
+
+  // A whole course as a step
+  lessonOf: (number: number, total: number) => `lesson ${number} of ${total}`,
+  // On the button to the next lesson, and in the line about the mark of one
+  lessonAt: (number: number, total: number) => `Lesson ${number} of ${total}`,
+  thisLesson: (number: number) => `Lesson ${number}`,
+  lessonsDone: (done: number, total: number) => `${done} of ${countOf(total, 'lesson')} done`,
+  newLessons: (count: number) => `${countOf(count, 'new lesson')}`,
+  lessonCount: (count: number) => countOf(count, 'lesson'),
+  noLessonYet: 'no lesson yet',
+  // A course that is closed for them now
+  didLessons: (count: number) => `You did ${countOf(count, 'lesson')} here.`,
+  lessonsLeft: (count: number) => (count === 1 ? '1 lesson before it is not done yet.' : `${count} lessons before it are not done yet.`),
+  lastLesson: 'This is the last lesson of the course.',
 
   // The marks
   pressTheNumber: 'Did a step? Press its number.',
@@ -212,11 +278,11 @@ export const PROGRAM_WORDS = {
   backToDraftText:
     'The members do not see it any more. People who started it cannot open it until you publish it again. Their progress stays.',
   deleteText:
-    'The program and the order of its steps are deleted. The pages and the lessons stay. People who started it lose it, and the lessons that they did stay done.',
+    'The program and the order of its steps are deleted. What the steps point at stays. People who started it lose it, and the lessons that they did stay done.',
   // The field of "Start here", after the description
   markStartHere: 'Mark it "Start here"',
   startHereFor: 'Start here: for whom (optional)',
   startHereHelp:
     'It comes first in the catalog, and new members see it. For example: You are new to notes. A community has 3 at most, drafts too. Empty it to take the program out.',
-  goneSteps: (count: number) => (count === 1 ? '1 step lost its page.' : `${count} steps lost their page.`),
+  goneSteps: (count: number) => (count === 1 ? '1 step lost what it points at.' : `${count} steps lost what they point at.`),
 } as const;

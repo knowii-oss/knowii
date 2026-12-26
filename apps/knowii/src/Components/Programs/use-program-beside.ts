@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { router } from '@inertiajs/react';
-import type { Community, Program, ProgramStep } from '@knowii/common';
+import type { Community, Page, Program, ProgramStep } from '@knowii/common';
 import { useAppData } from '@knowii/common';
 import { pageTitle } from '@/page-title';
 import { showWhyGone } from './mark-refusal';
+import type { Place } from './program-steps';
 import { stepOfPage } from './program-steps';
 import type { ProgramFollow } from './use-program-progress';
 import { useProgramProgress } from './use-program-progress';
@@ -15,6 +16,11 @@ export interface ProgramBeside {
   program: Program;
   step: ProgramStep;
   follow: ProgramFollow;
+  /**
+   * The lessons of the course, when the step is a whole course (#1865). `current` is the lesson of this page: null on the page of
+   * the course itself
+   */
+  course?: { lessons: Page[]; completed: readonly string[]; current: string | null } | undefined;
 }
 
 // Nobody started it, so nothing is read again. The page keeps its state when a program comes or goes
@@ -41,15 +47,17 @@ const NO_PROGRAM: Program = {
 export function useProgramBeside(
   community: Pick<Community, 'cuid' | 'slug'>,
   loaded: Program | null,
-  pageCuid: string,
+  place: Place,
+  course?: ProgramBeside['course'],
 ): ProgramBeside | null {
   const { showToast } = useAppData();
-  const { program: shown, follow } = useProgramProgress(community, loaded ?? NO_PROGRAM);
+  const withLessons = course !== undefined && loaded !== null && stepOfPage(loaded, place)?.type === 'course';
+  const { program: shown, follow } = useProgramProgress(community, loaded ?? NO_PROGRAM, withLessons);
   // The state follows the props one render later
   const program = loaded !== null && shown.cuid === loaded.cuid ? shown : loaded;
   // In another tab. The message about it comes with the change that the server refused
   const hasLeft = program !== null && !program.progress?.started_at;
-  const step = program === null || hasLeft ? null : stepOfPage(program, pageCuid);
+  const step = program === null || hasLeft ? null : stepOfPage(program, place);
 
   const isBeside = step !== null;
   const wasBeside = useRef(isBeside);
@@ -72,5 +80,5 @@ export function useProgramBeside(
     lastCuid.current = programCuid ?? lastCuid.current;
   }, [isBeside, hasLeft, showToast, community, programCuid]);
 
-  return program === null || step === null ? null : { program, step, follow };
+  return program === null || step === null ? null : { program, step, follow, ...(step.type === 'course' && course ? { course } : {}) };
 }
