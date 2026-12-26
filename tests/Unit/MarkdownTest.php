@@ -36,3 +36,19 @@ it('opens links to other sites in a new tab without referrer', function () {
 
     expect($html)->toContain('target="_blank"', 'nofollow', 'noopener', 'noreferrer');
 });
+
+it('opens the links of the address of the instance in the same tab, also after the address changes', function () {
+    $link = static fn (string $host): string => Markdown::render("[Rules](https://{$host}/rules)");
+
+    foreach (['one.example.com' => 'two.example.com', 'two.example.com' => 'one.example.com'] as $own => $other) {
+        config()->set('app.url', "https://{$own}");
+
+        expect($link($own))->toContain("<a href=\"https://{$own}/rules\">Rules</a>")
+            ->and($link($other))->toContain('target="_blank"', 'nofollow', 'noopener', 'noreferrer');
+    }
+
+    // An instance without an address has no links of its own
+    config()->set('app.url', null);
+    expect($link('two.example.com'))->toContain('target="_blank"')
+        ->and($link('one.example.com'))->toContain('target="_blank"');
+});
