@@ -2,7 +2,9 @@
 
 namespace Database\Factories;
 
+use App\Enums\KnowiiProgramDoor;
 use App\Enums\KnowiiProgramState;
+use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\Program;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -33,7 +35,22 @@ class ProgramFactory extends Factory
             'version' => 1,
             'published_at' => null,
             'start_here_for' => null,
+            'door' => KnowiiProgramDoor::Members,
+            'offer_name' => null,
+            'offer_url' => null,
         ];
+    }
+
+    /**
+     * Only the people of these groups can start it. They are groups of the community of the program
+     */
+    final public function forGroups(AccessGroup ...$groups): static
+    {
+        return $this->state(['door' => KnowiiProgramDoor::Groups])->afterCreating(static function (Program $program) use ($groups): void {
+            foreach ($groups as $group) {
+                $program->accessGroups()->attach($group, ['community_id' => $program->community_id]);
+            }
+        });
     }
 
     final public function published(): static

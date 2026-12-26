@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Models\Event;
@@ -91,6 +92,7 @@ test('the database takes a valid row of each table, also in the words of its lim
     'a draft with a title only' => ['programs', fn () => []],
     'a published program' => ['programs', fn () => ['state' => 'published', 'outcome' => 'Ten notes', 'published_at' => now()]],
     'an archived program' => ['programs', fn () => ['state' => 'archived', 'outcome' => 'Ten notes', 'published_at' => now()]],
+    'a program for groups, with an offer' => ['programs', fn () => ['door' => 'groups', 'offer_name' => 'See what Gold gives you', 'offer_url' => 'https://example.com/gold']],
     'a stage without words' => ['program_stages', fn () => []],
     'a step to a page' => ['program_steps', fn () => ['page_id' => programTablesPage($this->community)->id]],
     'a step that lost its page' => ['program_steps', fn () => ['page_id' => null]],
@@ -104,6 +106,9 @@ test('the database refuses a row that breaks a rule', function (string $table, C
     'a published program without an outcome' => ['programs', fn () => ['state' => 'published', 'published_at' => now()], 'programs_published_check'],
     'a published program without its date' => ['programs', fn () => ['state' => 'published', 'outcome' => 'Ten notes'], 'programs_published_check'],
     'an archived program without an outcome' => ['programs', fn () => ['state' => 'archived', 'published_at' => now()], 'programs_published_check'],
+    'a program with another door' => ['programs', fn () => ['door' => 'everyone'], 'programs_door_check'],
+    'an offer without its address' => ['programs', fn () => ['offer_name' => 'See what Gold gives you'], 'programs_offer_check'],
+    'an offer without its words' => ['programs', fn () => ['offer_url' => 'https://example.com/gold'], 'programs_offer_check'],
     'two programs of a community with one slug' => ['programs', fn () => ['slug' => $this->program->slug], 'programs_community_id_slug_unique'],
     'a program of no community' => ['programs', fn () => ['community_id' => 0], 'programs_community_id_foreign'],
     'a stage of a program of another community' => ['program_stages', fn () => ['community_id' => $this->other->id], 'program_stages_program_id_community_id_foreign'],
@@ -121,6 +126,30 @@ test('the database refuses a row that breaks a rule', function (string $table, C
     'a required step with an "only if" line' => ['program_steps', fn () => ['only_if' => 'Only if you use a tablet'], 'program_steps_only_if_check'],
 ]);
 
+test('the door holds a group of the same community, once', function () {
+    $group = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Gold']);
+    $foreign = AccessGroup::query()->create(['community_id' => $this->other->id, 'name' => 'Gold']);
+    $insert = fn (AccessGroup $group, Community $community): bool => DB::table('access_group_program')->insert(['community_id' => $community->id, 'program_id' => $this->program->id, 'access_group_id' => $group->id]);
+
+    expect(programTablesRefusal(fn () => $insert($foreign, $this->community)))->toBe('access_group_program_access_group_id_community_id_foreign')
+        ->and(programTablesRefusal(fn () => $insert($foreign, $this->other)))->toBe('access_group_program_program_id_community_id_foreign')
+        ->and(programTablesRefusal(fn () => $insert($group, $this->community)))->toBeNull()
+        ->and(programTablesRefusal(fn () => $insert($group, $this->community)))->toBe('access_group_program_program_id_access_group_id_unique');
+});
+
+test('a deleted group leaves the door, and a deleted program leaves its groups', function () {
+    [$gold, $silver] = array_map(fn (string $name) => AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => $name]), ['Gold', 'Silver']);
+    $program = Program::factory()->forGroups($gold, $silver)->create(['community_id' => $this->community->id]);
+
+    DB::table('access_groups')->where('id', $gold->id)->delete();
+    expect($program->refresh()->accessGroups->modelKeys())->toBe([$silver->id])
+        ->and($program->door->value)->toBe('groups');
+
+    DB::table('programs')->where('id', $program->id)->delete();
+    expect(DB::table('access_group_program')->count())->toBe(0)
+        ->and($silver->fresh())->not->toBeNull();
+});
+
 test('a cuid is unique in each table', function (string $table) {
     programTablesInsert($table, ['cuid' => 'abcdefghijklmnopqrstuvwx']);
 
@@ -128,9 +157,9 @@ test('a cuid is unique in each table', function (string $table) {
 })->with(['programs', 'program_stages', 'program_steps']);
 
 test('the keys that later tables point at are unique with the community and with the program', function () {
-    $indexes = DB::table('pg_indexes')->whereIn('tablename', ['pages', 'spaces', 'events', 'community_resources', 'programs', 'program_stages', 'program_steps'])->where('indexdef', 'like', 'CREATE UNIQUE%')->pluck('indexname')->all();
+    $indexes = DB::table('pg_indexes')->whereIn('tablename', ['access_groups', 'pages', 'spaces', 'events', 'community_resources', 'programs', 'program_stages', 'program_steps'])->where('indexdef', 'like', 'CREATE UNIQUE%')->pluck('indexname')->all();
 
-    expect($indexes)->toContain('pages_id_community_id_unique', 'spaces_id_community_id_unique', 'events_id_community_id_unique', 'community_resources_id_community_id_unique', 'programs_id_community_id_unique', 'program_stages_id_program_id_unique', 'program_stages_id_community_id_unique', 'program_steps_id_program_id_unique', 'program_steps_id_community_id_unique');
+    expect($indexes)->toContain('access_groups_id_community_id_unique', 'pages_id_community_id_unique', 'spaces_id_community_id_unique', 'events_id_community_id_unique', 'community_resources_id_community_id_unique', 'programs_id_community_id_unique', 'program_stages_id_program_id_unique', 'program_stages_id_community_id_unique', 'program_steps_id_program_id_unique', 'program_steps_id_community_id_unique');
 });
 
 test('a deleted page leaves its step, with its words, its place and its community', function (string $way) {
