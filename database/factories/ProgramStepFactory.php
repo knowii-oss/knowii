@@ -3,9 +3,12 @@
 namespace Database\Factories;
 
 use App\Enums\KnowiiProgramStepKind;
+use App\Models\CommunityResource;
+use App\Models\Event;
 use App\Models\Page;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
+use App\Models\Space;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Visus\Cuid2\Cuid2;
 
@@ -50,6 +53,14 @@ class ProgramStepFactory extends Factory
      */
     final public function toPage(?Page $page): static
     {
-        return $this->state(fn () => ['kind' => KnowiiProgramStepKind::Page, 'page_id' => $page?->id, 'url' => null, 'title' => null]);
+        return $this->to(KnowiiProgramStepKind::Page, $page);
+    }
+
+    /**
+     * A step of this kind, with the title of its target. Null: the target was deleted
+     */
+    final public function to(KnowiiProgramStepKind $kind, Page|Space|Event|CommunityResource|null $target): static
+    {
+        return $this->state(fn () => ['kind' => $kind, (string) $kind->column() => $target?->id, 'url' => null, 'title' => null]);
     }
 }
