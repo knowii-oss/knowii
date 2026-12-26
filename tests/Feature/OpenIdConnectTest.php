@@ -4,6 +4,7 @@ use App\Actions\Auth\OpenIdConnectClient;
 use App\ApiRoutes;
 use App\Contracts\Auth\ReadsOpenIdConnectIdentities;
 use App\Contracts\Users\DeletesAccounts;
+use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
@@ -1018,6 +1019,31 @@ test('a sign-in with the provider from a public page of a community comes back t
     $this->app['auth']->forgetGuards();
     $this->get($url)->assertOk();
 })->with(['a new account', 'an account that exists']);
+
+test('a sign-in with the provider from a link to a program comes back to it, and nothing joins by itself (#1883)', function (string $account) {
+    $c = communityWithMembers();
+    $c['community']->forceFill(['name' => 'Harbour Of Landings', 'slug' => 'harbour-of-landings', 'join_policy' => KnowiiCommunityJoinPolicy::Open])->save();
+    $url = route('programs.show', ['communitySlug' => 'harbour-of-landings', 'programSlug' => 'first-steps']);
+    $user = $account === 'a new account' ? null : oidcMember('ada@example.com');
+    if ($account === 'an account with the second factor') {
+        $secret = app(TwoFactorAuthenticationProvider::class)->generateSecretKey();
+        $user?->forceFill(['two_factor_secret' => encrypt($secret), 'two_factor_recovery_codes' => encrypt(json_encode(['recovery-one'])), 'two_factor_confirmed_at' => now()])->save();
+    }
+
+    $this->get($url)->assertRedirect(route('login'));
+    $answer = oidcCallback(oidcStart());
+    if ($account === 'an account with the second factor') {
+        $answer->assertRedirect(route('two-factor.login'));
+        $answer = $this->post('/two-factor-challenge', ['recovery_code' => 'recovery-one']);
+    }
+    $answer->assertRedirect($url);
+
+    $user = User::query()->where('email', 'ada@example.com')->sole();
+    $this->assertAuthenticatedAs($user);
+    $this->app['auth']->forgetGuards();
+    $this->get($url)->assertForbidden()->assertInertia(fn ($page) => $page->component('Communities/NoAccess')->where('kind', 'program'));
+    expect($user->belongsToCommunity($c['community']))->toBeFalse();
+})->with(['a new account', 'an account that exists', 'an account with the second factor']);
 
 test('the session id changes at the sign-in', function () {
     $start = oidcStart();

@@ -105,12 +105,12 @@ class MemberApiController extends Controller
      * member sees it, `metadata.hidden_from_member_list`: whether the join hid you from the member lists, because an
      * invitation of your address carried that choice (#1396), and `metadata.landing`: the path of the page to open after
      * the join (#1398). That page is `from` when it is a page in a space of this community (not a link space) that you
-     * now read, else the landing space that the managers chose when you read it, else the community home. A `from` that
+     * now read, or the page of a program of this community that you now see (#1883), else the landing space that the managers chose when you read it, else the community home. A `from` that
      * is not a string or that is longer than 2048 characters gives a 400, and nothing changes. Limited per minute.
      *
      * @throws AuthenticationException
      */
-    #[BodyParameter('from', description: 'The path of the page where you pressed "Join" (optional, at most 2048 characters). When it is a page in a space of this community (not a link space) that you read after the join, metadata.landing is that page', required: false, example: '/community/my-community/space/general/post/hello')]
+    #[BodyParameter('from', description: 'The path of the page where you pressed "Join" (optional, at most 2048 characters). When it is a page in a space of this community (not a link space) that you read after the join, or the page of a program of this community that you see after the join (/community/my-community/program/first-steps), metadata.landing is that page. For any other program, also one that does not exist, metadata.landing is the landing space or the community home', required: false, example: '/community/my-community/space/general/post/hello')]
     final public function join(Request $request, Community $community): JsonResponse
     {
         $user = $request->user() ?? throw new AuthenticationException;

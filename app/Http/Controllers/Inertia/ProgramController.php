@@ -79,11 +79,12 @@ class ProgramController extends Controller
     }
 
     /**
-     * One program with its path, as this reader gets it: a closed step gives nothing of its target.
+     * One program with its path, as this reader gets it: a closed step gives nothing of its target. A person who is not a member
+     * of an open community gets "Join" (#1883), before the program is read.
      */
     public function show(Request $request, string $communitySlug, string $programSlug): InertiaResponse
     {
-        [$community, $reader] = self::open($request, $communitySlug);
+        [$community, $reader] = self::open($request, $communitySlug, KnowiiNoAccessKind::Program);
         [$manages, $program] = self::find($reader, $community, $programSlug);
 
         // WARNING: aligned with the props of Pages/Programs/Show.tsx
@@ -198,10 +199,10 @@ class ProgramController extends Controller
      *
      * @return array{Community, User}
      */
-    private static function open(Request $request, string $communitySlug): array
+    private static function open(Request $request, string $communitySlug, KnowiiNoAccessKind $kind = KnowiiNoAccessKind::Community): array
     {
         $community = Community::where('slug', $communitySlug)->firstOrFail();
-        NoAccess::authorizeView($request, $community, $community, KnowiiNoAccessKind::Community);
+        NoAccess::authorizeView($request, $community, $community, $kind);
         /** @var User $reader The route needs an account */
         $reader = $request->user();
         JsonResource::withoutWrapping();

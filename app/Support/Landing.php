@@ -6,6 +6,7 @@ use App\Constants;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiSpaceType;
 use App\Models\Community;
+use App\Models\Program;
 use App\Models\Space;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\URL;
  * sign-in link carry it too, so that the person lands in the community when the link opens in another browser.
  *
  * A landing is never a full address and never a text that the application received. It is a path that the router of this
- * instance gives to one of the routes of ROUTES, and the code builds it again from the name of the route and its
+ * instance gives to one of the routes of ROUTES or of JOIN_ROUTES, and the code builds it again from the name of the route and its
  * parameters. The host, the scheme, the query and the fragment of the text are never used. A text that fails a check
  * gives null, without an error: the person then lands as before (the address of the session, else the dashboard).
  *
@@ -35,6 +36,19 @@ final class Landing
      * WARNING: this list must remain aligned with that group. tests/Feature/LandingTest.php compares the two.
      */
     public const array ROUTES = ['communities.show', 'spaces.show', 'posts.show', 'pages.show', 'resources.show', 'events.show'];
+
+    /**
+     * The page of a program (#1862)
+     */
+    public const string PROGRAM_ROUTE = 'programs.show';
+
+    /**
+     * The pages for signed-in people that offer "Join" to a person who is not a member, in an open community (#1883, ADR 0044,
+     * "Who can join", point 7). They are a landing too: the way back after a sign-up, a check of the address and a join.
+     *
+     * An allow list of its own: a visitor cannot open these pages, so they are not in the group `auth.optional`.
+     */
+    public const array JOIN_ROUTES = [self::PROGRAM_ROUTE];
 
     /**
      * The home of a community: the landing when the page of the link is not for this person
@@ -82,6 +96,8 @@ final class Landing
 
     private const string SPACE_PARAMETER = 'spaceSlug';
 
+    private const string PROGRAM_PARAMETER = 'programSlug';
+
     /**
      * Where the session keeps the landing of a sign-in link while the challenge of the second factor runs, beside the
      * `login.id` of Fortify. The value is a path of pathOf(): it depends on no account
@@ -121,7 +137,8 @@ final class Landing
      *
      * 1. The page that the person opened (`$from`), when it is a page of ROUTES in a space of this community, other than
      *    the home, the space is not a link space, and the member now reads that space (`SpacePolicy::view`). The space is
-     *    checked, not the item: the page answers with its own rules.
+     *    checked, not the item: the page answers with its own rules. Or a page of JOIN_ROUTES: a program of this community that
+     *    the member now sees (`ProgramPolicy::view`). A draft and an address of nothing give the next point (#1883).
      * 2. The landing space of the community, when it is a space of this community, not a link space, and the member
      *    reads it.
      * 3. The home of the community.
@@ -135,8 +152,20 @@ final class Landing
         $gate = Gate::forUser($member);
 
         $page = self::pageOf(self::routeOf($from));
+        if ($page !== null && ($page['parameters'][self::COMMUNITY_PARAMETER] ?? null) !== $community->slug) {
+            $page = null;
+        }
+        if ($page !== null && $page['name'] === self::PROGRAM_ROUTE) {
+            $program = Program::query()->where('community_id', $community->id)->where('slug', $page['parameters'][self::PROGRAM_PARAMETER] ?? '')->first()
+                // The rule of the program reads its community: the one that is already here
+                ?->setRelation('community', $community);
+            if ($program !== null && $gate->allows('view', $program)) {
+                return route($page['name'], $page['parameters'], false);
+            }
+        }
+
         $spaceSlug = $page['parameters'][self::SPACE_PARAMETER] ?? null;
-        if ($page !== null && $page['name'] !== self::HOME_ROUTE && $spaceSlug !== null && ($page['parameters'][self::COMMUNITY_PARAMETER] ?? null) === $community->slug) {
+        if ($page !== null && $page['name'] !== self::HOME_ROUTE && $spaceSlug !== null) {
             $space = Space::query()->where('community_id', $community->id)->where('slug', $spaceSlug)->first();
             if ($space !== null && $space->type !== KnowiiSpaceType::Link && $gate->allows('view', $space)) {
                 return route($page['name'], $page['parameters'], false);
@@ -174,6 +203,16 @@ final class Landing
     public static function fromSession(): ?string
     {
         return self::pathOf(self::intended(request()));
+    }
+
+    /**
+     * Whether the address that waits in the session has the form of the page of a program (#1883): the sign-in page and the
+     * sign-up page then say why the person is there. Only the form counts, and nothing is read: the answer is the same for each
+     * community and each program, also for one that does not exist
+     */
+    public static function waitsForProgram(Request $request): bool
+    {
+        return (self::pageOf(self::routeOf(self::intended($request)))['name'] ?? null) === self::PROGRAM_ROUTE;
     }
 
     /**
@@ -216,7 +255,9 @@ final class Landing
      * 2. The text is not a landing.
      * 3. No community has the slug, or it is a personal community.
      * 4. The home of the community is the target.
-     * 5. A page in a space is the target when the space exists and the person may read it. Else the home of the community.
+     * 5. A page of JOIN_ROUTES is the target when the person is a member, or when the community is open: the page offers "Join"
+     *    then (#1883). Else the home of the community. The program is not read.
+     * 6. A page in a space is the target when the space exists and the person may read it. Else the home of the community.
      *
      * "It stops" means the landing of before: the address of the session when it has one, else the dashboard.
      */
@@ -300,6 +341,10 @@ final class Landing
 
         $target = route(self::HOME_ROUTE, [self::COMMUNITY_PARAMETER => $community->slug]);
 
+        if (in_array($page['name'], self::JOIN_ROUTES, true) && ($community->isOpen() || $user->belongsToCommunity($community))) {
+            $target = route($page['name'], $page['parameters']);
+        }
+
         $spaceSlug = $page['parameters'][self::SPACE_PARAMETER] ?? null;
         if ($page['name'] !== self::HOME_ROUTE && $spaceSlug !== null) {
             $space = $community->spaces()->where('slug', $spaceSlug)->first();
@@ -324,7 +369,7 @@ final class Landing
     }
 
     /**
-     * The name and the parameters of a route of ROUTES, or null: no route, a route that is not in the list, or a
+     * The name and the parameters of a route of ROUTES or of JOIN_ROUTES, or null: no route, a route that is in no list, or a
      * parameter that holds another character than the ones of a slug, or that is longer than a slug. Every slug of the
      * application is made of these characters (the slugs that the models make from a name, and the marker of a deleted
      * post).
@@ -334,7 +379,7 @@ final class Landing
     private static function pageOf(?Route $route): ?array
     {
         $name = $route?->getName();
-        if ($route === null || $name === null || ! in_array($name, self::ROUTES, true)) {
+        if ($route === null || $name === null || ! in_array($name, [...self::ROUTES, ...self::JOIN_ROUTES], true)) {
             return null;
         }
 
