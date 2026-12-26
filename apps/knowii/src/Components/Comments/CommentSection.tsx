@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Comment, CommentSubject, Community, ContentRemovalInput, Pagination, SpaceContentPayload, UnseenLine } from '@knowii/common';
-import { knowiiApiClient, useAppData, useSocket } from '@knowii/common';
+import { COMMENTS_PER_PAGE, HttpStatus, knowiiApiClient, useAppData, useSocket } from '@knowii/common';
 import { FaChevronDown, FaChevronRight, FaLink, FaPen, FaReply, FaTrash } from 'react-icons/fa6';
 import { Button, Checkbox, ErrorBoundary, LoadMoreButton, MarkdownContent, RelativeTime, useFocusAfterRender } from '@/Components/ui';
 import { CommentForm } from './CommentForm';
-import { commentBecomesMarker, commentDeletionLine, commentsAfterDeletion } from './delete-rules';
+import type { LoadedRange } from './comment-pages';
+import { commentsOf, firstMissing, joinRanges, rangeOf } from './comment-pages';
+import { allComments, commentBecomesMarker, commentDeletionLine, commentsAfterDeletion } from './delete-rules';
+import { watchPerson } from './person-moves';
 import { COMMENT_QUERY_PARAM, commentInAddress } from '@/Components/Notifications/notification-link';
 import { useNotificationsOptional } from '@/Components/Notifications/NotificationsProvider';
 import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
@@ -51,6 +54,11 @@ export interface CommentSectionProps {
 }
 
 const countAll = (comments: Comment[]) => comments.reduce((total, comment) => total + 1 + (comment.replies?.length ?? 0), 0);
+
+/**
+ * Some comments of the item are not loaded: after a range, or between two
+ */
+const hasHole = (ranges: LoadedRange[]) => ranges.length > 1 || ranges[0]?.to !== Infinity;
 
 /**
  * The anchor of a comment in the page (#1205): `#comment-{cuid}` links to it
@@ -104,25 +112,6 @@ function withCreated(comments: Comment[], created: Comment): Comment[] {
       ? { ...comment, replies: [...(comment.replies ?? []), created] }
       : comment,
   );
-}
-
-/**
- * The comments with one more page (ADR 0073): a thread that is already there gets the replies that it does not have
- * yet (a page that starts inside a thread has its top-level comment again), any other thread comes at the end
- */
-export function withPage(comments: Comment[], page: Comment[]): Comment[] {
-  const next = [...comments];
-  for (const thread of page) {
-    const index = next.findIndex((comment) => comment.cuid === thread.cuid);
-    const shown = index === -1 ? undefined : next[index];
-    if (shown === undefined) {
-      next.push(thread);
-      continue;
-    }
-    const known = new Set((shown.replies ?? []).map((reply) => reply.cuid));
-    next[index] = { ...thread, replies: [...(shown.replies ?? []), ...(thread.replies ?? []).filter((reply) => !known.has(reply.cuid))] };
-  }
-  return next;
 }
 
 /**
@@ -181,10 +170,13 @@ export function CommentSection(props: CommentSectionProps) {
   const isVisitor = useIsVisitor();
   // The lines of the comments that the page shows count as seen, those of a later page do not (#1853)
   const notifications = useNotificationsOptional();
-  const [comments, setComments] = useState<Comment[]>(props.initialComments);
-  // The next page of the comments (ADR 0073), null once every comment is loaded
-  const [nextOffset, setNextOffset] = useState<number | null>(props.initialPagination?.nextOffset ?? null);
-  const [loadingMore, setLoadingMore] = useState(false);
+  // The loaded comments (ADR 0073): the first pages, and after a hole the page of a comment that a link named
+  const [ranges, setRanges] = useState<LoadedRange[]>(() => [
+    { from: 0, to: props.initialPagination?.nextOffset ?? Infinity, threads: props.initialComments },
+  ]);
+  const comments = useMemo(() => commentsOf(ranges), [ranges]);
+  // The offset of the page that loads
+  const [loadingMore, setLoadingMore] = useState<number | null>(null);
   // The number of every comment of the item at the last answer of the server, and the number of the loaded ones then:
   // the count of the title is the first one, changed by what the page did since
   const [counted, setCounted] = useState(() => ({
@@ -219,24 +211,22 @@ export function CommentSection(props: CommentSectionProps) {
 
   const totalOf = (next: Comment[], count: { total: number; loaded: number }) => count.total + countAll(next) - count.loaded;
 
-  const update = (next: Comment[], page?: { nextOffset: number | null; totalCount: number }) => {
-    const count = page ? { total: page.totalCount, loaded: countAll(next) } : latest.current.counted;
-    const complete = (page ? page.nextOffset : latest.current.nextOffset) === null;
-    setComments(next);
-    if (page) {
-      setNextOffset(page.nextOffset);
-      setCounted(count);
-    }
+  /**
+   * `total` is the number of every comment, when the server just gave it
+   */
+  const showRanges = (next: LoadedRange[], total?: number) => {
+    const shown = commentsOf(next);
+    const count = total === undefined ? latest.current.counted : { total, loaded: countAll(shown) };
+    setRanges(next);
+    setCounted(count);
     // The values of now for the next call before the render (a page that loads after another one)
-    latest.current = {
-      ...latest.current,
-      comments: next,
-      counted: count,
-      nextOffset: page ? page.nextOffset : latest.current.nextOffset,
-    };
-    onCountChange?.(totalOf(next, count));
-    onCommentsChange?.(next, complete, totalOf(next, count));
+    latest.current = { ...latest.current, ranges: next, comments: shown, counted: count };
+    onCountChange?.(totalOf(shown, count));
+    onCommentsChange?.(shown, !hasHole(next), totalOf(shown, count));
   };
+
+  const changeComments = (change: (threads: Comment[], index: number) => Comment[]) =>
+    showRanges(latest.current.ranges.map((range, index) => ({ ...range, threads: change(range.threads, index) })));
 
   // Live updates (#1180): a comment of this subject changed, or the reactions of one: load the comments again. The
   // forms keep what the member is typing (they are keyed by comment).
@@ -276,27 +266,15 @@ export function CommentSection(props: CommentSectionProps) {
   // Inertia moves a new page to the element that the "#" names, or to the top of the page when there is none, and it can do
   // that after this page moved to the comment. With an element for the "#" at each moment, it never goes to the top
   const [linked, setLinked] = useState(commentInAddress);
+  // The comment that the address names and that is not in the comments any more
+  const [gone, setGone] = useState<string | null>(null);
   const awaited = linked !== null && threadOf(comments, linked) === null ? linked : null;
 
   // The latest values for the hashchange listener, which is registered once
-  const latest = useRef({ comments, collapsed, changeCollapsed, nextOffset, counted });
+  const latest = useRef({ ranges, comments, collapsed, changeCollapsed, counted });
   useEffect(() => {
-    latest.current = { comments, collapsed, changeCollapsed, nextOffset, counted };
+    latest.current = { ranges, comments, collapsed, changeCollapsed, counted };
   });
-
-  /**
-   * Loads the next pages until the comment is loaded or no page is left (a link to a comment of a later page)
-   */
-  const loadUntil = async (cuid: string): Promise<void> => {
-    while (threadOf(latest.current.comments, cuid) === null && latest.current.nextOffset !== null) {
-      const result = await knowiiApiClient.communities.comments.list(subject, latest.current.nextOffset);
-      if (!result.ok || !mounted.current) {
-        return;
-      }
-      update(withPage(latest.current.comments, result.data.items), result.data.pagination);
-      notifications?.seeLines(result.data.unseenNotifications);
-    }
-  };
 
   /**
    * The thread of the comment opens: the comment is in the page when this returns
@@ -312,23 +290,47 @@ export function CommentSection(props: CommentSectionProps) {
   };
 
   /**
-   * Opens the comment of the URL: its page is loaded first, then its thread opens
+   * Opens the comment of the URL: the server gives the page that holds it (ADR 0073), then its thread opens
    */
   const openTarget = async (target: string) => {
-    const wasLoaded = threadOf(latest.current.comments, target) !== null;
-    if (!wasLoaded) {
-      await loadUntil(target);
-    }
-    openThreadOf(target);
-    if (wasLoaded) {
+    if (threadOf(latest.current.comments, target) !== null) {
+      openThreadOf(target);
       showComment(target);
       return;
     }
-    // The loaded page is in the document after the next render
-    focusAfterRender(() => {
-      showComment(target);
-      return null;
-    });
+    const stopWatch = watchPerson();
+    const result = await knowiiApiClient.communities.comments.pageOf(subject, target);
+    const personMoved = stopWatch();
+    // Another comment has the address now: its own request shows it
+    if (!mounted.current || commentInAddress() !== target) {
+      return;
+    }
+    if (result.ok) {
+      showRanges(joinRanges([...latest.current.ranges, rangeOf(result.data)]), result.data.pagination.totalCount);
+      notifications?.seeLines(result.data.unseenNotifications);
+    } else if (threadOf(latest.current.comments, target) === null) {
+      if (result.status !== HttpStatus.NOT_FOUND) {
+        showToast({ severity: 'error', summary: result.message });
+        return;
+      }
+      setLinked(null);
+      setGone(target);
+      if (!personMoved) {
+        focusAfterRender(() => {
+          document.getElementById(COMMENTS_TITLE_ID)?.scrollIntoView({ block: 'center' });
+          return null;
+        });
+      }
+      return;
+    }
+    openThreadOf(target);
+    if (!personMoved) {
+      // The loaded page is in the document after the next render
+      focusAfterRender(() => {
+        showComment(target);
+        return null;
+      });
+    }
   };
   const openTargetRef = useRef(openTarget);
   const openThreadOfRef = useRef(openThreadOf);
@@ -358,7 +360,10 @@ export function CommentSection(props: CommentSectionProps) {
     // The "#" changed on this page: its element is there before Inertia hears of the change and looks for it
     const stop = onHistoryMove(() => {
       const target = commentInAddress();
-      flushSync(() => setLinked(target));
+      flushSync(() => {
+        setLinked(target);
+        setGone(null);
+      });
       if (target) {
         openThreadOfRef.current(target);
       }
@@ -400,35 +405,39 @@ export function CommentSection(props: CommentSectionProps) {
   });
 
   /**
-   * Loads again the pages that the page shows (ADR 0073): from the first one to the last loaded one, also the ones that came
-   * while this ran (the page of a link)
+   * Loads again the comments that the page shows (ADR 0073), also the ones that came while this ran (the page of a link).
+   * After a hole, a new or a deleted comment before them moves their positions: the range grows by that number, so that no
+   * comment goes from the screen
    */
   const reload = async () => {
-    let loaded: Comment[] = [];
-    let offset: number | null = 0;
-    let last: Pagination | null = null;
+    const known = latest.current.counted.total;
+    let total = known;
+    let loaded: LoadedRange[] = [];
     const lines: UnseenLine[] = [];
-    const isShown = (from: number) => latest.current.nextOffset === null || from < latest.current.nextOffset;
-    while (offset !== null && (last === null || isShown(offset))) {
-      const result = await knowiiApiClient.communities.comments.list(subject, offset);
+    const missing = () =>
+      firstMissing(
+        latest.current.ranges.map(({ from, to }) =>
+          from === 0 ? { from, to } : { from: Math.max(0, from - Math.max(0, known - total)), to: to + Math.max(0, total - known) },
+        ),
+        loaded,
+      );
+    for (let next = missing(); next !== null; next = missing()) {
+      const result = await knowiiApiClient.communities.comments.list(subject, next.from, Math.min(COMMENTS_PER_PAGE, next.to - next.from));
       if (!result.ok || !mounted.current) {
         return;
       }
-      loaded = withPage(loaded, result.data.items);
+      loaded = joinRanges([...loaded, rangeOf(result.data)]);
+      total = result.data.pagination.totalCount;
       lines.push(...result.data.unseenNotifications);
-      last = result.data.pagination;
-      offset = last.nextOffset;
     }
-    if (last !== null) {
-      update(loaded, { nextOffset: offset, totalCount: last.totalCount });
-      notifications?.seeLines(lines);
-    }
+    showRanges(loaded, total);
+    notifications?.seeLines(lines);
   };
   const reloadRef = useRef(reload);
   useEffect(() => {
     reloadRef.current = reload;
   });
-  const hasLaterPage = nextOffset !== null;
+  const hasLaterPage = hasHole(ranges);
   const registerCommentPages = notifications?.registerCommentPages;
   useEffect(() => {
     if (!hasLaterPage || registerCommentPages === undefined) {
@@ -438,28 +447,33 @@ export function CommentSection(props: CommentSectionProps) {
     return () => registerCommentPages(null);
   }, [hasLaterPage, registerCommentPages]);
 
-  const loadMore = async () => {
-    const offset = latest.current.nextOffset;
-    if (offset === null || loadingMore) {
+  /**
+   * The next page after a loaded range: at the end of the comments, or in a hole between two ranges
+   */
+  const loadMore = async (offset: number) => {
+    if (loadingMore !== null) {
       return;
     }
-    setLoadingMore(true);
+    setLoadingMore(offset);
+    const stopWatch = watchPerson();
     const result = await knowiiApiClient.communities.comments.list(subject, offset);
+    const personMoved = stopWatch();
     if (!mounted.current) {
       return;
     }
-    setLoadingMore(false);
+    setLoadingMore(null);
     if (!result.ok) {
       showToast({ severity: 'error', summary: result.message });
       return;
     }
-    const before = latest.current.comments;
-    update(withPage(before, result.data.items), result.data.pagination);
+    const before = new Set(allComments(latest.current.comments).map((comment) => comment.cuid));
+    showRanges(joinRanges([...latest.current.ranges, rangeOf(result.data)]), result.data.pagination.totalCount);
     notifications?.seeLines(result.data.unseenNotifications);
-    // The focus goes to the first new thread, else it stays on the button
-    const first = result.data.items.find((thread) => !before.some((comment) => comment.cuid === thread.cuid));
-    if (first) {
-      focusAfterRender(() => commentElement(first.cuid));
+    // The focus goes to the first new thread, or to the first new reply when the page has no new thread
+    const isNew = (comment: Comment) => !before.has(comment.cuid);
+    const first = result.data.items.find(isNew) ?? allComments(result.data.items).find(isNew);
+    if (first && !personMoved) {
+      focusAfterRender(() => commentElement(first.cuid) ?? commentOrThread(first.parent_cuid ?? ''));
     }
   };
 
@@ -471,7 +485,12 @@ export function CommentSection(props: CommentSectionProps) {
     }
     const created = result.data;
     // The comments of now: a live update may have changed them during the request
-    update(withCreated(latest.current.comments, created));
+    const { ranges: loaded } = latest.current;
+    const home =
+      created.parent_cuid === null
+        ? loaded.length - 1
+        : loaded.findLastIndex((range) => range.threads.some((thread) => thread.cuid === created.parent_cuid));
+    changeComments((threads, index) => (index === home ? withCreated(threads, created) : threads));
     setReplyingTo(null);
     replyOpener.current = null;
     if (created.parent_cuid !== null) {
@@ -505,7 +524,7 @@ export function CommentSection(props: CommentSectionProps) {
       comment.cuid === target.cuid
         ? { ...comment, body: result.data.body, body_html: result.data.body_html, edited_at: result.data.edited_at }
         : { ...comment, replies: comment.replies?.map(replace) };
-    update(latest.current.comments.map(replace));
+    changeComments((threads) => threads.map(replace));
     setEditing(null);
     // The edit form goes away: the focus goes to the edited comment (#1624)
     focusAfterRender(() => commentElement(target.cuid));
@@ -549,7 +568,7 @@ export function CommentSection(props: CommentSectionProps) {
     // The comments of now: a live update may have changed them during the request
     const before = latest.current.comments;
     const marker = commentBecomesMarker(target, currentUserCuid, withReplies);
-    update(commentsAfterDeletion(before, target, currentUserCuid, withReplies));
+    changeComments((threads) => commentsAfterDeletion(threads, target, currentUserCuid, withReplies));
     // The dialog gives the focus back once it is closed: the "Delete" button is gone, the marker or a neighbour gets it
     focusAfterClose.current = focusAfterDeletion(before, target, marker);
     setPendingDeletion(null);
@@ -669,6 +688,17 @@ export function CommentSection(props: CommentSectionProps) {
   };
 
   const total = totalOf(comments, counted);
+  // Where the comments of a hole come: after the last thread before it
+  const holes = new Map<string, number>();
+  ranges.slice(0, -1).forEach((range, index) => {
+    const before = commentsOf(ranges.slice(0, index + 1)).at(-1);
+    if (before && !holes.has(before.cuid)) {
+      holes.set(before.cuid, range.to);
+    }
+  });
+  const lastOffset = ranges.at(-1)?.to ?? Infinity;
+  // The end of the first range has the anchor of a comment that is not loaded yet
+  const anchorAt = (offset: number) => (awaited !== null && offset === ranges[0]?.to ? commentAnchor(awaited) : undefined);
 
   return (
     <section aria-labelledby={COMMENTS_TITLE_ID} className="flex flex-col gap-4 border-t border-border pt-6">
@@ -698,6 +728,13 @@ export function CommentSection(props: CommentSectionProps) {
         )}
       </div>
 
+      {/* A link to a comment that is not there any more: the "#" of the address has its element here, and the words are said */}
+      {(linked !== null || gone !== null) && (
+        <p role="status" id={gone !== null ? commentAnchor(gone) : undefined} className="scroll-mt-24 text-sm text-muted empty:sr-only">
+          {gone !== null && 'This comment is no longer here.'}
+        </p>
+      )}
+
       {comments.length === 0 && <p className="text-sm text-muted">No comments yet.</p>}
 
       <ol className="flex flex-col gap-5">
@@ -706,75 +743,85 @@ export function CommentSection(props: CommentSectionProps) {
           const replyCount = comment.replies?.length ?? 0;
           const isCollapsed = collapsed.has(comment.cuid);
           const threadId = `thread-${comment.cuid}`;
+          const hole = holes.get(comment.cuid);
           return (
-            <li key={comment.cuid} className="flex gap-1">
-              <Button
-                size="sm"
-                variant="ghost"
-                iconOnly
-                aria-expanded={!isCollapsed}
-                aria-controls={threadId}
-                aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} the thread of ${authorName}`}
-                onClick={() => toggleThread(comment.cuid)}
-              >
-                {isCollapsed ? <FaChevronRight aria-hidden="true" /> : <FaChevronDown aria-hidden="true" />}
-              </Button>
-              {isCollapsed ? (
-                <p id={threadId} className="flex min-h-8 items-center text-xs text-muted">
-                  <span dir="auto" className="font-bold wrap-anywhere text-primary">
-                    {comment.deleted_at !== null ? 'Deleted comment' : comment.author ? comment.author.name : 'Deleted member'}
-                  </span>
-                  &nbsp;· {replyCount === 0 ? 'no replies' : replyCount === 1 ? '1 reply' : `${replyCount} replies`}
-                </p>
-              ) : (
-                <div id={threadId} className="flex min-w-0 flex-1 flex-col gap-3">
-                  {renderComment(comment, comment)}
-                  {(replyCount > 0 || replyingTo === comment.cuid) && (
-                    <div className="relative">
-                      {/* The thread line collapses the thread on click, like Reddit. The button above does it for the keyboard. */}
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        aria-hidden="true"
-                        className="group absolute top-0 bottom-0 left-0 w-4 cursor-pointer"
-                        onClick={() => toggleThread(comment.cuid)}
-                      >
-                        <span className="absolute top-0 bottom-0 left-0 w-0.5 bg-border group-hover:bg-secondary" />
-                      </button>
-                      <ol
-                        className="flex flex-col gap-3 pl-6"
-                        aria-label={
-                          comment.deleted_at !== null ? 'Replies to the deleted comment' : `Replies to the comment by ${authorName}`
-                        }
-                      >
-                        {comment.replies?.map((reply) => (
-                          <li key={reply.cuid}>{renderComment(reply, comment)}</li>
-                        ))}
-                        {replyingTo === comment.cuid && (
-                          <li>
-                            <CommentForm
-                              communityCuid={subject.communityCuid}
-                              label={`Reply to ${comment.author?.name ?? 'the comment'}`}
-                              submitLabel="Reply"
-                              autoFocus
-                              onSubmit={(values) => create(values.body, comment.cuid)}
-                              onCancel={cancelReply}
-                            />
-                          </li>
-                        )}
-                      </ol>
-                    </div>
-                  )}
-                </div>
+            <Fragment key={comment.cuid}>
+              <li className="flex gap-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  iconOnly
+                  aria-expanded={!isCollapsed}
+                  aria-controls={threadId}
+                  aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} the thread of ${authorName}`}
+                  onClick={() => toggleThread(comment.cuid)}
+                >
+                  {isCollapsed ? <FaChevronRight aria-hidden="true" /> : <FaChevronDown aria-hidden="true" />}
+                </Button>
+                {isCollapsed ? (
+                  <p id={threadId} className="flex min-h-8 items-center text-xs text-muted">
+                    <span dir="auto" className="font-bold wrap-anywhere text-primary">
+                      {comment.deleted_at !== null ? 'Deleted comment' : comment.author ? comment.author.name : 'Deleted member'}
+                    </span>
+                    &nbsp;· {replyCount === 0 ? 'no replies' : replyCount === 1 ? '1 reply' : `${replyCount} replies`}
+                  </p>
+                ) : (
+                  <div id={threadId} className="flex min-w-0 flex-1 flex-col gap-3">
+                    {renderComment(comment, comment)}
+                    {(replyCount > 0 || replyingTo === comment.cuid) && (
+                      <div className="relative">
+                        {/* The thread line collapses the thread on click, like Reddit. The button above does it for the keyboard. */}
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          aria-hidden="true"
+                          className="group absolute top-0 bottom-0 left-0 w-4 cursor-pointer"
+                          onClick={() => toggleThread(comment.cuid)}
+                        >
+                          <span className="absolute top-0 bottom-0 left-0 w-0.5 bg-border group-hover:bg-secondary" />
+                        </button>
+                        <ol
+                          className="flex flex-col gap-3 pl-6"
+                          aria-label={
+                            comment.deleted_at !== null ? 'Replies to the deleted comment' : `Replies to the comment by ${authorName}`
+                          }
+                        >
+                          {comment.replies?.map((reply) => (
+                            <li key={reply.cuid}>{renderComment(reply, comment)}</li>
+                          ))}
+                          {replyingTo === comment.cuid && (
+                            <li>
+                              <CommentForm
+                                communityCuid={subject.communityCuid}
+                                label={`Reply to ${comment.author?.name ?? 'the comment'}`}
+                                submitLabel="Reply"
+                                autoFocus
+                                onSubmit={(values) => create(values.body, comment.cuid)}
+                                onCancel={cancelReply}
+                              />
+                            </li>
+                          )}
+                        </ol>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </li>
+              {hole !== undefined && (
+                <li id={anchorAt(hole)} className="flex scroll-mt-24 flex-col">
+                  <LoadMoreButton onClick={() => void loadMore(hole)} loading={loadingMore === hole}>
+                    Load the comments in between
+                  </LoadMoreButton>
+                </li>
               )}
-            </li>
+            </Fragment>
           );
         })}
       </ol>
 
-      {nextOffset !== null && (
-        <div id={awaited !== null ? commentAnchor(awaited) : undefined} className="flex scroll-mt-24 flex-col">
-          <LoadMoreButton onClick={() => void loadMore()} loading={loadingMore}>
+      {lastOffset !== Infinity && (
+        <div id={anchorAt(lastOffset)} className="flex scroll-mt-24 flex-col">
+          <LoadMoreButton onClick={() => void loadMore(lastOffset)} loading={loadingMore === lastOffset}>
             Load more comments
           </LoadMoreButton>
         </div>

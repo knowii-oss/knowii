@@ -303,7 +303,10 @@ test('a comment of another event, of a post or of a resource is not reachable th
         $this->deleteJson(ecmPath($event, $comment))->assertNotFound();
         $this->postJson(ecmPath($event, $comment, '/reactions'), ['emoji' => '👍'])->assertNotFound();
         $this->getJson(ecmPath($event, $comment, '/reactions'))->assertNotFound();
+        $this->getJson(ecmPath($event)."?comment={$comment->cuid}")->assertNotFound();
     }
+    // The page of a comment (ADR 0073)
+    $this->getJson(ecmPath($other)."?comment={$ofOther->cuid}")->assertOk()->assertJsonPath('data.0.cuid', $ofOther->cuid);
     // A reply to the comment of another event is a field error
     $this->postJson(ecmPath($event), ['body' => 'x', 'parent_cuid' => $ofOther->cuid])->assertStatus(400);
 

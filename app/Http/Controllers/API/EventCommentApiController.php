@@ -37,20 +37,22 @@ class EventCommentApiController extends Controller
      * The comments of an event, oldest first, each with its replies (oldest first). A visitor reads the comments of a
      * published or cancelled event of a public space (404 elsewhere, and for a draft), as the event itself.
      * Paged with `limit` and `offset` (at most 100 comments in one answer, the replies counted, default 100): a page that
-     * starts inside a thread has its top-level comment again, with the next replies only. `metadata.totalCount` counts
+     * starts inside a thread has its top-level comment again, with the next replies only. With `comment`, the answer is the
+     * page that holds this comment (404 when the list does not hold it). `metadata.totalCount` counts
      * every comment of the item. `metadata.unseenNotifications` holds the lines of your notifications that you did not see
      * and whose last comment is on this page (`cuid` and `updated_at`): send them to `POST /notifications/seen` when the
      * page is on screen. It is empty for a visitor, and for a token without the ability `notifications:read`.
      */
     #[QueryParameter('limit', description: 'Comments per answer, the replies counted (1 to 100, default 100)', type: 'int', example: 100)]
     #[QueryParameter('offset', description: 'Comments to skip, the replies counted (default 0)', type: 'int', example: 0)]
+    #[QueryParameter('comment', description: 'The cuid of a comment: the answer is the page that holds it, and `offset` does not count', type: 'string', example: 'tz4a98xxat96iws9zmbrgj3a')]
     final public function index(Request $request, Community $community, Space $space, Event $event): JsonResponse
     {
         self::inSpace($community, $space, $event);
         // A reader who cannot see the event, a visitor too: the answer of an event that does not exist
         EventPublication::assertVisible($request->user(), $event);
 
-        $page = CommentThread::page($event, CommentThread::pagination($request), $request->user());
+        $page = CommentThread::page($event, CommentThread::pagination($request, $event), $request->user());
 
         return self::success('Comments', [...$page['metadata'], 'unseenNotifications' => UnseenOnPage::ofComments($request, $event, $page['shown'])], $page['items']->toResourceCollection());
     }

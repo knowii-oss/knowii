@@ -1,0 +1,342 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MockInstance } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { Comment, CommentPage, Community } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { startHistoryMoves } from '../../history-moves';
+import { emitSocketEvent } from '@/test-utils/fake-echo';
+import { WithModerationRules } from '@/test-utils/moderation-rules';
+import { Toaster } from '@/Components/ui';
+import { CommentSection } from './CommentSection';
+
+const PAGE = 4;
+const subject = { communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' };
+const api = knowiiApiClient.communities.comments;
+
+const row = (cuid: string, parent: string | null = null): Comment => ({
+  cuid,
+  body: cuid,
+  body_html: `<p>Text of ${cuid}</p>`,
+  edited_at: null,
+  deleted_at: null,
+  author: { cuid: 'ada', name: 'Ada', username: 'ada' },
+  parent_cuid: parent,
+  replies: [],
+  created_at: new Date('2026-12-20T10:00:00Z'),
+  updated_at: new Date('2026-12-20T10:00:00Z'),
+});
+
+// The comments of the server, in the order of the page. The thread b goes over the pages 2 and 3
+const threadsOf = (count: number) => Array.from({ length: count }, (_, index) => row(`z${index + 1}`));
+let rows: Comment[] = [];
+
+/**
+ * The page of the server: a page that starts inside a thread has its top-level comment again
+ */
+function pageAt(offset: number, limit = PAGE): CommentPage {
+  const size = Math.min(limit, PAGE);
+  const items: Comment[] = [];
+  for (const one of rows.slice(offset, offset + size)) {
+    const thread = one.parent_cuid ?? one.cuid;
+    const known = items.find(({ cuid }) => cuid === thread);
+    const top = known ?? { ...(rows.find(({ cuid }) => cuid === thread) as Comment), replies: [] };
+    if (!known) {
+      items.push(top);
+    }
+    if (one.parent_cuid !== null) {
+      top.replies?.push(one);
+    }
+  }
+  const next = offset + size;
+  return {
+    items,
+    pagination: {
+      limit: size,
+      offset,
+      previousOffset: null,
+      nextOffset: next < rows.length ? next : null,
+      currentPage: 1,
+      pageCount: 1,
+      totalCount: rows.length,
+    },
+    unseenNotifications: [],
+  };
+}
+
+const shown = () => screen.getAllByRole('article').map(({ id }) => id.replace('comment-', ''));
+const goTo = (cuid: string) => window.history.replaceState(null, '', `/community/c/space/s/post/p#comment-${cuid}`);
+const between = () => screen.queryByRole('button', { name: 'Load the comments in between' });
+const more = () => screen.queryByRole('button', { name: 'Load more comments' });
+
+let list: MockInstance<typeof api.list>;
+let pageOf: MockInstance<typeof api.pageOf>;
+const scroll = vi.fn();
+
+function open() {
+  const first = pageAt(0);
+  render(
+    <AppDataProvider>
+      <CommentSection
+        community={{ cuid: 'community', name: 'Tests', slug: 'tests', is_member: true } as Community}
+        subject={subject}
+        initialComments={first.items}
+        initialPagination={first.pagination}
+        currentUserCuid="ada"
+        canComment={true}
+        canModerate={false}
+      />
+      <Toaster />
+    </AppDataProvider>,
+    { wrapper: WithModerationRules },
+  );
+}
+
+/**
+ * The answer about the page of a comment waits for the returned function
+ */
+function holdPageOf() {
+  let answer: () => void = () => undefined;
+  pageOf.mockImplementation(
+    (_subject, cuid) =>
+      new Promise((resolve) => {
+        const index = rows.findIndex((one) => one.cuid === cuid);
+        answer = () =>
+          resolve(
+            index === -1
+              ? { ok: false, status: 404, message: 'Not found', errors: {} }
+              : { ok: true, message: '', data: pageAt(Math.floor(index / PAGE) * PAGE) },
+          );
+      }),
+  );
+  return () => act(async () => answer());
+}
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = scroll;
+  window.localStorage.clear();
+  window.history.replaceState(null, '', '/community/c/space/s/post/p');
+  // Pages: a a1 a2 b | b1 b2 b3 b4 | b5 b6 c d | z1 z2 z3 z4 | z5
+  rows = [
+    row('a'),
+    row('a1', 'a'),
+    row('a2', 'a'),
+    row('b'),
+    ...[1, 2, 3, 4, 5, 6].map((number) => row(`b${number}`, 'b')),
+    row('c'),
+    row('d'),
+    ...threadsOf(5),
+  ];
+  list = vi
+    .spyOn(api, 'list')
+    .mockImplementation((_subject, offset = 0, limit) => Promise.resolve({ ok: true, message: '', data: pageAt(offset, limit) }));
+  pageOf = vi.spyOn(api, 'pageOf').mockImplementation((_subject, cuid) => {
+    const index = rows.findIndex((one) => one.cuid === cuid);
+    return Promise.resolve(
+      index === -1
+        ? { ok: false, status: 404, message: 'Not found', errors: {} }
+        : { ok: true, message: '', data: pageAt(Math.floor(index / PAGE) * PAGE) },
+    );
+  });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  scroll.mockClear();
+});
+
+describe('a link to a comment of a later page (ADR 0073)', () => {
+  it('loads its page with one request, and each other comment comes once, in its place', async () => {
+    goTo('d');
+    open();
+
+    await waitFor(() => expect(document.getElementById('comment-d')).toHaveFocus());
+    expect(pageOf).toHaveBeenCalledExactlyOnceWith(subject, 'd');
+    expect(list).not.toHaveBeenCalled();
+    expect(shown()).toEqual(['a', 'a1', 'a2', 'b', 'b5', 'b6', 'c', 'd']);
+    expect(screen.getByRole('heading', { name: '17 comments' })).toBeInTheDocument();
+
+    // The hole of the page 2, then the pages after the comment
+    await userEvent.click(between() as HTMLElement);
+    await waitFor(() => expect(document.getElementById('comment-b1')).toHaveFocus());
+    expect(between()).not.toBeInTheDocument();
+    expect(list).toHaveBeenLastCalledWith(subject, 4);
+    await userEvent.click(more() as HTMLElement);
+    await waitFor(() => expect(document.getElementById('comment-z1')).toHaveFocus());
+    await userEvent.click(more() as HTMLElement);
+    await waitFor(() => expect(more()).not.toBeInTheDocument());
+    const loaded = shown();
+    expect([...loaded].sort()).toEqual(rows.map(({ cuid }) => cuid).sort());
+    expect(loaded.filter((cuid) => !/^b\d/.test(cuid))).toEqual(rows.map(({ cuid }) => cuid).filter((cuid) => !/^b\d/.test(cuid)));
+    expect(loaded.filter((cuid) => /^b\d/.test(cuid))).toEqual(['b1', 'b2', 'b3', 'b4', 'b5', 'b6']);
+  });
+
+  it('has one element with its anchor while pages are left', async () => {
+    goTo('d');
+    const answer = holdPageOf();
+    open();
+    expect(document.getElementById('comment-d')).toContainElement(more());
+
+    await answer();
+
+    expect(document.querySelectorAll('#comment-d')).toHaveLength(1);
+    expect(document.getElementById('comment-d')).toHaveAccessibleName('Comment by Ada');
+    expect(more()).toBeInTheDocument();
+  });
+
+  it('keeps it on the screen when a live update adds comments before it, and loads only what the page shows', async () => {
+    goTo('z4');
+    open();
+    await waitFor(() => expect(document.getElementById('comment-z4')).toHaveFocus());
+    rows.splice(1, 0, row('a0', 'a'));
+
+    act(() => emitSocketEvent('community.community.space.space', 'space.comment.created', { space_cuid: 'space', post_cuid: 'post' }));
+
+    await waitFor(() => expect(shown()).toContain('a0'));
+    expect(shown()).toEqual(['a', 'a0', 'a1', 'a2', 'd', 'z1', 'z2', 'z3', 'z4']);
+    expect(document.getElementById('comment-z4')).toHaveFocus();
+    expect(list.mock.calls.map(([, offset, limit]) => [offset, limit])).toEqual([
+      [0, 4],
+      [12, 5],
+      [16, 1],
+    ]);
+  });
+
+  it('keeps the first comment of its page when a live update takes a comment before it', async () => {
+    goTo('z1');
+    open();
+    await waitFor(() => expect(document.getElementById('comment-z1')).toHaveFocus());
+    rows.splice(1, 1);
+
+    act(() => emitSocketEvent('community.community.space.space', 'space.comment.deleted', { space_cuid: 'space', post_cuid: 'post' }));
+
+    await waitFor(() => expect(shown()).not.toContain('a1'));
+    expect(shown()).toContain('z1');
+  });
+
+  it('adds an own reply once, at the end of a thread that goes over the hole', async () => {
+    goTo('d');
+    open();
+    await waitFor(() => expect(document.getElementById('comment-d')).toHaveFocus());
+    vi.spyOn(api, 'create').mockResolvedValue({ ok: true, message: '', data: row('own', 'b') });
+
+    await userEvent.click(document.querySelector('#comment-b [data-opens="reply"]') as HTMLElement);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reply to Ada' }), 'Hello');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Reply' }).at(-1) as HTMLElement);
+
+    await waitFor(() => expect(document.getElementById('comment-own')).toHaveFocus());
+    expect(shown()).toEqual(['a', 'a1', 'a2', 'b', 'b5', 'b6', 'own', 'c', 'd']);
+  });
+
+  it('opens the closed thread of a new "#" before Inertia hears of it', () => {
+    window.localStorage.setItem('knowii:collapsed-comments:post', JSON.stringify(['a']));
+    startHistoryMoves();
+    open();
+    let found: Element | null = null;
+    const asInertia = () => {
+      found = document.getElementById('comment-a1');
+    };
+    window.addEventListener('popstate', asInertia);
+    expect(document.getElementById('comment-a1')).toBeNull();
+
+    goTo('a1');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.removeEventListener('popstate', asInertia);
+
+    expect(found).toHaveAccessibleName('Comment by Ada');
+  });
+});
+
+describe('a link to a comment that is not there', () => {
+  it('says it politely with the heading of the comments in view, and keeps the focus', async () => {
+    goTo('gone');
+    open();
+    const status = document.querySelector('section[aria-labelledby="comments-title"] > [role="status"]');
+    expect(status).toBeEmptyDOMElement();
+
+    await waitFor(() => expect(status).toHaveTextContent('This comment is no longer here.'));
+    expect(scroll.mock.contexts).toEqual([screen.getByRole('heading', { name: '17 comments' })]);
+    // The "#" of the address has its element next to the heading, and not at the end of the comments
+    expect([...document.querySelectorAll('#comment-gone')]).toEqual([status]);
+    expect(document.body).toHaveFocus();
+    expect(pageOf).toHaveBeenCalledTimes(1);
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it('says nothing of the kind when the request fails: the comment may be there', async () => {
+    goTo('d');
+    pageOf.mockResolvedValue({ ok: false, status: 0, message: 'Failed to load the comments.', errors: {} });
+    open();
+
+    expect(await screen.findByText('Failed to load the comments.')).toBeInTheDocument();
+    expect(screen.queryByText('This comment is no longer here.')).not.toBeInTheDocument();
+    expect(more()).toBeInTheDocument();
+  });
+
+  it('takes the words away with the next "#"', async () => {
+    startHistoryMoves();
+    goTo('gone');
+    open();
+    await screen.findByText('This comment is no longer here.');
+
+    act(() => {
+      goTo('a1');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+
+    expect(screen.queryByText('This comment is no longer here.')).not.toBeInTheDocument();
+  });
+});
+
+describe('a person who does something while the page waits', () => {
+  const field = () => screen.getByRole('textbox', { name: 'Write a comment' });
+
+  it.each<[string, () => unknown]>([
+    ['types', () => userEvent.keyboard('Hello')],
+    ['presses', () => userEvent.click(field())],
+    ['scrolls with the wheel', () => window.dispatchEvent(new Event('wheel'))],
+    ['scrolls with a finger', () => window.dispatchEvent(new Event('touchmove'))],
+  ])('%s: the comment of the link comes in its open thread, without a move', async (_name, move) => {
+    window.localStorage.setItem('knowii:collapsed-comments:post', JSON.stringify(['d']));
+    goTo('d');
+    const answer = holdPageOf();
+    open();
+    act(() => field().focus());
+    await act(async () => {
+      await move();
+    });
+
+    await answer();
+
+    expect(screen.getByText('Text of d')).toBeInTheDocument();
+    expect(field()).toHaveFocus();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it('types: the words about a comment that is not there come without a move', async () => {
+    goTo('gone');
+    const answer = holdPageOf();
+    open();
+    await userEvent.type(field(), 'Hello');
+
+    await answer();
+
+    expect(screen.getByText('This comment is no longer here.')).toBeInTheDocument();
+    expect(field()).toHaveFocus();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it('types: "Load more comments" does not take the focus', async () => {
+    open();
+    let answer: () => void = () => undefined;
+    list.mockImplementation(
+      (_subject, offset = 0) => new Promise((resolve) => (answer = () => resolve({ ok: true, message: '', data: pageAt(offset) }))),
+    );
+    await userEvent.click(more() as HTMLElement);
+    await userEvent.type(field(), 'Hello');
+
+    await act(async () => answer());
+
+    expect(screen.getByText('Text of b1')).toBeInTheDocument();
+    expect(field()).toHaveFocus();
+  });
+});

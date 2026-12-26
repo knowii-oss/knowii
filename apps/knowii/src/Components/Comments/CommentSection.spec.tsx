@@ -31,13 +31,13 @@ function comment(cuid: string, author: typeof ada, body: string, parent: string 
 /**
  * One page of comments that holds every comment (ADR 0073)
  */
-function onePage(items: Comment[], nextOffset: number | null = null, totalCount?: number): CommentPage {
+function onePage(items: Comment[], nextOffset: number | null = null, totalCount?: number, offset = 0): CommentPage {
   const total = totalCount ?? items.reduce((count, item) => count + 1 + (item.replies?.length ?? 0), 0);
   return {
     items,
     pagination: {
       limit: 100,
-      offset: 0,
+      offset,
       previousOffset: null,
       nextOffset,
       currentPage: 1,
@@ -284,7 +284,7 @@ describe('CommentSection on an event (#1516)', () => {
 
     act(() => emitSocketEvent(channel, 'space.comment.created', { space_cuid: 'space', event_cuid: 'event', comment_cuid: 'c3' }));
     expect(await screen.findByText('Live one')).toBeInTheDocument();
-    expect(list).toHaveBeenCalledWith(subject, 0);
+    expect(list).toHaveBeenCalledWith(subject, 0, 100);
   });
 
   it('has no automated violation (axe)', async () => {
@@ -478,7 +478,7 @@ describe('CommentSection live updates (#1180)', () => {
     act(() => emitSocketEvent(channel, 'space.comment.created', { space_cuid: 'space', post_cuid: 'post', comment_cuid: 'c3' }));
 
     expect(await screen.findByText('Live one')).toBeInTheDocument();
-    expect(list).toHaveBeenCalledWith({ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }, 0);
+    expect(list).toHaveBeenCalledWith({ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }, 0, 100);
     expect(onCountChange).toHaveBeenLastCalledWith(4);
     expect(screen.getByRole('textbox', { name: 'Reply to Ada' })).toHaveValue('Half-written');
   });
@@ -591,6 +591,7 @@ describe('CommentSection pages (ADR 0073)', () => {
     [comment('c1', ada, 'First', null, [comment('r2', ada, 'Another reply', 'c1')]), comment('c2', bob, 'Second')],
     null,
     4,
+    2,
   );
 
   beforeEach(() => {
@@ -620,10 +621,10 @@ describe('CommentSection pages (ADR 0073)', () => {
     expect(screen.getByRole('heading', { name: '4 comments' })).toBeInTheDocument();
   });
 
-  it('loads the pages until the comment of a link, and gives it the focus in its collapsed thread', async () => {
+  it('loads the page of the comment of a link, and gives it the focus in its collapsed thread', async () => {
     window.localStorage.setItem('knowii:collapsed-comments:post', JSON.stringify(['c2']));
     window.history.replaceState(null, '', '/community/c/space/s/post/p#comment-c2');
-    vi.spyOn(knowiiApiClient.communities.comments, 'list').mockResolvedValue({ ok: true, message: '', data: second });
+    vi.spyOn(knowiiApiClient.communities.comments, 'pageOf').mockResolvedValue({ ok: true, message: '', data: second });
 
     renderSection({ initialComments: first, initialPagination: onePage(first, 2, 4).pagination });
 
@@ -634,7 +635,7 @@ describe('CommentSection pages (ADR 0073)', () => {
   it('opens the comment that the address of an email names in its query (#1393)', async () => {
     window.localStorage.setItem('knowii:collapsed-comments:post', JSON.stringify(['c2']));
     window.history.replaceState(null, '', '/community/c/space/s/post/p?comment=c2');
-    vi.spyOn(knowiiApiClient.communities.comments, 'list').mockResolvedValue({ ok: true, message: '', data: second });
+    vi.spyOn(knowiiApiClient.communities.comments, 'pageOf').mockResolvedValue({ ok: true, message: '', data: second });
 
     renderSection({ initialComments: first, initialPagination: onePage(first, 2, 4).pagination });
 
@@ -647,7 +648,7 @@ describe('CommentSection pages (ADR 0073)', () => {
   it('has one element for the "#" of a comment of a later page, before and after the comment comes', async () => {
     window.history.replaceState(null, '', '/community/c/space/s/post/p#comment-c2');
     let answer: () => void = () => undefined;
-    vi.spyOn(knowiiApiClient.communities.comments, 'list').mockImplementation(
+    vi.spyOn(knowiiApiClient.communities.comments, 'pageOf').mockImplementation(
       () => new Promise((resolve) => (answer = () => resolve({ ok: true, message: '', data: second }))),
     );
     renderSection({ initialComments: first, initialPagination: onePage(first, 2, 4).pagination });
@@ -670,13 +671,15 @@ describe('CommentSection pages (ADR 0073)', () => {
           answers.set(offset, () => resolve({ ok: true, message: '', data: offset === 0 ? onePage(first, 2, 4) : second })),
         ),
     );
+    vi.spyOn(knowiiApiClient.communities.comments, 'pageOf').mockImplementation(
+      () => new Promise((resolve) => answers.set(-1, () => resolve({ ok: true, message: '', data: second }))),
+    );
     renderSection({ initialComments: first, initialPagination: onePage(first, 2, 4).pagination });
     act(() => emitSocketEvent(channel, 'space.comment.created', { space_cuid: 'space', post_cuid: 'post', comment_cuid: 'c2' }));
 
     // The page of the comment comes first, then the first page of the live update, then its next page
-    await act(async () => answers.get(2)?.());
+    await act(async () => answers.get(-1)?.());
     await waitFor(() => expect(document.getElementById('comment-c2')).toHaveFocus());
-    answers.delete(2);
     await act(async () => answers.get(0)?.());
     await act(async () => answers.get(2)?.());
 
@@ -686,7 +689,7 @@ describe('CommentSection pages (ADR 0073)', () => {
   });
 
   it('has the element of a new "#" on the open page before Inertia hears of it', () => {
-    vi.spyOn(knowiiApiClient.communities.comments, 'list').mockReturnValue(new Promise(() => undefined));
+    vi.spyOn(knowiiApiClient.communities.comments, 'pageOf').mockReturnValue(new Promise(() => undefined));
     startHistoryMoves();
     let found: Element | null = null;
     const asInertia = () => {
@@ -713,7 +716,7 @@ describe('CommentSection pages (ADR 0073)', () => {
 
     expect(await screen.findByText('Live one')).toBeInTheDocument();
     expect(list).toHaveBeenCalledTimes(1);
-    expect(list).toHaveBeenCalledWith({ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }, 0);
+    expect(list).toHaveBeenCalledWith({ communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' }, 0, 2);
     expect(screen.getByRole('heading', { name: '5 comments' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Load more comments' })).toBeInTheDocument();
   });
