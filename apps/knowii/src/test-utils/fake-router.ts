@@ -1,7 +1,9 @@
 import { act } from '@testing-library/react';
 import { vi } from 'vitest';
 
-const listeners = new Set<() => void>();
+type Listener = (event: { detail: { visit: { async: boolean } } }) => void;
+
+const listeners = new Set<Listener>();
 
 /**
  * The parts of the Inertia router that the address of a chat uses, without an application: `replace` writes the address in
@@ -13,7 +15,7 @@ export const fakeRouter = {
   visit: vi.fn(),
   cancelAll: vi.fn(),
   decryptHistory: vi.fn(() => Promise.resolve({})),
-  on: vi.fn((_event: string, listener: () => void) => {
+  on: vi.fn((_event: string, listener: Listener) => {
     listeners.add(listener);
     return vi.fn(() => listeners.delete(listener));
   }),
@@ -25,7 +27,7 @@ export const fakeRouter = {
 export const visitSamePage = (url: string) =>
   act(async () => {
     window.history.pushState({ page: {} }, '', url);
-    listeners.forEach((listener) => listener());
+    listeners.forEach((listener) => listener({ detail: { visit: { async: false } } }));
   });
 
 /**

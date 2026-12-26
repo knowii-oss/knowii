@@ -35,7 +35,7 @@ export function startHistoryMoves(): void {
   isFromHistory = (load as PerformanceNavigationTiming | undefined)?.type === 'back_forward';
   // A load in the background is not another page
   router.on('before', ({ detail: { visit } }) => {
-    if (!visit.async && !visit.prefetch) {
+    if (!visit.async) {
       isFromHistory = false;
     }
   });
