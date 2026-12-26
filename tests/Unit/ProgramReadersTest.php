@@ -6,17 +6,17 @@
  */
 
 /**
- * The files of app/ and routes/ that name this class, from the root of the application
+ * The files of app/ and routes/ that hold this expression, from the root of the application
  *
  * @return list<string>
  */
-function programFilesThatName(string $class): array
+function programFilesThatHold(string $expression): array
 {
     $root = dirname(__DIR__, 2);
     $files = [];
     foreach (['app', 'routes'] as $directory) {
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/'.$directory, FilesystemIterator::SKIP_DOTS)) as $file) {
-            if ($file->getExtension() === 'php' && preg_match('/\b'.$class.'\b/', (string) file_get_contents($file->getPathname())) === 1) {
+            if ($file->getExtension() === 'php' && preg_match($expression, (string) file_get_contents($file->getPathname())) === 1) {
                 $files[] = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
             }
         }
@@ -27,16 +27,21 @@ function programFilesThatName(string $class): array
 }
 
 test('no policy but the one of the programs names a program', function () {
-    $names = array_merge(...array_map(programFilesThatName(...), ['Program', 'ProgramStage', 'ProgramStep', 'ProgramPaths', 'ProgramAccess']));
+    $names = array_merge(...array_map(static fn (string $class): array => programFilesThatHold('/\b'.$class.'\b/'), ['Program', 'ProgramStage', 'ProgramStep', 'ProgramPaths', 'ProgramAccess']));
 
     expect(array_values(array_unique(array_filter($names, static fn (string $file): bool => str_starts_with($file, 'app/Policies/')))))->toBe(['app/Policies/ProgramPolicy.php']);
 });
 
 test('only these classes read the steps of a program', function () {
-    // A new class here reads the steps for a person through ProgramPaths, or it writes them
-    expect(programFilesThatName('ProgramStep'))->toBe([
+    // The model by its name, the relation of a stage (also by its name in a load), and the table. A new class here reads the
+    // steps for a person through ProgramPaths, or it writes them
+    $files = programFilesThatHold('/\bProgramStep\b|->steps\b|[\'"]stages\.steps|([lL]oad\w*|with\w*)\(\[?[\'"]steps|\bprogram_steps\b/');
+
+    // The steps of the card "Getting started" are other steps
+    expect(array_values(array_filter($files, static fn (string $file): bool => ! str_contains($file, 'GettingStarted'))))->toBe([
         'app/Actions/Programs/ProgramPublication.php',
         'app/Actions/Programs/SaveProgramPath.php',
+        'app/Http/Resources/ProgramStageResource.php',
         'app/Http/Resources/ProgramStepResource.php',
         'app/Models/ProgramStage.php',
         'app/Models/ProgramStep.php',
