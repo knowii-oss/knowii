@@ -6,6 +6,7 @@ import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
 import { Button, cn, MarkdownEditor, useCoarsePointer } from '@/Components/ui';
 import type { TypedText } from './typed-texts';
+import { useFieldInView } from './use-field-in-view';
 import { typedText } from './typed-texts';
 
 export interface ChatComposerProps {
@@ -98,16 +99,7 @@ export function ChatComposer({
     }
   }, [autoFocus]);
 
-  // The window gets lower while the member writes (a phone that turns, a keyboard that grows): the field stays in it
-  useEffect(() => {
-    const show = () => {
-      if (textarea.current !== null && document.activeElement === textarea.current) {
-        textarea.current.scrollIntoView({ block: 'nearest' });
-      }
-    };
-    window.addEventListener('resize', show);
-    return () => window.removeEventListener('resize', show);
-  }, []);
+  useFieldInView(container, textarea);
 
   // The cleanup runs while the field is still in the page, so it sees the focus in it
   useLayoutEffect(() => {
