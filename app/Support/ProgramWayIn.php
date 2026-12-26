@@ -66,7 +66,7 @@ final readonly class ProgramWayIn
     {
         return match (true) {
             $this->offerName !== null && $this->offerUrl !== null => ['type' => 'offer', 'name' => $this->offerName, 'url' => $this->offerUrl],
-            $this->lockedSpace !== null => ['type' => 'locked_space', 'space' => new LockedSpaceResource($this->lockedSpace)],
+            $this->lockedSpace !== null => ['type' => 'locked_space', 'space' => $this->lockedSpace->toResource(LockedSpaceResource::class)],
             default => ['type' => 'team'],
         };
     }
