@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ProgramState } from '@knowii/common';
-import { programStepSchema, programStepTypeSchema } from '@knowii/common';
+import { programDoorSchema, programStepSchema, programStepTypeSchema } from '@knowii/common';
 import type { ProgramDraft } from './path-editor';
 
 /*
@@ -35,6 +35,12 @@ const stepSchema = z.object({
 const stageSchema = z.object({ key: z.string(), cuid: z.string().optional(), title: z.string(), text: z.string(), result: z.string() });
 const draftSchema = z.object({
   words: z.object({ title: z.string(), emoji: z.string(), outcome: z.string(), description: z.string(), start_here_for: z.string() }),
+  door: z.object({
+    who: programDoorSchema,
+    groups: z.array(z.object({ cuid: z.string(), name: z.string() })),
+    offerName: z.string(),
+    offerUrl: z.string(),
+  }),
   stages: z.array(stageSchema).min(1),
   steps: z.array(stepSchema),
 });

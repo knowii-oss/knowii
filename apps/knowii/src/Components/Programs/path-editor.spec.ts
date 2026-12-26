@@ -11,7 +11,6 @@ import {
   EMPTY_DRAFT,
   inputOf,
   isOnHold,
-  isSurelyAddress,
   mergeMine,
   missingOf,
   nameOf,
@@ -24,9 +23,9 @@ import {
   refusedSteps,
   stepErrorOf,
   titleOf,
-  webAddressIn,
   yoursOf,
 } from './path-editor';
+import { isSurelyAddress, webAddressIn } from './web-address';
 
 const LINK = { type: 'link', url: 'https://example.com/video' } as const;
 const PAGE: ProgramTarget = {

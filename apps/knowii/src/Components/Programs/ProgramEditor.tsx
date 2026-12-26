@@ -18,6 +18,7 @@ import {
 } from '@/Components/ui';
 import { ConflictDialog } from './ConflictDialog';
 import { DeleteStageDialog } from './DeleteStageDialog';
+import { DoorFields } from './DoorFields';
 import type { CommunityTarget, EditStage, EditStep, PickedTarget } from './path-editor';
 import {
   isStageField,
@@ -33,6 +34,7 @@ import {
   titleOf,
 } from './path-editor';
 import { addStageId, addStepsId, PathEditor } from './PathEditor';
+import { isDoorField } from './program-door';
 import { ProgramStages } from './ProgramStages';
 import { hasStages } from './program-steps';
 import { stageMoveId } from './StageEditor';
@@ -123,7 +125,7 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
     if (isOptionalWord(place)) {
       setAdded((all) => [...all, place]);
     }
-    if (isWord(place)) {
+    if (isWord(place) || isDoorField(place)) {
       focusOn(`${id}-${place}`);
     } else {
       const stage = place === 'steps' ? firstStage.current : stageOfAddSteps(place);
@@ -428,6 +430,13 @@ export function ProgramEditor({ account, community, program }: ProgramEditorProp
             onReplace={(step) => setPicker({ replacing: step.key })}
             onAdd={(stage) => setPicker({ stage })}
             onUntimed={(step) => goTo({ step: step.key, field: 'minutes' })}
+          />
+          <DoorFields
+            id={id}
+            community={community}
+            door={draft.door}
+            errors={{ ...editor.doorErrors, groups: editor.doorErrors.groups ?? missingAt('groups') }}
+            onChange={editor.changeDoor}
           />
         </div>
       ) : (

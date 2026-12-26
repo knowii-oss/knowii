@@ -55,6 +55,7 @@ const calls = {
   remove: vi.spyOn(api, 'remove'),
   findTargets: vi.spyOn(api, 'findTargets'),
   targetCourse: vi.spyOn(api, 'targetCourse'),
+  groups: vi.spyOn(knowiiApiClient.communities.accessGroups, 'list'),
 };
 
 const newAddress = vi.spyOn(samePage, 'addressOfNewItem');
@@ -81,6 +82,16 @@ const PAGES: ProgramTarget[] = ['Why notes are lost', 'The words that we use', '
   space: { cuid: 'guides', slug: 'guides', name: 'Guides' },
 }));
 
+const groupOf = (cuid: string, name: string, members_count: number) => ({
+  cuid,
+  name,
+  description: '',
+  members_count,
+  for_new_members: false,
+  created_at: '2026-01-01',
+});
+const GROUPS = [groupOf('g1', 'Editors', 4), groupOf('g2', 'Gold', 38)];
+
 const managed = (cuid: string, changes: Partial<ProgramStep> = {}): ProgramStep =>
   programStepOf(cuid, { own_title: null, target_title: `Step ${cuid}`, gone: false, ...changes });
 const closed = (cuid: string, changes: Partial<ProgramStep> = {}): ProgramStep =>
@@ -93,7 +104,7 @@ const three = () => stored([managed('a'), managed('b'), managed('c')]);
  * The program as the server stores it after this body
  */
 function savedAs(before: Program, input: ProgramInput | ProgramChanges): Program {
-  const { stages, expected_version: _version, ...words } = input as ProgramChanges;
+  const { stages, expected_version: _version, door, access_groups, offer_name, offer_url, ...words } = input as ProgramChanges;
   const old = new Map((before.stages ?? []).flatMap((stage) => stage.steps).map((step) => [step.cuid, step]));
   let made = 0;
   const stepsAfter = (entries: ProgramStepInput[]) =>
@@ -126,6 +137,15 @@ function savedAs(before: Program, input: ProgramInput | ProgramChanges): Program
     emoji: words.emoji === undefined ? before.emoji : (words.emoji ?? ''),
     version: (before.version ?? 0) + 1,
     ...(storedStages === undefined ? {} : { stages: storedStages }),
+    // As ProgramDoor.php: a program for every member has no group and no link
+    ...(door === undefined
+      ? {}
+      : {
+          door,
+          access_groups:
+            door === 'members' ? [] : GROUPS.filter(({ cuid }) => access_groups?.includes(cuid)).map(({ cuid, name }) => ({ cuid, name })),
+          offer: door === 'members' || !offer_name || !offer_url ? null : { name: offer_name, url: offer_url },
+        }),
   });
 }
 
@@ -214,6 +234,7 @@ beforeEach(() => {
     return { ok: true, message: '', data: server };
   });
   calls.remove.mockResolvedValue({ ok: true, message: '', data: undefined });
+  calls.groups.mockResolvedValue({ ok: true, message: '', data: GROUPS });
   calls.findTargets.mockResolvedValue({
     ok: true,
     message: '',
@@ -2074,5 +2095,164 @@ describe('a draft that was made from a course (#1865)', () => {
   it('says nothing for another program', () => {
     open(made());
     expect(screen.queryByText('This draft has the lessons of the course')).toBeNull();
+  });
+});
+
+describe('who can start the program', () => {
+  const choice = (name: string) => screen.getByRole('radio', { name });
+  const FOR_GROUPS = 'Only the people of these access groups';
+  const group = (name: string) => screen.findByRole('checkbox', { name: new RegExp(`^${name}`) });
+  const linkWords = () => screen.getByRole('textbox', { name: 'Words of the link' });
+  const address = () => screen.getByRole('textbox', { name: 'Web address' });
+  const GOLD = { cuid: 'g2', name: 'Gold' };
+  const forGold = (changes: Partial<Program> = {}) =>
+    stored([managed('a')], {
+      door: 'groups',
+      access_groups: [GOLD],
+      offer: { name: 'See Gold', url: 'https://example.com/gold' },
+      ...changes,
+    });
+
+  it('saves the groups and the link, and nothing else of the program', async () => {
+    const { user } = open(three());
+    expect(choice('Every member')).toBeChecked();
+    await user.click(choice(FOR_GROUPS));
+    await user.click(await group('Gold'));
+    await user.type(linkWords(), 'See Gold');
+    await user.type(address(), 'example.com/gold');
+    await user.click(button('Save the draft'));
+    await saysOnly('Saved');
+    expect(calls.update).toHaveBeenLastCalledWith('c1', 'p1', {
+      door: 'groups',
+      access_groups: ['g2'],
+      offer_name: 'See Gold',
+      offer_url: 'https://example.com/gold',
+      expected_version: 4,
+    });
+    expect(await violations()).toEqual([]);
+  });
+
+  it('keeps the words of the link and the groups when the person goes to every member and back, until a save', async () => {
+    const { user } = open(forGold());
+    expect(await group('Gold')).toBeChecked();
+    await user.type(linkWords(), ' today');
+    await user.click(choice('Every member'));
+    expect(screen.queryByRole('textbox', { name: 'Web address' })).toBeNull();
+    await user.click(choice(FOR_GROUPS));
+    expect(await group('Gold')).toBeChecked();
+    expect(linkWords()).toHaveValue('See Gold today');
+    expect(address()).toHaveValue('https://example.com/gold');
+
+    await user.click(choice('Every member'));
+    await user.click(button('Save the draft'));
+    await saysOnly('Saved');
+    expect(calls.update).toHaveBeenLastCalledWith('c1', 'p1', { door: 'members', expected_version: 4 });
+    await user.click(choice(FOR_GROUPS));
+    expect(await group('Gold')).not.toBeChecked();
+    expect(linkWords()).toHaveValue('');
+    expect(address()).toHaveValue('');
+  });
+
+  it('is no change when the person goes back to every member, and a newer load of the program keeps what they wrote', async () => {
+    const program = three();
+    const { user, rerender } = open(program);
+    await user.click(choice(FOR_GROUPS));
+    await user.type(linkWords(), 'See Gold');
+    await user.click(choice('Every member'));
+    await saysOnly('Everything is saved');
+    rerender(pageOf({ ...program }));
+    await user.click(choice(FOR_GROUPS));
+    expect(linkWords()).toHaveValue('See Gold');
+  });
+
+  it.each([
+    ['words without an address', 'See Gold', '', 'Web address', 'Write the web address of the link.'],
+    ['an address without words', '', 'https://example.com', 'Words of the link', 'Write the words of the link.'],
+    ['another scheme', 'See Gold', 'javascript:alert(1)', 'Web address', 'Write a web address, for example https://example.com/gold.'],
+  ])('refuses %s at its field, and not for a program that is for every member', async (_what, name, url, field, text) => {
+    const { user } = open(stored([managed('a')], { door: 'groups', access_groups: [GOLD], offer: null }));
+    if (name !== '') {
+      await user.type(linkWords(), name);
+    }
+    if (url !== '') {
+      await user.type(address(), url);
+    }
+    await user.click(button('Save the draft'));
+    await saysOnly(`Not saved: ${text}`);
+    const wrong = screen.getByRole('textbox', { name: field });
+    await waitFor(() => expect(wrong).toHaveFocus());
+    expect(wrong).toHaveAccessibleDescription(expect.stringContaining(text));
+    expect(calls.update).not.toHaveBeenCalled();
+
+    await user.click(choice('Every member'));
+    await user.click(button('Save the draft'));
+    await saysOnly('Saved');
+  });
+
+  it('asks for a group before the publication, and leads to the first one', async () => {
+    const { user } = open(stored([managed('a')], { door: 'groups', access_groups: [], offer: null }));
+    const first = await group('Editors');
+    await user.click(button('Publish'));
+    expect(first).toHaveFocus();
+    expect(first).toHaveAccessibleDescription('Choose at least one group, or open the program to every member.');
+    expect(calls.update).not.toHaveBeenCalled();
+    expect(calls.publish).not.toHaveBeenCalled();
+    first.blur();
+    await user.click(bar().getByRole('button', { name: 'Choose at least one group, or open the program to every member.' }));
+    await waitFor(() => expect(first).toHaveFocus());
+    await user.click(first);
+    await user.click(button('Publish'));
+    await saysOnly('Published');
+  });
+
+  it('keeps a group in a published program, and still saves the rest when its last group was deleted', async () => {
+    const { user, unmount } = open(forGold({ state: 'published' }));
+    await user.click(await group('Gold'));
+    await user.click(button('Save'));
+    await waitFor(() => expect(status()).toHaveTextContent('Not saved: a published program needs this. Choose at least one group'));
+    expect(calls.update).not.toHaveBeenCalled();
+    unmount();
+    window.sessionStorage.clear();
+
+    const { user: later } = open(forGold({ state: 'published', access_groups: [] }));
+    await later.type(title(), ' again');
+    await later.click(button('Save'));
+    await saysOnly('Saved');
+    expect(calls.update).toHaveBeenLastCalledWith('c1', 'p1', { title: 'Notes that work again', expected_version: 4 });
+  });
+
+  it('puts the refusal of the server at the groups', async () => {
+    const { user } = open(forGold());
+    calls.update.mockResolvedValueOnce(refusal(422, 'No', { access_groups: ['Choose groups of this community'] }));
+    await user.click(await group('Editors'));
+    await user.click(button('Save the draft'));
+    await saysOnly('Not saved: Choose groups of this community');
+    await waitFor(async () => expect(await group('Editors')).toHaveFocus());
+    expect(await group('Editors')).toHaveAccessibleDescription(expect.stringContaining('Choose groups of this community'));
+  });
+
+  it('says in a conflict what the other place changed, and keeps the other parts of both', async () => {
+    const { user } = open(forGold());
+    server = { ...forGold(), version: 5, access_groups: [GOLD, { cuid: 'g1', name: 'Editors' }], offer: null };
+    await user.type(title(), ' again');
+    await user.click(button('Save the draft'));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText("The part 'Who can start it'").closest('li')).toHaveTextContent(
+      'Only these access groups: Gold, EditorsBefore: Only these access groups: GoldThe link for the others: no linkBefore: See Gold (https://example.com/gold)',
+    );
+    await user.click(dialog.getByRole('button', { name: 'Save mine too' }));
+    await waitFor(() => expect(calls.update).toHaveBeenLastCalledWith('c1', 'p1', { title: 'Notes that work again', expected_version: 5 }));
+    await windowIsGone();
+    expect(await group('Editors')).toBeChecked();
+  });
+
+  it('gives the groups back after a reload of the page', async () => {
+    const { user, unmount } = open(three());
+    await user.click(choice(FOR_GROUPS));
+    await user.click(await group('Gold'));
+    unmount();
+    open(server);
+    await user.click(button('Take them back'));
+    expect(await group('Gold')).toBeChecked();
   });
 });

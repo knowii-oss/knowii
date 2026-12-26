@@ -11,7 +11,8 @@ import {
 import { FaArrowDown, FaArrowUp, FaArrowUpRightFromSquare, FaChevronDown, FaLock, FaTrash, FaTriangleExclamation } from 'react-icons/fa6';
 import { Button, CharacterCount, Checkbox, cn, InputError, InputLabel, Select, TextInput, useAccountTimeZone } from '@/Components/ui';
 import type { EditStage, EditStep, StepError, StepField } from './path-editor';
-import { aboutTarget, isOnHold, nameOf, numbersOf, stepsIn, titleOf, webAddressIn } from './path-editor';
+import { aboutTarget, isOnHold, nameOf, numbersOf, stepsIn, titleOf } from './path-editor';
+import { webAddressIn } from './web-address';
 import { aboutOf, eventState, hostOf, hrefOfTarget } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
 

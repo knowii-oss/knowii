@@ -27,6 +27,8 @@ import {
   WORDS,
 } from './path-editor';
 import { countOf } from './program-words';
+import type { DoorDraft, DoorErrors, DoorField } from './program-door';
+import { doorErrorsOf, firstDoorError, isSameDoor, refusedDoor } from './program-door';
 import type { StoredDraft } from './stored-draft';
 import { draftKey, forgetDraft, keepDraft, readDraft } from './stored-draft';
 
@@ -42,7 +44,7 @@ const programs = knowiiApiClient.communities.programs;
 /**
  * Where the person goes to repair something, or after an action that takes their button away
  */
-export type EditorPlace = Missing['at'] | keyof ProgramWords | 'save' | { step: string; field: StepField };
+export type EditorPlace = Missing['at'] | keyof ProgramWords | DoorField | 'save' | { step: string; field: StepField };
 
 /**
  * What the last save did
@@ -124,11 +126,13 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
   const form = useForm<ProgramWords>({ resolver: zodResolver(programWordsSchema), defaultValues: base.draft.words });
   const words = useWatch({ control: form.control }) as ProgramWords;
   const [path, change] = useReducer(pathReducer, base.draft, pathOf);
+  const [door, setDoor] = useState(base.draft.door);
   const [note, setNote] = useState<SaveNote | null>(null);
   const [busy, setBusy] = useState<'save' | 'publish' | null>(null);
   const [stepErrors, setStepErrors] = useState<ReadonlyMap<string, StepError>>(new Map());
   // By the id of the field
   const [stageErrors, setStageErrors] = useState<ReadonlyMap<string, string>>(new Map());
+  const [doorErrors, setDoorErrors] = useState<DoorErrors>({});
   // The person asked to publish: from now on the page says what is missing
   const [asked, setAsked] = useState(false);
   // The version of another manager that refused the last save
@@ -137,7 +141,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
   // A save said that the program is not there any more
   const [isDeleted, setIsDeleted] = useState(false);
 
-  const draft: ProgramDraft = { words, stages: path.stages, steps: path.steps };
+  const draft: ProgramDraft = { words, door, stages: path.stages, steps: path.steps };
   const state = stateOf(base.program);
   const isPublic = state !== null && state !== 'draft';
   const dirty = changedParts(base.draft, draft).length > 0;
@@ -163,6 +167,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
         setNote({ kind, text });
       }
       form.reset(now.words);
+      setDoor(now.door);
       change(
         again === undefined ? { do: 'load', path: now } : { do: 'saved', path: now, stored: next.draft, keepsMessage: again === 'loaded' },
       );
@@ -194,12 +199,12 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
         version: base.program?.version ?? null,
         state: stateOf(base.program),
         base: base.draft,
-        draft: { words, stages: stagesNow, steps: stepsNow },
+        draft: { words, door, stages: stagesNow, steps: stepsNow },
       });
     } else {
       forgetDraft(key);
     }
-  }, [kept, key, dirty, base, words, stagesNow, stepsNow]);
+  }, [kept, key, dirty, base, words, door, stagesNow, stepsNow]);
 
   /**
    * The answer to "You have changes that are not saved". An older version goes through the window of a conflict
@@ -284,7 +289,8 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     applied.current = program;
     show(
       { program, draft: next.saved },
-      next.saved,
+      // Groups and a link that count for nothing now, but that this person wrote: only a save takes them away
+      isSameDoor(latest.current.door, next.saved.door) ? { ...next.saved, door: latest.current.door } : next.saved,
       now === shown
         ? { again: 'loaded' }
         : {
@@ -326,10 +332,17 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     if (field !== undefined) {
       form.setError(field, { type: 'server', message: field === 'emoji' ? 'Choose another emoji.' : (result.errors[field]?.[0] ?? '') });
     }
+    const doorWords = refusedDoor(result.errors);
+    setDoorErrors(doorWords);
     setIsDeleted(!isNew && result.status === HttpStatus.NOT_FOUND);
     const [first] = steps.values();
     if (field === undefined && stageWord) {
       fail(`Not saved: ${stageWord[1]}`, stageWord[0]);
+      return;
+    }
+    const doorWord = firstDoorError(doorWords);
+    if (field === undefined && first === undefined && doorWord) {
+      fail(`Not saved: ${doorWord[1]}`, doorWord[0]);
       return;
     }
     fail(
@@ -435,6 +448,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     setNote(null);
     setStepErrors(new Map());
     setStageErrors(new Map());
+    setDoorErrors({});
     try {
       return await task();
     } finally {
@@ -448,7 +462,7 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
    */
   const isReady = async (publish: boolean, staysPublic = isPublic): Promise<boolean> => {
     if (publish || staysPublic) {
-      const first = missingOf(draft).find((line) => publish || line.onlyToPublish !== true);
+      const first = missingOf(draft, base.draft.door).find((line) => publish || line.onlyToPublish !== true);
       // Nothing is missing: what the person adds next is not red before they write
       setAsked(first !== undefined);
       if (first) {
@@ -486,6 +500,13 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     const firstWrong = firstOf(wrong);
     if (firstWrong !== undefined) {
       fail(wrong.size === 1 ? 'Not saved: one step needs a repair.' : `Not saved: ${wrong.size} steps need a repair.`, firstWrong);
+      return false;
+    }
+    const wrongDoor = doorErrorsOf(door);
+    setDoorErrors(wrongDoor);
+    const firstOfDoor = firstDoorError(wrongDoor);
+    if (firstOfDoor) {
+      fail(`Not saved: ${firstOfDoor[1]}`, firstOfDoor[0]);
       return false;
     }
     return true;
@@ -610,14 +631,22 @@ export function useProgramDraft({ account, community, program, goTo }: UseProgra
     note,
     busy,
     asked,
-    missing: missingOf(draft),
+    missing: missingOf(draft, base.draft.door),
     wordErrors: form.formState.errors,
     stepErrors,
     stageErrors,
+    doorErrors,
     write: (word: keyof ProgramWords, value: string) => {
       setNote(null);
       form.clearErrors(word);
       form.setValue(word, value);
+    },
+    changeDoor: (changes: Partial<DoorDraft>) => {
+      setNote(null);
+      setDoorErrors((was) =>
+        'who' in changes ? {} : (Object.fromEntries(Object.entries(was).filter(([field]) => !(field in changes))) as DoorErrors),
+      );
+      setDoor((was) => ({ ...was, ...changes }));
     },
     changePath: (action: PathAction) => {
       setNote(null);
