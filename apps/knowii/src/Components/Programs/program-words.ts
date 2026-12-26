@@ -159,6 +159,6 @@ export const PROGRAM_WORDS = {
   markStartHere: 'Mark it "Start here"',
   startHereFor: 'Start here: for whom (optional)',
   startHereHelp:
-    'It comes first in the catalog, and new members see it. For example: You are new to notes. A community has 3 at most, drafts too.',
+    'It comes first in the catalog, and new members see it. For example: You are new to notes. A community has 3 at most, drafts too. Empty it to take the program out.',
   goneSteps: (count: number) => (count === 1 ? '1 step lost its page.' : `${count} steps lost their page.`),
 } as const;

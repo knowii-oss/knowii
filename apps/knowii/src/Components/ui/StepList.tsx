@@ -113,7 +113,10 @@ export function StepList({ items, optionalItems = [], start = 1, 'aria-labelledb
         <details className={cn('group', items.length > 0 && 'border-t border-border')}>
           <summary
             id={optionalId}
-            className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-4 py-2 text-sm font-bold text-muted select-none hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
+            className={cn(
+              'flex min-h-11 cursor-pointer list-none items-center gap-3 px-4 py-2 text-sm font-bold text-muted select-none hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden',
+              hasMarks && 'gap-4',
+            )}
           >
             <span className="flex w-7 shrink-0 justify-center">
               <FaChevronDown
