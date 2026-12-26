@@ -10,6 +10,7 @@ import { router } from '@inertiajs/react';
 import { emitChannelRefused, emitConnectionState, emitSocketEvent, fakeEcho, resetFakeEcho } from '@/test-utils/fake-echo';
 import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { Toaster } from '@/Components/ui';
+import { SPACE_CONTENT_ID } from '@/Components/SkipLink';
 import { TitleBarEndContext } from '@/Layouts/title-bar-end';
 import { CommunityShell, SHELL_RELOAD_GAP_MS } from './CommunityShell';
 import { DeleteContentDialog } from '@/Components/Moderation/DeleteContentDialog';
@@ -91,6 +92,14 @@ describe('CommunityShell (#1264)', () => {
 
   it('keeps the usual height for the other pages', () => {
     expect(renderShell('readable').closest('.fill-screen-part')).toBeNull();
+  });
+
+  it('is where "Skip to content" goes: the content, after the navigation of the spaces (#1598)', () => {
+    const content = renderShell();
+
+    const start = document.getElementById(SPACE_CONTENT_ID);
+    expect(start).toContainElement(content);
+    expect(start).not.toContainElement(screen.getByRole('complementary', { name: 'Tests spaces' }));
   });
 
   it('names the navigation of the spaces', () => {

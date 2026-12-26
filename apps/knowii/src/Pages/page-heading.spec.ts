@@ -42,22 +42,36 @@ const OWN_TITLE = [
   'Components/ui/PageHeading',
 ];
 
-// The title is a part of the text that the server renders
-const TITLE_OF_THE_SERVER = ['Legal/Show'];
+const LAYOUTS = ['AppLayout', 'PageWrapper', 'AuthenticationCard'];
+
+const countOf = (names: string[], source: string) => source.match(new RegExp(`<(?:${names.join('|')})\\b`, 'g'))?.length ?? 0;
+
+// The title of a legal text is a part of the text that the server renders. The page of an error has its own test
+const COUNTED_BY_HAND = ['Legal/Show', 'Error'];
 
 describe('the title of a page (#1598)', () => {
   it('finds the pages', () => {
     expect(pages.length).toBeGreaterThan(35);
   });
 
-  it.each(pages.map(([file, source]) => [nameOf(file), source] as const).filter(([name]) => !TITLE_OF_THE_SERVER.includes(name)))(
-    '%s has one',
-    (name, source) => {
-      const titled = TITLED.some((part) => new RegExp(`<${part}\\b`).test(source));
+  // A page can have several answers ("not valid", "used"), each in its own layout: each one has one title
+  it.each(pages.map(([file, source]) => [nameOf(file), source] as const).filter(([name]) => !COUNTED_BY_HAND.includes(name)))(
+    '%s has one in each of its states',
+    (_name, source) => {
+      const layouts = countOf(LAYOUTS, source);
 
-      expect(titled || (OWN_TITLE.includes(name) && source.includes('<h1'))).toBe(true);
+      expect(layouts).toBeGreaterThan(0);
+      expect(countOf(['h1', ...TITLED], source)).toBe(layouts);
     },
   );
+
+  it('is in the panel that the two layouts of the page of an error share', () => {
+    const error = sources['./Error.tsx'] ?? '';
+
+    expect(countOf(['h1', ...TITLED], error)).toBe(1);
+    expect(countOf(LAYOUTS, error)).toBe(2);
+    expect(error.match(/\{panel\}/g)).toHaveLength(2);
+  });
 
   it('comes from PageHeading, so that it has one style', () => {
     const own = Object.entries(sources)

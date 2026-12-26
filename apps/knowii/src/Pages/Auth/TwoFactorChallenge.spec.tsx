@@ -5,6 +5,7 @@ import TwoFactorChallengePage from './TwoFactorChallenge';
 
 const post = vi.fn();
 let lastData: Record<string, string> = {};
+const refusal = vi.hoisted(() => ({ errors: {} as Record<string, string> }));
 
 vi.mock('@inertiajs/react', async () => {
   const React = await import('react');
@@ -13,13 +14,15 @@ vi.mock('@inertiajs/react', async () => {
     Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
     useForm: (initial: Record<string, string>) => {
       const [data, setState] = React.useState(initial);
+      const [errors, setErrors] = React.useState(refusal.errors);
       lastData = data;
       return {
         data,
         setData: (key: string, value: string) => setState((current) => ({ ...current, [key]: value })),
         post: (url: string) => post(url, lastData),
         processing: false,
-        errors: {},
+        errors,
+        clearErrors: () => setErrors({}),
       };
     },
   };
@@ -46,5 +49,17 @@ describe('TwoFactorChallengePage', () => {
     expect(screen.queryByLabelText('Code')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Recovery code')).toHaveFocus();
     expect(screen.getByRole('button', { name: 'Use the code of the app' })).toBeInTheDocument();
+  });
+
+  it('leaves the error of the other field when the person changes the way (#1573)', async () => {
+    refusal.errors = { code: 'The code is wrong.' };
+    render(<TwoFactorChallengePage />);
+    expect(screen.getByLabelText('Code')).toHaveAccessibleDescription('The code is wrong.');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Use a recovery code' }));
+
+    expect(screen.getByLabelText('Recovery code')).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByText('The code is wrong.')).toBeNull();
+    refusal.errors = {};
   });
 });

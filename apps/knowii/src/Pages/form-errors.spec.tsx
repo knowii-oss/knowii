@@ -1,10 +1,11 @@
 import type { ReactElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type * as Common from '@knowii/common';
 import type { CurrentUser } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
+import ApiTokensPage from './API/Index';
 import ConfirmPasswordPage from './Auth/ConfirmPassword';
 import FinishSignUpPage from './Auth/FinishSignUp';
 import ForgotPasswordPage from './Auth/ForgotPassword';
@@ -29,7 +30,7 @@ vi.mock('@inertiajs/react', async () => {
   return {
     Head: () => null,
     Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
-    router: { on: () => () => undefined },
+    router: { on: () => () => undefined, delete: vi.fn() },
     usePage: () => ({ props: { auth: { user: { cuid: 'user-cuid' } } } }),
     useForm: (initial: Record<string, unknown>) => {
       const [data, setState] = React.useState(initial);
@@ -52,12 +53,13 @@ vi.mock('@inertiajs/react', async () => {
 vi.mock('axios', () => ({ default: { get: vi.fn(() => Promise.resolve({ data: {} })), post: vi.fn() } }));
 vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/route/${name}` }));
 vi.mock('@/Components/Footer', () => ({ default: () => null }));
+vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
 vi.mock('@knowii/common', async (importOriginal) => ({
   ...(await importOriginal<typeof Common>()),
   useTypedPage: () => ({
     props: {
       oidc: null,
-      auth: { user: null },
+      auth: { user: { cuid: 'user-cuid', email: 'ada@example.com' } },
       jetstream: { hasTermsAndPrivacyPolicyFeature: true, hasEmailVerification: true },
       userProfile: {
         name: 'Ada Lovelace',
@@ -86,6 +88,10 @@ const user: CurrentUser = {
   created_at: new Date('2026-11-01T10:00:00Z'),
 };
 
+beforeAll(() => {
+  // breadcrumbHome() uses the global route() of Ziggy
+  vi.stubGlobal('route', (name: string) => `/${name}`);
+});
 afterEach(() => {
   refused.fields = true;
 });
@@ -163,6 +169,22 @@ it.each<[string, ReactElement, Record<string, string>]>([
 
   const found = Object.keys(tokens).map((id) => [id, document.getElementById(id)?.getAttribute('autocomplete')]);
   expect(Object.fromEntries(found)).toEqual(tokens);
+});
+
+it('the name of an API token says that it is invalid, and why', async () => {
+  await show(<ApiTokensPage tokens={[]} availablePermissions={[]} defaultPermissions={[]} />);
+
+  expect(screen.getByLabelText('Name')).toHaveAttribute('aria-invalid', 'true');
+  expect(screen.getByLabelText('Name')).toHaveAccessibleDescription('Error of name');
+});
+
+it('the form of the password names the account, for a password manager', async () => {
+  await show(<UpdatePasswordForm />);
+
+  const account = document.querySelector('input[autocomplete="username"]');
+  expect(account).toHaveValue('ada@example.com');
+  // Out of the way of a person: not on the screen, not a stop of the keyboard, not for a screen reader
+  expect(account).not.toBeVisible();
 });
 
 it('a recovery code is no code of the app: a password manager does not write that one in it', async () => {

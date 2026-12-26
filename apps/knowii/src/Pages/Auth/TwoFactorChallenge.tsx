@@ -27,6 +27,8 @@ export default function TwoFactorChallengePage() {
 
   const toggle = () => {
     form.setData(recovery ? 'recovery_code' : 'code', '');
+    // The error of the other field says nothing about this one
+    form.clearErrors();
     setRecovery(!recovery);
   };
 
@@ -46,7 +48,8 @@ export default function TwoFactorChallengePage() {
         </p>
         <form ref={fields} onSubmit={submit} noValidate>
           {recovery ? (
-            <FormField id="recovery_code" label="Recovery code" error={form.errors.recovery_code}>
+            // The server gives the error of an empty form to the code
+            <FormField id="recovery_code" label="Recovery code" error={form.errors.recovery_code ?? form.errors.code}>
               {(field) => (
                 <TextInput
                   {...field}

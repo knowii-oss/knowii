@@ -3,6 +3,7 @@ import type { ErrorInfo, ReactNode } from 'react';
 import { FaRedo, FaSyncAlt } from 'react-icons/fa';
 import { Button } from './Button';
 import { cn } from './cn';
+import { PageHeading } from './PageHeading';
 
 export interface ErrorBoundaryProps {
   children: ReactNode;
@@ -136,7 +137,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         <p aria-hidden="true" className="text-4xl text-muted">
           ⚠️
         </p>
-        <p className="text-lg font-bold text-primary">Something went wrong on this page</p>
+        <PageHeading>Something went wrong on this page</PageHeading>
         <p className="text-sm text-muted">Try again, or reload the page. If it happens again, tell us what you were doing.</p>
         <div className="mt-2 flex flex-wrap justify-center gap-2">
           <Button variant="secondary" onClick={this.reset}>

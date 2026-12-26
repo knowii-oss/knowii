@@ -128,6 +128,17 @@ describe('the focus after a refusal', () => {
       'Recovery code',
     ],
     [
+      // The server gives the error of an empty form to "code"
+      'an empty recovery code',
+      () => <TwoFactorChallengePage />,
+      async () => {
+        await userEvent.click(screen.getByRole('button', { name: 'Use a recovery code' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+      },
+      'code',
+      'Recovery code',
+    ],
+    [
       'the sign-up',
       () => <RegisterPage turnstileSiteKey={null} />,
       async () => {

@@ -5,13 +5,14 @@ import type { ChatMessage, PresenceMember } from '@knowii/common';
 import { useAppData } from '@knowii/common';
 import { TypingIndicator } from '@/Components/Presence/TypingIndicator';
 import { ThreadFollowControl } from '@/Components/Notifications/ThreadFollowControl';
-import { Button, Drawer, EmptyState, Spinner, Textarea, useCoarsePointer } from '@/Components/ui';
+import { Button, cn, Drawer, EmptyState, Spinner, Textarea, useCoarsePointer } from '@/Components/ui';
 import { ChatComposer } from './ChatComposer';
 import { ChatEditComposer } from './ChatEditComposer';
 import type { ChatMessageItemProps } from './ChatMessageItem';
 import { ChatMessageItem } from './ChatMessageItem';
 import type { TypedText } from './typed-texts';
 import type { OpenThread } from './use-open-thread';
+import { ROOM_HEIGHT } from './use-room-top';
 import { useStickToBottom } from './use-stick-to-bottom';
 
 const TITLE_ID = 'thread-title';
@@ -150,7 +151,7 @@ function ThreadColumn({ onClose, children }: { onClose: () => void; children: Re
       aria-labelledby={TITLE_ID}
       data-thread-column=""
       onKeyDown={onKeyDown}
-      className="flex h-[70vh] min-h-96 w-96 shrink-0 flex-col rounded-lg border border-border bg-surface"
+      className={cn(ROOM_HEIGHT, 'flex w-96 shrink-0 flex-col rounded-lg border border-border bg-surface')}
     >
       <div className="flex items-center justify-between gap-4 border-b border-border py-1 pr-1 pl-4">
         <h2 id={TITLE_ID} tabIndex={-1} className="text-base font-extrabold md:text-base">

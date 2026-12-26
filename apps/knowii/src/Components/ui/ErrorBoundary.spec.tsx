@@ -45,6 +45,8 @@ describe('ErrorBoundary', () => {
       </ErrorBoundary>,
     );
     expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong on this page');
+    // It stands for the content of the page, so it holds the title (#1598)
+    expect(screen.getByRole('heading', { level: 1, name: 'Something went wrong on this page' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reload the page' })).toBeInTheDocument();
     expect(consoleError).toHaveBeenCalledWith('[Knowii] A component could not be shown', expect.any(Error), expect.any(String));
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'RelativeTime received a string' }), expect.anything());
