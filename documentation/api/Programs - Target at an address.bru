@@ -1,0 +1,19 @@
+meta {
+  name: Programs - Target at an address
+  type: http
+  seq: 280
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/program-targets/at?space=better-notes&page=one-idea-one-note
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  What is behind an address of the community, by its slugs (#1863): a page or a lesson with space and page, a course with space alone. For another space that the caller can read, the two lists are empty. What the caller cannot read and an address of nothing get the same 404. Owner, admins, moderators with the manage spaces right. Token abilities: programs:write and pages:read.
+}

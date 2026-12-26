@@ -391,6 +391,9 @@ final class ApiRoutes
     // What a program can point at (#1863)
     public const COMMUNITY_PROGRAM_TARGETS = self::COMMUNITY.'/program-targets';
 
+    // By the slugs of an address of the community, so that a pasted address becomes a step
+    public const COMMUNITY_PROGRAM_TARGETS_AT = self::COMMUNITY_PROGRAM_TARGETS.'/at';
+
     public const COMMUNITY_PROGRAM_TARGET_COURSE = self::COMMUNITY_PROGRAM_TARGETS.'/course/{'.self::PARAM_COURSE.'}';
 
     // Invite links (#1391, ADR 0062): the routes of the managers, then the routes of the person who opens a link

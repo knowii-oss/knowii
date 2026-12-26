@@ -99,6 +99,10 @@ describe('the calls of the programs (#1861, ADR 0085)', () => {
     expect(await programs.findTargets('c1', 'a & b')).toMatchObject({ ok: true, data: { courses: [course], pages: [lesson] } });
     expect(callOf(fetchMock)).toEqual(['GET', '/api/v1/communities/c1/program-targets?search=a%20%26%20b', undefined]);
 
+    fetchMock = answer({ message: 'Targets', data: { courses: [], pages: [lesson] } });
+    expect(await programs.targetsAt('c1', { space: 's', page: 'l & m' })).toMatchObject({ ok: true, data: { pages: [lesson] } });
+    expect(callOf(fetchMock)).toEqual(['GET', '/api/v1/communities/c1/program-targets/at?space=s&page=l+%26+m', undefined]);
+
     fetchMock = answer({ message: 'Course', data: { ...course, sections: [{ title: null, lessons: [lesson] }] } });
     expect(await programs.targetCourse('c1', 's1')).toMatchObject({ ok: true, data: { sections: [{ title: null, lessons: [lesson] }] } });
     expect(callOf(fetchMock)).toEqual(['GET', '/api/v1/communities/c1/program-targets/course/s1', undefined]);

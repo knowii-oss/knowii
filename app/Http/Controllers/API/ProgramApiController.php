@@ -196,7 +196,8 @@ class ProgramApiController extends Controller
 
     /**
      * Show a program to the members. It needs an outcome, a step, a required step, and no step that lost its page: the 422
-     * has a line for each thing that is missing (`outcome`, `stages`). A second publish changes nothing.
+     * has a line for each thing that is missing (`outcome`, `stages`). The `version` rises. A second
+     * publish changes nothing.
      *
      * @throws AuthenticationException
      */
@@ -211,7 +212,7 @@ class ProgramApiController extends Controller
 
     /**
      * Take a published program back to draft: the members no longer see it. `published_at` keeps the date of the first
-     * publication. A second request changes nothing.
+     * publication, and the `version` rises. A second request changes nothing.
      *
      * @throws AuthenticationException
      */

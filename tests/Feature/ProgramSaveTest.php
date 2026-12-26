@@ -4,6 +4,7 @@ use App\Actions\Programs\ProgramInputRules;
 use App\Actions\Programs\ProgramPublication;
 use App\ApiRoutes;
 use App\Contracts\Programs\UnpublishesPrograms;
+use App\Contracts\Programs\UpdatesPrograms;
 use App\Enums\KnowiiProgramState;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Events\Programs\ProgramsChanged;
@@ -168,13 +169,42 @@ test('a published program goes back to draft: the members no longer see it, and 
     $as('member')->getJson($url)->assertOk();
     // The second one changes nothing and tells nobody
     foreach (range(1, 2) as $ignored) {
-        $as($role)->postJson($url.'/unpublish')->assertOk()->assertJsonPath('data.state', 'draft')->assertJsonPath('data.version', $this->program->version);
+        $as($role)->postJson($url.'/unpublish')->assertOk()->assertJsonPath('data.state', 'draft')->assertJsonPath('data.version', $this->program->version + 1);
     }
     $as('member')->getJson($url)->assertNotFound();
 
     Event::assertDispatchedTimes(ProgramsChanged::class, 1);
     expect($this->program->refresh()->published_at?->equalTo($published))->toBeTrue();
 })->with(['owner', 'admin', 'moderator']);
+
+test('a save from the draft is refused after a publication, and a save from the published program after the way back to draft', function () {
+    foreach (['publish' => 'published', 'unpublish' => 'draft'] as $action => $state) {
+        $read = $this->program->refresh()->version;
+        app('auth')->forgetGuards();
+        $this->actingAs(User::findOrFail($this->c['admin']->id), 'sanctum')
+            ->postJson(ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAM, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid, ApiRoutes::PARAM_PROGRAM => $this->program->cuid]).'/'.$action)
+            ->assertOk()->assertJsonPath('data.version', $read + 1);
+
+        editorSave(['title' => 'Half a title', 'expected_version' => $read])->assertConflict()->assertJsonPath('data.state', $state)->assertJsonPath('data.title', 'Notes that work');
+        expect($this->program->refresh()->title)->toBe('Notes that work');
+    }
+});
+
+test('a save of the words and the path runs again after a deadlock', function () {
+    withoutTestTransaction(function () {
+        $community = communityWithMembers()['community'];
+        $owner = User::findOrFail($community->owner_id);
+        $program = Program::factory()->create(['community_id' => $community->id, 'title' => 'Notes that work']);
+        $ended = deadlockOnce('update "programs"');
+
+        $saved = app(UpdatesPrograms::class)->update($owner, $program, ['title' => 'Notes that stay', 'stages' => [['steps' => [['title' => 'A link', 'target' => ['type' => 'link', 'url' => 'https://example.com']]]]]]);
+
+        expect(count($ended))->toBe(1)
+            ->and($saved->version)->toBe($program->version + 1)
+            ->and($program->refresh()->title)->toBe('Notes that stay')
+            ->and(ProgramStep::query()->where('program_id', $program->id)->count())->toBe(1);
+    });
+});
 
 test('only the people who write the programs take one back, and an archived one stays', function () {
     $this->program->update(['state' => KnowiiProgramState::Published, 'published_at' => now()]);

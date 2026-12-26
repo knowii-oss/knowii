@@ -86,7 +86,8 @@ function targetQueries(Closure $call): int
 }
 
 test('a search finds the courses, the lessons and the pages by a part of their title, and not the section headings', function () {
-    $page = targetPage($this->guides, 'Why most notes are lost');
+    // Before the lesson by the alphabet, and after it in the answer
+    $page = targetPage($this->guides, 'A page of notes');
     $lesson = targetPage($this->course, 'Notes on a busy day');
     targetPage($this->course, 'Notes, the section', ['kind' => KnowiiPageKind::Section]);
     targetPage($this->guides, 'The words that we use', ['body' => 'All about notes']);
@@ -167,12 +168,51 @@ test('a course that the manager does not read answers as one that does not exist
     targetCall('owner', '/course/'.$hidden->cuid)->assertOk();
 });
 
+test('an address of the community gives its page, its lesson or its course', function () {
+    $page = targetPage($this->guides, 'The guide');
+    $lesson = targetPage($this->course, 'The lesson');
+    $section = targetPage($this->course, 'The section', ['kind' => KnowiiPageKind::Section]);
+    $chat = targetSpace(['name' => 'Talk', 'type' => KnowiiSpaceType::Chat]);
+    $at = fn (string $space, ?string $page = null): TestResponse => targetCall('moderator', '/at', ['space' => $space, ...($page === null ? [] : ['page' => $page])]);
+
+    expect($at($this->guides->slug, $page->slug)->assertOk()->json('data.pages.0'))->toMatchArray(['type' => 'page', 'cuid' => $page->cuid, 'minutes' => 1])
+        ->and($at($this->course->slug, $lesson->slug)->assertOk()->json('data.pages.0'))->toMatchArray(['type' => 'lesson', 'cuid' => $lesson->cuid])
+        ->and($at($this->course->slug)->assertOk()->json('data'))->toBe(['courses' => [['cuid' => $this->course->cuid, 'name' => 'Better notes', 'emoji' => '', 'lessons_count' => 1]], 'pages' => []]);
+    // Another space that the person reads: only its web address can be a step
+    foreach ([$this->guides, $chat] as $space) {
+        expect($at($space->slug)->assertOk()->json('data'))->toBe(['courses' => [], 'pages' => []]);
+    }
+    $at($this->course->slug, (string) $section->slug)->assertNotFound();
+    $at($this->guides->slug, $lesson->slug)->assertNotFound();
+    targetCall('moderator', '/at')->assertNotFound();
+    targetCall('moderator', '/at?space[]=x&page[]=y')->assertNotFound();
+});
+
+test('an address that the manager cannot open answers as an address of nothing, with the same queries', function () {
+    $hidden = targetSpace(['name' => TARGET_SECRET, 'type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Groups, 'show_locked' => true]);
+    $lesson = targetPage($hidden, TARGET_SECRET);
+    $elsewhere = targetSpace(['name' => 'Elsewhere', 'community_id' => Community::factory()->create()->id, 'type' => KnowiiSpaceType::Course]);
+    $talk = targetSpace(['name' => 'Secret talk', 'type' => KnowiiSpaceType::Chat, 'visibility' => KnowiiSpaceVisibility::Groups]);
+    $answer = fn (array $query): string => (string) targetCall('moderator', '/at', $query)->assertNotFound()->getContent();
+
+    foreach ([[$hidden->slug, $lesson->slug], [$elsewhere->slug, null], [$hidden->slug, null], [$talk->slug, null]] as [$space, $page]) {
+        $rest = $page === null ? [] : ['page' => $page];
+        $nothing = ['space' => 'no-such-space', ...($page === null ? [] : ['page' => 'no-such-page'])];
+        $queries = targetQueries(fn () => $answer($nothing));
+        expect($answer(['space' => $space, ...$rest]))->toBe($answer($nothing))
+            ->and(targetQueries(fn () => $answer(['space' => $space, ...$rest])))->toBe($queries);
+    }
+    targetCall('owner', '/at', ['space' => $hidden->slug, 'page' => $lesson->slug])->assertOk();
+});
+
 test('the picker is for the people who write the programs', function (string $role, int $status) {
     $this->community->update(['moderator_permissions' => [...$this->community->moderatorPermissions(), 'manage_spaces' => $role !== 'moderator']]);
 
     targetCall($role)->assertStatus($status);
     targetCall($role, '/course/'.$this->course->cuid)->assertStatus($status);
     targetCall($role, '/course/tz4a98xxat96iws9zmbrgj3a')->assertStatus($status === 200 ? 404 : $status);
+    targetCall($role, '/at', ['space' => $this->course->slug])->assertStatus($status);
+    targetCall($role, '/at', ['space' => 'no-such-space'])->assertStatus($status === 200 ? 404 : $status);
 })->with([['owner', 200], ['admin', 200], ['moderator', 403], ['member', 403], ['outsider', 404], ['visitor', 401]]);
 
 test('a personal community has no picker, for its owner too', function () {
@@ -186,7 +226,7 @@ test('the minutes come from the text, at the rate of a saved article', function 
 
     expect(targetCall('owner', query: ['search' => 'lesson'])->json('data.pages.0.minutes'))->toBe($minutes)
         ->and(targetCall('owner', '/course/'.$this->course->cuid)->json('data.sections.0.lessons.0.minutes'))->toBe($minutes);
-    if ($video === null && ! str_contains($body, '-')) {
+    if ($minutes !== null && ! str_contains($body, '-') && mb_check_encoding($body, 'ASCII')) {
         expect($minutes)->toBe(ResourceCapture::measure($lesson->body)['reading_time']);
     }
 })->with([
@@ -195,6 +235,9 @@ test('the minutes come from the text, at the rate of a saved article', function 
     '201 words' => [str_repeat('note ', 201), null, 2],
     'the marks of a list and of a heading are no words' => ["## Title\n\n".str_repeat("- note\n", 199), null, 1],
     'a video' => [str_repeat('note ', 900), 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', null],
+    'Japanese' => [str_repeat('毎日のノートを書く。', 200), null, null],
+    'Thai' => [str_repeat('บันทึกทุกวัน ', 200), null, null],
+    'English with some Chinese words' => [str_repeat('note ', 200).'笔记 方法', null, 2],
 ]);
 
 test('the text of a search is text: no sign has a meaning, and any text gets an answer', function (string $search, array $titles) {
@@ -204,12 +247,12 @@ test('the text of a search is text: no sign has a meaning, and any text gets an 
 
     expect(targetTitles('owner', $search))->toBe($titles);
 })->with([
-    ['0%', ['100% done']],
-    ['a_', ['A_line']],
-    ['\\', []],
-    ["\0", ['Better notes', '100% done', 'A_line', 'A line']],
-    ["\xff", []],
-    [str_repeat('é', 5000), []],
+    'a percent sign' => ['0%', ['100% done']],
+    'an underscore' => ['a_', ['A_line']],
+    'a backslash' => ['\\', []],
+    'a null byte' => ["\0", ['Better notes', '100% done', 'A_line', 'A line']],
+    'a byte that is no text' => ["\xff", []],
+    'a very long text' => [str_repeat('é', 5000), []],
 ]);
 
 test('a search that is not a text is no search', function () {

@@ -129,7 +129,7 @@ test('a token reads the programs with programs:read and writes them with program
     $list = ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAMS, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]);
     $one = $list.'/'.$program->cuid;
     $writes = [['POST', $list, ['title' => 'Notes that work']], ['PATCH', $one, ['title' => 'Notes that stay']], ['PUT', $one.'/path', ['stages' => []]], ['POST', $one.'/publish', []], ['POST', $one.'/unpublish', []],
-        ['GET', str_replace('/programs', '/program-targets', $list), []], ['GET', str_replace('/programs', '/program-targets/course/tz4a98xxat96iws9zmbrgj3a', $list), []], ['DELETE', $one, []]];
+        ['GET', str_replace('/programs', '/program-targets', $list), []], ['GET', str_replace('/programs', '/program-targets/at', $list), []], ['GET', str_replace('/programs', '/program-targets/course/tz4a98xxat96iws9zmbrgj3a', $list), []], ['DELETE', $one, []]];
 
     Sanctum::actingAs($this->c['owner'], ['programs:read', 'pages:write', 'communities:write']);
     $this->getJson($list)->assertOk();
@@ -143,6 +143,14 @@ test('a token reads the programs with programs:read and writes them with program
     $this->getJson($one)->assertForbidden();
     foreach ($writes as [$method, $url, $body]) {
         expect($this->json($method, $url, $body)->status())->not->toBe(403, $method.' '.$url);
+    }
+
+    // The picker lists the pages that the person reads: it needs both abilities
+    foreach ([['programs:write'], ['pages:read', 'programs:read'], ['programs:write', 'pages:read']] as $abilities) {
+        Sanctum::actingAs($this->c['owner'], $abilities);
+        foreach (['', '/at?space=no-such-space', '/course/tz4a98xxat96iws9zmbrgj3a'] as $rest) {
+            expect($this->getJson(str_replace('/programs', '/program-targets', $list).$rest)->status() === 403)->toBe(count(array_intersect(['programs:write', 'pages:read'], $abilities)) < 2);
+        }
     }
 
     expect(Jetstream::$defaultPermissions)->toContain('programs:read')->not->toContain('programs:write')

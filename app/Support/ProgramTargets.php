@@ -29,13 +29,26 @@ final class ProgramTargets
     private const string WORDS = "regexp_count(pages.body, '\\S*[[:alnum:]]\\S*')";
 
     /**
+     * The letters of the scripts that write no space between two words: Thai, Lao, Burmese, Khmer, Japanese and Chinese
+     */
+    private const string LETTERS_WITHOUT_SPACES = "regexp_count(pages.body, '[\u0E01-\u0EDF\u1000-\u109F\u1780-\u17FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF]')";
+
+    /**
      * The page spaces and the courses of the community that the person reads, by id
      *
      * @return Collection<int, Space>
      */
     public static function spaces(User $user, Community $community): Collection
     {
-        $types = array_filter(KnowiiSpaceType::cases(), static fn (KnowiiSpaceType $type): bool => $type->holdsPages());
+        return self::readable($user, $community, array_filter(KnowiiSpaceType::cases(), static fn (KnowiiSpaceType $type): bool => $type->holdsPages()));
+    }
+
+    /**
+     * @param  array<KnowiiSpaceType>  $types
+     * @return Collection<int, Space>
+     */
+    private static function readable(User $user, Community $community, array $types): Collection
+    {
         $spaces = Space::query()->where('community_id', $community->id)->whereIn('type', $types)->get();
         $spaces->each(static fn (Space $space) => $space->setRelation('community', $community));
 
@@ -87,13 +100,43 @@ final class ProgramTargets
     }
 
     /**
-     * The minutes to read a page, from its text. Null for a page with a video: the text says nothing of its time
+     * What is behind an address of the community, by its slugs: a page or a lesson, or a course for the address of a space.
+     * Nothing for the address of another space that the person reads: only its web address can be a step.
+     *
+     * @return array{courses: Collection<int, Space>, pages: Collection<int, Page>}
+     *
+     * @throws ModelNotFoundException<Page> The same for what the person does not read and for what does not exist
+     */
+    public static function at(User $user, Community $community, string $spaceSlug, ?string $pageSlug): array
+    {
+        $spaces = self::readable($user, $community, KnowiiSpaceType::cases());
+        $space = $spaces->firstWhere('slug', $spaceSlug);
+        if ($pageSlug !== null) {
+            // With a space that is not there, the same query finds nothing
+            $pages = self::measured(Page::query()->where('kind', KnowiiPageKind::Page)->where('space_id', $space->id ?? 0)->where('slug', $pageSlug), $spaces);
+
+            return $pages->isEmpty() ? throw (new ModelNotFoundException)->setModel(Page::class) : ['courses' => new Collection, 'pages' => $pages];
+        }
+
+        if ($space === null) {
+            throw (new ModelNotFoundException)->setModel(Page::class);
+        }
+        $courses = $space->type === KnowiiSpaceType::Course ? new Collection([$space]) : new Collection;
+        self::countLessons($courses);
+
+        return ['courses' => $courses, 'pages' => new Collection];
+    }
+
+    /**
+     * The minutes to read a page, from its text. Null when the text does not say it: a page with a video, and a text in a
+     * script without spaces, whose words cannot be counted
      */
     public static function minutes(Page $page): ?int
     {
         $words = $page->getAttribute('words');
+        $letters = $page->getAttribute('letters_without_spaces');
 
-        return $page->video_url !== null || ! is_numeric($words) ? null : max(1, (int) ceil($words / Constants::READING_WORDS_PER_MINUTE));
+        return $page->video_url !== null || ! is_numeric($words) || (is_numeric($letters) && $letters > $words) ? null : max(1, (int) ceil($words / Constants::READING_WORDS_PER_MINUTE));
     }
 
     /**
@@ -110,6 +153,7 @@ final class ProgramTargets
             ->fromSub($pages->select([...Page::LIST_COLUMNS, 'body']), 'pages')
             ->select(Page::LIST_COLUMNS)
             ->selectRaw(self::WORDS.' AS words')
+            ->selectRaw(self::LETTERS_WITHOUT_SPACES.' AS letters_without_spaces')
             ->get()
             ->each(static fn (Page $page) => $page->setRelation('space', $spaces[$page->space_id]));
     }
