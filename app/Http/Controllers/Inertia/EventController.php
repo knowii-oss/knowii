@@ -8,6 +8,7 @@ use App\Enums\KnowiiSpaceType;
 use App\Models\Community;
 use App\Models\Event;
 use App\Models\Space;
+use App\Support\AuthorLinks;
 use App\Support\CommentThread;
 use App\Support\CommunityRoles;
 use App\Support\ProgramContext;
@@ -43,6 +44,8 @@ class EventController extends Controller
 
         JsonResource::withoutWrapping();
         $comments = CommentThread::page($event, CommentThread::firstPage(), $request->user());
+        // The authors of the page, with one query (#1586)
+        AuthorLinks::preload($request, [$event, ...$comments['items']]);
         $canDelete = $user !== null && Gate::check('delete', $event);
         $deleteReader = $canDelete ? DeleteEvent::reader($user, $event) : null;
 

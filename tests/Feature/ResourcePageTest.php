@@ -31,7 +31,9 @@ test('members see the page of a resource, without the large fields (#1133)', fun
             ->where('resource.cuid', $this->resource->cuid)
             ->where('resource.capture.reading_time', 6)
             ->where('resource.capture.markdown', null)
-            ->has('resource.curator', 4)
+            // The curator of the factory is not a member of the community: no member page to open (#1586)
+            ->where('resource.curator.can_open', false)
+            ->has('resource.curator', 5)
             ->where('space.cuid', $this->space->cuid)
             ->has('spaceGroups'));
 });

@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Constants;
+use App\Http\Resources\Concerns\HasAuthor;
 use App\Models\Post;
 use App\Support\ContentPreview;
 use App\Support\MentionLinks;
@@ -13,6 +14,8 @@ use Illuminate\Http\Request;
  */
 class PostResource extends AbstractKnowiiJsonResource
 {
+    use HasAuthor;
+
     /**
      * WARNING: aligned with postSchema (post.schema.ts)
      *
@@ -50,7 +53,7 @@ class PostResource extends AbstractKnowiiJsonResource
             'pinned_at' => $this->pinned_at,
             'edited_at' => $this->edited_at,
             // null when the author deleted their account
-            'author' => $deleted ? null : $this->author?->toResource(AuthorResource::class),
+            'author' => $deleted ? null : self::authorOf($request, $this->community_id, $this->author),
             // Comments and replies, when the query counted them
             'comments_count' => $this->whenCounted('comments'),
             'space_cuid' => $this->relationLoaded('space') ? $this->space->cuid : $this->space()->value('cuid'),

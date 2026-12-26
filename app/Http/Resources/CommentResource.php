@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Http\Resources\Concerns\HasAuthor;
 use App\Models\Comment;
 use App\Support\MentionLinks;
 use Illuminate\Http\Request;
@@ -11,6 +12,8 @@ use Illuminate\Http\Request;
  */
 class CommentResource extends AbstractKnowiiJsonResource
 {
+    use HasAuthor;
+
     /**
      * WARNING: aligned with commentSchema (comment.schema.ts)
      *
@@ -30,7 +33,7 @@ class CommentResource extends AbstractKnowiiJsonResource
             // A mention is a link for a member of the community only (MentionLinks)
             'body_html' => $deleted ? '' : MentionLinks::forReader($this->body_html, $request, $this->community_id),
             'edited_at' => $this->edited_at,
-            'author' => $deleted ? null : $this->author?->toResource(AuthorResource::class),
+            'author' => $deleted ? null : self::authorOf($request, $this->community_id, $this->author),
             'parent_cuid' => $this->parent_id === null ? null : ($this->relationLoaded('parent') ? $this->parent?->cuid : $this->parent()->value('cuid')),
             'replies' => self::collection($this->whenLoaded('replies')),
             // Count per emoji and whether the current member reacted (when the reactions are loaded)

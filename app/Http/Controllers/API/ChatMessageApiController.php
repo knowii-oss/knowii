@@ -13,6 +13,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ChatMessage;
 use App\Models\Community;
 use App\Models\Space;
+use App\Support\AuthorLinks;
 use App\Support\ItemDeleteRights;
 use App\Support\NotificationFollowStates;
 use App\Traits\ApiResponses;
@@ -81,7 +82,11 @@ class ChatMessageApiController extends Controller
         }
         NotificationFollowStates::attach($request->user(), [$message]);
         $replies = $message->replies()->with(['author', 'reactions'])->get();
+        // The answer names the first message of each reply: it is known
+        $replies->each(static fn (ChatMessage $reply) => $reply->setRelation('parent', $message));
         ItemDeleteRights::attach($request->user(), [$message, ...$replies]);
+        // The authors of the thread, with one query (#1586)
+        AuthorLinks::preload($request, [$message, ...$replies]);
 
         return self::success('Thread', null, [
             'message' => $message->load(['author', 'reactions'])->toResource()->toArray(request()),
