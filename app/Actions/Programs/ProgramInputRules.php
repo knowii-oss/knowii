@@ -3,6 +3,7 @@
 namespace App\Actions\Programs;
 
 use App\Constants;
+use App\Enums\KnowiiProgramDoor;
 use App\Exceptions\BusinessException;
 use App\Exceptions\ConflictException;
 use App\Models\Community;
@@ -10,6 +11,8 @@ use App\Models\Program;
 use App\Rules\WholeNumber;
 use App\Support\PlainText;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Enum;
 
 /**
  * The fields of a program (#1861, ADR 0085), and the version that a client read before its change
@@ -17,6 +20,11 @@ use Illuminate\Contracts\Validation\ValidationRule;
 final class ProgramInputRules
 {
     public const string START_HERE_IS_FULL = '"Start here" has '.Constants::MAX_PROGRAMS_TO_START_HERE.' programs already. Take one out first';
+
+    /**
+     * What a request can write of a program, but for its path
+     */
+    public const array FIELDS = ['title', 'emoji', 'outcome', 'description', 'start_here_for', 'door', 'access_groups', 'offer_name', 'offer_url'];
 
     public const string FIELD_EXPECTED_VERSION = 'expected_version';
 
@@ -29,11 +37,11 @@ final class ProgramInputRules
      */
     public static function clean(array &$input): void
     {
-        PlainText::clean($input, ['title', 'emoji', 'outcome', 'start_here_for'], ['description']);
+        PlainText::clean($input, ['title', 'emoji', 'outcome', 'start_here_for', 'offer_name', 'offer_url'], ['description']);
     }
 
     /**
-     * @return array<string, list<string>>
+     * @return array<string, list<string|Enum>>
      */
     public static function fields(bool $isNew): array
     {
@@ -43,6 +51,11 @@ final class ProgramInputRules
             'outcome' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_PROGRAM_OUTCOME],
             'description' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_PROGRAM_DESCRIPTION],
             'start_here_for' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_PROGRAM_START_HERE_FOR],
+            'door' => ['sometimes', 'string', Rule::enum(KnowiiProgramDoor::class)],
+            'access_groups' => ['sometimes', 'array', 'list', 'max:'.Constants::MAX_GROUPS_PER_PROGRAM_DOOR],
+            'access_groups.*' => ['string'],
+            'offer_name' => ['sometimes', 'nullable', 'string', 'max:'.Constants::MAX_LENGTH_PROGRAM_OFFER_NAME],
+            'offer_url' => ['sometimes', 'nullable', 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_SPACE_URL],
         ];
     }
 

@@ -21,10 +21,14 @@ body:json {
     "emoji": "🌱",
     "outcome": "A small set of notes that you use each day",
     "description": "For a person who starts.",
-    "start_here_for": "You are new to notes"
+    "start_here_for": "You are new to notes",
+    "door": "groups",
+    "access_groups": ["<access group cuid>"],
+    "offer_name": "See what Gold gives you",
+    "offer_url": "https://example.com/gold"
   }
 }
 
 docs {
-  Creates a program (#1861), a draft at the end of the list. The title is enough; with stages, the program comes with its path (#1863). start_here_for (160 characters) marks it "Start here" and says for whom: 3 programs at most (422, #1864). Owner, admins, moderators with the manage spaces right. A community has at most 50 programs, and a personal community has none (422). Returns 201 with the program. Token ability: programs:write.
+  Creates a program (#1861), a draft at the end of the list. The title is enough; with stages, the program comes with its path (#1863). start_here_for (160 characters) marks it "Start here" and says for whom: 3 programs at most (422, #1864). door says who can start the program (#1867): members, or groups with the cuids of access_groups (20 at most); it opens no step. With groups, offer_name (80 characters) and offer_url (http or https) are a link for the members outside the groups: both or none. With members, the groups and the link are cleared. Owner, admins, moderators with the manage spaces right. A community has at most 50 programs, and a personal community has none (422). Returns 201 with the program. Token ability: programs:write.
 }

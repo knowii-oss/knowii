@@ -242,6 +242,8 @@ export const MAX_PROGRAM_TARGETS_OF_A_KIND = 8;
 export const MAX_LENGTH_PROGRAM_TARGET_SEARCH = 100;
 export const MAX_PROGRAMS_TO_START_HERE = 3;
 export const MAX_LENGTH_PROGRAM_START_HERE_FOR = 160;
+export const MAX_GROUPS_PER_PROGRAM_DOOR = 20;
+export const MAX_LENGTH_PROGRAM_OFFER_NAME = 80;
 
 // Posts. WARNING: aligned with Constants.php and SpaceController::POSTS_PER_PAGE
 export const MIN_LENGTH_POST_TITLE = 3;
