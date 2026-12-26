@@ -91,6 +91,8 @@ const spacePage = (space: string, spaces = ['plans', 'talk'], account = 'ada'): 
     pages: null,
     progress: null,
     chat: null,
+    program: null,
+    inProgram: null,
   },
 });
 

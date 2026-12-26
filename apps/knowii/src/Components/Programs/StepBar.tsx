@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { Link } from '@inertiajs/react';
 import type { Community, NavigationSpaceGroup } from '@knowii/common';
-import { PROGRAM_URL } from '@knowii/common';
+import { isolate, PROGRAM_URL } from '@knowii/common';
 import { FaArrowRight, FaArrowUpRightFromSquare, FaCheck, FaChevronDown, FaCircleCheck } from 'react-icons/fa6';
 import { Button, buttonClasses, cn, Spinner, useAccountTimeZone } from '@/Components/ui';
 import { aboutOf, canMark, stepHref, wayOn } from './program-steps';
@@ -61,7 +61,7 @@ export function StepBar({ spaceName, community, spaceGroups, beside: { program, 
       )}
     </>
   );
-  const nextTitle = next ? `${PROGRAM_WORDS.nextLabel} ${next.title}, ${nextAbout}` : undefined;
+  const nextTitle = next ? `${PROGRAM_WORDS.nextLabel} ${isolate(next.title ?? '')}, ${nextAbout}` : undefined;
 
   return (
     <nav aria-label={PROGRAM_WORDS.outline} className="@container mb-5 max-md:mb-3">
