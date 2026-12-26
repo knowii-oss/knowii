@@ -113,6 +113,17 @@ test('the steps of one space that are closed for the same groups are one line, w
     ]);
 });
 
+test('two spaces that are closed for the same group are two lines', function () {
+    checkDoor($this->gold, $this->silver);
+    checkSteps(($this->space)('Review table', [$this->gold->id]));
+    checkSteps(($this->space)('Workshop', [$this->gold->id]));
+
+    expect(checkLines())->toBe([
+        ['closed', 'Step 1 is not open for the people of Silver: it is in Review table, a space for other groups.'],
+        ['closed', 'Step 2 is not open for the people of Silver: it is in Workshop, a space for other groups.'],
+    ]);
+});
+
 test('three groups or more are a list, and a group that opens the space by its space group is no group that it is closed for', function () {
     $iron = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Iron']);
     checkDoor($this->gold, $this->silver, $this->bronze, $iron);
@@ -356,7 +367,19 @@ test('a step is open for a group by the space alone', function (KnowiiSpaceVisib
         ->and(ProgramCheck::isOpenFor(null, $step))->toBe($withoutGroup);
 })->with([[KnowiiSpaceVisibility::Public, true], [KnowiiSpaceVisibility::Members, true], [KnowiiSpaceVisibility::Groups, false]]);
 
-test('the check takes the same number of queries for each number of steps and of groups', function (string $role) {
+test('a free lesson of a closed space is open for every group: no line and no question names it', function () {
+    checkDoor($this->gold, $this->silver);
+    $course = ($this->space)('Closed course', more: ['type' => KnowiiSpaceType::Course]);
+    [$free] = checkSteps($course);
+    Page::query()->whereKey($free->page_id)->update(['free_preview' => true]);
+    expect(checkLines())->toBe([]);
+
+    // The next lesson has no mark
+    checkSteps($course);
+    expect(checkLines())->toBe([['nobody_completes', 'Nobody who starts by these groups can complete this program: step 2 is closed for them.']]);
+});
+
+test('the check takes the same number of queries for each number of steps and of groups', function (string $role, int $most) {
     checkDoor($this->gold);
     $queries = [];
     foreach ([2, 40] as $more) {
@@ -370,5 +393,6 @@ test('the check takes the same number of queries for each number of steps and of
         checkDoor($this->gold, $this->silver, $this->bronze);
     }
 
-    expect($queries[1])->toBe($queries[0])->and($queries[0])->toBeLessThanOrEqual(21);
-})->with(['owner', 'moderator']);
+    expect($queries[1])->toBe($queries[0])->and($queries[0])->toBeLessThanOrEqual($most);
+    // The routes of the programs ask for the rights of a moderator with 6 queries more
+})->with([['owner', 15], ['moderator', 21]]);
