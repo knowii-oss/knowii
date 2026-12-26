@@ -491,6 +491,19 @@ describe('a save that is refused', () => {
 });
 
 describe('two managers', () => {
+  it('tries one time again when the other version has the same content, and never without end', async () => {
+    const { user } = open(three());
+    calls.update.mockImplementation(async () => ({ ...refusal(409, 'Changed'), current: { ...server, version: 9 } }));
+    await user.type(title(), '!');
+    await user.click(button('Save the draft'));
+    await waitFor(() =>
+      expect(status()).toHaveTextContent('Not saved: another manager is saving this program too. Your changes are still here.'),
+    );
+    expect(calls.update).toHaveBeenCalledTimes(2);
+    expect(title()).toHaveValue('Notes that work!');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('keeps both changes when they are in other parts', async () => {
     const { user } = open(three());
     server = { ...server, version: 5, outcome: 'ten notes' };
