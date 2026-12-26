@@ -330,15 +330,15 @@ The offer never says that it opens the closed steps. Its words come from the man
 
 **A step** is one row: a circle with its number, its title as a link, its type and time ("Lesson, 10 min"). A web address has its host in the place of the type ("example.com, 10 min"). An open row ends with a chevron, or with an arrow when it opens in a new tab: both are hidden from screen readers. A closed step has a lock in the place of the number, and keeps its place in the count. An optional step has no number. From S4 the circle is the control "Mark as done": it shows a check when the pointer or the focus is on it, it is 44 px to touch, and its name is "Mark as done: Read the guide". "Undo" is the same control. A course adds "3 of 8 lessons done", an event its date in the time zone of the person, an optional step its "Only if ..." line. A link opens in a new tab and says so.
 
-| State of a step | How it shows                                                         |
-| --------------- | -------------------------------------------------------------------- |
-| Next            | The word "Next", a left border, `aria-current="step"`                |
-| Done            | A check, the title stays a link                                      |
-| Closed          | A lock, text and no link: 5.2                                        |
-| New             | The word "New", until it is done                                     |
-| Cancelled, over | The word, and no "Mark as done"                                      |
-| To come         | Its date, and no "Mark as done"                                      |
-| Gone            | Not shown. A manager sees above the title: "1 step lost its target." |
+| State of a step | How it shows                                                       |
+| --------------- | ------------------------------------------------------------------ |
+| Next            | The word "Next", a left border, `aria-current="step"`              |
+| Done            | A check, the title stays a link                                    |
+| Closed          | A lock, text and no link: 5.2                                      |
+| New             | The word "New", until it is done                                   |
+| Cancelled, over | The word, and no "Mark as done"                                    |
+| To come         | Its date, and no "Mark as done"                                    |
+| Gone            | Not shown. A manager sees above the title: "1 step lost its page." |
 
 A stage that is done is folded to its title and its result at the next load of the page, never after a press. The stage of the next step is open. When nothing is started, all are open. A stage without a step to show is not shown to a member. When several closed steps follow each other, "Not open for you yet" shows once for them (S7).
 
@@ -396,7 +396,7 @@ When the mark of "Next" fails, a toast has the message of the server and the per
 
 | Kind                             | Lines                                                                                                                                                                                                                                                                  |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stops the publication (S3, S5)   | "Write the outcome." "Add a step." "Stage 2 has no required step." "Stage 2 has no title." "Write the result of stage 2." "1 step lost its target." "Choose at least one group, or open the program to every member."                                                  |
+| Stops the publication (S3, S5)   | "Write the outcome." "Add a step." "Stage 2 has no required step." "Stage 2 has no title." "Write the result of stage 2." "1 step lost its page." "Choose at least one group, or open the program to every member."                                                    |
 | Stops nothing (S7)               | "Step 4 is not open for the people of Gold: it is in a space for other groups." "3 steps have no minutes, so the page shows no total." "The first step takes 90 min. A first step of 30 min or less gets more people going." The lines of 3.6 about events and courses |
 | Asks before the publication (S7) | "Nobody who starts by the door can complete this program: step 4 and step 9 are closed for them."                                                                                                                                                                      |
 

@@ -34,7 +34,7 @@ final class ProgramPublication
         $errors = self::missing($program);
         $gone = ProgramStep::query()->where('program_id', $program->id)->where('kind', KnowiiProgramStepKind::Page)->whereNull('page_id')->count();
         if ($gone > 0) {
-            $errors['stages'][] = $gone === 1 ? '1 step lost its target.' : $gone.' steps lost their target.';
+            $errors['stages'][] = $gone === 1 ? '1 step lost its page.' : $gone.' steps lost their page.';
         }
 
         if ($errors !== []) {

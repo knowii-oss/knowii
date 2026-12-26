@@ -72,5 +72,5 @@ export const PROGRAM_WORDS = {
   // For the people who write the programs
   states: { draft: 'Draft', published: 'Published', archived: 'Archived' } satisfies Record<NonNullable<Program['state']>, string>,
   draftNote: 'Only the team sees it.',
-  goneSteps: (count: number) => (count === 1 ? '1 step lost its target.' : `${count} steps lost their target.`),
+  goneSteps: (count: number) => (count === 1 ? '1 step lost its page.' : `${count} steps lost their page.`),
 } as const;

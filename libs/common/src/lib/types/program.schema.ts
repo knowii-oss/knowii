@@ -105,6 +105,8 @@ export interface ProgramInput {
   emoji?: string | null;
   outcome?: string | null;
   description?: string | null;
+  // The path, saved with the words: both or nothing (#1863)
+  stages?: ProgramStageInput[];
 }
 
 /**
@@ -127,9 +129,54 @@ export interface ProgramStepInput {
 }
 
 /**
+ * A stage in the body of a path. With its `cuid`, a missing field stays
+ */
+export interface ProgramStageInput {
+  cuid?: string;
+  title?: string | null;
+  text?: string | null;
+  result?: string | null;
+  steps: ProgramStepInput[];
+}
+
+/**
  * The whole path, in its order: a stage or a step that is not in it goes
  */
 export interface ProgramPathInput {
   expected_version?: number;
-  stages: { cuid?: string; title?: string | null; text?: string | null; result?: string | null; steps: ProgramStepInput[] }[];
+  stages: ProgramStageInput[];
 }
+
+/**
+ * A page or a lesson that the person can add to a program (#1863). `minutes` comes from the text: null for a page with a
+ * video. WARNING: aligned with ProgramTargetResource.php
+ */
+export const programTargetSchema = z.object({
+  type: z.enum(['lesson', 'page']),
+  cuid: z.string(),
+  slug: z.string(),
+  title: z.string(),
+  minutes: z.number().int().nullable(),
+  space: z.object({ cuid: z.string(), slug: z.string(), name: z.string() }),
+});
+export type ProgramTarget = z.infer<typeof programTargetSchema>;
+
+/**
+ * A course whose lessons the person can add. The lessons before the first heading are in a section without a title.
+ * WARNING: aligned with ProgramTargetCourseResource.php
+ */
+export const programTargetCourseSchema = z.object({
+  cuid: z.string(),
+  name: z.string(),
+  emoji: z.string(),
+  lessons_count: z.number().int(),
+  // Not in a search
+  sections: z.array(z.object({ title: z.string().nullable(), lessons: z.array(programTargetSchema) })).optional(),
+});
+export type ProgramTargetCourse = z.infer<typeof programTargetCourseSchema>;
+
+/**
+ * What a search of the picker finds
+ */
+export const programTargetsSchema = z.object({ courses: z.array(programTargetCourseSchema), pages: z.array(programTargetSchema) });
+export type ProgramTargets = z.infer<typeof programTargetsSchema>;

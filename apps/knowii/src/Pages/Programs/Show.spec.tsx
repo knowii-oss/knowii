@@ -179,11 +179,11 @@ describe('the page of a program (#1862)', () => {
     },
   );
 
-  it('tells the people who write the programs who sees it, and how many steps lost their target', () => {
+  it('tells the people who write the programs who sees it, and how many steps lost their page', () => {
     const gone = closedStepOf('g', { title: 'An older guide', own_title: 'An older guide', gone: true });
     const { rerender } = show(programOf([programStepOf('a', { gone: false }), gone], { state: 'published', version: 2 }));
     expect(screen.getByText('Published')).toBeInTheDocument();
-    expect(screen.getByText('1 step lost its target.')).toBeInTheDocument();
+    expect(screen.getByText('1 step lost its page.')).toBeInTheDocument();
     expect(screen.queryByText('An older guide')).toBeNull();
 
     rerender(pageOf(programOf([], { state: 'draft', version: 1, outcome: null, stages: [] })));

@@ -128,7 +128,8 @@ test('a token reads the programs with programs:read and writes them with program
     $program = Program::factory()->published()->create(['community_id' => $community->id]);
     $list = ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAMS, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]);
     $one = $list.'/'.$program->cuid;
-    $writes = [['POST', $list, ['title' => 'Notes that work']], ['PATCH', $one, ['title' => 'Notes that stay']], ['PUT', $one.'/path', ['stages' => []]], ['POST', $one.'/publish', []], ['DELETE', $one, []]];
+    $writes = [['POST', $list, ['title' => 'Notes that work']], ['PATCH', $one, ['title' => 'Notes that stay']], ['PUT', $one.'/path', ['stages' => []]], ['POST', $one.'/publish', []], ['POST', $one.'/unpublish', []],
+        ['GET', str_replace('/programs', '/program-targets', $list), []], ['GET', str_replace('/programs', '/program-targets/course/tz4a98xxat96iws9zmbrgj3a', $list), []], ['DELETE', $one, []]];
 
     Sanctum::actingAs($this->c['owner'], ['programs:read', 'pages:write', 'communities:write']);
     $this->getJson($list)->assertOk();

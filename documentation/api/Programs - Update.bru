@@ -23,5 +23,5 @@ body:json {
 }
 
 docs {
-  Changes the fields of the request (#1861); null clears one, and the slug stays. Owner, admins, moderators with the manage spaces right. With expected_version, a program that another person changed meanwhile gives a 409 with the program of now in data. A published program keeps its outcome (422). Token ability: programs:write.
+  Changes the fields of the request (#1861); null clears one, and the slug stays. With stages, the same request replaces the path too: both are saved, or nothing is (#1863). Owner, admins, moderators with the manage spaces right. With expected_version, a program that another person changed meanwhile gives a 409 with the program of now in data. A published program keeps its outcome (422). Token ability: programs:write.
 }

@@ -136,6 +136,16 @@ class Constants
     // One day
     public const int MAX_PROGRAM_STEP_MINUTES = 1440;
 
+    // The picker of the steps (#1863): the courses and the pages of one answer, the courses among them, the text of a search
+    public const int MAX_PROGRAM_TARGETS = 20;
+
+    public const int MAX_PROGRAM_TARGET_COURSES = 8;
+
+    public const int MAX_LENGTH_PROGRAM_TARGET_SEARCH = 100;
+
+    // The time to read a text: a saved article, a page of a program
+    public const int READING_WORDS_PER_MINUTE = 200;
+
     // Posts (#1174). WARNING: aligned with constants.ts (libs/common)
     public const int MIN_LENGTH_POST_TITLE = 3;
 

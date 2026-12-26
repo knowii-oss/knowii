@@ -70,10 +70,14 @@ import {
   INVITE_LINK_MEMBERSHIP_API_PATH,
   INVITE_LINK_API_PARAM_TOKEN,
   COMMUNITY_MEMBER_TAGS_API_PATH,
+  COMMUNITY_API_PARAM_COURSE,
   COMMUNITY_API_PARAM_PROGRAM,
   COMMUNITY_PROGRAM_API_PATH,
   COMMUNITY_PROGRAM_PATH_API_PATH,
   COMMUNITY_PROGRAM_PUBLISH_API_PATH,
+  COMMUNITY_PROGRAM_TARGET_COURSE_API_PATH,
+  COMMUNITY_PROGRAM_TARGETS_API_PATH,
+  COMMUNITY_PROGRAM_UNPUBLISH_API_PATH,
   COMMUNITY_PROGRAMS_API_PATH,
   COMMUNITY_MEMBER_TAG_API_PATH,
   COMMUNITY_MEMBER_TAG_MEMBERS_API_PATH,
@@ -191,8 +195,8 @@ import type { Onboarding, OnboardingInput } from '../types/onboarding.schema';
 import { onboardingSchema } from '../types/onboarding.schema';
 import type { MemberTag, MemberTagForm, MemberTagMemberInput } from '../types/member-tag.schema';
 import { memberTagSchema } from '../types/member-tag.schema';
-import type { Program, ProgramChanges, ProgramInput, ProgramPathInput } from '../types/program.schema';
-import { programSchema } from '../types/program.schema';
+import type { Program, ProgramChanges, ProgramInput, ProgramPathInput, ProgramTargetCourse, ProgramTargets } from '../types/program.schema';
+import { programSchema, programTargetCourseSchema, programTargetsSchema } from '../types/program.schema';
 import type { ApiReplaceResult, ApiResult } from './api-result';
 import { apiPageRequest, apiPageRequestWith, apiPath, apiReplaceRequest, apiRequest, apiRequestWith, fieldErrors } from './api-result';
 import type { EventRequest, EventScope, EventUpdateRequest } from './communities/event-request.schema';
@@ -1774,6 +1778,44 @@ export const knowiiApiClient = {
           programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_PUBLISH_API_PATH),
           programSchema,
           'Failed to publish the program.',
+        ),
+      /**
+       * Take a published program back to draft (#1863): the members no longer see it
+       */
+      unpublish: (communityCuid: string, programCuid: string): Promise<ApiResult<Program>> =>
+        apiRequest(
+          'post',
+          programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_UNPUBLISH_API_PATH),
+          programSchema,
+          'Failed to take the program back to draft.',
+        ),
+      /**
+       * What a program can point at, among what the current user reads (#1863). An empty text gives the courses and the
+       * pages that changed last
+       */
+      findTargets: (communityCuid: string, search: string, signal?: AbortSignal): Promise<ApiResult<ProgramTargets>> =>
+        apiRequest(
+          'get',
+          `${communityPath(COMMUNITY_PROGRAM_TARGETS_API_PATH, communityCuid)}?search=${encodeURIComponent(search)}`,
+          programTargetsSchema,
+          'The search did not work.',
+          undefined,
+          signal,
+        ),
+      /**
+       * A course with its sections and their lessons, in their order
+       */
+      targetCourse: (communityCuid: string, courseCuid: string, signal?: AbortSignal): Promise<ApiResult<ProgramTargetCourse>> =>
+        apiRequest(
+          'get',
+          apiPath(COMMUNITY_PROGRAM_TARGET_COURSE_API_PATH, {
+            [SPACE_API_PARAM_COMMUNITY]: communityCuid,
+            [COMMUNITY_API_PARAM_COURSE]: courseCuid,
+          }),
+          programTargetCourseSchema,
+          'The lessons did not load.',
+          undefined,
+          signal,
         ),
       remove: (communityCuid: string, programCuid: string): Promise<ApiResult<void>> =>
         apiRequest('delete', programPath(communityCuid, programCuid), null, 'Failed to delete the program.'),

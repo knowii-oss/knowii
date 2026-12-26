@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Constants;
 use App\Enums\KnowiiCaptureSource;
 use App\Http\Resources\ResourceCaptureResource;
 use App\Support\CommunityResourceFiles;
@@ -100,6 +101,6 @@ class ResourceCapture extends Model
     {
         $words = str_word_count(strip_tags($markdown));
 
-        return ['word_count' => $words, 'reading_time' => max(1, (int) ceil($words / 200))];
+        return ['word_count' => $words, 'reading_time' => max(1, (int) ceil($words / Constants::READING_WORDS_PER_MINUTE))];
     }
 }

@@ -1,0 +1,239 @@
+<?php
+
+use App\Actions\Programs\SaveProgramPath;
+use App\ApiRoutes;
+use App\Constants;
+use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiPageKind;
+use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
+use App\Models\Community;
+use App\Models\Page;
+use App\Models\Program;
+use App\Models\ResourceCapture;
+use App\Models\Space;
+use App\Models\SpaceGroup;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
+
+/*
+ * What a person can add to a program (#1863, ADR 0085): rule 4 of the design, a manager adds only what they read. The picker
+ * and the save of a path give the same answer.
+ */
+
+const TARGET_SECRET = 'QUOKKA';
+
+beforeEach(function () {
+    $this->c = communityWithMembers();
+    $this->community = $this->c['community'];
+    $this->community->update(['moderator_permissions' => [...$this->community->moderatorPermissions(), 'manage_spaces' => true]]);
+    $this->group = SpaceGroup::factory()->create(['community_id' => $this->community->id]);
+    $this->guides = targetSpace(['name' => 'Guides', 'type' => KnowiiSpaceType::Pages]);
+    $this->course = targetSpace(['name' => 'Better notes', 'type' => KnowiiSpaceType::Course, 'emoji' => null]);
+});
+
+/**
+ * @param  array<string, mixed>  $values
+ */
+function targetSpace(array $values = []): Space
+{
+    return Space::factory()->inGroup(test()->group)->create(['visibility' => KnowiiSpaceVisibility::Members, ...$values]);
+}
+
+/**
+ * @param  array<string, mixed>  $values
+ */
+function targetPage(Space $space, string $title, array $values = []): Page
+{
+    return Page::factory()->inSpace($space)->create(['title' => $title, 'video_url' => null, 'position' => Page::query()->count(), ...$values]);
+}
+
+/**
+ * @param  array<string, string>  $query
+ */
+function targetCall(string $role, string $rest = '', array $query = [], ?Community $community = null): TestResponse
+{
+    app('auth')->forgetGuards();
+    if ($role !== 'visitor') {
+        test()->actingAs(User::findOrFail(test()->c[$role]->id), 'sanctum');
+    }
+    $path = ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAM_TARGETS, [ApiRoutes::PARAM_COMMUNITY => ($community ?? test()->community)->cuid]).$rest;
+
+    return test()->getJson($path.($query === [] ? '' : '?'.http_build_query($query)));
+}
+
+/**
+ * The titles of an answer: the courses, then the pages
+ *
+ * @return list<string>
+ */
+function targetTitles(string $role, ?string $search = null): array
+{
+    $data = targetCall($role, query: $search === null ? [] : ['search' => $search])->assertOk()->json('data');
+
+    return [...array_column($data['courses'], 'name'), ...array_column($data['pages'], 'title')];
+}
+
+function targetQueries(Closure $call): int
+{
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $call();
+    DB::disableQueryLog();
+
+    return count(DB::getQueryLog());
+}
+
+test('a search finds the courses, the lessons and the pages by a part of their title, and not the section headings', function () {
+    $page = targetPage($this->guides, 'Why most notes are lost');
+    $lesson = targetPage($this->course, 'Notes on a busy day');
+    targetPage($this->course, 'Notes, the section', ['kind' => KnowiiPageKind::Section]);
+    targetPage($this->guides, 'The words that we use', ['body' => 'All about notes']);
+
+    $data = targetCall('owner', query: ['search' => 'NOTES'])->assertOk()->json('data');
+
+    expect($data['courses'])->toBe([['cuid' => $this->course->cuid, 'name' => 'Better notes', 'emoji' => '', 'lessons_count' => 1]])
+        // The title that starts with the text comes first
+        ->and(array_column($data['pages'], 'cuid'))->toBe([$lesson->cuid, $page->cuid])
+        ->and($data['pages'][0])->toEqual([
+            'type' => 'lesson', 'cuid' => $lesson->cuid, 'slug' => $lesson->slug, 'title' => 'Notes on a busy day', 'minutes' => 1,
+            'space' => ['cuid' => $this->course->cuid, 'slug' => $this->course->slug, 'name' => 'Better notes'],
+        ])
+        ->and($data['pages'][1]['type'])->toBe('page');
+});
+
+test('without a text: the courses, and the pages outside the courses that changed last', function (?string $search) {
+    targetPage($this->course, 'A lesson');
+    targetPage($this->guides, 'Old', ['updated_at' => now()->subDay()]);
+    targetPage($this->guides, 'New');
+
+    expect(targetTitles('owner', $search))->toBe(['Better notes', 'New', 'Old']);
+})->with([null, '', '   ']);
+
+test('a manager finds only what they read, and the save of a path gives the same answer (rule 4)', function (KnowiiSpaceType $type) {
+    $hidden = targetSpace(['name' => 'Notes '.TARGET_SECRET, 'type' => $type, 'visibility' => KnowiiSpaceVisibility::Groups, 'show_locked' => true]);
+    $page = targetPage($hidden, 'Notes of '.TARGET_SECRET);
+    $other = targetPage(targetSpace(['community_id' => Community::factory()->create()->id, 'type' => $type]), 'Notes of '.TARGET_SECRET);
+
+    // The owner reads every space of the community: the other community stays out
+    expect(targetTitles('owner', TARGET_SECRET))->toBe($type === KnowiiSpaceType::Course ? ['Notes '.TARGET_SECRET, 'Notes of '.TARGET_SECRET] : ['Notes of '.TARGET_SECRET]);
+
+    foreach ([TARGET_SECRET, 'notes', null] as $search) {
+        $answer = targetCall('moderator', query: $search === null ? [] : ['search' => $search])->assertOk()->getContent();
+        expect($answer)->not->toContain(TARGET_SECRET)->not->toContain($hidden->cuid)->not->toContain($hidden->slug);
+    }
+
+    $program = Program::factory()->create(['community_id' => $this->community->id]);
+    foreach ([$page->cuid, $other->cuid, 'tz4a98xxat96iws9zmbrgj3a'] as $cuid) {
+        app('auth')->forgetGuards();
+        $this->actingAs(User::findOrFail($this->c['moderator']->id), 'sanctum')
+            ->patchJson(ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAM, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid, ApiRoutes::PARAM_PROGRAM => $program->cuid]), ['stages' => [['steps' => [['target' => ['type' => 'page', 'cuid' => $cuid]]]]]])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors', ['stages.0.steps.0.target' => [SaveProgramPath::NO_SUCH_PAGE]]);
+    }
+})->with([KnowiiSpaceType::Pages, KnowiiSpaceType::Course]);
+
+test('a course comes with its sections and its lessons, in their order', function () {
+    $lesson = fn (string $title, array $values = []): Page => targetPage($this->course, $title, $values);
+    $lesson('Welcome', ['position' => 0]);
+    $lesson('Start', ['kind' => KnowiiPageKind::Section, 'position' => 1]);
+    $lesson('Second', ['position' => 3]);
+    $lesson('First', ['position' => 2]);
+    $lesson('Empty', ['kind' => KnowiiPageKind::Section, 'position' => 4]);
+    $lesson('The end', ['kind' => KnowiiPageKind::Section, 'position' => 5]);
+    $lesson('Last', ['position' => 6]);
+
+    $data = targetCall('owner', '/course/'.$this->course->cuid)->assertOk()->json('data');
+
+    expect($data['lessons_count'])->toBe(4)
+        ->and(array_map(fn (array $section): array => [$section['title'], array_column($section['lessons'], 'title')], $data['sections']))
+        ->toBe([[null, ['Welcome']], ['Start', ['First', 'Second']], ['The end', ['Last']]]);
+});
+
+test('a course that the manager does not read answers as one that does not exist, with the same queries', function () {
+    $hidden = targetSpace(['name' => TARGET_SECRET, 'type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Groups, 'show_locked' => true]);
+    targetPage($hidden, TARGET_SECRET);
+    $elsewhere = targetSpace(['community_id' => Community::factory()->create()->id, 'type' => KnowiiSpaceType::Course]);
+
+    $answer = fn (string $cuid): string => str_replace($cuid, 'CUID', (string) targetCall('moderator', '/course/'.$cuid)->assertNotFound()->getContent());
+    $unknown = 'tz4a98xxat96iws9zmbrgj3a';
+    $queries = targetQueries(fn () => $answer($unknown));
+    foreach ([$hidden->cuid, $elsewhere->cuid, $this->guides->cuid] as $cuid) {
+        expect($answer($cuid))->toBe($answer($unknown))
+            ->and(targetQueries(fn () => $answer($cuid)))->toBe($queries);
+    }
+
+    targetCall('owner', '/course/'.$hidden->cuid)->assertOk();
+});
+
+test('the picker is for the people who write the programs', function (string $role, int $status) {
+    $this->community->update(['moderator_permissions' => [...$this->community->moderatorPermissions(), 'manage_spaces' => $role !== 'moderator']]);
+
+    targetCall($role)->assertStatus($status);
+    targetCall($role, '/course/'.$this->course->cuid)->assertStatus($status);
+    targetCall($role, '/course/tz4a98xxat96iws9zmbrgj3a')->assertStatus($status === 200 ? 404 : $status);
+})->with([['owner', 200], ['admin', 200], ['moderator', 403], ['member', 403], ['outsider', 404], ['visitor', 401]]);
+
+test('a personal community has no picker, for its owner too', function () {
+    $personal = Community::factory()->create(['owner_id' => $this->c['owner']->id, 'visibility' => KnowiiCommunityVisibility::Personal]);
+
+    targetCall('owner', community: $personal)->assertNotFound();
+});
+
+test('the minutes come from the text, at the rate of a saved article', function (string $body, ?string $video, ?int $minutes) {
+    $lesson = targetPage($this->course, 'The lesson', ['body' => $body, 'video_url' => $video]);
+
+    expect(targetCall('owner', query: ['search' => 'lesson'])->json('data.pages.0.minutes'))->toBe($minutes)
+        ->and(targetCall('owner', '/course/'.$this->course->cuid)->json('data.sections.0.lessons.0.minutes'))->toBe($minutes);
+    if ($video === null && ! str_contains($body, '-')) {
+        expect($minutes)->toBe(ResourceCapture::measure($lesson->body)['reading_time']);
+    }
+})->with([
+    'no text' => ['', null, 1],
+    '200 words' => [str_repeat('note ', 200), null, 1],
+    '201 words' => [str_repeat('note ', 201), null, 2],
+    'the marks of a list and of a heading are no words' => ["## Title\n\n".str_repeat("- note\n", 199), null, 1],
+    'a video' => [str_repeat('note ', 900), 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', null],
+]);
+
+test('the text of a search is text: no sign has a meaning, and any text gets an answer', function (string $search, array $titles) {
+    targetPage($this->guides, '100% done');
+    targetPage($this->guides, 'A_line');
+    targetPage($this->guides, 'A line');
+
+    expect(targetTitles('owner', $search))->toBe($titles);
+})->with([
+    ['0%', ['100% done']],
+    ['a_', ['A_line']],
+    ['\\', []],
+    ["\0", ['Better notes', '100% done', 'A_line', 'A line']],
+    ["\xff", []],
+    [str_repeat('é', 5000), []],
+]);
+
+test('a search that is not a text is no search', function () {
+    targetCall('owner', '?search[]=x')->assertOk();
+});
+
+test('one answer holds 20 items at most, with 8 courses at most, and the ones that it does not hold cost no query', function () {
+    $few = targetQueries(fn () => targetCall('moderator', query: ['search' => 'notes']));
+    foreach (range(1, 10) as $index) {
+        targetPage(targetSpace(['name' => 'Notes course '.$index, 'type' => KnowiiSpaceType::Course]), 'Notes lesson '.$index);
+        targetPage(targetSpace(['name' => 'Space '.$index, 'type' => KnowiiSpaceType::Pages]), 'Notes page '.$index);
+        targetPage($this->guides, 'Notes guide '.$index);
+    }
+    $many = 0;
+    $data = [];
+    $many = targetQueries(function () use (&$data) {
+        $data = targetCall('moderator', query: ['search' => 'notes'])->json('data');
+    });
+
+    expect(count($data['courses']))->toBe(Constants::MAX_PROGRAM_TARGET_COURSES)
+        ->and(count($data['courses']) + count($data['pages']))->toBe(Constants::MAX_PROGRAM_TARGETS)
+        ->and($many)->toBe($few);
+
+    // The search alone, on top of what each request of the API reads: the person, the community and the right
+    $base = targetQueries(fn () => targetCall('moderator', '/course/'.str_repeat('a', 24)));
+    expect($many)->toBeLessThanOrEqual($base + 2)->toBeLessThanOrEqual(14);
+});

@@ -6,6 +6,7 @@ use App\Contracts\Programs\CreatesPrograms;
 use App\Contracts\Programs\DeletesPrograms;
 use App\Contracts\Programs\PublishesPrograms;
 use App\Contracts\Programs\SavesProgramPaths;
+use App\Contracts\Programs\UnpublishesPrograms;
 use App\Contracts\Programs\UpdatesPrograms;
 use App\Enums\KnowiiProgramState;
 use App\Exceptions\ConflictException;
@@ -57,6 +58,10 @@ class ProgramApiController extends Controller
 
     private const string WRONG_FIELD = 'A field has another shape: `errors` holds the messages by field';
 
+    private const string STAGES_TYPE = 'list<array{cuid?: string, title?: string|null, text?: string|null, result?: string|null, steps: list<array{cuid?: string, target?: array{type: "page"|"link", cuid?: string, url?: string}, title?: string|null, minutes?: int|null, required?: bool, only_if?: string|null}>}>';
+
+    private const string STAGES_WITH_WORDS = 'The path, with the words of the program in one save: the body of `PUT .../path`, with its rules. Without it, the path stays';
+
     private const string EXPECTED_VERSION = 'The `version` that you read before the change. The request answers 409 when the stored one is another one, and nothing is saved. Without it, the request replaces what is stored';
 
     /**
@@ -89,7 +94,8 @@ class ProgramApiController extends Controller
     }
 
     /**
-     * Create a program: a draft at the end of the list, without a path. The title is enough. For the owner, the admins and
+     * Create a program: a draft at the end of the list. The title is enough. With `stages`, the program comes with its path, and a
+     * refused path creates nothing. For the owner, the admins and
      * the moderators with the "manage spaces" right. A community has at most 50 programs, and a personal community has none
      * (422).
      *
@@ -99,13 +105,14 @@ class ProgramApiController extends Controller
     #[BodyParameter('emoji', description: self::EMOJI, required: false, type: 'string|null', example: '🌱')]
     #[BodyParameter('outcome', description: self::OUTCOME, required: false, type: 'string|null', example: 'A small set of notes that you use each day')]
     #[BodyParameter('description', description: self::DESCRIPTION, required: false, type: 'string|null')]
+    #[BodyParameter('stages', description: self::STAGES_WITH_WORDS, required: false, type: self::STAGES_TYPE)]
     #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
     #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
-    #[OpenApiResponse(422, 'The community has 50 programs, or it is a personal community', type: self::MESSAGE)]
+    #[OpenApiResponse(422, 'The community has 50 programs, it is a personal community, or a rule refuses the path: `errors` then holds the messages by place', type: 'array{message: string, errors?: array<string, list<string>>}')]
     final public function store(Request $request, Community $community): JsonResponse
     {
         $user = self::user($request);
-        $program = app(CreatesPrograms::class)->create($user, $community, $request->only(['title', 'emoji', 'outcome', 'description']));
+        $program = app(CreatesPrograms::class)->create($user, $community, $request->only(['title', 'emoji', 'outcome', 'description', 'stages']));
 
         return self::created(self::withPath($user, $program), 'Program created');
     }
@@ -139,21 +146,24 @@ class ProgramApiController extends Controller
      * Change the fields of a program. Only the fields of the request change, and null clears one. The `slug` stays after a
      * change of the title. A published program keeps its outcome (422). A request that changes nothing keeps the `version`.
      *
+     * With `stages`, the same request replaces the path too: both are saved, or nothing is, and the `version` rises once.
+     *
      * @throws AuthenticationException
      */
     #[BodyParameter('title', description: self::TITLE, required: false, type: 'string', example: 'Notes that work')]
     #[BodyParameter('emoji', description: self::EMOJI, required: false, type: 'string|null', example: '🌱')]
     #[BodyParameter('outcome', description: self::OUTCOME, required: false, type: 'string|null', example: 'A small set of notes that you use each day')]
     #[BodyParameter('description', description: self::DESCRIPTION, required: false, type: 'string|null')]
+    #[BodyParameter('stages', description: self::STAGES_WITH_WORDS, required: false, type: self::STAGES_TYPE)]
     #[BodyParameter('expected_version', description: self::EXPECTED_VERSION, required: false, type: 'int', example: 3)]
     #[OpenApiResponse(409, 'The stored version is not the `expected_version`: nothing was saved, and `data` holds the program of now', type: 'array{message: string, data: '.ProgramResource::class.'}')]
     #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
     #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
-    #[OpenApiResponse(422, 'A published program would lose its outcome: `errors.outcome`', type: self::MESSAGE_WITH_ERRORS)]
+    #[OpenApiResponse(422, 'A published program would lose its outcome (`errors.outcome`), or a rule refuses the path: `errors` holds the messages by place, for example `stages.0.steps.3.target`', type: self::MESSAGE_WITH_ERRORS)]
     final public function update(Request $request, Community $community, Program $program): JsonResponse
     {
         return self::saved($request, $program, 'Program saved', static fn (User $user): Program => app(UpdatesPrograms::class)
-            ->update($user, $program, $request->only(['title', 'emoji', 'outcome', 'description', 'expected_version'])));
+            ->update($user, $program, $request->only(['title', 'emoji', 'outcome', 'description', 'stages', 'expected_version'])));
     }
 
     /**
@@ -172,7 +182,7 @@ class ProgramApiController extends Controller
      *
      * @throws AuthenticationException
      */
-    #[BodyParameter('stages', description: 'The whole path. `target` is `{"type": "page", "cuid"}` for a page or a lesson, or `{"type": "link", "url"}` for an http or https address. `minutes` goes from 1 to 1440. `required` is true by default', required: true, type: 'list<array{cuid?: string, title?: string|null, text?: string|null, result?: string|null, steps: list<array{cuid?: string, target?: array{type: "page"|"link", cuid?: string, url?: string}, title?: string|null, minutes?: int|null, required?: bool, only_if?: string|null}>}>', example: [['result' => 'Ten notes that link to each other', 'steps' => [['target' => ['type' => 'page', 'cuid' => 'tz4a98xxat96iws9zmbrgj3a'], 'minutes' => 10], ['target' => ['type' => 'link', 'url' => 'https://example.com/video'], 'title' => 'The video', 'required' => false, 'only_if' => 'Only if you use a tablet']]]])]
+    #[BodyParameter('stages', description: 'The whole path. `target` is `{"type": "page", "cuid"}` for a page or a lesson, or `{"type": "link", "url"}` for an http or https address. `minutes` goes from 1 to 1440. `required` is true by default', required: true, type: self::STAGES_TYPE, example: [['result' => 'Ten notes that link to each other', 'steps' => [['target' => ['type' => 'page', 'cuid' => 'tz4a98xxat96iws9zmbrgj3a'], 'minutes' => 10], ['target' => ['type' => 'link', 'url' => 'https://example.com/video'], 'title' => 'The video', 'required' => false, 'only_if' => 'Only if you use a tablet']]]])]
     #[BodyParameter('expected_version', description: self::EXPECTED_VERSION, required: false, type: 'int', example: 3)]
     #[OpenApiResponse(409, 'The stored version is not the `expected_version`: nothing was saved, and `data` holds the program of now', type: 'array{message: string, data: '.ProgramResource::class.'}')]
     #[OpenApiResponse(400, 'The body has another shape: `errors` holds the messages by place, for example `stages.0.steps.3.minutes`', type: self::MESSAGE_WITH_ERRORS)]
@@ -185,7 +195,7 @@ class ProgramApiController extends Controller
     }
 
     /**
-     * Show a program to the members. It needs an outcome, a step, a required step, and no step that lost its target: the 422
+     * Show a program to the members. It needs an outcome, a step, a required step, and no step that lost its page: the 422
      * has a line for each thing that is missing (`outcome`, `stages`). A second publish changes nothing.
      *
      * @throws AuthenticationException
@@ -197,6 +207,20 @@ class ProgramApiController extends Controller
         $user = self::user($request);
 
         return self::success('Program published', null, self::withPath($user, app(PublishesPrograms::class)->publish($user, $program)));
+    }
+
+    /**
+     * Take a published program back to draft: the members no longer see it. `published_at` keeps the date of the first
+     * publication. A second request changes nothing.
+     *
+     * @throws AuthenticationException
+     */
+    #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
+    final public function unpublish(Request $request, Community $community, Program $program): JsonResponse
+    {
+        $user = self::user($request);
+
+        return self::success('Program taken back to draft', null, self::withPath($user, app(UnpublishesPrograms::class)->unpublish($user, $program)));
     }
 
     /**

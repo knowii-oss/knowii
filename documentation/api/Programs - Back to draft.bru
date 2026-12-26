@@ -1,0 +1,19 @@
+meta {
+  name: Programs - Back to draft
+  type: http
+  seq: 277
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/unpublish
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Takes a published program back to draft (#1863): the members no longer see it. The date of the first publication stays. A second request changes nothing. Owner, admins, moderators with the manage spaces right. Token ability: programs:write.
+}
