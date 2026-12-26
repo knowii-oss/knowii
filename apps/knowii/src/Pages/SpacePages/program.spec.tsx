@@ -115,6 +115,7 @@ const pageOf = (program: Program | null, cuid: string, extra: Partial<React.Comp
       quiz={null}
       pages={null}
       program={program}
+      inProgram={null}
       permissions={{ canManagePages: false }}
       {...extra}
     />
@@ -523,4 +524,28 @@ it('is the page of its space without a program (#1866)', () => {
   expect(screen.getByText('Lesson 2 of 3 · 0 of 3 done')).toBeInTheDocument();
   expect(screen.getByRole('navigation', { name: 'Lessons of the course' })).toBeInTheDocument();
   expect(router.reload).not.toHaveBeenCalled();
+});
+
+describe('the line on a page without the program in its address (#1866)', () => {
+  it('says the step under the title, and leads to the same page with the program', async () => {
+    render(pageOf(null, 'b', { inProgram: { title: 'Notes that work', slug: 'notes-that-work', step: 4 } }));
+
+    const link = screen.getByRole('link', { name: 'Go on there.' });
+    expect(link).toHaveAttribute('href', '/pages.show/course/page-b?program=notes-that-work');
+    expect(link.closest('p')).toHaveTextContent(/^Step 4 of Notes that work\. Go on there\.$/);
+    expect(link.closest('header')).toContainElement(screen.getByRole('heading', { level: 1 }));
+    // The rest is the page of the space
+    expect(screen.getByRole('navigation', { name: 'Lessons of the course' })).toBeInTheDocument();
+    expect(await violations()).toEqual([]);
+  });
+
+  it('has no number for an optional step, and is not there with the program', () => {
+    const inProgram = { title: 'Notes that work', slug: 'notes-that-work', step: null };
+    const { unmount } = render(pageOf(null, 'b', { inProgram }));
+    expect(screen.getByText(/^Optional step of/)).toBeInTheDocument();
+    unmount();
+
+    show([A, B], 'b', [], { inProgram });
+    expect(screen.queryByText('Go on there.')).toBeNull();
+  });
 });
