@@ -22,7 +22,8 @@ final class DoneItems
      * Mark these items as done. An item that is done already keeps its date. An item that somebody deleted meanwhile is left
      * out
      *
-     * @param  DoableItems  $items  The caller holds the programs of the steps of web addresses (ProgramLocks), so these stay
+     * @param  DoableItems  $items  The caller holds the programs of the steps of web addresses and of the results of stages
+     *                              (ProgramLocks), so these stay
      * @return DoableItems The ones that are done now
      */
     public static function add(User $user, int $communityId, DoableItems $items): DoableItems

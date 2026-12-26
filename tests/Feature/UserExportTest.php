@@ -270,19 +270,23 @@ test('the export holds the programs that the member started and their marks, and
     $closed = Page::factory()->inSpace(Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Pages, 'visibility' => KnowiiSpaceVisibility::Groups]))->create(['title' => 'The closed guide']);
     $program = Program::factory()->published()->create(['community_id' => $f['community']->id, 'title' => 'Notes that work']);
     $draft = Program::factory()->create(['community_id' => $f['community']->id, 'title' => 'The plan of the managers']);
-    $step = ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($program)->create())->create(['title' => 'The video']);
+    $stage = ProgramStage::factory()->ofProgram($program)->create(['title' => 'Collect', 'result' => 'Ten notes that lead to each other']);
+    $step = ProgramStep::factory()->inStage($stage)->create(['title' => 'The video']);
     $f['community']->users()->updateExistingPivot($f['member']->id, ['role' => 'member']);
     foreach ([$f['member'], $f['other']] as $index => $user) {
         $mine = ['user_id' => $user->id, 'community_id' => $f['community']->id];
         $day = '2025-03-0'.($index + 1).' 05:06:07';
         ProgramEnrolment::query()->create([...$mine, 'program_id' => $program->id, 'started_at' => $day, 'last_activity_at' => $day, 'last_step_id' => $step->id, 'completed_at' => $day]);
-        foreach ([['page_id' => $open->id], ['page_id' => $closed->id], ['program_step_id' => $step->id]] as $item) {
+        foreach ([['page_id' => $open->id], ['page_id' => $closed->id], ['program_step_id' => $step->id], ['program_stage_id' => $stage->id]] as $item) {
             ProgramMark::query()->create([...$mine, ...$item, 'marked_at' => $day]);
         }
     }
     ProgramEnrolment::query()->create(['user_id' => $f['member']->id, 'community_id' => $f['community']->id, 'program_id' => $draft->id, 'started_at' => now(), 'last_activity_at' => now()]);
-    $link = ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($draft)->create())->create(['title' => 'The next plan']);
-    ProgramMark::query()->create(['user_id' => $f['member']->id, 'community_id' => $f['community']->id, 'program_step_id' => $link->id, 'marked_at' => now()]);
+    $next = ProgramStage::factory()->ofProgram($draft)->create(['result' => 'The next result']);
+    $link = ProgramStep::factory()->inStage($next)->create(['title' => 'The next plan']);
+    foreach ([['program_step_id' => $link->id], ['program_stage_id' => $next->id]] as $item) {
+        ProgramMark::query()->create(['user_id' => $f['member']->id, 'community_id' => $f['community']->id, ...$item, 'marked_at' => now()]);
+    }
     $lesson = Page::factory()->inSpace(Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Groups, 'slug' => 'the-closed-course']))->create(['title' => 'The closed lesson']);
     LessonProgress::query()->create(['user_id' => $f['member']->id, 'community_id' => $f['community']->id, 'space_id' => $lesson->space_id, 'page_id' => $lesson->id, 'completed_at' => now()]);
 
@@ -294,16 +298,16 @@ test('the export holds the programs that the member started and their marks, and
         ->and($activity['programs'][0]['completed_at'])->toStartWith('2025-03-01T05:06:07')
         // A draft: the words of the managers stay with them
         ->and($activity['programs'][1])->toMatchArray(['program' => $draft->cuid, 'program_title' => null, 'completed_at' => null])
-        ->and(array_map(static fn (array $row): array => [$row['page'], $row['step'], $row['title']], $activity['program_marks']))
-        ->toBe([[$open->cuid, null, 'The open guide'], [$closed->cuid, null, null], [null, $step->cuid, 'The video'], [null, $link->cuid, null]])
+        ->and(array_map(static fn (array $row): array => [$row['page'] ?? $row['step'] ?? $row['stage'], $row['title']], $activity['program_marks']))
+        ->toBe([[$open->cuid, 'The open guide'], [$closed->cuid, null], [$step->cuid, 'The video'], [$stage->cuid, 'Ten notes that lead to each other'], [$link->cuid, null], [$next->cuid, null]])
         ->and(array_column($activity['program_marks'], 'space_slug'))->toBe([$open->space->slug, null])
         ->and($activity['program_marks'][1])->toMatchArray(['space' => $closed->space->cuid, 'space_slug' => null])
         // A place that the member cannot read any more: the cuid, without a word of it
         ->and($activity['lessons_done'])->toHaveCount(1)
         ->and($activity['lessons_done'][0])->toMatchArray(['space' => $lesson->space->cuid, 'space_slug' => null, 'page' => $lesson->cuid, 'page_title' => null])
-        ->and($files['activity.json'])->not->toContain('The next plan')->not->toContain('the-closed-course')
+        ->and($files['activity.json'])->not->toContain('The next plan')->not->toContain('The next result')->not->toContain('the-closed-course')
         ->and($files['activity.json'])->not->toContain('2025-03-02T05')->not->toContain('The plan of the managers')
-        ->and($files['README.txt'])->toContain('the programs that you started');
+        ->and($files['README.txt'])->toContain('the programs that you started')->toContain('the stages whose result you said you have');
 });
 
 test('the marks on an event, a resource and a whole space have a title only while the member can read them (#1865)', function () {

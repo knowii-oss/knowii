@@ -28,6 +28,8 @@ class ProgramStageResource extends AbstractKnowiiJsonResource
             'result' => $this->result,
             // The numbers of its required steps, and the ones that the reader did (ProgramPaths::load)
             'counts' => ['steps' => $this->counts->steps ?? 0, 'minutes' => $this->counts?->minutes, 'done' => $this->done],
+            // Whether the reader said "I have the result": their own word, which nobody else gets
+            'has_result' => $this->hasResult,
             'steps' => $this->whenLoaded('steps', fn (Collection $steps) => $steps->toResourceCollection(ProgramStepResource::class)),
         ];
     }

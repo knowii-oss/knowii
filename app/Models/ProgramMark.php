@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property Carbon $marked_at
  * @property-read ?Page $page
  * @property-read ?ProgramStep $step
+ * @property-read ?ProgramStage $stage
  * @property-read ?Space $space
  * @property-read ?Event $event
  * @property-read ?CommunityResource $communityResource
@@ -64,6 +65,16 @@ class ProgramMark extends Model
     final public function step(): BelongsTo
     {
         return $this->belongsTo(ProgramStep::class, 'program_step_id');
+    }
+
+    /**
+     * The stage whose result the member has
+     *
+     * @return BelongsTo<ProgramStage, covariant $this>
+     */
+    final public function stage(): BelongsTo
+    {
+        return $this->belongsTo(ProgramStage::class, 'program_stage_id');
     }
 
     /**

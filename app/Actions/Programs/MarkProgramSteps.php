@@ -11,22 +11,18 @@ use App\Exceptions\BusinessException;
 use App\Models\LessonProgress;
 use App\Models\Page;
 use App\Models\Program;
-use App\Models\ProgramEnrolment;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
 use App\Models\User;
 use App\Support\DoableItems;
 use App\Support\DoneItems;
-use App\Support\ProgramLocks;
 use App\Support\ProgramPaths;
 use App\Support\ProgramTargets;
-use Closure;
+use App\Support\StartedProgram;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 
 /**
@@ -39,8 +35,6 @@ use Illuminate\Support\Facades\Validator;
  */
 class MarkProgramSteps implements MarksProgramSteps
 {
-    public const string START_FIRST = 'Start the program first';
-
     public const string CLOSED = 'This step is not open for you';
 
     /**
@@ -59,7 +53,7 @@ class MarkProgramSteps implements MarksProgramSteps
      */
     final public function mark(User $user, Program $program, string $stepCuid): void
     {
-        self::ofStarted($user, $program, static function (Program $stored) use ($user, $stepCuid): void {
+        StartedProgram::change($user, $program, static function (Program $stored) use ($user, $stepCuid): void {
             $step = self::stepsOf($stored)->firstWhere('cuid', $stepCuid) ?? self::noStep($stepCuid);
             // First: nothing else is said about the target of a closed step
             if ($step->view?->isOpen !== true) {
@@ -92,7 +86,7 @@ class MarkProgramSteps implements MarksProgramSteps
     final public function markStage(User $user, Program $program, string $stageCuid): array
     {
         $marked = ['steps' => [], 'lessons' => []];
-        self::ofStarted($user, $program, static function (Program $stored) use ($user, $stageCuid, &$marked): void {
+        StartedProgram::change($user, $program, static function (Program $stored) use ($user, $stageCuid, &$marked): void {
             $open = self::stage($stored, $stageCuid)->steps->filter(static fn (ProgramStep $step): bool => $step->required && $step->view?->isOpen === true && $step->isDone !== true);
             self::ensureTokenMarks($user, array_values($open->all()));
             $steps = array_values($open->filter(static fn (ProgramStep $step): bool => ! $step->isOnHold() && $step->view?->event()?->hasStarted() !== false)->all());
@@ -174,32 +168,6 @@ class MarkProgramSteps implements MarksProgramSteps
         if (self::isCourse($step)) {
             throw new BusinessException(self::BY_ITS_LESSONS);
         }
-    }
-
-    /**
-     * Runs the change on the program as it is stored now, with its path for this person, when they started it
-     *
-     * @param  Closure(Program): void  $change
-     *
-     * @throws BusinessException
-     */
-    private static function ofStarted(User $user, Program $program, Closure $change): void
-    {
-        DB::transaction(static function () use ($user, $program, $change): void {
-            ProgramLocks::member($user, $program->community_id);
-            $stored = ProgramLocks::program($program);
-            // As it is stored now: a manager can take the program back to a draft meanwhile
-            if (! Gate::forUser($user)->allows('view', $stored)) {
-                throw (new ModelNotFoundException)->setModel(Program::class, [$stored->cuid]);
-            }
-            ProgramPaths::load($user, new Collection([$stored]), false);
-            if ($stored->progress?->startedAt === null) {
-                throw new BusinessException(self::START_FIRST);
-            }
-
-            $change($stored);
-            ProgramEnrolment::query()->where('user_id', $user->id)->where('program_id', $stored->id)->update(['last_activity_at' => now()]);
-        }, ProgramLocks::ATTEMPTS);
     }
 
     /**

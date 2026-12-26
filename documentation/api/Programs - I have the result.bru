@@ -1,0 +1,19 @@
+meta {
+  name: Programs - I have the result
+  type: http
+  seq: 287
+}
+
+put {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/stages/<stage cuid>/result
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The current member says that they have the result of a stage of a program that they started (#1865). It is private to them and completes nothing; has_result of the stage gives it back. A second mark changes nothing. 422 when the member did not start the program and when the stage has no result. Token ability: programs:read.
+}

@@ -127,8 +127,8 @@ class ProgramApiController extends Controller
     /**
      * Read a program with its path: `stages`, and in each stage its `steps`, in their order. `type` of a step is `lesson`,
      * `page`, `course`, `event`, `resource`, `space` or `link`. A stage has its `title` (null while the program has one stage),
-     * its `text`, its `result`, and `counts`: its required `steps`, their `minutes` and the ones that you did (`done`). With
-     * several stages, a stage without a step to show is for the people who write the programs only.
+     * its `text`, its `result`, and `counts`: its required `steps`, their `minutes` and the ones that you did (`done`), and
+     * `has_result`: whether you said that you have its result. With several stages, a stage without a step to show is for the people who write the programs only.
      *
      * A program opens nothing: `can_open` says whether you can read the target of the step. An open step has `target`: the
      * page (`cuid`, `slug`, and the `space`) or the address (`url`), and its `title` is the one of the program, else the one
