@@ -86,13 +86,12 @@ final class ProgramPaths
      * and the rights of the reader when a step is an event or a course (StepsOnHold)
      *
      * @param  Collection<int, Program>  $programs
-     * @param  bool  $manages  As for `load`
      */
-    public static function counts(User $reader, Collection $programs, bool $manages): void
+    public static function counts(User $reader, Collection $programs): void
     {
-        $onHold = StepsOnHold::arrayOf(StepsOnHold::among($reader, $programs, $manages));
+        $onHold = StepsOnHold::arrayOf(StepsOnHold::among($reader, $programs));
         // As ProgramCounts::countsStep
-        $counts = 'program_steps.required AND '.($manages ? StepsOnHold::there('program_steps') : StepsOnHold::shown('program_steps')).' AND program_steps.id <> ALL(?)';
+        $counts = 'program_steps.required AND '.StepsOnHold::there('program_steps').' AND program_steps.id <> ALL(?)';
         $rows = ProgramStage::query()->toBase()
             ->leftJoin('program_steps', 'program_steps.program_stage_id', '=', 'program_stages.id')
             ->whereIn('program_stages.program_id', $programs->modelKeys())
@@ -113,7 +112,8 @@ final class ProgramPaths
 
     /**
      * What the reader gets of each target, by the column and the id of the target. Nothing for a member of an event that is a
-     * draft: its step is not there for them
+     * draft: its step is not there for them. A person who writes the programs and cannot see the draft has a closed step, also
+     * where they follow the program as a member: their count, "Continue" and the completion say what the page says
      *
      * @param  array<string, array<int, int>>  $ids  By the column of the target
      * @param  array<int, Community>  $communities  By id
@@ -153,7 +153,7 @@ final class ProgramPaths
             foreach ($targets as $target) {
                 // The space can go between the two reads, with this target
                 $space = $spaces->get($target->space_id);
-                if ($space === null || (! $manages && $target instanceof Event && $target->isDraft())) {
+                if ($space === null) {
                     continue;
                 }
                 $type = match (true) {
@@ -165,6 +165,9 @@ final class ProgramPaths
                 $target->setRelation('space', $space);
                 // The rule of an event holds the one of its space, and more: a draft is for few people
                 $canOpen = $target instanceof Event ? $gate->allows('view', $target->setRelation('community', $space->community)) : $readable->has($space->id);
+                if (! $manages && $target instanceof Event && $target->isDraft() && ($canOpen || ! $gate->allows('manage', [Program::class, $space->community]))) {
+                    continue;
+                }
                 $views[$column][$target->id] = $canOpen ? ProgramStepView::open($type, $target) : ProgramStepView::closed($type, $locked->get($space->id));
             }
         }

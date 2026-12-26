@@ -222,7 +222,7 @@ test('a step counts, is opened and completes the program as the table says', fun
 
     // A list of programs says the same numbers, without the path
     $list = Program::query()->whereKey($this->program->id)->get();
-    ProgramPaths::counts(kindMember(), $list, false);
+    ProgramPaths::counts(kindMember(), $list);
     expect($list->sole()->counts->steps)->toBe($steps)->and($list->sole()->counts->minutes)->toBe($steps * 10);
 
     // The day of the completion: nothing that counts is left, and the other step is done
@@ -301,7 +301,7 @@ test('a course with a section heading only does not count, in the path and in a 
     $step = kindStep('course', 'with a heading only');
     expect(kindSteps()[$step->cuid])->counts->toBeFalse()->course->toBe(['lessons' => 0, 'done' => 0, 'new_lessons' => 0]);
     $list = Program::query()->whereKey($this->program->id)->get();
-    ProgramPaths::counts(kindMember(), $list, false);
+    ProgramPaths::counts(kindMember(), $list);
     expect($list->sole()->counts->steps)->toBe(0);
 });
 
@@ -375,7 +375,7 @@ test('a closed event and a closed course answer the same whatever happens to the
         }
         $answers[] = kindCall('GET')->assertOk()->assertJsonPath('data.counts.steps', 2)->json('data');
         $list = Program::query()->whereKey($this->program->id)->get();
-        ProgramPaths::counts(kindMember(), $list, false);
+        ProgramPaths::counts(kindMember(), $list);
         expect($list->sole()->counts->steps)->toBe(2);
     }
 
@@ -410,7 +410,7 @@ test('an event that is a draft is for the people who can see it and write the pr
     }
     // The list gives the numbers of the page
     $list = Program::query()->whereKey($this->program->id)->get();
-    ProgramPaths::counts(kindMember($role), $list, $role !== 'member');
+    ProgramPaths::counts(kindMember($role), $list);
     expect($list->sole()->counts->steps)->toBe($role === 'moderator' ? 2 : 1)
         ->and(kindCall('GET', role: $role)->json('data.counts.steps'))->toBe($role === 'moderator' ? 2 : 1);
 })->with([
@@ -419,6 +419,33 @@ test('an event that is a draft is for the people who can see it and write the pr
     ['owner', ['open' => true, 'state' => 'draft', 'counts' => false]],
 ]);
 
+test('a draft that a person who writes the programs cannot see is a closed step for them everywhere', function () {
+    $draft = kindStep('event', 'draft');
+    $page = kindStep('page');
+    foreach (['moderator' => true, 'owner' => false] as $role => $isClosedStep) {
+        kindStart($role);
+        // The line and the path beside the page, where everybody follows the program as a member
+        expect(kindVisit(kindPageUrl($page, false), $role)->assertOk()->json('props.inProgram.step'))->toBe($isClosedStep ? 2 : 1);
+        $visit = kindVisit(kindPageUrl($page), $role)->assertOk();
+        $beside = $visit->json('props.program.data') ?? $visit->json('props.program');
+        expect($beside['counts']['steps'])->toBe($isClosedStep ? 2 : 1)
+            ->and(array_column($beside['stages'][0]['steps'], 'can_open'))->toBe($isClosedStep ? [false, true] : [true])
+            ->and(json_encode($beside))->not->toContain('Event '.KIND_SECRET)->not->toContain($draft->event->cuid);
+
+        // The page is the only thing to do. The program is complete only for the person who has no closed step
+        kindCall('PUT', '/steps/'.$page->cuid.'/mark', role: $role)->assertOk();
+        $progress = kindCall('GET', role: $role)->json('data.progress');
+        expect($progress)->done->toBe(1)->next_step->toBeNull()
+            ->and($progress['completed_at'] === null)->toBe($isClosedStep);
+    }
+    kindCall('PUT', '/steps/'.$draft->cuid.'/mark', role: 'moderator')->assertForbidden();
+
+    // It is published: the step opens, and its mark completes the program
+    $draft->event->update(['state' => KnowiiEventState::Published]);
+    kindCall('PUT', '/steps/'.$draft->cuid.'/mark', role: 'moderator')->assertOk();
+    expect(kindCall('GET', role: 'moderator')->json('data.progress'))->done->toBe(2)->completed_at->not->toBeNull();
+});
+
 test('the draft of a host who cannot open its space any more is a closed step for them', function () {
     $draft = kindStep('event', 'draft', open: false);
     $draft->event->update(['host_id' => $this->c['moderator']->id]);
@@ -426,7 +453,7 @@ test('the draft of a host who cannot open its space any more is a closed step fo
     expect(kindSteps('moderator')[$draft->cuid])->can_open->toBeFalse()->title->toBeNull()->not->toHaveKeys(['counts', 'event', 'target'])
         ->and(kindCall('GET', role: 'moderator')->json('data.counts.steps'))->toBe(1);
     $list = Program::query()->whereKey($this->program->id)->get();
-    ProgramPaths::counts(kindMember('moderator'), $list, true);
+    ProgramPaths::counts(kindMember('moderator'), $list);
     expect($list->sole()->counts->steps)->toBe(1);
 });
 
@@ -873,7 +900,7 @@ test('a path takes the same number of queries for 3 steps and for 60, with every
             // Not the read of the program itself, with its community
             return count(DB::getQueryLog()) - 2;
         };
-        $queries[] = [$count(fn (Collection $programs) => ProgramPaths::load(kindMember($role), $programs, $role !== 'member')), $count(fn (Collection $programs) => ProgramPaths::counts(kindMember($role), $programs, $role !== 'member'))];
+        $queries[] = [$count(fn (Collection $programs) => ProgramPaths::load(kindMember($role), $programs, $role !== 'member')), $count(fn (Collection $programs) => ProgramPaths::counts(kindMember($role), $programs))];
     }
 
     expect($queries[1])->toBe($queries[0]);
@@ -907,7 +934,7 @@ test('a closed event and a closed course take the same queries in each state, in
         $programs = static fn (): Collection => Program::query()->whereKey(test()->program->id)->with('community')->get();
         $queries[] = [
             $count(fn () => ProgramPaths::load(kindMember($role), $programs(), $role !== 'member')),
-            $count(fn () => ProgramPaths::counts(kindMember($role), $programs(), $role !== 'member')),
+            $count(fn () => ProgramPaths::counts(kindMember($role), $programs())),
             $count(fn () => kindVisit(kindPageUrl($page, false), $role)->assertOk()->assertJsonPath('props.inProgram.step', 2)),
         ];
     }
@@ -974,7 +1001,7 @@ test('the numbers of the catalog are the ones of the path, for a step on hold be
     $manages = $role !== 'member';
     $read = static fn (): Collection => Program::query()->where('id', '!=', test()->program->id)->get();
 
-    ProgramPaths::counts(kindMember($role), $list = $read(), $manages);
+    ProgramPaths::counts(kindMember($role), $list = $read());
     ProgramPaths::load(kindMember($role), $paths = $read()->load('community'), $manages);
 
     expect($list->sole()->counts->steps)->toBe($steps)

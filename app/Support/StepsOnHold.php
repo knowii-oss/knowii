@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiSpaceType;
 use App\Models\AccessGroup;
 use App\Models\Community;
@@ -24,22 +25,11 @@ use stdClass;
  * path: a list of programs, and the line of a page. ProgramStep::isOnHold is the same rule for a path that is loaded, and the
  * same table of cases tests both.
  *
- * Only a step that the person can open is on hold: a closed one counts, whatever happens to its target.
+ * Only a step that the person can open is on hold: a closed one counts, whatever happens to its target. An event that is a draft
+ * is a closed step for a person who writes the programs and cannot see it. For every other person it does not count
  */
 final class StepsOnHold
 {
-    /**
-     * A step is shown to a member: its target is there, and it is no draft. ProgramCounts::countsStep says the same for a path
-     *
-     * @param  literal-string  $steps  The table or the alias of the steps
-     * @return literal-string
-     */
-    public static function shown(string $steps): string
-    {
-        return '('.$steps.".kind = 'link' OR num_nonnulls(".$steps.'.page_id, '.$steps.'.space_id, '.$steps.'.community_resource_id) = 1'
-            .' OR EXISTS (SELECT 1 FROM events WHERE events.id = '.$steps.".event_id AND events.state <> 'draft'))";
-    }
-
     /**
      * Nobody can do the step now, and the person did not do it. It has the bindings of `bindings`
      *
@@ -56,8 +46,7 @@ final class StepsOnHold
     }
 
     /**
-     * The target of the step is there. A person who writes the program sees the step of a draft too: a closed one when the
-     * draft is not theirs to see, so it counts for them as every closed step
+     * The target of the step is there. A draft is there too: `among` and `of` say for whom it does not count
      *
      * @param  literal-string  $steps  The table or the alias of the steps
      * @return literal-string
@@ -91,12 +80,11 @@ final class StepsOnHold
      * reader and the groups of the reader. The state of a target never changes the number of queries
      *
      * @param  Collection<int, Program>  $programs  A caller that knows their community sets it before
-     * @param  bool  $manages  Whether the reader writes the programs: then also the steps of the drafts that they can see
      * @return list<int> The ids of the steps
      */
-    public static function among(User $reader, Collection $programs, bool $manages): array
+    public static function among(User $reader, Collection $programs): array
     {
-        $rows = self::read($reader, $manages, ProgramStep::query()->toBase()->whereIn('program_steps.program_id', $programs->modelKeys())->where('program_steps.required', true));
+        $rows = self::read($reader, ProgramStep::query()->toBase()->whereIn('program_steps.program_id', $programs->modelKeys())->where('program_steps.required', true));
         if ($rows->isEmpty()) {
             return [];
         }
@@ -117,33 +105,33 @@ final class StepsOnHold
      */
     public static function of(User $reader, Community $community, array $ids): array
     {
-        return $ids === [] ? [] : self::openOf($reader, [$community->id => $community], self::read($reader, false, ProgramStep::query()->toBase()->whereIn('program_steps.id', $ids)));
+        return $ids === [] ? [] : self::openOf($reader, [$community->id => $community], self::read($reader, ProgramStep::query()->toBase()->whereIn('program_steps.id', $ids)));
     }
 
     /**
      * The events and the courses among these steps, on hold or not (`on_hold`), with what the policies read of them, in one
      * query: the event, the space, and the access groups that open the space
      *
-     * @param  bool  $withDrafts  A draft is on hold too
      * @param  Builder  $steps  Over `program_steps`
      * @return BaseCollection<int, stdClass>
      */
-    private static function read(User $reader, bool $withDrafts, Builder $steps): BaseCollection
+    private static function read(User $reader, Builder $steps): BaseCollection
     {
         return $steps
             ->leftJoin('events', 'events.id', '=', 'program_steps.event_id')
             ->join('spaces', static fn (JoinClause $on) => $on->whereRaw('spaces.id = coalesce(program_steps.space_id, events.space_id)'))
             ->where(static fn (Builder $step) => $step->whereNotNull('program_steps.event_id')->orWhere('spaces.type', KnowiiSpaceType::Course))
             ->select(['program_steps.id AS step_id', 'program_steps.event_id', 'events.host_id', 'events.state', 'spaces.id', 'spaces.community_id', 'spaces.space_group_id', 'spaces.visibility', 'spaces.type'])
-            ->selectRaw('('.self::holding('program_steps').($withDrafts ? " OR events.state = 'draft'" : '').') AS on_hold', self::bindings($reader))
+            ->selectRaw('('.self::holding('program_steps')." OR events.state = 'draft') AS on_hold", self::bindings($reader))
             ->selectRaw('ARRAY(SELECT access_group_id FROM access_group_space WHERE access_group_space.space_id = spaces.id) AS access_groups')
             ->selectRaw('ARRAY(SELECT access_group_id FROM access_group_space_group WHERE access_group_space_group.space_group_id = spaces.space_group_id) AS group_access_groups')
             ->get();
     }
 
     /**
-     * The rows on hold that the reader can open. The policies decide, over what the one query brought. They decide on every
-     * row: what they read of the reader is then the same, whatever the state of the targets
+     * The rows on hold that count for nothing: the ones that the reader can open, and the drafts for a person who does not write
+     * the programs. The policies decide, over what the one query brought. They decide on every row: what they read of the reader
+     * is then the same, whatever the state of the targets
      *
      * @param  array<int, Community>  $communities  The communities of the steps, by id
      * @param  BaseCollection<int, stdClass>  $rows  As `read` gives them
@@ -166,11 +154,14 @@ final class StepsOnHold
         // The owner needs no role: nothing is read for them
         $notOwned = array_filter($communities, static fn (Community $community): bool => ! $reader->ownsCommunity($community));
 
-        return CommunityRoles::withKnownAdminsIn($notOwned, [$reader->id], static function () use ($rows, $canOpen): array {
+        return CommunityRoles::withKnownAdminsIn($notOwned, [$reader->id], static function () use ($gate, $communities, $rows, $canOpen): array {
             $onHold = [];
             foreach ($rows as $row) {
                 $id = $row->step_id;
-                if ($canOpen($row) && $row->on_hold === true && is_numeric($id)) {
+                $isOpen = $canOpen($row);
+                $writes = is_numeric($row->community_id) && $gate->allows('manage', [Program::class, $communities[(int) $row->community_id]]);
+                $counts = ! $isOpen && ($writes || $row->state !== KnowiiEventState::Draft->value);
+                if ($row->on_hold === true && ! $counts && is_numeric($id)) {
                     $onHold[] = (int) $id;
                 }
             }
