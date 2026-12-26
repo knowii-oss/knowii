@@ -186,7 +186,7 @@ export function Dialog({
                   type="button"
                   onClick={requestClose}
                   aria-label="Close"
-                  className="-mt-1 -mr-2 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-overlay/10 hover:text-primary"
+                  className="-mt-2 -mr-3 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-overlay/10 hover:text-primary sm:-mt-1 sm:-mr-2 sm:size-9"
                 >
                   <FaXmark aria-hidden="true" className="size-5" />
                 </button>

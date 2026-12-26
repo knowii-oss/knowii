@@ -19,6 +19,10 @@ export type EmojiPickerCloseReason = 'escape' | 'outside' | 'focus';
 
 export interface EmojiPickerProps {
   /**
+   * What the person chooses here: the name of the picker
+   */
+  label?: string;
+  /**
    * Called with the chosen emoji (skin tone applied)
    */
   onPick: (emoji: string) => void;
@@ -33,9 +37,13 @@ export interface EmojiPickerProps {
    */
   opener?: RefObject<HTMLElement | null>;
   /**
-   * The emoji that the member already used on the item: the picker marks them (picking one removes it)
+   * The emoji that are chosen already: the picker marks them (picking one removes it)
    */
   reacted: ReadonlySet<string>;
+  /**
+   * What a screen reader says after the name of a marked emoji
+   */
+  removeNote?: string;
   /**
    * Loads the emoji data. The default loads emoji-data.json in its own chunk (#1170): the page does not pay for it
    */
@@ -78,12 +86,20 @@ function readSkinTone(): number {
 const withTone = (entry: EmojiEntry, tone: number): string => (tone > 0 && entry[3] ? (entry[3][tone - 1] ?? entry[0]) : entry[0]);
 
 /**
- * Picks any emoji for a reaction (#1204, ADR 0032). Keyboard first: the focus stays in the search field, the arrows
+ * Picks any emoji: for a reaction (#1204, ADR 0032), and for a program (#1863). Keyboard first: the focus stays in the search field, the arrows
  * move in the grid (8 columns), Enter picks, Escape closes. Quick reactions and the member's frequently used emoji come
  * first, then the Unicode groups. The skin tone choice stays in the browser. Escape closes it from any control inside it,
  * and it closes when the focus leaves it (#1567): it is not modal, and on a phone the sheet covers the next controls.
  */
-export function EmojiPicker({ onPick, onClose, opener, reacted, loadData = defaultLoadData }: EmojiPickerProps) {
+export function EmojiPicker({
+  label = 'Choose a reaction',
+  onPick,
+  onClose,
+  opener,
+  reacted,
+  removeNote = 'remove your reaction',
+  loadData = defaultLoadData,
+}: EmojiPickerProps) {
   const baseId = useId();
   const searchRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -258,7 +274,7 @@ export function EmojiPicker({ onPick, onClose, opener, reacted, loadData = defau
     <div
       ref={containerRef}
       role="dialog"
-      aria-label="Choose a reaction"
+      aria-label={label}
       onKeyDown={onContainerKeyDown}
       className={cn(
         'z-40 flex flex-col gap-2 rounded-xl border border-border bg-surface-elevated p-2 shadow-xl',
@@ -322,7 +338,7 @@ export function EmojiPicker({ onPick, onClose, opener, reacted, loadData = defau
                     role="option"
                     tabIndex={-1}
                     aria-selected={isActive}
-                    aria-label={reacted.has(option.emoji) ? `${option.name} (remove your reaction)` : option.name}
+                    aria-label={reacted.has(option.emoji) ? `${option.name} (${removeNote})` : option.name}
                     title={option.name}
                     onPointerMove={() => setActive(optionIndex)}
                     onClick={() => onPick(option.emoji)}

@@ -4,8 +4,8 @@ import { knowiiApiClient, MAX_REACTION_EMOJI_PER_ITEM, reactionEmojiSchema, useA
 import { FaFaceSmile, FaPlus } from 'react-icons/fa6';
 import { useIsVisitor } from '@/Components/Reader/Reader';
 import { Button, cn, Dialog, Spinner } from '@/Components/ui';
-import type { EmojiPickerCloseReason, EmojiPickerProps } from './EmojiPicker';
-import { EmojiPicker } from './EmojiPicker';
+import type { EmojiPickerCloseReason, EmojiPickerProps } from '@/Components/Emoji/EmojiPicker';
+import { EmojiPicker } from '@/Components/Emoji/EmojiPicker';
 
 export interface ReactionBarProps {
   target: ReactionTarget;

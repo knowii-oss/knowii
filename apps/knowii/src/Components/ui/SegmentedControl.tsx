@@ -98,7 +98,7 @@ export function SegmentedControl<V extends string>({
           <label
             key={option.value}
             className={cn(
-              'flex cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 text-sm font-bold text-muted transition-colors select-none',
+              'flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 text-sm font-bold text-muted transition-colors select-none sm:min-h-0',
               'has-checked:bg-secondary has-checked:text-white has-checked:[&_svg]:text-white',
               // Forced colors remove the fill, and the radio is for screen readers only: a border marks the choice. Every
               // label has the border, in the color of the page, so the choice moves nothing
