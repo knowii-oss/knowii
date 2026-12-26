@@ -187,6 +187,8 @@ export function CommentSection(props: CommentSectionProps) {
   // The comment whose "Reply" button opened the reply form: a reply to a reply opens the form of its thread (#1624)
   const replyOpener = useRef<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  // "Comment posted", for a screen reader: the focus stays in the field, and the new comment comes above it (#1585)
+  const [postedText, setPostedText] = useState('');
   const [pendingDeletion, setPendingDeletion] = useState<Comment | null>(null);
   // The comment of the delete dialog, kept while the dialog fades out
   const [deletionTarget, setDeletionTarget] = useState<Comment | null>(null);
@@ -493,6 +495,8 @@ export function CommentSection(props: CommentSectionProps) {
   };
 
   const create = async (body: string, parentCuid: string | null): Promise<string | null> => {
+    // Empty during the request: the same words again are then a change, which a screen reader says
+    setPostedText('');
     const result = await knowiiApiClient.communities.comments.create(subject, { body, parent_cuid: parentCuid });
     if (!result.ok) {
       showToast({ severity: 'error', summary: result.message });
@@ -511,6 +515,8 @@ export function CommentSection(props: CommentSectionProps) {
     if (created.parent_cuid !== null) {
       // The reply form goes away: the focus goes to the new reply (#1624). The top-level form stays and keeps it (#1618).
       focusAfterRender(() => commentElement(created.cuid));
+    } else {
+      setPostedText('Comment posted');
     }
     return null;
   };
@@ -850,6 +856,10 @@ export function CommentSection(props: CommentSectionProps) {
             submitLabel="Comment"
             onSubmit={(values) => create(values.body, null)}
           />
+          {/* In the page before its words, else a screen reader does not say them */}
+          <p role="status" className="sr-only">
+            {postedText}
+          </p>
         </div>
       ) : (
         // A person who is not a member: the way to comment (#1578), never where nobody comments. After a join, the comment
