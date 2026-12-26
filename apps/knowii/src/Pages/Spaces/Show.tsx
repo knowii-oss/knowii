@@ -191,6 +191,8 @@ export default function SpacePage(props: Props) {
               space={space}
               pages={props.pages}
               canManagePages={props.permissions.canManagePages}
+              // The rule of the server (ProgramPolicy): a personal community has no programs
+              canMakeProgram={props.permissions.canManageSpaces && community.visibility !== 'personal'}
               progress={props.progress}
               // A page of another space is no part of the step
               program={beside?.course && beside.program.slug}

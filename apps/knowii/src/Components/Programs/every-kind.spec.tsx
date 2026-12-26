@@ -22,7 +22,7 @@ import ResourcePage from '@/Pages/Resources/Show';
 import LessonPage from '@/Pages/SpacePages/Show';
 import SpacePage from '@/Pages/Spaces/Show';
 import { eventFixture } from '@/test-utils/events';
-import { closedStepOf, followedOf, programOf, programStepOf } from '@/test-utils/programs';
+import { closedStepOf, followedOf, programOf, programStageOf, programStepOf } from '@/test-utils/programs';
 
 /*
  * The pages of an event, of a resource, of a whole space and of a course, with the program beside them (#1865, design 6.3).
@@ -1394,4 +1394,57 @@ describe('the folds of the optional steps (#1865)', () => {
     open(current.closest('details details'));
     expect(scroll).not.toHaveBeenCalled();
   });
+});
+
+describe('the end of a stage (#1865)', () => {
+  /** The first two steps are the first stage, and the third one is the second */
+  const inTwo = (page: React.ReactElement<{ program: Program | null }>) => {
+    const { program: made, ...props } = page.props as { program: Program };
+    const all = made.stages?.[0]?.steps ?? [];
+    const stages = [
+      programStageOf('s1', all.slice(0, 2), { title: 'Begin', result: 'your first words here' }),
+      programStageOf('s2', all.slice(2), { title: 'Go on', result: 'ten notes' }),
+    ];
+    return inApp(<page.type {...props} program={{ ...made, counts: { ...made.counts, stages: 2 }, stages }} />);
+  };
+  const result = 'I have the result: your first words here. Only you see this.';
+  const markResult = vi.spyOn(programs, 'markResult');
+
+  it('is in the bar of a space after the mark only', async () => {
+    const { unmount } = inTwo(spacePage([FIRST, SPACE, LAST]));
+    expect(screen.queryByRole('checkbox', { name: result })).toBeNull();
+    unmount();
+    inTwo(spacePage([FIRST, { ...SPACE, done: true }, LAST]));
+    expect(screen.getByText('The end of stage 1:').closest('p')).toHaveTextContent('The end of stage 1: your first words here');
+    markResult.mockResolvedValue({ ok: false, status: 500, message: 'No', errors: {} });
+    await userEvent.click(screen.getByRole('checkbox', { name: result }));
+    expect(markResult).toHaveBeenCalledExactlyOnceWith('c1', 'p1', 's1');
+    expect(await violations()).toEqual([]);
+  });
+
+  it('is under an event, and at the last lesson of a course only', () => {
+    const event = inTwo(eventPage([FIRST, eventAt(-2, -1, { has_replay: true }), LAST]));
+    expect(screen.getByRole('checkbox', { name: result })).toBeInTheDocument();
+    event.unmount();
+    const middle = inTwo(lessonPage([FIRST, courseStep(0), LAST], 1, []));
+    expect(screen.queryByRole('checkbox', { name: result })).toBeNull();
+    middle.unmount();
+    inTwo(lessonPage([FIRST, courseStep(2), LAST], 3, ['l1', 'l2']));
+    expect(screen.getByRole('checkbox', { name: result })).toBeInTheDocument();
+  });
+
+  it('is on a resource as on a page', () => {
+    inTwo(resourcePage([FIRST, RESOURCE, LAST]));
+    expect(screen.getByRole('region', { name: 'The end of stage 1' })).toHaveTextContent('your first words here');
+  });
+});
+
+it.each([
+  ['writes the programs', { canManageSpaces: true, canManagePages: true }, 'private', true],
+  ['writes the lessons only', { canManageSpaces: false, canManagePages: true }, 'private', false],
+  ['is in their personal community, which has no programs', { canManageSpaces: true, canManagePages: true }, 'personal', false],
+])('offers a program from the course to a person who %s: %#', (_who, permissions, visibility, isThere) => {
+  const page = spacePage(null, COURSE, []) as React.ReactElement<object>;
+  inApp(<page.type {...page.props} permissions={permissions} community={{ ...community, visibility }} />);
+  expect(screen.queryAllByRole('button', { name: 'Make a program from this course' })).toHaveLength(isThere ? 1 : 0);
 });

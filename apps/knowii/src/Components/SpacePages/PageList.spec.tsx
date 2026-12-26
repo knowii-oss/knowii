@@ -1,8 +1,10 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Community, Page, Space } from '@knowii/common';
+import { router } from '@inertiajs/react';
+import type { Community, Page, Program, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { Toaster } from '@/Components/ui';
 import { PageList } from './PageList';
 
 vi.mock('@inertiajs/react', () => ({
@@ -170,5 +172,57 @@ describe('PageList: the question before the delete of a section (#1577)', () => 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.queryByText('The basics')).not.toBeInTheDocument();
     remove.mockRestore();
+  });
+});
+
+describe('"Make a program from this course" (#1865)', () => {
+  const course = { ...space, type: 'course' } as Space;
+  const fromCourse = vi.spyOn(knowiiApiClient.communities.programs, 'fromCourse');
+  const listOf = (props: Partial<React.ComponentProps<typeof PageList>> = {}) => (
+    <AppDataProvider>
+      <PageList community={community} space={course} pages={pages} canManagePages canMakeProgram {...props} />
+      <Toaster />
+    </AppDataProvider>
+  );
+  const make = () => screen.queryByRole('button', { name: 'Make a program from this course' });
+  beforeEach(() => vi.clearAllMocks());
+
+  it('is there for the people who write the programs, in a course with a lesson', () => {
+    const { rerender } = render(listOf());
+    expect(make()).toBeInTheDocument();
+    expect(
+      screen.getByText('A draft with a stage for each section and a step for each lesson. The course stays as it is.'),
+    ).toBeInTheDocument();
+    // A moderator who writes the lessons does not write the programs by that right
+    rerender(listOf({ canMakeProgram: false }));
+    expect(make()).toBeNull();
+    rerender(listOf({ space }));
+    expect(make()).toBeNull();
+    rerender(listOf({ pages: [{ ...welcome, kind: 'section' }] }));
+    expect(make()).toBeNull();
+  });
+
+  it('makes a draft once and opens it in the editor, which says what was made', async () => {
+    let answer: (result: Awaited<ReturnType<typeof fromCourse>>) => void = () => undefined;
+    fromCourse.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const made = vi.fn((_name: string, params: Record<string, string>) => `/edit/${params['programSlug']}?made=${params['made']}`);
+    const before = (globalThis as { route?: unknown }).route;
+    (globalThis as { route?: unknown }).route = made;
+    render(listOf());
+    await userEvent.click(make() as HTMLElement);
+    await userEvent.click(make() as HTMLElement);
+    expect(fromCourse).toHaveBeenCalledExactlyOnceWith('c1', 's1');
+    answer({ ok: true, message: '', data: { slug: 'start-here' } as Program });
+    await waitFor(() => expect(router.visit).toHaveBeenCalledWith('/edit/start-here?made=from-course', expect.anything()));
+    (globalThis as { route?: unknown }).route = before;
+  });
+
+  it('says why it did not work, and the button is there again', async () => {
+    fromCourse.mockResolvedValue({ ok: false, status: 422, message: 'This course has more than 100 lessons', errors: {} });
+    render(listOf());
+    await userEvent.click(make() as HTMLElement);
+    expect(await screen.findByText(/This course has more than 100 lessons/)).toBeInTheDocument();
+    expect(router.visit).not.toHaveBeenCalled();
+    expect(make()).toBeEnabled();
   });
 });
