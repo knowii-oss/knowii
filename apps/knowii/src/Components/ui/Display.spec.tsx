@@ -42,12 +42,30 @@ describe('Breadcrumb', () => {
     // The button takes the place of what it shows: first on the screen and first for the keyboard
     const button = within(nav).getByRole('button', { name: 'Show the full path' });
     expect(within(nav).getAllByRole('listitem')[0]).toContainElement(button);
+    // On a phone only, with a target of 44 px, on a path of one line
+    expect(button.closest('li')).toHaveClass('md:hidden');
+    expect(button).toHaveClass('size-11');
+    expect(within(nav).getByRole('list')).toHaveClass('max-md:flex-nowrap');
 
     await userEvent.click(button);
 
     expect(['Home', 'My community', 'General', 'A post'].map(isCollapsed)).toEqual([false, false, false, false]);
     expect(within(nav).queryByRole('button', { name: 'Show the full path' })).toBeNull();
     expect(within(nav).getByRole('link', { name: 'Home' })).toHaveFocus();
+    // The full path takes the lines that it needs
+    expect(within(nav).getByRole('list')).not.toHaveClass('max-md:flex-nowrap');
+  });
+
+  it('is one line again on the next page, and stays open when the same page loads again (#1873)', async () => {
+    const { rerender } = render(<Breadcrumb items={path} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Show the full path' }));
+
+    rerender(<Breadcrumb items={path.map((item) => ({ ...item }))} />);
+    expect(isCollapsed('Home')).toBe(false);
+
+    rerender(<Breadcrumb items={[...path.slice(0, 3), { label: 'Another post' }]} />);
+    expect(screen.getByRole('button', { name: 'Show the full path' })).toBeInTheDocument();
+    expect(isCollapsed('Home')).toBe(true);
   });
 
   it('keeps a path of two items complete', () => {

@@ -127,6 +127,7 @@ export default function InvitationImportShowPage(props: Props) {
       browserPageTitle={`${community.name} - ${INVITATION_WORDS.importTitle}`}
       breadcrumbItems={[...invitationImportBreadcrumb(community, indexHref), { label: date(invitationImport.created_at) }]}
       breadcrumbHome={breadcrumbHome()}
+      titleInContent
     >
       <div className="flex flex-col gap-8">
         <h1 className="text-2xl font-bold">{INVITATION_WORDS.importTitle}</h1>

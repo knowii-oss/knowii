@@ -153,7 +153,7 @@ describe('the button "Spaces" of a phone (#1873)', () => {
 
     const drawer = await screen.findByRole('dialog', { name: 'Tests' });
     const action = within(drawer).getByRole('link', { name: 'Settings' });
-    expect(action.parentElement).toHaveClass('sm:hidden');
+    expect(action.parentElement).toHaveClass('sm:hidden', '[&>*]:h-11');
     expect(action.compareDocumentPosition(within(drawer).getByRole('navigation', { name: 'Spaces' }))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
