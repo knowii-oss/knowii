@@ -43,11 +43,12 @@ describe('Dialog: the space of its sticky actions (#1577)', () => {
     };
     const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60);
     try {
-      const { unmount } = render(
-        <Dialog open onClose={() => undefined} title="Title" footer={<Button>Save</Button>}>
+      const dialog = (footer?: React.ReactNode) => (
+        <Dialog open onClose={() => undefined} title="Title" footer={footer}>
           Content
-        </Dialog>,
+        </Dialog>
       );
+      const { rerender } = render(dialog(<Button>Save</Button>));
       await screen.findByRole('dialog');
       const footer = document.querySelector('[data-slot="dialog-footer"]');
       const watch = observed.find((entry) => entry.target === footer);
@@ -56,8 +57,9 @@ describe('Dialog: the space of its sticky actions (#1577)', () => {
       expect(document.querySelector('[data-slot="dialog-scroller"]')).toHaveStyle({ '--dialog-actions': '72px' });
 
       disconnect.mockClear();
-      unmount();
+      rerender(dialog());
       expect(disconnect).toHaveBeenCalled();
+      expect(document.querySelector<HTMLElement>('[data-slot="dialog-scroller"]')?.style.getPropertyValue('--dialog-actions')).toBe('');
     } finally {
       height.mockRestore();
       globalThis.ResizeObserver = original;

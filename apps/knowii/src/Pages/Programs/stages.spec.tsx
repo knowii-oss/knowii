@@ -284,12 +284,30 @@ describe('"I have the result"', () => {
       expect(box()).toBeChecked();
     });
 
-    it('says nothing of a refusal that the last wish replaced, and says the one of the last wish', async () => {
+    it('sends the last of four wishes, one time', async () => {
+      await press(4);
+      expect(box()).not.toBeChecked();
+      await act(async () => answer(marked()));
+      expect(markResult).toHaveBeenCalledOnce();
+      expect(unmarkResult).toHaveBeenCalledOnce();
+      expect(box()).not.toBeChecked();
+    });
+
+    it('says one time what the server holds when both answers are a refusal: nothing is marked', async () => {
       await press(2);
       unmarkResult.mockResolvedValueOnce(refusal(401));
       await act(async () => answer(refusal(401)));
+      expect(await screen.findByText(/^The result is not marked/)).toBeInTheDocument();
+      expect(screen.queryByText(/^The result is still marked/)).toBeNull();
+      expect(box()).not.toBeChecked();
+    });
+
+    it('goes back to the answer in the middle when the last wish is refused', async () => {
+      await press(2);
+      unmarkResult.mockResolvedValueOnce(refusal(401));
+      await act(async () => answer(marked()));
       expect(await screen.findByText(/^The result is still marked/)).toBeInTheDocument();
-      expect(screen.queryByText(/^The result is not marked/)).toBeNull();
+      expect(box()).toBeChecked();
     });
 
     it('sends the last wish also when the person went to another page', async () => {

@@ -18,6 +18,14 @@ describe('MarkdownContent, the direction of the text', () => {
   });
 });
 
+describe('MarkdownContent, the headings (#1889)', () => {
+  // jsdom has no layout: the classes are what a test can see
+  it('look like headings at the lowest levels too', () => {
+    render(<MarkdownContent html="<h5>Part</h5><h6>Detail</h6>" />);
+    expect(screen.getByText('Part').parentElement).toHaveClass('prose-h5:font-semibold', 'prose-h6:font-semibold');
+  });
+});
+
 describe('MarkdownContent videos (#1206)', () => {
   it('turns a video block into the click-to-load player: nothing loads before Play', async () => {
     const url = 'https://youtu.be/dQw4w9WgXcQ';

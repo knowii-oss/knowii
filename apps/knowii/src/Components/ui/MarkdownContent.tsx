@@ -137,6 +137,8 @@ export function MarkdownContent({ html, className, id, videoRenderer }: Markdown
         className={cn(
           'prose max-w-none text-primary dark:prose-invert',
           'prose-a:text-secondary-text prose-a:underline-offset-2 prose-code:before:content-none prose-code:after:content-none',
+          // The typography has no style for the lowest levels: a text with a main title uses them (ADR 0013, point 7)
+          'prose-h5:mt-6 prose-h5:mb-2 prose-h5:font-semibold prose-h6:mt-6 prose-h6:mb-2 prose-h6:font-semibold',
           'prose-pre:text-left prose-pre:[direction:ltr] prose-img:rounded-lg [&_.video-embed]:my-4 [&_.video-embed]:max-w-2xl',
           className,
         )}

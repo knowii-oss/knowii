@@ -22,6 +22,7 @@ it('moves the headings one level down when the text has a heading of level 1, be
     'a title after a part' => ["## B\n\n# A", "<h3>B</h3>\n<h2>A</h2>"],
     'the other way to write a title' => ["A\n===\n\nB\n---", "<h2>A</h2>\n<h3>B</h3>"],
     'a title in a quote' => ["> # A\n\n## B", "<blockquote>\n<h2>A</h2>\n</blockquote>\n<h3>B</h3>"],
+    'a title in a list' => ["- # A\n\n## B", "<ul>\n<li>\n<h2>A</h2>\n</li>\n</ul>\n<h3>B</h3>"],
     'the lowest levels' => ["# A\n\n##### B\n\n###### C", "<h2>A</h2>\n<h6>B</h6>\n<h6>C</h6>"],
     'no heading of level 1' => ["## B\n\n### C", "<h2>B</h2>\n<h3>C</h3>"],
     'no heading' => ['#hashtag', '<p>#hashtag</p>'],
@@ -29,6 +30,7 @@ it('moves the headings one level down when the text has a heading of level 1, be
 
 it('keeps the headings of a text that holds the title of its page, for that text only (#1889)', function () {
     expect(Markdown::render("# A\n\n## B", lowersHeadings: false))->toBe("<h1>A</h1>\n<h2>B</h2>")
+        ->and(Markdown::lowersHeadings())->toBeTrue()
         ->and(Markdown::render('# A'))->toBe('<h2>A</h2>');
 });
 

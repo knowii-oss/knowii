@@ -192,6 +192,7 @@ describe('"Make a program from this course" (#1865)', () => {
     expect(make()).toBeInTheDocument();
     // Its words take two lines on a page of 320 px
     expect(make()).toHaveClass('max-w-full', 'whitespace-normal', 'h-auto');
+    expect(make()?.querySelector('svg')).toHaveClass('shrink-0');
     expect(
       screen.getByText('A draft with a stage for each section and a step for each lesson. The course stays as it is.'),
     ).toBeInTheDocument();
