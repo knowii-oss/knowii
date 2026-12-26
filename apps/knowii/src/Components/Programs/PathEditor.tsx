@@ -1,10 +1,14 @@
+import { useState } from 'react';
 import type { Community } from '@knowii/common';
+import { MAX_STAGES_PER_PROGRAM } from '@knowii/common';
 import { FaPlus } from 'react-icons/fa6';
 import { Button, cn, InputError } from '@/Components/ui';
-import type { EditStep, StepError } from './path-editor';
-import { numbersOf, untimedOf } from './path-editor';
+import type { EditStage, EditStep, StageWord, StepError } from './path-editor';
+import { addStepsPlace, numbersOf, stageFieldId, stepsIn, untimedOf } from './path-editor';
 import { PROGRAM_WORDS } from './program-words';
 import type { StepEditorProps } from './StepEditor';
+import { StageEditor } from './StageEditor';
+import { StageText } from './StageText';
 import { StepEditor } from './StepEditor';
 
 // From this many steps, the keyboard gets a way past them
@@ -13,6 +17,7 @@ const LONG_PATH = 7;
 export interface PathEditorProps {
   id: string;
   community: Pick<Community, 'slug'>;
+  stages: EditStage[];
   steps: EditStep[];
   /**
    * "7 steps, about 1 h 30 min", as the members read it
@@ -24,30 +29,100 @@ export interface PathEditorProps {
    * The program needs a step, and the person asked to publish
    */
   missing: string | undefined;
+  /**
+   * What is missing in a field of a stage, by the id of the field
+   */
+  missingAt: (place: string) => string | undefined;
+  /**
+   * "4 steps, about 1 h", of one stage
+   */
+  factsOf: (stage: string) => string;
   onOpenStep: (key: string | null) => void;
   onEdit: (step: EditStep, changes: Partial<EditStep>) => void;
+  onMove: (step: EditStep, by: 'up' | 'down') => void;
   onPlace: (step: EditStep, ...place: Parameters<StepEditorProps['onPlace']>) => void;
+  onSplit: (step: EditStep) => void;
+  onEditStage: (stage: EditStage, changes: Partial<Pick<EditStage, StageWord>>) => void;
+  onMoveStage: (stage: EditStage, by: 'up' | 'down') => void;
+  onDeleteStage: (stage: EditStage) => void;
+  onAddStage: () => void;
   onRemove: (step: EditStep, index: number) => void;
   onReplace: (step: EditStep) => void;
-  onAdd: () => void;
+  onAdd: (stage: string) => void;
   /**
    * Go to the minutes of the first step without a time
    */
   onUntimed: (step: EditStep) => void;
 }
 
-export const addStepsId = (id: string): string => `${id}-add`;
+export const addStepsId = (id: string, stage: string): string => `${id}-add-${stage}`;
+export const addStageId = (id: string): string => `${id}-add-stage`;
 
 /**
- * The steps of the program (#1863), in their order, and "Add steps" below them
+ * The steps of the program (#1863), in their order, and "Add steps" below them. With several stages (#1865), one block for each
  */
 export function PathEditor(props: PathEditorProps) {
-  const { id, community, steps, facts, openStep, errors, missing, onOpenStep, onEdit, onPlace, onRemove, onReplace, onAdd, onUntimed } =
-    props;
+  const { id, community, stages, steps, facts, openStep, errors, missing, missingAt, factsOf } = props;
   const numbers = numbersOf(steps);
   const untimed = untimedOf(steps);
   const optional = steps.filter((step) => !step.required && !step.gone).length;
   const [firstUntimed] = untimed;
+  const [firstStage] = stages;
+  const isOne = stages.length === 1;
+  // The members read the text of the only stage too. Its field stays while the person empties it
+  const [withText, setWithText] = useState<string | null>(null);
+  if (isOne && firstStage && firstStage.text !== '' && withText !== firstStage.key) {
+    setWithText(firstStage.key);
+  }
+
+  const rowsOf = (stage: EditStage) => {
+    const labelledBy = isOne ? { 'aria-labelledby': `${id}-steps` } : { 'aria-label': `Steps of stage ${stages.indexOf(stage) + 1}` };
+    const mine = stepsIn(steps, stage.key);
+    const noStep = missingAt(addStepsPlace(stage.key));
+    return (
+      <>
+        {mine.length > 0 && (
+          <ol {...labelledBy} className="flex flex-col divide-y divide-border">
+            {mine.map((step) => {
+              const index = steps.indexOf(step);
+              return (
+                <StepEditor
+                  key={step.key}
+                  community={community}
+                  step={step}
+                  index={index}
+                  number={numbers[index] ?? null}
+                  steps={steps}
+                  stages={stages}
+                  open={openStep === step.key}
+                  error={errors.get(step.key)}
+                  onOpen={(open) => props.onOpenStep(open ? step.key : null)}
+                  onEdit={(changes) => props.onEdit(step, changes)}
+                  onMove={(by) => props.onMove(step, by)}
+                  onPlace={(...place) => props.onPlace(step, ...place)}
+                  onSplit={() => props.onSplit(step)}
+                  onRemove={() => props.onRemove(step, index)}
+                  onReplace={() => props.onReplace(step)}
+                />
+              );
+            })}
+          </ol>
+        )}
+        <div className={cn('p-2', mine.length > 0 && 'border-t border-border')}>
+          <InputError className="px-2 pt-1" message={noStep} />
+          <Button
+            id={addStepsId(id, stage.key)}
+            variant="ghost"
+            className="h-11 w-full justify-start px-3 text-secondary-text"
+            leftIcon={<FaPlus aria-hidden="true" className="mr-1 ml-1 size-3.5" />}
+            onClick={() => props.onAdd(stage.key)}
+          >
+            Add steps {!isOne && <span className="sr-only">to stage {stages.indexOf(stage) + 1}</span>}
+          </Button>
+        </div>
+      </>
+    );
+  };
 
   return (
     <section aria-labelledby={`${id}-steps`} className="flex flex-col gap-3">
@@ -61,7 +136,7 @@ export function PathEditor(props: PathEditorProps) {
               <button
                 type="button"
                 className="min-h-8 cursor-pointer text-secondary-text underline underline-offset-2 max-md:min-h-11"
-                onClick={() => onUntimed(firstUntimed)}
+                onClick={() => props.onUntimed(firstUntimed)}
               >
                 {untimed.length === 1 ? '1 step has no time yet' : `${untimed.length} steps have no time yet`}
               </button>
@@ -74,12 +149,19 @@ export function PathEditor(props: PathEditorProps) {
         <button
           type="button"
           className="sr-only focus:not-sr-only focus:self-start focus:rounded focus:px-2 focus:py-1 focus:underline"
-          onClick={() => document.getElementById(addStepsId(id))?.focus()}
+          onClick={() => document.getElementById(isOne && firstStage ? addStepsId(id, firstStage.key) : addStageId(id))?.focus()}
         >
           Go past the {steps.length} steps
         </button>
       )}
-      {steps.length === 0 ? (
+      {isOne && firstStage && withText === firstStage.key && (
+        <StageText
+          stage={firstStage}
+          error={missingAt(stageFieldId(firstStage, 'text'))}
+          onChange={(text) => props.onEditStage(firstStage, { text })}
+        />
+      )}
+      {steps.length === 0 && isOne ? (
         <div
           className={cn(
             'flex flex-col items-start gap-4 rounded-xl border border-dashed border-border-strong p-5',
@@ -91,46 +173,54 @@ export function PathEditor(props: PathEditorProps) {
             space, or a web address. Nothing is copied.
           </p>
           <InputError message={missing} />
-          <Button id={addStepsId(id)} className="h-11 w-full @md:w-auto" leftIcon={<FaPlus aria-hidden="true" />} onClick={onAdd}>
+          <Button
+            id={addStepsId(id, firstStage?.key ?? '')}
+            className="h-11 w-full @md:w-auto"
+            leftIcon={<FaPlus aria-hidden="true" />}
+            onClick={() => props.onAdd(firstStage?.key ?? '')}
+          >
             Add steps
           </Button>
         </div>
+      ) : isOne && firstStage ? (
+        <div className="@container overflow-hidden rounded-xl border border-border bg-surface">{rowsOf(firstStage)}</div>
       ) : (
-        <div className="@container overflow-hidden rounded-xl border border-border bg-surface">
-          <ol aria-labelledby={`${id}-steps`} className="flex flex-col divide-y divide-border">
-            {steps.map((step, index) => (
-              <StepEditor
-                key={step.key}
-                community={community}
-                step={step}
-                index={index}
-                number={numbers[index] ?? null}
-                steps={steps}
-                open={openStep === step.key}
-                error={errors.get(step.key)}
-                onOpen={(open) => onOpenStep(open ? step.key : null)}
-                onEdit={(changes) => onEdit(step, changes)}
-                onPlace={(to, by) => onPlace(step, to, by)}
-                onRemove={() => onRemove(step, index)}
-                onReplace={() => onReplace(step)}
-              />
-            ))}
-          </ol>
-          <div className="border-t border-border p-2">
-            <Button
-              id={addStepsId(id)}
-              variant="ghost"
-              className="h-11 w-full justify-start px-3 text-secondary-text"
-              leftIcon={<FaPlus aria-hidden="true" className="mr-1 ml-1 size-3.5" />}
-              onClick={onAdd}
+        <ol className="flex flex-col gap-4">
+          {stages.map((stage, index) => (
+            <StageEditor
+              key={stage.key}
+              stage={stage}
+              index={index}
+              count={stages.length}
+              facts={factsOf(stage.key)}
+              errorOf={(word) => missingAt(stageFieldId(stage, word))}
+              onEdit={(changes) => props.onEditStage(stage, changes)}
+              onMove={(by) => props.onMoveStage(stage, by)}
+              onDelete={() => props.onDeleteStage(stage)}
             >
-              Add steps
-            </Button>
-          </div>
-        </div>
+              {rowsOf(stage)}
+            </StageEditor>
+          ))}
+        </ol>
       )}
       {optional > 0 && (
         <p className="text-sm text-muted">Members see the optional {optional === 1 ? 'step' : 'steps'} folded, after the others.</p>
+      )}
+      {steps.length > 0 && stages.length < MAX_STAGES_PER_PROGRAM && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <Button
+            id={addStageId(id)}
+            variant="secondary"
+            className="h-11 @md:h-10"
+            leftIcon={<FaPlus aria-hidden="true" />}
+            onClick={props.onAddStage}
+          >
+            {isOne ? 'Add a second stage' : 'Add a stage'}
+          </Button>
+          {isOne && (
+            <p className="min-w-0 basis-60 grow text-sm text-muted">A long program is easier in stages. Each stage ends with a result.</p>
+          )}
+        </div>
       )}
     </section>
   );

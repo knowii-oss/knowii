@@ -1,11 +1,20 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import type { ApiReplaceResult, Program, ProgramChanges, ProgramInput, ProgramStep, ProgramTarget } from '@knowii/common';
+import type {
+  ApiReplaceResult,
+  Program,
+  ProgramChanges,
+  ProgramInput,
+  ProgramStage,
+  ProgramStep,
+  ProgramStepInput,
+  ProgramTarget,
+} from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
-import { closedStepOf, programOf, PROGRAM_COMMUNITY, programStepOf } from '@/test-utils/programs';
+import { closedStepOf, programOf, PROGRAM_COMMUNITY, programStageOf, programStepOf, stagedOf } from '@/test-utils/programs';
 import { ProgramEditor } from './ProgramEditor';
 import * as samePage from '@/same-page';
 import { draftKey, readDraft } from './stored-draft';
@@ -77,28 +86,38 @@ const three = () => stored([managed('a'), managed('b'), managed('c')]);
  */
 function savedAs(before: Program, input: ProgramInput | ProgramChanges): Program {
   const { stages, expected_version: _version, ...words } = input as ProgramChanges;
-  const old = new Map((before.stages?.[0]?.steps ?? []).map((step) => [step.cuid, step]));
-  const steps = stages?.[0]?.steps.map((entry, at): ProgramStep => {
-    const kept = entry.cuid === undefined ? undefined : old.get(entry.cuid);
-    const page = entry.target?.type === 'page' ? PAGES.find((one) => one.cuid === (entry.target as { cuid: string }).cuid) : undefined;
-    const title = entry.title ?? null;
-    const words = { own_title: title, minutes: entry.minutes ?? null, required: entry.required ?? true, only_if: entry.only_if ?? null };
-    if (kept) {
-      return { ...kept, ...words, title: title ?? kept.target_title ?? null };
-    }
-    return managed(`saved-${at}`, {
-      ...words,
-      title: title ?? page?.title ?? null,
-      target_title: page?.title ?? null,
-      ...(entry.target?.type === 'link' ? { type: 'link', target: entry.target } : { type: 'page' }),
+  const old = new Map((before.stages ?? []).flatMap((stage) => stage.steps).map((step) => [step.cuid, step]));
+  let made = 0;
+  const stepsAfter = (entries: ProgramStepInput[]) =>
+    entries.map((entry): ProgramStep => {
+      const kept = entry.cuid === undefined ? undefined : old.get(entry.cuid);
+      const page = entry.target?.type === 'page' ? PAGES.find((one) => one.cuid === (entry.target as { cuid: string }).cuid) : undefined;
+      const title = entry.title ?? null;
+      const words = { own_title: title, minutes: entry.minutes ?? null, required: entry.required ?? true, only_if: entry.only_if ?? null };
+      if (kept) {
+        return { ...kept, ...words, title: title ?? kept.target_title ?? null };
+      }
+      return managed(`saved-${made++}`, {
+        ...words,
+        title: title ?? page?.title ?? null,
+        target_title: page?.title ?? null,
+        ...(entry.target?.type === 'link' ? { type: 'link', target: entry.target } : { type: 'page' }),
+      });
+    });
+  const storedStages = stages?.map((entry, at): ProgramStage => {
+    const kept = before.stages?.find((stage) => stage.cuid === entry.cuid);
+    return programStageOf(kept?.cuid ?? (at === 0 && !before.stages?.length ? 's1' : `saved-stage-${at}`), stepsAfter(entry.steps), {
+      title: stages.length > 1 ? (entry.title ?? null) : null,
+      text: entry.text ?? null,
+      result: entry.result ?? null,
     });
   });
-  return stored(steps ?? before.stages?.[0]?.steps ?? [], {
+  return stored([], {
     ...before,
     ...Object.fromEntries(Object.entries(words).filter(([, value]) => value !== undefined)),
     emoji: words.emoji === undefined ? before.emoji : (words.emoji ?? ''),
     version: (before.version ?? 0) + 1,
-    ...(steps === undefined ? {} : { stages: [{ cuid: 's1', title: null, text: null, result: null, steps }] }),
+    ...(storedStages === undefined ? {} : { stages: storedStages }),
   });
 }
 
@@ -215,6 +234,9 @@ describe('a first program', () => {
       outcome: 'ten notes',
       stages: [
         {
+          title: null,
+          text: null,
+          result: null,
           steps: PAGES.map((page) => ({
             target: { type: 'page', cuid: page.cuid },
             title: null,
@@ -1587,5 +1609,330 @@ describe('changes that the tab kept', () => {
     await user.type(title(), '?');
     expect(readDraft(draftKey('u1', 'c1', null))).toBeNull();
     expect(readDraft(key)).toMatchObject({ version: 1, draft: { words: { title: '!!!?' } } });
+  });
+});
+
+describe('the stages (#1865)', () => {
+  const two = (changes: Partial<Program> = {}) =>
+    stagedOf(
+      [
+        programStageOf('s1', [managed('a'), managed('b')], { title: 'Collect', result: 'Ten notes' }),
+        programStageOf('s2', [managed('c')], { title: 'Connect', result: 'Ten links' }),
+      ],
+      { state: 'draft', version: 4, published_at: null, ...changes },
+    );
+  const stage = (number: number) => screen.getByRole('listitem', { name: `Stage ${number}` });
+  const inStage = (number: number) => within(stage(number));
+  const field = (number: number, name: string | RegExp) => inStage(number).getByRole('textbox', { name });
+  const RESULT = 'At the end of this stage, they have';
+  const titlesIn = (number: number) =>
+    within(inStage(number).getByRole('list', { name: `Steps of stage ${number}` }))
+      .getAllByRole('listitem')
+      .map((item) => item.querySelector('button[aria-expanded]')?.textContent);
+  const step = (name: string) => screen.getAllByRole('button', { name }).find((one) => one.hasAttribute('aria-expanded')) as HTMLElement;
+  const more = async (user: ReturnType<typeof userEvent.setup>, number: number, item: string) => {
+    await user.click(button(`More for stage ${number}`));
+    await user.click(await screen.findByRole('menuitem', { name: item }));
+  };
+  const stagesSent = () =>
+    calls.update.mock.lastCall?.[2].stages?.map(({ steps, ...words }) => [words, steps.map((one) => one.cuid ?? one.target)]);
+
+  it('are not there for one stage: no title and no result, only the way to a second one', async () => {
+    const { user } = open(three());
+    expect(screen.queryByText(/Stage 1/)).toBeNull();
+    expect(screen.queryByRole('textbox', { name: RESULT })).toBeNull();
+    await user.click(step('Step a'));
+    expect(screen.queryByRole('button', { name: 'Stage of: Step a' })).toBeNull();
+    expect(button('Add a second stage')).toBeInTheDocument();
+    expect(screen.getByText('A long program is easier in stages. Each stage ends with a result.')).toBeInTheDocument();
+  });
+
+  it('wait for the first step: before it, there is no way to a second stage', () => {
+    open(stored([]));
+    expect(screen.queryByRole('button', { name: 'Add a second stage' })).toBeNull();
+  });
+
+  it('come one by one: the new stage has the focus in its title, and the first one shows its words', async () => {
+    const { user } = open(three());
+    await user.click(button('Add a second stage'));
+    await waitFor(() => expect(field(2, 'Title')).toHaveFocus());
+    expect(status()).toHaveTextContent('Stage 2 added');
+    await user.keyboard('Connect');
+    expect(inStage(2).getByText('No step yet')).toBeInTheDocument();
+    expect(field(1, RESULT)).toHaveValue('Ten notes');
+    await user.type(field(1, 'Title'), 'Collect');
+    await user.type(field(2, RESULT), 'ten links');
+    expect(await violations()).toEqual([]);
+    await user.click(button('Save the draft'));
+    await saysOnly('Saved');
+    expect(stagesSent()).toEqual([
+      [{ cuid: 's1', title: 'Collect', text: null, result: 'Ten notes' }, ['a', 'b', 'c']],
+      [{ title: 'Connect', text: null, result: 'ten links' }, []],
+    ]);
+    // The next save sends nothing twice, and the stage has its row now
+    await user.type(field(2, RESULT), ' more');
+    await user.click(button('Save the draft'));
+    await waitFor(() => expect(calls.update).toHaveBeenCalledTimes(2));
+    expect(stagesSent()?.[1]?.[0]).toEqual({ cuid: 'saved-stage-1', title: 'Connect', text: null, result: 'ten links more' });
+  });
+
+  it('take the steps that the picker gives, each stage its own', async () => {
+    const { user } = open(two());
+    await user.click(button('Add steps to stage 1'));
+    await user.click(await screen.findByRole('checkbox', { name: /A weekly review/ }));
+    expect(within(screen.getByRole('dialog')).getByRole('heading', { name: 'Add steps to stage 1' })).toBeInTheDocument();
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Add/ }));
+    await windowIsGone();
+    expect(titlesIn(1)).toEqual(['Step a', 'Step b', 'A weekly review']);
+    expect(titlesIn(2)).toEqual(['Step c']);
+    await waitFor(() => expect(button('Add steps to stage 1')).toHaveFocus());
+    await user.click(button(/^Undo: adding/));
+    await waitFor(() => expect(button('Add steps to stage 1')).toHaveFocus());
+  });
+
+  it('move with their steps, and the focus stays on the button', async () => {
+    const { user } = open(two());
+    expect(button('Move up: stage 1')).toHaveAttribute('aria-disabled', 'true');
+    expect(button('Move down: stage 2')).toHaveAttribute('aria-disabled', 'true');
+    await user.click(button('Move down: stage 1'));
+    expect(field(1, 'Title')).toHaveValue('Connect');
+    expect(titlesIn(2)).toEqual(['Step a', 'Step b']);
+    expect(button('Move down: stage 2')).toHaveFocus();
+    expect(status().textContent?.replace(/[\u2066-\u2069]/g, '')).toBe('Now stage 2, Collect');
+    // The numbers that the members see follow
+    expect(stage(1)).toHaveTextContent(/1Step c/);
+    expect(stage(2)).toHaveTextContent(/2Step a/);
+  });
+
+  it('give a step to each other: with the arrows, with "Stage" and with a new stage that begins there', async () => {
+    const { user } = open(two());
+    await user.click(button('Move down: Step b'));
+    expect([titlesIn(1), titlesIn(2)]).toEqual([['Step a'], ['Step b', 'Step c']]);
+    expect(button('Move down: Step b')).toHaveFocus();
+
+    await user.click(step('Step a'));
+    await user.click(button('Stage of: Step a'));
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(['1. Collect', '2. Connect']);
+    await user.click(screen.getByRole('option', { name: '2. Connect' }));
+    expect(titlesIn(2)).toEqual(['Step b', 'Step c', 'Step a']);
+    // "Place" is beside it, and has the places of that stage
+    await waitFor(() => expect(button('Stage of: Step a')).toHaveFocus());
+    await user.click(button('Place of: Step a'));
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+      'First',
+      'After: 1. Step b',
+      'After: 2. Step c',
+    ]);
+    await user.click(screen.getByRole('option', { name: 'After: 1. Step b' }));
+    expect(titlesIn(2)).toEqual(['Step b', 'Step a', 'Step c']);
+
+    await user.click(button('Start a new stage here'));
+    await waitFor(() => expect(field(3, 'Title')).toHaveFocus());
+    expect([titlesIn(2), titlesIn(3)]).toEqual([['Step b'], ['Step a', 'Step c']]);
+    // The first step of a stage begins it already
+    await user.click(step('Step a'));
+    expect(screen.queryByRole('button', { name: 'Start a new stage here' })).toBeNull();
+    await user.click(button('Undo: the new stage'));
+    await waitFor(() => expect(button('Add a stage')).toHaveFocus());
+    expect(titlesIn(2)).toEqual(['Step b', 'Step a', 'Step c']);
+  });
+
+  it('keep their steps when they are deleted, unless the person says another thing', async () => {
+    const { user } = open(two());
+    await more(user, 2, 'Delete the stage');
+    const dialog = within(await screen.findByRole('dialog', { name: /^Delete stage 2/ }));
+    expect(dialog.getByText('Its title and its result go. You can undo it until you leave the page.')).toBeInTheDocument();
+    expect(dialog.getByRole('group', { name: 'Its step' })).toBeInTheDocument();
+    expect(dialog.getByRole('radio', { name: /^Keep it, in stage 1/ })).toBeChecked();
+    expect(await violations()).toEqual([]);
+    await user.click(dialog.getByRole('button', { name: 'Delete the stage' }));
+    await windowIsGone();
+    expect(rowTitles()).toEqual(['Step a', 'Step b', 'Step c']);
+    await waitFor(() => expect(button('Add a second stage')).toHaveFocus());
+    await user.click(button('Save the draft'));
+    await saysOnly('Saved');
+    // Each step has its row still: what members did in it stays
+    expect(stagesSent()).toEqual([[{ cuid: 's1', title: 'Collect', text: null, result: 'Ten notes' }, ['a', 'b', 'c']]]);
+
+    // After the save too, "Undo" gives the stage back with its words, as a new one
+    await user.click(button(/^Undo: removing stage 2/));
+    await waitFor(() => expect(field(2, 'Title')).toHaveFocus());
+    expect(field(1, 'Title')).toHaveValue('Collect');
+    await user.click(button('Save the draft'));
+    await waitFor(() => expect(calls.update).toHaveBeenCalledTimes(2));
+    expect(stagesSent()).toEqual([
+      [{ cuid: 's1', title: 'Collect', text: null, result: 'Ten notes' }, ['a', 'b']],
+      [{ title: 'Connect', text: null, result: 'Ten links' }, ['c']],
+    ]);
+  });
+
+  it('take their steps with them when the person chooses it, and the choice is new for the next stage', async () => {
+    const { user } = open(
+      stagedOf(
+        [
+          programStageOf('s1', [managed('a'), managed('b')], { title: 'Collect' }),
+          programStageOf('s2', [managed('c')], { title: 'Connect' }),
+          programStageOf('s3', [managed('d')], { title: 'Share' }),
+        ],
+        { state: 'published', version: 4 },
+      ),
+    );
+    await more(user, 1, 'Delete the stage');
+    const dialog = within(await screen.findByRole('dialog', { name: /^Delete stage 1/ }));
+    // A member can have marked the result of a stage of a published program
+    expect(
+      dialog.getByText('Members who said that they have its result lose that mark. What they did in its steps stays.'),
+    ).toBeInTheDocument();
+    expect(dialog.getByRole('radio', { name: /^Keep them, in stage 2/ })).toBeChecked();
+    await user.click(dialog.getByRole('radio', { name: 'Remove them from the program too' }));
+    await user.click(dialog.getByRole('button', { name: 'Delete the stage' }));
+    await windowIsGone();
+    expect([titlesIn(1), titlesIn(2)]).toEqual([['Step c'], ['Step d']]);
+    await waitFor(() => expect(field(1, 'Title')).toHaveFocus());
+
+    await more(user, 2, 'Delete the stage');
+    expect(await screen.findByRole('radio', { name: /^Keep it, in stage 1/ })).toBeChecked();
+    await user.click(button('Cancel'));
+    await windowIsGone();
+    expect(titlesIn(2)).toEqual(['Step d']);
+  });
+
+  it('go without a question when they are empty', async () => {
+    const { user } = open(two());
+    await user.click(button('Add a stage'));
+    await waitFor(() => expect(field(3, 'Title')).toHaveFocus());
+    await more(user, 3, 'Delete the stage');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(field(2, 'Title')).toHaveFocus());
+    expect(screen.getAllByRole('listitem', { name: /^Stage \d$/ })).toHaveLength(2);
+  });
+
+  it('have a text before the steps for a person who asks for it, with its lines', async () => {
+    const { user } = open(two());
+    expect(screen.queryByRole('textbox', { name: /^Text before the steps/ })).toBeNull();
+    await more(user, 2, 'Add a text');
+    const text = field(2, /^Text before the steps/);
+    await waitFor(() => expect(text).toHaveFocus());
+    await user.keyboard('Take two notes.{Enter}No more.');
+    await user.click(button('Save the draft'));
+    await saysOnly('Saved');
+    expect(stagesSent()?.[1]?.[0]).toMatchObject({ text: 'Take two notes.\nNo more.' });
+  });
+
+  it('leave the text of the only stage in a field, because the members read it', async () => {
+    const { user } = open(stored([], { stages: [programStageOf('s1', [managed('a')], { text: 'Bring two notes.' })] }));
+    const text = screen.getByRole('textbox', { name: /^Text before the steps/ });
+    await user.clear(text);
+    // The field stays under the hands of the person
+    expect(text).toHaveFocus();
+    await user.click(button('Save the draft'));
+    await saysOnly('Saved');
+    expect(stagesSent()?.[0]?.[0]).toMatchObject({ text: null });
+  });
+
+  it('say what each of them needs before the publication, and each line goes to its place', async () => {
+    const { user } = open(
+      stagedOf([programStageOf('s1', [managed('a')], { title: 'Collect', result: null }), programStageOf('s2', [], { title: 'Connect' })], {
+        state: 'draft',
+        version: 4,
+        published_at: null,
+      }),
+    );
+    expect(screen.queryByText('Write the result of stage 1.')).toBeNull();
+    // The stage without a step is one of the stages that the person sees here
+    expect(screen.getByText(/^2 stages, 1 step/)).toBeInTheDocument();
+    await user.click(button('Publish'));
+    await waitFor(() => expect(field(1, RESULT)).toHaveFocus());
+    expect(field(1, RESULT)).toHaveAccessibleDescription(/^Write the result of stage 1\./);
+    expect(inStage(2).getByText('Add a step to stage 2, or delete it.')).toBeInTheDocument();
+    await user.click(bar().getByRole('button', { name: 'Add a step to stage 2, or delete it.' }));
+    await waitFor(() => expect(button('Add steps to stage 2')).toHaveFocus());
+    expect(calls.publish).not.toHaveBeenCalled();
+  });
+
+  it('have the refusals of the server and a text that is too long at their fields', async () => {
+    const { user } = open(two());
+    await user.type(field(2, 'Title'), '!');
+    calls.update.mockResolvedValueOnce(refusal(422, 'Check the stages', { 'stages.1.title': ['This title is not possible'] }));
+    await user.click(button('Save the draft'));
+    await waitFor(() => expect(status()).toHaveTextContent('Not saved: This title is not possible'));
+    await waitFor(() => expect(field(2, 'Title')).toHaveFocus());
+    expect(field(2, 'Title')).toHaveAccessibleDescription(/^This title is not possible/);
+
+    fireEvent.change(field(1, RESULT), { target: { value: 'a'.repeat(201) } });
+    await user.click(button('Save the draft'));
+    await waitFor(() => expect(status()).toHaveTextContent('Not saved: a text is too long.'));
+    await waitFor(() => expect(field(1, RESULT)).toHaveFocus());
+    expect(calls.update).toHaveBeenCalledOnce();
+  });
+
+  it('are shown to a member as the page does, before the save', async () => {
+    const { user } = open(two());
+    await user.type(field(1, 'Title'), ' notes');
+    await user.click(screen.getByRole('radio', { name: 'As a member' }));
+    const page = within(screen.getByRole('article', { name: 'Notes that work' }));
+    expect(page.getByRole('button', { name: /^Stage 1: Collect notes/ })).toBeInTheDocument();
+    expect(page.getByText('Ten links')).toBeInTheDocument();
+    expect(page.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('of another manager are never replaced without a question, and come back with "Save mine"', async () => {
+    const { user } = open(two());
+    // The other manager deleted the second stage and kept its step
+    server = stagedOf([programStageOf('s1', [managed('a'), managed('b'), managed('c')], { title: null })], {
+      state: 'draft',
+      version: 5,
+      published_at: null,
+    });
+    await user.type(field(2, RESULT), ' and more');
+    await user.click(button('Save the draft'));
+    const dialog = within(await screen.findByRole('dialog', { name: 'This program was changed in another place' }));
+    expect(dialog.getByText('1 stage removed')).toBeInTheDocument();
+    expect(dialog.getByText(/The stage that was removed there comes back\./)).toBeInTheDocument();
+    expect(server.version).toBe(5);
+    await user.click(dialog.getByRole('button', { name: /mine|my version/i }));
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    expect(stagesSent()).toEqual([
+      [{ cuid: 's1', title: 'Collect', text: null, result: 'Ten notes' }, ['a', 'b']],
+      [{ title: 'Connect', text: null, result: 'Ten links and more' }, ['c']],
+    ]);
+  });
+
+  it('come back with the changes that the tab kept', async () => {
+    const { user, unmount } = open(two());
+    await user.click(button('Move down: Step b'));
+    await user.type(field(2, 'Title'), ' them');
+    unmount();
+    const again = open(two());
+    await again.user.click(button('Take them back'));
+    expect(field(2, 'Title')).toHaveValue('Connect them');
+    expect([titlesIn(1), titlesIn(2)]).toEqual([['Step a'], ['Step b', 'Step c']]);
+  });
+});
+
+describe('a draft that was made from a course (#1865)', () => {
+  const made = () =>
+    stagedOf(
+      [
+        programStageOf('s1', [managed('a')], { title: 'Collect', result: null }),
+        programStageOf('s2', [managed('b')], { title: 'Connect', result: null }),
+      ],
+      { state: 'draft', version: 1 },
+    );
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('says what was made, and what to write now', () => {
+    window.history.replaceState(null, '', '/edit?made=from-course');
+    const { unmount } = open(made());
+    expect(screen.getByText('This draft has the lessons of the course')).toBeInTheDocument();
+    expect(screen.getByText(/^Each section became a stage/)).toBeInTheDocument();
+    unmount();
+    open(three());
+    expect(screen.getByText(/^Each lesson became a step/)).toBeInTheDocument();
+  });
+
+  it('says nothing for another program', () => {
+    open(made());
+    expect(screen.queryByText('This draft has the lessons of the course')).toBeNull();
   });
 });
