@@ -80,7 +80,7 @@ export function PasswordInput({
         trailing={
           <button
             type="button"
-            className="flex size-9 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:text-primary disabled:cursor-not-allowed"
+            className="flex size-9 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:text-primary max-md:size-11 disabled:cursor-not-allowed"
             // One name: the state is in aria-pressed, so a screen reader says "Show password, pressed" (#1651)
             aria-label="Show password"
             aria-pressed={visible}
