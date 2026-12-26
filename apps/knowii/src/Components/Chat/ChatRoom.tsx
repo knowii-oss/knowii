@@ -97,6 +97,19 @@ const GONE_STATUSES = [403, 404, 422];
 const newestOfOthers = (list: ChatMessage[], currentUserCuid: string | null) =>
   list.findLast((message) => !message.deleted_at && message.author?.cuid !== currentUserCuid);
 
+const messageElement = (cuid: string, place: Place) =>
+  document.getElementById(`${place === 'thread' ? 'thread-message' : 'message'}-${cuid}`);
+
+const listOf = (place: Place, log: HTMLElement | null) => (place === 'thread' ? document.getElementById('thread-messages') : log);
+
+/**
+ * The messages after one, the nearest first, then the ones before it, the nearest first
+ */
+const neighboursOf = (messages: ChatMessage[], cuid: string): string[] => {
+  const index = messages.findIndex((message) => message.cuid === cuid);
+  return [...messages.slice(index + 1), ...messages.slice(0, Math.max(0, index)).reverse()].map((message) => message.cuid);
+};
+
 const olderLoadedText = (count: number) => (count === 1 ? '1 older message loaded' : `${count} older messages loaded`);
 
 /**
@@ -141,6 +154,9 @@ export function ChatRoom(props: ChatRoomProps) {
   // The author who reads why the team deletes their message (#1394). The name stays in the dialog while it closes
   const [toldAuthor, setToldAuthor] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // Finds the element that gets the focus once the delete dialog is closed (#1585)
+  const focusAfterDeletion = useRef<(() => HTMLElement | null) | null>(null);
+  const deleteFrom = useRef<Place>('room');
   const latest = useRef({ editing, threadCuid: null as string | null, threadLoaded: false });
   const findMessage = useCallback((cuid: string) => feedNow.current.messages.find((message) => message.cuid === cuid) ?? null, []);
   const {
@@ -186,6 +202,13 @@ export function ChatRoom(props: ChatRoomProps) {
   // right to write ended): the message field of the same place gets it, else the messages. After a save or a "Cancel",
   // stopEditing chose the element already: its effect runs before this one
   const focusLostIn = useRef<Place | null>(null);
+  const fieldOrList = useCallback(
+    (place: Place): HTMLElement | null => {
+      const field = document.getElementById(place === 'thread' ? 'thread-composer' : 'chat-composer');
+      return field && !field.closest('[hidden]') ? field : listOf(place, logRef.current);
+    },
+    [logRef],
+  );
   useEffect(() => {
     const place = focusLostIn.current;
     focusLostIn.current = null;
@@ -194,14 +217,11 @@ export function ChatRoom(props: ChatRoomProps) {
     if (place === null || focused) {
       return;
     }
-    const field = document.getElementById(place === 'thread' ? 'thread-composer' : 'chat-composer');
-    const list = place === 'thread' ? document.getElementById('thread-messages') : logRef.current;
-    if (field instanceof HTMLTextAreaElement && !field.closest('[hidden]')) {
-      field.focus({ preventScroll: true });
+    const target = fieldOrList(place);
+    target?.focus({ preventScroll: true });
+    if (target instanceof HTMLTextAreaElement) {
       // The member goes on after their text: the field can be a new one, for a drawer that is a column now
-      field.setSelectionRange(field.value.length, field.value.length);
-    } else {
-      list?.focus({ preventScroll: true });
+      target.setSelectionRange(target.value.length, target.value.length);
     }
   });
   const onFocusLostInRoom = useCallback(() => {
@@ -712,10 +732,29 @@ export function ChatRoom(props: ChatRoomProps) {
       return;
     }
     const deleted = toDelete;
+    // The "Delete" button goes with the text: the next message gets the focus, else the one before, else the message field.
+    // With a finger, the messages: the keyboard of a phone stays closed (#1582)
+    const place = deleteFrom.current;
+    const shown =
+      place === 'thread' ? [...(thread?.message ? [thread.message] : []), ...(thread?.replies ?? [])] : feedNow.current.messages;
+    const neighbours = neighboursOf(shown, deleted.cuid);
+    focusAfterDeletion.current = () =>
+      neighbours.map((cuid) => messageElement(cuid, place)).find((element) => element !== null) ??
+      (coarsePointer ? listOf(place, logRef.current) : fieldOrList(place));
     setToDelete(null);
+    showToast({ severity: 'success', summary: 'Message deleted' });
     void reload(deleted.cuid);
     if (deleted.parent_cuid) {
       void reload(deleted.parent_cuid);
+    }
+  };
+
+  const afterDeletionDialog = () => {
+    const find = focusAfterDeletion.current;
+    focusAfterDeletion.current = null;
+    if (find) {
+      // After the unmount of the dialog: Headless UI then gives the focus to the last element it knew, in a microtask
+      window.setTimeout(() => focusAfterRender(find), 0);
     }
   };
 
@@ -750,10 +789,12 @@ export function ChatRoom(props: ChatRoomProps) {
     canEditOwn: props.canEditOwn,
     onReacted: applyReactions,
     participants: props.participants,
-    onDelete: (message: ChatMessage) => {
-      setToldAuthor(message.author !== null && message.author.cuid !== currentUserCuid ? message.author.name : null);
-      setToDelete(message);
-    },
+  };
+
+  const askDeletion = (message: ChatMessage, place: Place) => {
+    deleteFrom.current = place;
+    setToldAuthor(message.author !== null && message.author.cuid !== currentUserCuid ? message.author.name : null);
+    setToDelete(message);
   };
 
   const newLineCuid = caughtUpLine?.cuid ?? props.firstUnreadCuid;
@@ -824,6 +865,7 @@ export function ChatRoom(props: ChatRoomProps) {
                     message={message}
                     editing={editedInRoom?.message.cuid === message.cuid}
                     onEdit={(m) => startEditing(m, 'room')}
+                    onDelete={(m) => askDeletion(m, 'room')}
                     onOpenThread={backend.thread ? openThread : undefined}
                   />
                 </li>
@@ -888,7 +930,11 @@ export function ChatRoom(props: ChatRoomProps) {
         hasField={hasField}
         replyText={texts.field(threadCuid)}
         onReply={(body) => (threadCuid !== null ? send(body, threadCuid) : Promise.resolve(false))}
-        item={{ ...item, onEdit: (message) => startEditing(message, 'thread') }}
+        item={{
+          ...item,
+          onEdit: (message) => startEditing(message, 'thread'),
+          onDelete: (message) => askDeletion(message, 'thread'),
+        }}
         edited={editedInThread}
         onSaveEdit={save}
         onCancelEdit={(message) => stopEditing(message, false, texts.edit(message.cuid))}
@@ -900,6 +946,7 @@ export function ChatRoom(props: ChatRoomProps) {
       <DeleteContentDialog
         open={toDelete !== null}
         onClose={() => setToDelete(null)}
+        onAfterClose={afterDeletionDialog}
         title="Delete this message?"
         description="The text of the message is deleted. A marker stays in its place. This cannot be undone."
         authorName={toldAuthor}

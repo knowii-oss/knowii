@@ -373,3 +373,70 @@ describe('the place in the messages (#1582)', () => {
     expect(replies.scrollTop).toBe(1600);
   });
 });
+
+describe('the focus after the delete of a message (#1585)', () => {
+  const gone = (cuid: string, parent: string | null = null) =>
+    ({
+      ...message(cuid, '', 'me', { deleted_at: new Date(), parent_cuid: parent }),
+      body: null,
+      body_html: null,
+      author: null,
+    }) as ChatMessage;
+  // The server answers with the marker of the deleted message
+  const deletes = async (id: string) => {
+    vi.spyOn(chat, 'delete').mockResolvedValue(ok(undefined));
+    vi.spyOn(chat, 'get').mockImplementation(async (_community, _space, cuid) => {
+      const isReply = cuid.startsWith('r');
+      // The first message of the thread loads again after the delete of a reply
+      return ok(!isReply && id.startsWith('thread') ? (withThread.initialMessages[0] as ChatMessage) : gone(cuid, isReply ? 'm1' : null));
+    });
+    await userEvent.click(item(id).getByRole('button', { name: 'Delete the message by Me' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete this message?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete this message?' })).not.toBeInTheDocument());
+  };
+
+  it('goes to the next message, then to the one before, and "Message deleted" is said', async () => {
+    render(room({ initialMessages: [message('m1', 'One'), message('m2', 'Two'), message('m3', 'Three')] }));
+
+    await deletes('message-m2');
+    await waitFor(() => expect(document.getElementById('message-m3')).toHaveFocus());
+    await waitFor(() => expect(screen.getByText('Message deleted').closest('[role="status"]')).toBeInTheDocument());
+
+    // The next one is a marker, and the marker of the message in the middle is not a target
+    await deletes('message-m3');
+    await waitFor(() => expect(document.getElementById('message-m1')).toHaveFocus());
+  });
+
+  it('goes to the message field after the last message, or to the messages when there is no field', async () => {
+    const { rerender } = render(room({ initialMessages: [message('m1', 'One')] }));
+    await deletes('message-m1');
+    await waitFor(() => expect(messageField()).toHaveFocus());
+
+    rerender(<div />);
+    render(room({ ...readOnly, initialMessages: [message('m1', 'One')] }));
+    await deletes('message-m1');
+    await waitFor(() => expect(log()).toHaveFocus());
+  });
+
+  it('stays in the thread for a reply', async () => {
+    render(room(withThread));
+    await openThread([reply('r1', 'First answer'), reply('r2', 'Second answer')]);
+
+    await deletes('thread-message-r1');
+    await waitFor(() => expect(document.getElementById('thread-message-r2')).toHaveFocus());
+
+    await deletes('thread-message-r2');
+    await waitFor(() => expect(document.getElementById('thread-message-m1')).toHaveFocus());
+  });
+
+  it('goes back to the "Delete" button after "Cancel", and says nothing', async () => {
+    render(room());
+    const button = item('message-m1').getByRole('button', { name: 'Delete the message by Me' });
+    await userEvent.click(button);
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(button).toHaveFocus());
+    expect(screen.queryByText('Message deleted')).not.toBeInTheDocument();
+  });
+});
