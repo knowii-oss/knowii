@@ -1,5 +1,6 @@
 <?php
 
+use App\Contracts\AccessGroups\DeletesAccessGroups;
 use App\Contracts\Programs\CreatesPrograms;
 use App\Contracts\Programs\DeletesPrograms;
 use App\Contracts\Programs\PublishesPrograms;
@@ -8,6 +9,7 @@ use App\Contracts\Programs\UpdatesPrograms;
 use App\Events\Programs\ProgramsChanged;
 use App\Exceptions\BusinessException;
 use App\Exceptions\ConflictException;
+use App\Models\AccessGroup;
 use App\Models\Program;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
@@ -111,3 +113,14 @@ test('a save that changes nothing tells nothing', function (string $state) {
     Event::assertNotDispatched(ProgramsChanged::class);
     expect($program->refresh()->version)->toBe(1);
 })->with(['published', 'archived']);
+
+test('the delete of a group tells the community when a program that the members see has it in its door (#1867)', function (string $state, int $times) {
+    $group = fn (string $name): AccessGroup => AccessGroup::query()->create(['community_id' => $this->c['community']->id, 'name' => $name]);
+    $inADoor = $group('Gold');
+    ($state === 'draft' ? Program::factory() : Program::factory()->{$state}())->forGroups($inADoor)->create(['community_id' => $this->c['community']->id]);
+
+    app(DeletesAccessGroups::class)->delete($this->c['owner'], $group('Silver'));
+    Event::assertNotDispatched(ProgramsChanged::class);
+    app(DeletesAccessGroups::class)->delete($this->c['owner'], $inADoor);
+    Event::assertDispatchedTimes(ProgramsChanged::class, $times);
+})->with([['published', 1], ['archived', 1], ['draft', 0]]);
