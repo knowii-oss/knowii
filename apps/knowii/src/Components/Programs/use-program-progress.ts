@@ -35,7 +35,14 @@ export interface ProgramFollow {
   goOn: () => boolean;
   starting: boolean;
   start: () => Promise<void>;
-  mark: (step: ProgramStep, done: boolean) => void;
+  /**
+   * Gives the program after the mark. Null: it did not work, and the person has the message
+   */
+  mark: (step: ProgramStep, done: boolean) => Promise<Program | null>;
+  /**
+   * Reads the program again: the person did something that the answer of another call holds
+   */
+  refresh: () => void;
   /**
    * The cuids of the steps that this call marked
    */
@@ -87,7 +94,7 @@ export function useProgramProgress(
   const mounted = useRef(true);
   // One change after the other: each answer then holds the changes before it
   const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const waiting = useRef(new Set<string>());
+  const waiting = useRef(new Map<string, Promise<Program | null>>());
   const running = useRef(0);
   // What the page shows, for the answers that come between two renders
   const now = useRef(loaded);
@@ -199,14 +206,14 @@ export function useProgramProgress(
     return result;
   };
 
-  const mark = (step: ProgramStep, done: boolean) => {
+  const mark = (step: ProgramStep, done: boolean): Promise<Program | null> => {
     // A second press before the answer changes nothing
-    if (waiting.current.has(step.cuid)) {
-      return;
+    const first = waiting.current.get(step.cuid);
+    if (first !== undefined) {
+      return first;
     }
-    waiting.current.add(step.cuid);
     setPending((all) => ({ ...all, [step.cuid]: done }));
-    void run(async () => {
+    const answer = run(async () => {
       const result = await (done ? programs.markStep : programs.unmarkStep)(community.cuid, loaded.cuid, step.cuid);
       waiting.current.delete(step.cuid);
       if (mounted.current) {
@@ -214,7 +221,7 @@ export function useProgramProgress(
       }
       if (result.ok) {
         show(result.data);
-        return;
+        return result.data;
       }
       failed.current = true;
       showToast(markRefusalToast(result));
@@ -222,7 +229,10 @@ export function useProgramProgress(
         isStale.current = true;
         lostStep.current = true;
       }
+      return null;
     });
+    waiting.current.set(step.cuid, answer);
+    return answer;
   };
 
   const goOnLater = async () => {
@@ -294,6 +304,11 @@ export function useProgramProgress(
       starting,
       start,
       mark,
+      refresh: () => {
+        // During a change, the page reads it when the change is answered
+        isStale.current = true;
+        readAgain();
+      },
       markStage: async (stageCuid) => {
         const result = await run(() => programs.markStage(community.cuid, loaded.cuid, stageCuid));
         if (!result.ok) {

@@ -7,6 +7,7 @@ import type {
   LessonQuiz as LessonQuizData,
   Page,
   PageNeighbour,
+  Program,
   Space,
   SpaceContentPayload,
   NavigationSpaceGroup,
@@ -15,16 +16,21 @@ import {
   COMMUNITY_URL,
   knowiiApiClient,
   PAGE_URL,
+  PROGRAM_URL,
   SPACE_TYPE_LABELS,
   SPACE_URL,
   useAppData,
   useSocket,
   useTypedPage,
 } from '@knowii/common';
-import { FaArrowLeft, FaArrowRight, FaCheck, FaCircleCheck, FaListCheck, FaPen, FaTrash } from 'react-icons/fa6';
+import { FaArrowLeft, FaArrowRight, FaCheck, FaCircleCheck, FaListCheck, FaPen, FaRoute, FaTrash } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
+import { StepEnd } from '@/Components/Programs/StepEnd';
+import { ProgramOutline } from '@/Components/Programs/ProgramOutline';
+import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
+import { useProgramBeside } from '@/Components/Programs/use-program-beside';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { VideoPlayer } from '@/Components/Video/VideoPlayer';
 import { CourseOutline, OUTLINE_COLUMN_QUERY } from '@/Components/SpacePages/CourseOutline';
@@ -52,6 +58,8 @@ interface Props {
   progress: { done: boolean; course: CourseProgress } | null;
   // Lessons (#1335): the quiz as this reader may see it (managers get the correct choices), with their result; null without a quiz
   quiz: LessonQuizData | null;
+  // The program that the reader follows from step to step (#1866), when the address has it; null without one
+  program: Program | null;
   permissions: { canManagePages: boolean };
 }
 
@@ -60,11 +68,12 @@ interface Props {
  * previous and the next one, so members read them in order. In a course, members mark the lesson as done, and going
  * to the next lesson marks it too (#1304). A lesson can end with a quiz (#1335): passing it marks the lesson as done.
  * The outline of the course (#1592) is a column beside the lesson on a wide screen, and a disclosure under its header on a
- * smaller one.
+ * smaller one. For a person who came from a program, the program takes the place of the course and of the space (#1866).
  */
 export default function SpacePage(props: Props) {
   const { community, space, page, previous, next, position } = props;
   const { showToast } = useAppData();
+  const beside = useProgramBeside(community, props.program, page.cuid);
   const currentUser = useTypedPage().props.auth.user;
   const isCourse = space.type === 'course';
   const noun = isCourse ? 'Lesson' : 'Page';
@@ -100,6 +109,8 @@ export default function SpacePage(props: Props) {
   }
 
   const spaceHref = route(SPACE_URL, { communitySlug: community.slug, spaceSlug: space.slug });
+  // A reload brings the steps of the program again, when it is beside the page
+  const programProp = beside ? ['program'] : [];
   const outlineLayout = useMediaQuery(OUTLINE_COLUMN_QUERY) ? 'column' : 'disclosure';
   const pageHref = (neighbour: PageNeighbour) =>
     route(PAGE_URL, { communitySlug: community.slug, spaceSlug: space.slug, pageSlug: neighbour.slug });
@@ -123,7 +134,7 @@ export default function SpacePage(props: Props) {
         return;
       }
       if (!editing && !editingQuiz) {
-        router.reload({ only: ['page', 'previous', 'next', 'position', 'section', 'pages', 'progress', 'quiz'] });
+        router.reload({ only: ['page', 'previous', 'next', 'position', 'section', 'pages', 'progress', 'quiz', ...programProp] });
       }
     },
   });
@@ -174,15 +185,25 @@ export default function SpacePage(props: Props) {
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
       icon: <CommunityIcon visibility={community.visibility} />,
     },
-    { label: space.name, href: spaceHref, icon: <span aria-hidden="true">{space.emoji || SPACE_TYPE_LABELS[space.type].emoji}</span> },
+    beside
+      ? {
+          label: beside.program.title,
+          href: route(PROGRAM_URL, { communitySlug: community.slug, programSlug: beside.program.slug }),
+          icon: beside.program.emoji ? <span aria-hidden="true">{beside.program.emoji}</span> : <FaRoute aria-hidden="true" />,
+        }
+      : { label: space.name, href: spaceHref, icon: <span aria-hidden="true">{space.emoji || SPACE_TYPE_LABELS[space.type].emoji}</span> },
     { label: page.title },
   ];
 
-  const outline = props.pages && (
+  const programOutline = beside && (
+    <ProgramOutline community={community} program={beside.program} step={beside.step} layout={outlineLayout} />
+  );
+  const outline = !beside && props.pages && (
     <CourseOutline pages={props.pages} currentCuid={page.cuid} progress={progress?.course ?? null} href={pageHref} layout={outlineLayout} />
   );
 
-  const underHeader = outlineLayout === 'disclosure' ? outline : null;
+  const pathOutline = programOutline || outline;
+  const underHeader = outlineLayout === 'disclosure' ? pathOutline : null;
 
   return (
     <AppLayout
@@ -195,7 +216,7 @@ export default function SpacePage(props: Props) {
         community={community}
         spaceGroups={props.spaceGroups}
         activeSpaceCuid={space.cuid}
-        contentWidth={outline ? 'wide' : 'readable'}
+        contentWidth={pathOutline ? 'wide' : 'readable'}
       >
         {/* The outline comes in the lesson or after it in the code too: the keyboard follows what the eye sees. The lesson
             keeps its place, so a window that changes its width keeps the answers of a quiz */}
@@ -203,9 +224,15 @@ export default function SpacePage(props: Props) {
           <article className="readable-width flex min-w-0 flex-col gap-4">
             <header className="flex flex-col gap-2">
               <p className="text-sm text-muted">
-                {noun} {position.current} of {position.total}
-                {props.section ? ` · ${props.section}` : ''}
-                {progress && ` · ${progress.course.completed} of ${progress.course.total} done`}
+                {beside ? (
+                  PROGRAM_WORDS.aboutStep(beside.step.type, beside.step.minutes)
+                ) : (
+                  <>
+                    {noun} {position.current} of {position.total}
+                    {props.section ? ` · ${props.section}` : ''}
+                    {progress && ` · ${progress.course.completed} of ${progress.course.total} done`}
+                  </>
+                )}
               </p>
               <h1 dir="auto" className="text-2xl font-extrabold max-md:order-first">
                 {page.title}
@@ -238,7 +265,6 @@ export default function SpacePage(props: Props) {
                 </div>
               )}
             </header>
-
             {/* The place under the header, for the path that the page is a part of: the title stays the first thing on a
                 phone (#1873) */}
             {underHeader}
@@ -266,9 +292,11 @@ export default function SpacePage(props: Props) {
                 spaceCuid={space.cuid}
                 pageCuid={page.cuid}
                 quiz={props.quiz}
-                canAnswer={progress !== null}
+                canAnswer={progress !== null || beside !== null}
                 onAnswered={(attempt) =>
-                  setProgress({ done: attempt.progress.completed_lessons.includes(page.cuid), course: attempt.progress })
+                  beside
+                    ? beside.follow.refresh()
+                    : setProgress({ done: attempt.progress.completed_lessons.includes(page.cuid), course: attempt.progress })
                 }
                 actions={
                   props.permissions.canManagePages && (
@@ -281,7 +309,8 @@ export default function SpacePage(props: Props) {
               />
             )}
 
-            {progress && (
+            {beside && <StepEnd community={community} spaceGroups={props.spaceGroups} beside={beside} />}
+            {!beside && progress && (
               // One button that keeps its place and its focus when the lesson changes state (#1304)
               <div className="flex flex-wrap items-center">
                 <p role="status" className={progress.done ? 'mr-3 flex items-center gap-2 font-bold' : ''}>
@@ -308,46 +337,48 @@ export default function SpacePage(props: Props) {
               </div>
             )}
 
-            <nav
-              aria-label={isCourse ? 'Lessons of the course' : 'Pages of the space'}
-              className="mt-6 grid gap-3 border-t border-border pt-4 @md:grid-cols-2"
-            >
-              {previous ? (
-                <Link
-                  href={pageHref(previous)}
-                  rel="prev"
-                  className="touch-target flex flex-col items-start gap-1 rounded-lg border border-border p-3 hover:bg-overlay/10"
-                >
-                  <span className="flex items-center gap-1 text-xs text-muted">
-                    <FaArrowLeft aria-hidden="true" />
-                    Previous
-                  </span>
-                  <span dir="auto" className="font-bold">
-                    {previous.title}
-                  </span>
-                </Link>
-              ) : (
-                <span />
-              )}
-              {next && (
-                <Link
-                  href={pageHref(next)}
-                  onClick={(event) => goToNext(event, pageHref(next))}
-                  rel="next"
-                  className="touch-target flex flex-col items-end gap-1 rounded-lg border border-border p-3 text-right hover:bg-overlay/10"
-                >
-                  <span className="flex items-center gap-1 text-xs text-muted">
-                    Next
-                    <FaArrowRight aria-hidden="true" />
-                  </span>
-                  <span dir="auto" className="font-bold">
-                    {next.title}
-                  </span>
-                </Link>
-              )}
-            </nav>
+            {!beside && (
+              <nav
+                aria-label={isCourse ? 'Lessons of the course' : 'Pages of the space'}
+                className="mt-6 grid gap-3 border-t border-border pt-4 @md:grid-cols-2"
+              >
+                {previous ? (
+                  <Link
+                    href={pageHref(previous)}
+                    rel="prev"
+                    className="touch-target flex flex-col items-start gap-1 rounded-lg border border-border p-3 hover:bg-overlay/10"
+                  >
+                    <span className="flex items-center gap-1 text-xs text-muted">
+                      <FaArrowLeft aria-hidden="true" />
+                      Previous
+                    </span>
+                    <span dir="auto" className="font-bold">
+                      {previous.title}
+                    </span>
+                  </Link>
+                ) : (
+                  <span />
+                )}
+                {next && (
+                  <Link
+                    href={pageHref(next)}
+                    onClick={(event) => goToNext(event, pageHref(next))}
+                    rel="next"
+                    className="touch-target flex flex-col items-end gap-1 rounded-lg border border-border p-3 text-right hover:bg-overlay/10"
+                  >
+                    <span className="flex items-center gap-1 text-xs text-muted">
+                      Next
+                      <FaArrowRight aria-hidden="true" />
+                    </span>
+                    <span dir="auto" className="font-bold">
+                      {next.title}
+                    </span>
+                  </Link>
+                )}
+              </nav>
+            )}
           </article>
-          {outlineLayout === 'column' && outline}
+          {outlineLayout === 'column' && pathOutline}
         </div>
       </CommunityShell>
 
@@ -360,7 +391,7 @@ export default function SpacePage(props: Props) {
           page={page}
           mode={isCourse ? 'lesson' : 'page'}
           onClose={() => setEditing(false)}
-          onSaved={() => router.reload({ only: ['page', 'previous', 'next', 'position', 'section', 'pages'] })}
+          onSaved={() => router.reload({ only: ['page', 'previous', 'next', 'position', 'section', 'pages', ...programProp] })}
         />
       )}
 
