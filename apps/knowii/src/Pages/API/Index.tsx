@@ -24,18 +24,19 @@ import type { BreadcrumbItem } from '@/Components/ui';
 import {
   Button,
   Checkbox,
-  cn,
   ConfirmDialog,
   Dialog,
   Divider,
-  focusTargetClasses,
+  FormField,
   InputError,
   InputLabel,
-  neighbourOf,
   SegmentedControl,
   TextInput,
-  useFocusAfterRemoval,
+  cn,
+  focusTargetClasses,
+  neighbourOf,
   sentence,
+  useFocusAfterRemoval,
 } from '@/Components/ui';
 
 interface Props {
@@ -223,20 +224,17 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
           </Button>
         )}
       >
-        <div className="col-span-6 sm:col-span-4">
-          <InputLabel htmlFor="token-name">Name</InputLabel>
-          <TextInput
-            ref={nameField}
-            id="token-name"
-            wrapperClassName="mt-1"
-            value={createForm.data.name}
-            onChange={(event) => createForm.setData('name', event.target.value)}
-            placeholder="For example: my backup script"
-            invalid={!!createForm.errors.name}
-            aria-describedby={createForm.errors.name ? 'token-name-error' : undefined}
-          />
-          <InputError id="token-name-error" className="mt-2" message={createForm.errors.name} />
-        </div>
+        <FormField id="token-name" className="col-span-6 sm:col-span-4" label="Name" error={createForm.errors.name}>
+          {(field) => (
+            <TextInput
+              {...field}
+              ref={nameField}
+              value={createForm.data.name}
+              onChange={(event) => createForm.setData('name', event.target.value)}
+              placeholder="For example: my backup script"
+            />
+          )}
+        </FormField>
         <div className="col-span-6">
           <InputLabel id="token-expiry-label">Expires after</InputLabel>
           <SegmentedControl<ApiTokenExpiry>

@@ -146,6 +146,31 @@ it('the fields of the profile name what they hold, for a browser that fills them
   expect(tokenOf('social_link_x')).toBeNull();
 });
 
+it.each<[string, ReactElement, Record<string, string>]>([
+  ['sign in', <LoginPage canResetPassword status="" />, { email: 'username', password: 'current-password' }],
+  // A new account: the address of the person, not the name of an account that the browser knows
+  ['sign up', <RegisterPage />, { name: 'name', email: 'email' }],
+  ['a forgotten password', <ForgotPasswordPage status="" />, { email: 'username' }],
+  [
+    'a new password',
+    <ResetPasswordPage token="a-token" email="" />,
+    { email: 'username', password: 'new-password', password_confirmation: 'new-password' },
+  ],
+  ['confirm the password', <ConfirmPasswordPage />, { password: 'current-password' }],
+  ['the second factor', <TwoFactorChallengePage />, { code: 'one-time-code' }],
+])('the fields of "%s" name what they hold', async (_name, form, tokens) => {
+  await show(form);
+
+  const found = Object.keys(tokens).map((id) => [id, document.getElementById(id)?.getAttribute('autocomplete')]);
+  expect(Object.fromEntries(found)).toEqual(tokens);
+});
+
+it('a recovery code is no code of the app: a password manager does not write that one in it', async () => {
+  await show(<TwoFactorChallengePage />, 'Use a recovery code');
+
+  expect(screen.getByLabelText('Recovery code')).toHaveAttribute('autocomplete', 'off');
+});
+
 async function show(form: ReactElement, button?: string) {
   render(<AppDataProvider>{form}</AppDataProvider>);
   if (button !== undefined) {

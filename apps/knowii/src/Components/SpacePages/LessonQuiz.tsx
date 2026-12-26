@@ -42,7 +42,8 @@ export function LessonQuiz({ communityCuid, spaceCuid, pageCuid, quiz: lessonQui
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [retrying, setRetrying] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | undefined>(undefined);
+  // `question`: the one without an answer, which shows the error itself. Without it, the server refused the attempt
+  const [error, setError] = useState<{ message: string; question?: string | undefined } | undefined>(undefined);
   // Where the focus goes after the view changes: the button that the member pressed is gone
   const pendingFocus = useRef<'summary' | 'form' | null>(null);
   const summary = useRef<HTMLDivElement>(null);
@@ -77,8 +78,9 @@ export function LessonQuiz({ communityCuid, spaceCuid, pageCuid, quiz: lessonQui
     }
     const missing = quiz.questions.findIndex((question) => (answers[question.cuid] ?? []).length === 0);
     if (missing !== -1) {
-      setError(`Answer every question: question ${missing + 1} has no answer.`);
-      form.current?.querySelector<HTMLInputElement>(`[data-question="${quiz.questions[missing]?.cuid ?? ''}"] input`)?.focus();
+      const question = quiz.questions[missing]?.cuid ?? '';
+      setError({ message: `Answer every question: question ${missing + 1} has no answer.`, question });
+      form.current?.querySelector<HTMLInputElement>(`[data-question="${question}"] input`)?.focus();
       return;
     }
 
@@ -91,7 +93,7 @@ export function LessonQuiz({ communityCuid, spaceCuid, pageCuid, quiz: lessonQui
     );
     setBusy(false);
     if (!response.ok) {
-      setError(response.message);
+      setError({ message: response.message });
       return;
     }
     setResult(response.data.result);
@@ -145,13 +147,20 @@ export function LessonQuiz({ communityCuid, spaceCuid, pageCuid, quiz: lessonQui
               {quiz.questions.map((question, index) => {
                 const promptId = `${formId}-${question.cuid}`;
                 const chosen = answers[question.cuid] ?? [];
+                const missing = error?.question === question.cuid;
+                const errorId = `${promptId}-error`;
                 return (
                   <li key={question.cuid}>
                     <fieldset
                       data-question={question.cuid}
                       aria-labelledby={promptId}
+                      data-invalid={missing || undefined}
+                      aria-describedby={missing ? errorId : undefined}
                       disabled={!canAnswer}
-                      className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-well p-4"
+                      className={cn(
+                        'flex min-w-0 flex-col gap-2 rounded-lg border bg-well p-4',
+                        missing ? 'border-danger-text' : 'border-border',
+                      )}
                     >
                       <div id={promptId}>
                         <p className="text-xs font-extrabold tracking-wide text-muted uppercase">
@@ -187,12 +196,13 @@ export function LessonQuiz({ communityCuid, spaceCuid, pageCuid, quiz: lessonQui
                           </span>
                         </label>
                       ))}
+                      <InputError id={errorId} message={missing ? error.message : undefined} />
                     </fieldset>
                   </li>
                 );
               })}
             </ol>
-            <InputError message={error} />
+            <InputError message={error?.question === undefined ? error?.message : undefined} />
             {canAnswer ? (
               <div className="flex flex-wrap gap-2">
                 {/* A busy button keeps the focus (#1564) */}

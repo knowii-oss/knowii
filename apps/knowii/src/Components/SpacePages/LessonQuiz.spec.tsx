@@ -93,6 +93,27 @@ describe('LessonQuiz', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('says at the question itself that its answer is missing, until the member answers (#1573)', async () => {
+    renderQuiz(quiz());
+    const first = screen.getByRole('group', { name: /Question 1 of 2/ });
+    const second = screen.getByRole('group', { name: /Question 2 of 2/ });
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Four' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Check my answers' }));
+
+    expect(second).toHaveAttribute('data-invalid');
+    expect(second).toHaveAccessibleDescription('Answer every question: question 2 has no answer.');
+    expect(within(second).getByRole('alert')).toBeInTheDocument();
+    expect(first).not.toHaveAttribute('data-invalid');
+    expect(first).not.toHaveAttribute('aria-describedby');
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Two' }));
+
+    expect(second).not.toHaveAttribute('data-invalid');
+    expect(second).not.toHaveAttribute('aria-describedby');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('sends the answers, then shows the score, the correct choices and the explanations (#1335)', async () => {
     const send = vi
       .spyOn(knowiiApiClient.communities.quizzes, 'attempt')

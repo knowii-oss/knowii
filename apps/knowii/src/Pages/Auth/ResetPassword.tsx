@@ -1,5 +1,5 @@
 import Footer from '@/Components/Footer';
-import { Button, InputError, InputLabel, PasswordInput, TextInput } from '@/Components/ui';
+import { Button, FormField, PasswordInput, TextInput, useFocusOnRefusal } from '@/Components/ui';
 import AuthenticationCard from '@/Components/AuthenticationCard';
 import { Head, useForm } from '@inertiajs/react';
 import type { FormEventHandler } from 'react';
@@ -29,11 +29,16 @@ export default function ResetPasswordPage(props: Props) {
     password_confirmation: '',
   });
 
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>({ busy: form.processing });
+
   const submit: FormEventHandler = (e) => {
     e.preventDefault();
     form.post(route(PASSWORD_UPDATE_URL), {
       // Not in onFinish: without an answer of the server, the password stays, and the person tries again
-      onError: () => form.reset('password', 'password_confirmation'),
+      onError: () => {
+        form.reset('password', 'password_confirmation');
+        refused();
+      },
     });
   };
 
@@ -42,71 +47,69 @@ export default function ResetPasswordPage(props: Props) {
       <Head title="Reset Password" />
 
       <AuthenticationCard>
-        <form onSubmit={submit}>
+        <form ref={fields} onSubmit={submit}>
           {/* Email */}
-          <div className="mt-4">
-            <InputLabel htmlFor="email">Email</InputLabel>
-            <TextInput
-              icon={<FaAt />}
-              size="lg"
-              wrapperClassName="mt-1"
-              id="email"
-              type="email"
-              value={form.data.email}
-              onChange={(e) => form.setData('email', e.target.value)}
-              autoComplete="username"
-              required
-              invalid={!!form.errors.email}
-              aria-describedby={form.errors.email ? 'email-error' : undefined}
-              disabled={form.processing}
-            />
-            <InputError id="email-error" className="mt-2" message={form.errors.email} />
-          </div>
+          <FormField id="email" className="mt-4" label="Email" error={form.errors.email}>
+            {(field) => (
+              <TextInput
+                {...field}
+                icon={<FaAt />}
+                size="lg"
+                type="email"
+                value={form.data.email}
+                onChange={(e) => form.setData('email', e.target.value)}
+                autoComplete="username"
+                required
+                disabled={form.processing}
+              />
+            )}
+          </FormField>
 
           {/* Password */}
-          <div className="mt-4">
-            <InputLabel htmlFor="password">Password</InputLabel>
-            <PasswordInput
-              icon={<FaLock />}
-              size="lg"
-              wrapperClassName="mt-1"
-              showStrength
-              id="password"
-              name="password"
-              value={form.data.password}
-              onChange={(e) => form.setData('password', e.target.value)}
-              autoComplete="new-password"
-              required
-              disabled={form.processing}
-              invalid={!!form.errors.password}
-              aria-describedby={form.errors.password ? 'password-hint password-error' : 'password-hint'}
-            />
-            <p id="password-hint" className="mt-1 text-xs text-muted">
-              At least {MIN_LENGTH_USER_PASSWORD} characters. Use a password that you use nowhere else. A new password also removes your API
-              tokens.
-            </p>
-            <InputError id="password-error" className="mt-2" message={form.errors.password} />
-          </div>
+          <FormField
+            id="password"
+            className="mt-4"
+            label="Password"
+            hint={
+              <>
+                At least {MIN_LENGTH_USER_PASSWORD} characters. Use a password that you use nowhere else. A new password also removes your
+                API tokens.
+              </>
+            }
+            error={form.errors.password}
+          >
+            {(field) => (
+              <PasswordInput
+                {...field}
+                icon={<FaLock />}
+                size="lg"
+                showStrength
+                name="password"
+                value={form.data.password}
+                onChange={(e) => form.setData('password', e.target.value)}
+                autoComplete="new-password"
+                required
+                disabled={form.processing}
+              />
+            )}
+          </FormField>
 
           {/* Confirm password */}
-          <div className="mt-4">
-            <InputLabel htmlFor="password_confirmation">Confirm password</InputLabel>
-            <PasswordInput
-              icon={<FaLock />}
-              size="lg"
-              wrapperClassName="mt-1"
-              id="password_confirmation"
-              name="password_confirmation"
-              value={form.data.password_confirmation}
-              onChange={(e) => form.setData('password_confirmation', e.target.value)}
-              autoComplete="new-password"
-              required
-              disabled={form.processing}
-              invalid={!!form.errors.password_confirmation}
-              aria-describedby={form.errors.password_confirmation ? 'password_confirmation-error' : undefined}
-            />
-            <InputError id="password_confirmation-error" className="mt-2" message={form.errors.password_confirmation} />
-          </div>
+          <FormField id="password_confirmation" className="mt-4" label="Confirm password" error={form.errors.password_confirmation}>
+            {(field) => (
+              <PasswordInput
+                {...field}
+                icon={<FaLock />}
+                size="lg"
+                name="password_confirmation"
+                value={form.data.password_confirmation}
+                onChange={(e) => form.setData('password_confirmation', e.target.value)}
+                autoComplete="new-password"
+                required
+                disabled={form.processing}
+              />
+            )}
+          </FormField>
 
           {/* Actions */}
           <div className="mt-4 flex items-center justify-end">

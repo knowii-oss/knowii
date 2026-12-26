@@ -224,13 +224,12 @@ describe('the headline of the profile form (#1688)', () => {
 
     const error = screen.getByRole('alert');
     expect(error).toHaveTextContent('Use at most 80 characters for the headline.');
-    // Under the field: after the field, its hint and its switch, before the bio
+    // Under the field, before its switch and before the bio
     const field = screen.getByRole('textbox', { name: 'Headline' });
+    const visibility = screen.getByRole('checkbox', { name: HEADLINE_SWITCH });
     const bio = screen.getByRole('textbox', { name: 'Bio' });
     expect(field.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(
-      screen.getByRole('checkbox', { name: HEADLINE_SWITCH }).compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(error.compareDocumentPosition(visibility) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(error.compareDocumentPosition(bio) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

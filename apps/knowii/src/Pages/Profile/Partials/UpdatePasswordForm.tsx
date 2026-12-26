@@ -4,7 +4,7 @@ import { useRoute } from 'ziggy-js';
 import type { FormEventHandler } from 'react';
 import FormSection from '@/Components/FormSection';
 import { FaLock } from 'react-icons/fa';
-import { Button, InputError, InputLabel, PasswordInput, useFocusOnRefusal } from '@/Components/ui';
+import { Button, FormField, PasswordInput, useFocusOnRefusal } from '@/Components/ui';
 
 interface UpdatePasswordFormData {
   current_password: string;
@@ -73,65 +73,64 @@ export default function UpdatePasswordForm() {
       <input type="text" name="username" autoComplete="username" value={page.props.auth.user?.email ?? ''} readOnly hidden />
 
       {/* Current password */}
-      <div className="col-span-6 sm:col-span-4">
-        <InputLabel htmlFor="current_password">Current Password</InputLabel>
-        <PasswordInput
-          icon={<FaLock />}
-          wrapperClassName="mt-1"
-          id="current_password"
-          name="current_password"
-          value={form.data.current_password}
-          onChange={(e) => form.setData('current_password', e.target.value)}
-          required
-          autoComplete="current-password"
-          disabled={form.processing}
-          invalid={!!form.errors.current_password}
-          aria-describedby={form.errors.current_password ? 'current_password-error' : undefined}
-        />
-        <InputError id="current_password-error" className="mt-2" message={form.errors.current_password} />
-      </div>
+      <FormField id="current_password" className="col-span-6 sm:col-span-4" label="Current Password" error={form.errors.current_password}>
+        {(field) => (
+          <PasswordInput
+            {...field}
+            icon={<FaLock />}
+            name="current_password"
+            value={form.data.current_password}
+            onChange={(e) => form.setData('current_password', e.target.value)}
+            required
+            autoComplete="current-password"
+            disabled={form.processing}
+          />
+        )}
+      </FormField>
 
       {/* New password */}
-      <div className="col-span-6 sm:col-span-4">
-        <InputLabel htmlFor="password">New Password</InputLabel>
-        <PasswordInput
-          icon={<FaLock />}
-          wrapperClassName="mt-1"
-          id="password"
-          name="password"
-          showStrength
-          value={form.data.password}
-          onChange={(e) => form.setData('password', e.target.value)}
-          required
-          autoComplete="new-password"
-          disabled={form.processing}
-          invalid={!!form.errors.password}
-          aria-describedby={form.errors.password ? 'password-hint password-error' : 'password-hint'}
-        />
-        <p id="password-hint" className="mt-1 text-xs text-muted">
-          At least {MIN_LENGTH_USER_PASSWORD} characters.
-        </p>
-        <InputError id="password-error" className="mt-2" message={form.errors.password} />
-      </div>
+      <FormField
+        id="password"
+        className="col-span-6 sm:col-span-4"
+        label="New Password"
+        hint={<>At least {MIN_LENGTH_USER_PASSWORD} characters.</>}
+        error={form.errors.password}
+      >
+        {(field) => (
+          <PasswordInput
+            {...field}
+            icon={<FaLock />}
+            name="password"
+            showStrength
+            value={form.data.password}
+            onChange={(e) => form.setData('password', e.target.value)}
+            required
+            autoComplete="new-password"
+            disabled={form.processing}
+          />
+        )}
+      </FormField>
 
       {/* New password confirmation */}
-      <div className="col-span-6 sm:col-span-4">
-        <InputLabel htmlFor="password_confirmation">Confirm Password</InputLabel>
-        <PasswordInput
-          icon={<FaLock />}
-          wrapperClassName="mt-1"
-          id="password_confirmation"
-          name="password_confirmation"
-          value={form.data.password_confirmation}
-          onChange={(e) => form.setData('password_confirmation', e.target.value)}
-          required
-          autoComplete="new-password"
-          disabled={form.processing}
-          invalid={!!form.errors.password_confirmation}
-          aria-describedby={form.errors.password_confirmation ? 'password_confirmation-error' : undefined}
-        />
-        <InputError id="password_confirmation-error" className="mt-2" message={form.errors.password_confirmation} />
-      </div>
+      <FormField
+        id="password_confirmation"
+        className="col-span-6 sm:col-span-4"
+        label="Confirm Password"
+        error={form.errors.password_confirmation}
+      >
+        {(field) => (
+          <PasswordInput
+            {...field}
+            icon={<FaLock />}
+            name="password_confirmation"
+            value={form.data.password_confirmation}
+            onChange={(e) => form.setData('password_confirmation', e.target.value)}
+            required
+            autoComplete="new-password"
+            disabled={form.processing}
+          />
+        )}
+      </FormField>
     </FormSection>
   );
 }

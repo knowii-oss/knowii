@@ -1,5 +1,5 @@
 import Footer from '@/Components/Footer';
-import { Button, InputError, InputLabel, TextInput } from '@/Components/ui';
+import { Button, FormField, TextInput, useFocusOnRefusal } from '@/Components/ui';
 import { Head, useForm } from '@inertiajs/react';
 import type { FormEventHandler } from 'react';
 import { useRoute } from 'ziggy-js';
@@ -21,9 +21,11 @@ export default function ForgotPasswordPage(props: Props) {
     email: '',
   });
 
+  const { fields, refused } = useFocusOnRefusal<HTMLFormElement>({ busy: form.processing });
+
   const submit: FormEventHandler = (e) => {
     e.preventDefault();
-    form.post(route(EMAIL_PASSWORD_URL));
+    form.post(route(EMAIL_PASSWORD_URL), { onError: () => refused() });
   };
 
   return (
@@ -38,25 +40,22 @@ export default function ForgotPasswordPage(props: Props) {
           </div>
         )}
 
-        <form onSubmit={submit}>
-          <div>
-            <InputLabel htmlFor="email">Email</InputLabel>
-            <TextInput
-              icon={<FaAt />}
-              size="lg"
-              wrapperClassName="mt-1"
-              id="email"
-              type="email"
-              value={form.data.email}
-              onChange={(e) => form.setData('email', e.target.value)}
-              autoComplete="username"
-              autoFocus={true}
-              required
-              invalid={!!form.errors.email}
-              aria-describedby={form.errors.email ? 'email-error' : undefined}
-            />
-            <InputError id="email-error" className="mt-2" message={form.errors.email} />
-          </div>
+        <form ref={fields} onSubmit={submit}>
+          <FormField id="email" label="Email" error={form.errors.email}>
+            {(field) => (
+              <TextInput
+                {...field}
+                icon={<FaAt />}
+                size="lg"
+                type="email"
+                value={form.data.email}
+                onChange={(e) => form.setData('email', e.target.value)}
+                autoComplete="username"
+                autoFocus={true}
+                required
+              />
+            )}
+          </FormField>
           <div className="mt-4 flex items-center justify-end">
             <Button type="submit" className="ml-4" loading={form.processing}>
               Email me a link
