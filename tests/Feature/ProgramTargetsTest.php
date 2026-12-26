@@ -282,6 +282,8 @@ test('one answer holds 20 items at most, with 8 courses at most, and the ones th
         targetPage(targetSpace(['name' => 'Notes course '.$index, 'type' => KnowiiSpaceType::Course]), 'Notes lesson '.$index);
         targetPage(targetSpace(['name' => 'Space '.$index, 'type' => KnowiiSpaceType::Pages]), 'Notes page '.$index);
         targetPage($this->guides, 'Notes guide '.$index);
+        Event::factory()->inSpace(targetSpace(['name' => 'Notes calendar '.$index, 'type' => KnowiiSpaceType::Events]))->create(['title' => 'Notes event '.$index]);
+        CommunityResource::factory()->create(['space_id' => targetSpace(['name' => 'Notes library '.$index, 'type' => KnowiiSpaceType::Resources])->id, 'name' => 'Notes resource '.$index]);
     }
     $many = 0;
     $data = [];

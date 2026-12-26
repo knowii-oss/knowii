@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react';
 import { Link } from '@inertiajs/react';
 import type { CommunityResource } from '@knowii/common';
 import { MEMBER_URL, resourceLevelSchemaOptions, resourceTypeSchemaOptions, safeHttpUrl, useAppData } from '@knowii/common';
 import { FaArrowUpRightFromSquare, FaLink, FaRotateRight } from 'react-icons/fa6';
-import { Button, buttonClasses, RelativeTime } from '@/Components/ui';
+import { Button, buttonClasses, cn, RelativeTime } from '@/Components/ui';
 import { useIsVisitor } from '@/Components/Reader/Reader';
 import { ReportMenu } from '@/Components/Reports/ReportMenu';
 import { CaptureStatus } from './CaptureStatus';
@@ -19,6 +20,10 @@ export interface ResourceDetailsProps {
   onCaptureAgain?: (() => void) | undefined;
   // A request to capture again runs
   captureStarting?: boolean;
+  /**
+   * The program that the reader follows (#1865), under the title. On a phone, both then come before the picture
+   */
+  program?: ReactNode;
 }
 
 const chipClasses = 'rounded-full border border-border px-2 py-0.5';
@@ -35,7 +40,14 @@ function hostOf(url: string | null): string | null {
  * The page of a resource (#1133): what the community says about it, what the page says about itself, who added it,
  * and the links to open and share it. The captured article comes with #1247.
  */
-export function ResourceDetails({ communitySlug, resource, shareUrl, onCaptureAgain, captureStarting = false }: ResourceDetailsProps) {
+export function ResourceDetails({
+  communitySlug,
+  resource,
+  shareUrl,
+  onCaptureAgain,
+  captureStarting = false,
+  program = null,
+}: ResourceDetailsProps) {
   const { showToast } = useAppData();
   // The member page is for members: a visitor sees the name of the curator, not a link (#1387)
   const isVisitor = useIsVisitor();
@@ -68,7 +80,7 @@ export function ResourceDetails({ communitySlug, resource, shareUrl, onCaptureAg
         />
       )}
 
-      <header className="flex flex-col gap-2">
+      <header className={cn('flex flex-col gap-2', Boolean(program) && 'max-md:order-first')}>
         <div className="flex items-start justify-between gap-2">
           <h1 dir="auto" className="min-w-0 text-2xl font-extrabold wrap-anywhere">
             {name}
@@ -97,6 +109,7 @@ export function ResourceDetails({ communitySlug, resource, shareUrl, onCaptureAg
           {readingTime !== null && readingTime > 0 && <span className={chipClasses}>{readingTime} min read</span>}
         </p>
       </header>
+      {program && <div className="max-md:order-first">{program}</div>}
 
       {(resource.capture_status === 'pending' || resource.capture_status === 'capturing') && (
         <CaptureStatus status={resource.capture_status} />

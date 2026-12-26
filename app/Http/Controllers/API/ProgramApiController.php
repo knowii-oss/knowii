@@ -89,6 +89,7 @@ class ProgramApiController extends Controller
 
         $programs = $community->programs()->orderBy('position')->orderBy('id');
         $page = Pagination::fromRequest($request)->apply($manages ? $programs : $programs->where('state', KnowiiProgramState::Published));
+        $page['items']->each(static fn (Program $program) => $program->setRelation('community', $community));
         ProgramPaths::counts($user, $page['items'], $manages);
         ProgramProgress::dates($user, $page['items']);
         $page['items']->each(static function (Program $program) use ($manages): void {

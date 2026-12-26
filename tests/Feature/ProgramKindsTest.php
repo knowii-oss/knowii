@@ -11,6 +11,7 @@ use App\Enums\KnowiiProgramStepKind;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\AccessGroup;
 use App\Models\CommunityResource;
 use App\Models\Event;
 use App\Models\LessonProgress;
@@ -23,6 +24,7 @@ use App\Models\ProgramStep;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\AccessGroupMemberships;
 use App\Support\ProgramCompletion;
 use App\Support\ProgramPaths;
 use Illuminate\Database\Eloquent\Collection;
@@ -269,7 +271,8 @@ test('an event that gets its replay is a step again, and a completed program sta
 
     $program = kindCall('GET')->assertJsonPath('data.counts.steps', 2)->assertJsonPath('data.progress.next_step', $event->cuid);
     expect($program->json('data.progress.completed_at'))->not->toBeNull()
-        ->and($program->json('data.progress.new_steps'))->toBe(1);
+        // Left, not new: the step was there before the day
+        ->and($program->json('data.progress.new_steps'))->toBe(0);
 });
 
 test('a page load writes the day when time makes the last step impossible', function () {
@@ -475,7 +478,8 @@ test('a course that gets a lesson is open again, and the lesson is new only for 
         ->and($program['progress'])->next_step->toBe($step->cuid)->done->toBe(0)
         // The day stays
         ->and($program['progress']['completed_at'] !== null)->toBe($done === 2)
-        ->and($program['progress']['new_steps'])->toBe($done === 2 ? 1 : 0);
+        // The step is left, not new: its row says that the lesson is new
+        ->and($program['progress']['new_steps'])->toBe(0);
 })->with([[0, 0], [1, 0], [2, 1]]);
 
 test('"I know this already" marks each kind that a person can do now and each lesson of the courses, and its undo takes back these only', function () {
@@ -727,5 +731,73 @@ test('a path takes the same number of queries for 3 steps and for 60, with every
 
     expect($queries[1])->toBe($queries[0]);
     // The account is read by the test
-    expect($queries[0][0] - 1)->toBeLessThanOrEqual(15)->and($queries[0][1] - 1)->toBeLessThanOrEqual(10);
+    expect($queries[0][0] - 1)->toBeLessThanOrEqual(15)->and($queries[0][1] - 1)->toBeLessThanOrEqual(4);
 })->with(['member', 'moderator', 'owner']);
+
+/**
+ * A program with one step on hold of each kind: in a space of every member, in one that a group opens, in one whose space group
+ * a group opens, and in one that is closed for the member
+ */
+function kindProgramOnHold(AccessGroup $group): void
+{
+    $program = Program::factory()->published()->create(['community_id' => test()->community->id]);
+    test()->stage = ProgramStage::factory()->ofProgram($program)->create();
+    $groupSpace = kindStep('event', 'over', open: false);
+    $groupSpace->event->space->accessGroups()->attach($group);
+    $opened = SpaceGroup::factory()->create(['community_id' => test()->community->id]);
+    $opened->accessGroups()->attach($group);
+    kindStep('course', 'without a lesson', open: false, space: ['space_group_id' => $opened->id]);
+    kindStep('event', 'cancelled');
+    kindStep('event', 'cancelled', open: false);
+    kindStep('event', 'draft');
+    kindStep('page');
+}
+
+test('the catalog takes the same number of queries for 1 and for 20 programs with steps on hold, at most 2 more than without', function (string $role) {
+    $group = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Gold']);
+    AccessGroupMemberships::addManual($group, $this->c['member']);
+    $catalog = function () use ($role): int {
+        app('auth')->forgetGuards();
+        $this->actingAs(kindMember($role), 'web');
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->get(route('programs.index', ['communitySlug' => $this->community->slug]), [
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+            'X-Inertia-Partial-Component' => 'Programs/Index',
+            'X-Inertia-Partial-Data' => 'programs,canManage',
+        ])->assertOk();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    // The first visit of the day writes its date
+    $catalog();
+    $without = $catalog();
+    kindProgramOnHold($group);
+    $one = $catalog();
+    while (Program::query()->count() < 21) {
+        kindProgramOnHold($group);
+    }
+
+    expect($catalog())->toBe($one)->and($one)->toBeLessThanOrEqual($without + 2);
+})->with(['member', 'moderator', 'admin', 'owner']);
+
+test('the numbers of the catalog are the ones of the path, for a step on hold behind each kind of door', function (string $role, int $steps) {
+    $group = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Gold']);
+    AccessGroupMemberships::addManual($group, $this->c['member']);
+    kindProgramOnHold($group);
+    $manages = $role !== 'member';
+    $read = static fn (): Collection => Program::query()->where('id', '!=', test()->program->id)->get();
+
+    ProgramPaths::counts(kindMember($role), $list = $read(), $manages);
+    ProgramPaths::load(kindMember($role), $paths = $read()->load('community'), $manages);
+
+    expect($list->sole()->counts->steps)->toBe($steps)
+        ->and($paths->sole()->counts->steps)->toBe($steps);
+})->with([
+    // The page and the closed event. A moderator outside the group: also the two spaces of the group, and the draft
+    ['member', 2],
+    ['moderator', 5],
+    ['owner', 1],
+]);
