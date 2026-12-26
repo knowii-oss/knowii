@@ -8,6 +8,7 @@ use App\Http\Resources\ProgramResource;
 use App\Models\Community;
 use App\Models\Program;
 use App\Models\User;
+use App\Support\CommunityRoles;
 use App\Support\NoAccess;
 use App\Support\ProgramAccess;
 use App\Support\ProgramPaths;
@@ -68,13 +69,17 @@ class ProgramController extends Controller
     public function show(Request $request, string $communitySlug, string $programSlug): Response
     {
         [$community, $reader] = self::open($request, $communitySlug);
-        $program = ProgramAccess::findBySlug($reader, $community, $programSlug);
+        // The role of the reader is read once, for the page and for its steps
+        [$manages, $program] = CommunityRoles::withKnownReader($reader, $community, static fn (): array => [
+            self::manages($reader, $community),
+            ProgramAccess::findBySlug($reader, $community, $programSlug),
+        ]);
 
         // WARNING: aligned with the props of Pages/Programs/Show.tsx
         return Jetstream::inertia()->render($request, 'Programs/Show', [
             ...self::shell($request, $community),
-            'program' => static function () use ($community, $reader, $program): ProgramResource {
-                ProgramPaths::load($reader, new Collection([$program]), self::manages($reader, $community));
+            'program' => static function () use ($reader, $program, $manages): ProgramResource {
+                ProgramPaths::load($reader, new Collection([$program]), $manages);
 
                 return $program->toResource();
             },

@@ -17,17 +17,21 @@ use Illuminate\Support\Facades\DB;
 final class CommunityRoles
 {
     /**
-     * The admin status of members of a community, known for the length of one callback (see withKnownAdmins), by
-     * community id and user id. Empty outside a callback: the rule then reads the database, as always.
+     * The role of members of a community, known for the length of one callback (see withKnownAdmins), by community id and
+     * user id: null for a person who has no row, as the owner. Empty outside a callback: the rule then reads the database,
+     * as always.
      *
-     * @var array<int, array<int, bool>>
+     * @var array<int, array<int, KnowiiCommunityMemberRole|null>>
      */
-    private static array $knownAdmins = [];
+    private static array $knownRoles = [];
 
     /**
-     * Run the callback with the admin status of the given members of a community already known, so that the check of
-     * many members (the fan-out of a notification, #1475) does not ask the database once per member. The status is
-     * read now, with one query for all the members, and forgotten when the callback ends.
+     * Run the callback with the role of the given members of a community already known, so that the check of many members
+     * (the fan-out of a notification, #1475) does not ask the database once per member. The role is read now, with one
+     * query for all the members, and forgotten when the callback ends.
+     *
+     * The callback only reads: it changes no role and starts no action that does (`tests/Unit/KnownRolesTest.php` holds the
+     * list of the callers).
      *
      * @template TReturn
      *
@@ -38,6 +42,19 @@ final class CommunityRoles
     public static function withKnownAdmins(Community $community, array $userIds, Closure $callback)
     {
         return self::withKnownAdminsIn([$community], $userIds, $callback);
+    }
+
+    /**
+     * The same for the one reader of a page or of an answer. The owner needs no role: nothing is read for them
+     *
+     * @template TReturn
+     *
+     * @param  Closure(): TReturn  $callback
+     * @return TReturn
+     */
+    public static function withKnownReader(User $reader, Community $community, Closure $callback)
+    {
+        return $reader->ownsCommunity($community) ? $callback() : self::withKnownAdmins($community, [$reader->id], $callback);
     }
 
     /**
@@ -53,11 +70,11 @@ final class CommunityRoles
      */
     public static function withKnownAdminsIn(array $communities, array $userIds, Closure $callback)
     {
-        // The status of before of each community to read now, by community id. Nested calls for the same members (a check
+        // The roles of before of each community to read now, by community id. Nested calls for the same members (a check
         // inside a check) do not ask again
         $missing = [];
         foreach ($communities as $community) {
-            $before = self::$knownAdmins[$community->id] ?? null;
+            $before = self::$knownRoles[$community->id] ?? null;
             if ($before === null || array_diff_key(array_flip($userIds), $before) !== []) {
                 $missing[$community->id] = $before;
             }
@@ -66,19 +83,19 @@ final class CommunityRoles
             return $callback();
         }
 
-        $admins = [];
+        $roles = [];
         $rows = DB::table('community_members')->whereIn('community_id', array_keys($missing))->whereIn('user_id', $userIds)->get(['community_id', 'user_id', 'role']);
         foreach ($rows as $row) {
-            if (is_numeric($row->community_id) && is_numeric($row->user_id) && $row->role === KnowiiCommunityMemberRole::Admin->value) {
-                $admins[(int) $row->community_id][(int) $row->user_id] = true;
+            if (is_numeric($row->community_id) && is_numeric($row->user_id) && is_string($row->role)) {
+                $roles[(int) $row->community_id][(int) $row->user_id] = KnowiiCommunityMemberRole::from($row->role);
             }
         }
         foreach ($missing as $communityId => $before) {
             $known = [];
             foreach ($userIds as $userId) {
-                $known[$userId] = $admins[$communityId][$userId] ?? false;
+                $known[$userId] = $roles[$communityId][$userId] ?? null;
             }
-            self::$knownAdmins[$communityId] = $known + ($before ?? []);
+            self::$knownRoles[$communityId] = $known + ($before ?? []);
         }
 
         try {
@@ -86,9 +103,9 @@ final class CommunityRoles
         } finally {
             foreach ($missing as $communityId => $before) {
                 if ($before === null) {
-                    unset(self::$knownAdmins[$communityId]);
+                    unset(self::$knownRoles[$communityId]);
                 } else {
-                    self::$knownAdmins[$communityId] = $before;
+                    self::$knownRoles[$communityId] = $before;
                 }
             }
         }
@@ -96,18 +113,24 @@ final class CommunityRoles
 
     public static function isOwnerOrAdmin(User $user, Community $community): bool
     {
-        $known = self::$knownAdmins[$community->id][$user->id] ?? null;
-        if ($known !== null) {
-            return $user->ownsCommunity($community) || ($known && $user->belongsToCommunity($community));
-        }
-
-        return $user->ownsCommunity($community) || $user->hasCommunityRole($community, KnowiiCommunityMemberRole::Admin);
+        return $user->ownsCommunity($community) || self::has($user, $community, KnowiiCommunityMemberRole::Admin);
     }
 
     public static function allows(User $user, Community $community, KnowiiModeratorPermission $permission): bool
     {
+        // What the moderators can do is on the community: the role is read only when it decides
         return self::isOwnerOrAdmin($user, $community)
-            || ($user->hasCommunityRole($community, KnowiiCommunityMemberRole::Moderator) && $community->moderatorsCan($permission));
+            || ($community->moderatorsCan($permission) && self::has($user, $community, KnowiiCommunityMemberRole::Moderator));
+    }
+
+    /**
+     * Whether a member has this role: the known one inside a callback of `withKnownAdmins`, else the one of the database
+     */
+    private static function has(User $user, Community $community, KnowiiCommunityMemberRole $role): bool
+    {
+        return array_key_exists($user->id, self::$knownRoles[$community->id] ?? [])
+            ? self::$knownRoles[$community->id][$user->id] === $role && $user->belongsToCommunity($community)
+            : $user->hasCommunityRole($community, $role);
     }
 
     /**

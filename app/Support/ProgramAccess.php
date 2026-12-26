@@ -69,15 +69,15 @@ final class ProgramAccess
 
     /**
      * Whether the pages of the community show the way to its programs (#1862): a program is there for the member. The people
-     * who write the programs always have it. One query while a program is published; the role is read only without one
+     * who write the programs always have it, without a query for the programs
      */
     public static function showsPrograms(User $member, Community $community): bool
     {
         $gate = Gate::forUser($member);
 
         return $gate->allows('viewAny', [Program::class, $community])
-            && ($community->programs()->where('state', KnowiiProgramState::Published)->exists()
-                || $gate->allows('manage', [Program::class, $community]));
+            && ($gate->allows('manage', [Program::class, $community])
+                || $community->programs()->where('state', KnowiiProgramState::Published)->exists());
     }
 
     /**
