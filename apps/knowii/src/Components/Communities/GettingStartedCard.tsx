@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
-import type { Community, GettingStarted, GettingStartedStep, SpaceType } from '@knowii/common';
+import type { Community, GettingStarted, GettingStartedStep } from '@knowii/common';
 import {
   COMMUNITY_ABOUT_URL,
   COMMUNITY_URL,
@@ -33,7 +33,6 @@ export interface GettingStartedCardProps {
 /**
  * The types of space where a member writes a post or a message: only these get the link of the step "first post"
  */
-const FIRST_POST_SPACE_TYPES: readonly SpaceType[] = ['discussion', 'chat'];
 
 /**
  * The card to show after the props of the page loaded again. The page load that finds every step done stores it, so the next
@@ -275,9 +274,14 @@ export function GettingStartedCard({ card: loaded, community: pageCommunity }: G
         return {
           id: step.key,
           done: step.done,
-          label: GETTING_STARTED_WORDS.firstPost,
-          help: GETTING_STARTED_WORDS.firstPostHelp,
-          href: landing?.can_contribute && FIRST_POST_SPACE_TYPES.includes(landing.type) ? landingHref : undefined,
+          // Without a space that takes a post, the words name what the member can do in the others
+          ...(step.space
+            ? {
+                label: GETTING_STARTED_WORDS.firstPost,
+                help: GETTING_STARTED_WORDS.firstPostHelp,
+                href: route(SPACE_URL, { communitySlug: community.slug, spaceSlug: step.space.slug }),
+              }
+            : { label: GETTING_STARTED_WORDS.firstComment, help: GETTING_STARTED_WORDS.firstCommentHelp }),
         };
     }
   };

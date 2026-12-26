@@ -44,7 +44,8 @@ class GettingStartedApiController extends Controller
      * community has one that the member reads; `program`: a start of a program that the managers marked "Start here", only
      * when there is one; `first_post`: a post, a comment or a message in the community) and `done`.
      * The step `landing_space` holds the `space` (`cuid`, `name`, `slug`, `type`, and `can_contribute`: whether the member may
-     * write there). The step `program` holds the number of these `programs`, and the `program` (`cuid`, `title`, `slug`) when
+     * write there). The step `first_post` holds the same `space` when there is one: the landing space, else the first
+     * discussion or chat space that takes a post or a message of the member. The step `program` holds the number of these `programs`, and the `program` (`cuid`, `title`, `slug`) when
      * there is one, both with the ability `programs:read` only. `done_count`, `total` and `all_done` count the steps as they are now. It writes nothing: a client stores
      * `done` with the `PATCH`. Members only (403); 404 for a member without a card (the owner, a member from before the
      * card).

@@ -120,30 +120,25 @@ describe('the "Getting started" card on the community home (#1398, design 6.2)',
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
     expect(screen.getByText('1 of 2 done')).toBeInTheDocument();
     expect(screen.getByText('Write your first post or message')).toBeInTheDocument();
-    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(screen.getAllByRole('link')).toHaveLength(2);
     expect(await violations()).toEqual([]);
   });
 
-  it.each([
-    ['discussion', true, true],
-    ['chat', true, true],
-    ['discussion', false, false],
-    ['chat', false, false],
-    ['pages', true, false],
-    ['course', true, false],
-    ['resources', true, false],
-    ['events', true, false],
-    ['link', true, false],
-  ] as const)('the first post in a %s space (may write: %s) has a link: %s', (type, can_contribute, linked) => {
-    render(home(gettingStartedFixture({}, { space: { type, can_contribute } })));
+  it('leads the first post to the space that the server gives, whatever the landing space takes', () => {
+    render(home(gettingStartedFixture({}, { space: { type: 'pages' }, postSpace: { name: 'Talk', slug: 'talk', type: 'chat' } })));
 
-    const link = screen.queryByRole('link', { name: 'Write your first post or message' });
-    if (linked) {
-      expect(link).toHaveAttribute('href', '/spaces.show/garden/welcome');
-    } else {
-      expect(link).toBeNull();
-      expect(screen.getByText('Write your first post or message')).toBeInTheDocument();
-    }
+    expect(screen.getByRole('link', { name: 'Read Welcome' })).toHaveAttribute('href', '/spaces.show/garden/welcome');
+    expect(screen.getByRole('link', { name: 'Write your first post or message' })).toHaveAttribute('href', '/spaces.show/garden/talk');
+  });
+
+  it('has other words, and no link, when no space takes a post of the member', async () => {
+    render(home(gettingStartedFixture({}, { postSpace: null })));
+
+    expect(screen.queryByText('Write your first post or message')).toBeNull();
+    const step = screen.getByText('Write your first comment or message').closest('li') as HTMLElement;
+    expect(step).toHaveTextContent('Under a resource or an event, or to another member.');
+    expect(within(step).queryByRole('link')).toBeNull();
+    expect(await violations()).toEqual([]);
   });
 
   it('hides the card with one request: a status line takes its place and the focus', async () => {
