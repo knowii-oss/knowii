@@ -280,6 +280,10 @@ test('the export holds the programs that the member started and their marks, and
         }
     }
     ProgramEnrolment::query()->create(['user_id' => $f['member']->id, 'community_id' => $f['community']->id, 'program_id' => $draft->id, 'started_at' => now(), 'last_activity_at' => now()]);
+    $link = ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($draft)->create())->create(['title' => 'The next plan']);
+    ProgramMark::query()->create(['user_id' => $f['member']->id, 'community_id' => $f['community']->id, 'program_step_id' => $link->id, 'marked_at' => now()]);
+    $lesson = Page::factory()->inSpace(Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Groups, 'slug' => 'the-closed-course']))->create(['title' => 'The closed lesson']);
+    LessonProgress::query()->create(['user_id' => $f['member']->id, 'community_id' => $f['community']->id, 'space_id' => $lesson->space_id, 'page_id' => $lesson->id, 'completed_at' => now()]);
 
     $files = runUserExport($f['member']);
     $activity = json_decode($files['activity.json'], true);
@@ -290,7 +294,13 @@ test('the export holds the programs that the member started and their marks, and
         // A draft: the words of the managers stay with them
         ->and($activity['programs'][1])->toMatchArray(['program' => $draft->cuid, 'program_title' => null, 'completed_at' => null])
         ->and(array_map(static fn (array $row): array => [$row['page'], $row['step'], $row['title']], $activity['program_marks']))
-        ->toBe([[$open->cuid, null, 'The open guide'], [$closed->cuid, null, null], [null, $step->cuid, 'The video']])
+        ->toBe([[$open->cuid, null, 'The open guide'], [$closed->cuid, null, null], [null, $step->cuid, 'The video'], [null, $link->cuid, null]])
+        ->and(array_column($activity['program_marks'], 'space_slug'))->toBe([$open->space->slug, null])
+        ->and($activity['program_marks'][1])->toMatchArray(['space' => $closed->space->cuid, 'space_slug' => null])
+        // A place that the member cannot read any more: the cuid, without a word of it
+        ->and($activity['lessons_done'])->toHaveCount(1)
+        ->and($activity['lessons_done'][0])->toMatchArray(['space' => $lesson->space->cuid, 'space_slug' => null, 'page' => $lesson->cuid, 'page_title' => null])
+        ->and($files['activity.json'])->not->toContain('The next plan')->not->toContain('the-closed-course')
         ->and($files['activity.json'])->not->toContain('2025-03-02T05')->not->toContain('The plan of the managers')
         ->and($files['README.txt'])->toContain('the programs that you started');
 });

@@ -19,18 +19,23 @@ use Illuminate\Support\Facades\DB;
 final class DoneItems
 {
     /**
-     * Mark these items as done. An item that is done already keeps its date
+     * Mark these items as done. An item that is done already keeps its date. A page that somebody deleted meanwhile is left
+     * out
      *
      * @param  list<Page>  $lessons  Pages of a course space
      * @param  list<int>  $pageIds  Pages of another space
-     * @param  list<int>  $stepIds  Steps of web addresses
+     * @param  list<int>  $stepIds  Steps of web addresses. The caller holds their programs (ProgramLocks), so they stay
+     * @return list<int> The ids of the pages, lessons too, that are done now
      */
-    public static function add(User $user, int $communityId, array $lessons, array $pageIds = [], array $stepIds = []): void
+    public static function add(User $user, int $communityId, array $lessons, array $pageIds = [], array $stepIds = []): array
     {
-        DB::transaction(static function () use ($user, $communityId, $lessons, $pageIds, $stepIds): void {
+        return DB::transaction(static function () use ($user, $communityId, $lessons, $pageIds, $stepIds): array {
             ProgramLocks::member($user, $communityId);
             $lessonIds = array_map(static fn (Page $lesson): int => $lesson->id, $lessons);
             $programs = ProgramLocks::startedWith($user, [...$lessonIds, ...$pageIds], $stepIds);
+            $left = ProgramLocks::pages([...$lessonIds, ...$pageIds]);
+            $lessons = array_values(array_filter($lessons, static fn (Page $lesson): bool => in_array($lesson->id, $left, true)));
+            $pageIds = array_values(array_intersect($pageIds, $left));
 
             $at = now()->startOfSecond();
             $owner = ['user_id' => $user->id, 'community_id' => $communityId];
@@ -48,7 +53,9 @@ final class DoneItems
             }
 
             ProgramCompletion::settle($user, $programs, $at);
-        });
+
+            return $left;
+        }, ProgramLocks::ATTEMPTS);
     }
 
     /**
@@ -73,6 +80,6 @@ final class DoneItems
             $marks->delete();
 
             ProgramCompletion::takeBack($user, $programs, array_values($moments->all()));
-        });
+        }, ProgramLocks::ATTEMPTS);
     }
 }

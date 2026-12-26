@@ -11,6 +11,7 @@ use App\Contracts\Notifications\TracksSpaceVisits;
 use App\Contracts\Posts\DeletesPosts;
 use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiGettingStartedState;
 use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
@@ -753,6 +754,15 @@ test('the step of the programs is there only when a published one is marked "Sta
     expect($step()['done'])->toBeFalse();
     $start($second, $this->person);
     expect($step()['done'])->toBeTrue();
+});
+
+test('the step of the programs is never there in a personal community (#1864)', function () {
+    cardJoin();
+    Program::factory()->published()->create(['community_id' => $this->community->id, 'start_here_for' => 'You are new']);
+    expect(array_keys(cardSteps()))->toContain('program');
+
+    $this->community->forceFill(['visibility' => KnowiiCommunityVisibility::Personal])->save();
+    expect(array_keys(cardSteps()))->not->toContain('program');
 });
 
 test('a token reads which program the step is about with programs:read only (#1864)', function (array $abilities, array $keys) {

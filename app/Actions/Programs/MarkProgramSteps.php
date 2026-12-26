@@ -22,6 +22,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 
 /**
@@ -49,7 +50,8 @@ class MarkProgramSteps implements MarksProgramSteps
             if ($step->view?->isOpen !== true) {
                 throw new AuthorizationException(self::CLOSED);
             }
-            self::add($user, $stored, [$step]);
+            // Somebody deleted its page meanwhile
+            self::add($user, $stored, [$step]) !== [] || self::noStep($stepCuid);
 
             return [$stepCuid];
         });
@@ -74,9 +76,8 @@ class MarkProgramSteps implements MarksProgramSteps
     {
         return self::ofStarted($user, $program, static function (Program $stored) use ($user, $stageCuid): array {
             $steps = array_values(self::stage($stored, $stageCuid)->steps->filter(static fn (ProgramStep $step): bool => $step->required && $step->view?->isOpen === true && $step->isDone !== true)->all());
-            self::add($user, $stored, $steps);
 
-            return array_map(static fn (ProgramStep $step): string => $step->cuid, $steps);
+            return array_map(static fn (ProgramStep $step): string => $step->cuid, self::add($user, $stored, $steps));
         });
     }
 
@@ -106,6 +107,10 @@ class MarkProgramSteps implements MarksProgramSteps
         return DB::transaction(static function () use ($user, $program, $change): array {
             ProgramLocks::member($user, $program->community_id);
             $stored = ProgramLocks::program($program);
+            // As it is stored now: a manager can take the program back to a draft meanwhile
+            if (! Gate::forUser($user)->allows('view', $stored)) {
+                throw (new ModelNotFoundException)->setModel(Program::class, [$stored->cuid]);
+            }
             ProgramPaths::load($user, new Collection([$stored]), false);
             if ($stored->progress?->startedAt === null) {
                 throw new BusinessException(self::START_FIRST);
@@ -115,15 +120,16 @@ class MarkProgramSteps implements MarksProgramSteps
             ProgramEnrolment::query()->where('user_id', $user->id)->where('program_id', $stored->id)->update(['last_activity_at' => now()]);
 
             return $result;
-        });
+        }, ProgramLocks::ATTEMPTS);
     }
 
     /**
      * @param  list<ProgramStep>  $steps  Open steps
+     * @return list<ProgramStep> Without the ones whose page somebody deleted meanwhile
      *
      * @throws AuthorizationException
      */
-    private static function add(User $user, Program $program, array $steps): void
+    private static function add(User $user, Program $program, array $steps): array
     {
         self::ensureTokenMarks($user, $steps);
         $lessons = [];
@@ -138,7 +144,9 @@ class MarkProgramSteps implements MarksProgramSteps
             }
         }
 
-        DoneItems::add($user, $program->community_id, $lessons, $pages, $links);
+        $left = DoneItems::add($user, $program->community_id, $lessons, $pages, $links);
+
+        return array_values(array_filter($steps, static fn (ProgramStep $step): bool => $step->page_id === null || in_array($step->page_id, $left, true)));
     }
 
     /**

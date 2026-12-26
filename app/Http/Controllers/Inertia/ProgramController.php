@@ -88,7 +88,7 @@ class ProgramController extends Controller
                 // The managers can take the last open step out: the program is then complete without a mark (#1864)
                 $progress = $program->progress;
                 if (self::isVisit($request) && $progress?->startedAt !== null && $progress->completedAt === null && $progress->isComplete($program)) {
-                    ProgramCompletion::settleNow($reader, $program->id);
+                    ProgramCompletion::settleNow($reader, $program);
                     ProgramProgress::load($reader, $programs);
                 }
 

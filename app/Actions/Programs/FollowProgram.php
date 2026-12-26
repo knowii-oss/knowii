@@ -44,8 +44,8 @@ class FollowProgram implements FollowsPrograms
                 'last_activity_at' => now(),
             ]);
             // What the person did before counts at once
-            ProgramCompletion::settleNow($user, $stored->id);
-        });
+            ProgramCompletion::settle($user, [$stored->id], now());
+        }, ProgramLocks::ATTEMPTS);
     }
 
     final public function leave(User $user, Program $program, bool $forget): void
@@ -58,7 +58,7 @@ class FollowProgram implements FollowsPrograms
             if ($forget) {
                 self::forget($user, $stored);
             }
-        });
+        }, ProgramLocks::ATTEMPTS);
     }
 
     final public function next(User $user, Program $program, bool $opens): ?ProgramStep
@@ -77,7 +77,7 @@ class FollowProgram implements FollowsPrograms
             }
 
             return $step;
-        });
+        }, ProgramLocks::ATTEMPTS);
     }
 
     private static function nextOf(User $user, Program $program): ?ProgramStep

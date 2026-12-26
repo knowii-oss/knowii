@@ -10,6 +10,7 @@ use App\Contracts\Programs\UpdatesPrograms;
 use App\Enums\KnowiiProgramState;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
+use App\Exceptions\ProgressQueryException;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Community;
 use App\Models\LessonProgress;
@@ -22,7 +23,11 @@ use App\Models\ProgramStep;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\ProgramCompletion;
 use App\Support\RunningPrograms;
+use Illuminate\Database\ConcurrencyErrorDetector;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -218,6 +223,25 @@ test('a leave can forget the marks: not the lessons, and not a page of another p
         ->and(ProgramMark::query()->where('user_id', $this->c['admin']->id)->pluck('page_id')->all())->toBe([$page->page_id]);
 });
 
+test('a person who started a program leaves it whatever its state, and it stays unknown to everybody else', function (KnowiiProgramState $state) {
+    $page = progressStep('page');
+    progressStart();
+    progressMark($page);
+    $this->program->update(['state' => $state]);
+
+    if ($state === KnowiiProgramState::Draft) {
+        progressCall('DELETE', '/enrolment', role: 'moderator')->assertNotFound();
+        foreach ([['GET', ''], ['PUT', '/enrolment'], ['PUT', '/steps/'.$page->cuid.'/mark'], ['DELETE', '/steps/'.$page->cuid.'/mark'], ['PUT', '/stages/'.$this->stage->cuid.'/marks']] as [$method, $rest]) {
+            progressCall($method, $rest)->assertNotFound();
+        }
+    }
+    progressCall('DELETE', '/enrolment', ['forget' => true])->assertNoContent();
+    expect(ProgramEnrolment::query()->count())->toBe(0)->and(ProgramMark::query()->count())->toBe(0);
+    if ($state === KnowiiProgramState::Draft) {
+        progressCall('DELETE', '/enrolment')->assertNotFound();
+    }
+})->with([KnowiiProgramState::Draft, KnowiiProgramState::Published, KnowiiProgramState::Archived]);
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The marks
 // ---------------------------------------------------------------------------------------------------------------------
@@ -312,16 +336,19 @@ test('"I know this already" marks the required steps that are open and not done 
     $other = progressStep('page', stage: ProgramStage::factory()->ofProgram($this->program)->create(['position' => 1]));
     progressStart();
     progressMark($before);
+    progressMark($other);
 
     $answer = progressCall('PUT', '/stages/'.$this->stage->cuid.'/marks')->assertOk();
     $marked = $answer->json('metadata.marked');
     expect($marked)->toBe([$page->cuid, $lesson->cuid, $link->cuid])
         ->and(array_column($answer->json('data.stages.0.steps'), 'done', 'cuid'))->toBe([$before->cuid => true, $page->cuid => true, $lesson->cuid => true, $link->cuid => true, $optional->cuid => false, $closed->cuid => false])
-        ->and($answer->json('data.stages.1.steps.0'))->toMatchArray(['cuid' => $other->cuid, 'done' => false])
+        ->and($answer->json('data.stages.1.steps.0'))->toMatchArray(['cuid' => $other->cuid, 'done' => true])
         ->and(progressCall('PUT', '/stages/'.$this->stage->cuid.'/marks')->json('metadata.marked'))->toBe([]);
 
     $steps = progressCall('DELETE', '/stages/'.$this->stage->cuid.'/marks', ['steps' => [...$marked, 'a-step-that-left', $other->cuid]])->assertOk()->json('data.stages.0.steps');
     expect(array_column($steps, 'done'))->toBe([true, false, false, false, false, false]);
+    // The step of another stage keeps its mark
+    expect(progressNow()['done'])->toBe(2);
     progressCall('DELETE', '/stages/'.$this->stage->cuid.'/marks')->assertStatus(400);
 });
 
@@ -470,8 +497,7 @@ test('a start of a program whose steps are all done completes it at once', funct
 });
 
 test('a closed step that is left keeps the program open, and a draft waits for its publication', function () {
-    $page = progressStep('page');
-    $closed = progressStep('closed');
+    [$page, $closed] = [progressStep('lesson'), progressStep('closed')];
     progressStart();
     progressMark($page);
     expect(progressEnrolment()->completed_at)->toBeNull()
@@ -480,7 +506,7 @@ test('a closed step that is left keeps the program open, and a draft waits for i
     // The managers take it out while the program is a draft: the page says it after the publication
     $this->program->update(['state' => KnowiiProgramState::Draft]);
     $closed->delete();
-    app(MarksProgramSteps::class)->mark($this->c['member'], $this->program, $page->cuid);
+    app(TracksLessonProgress::class)->complete($this->c['member'], $page->page);
     expect(progressEnrolment()->completed_at)->toBeNull();
     $this->program->update(['state' => KnowiiProgramState::Published]);
     progressCall('GET')->assertOk();
@@ -509,6 +535,48 @@ test('a later change of the program keeps the day, and says how many steps are n
     progressUnmark($new);
     expect(progressNow()['completed_at'])->toBe($day);
 });
+
+test('only a step that came after the start is new', function () {
+    progressStep('page');
+    progressStart();
+    $this->travel(1)->minutes();
+    progressStep('page', ['created_at' => now()]);
+
+    expect(array_column(progressCall('GET')->json('data.stages.0.steps'), 'is_new'))->toBe([false, true])
+        ->and(array_column(progressCall('GET', role: 'admin')->json('data.stages.0.steps'), 'is_new'))->toBe([false, false]);
+});
+
+test('a page counts by its mark and a lesson by its own progress, never by the other one', function (string $target) {
+    $step = progressStep($target);
+    $owner = ['user_id' => $this->c['member']->id, 'community_id' => $this->community->id, 'page_id' => $step->page_id];
+    // The managers changed the type of the space after the person did it
+    $target === 'page'
+        ? LessonProgress::query()->create([...$owner, 'space_id' => $step->page->space_id, 'completed_at' => now()])
+        : ProgramMark::query()->create([...$owner, 'marked_at' => now()]);
+    progressStart();
+
+    expect(progressNow())->toMatchArray(['done' => 0, 'completed_at' => null, 'next_step' => $step->cuid]);
+    progressMark($step);
+    expect(progressNow())->toMatchArray(['done' => 1, 'completed_at' => now()->toJSON()]);
+})->with(['page', 'lesson']);
+
+test('a program without a step that counts is never complete', function () {
+    $optional = progressStep('page', ['required' => false]);
+    progressStart();
+    progressMark($optional);
+
+    expect(progressEnrolment()->completed_at)->toBeNull();
+});
+
+test('after a day an undo takes the mark away and the completion stays', function (int $seconds, bool $isBack) {
+    $page = progressStep('page');
+    progressStart();
+    progressMark($page);
+    $this->travel($seconds)->seconds();
+    progressUnmark($page);
+
+    expect(progressEnrolment()->completed_at === null)->toBe($isBack)->and(ProgramMark::query()->count())->toBe(0);
+})->with([[86399, true], [86400, false]]);
 
 test('the person takes the completion back with the mark that made it, and with no other one', function (string $way) {
     [$first, $last] = [progressStep('page'), progressStep('lesson')];
@@ -579,6 +647,114 @@ test('a start, a mark, "Continue" and a leave write no log line, send no live ev
     expect($lines)->toBe([])->and($events)->toBe([])->and(DB::table('programs')->where('id', $this->program->id)->first())->toEqual($row);
 });
 
+test('each change of one person leaves the rows of the others, and their own rows of another community, as they are', function () {
+    [$page, $lesson, $link] = [progressStep('page'), progressStep('lesson'), progressStep('link')];
+    // The person is in a second community too, with a program that runs and a mark that no program holds
+    $second = communityWithMembers()['community'];
+    $second->users()->attach($this->c['member'], ['role' => 'member']);
+    $elsewhere = Program::factory()->published()->create(['community_id' => $second->id]);
+    $links = ProgramStep::factory()->count(2)->inStage(ProgramStage::factory()->ofProgram($elsewhere)->create())->sequence(['position' => 0], ['position' => 1])->create();
+    progressStart($elsewhere);
+    app(MarksProgramSteps::class)->mark($this->c['member'], $elsewhere, $links[0]->cuid);
+    $orphan = Page::factory()->inSpace(Space::factory()->create(['community_id' => $second->id, 'type' => KnowiiSpaceType::Pages]))->create();
+    ProgramMark::query()->create(['user_id' => $this->c['member']->id, 'community_id' => $second->id, 'page_id' => $orphan->id, 'marked_at' => now()]);
+    // And runs another program of this community
+    $beside = Program::factory()->published()->create(['community_id' => $this->community->id]);
+    ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($beside)->create())->create();
+    progressStart($beside);
+    // One person did a part, and one completes the program in the same second as the person of the test
+    progressStart(role: 'admin');
+    array_map(fn (ProgramStep $step) => progressMark($step, 'admin'), [$page, $lesson]);
+    progressStart(role: 'owner');
+    array_map(fn (ProgramStep $step) => progressMark($step, 'owner'), [$page, $lesson]);
+
+    // And one did every step while the managers changed the path: their own next page load says that it is complete
+    progressStart(role: 'moderator');
+    array_map(fn (ProgramStep $step) => progressMark($step, 'moderator'), [$page, $lesson, $link]);
+    progressEnrolment('moderator')->update(['completed_at' => null]);
+
+    $others = fn (): array => array_map(fn (string $table): array => DB::table($table)->orderBy('id')->get()
+        ->reject(fn (stdClass $row): bool => $row->user_id === $this->c['member']->id && $row->community_id === $this->community->id && ($row->program_id ?? null) !== $beside->id)
+        ->map(fn (stdClass $row): array => (array) $row)->values()->all(), ['program_enrolments', 'program_marks', 'lesson_progress']);
+    $follows = app(FollowsPrograms::class);
+    $marks = app(MarksProgramSteps::class);
+    $me = $this->c['member'];
+    $before = $others();
+    expect(array_map(count(...), $before))->toBe([5, 6, 3]);
+
+    foreach ([
+        'start' => fn () => $follows->start($me, $this->program),
+        'Continue' => fn () => $follows->next($me, $this->program, true),
+        'mark a page' => fn () => progressMark($page),
+        'mark a lesson' => fn () => progressMark($lesson),
+        'undo a page' => fn () => progressUnmark($page),
+        'undo a lesson' => fn () => progressUnmark($lesson),
+        'mark the stage' => fn () => $marks->markStage($me, $this->program, $this->stage->cuid),
+        'undo the stage' => fn () => $marks->unmarkStage($me, $this->program, $this->stage->cuid, ['steps' => [$page->cuid, $lesson->cuid, $link->cuid]]),
+        'complete' => fn () => $marks->markStage($me, $this->program, $this->stage->cuid),
+        'somebody completes in the same second' => function () use ($link, $others, &$before) {
+            progressMark($link, 'owner');
+            expect(progressEnrolment('owner')->completed_at)->not->toBeNull()->and(progressEnrolment('owner')->completed_at)->toEqual(progressEnrolment()->completed_at);
+            $before = $others();
+        },
+        'take the completion back' => fn () => progressUnmark($link),
+        'a page load' => fn () => ProgramCompletion::settleNow($me, $this->program),
+        'leave' => fn () => $follows->leave($me, $this->program, false),
+        'start again' => fn () => $follows->start($me, $this->program),
+        'leave and forget' => fn () => $follows->leave($me, $this->program, true),
+    ] as $name => $change) {
+        if ($name !== 'somebody completes in the same second') {
+            $this->travel(1)->minutes();
+        }
+        $change();
+        expect($others())->toBe($before, $name);
+    }
+});
+
+test('an error of a query on a progress has no values and no address of a person in the log', function () {
+    $file = storage_path('logs/progress-error-'.getmypid().'.log');
+    config()->set(['logging.channels.progress_error' => ['driver' => 'single', 'path' => $file], 'logging.default' => 'progress_error']);
+    $words = '';
+    foreach ([
+        fn () => ProgramMark::query()->insertOrIgnore([['user_id' => 424242, 'community_id' => 515151, 'page_id' => 616161, 'program_step_id' => null, 'marked_at' => now()]]),
+        fn () => LessonProgress::query()->where('user_id', 424242)->whereRaw('no_column = ?', [616161])->get(),
+        fn () => ProgramEnrolment::query()->where('user_id', 424242)->whereRaw('no_column = ?', [616161])->update(['completed_at' => null]),
+    ] as $query) {
+        try {
+            // A savepoint: the failed query does not stop the transaction of the test
+            DB::transaction($query);
+            $this->fail('The query did not fail');
+        } catch (QueryException $e) {
+            report($e);
+            // As a failed job keeps it
+            $words .= $e;
+        }
+    }
+    $log = (string) file_get_contents($file);
+    unlink($file);
+
+    expect($log)->toContain('SQLSTATE[23503]')->toContain('SQLSTATE[42703]');
+    foreach ([$log, $words] as $text) {
+        expect($text)->not->toMatch('/424242|515151|616161|no_column|insert into|update "|select \\*/i');
+    }
+    // Another error keeps its words
+    expect(fn () => DB::transaction(fn () => DB::select('select no_column from users where id = ?', [424242])))->toThrow(QueryException::class, 'no_column');
+});
+
+test('a deadlock on a progress keeps the words that start the transaction again', function () {
+    $deadlock = new class('SQLSTATE[40P01]: Deadlock detected: 7 ERROR:  deadlock detected') extends PDOException
+    {
+        protected $code = '40P01';
+    };
+    $error = new QueryException('pgsql', 'insert into "program_marks" ("user_id") values (?)', [424242], $deadlock);
+
+    $clean = ProgressQueryException::without($error);
+    expect(ProgressQueryException::isAbout($error))->toBeTrue()
+        ->and($clean->getCode())->toBe('40P01')
+        ->and($clean->getMessage())->toContain('deadlock detected')->not->toContain('424242')
+        ->and((new ConcurrencyErrorDetector)->causedByConcurrencyError($clean))->toBeTrue();
+});
+
 test('an answer to a manager is the same whether somebody started the program or not', function (string $change) {
     $page = progressStep('page');
     progressStep('page');
@@ -634,6 +810,33 @@ test('the home shows the program that the person used last, while a step is ther
     expect($home())->toBeNull();
 });
 
+test('the home looks at an earlier program when the last ones wait for a manager, and never at a completed one or one of another community', function () {
+    $second = communityWithMembers()['community'];
+    $second->users()->attach($this->c['member'], ['role' => 'member']);
+    $run = function (Community $community, string $target): Program {
+        $program = Program::factory()->published()->create(['community_id' => $community->id]);
+        progressStep($target, stage: ProgramStage::factory()->ofProgram($program)->create());
+        $this->travel(1)->minutes();
+        progressStart($program);
+
+        return $program;
+    };
+    $running = $run($this->community, 'page');
+    $run($this->community, 'closed');
+    $run($this->community, 'closed');
+    $latest = fn (): ?string => RunningPrograms::latest(User::findOrFail($this->c['member']->id), Community::findOrFail($this->community->id))?->cuid;
+    expect($latest())->toBe($running->cuid);
+
+    $run($second, 'link');
+    expect($latest())->toBe($running->cuid);
+
+    // A completed program with a new step is complete
+    $completed = $run($this->community, 'link');
+    progressMark($completed->stages()->sole()->steps()->sole());
+    progressStep('page', stage: $completed->stages()->sole());
+    expect($latest())->toBe($running->cuid);
+});
+
 test('the home of a person without a program costs one more query', function () {
     $member = User::findOrFail($this->c['member']->id);
     DB::enableQueryLog();
@@ -686,29 +889,33 @@ test('a deleted program takes the starts, and the marks on a page that no progra
 // The locks
 // ---------------------------------------------------------------------------------------------------------------------
 
-test('each change of a progress takes its locks in one order: community, membership, programs, enrolments, then the item', function (string $change, array $expected) {
+test('each change of a progress takes its locks in one order: community, person, programs, pages, then the item', function (string $change, array $expected, string $role) {
     $lesson = progressStep('lesson');
     $page = progressStep('page');
     $twin = Program::factory()->published()->create(['community_id' => $this->community->id]);
     ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($twin)->create())->toPage($page->page)->create();
-    progressStart($twin);
+    progressStart($twin, $role);
     if ($change !== 'start') {
-        progressStart();
+        progressStart(role: $role);
     }
     if (str_starts_with($change, 'un')) {
-        progressMark($page);
+        progressMark($page, $role);
     }
-    $member = User::findOrFail($this->c['member']->id);
+    $member = User::findOrFail($this->c[$role]->id);
     $program = Program::query()->with('community')->findOrFail($this->program->id);
 
     $locks = [];
     DB::listen(function ($query) use (&$locks) {
         $name = match (1) {
             preg_match('/from "communities" .* for key share$/', $query->sql) => 'community',
-            preg_match('/from "community_members" .* for key share$/', $query->sql) => 'membership',
+            preg_match('/from "community_members" .* for no key update$/', $query->sql) => 'membership',
+            preg_match('/from "users" .* for no key update$/', $query->sql) => 'account',
             preg_match('/from "programs" .* for share$/', $query->sql) => 'programs',
-            preg_match('/from "program_enrolments" .* for update$/', $query->sql), preg_match('/^(insert into|update|delete from) "program_enrolments"/', $query->sql) => 'enrolments',
+            preg_match('/from "spaces" .* order by "id" asc for key share$/', $query->sql) => 'spaces',
+            preg_match('/from "pages" .* order by "id" asc for key share$/', $query->sql) => 'pages',
             preg_match('/^(insert into|delete from) "(program_marks|lesson_progress)"/', $query->sql) => 'item',
+            preg_match('/^(insert into|update|delete from) "program_enrolments"/', $query->sql) => 'enrolment',
+            preg_match('/ for (update|no key update|share|key share)$/', $query->sql) => 'another lock',
             default => null,
         };
         if ($name !== null && ! in_array($name, $locks, true)) {
@@ -722,18 +929,104 @@ test('each change of a progress takes its locks in one order: community, members
         'mark' => app(MarksProgramSteps::class)->mark($member, $program, $page->cuid),
         'mark a stage' => app(MarksProgramSteps::class)->markStage($member, $program, $this->stage->cuid),
         'unmark' => app(MarksProgramSteps::class)->unmark($member, $program, $page->cuid),
+        'a page load' => ProgramCompletion::settleNow($member, $program),
         'the page of the lesson' => app(TracksLessonProgress::class)->complete($member, $lesson->page),
     };
 
-    expect($locks)->toBe($expected);
+    expect($locks)->toBe(['community', $role === 'owner' ? 'account' : 'membership', 'programs', ...$expected]);
 })->with([
-    ['start', ['community', 'membership', 'programs', 'enrolments']],
-    ['continue', ['community', 'membership', 'programs', 'enrolments']],
-    ['leave', ['community', 'membership', 'programs', 'enrolments', 'item']],
-    ['mark', ['community', 'membership', 'programs', 'enrolments', 'item']],
-    ['mark a stage', ['community', 'membership', 'programs', 'enrolments', 'item']],
-    ['unmark', ['community', 'membership', 'programs', 'enrolments', 'item']],
-    ['the page of the lesson', ['community', 'membership', 'programs', 'enrolments', 'item']],
+    ['start', ['enrolment']],
+    ['continue', ['enrolment']],
+    ['leave', ['enrolment', 'item']],
+    ['mark', ['spaces', 'pages', 'item', 'enrolment']],
+    ['mark a stage', ['spaces', 'pages', 'item', 'enrolment']],
+    ['unmark', ['item', 'enrolment']],
+    ['a page load', ['enrolment']],
+    ['the page of the lesson', ['spaces', 'pages', 'item', 'enrolment']],
+])->with(['member', 'owner']);
+
+test('the programs of a mark are locked in the order of the id', function () {
+    $page = progressStep('page');
+    $twin = Program::factory()->published()->create(['community_id' => $this->community->id]);
+    ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($twin)->create())->toPage($page->page)->create();
+    progressStart();
+    progressStart($twin);
+    $sql = [];
+    DB::listen(function ($query) use (&$sql) {
+        $sql[] = $query->sql;
+    });
+    progressMark($page);
+
+    expect(preg_grep('/from "programs" .* in \\(.* order by "id" asc for share$/', $sql))->toHaveCount(1);
+});
+
+test('a mark reads the program again under its lock', function () {
+    [$page, $gone] = [progressStep('page'), progressStep('page')];
+    progressStart();
+    $asRead = Program::query()->with('community')->findOrFail($this->program->id);
+    $gone->delete();
+    expect(fn () => app(MarksProgramSteps::class)->mark($this->c['member'], $asRead, $gone->cuid))->toThrow(ModelNotFoundException::class);
+    $this->program->update(['state' => KnowiiProgramState::Draft]);
+    expect(fn () => app(MarksProgramSteps::class)->mark($this->c['member'], $asRead, $page->cuid))->toThrow(ModelNotFoundException::class)
+        ->and(ProgramMark::query()->count())->toBe(0);
+});
+
+test('a page that somebody deletes during the mark is not found, and the rest of a stage is marked', function (string $target, string $way) {
+    [$gone, $stays] = [progressStep($target), progressStep('page')];
+    progressStart();
+    $isDeleted = false;
+    // After the read of the path, before the locks of the pages
+    DB::listen(function ($query) use (&$isDeleted, $gone) {
+        if (! $isDeleted && preg_match('/from "programs" .*"program_enrolments".* for share$/', $query->sql) === 1) {
+            $isDeleted = true;
+            DB::table('pages')->where('id', $gone->page_id)->delete();
+        }
+    });
+
+    if ($way === 'the stage') {
+        progressCall('PUT', '/stages/'.$this->stage->cuid.'/marks')->assertOk()->assertJsonPath('metadata.marked', [$stays->cuid]);
+    } else {
+        $way === 'the step'
+            ? progressCall('PUT', '/steps/'.$gone->cuid.'/mark')->assertNotFound()
+            : expect(fn () => app(TracksLessonProgress::class)->complete($this->c['member'], $gone->page))->toThrow(ModelNotFoundException::class);
+    }
+
+    expect($isDeleted)->toBeTrue()->and(ProgramMark::query()->pluck('page_id')->all())->toBe($way === 'the stage' ? [$stays->page_id] : [])
+        ->and(LessonProgress::query()->count())->toBe(0);
+})->with([['page', 'the step'], ['lesson', 'the step'], ['page', 'the stage'], ['lesson', 'the stage'], ['lesson', 'the page of the lesson']]);
+
+test('a change of a progress starts again after a deadlock', function (string $change, string $at) {
+    withoutTestTransaction(function () use ($change, $at) {
+        ['community' => $community, 'member' => $member] = communityWithMembers();
+        $program = Program::factory()->published()->create(['community_id' => $community->id]);
+        $step = ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($program)->create())->create();
+        [$follows, $marks] = [app(FollowsPrograms::class), app(MarksProgramSteps::class)];
+        $change === 'start' || $follows->start($member, $program);
+        $change === 'unmark' && $marks->mark($member, $program, $step->cuid);
+        $ended = deadlockOnce($at);
+
+        match ($change) {
+            'start' => $follows->start($member, $program),
+            'continue' => $follows->next($member, $program, true),
+            'leave' => $follows->leave($member, $program, true),
+            'mark' => $marks->mark($member, $program, $step->cuid),
+            'unmark' => $marks->unmark($member, $program, $step->cuid),
+            'a page load' => ProgramCompletion::settleNow($member, $program),
+        };
+
+        $enrolment = ProgramEnrolment::query()->first();
+        expect(count($ended))->toBe(1)
+            ->and($enrolment === null)->toBe($change === 'leave')
+            ->and($enrolment?->last_step_id)->toBe($change === 'continue' ? $step->id : null)
+            ->and(ProgramMark::query()->count())->toBe($change === 'mark' ? 1 : 0);
+    });
+})->with([
+    ['start', 'insert into "program_enrolments"'],
+    ['continue', 'update "program_enrolments"'],
+    ['leave', 'delete from "program_marks"'],
+    ['mark', 'insert into "program_marks"'],
+    ['unmark', 'delete from "program_marks"'],
+    ['a page load', 'update "program_enrolments"'],
 ]);
 
 test('a start reads the state of the program again under its lock', function () {
@@ -787,6 +1080,17 @@ test('the managers mark three programs "Start here" at most, and a member reads 
 
     $programs[3]->update(['state' => KnowiiProgramState::Published, 'outcome' => 'Ten notes', 'published_at' => now()]);
     expect(progressCall('GET', program: $programs[3])->json('data.start_here_for'))->toBe('You read a lot');
+});
+
+test('a new program can be marked "Start here", within the same limit', function () {
+    $create = fn (?string $words): TestResponse => $this->actingAs(User::findOrFail($this->c['owner']->id), 'sanctum')
+        ->postJson(ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAMS, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]), ['title' => 'Notes that work', 'start_here_for' => $words]);
+    foreach (range(1, 3) as $_) {
+        $create('You are new to notes')->assertCreated()->assertJsonPath('data.start_here_for', 'You are new to notes');
+    }
+    $create('You read a lot')->assertUnprocessable()->assertJsonStructure(['errors' => ['start_here_for']]);
+    $create(null)->assertCreated()->assertJsonPath('data.start_here_for', null);
+    expect(Program::query()->whereNotNull('start_here_for')->count())->toBe(3);
 });
 
 test('two managers cannot pass the limit of "Start here" together: the row of the community is locked first', function () {

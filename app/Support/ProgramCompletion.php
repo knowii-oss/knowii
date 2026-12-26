@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Enums\KnowiiProgramState;
 use App\Enums\KnowiiSpaceType;
+use App\Models\Program;
 use App\Models\ProgramEnrolment;
 use App\Models\User;
 use Carbon\CarbonInterface;
@@ -17,6 +18,11 @@ use Illuminate\Support\Facades\DB;
  */
 final class ProgramCompletion
 {
+    /**
+     * For a wrong press on the last step: later, an undo takes the mark and the day stays
+     */
+    private const int UNDO_HOURS = 24;
+
     /**
      * A step of the program that counts. Without a page and without an address, it lost its target
      */
@@ -41,7 +47,7 @@ final class ProgramCompletion
     private const string LEFT = 'EXISTS (SELECT 1 FROM program_steps WHERE '.self::COUNTING.' AND NOT '.self::DONE.')';
 
     /**
-     * Write the day once for the programs that are complete now. The caller holds the enrolments (ProgramLocks)
+     * Write the day once for the programs that are complete now. The caller holds the person and the programs (ProgramLocks)
      *
      * @param  list<int>  $programIds
      */
@@ -63,17 +69,18 @@ final class ProgramCompletion
     /**
      * For a page load: a program can become complete without a mark, when the managers take the last open step out
      */
-    public static function settleNow(User $user, int $programId): void
+    public static function settleNow(User $user, Program $program): void
     {
-        DB::transaction(static function () use ($user, $programId): void {
-            self::enrolments($user, [$programId])->lockForUpdate()->get(['id']);
-            self::settle($user, [$programId], now());
-        });
+        DB::transaction(static function () use ($user, $program): void {
+            ProgramLocks::member($user, $program->community_id);
+            self::settle($user, [ProgramLocks::program($program)->id], now());
+        }, ProgramLocks::ATTEMPTS);
     }
 
     /**
      * The person took back the marks of these moments: the day that one of them wrote goes with it, when a step is left to
-     * do now. An older or a newer mark never takes the day away. The caller holds the enrolments (ProgramLocks)
+     * do now. An older or a newer mark never takes the day away, and no mark does it after a day: the person completed the
+     * program then. The caller holds the person and the programs (ProgramLocks)
      *
      * @param  list<int>  $programIds
      * @param  list<string>  $moments
@@ -86,6 +93,7 @@ final class ProgramCompletion
 
         self::enrolments($user, $programIds)
             ->whereIn('completed_at', $moments)
+            ->where('completed_at', '>', now()->subHours(self::UNDO_HOURS))
             ->whereRaw(self::LEFT, [KnowiiSpaceType::Course->value])
             ->update(['completed_at' => null]);
     }
@@ -96,6 +104,6 @@ final class ProgramCompletion
      */
     private static function enrolments(User $user, array $programIds): Builder
     {
-        return ProgramEnrolment::query()->where('user_id', $user->id)->whereIn('program_id', $programIds)->orderBy('id');
+        return ProgramEnrolment::query()->where('user_id', $user->id)->whereIn('program_id', $programIds);
     }
 }
