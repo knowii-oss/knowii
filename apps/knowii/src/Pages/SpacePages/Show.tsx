@@ -353,6 +353,7 @@ export default function SpacePage(props: Props) {
                 beside={beside}
                 course={beside.course}
                 done={progress?.done ?? false}
+                quiz={quizToDo}
                 onMark={(done) => beside.follow.markLesson(() => setDone(done))}
               />
             ) : (

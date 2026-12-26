@@ -4,13 +4,14 @@ import type { Community, NavigationSpaceGroup } from '@knowii/common';
 import { isolate, PROGRAM_URL } from '@knowii/common';
 import { FaArrowRight, FaArrowUpRightFromSquare, FaCheck, FaChevronDown, FaCircleCheck } from 'react-icons/fa6';
 import { Button, buttonClasses, cn, Spinner, useAccountTimeZone } from '@/Components/ui';
-import { aboutOf, canMark, stepHref, wayOn } from './program-steps';
+import { aboutOf, isOver, stepHref, wayOut } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 import { OutlineRows, placeOf } from './ProgramOutline';
 import { ProgramProgressBar } from './ProgramProgressBar';
-import { spaceNameOf } from './StepEnd';
+import { EndAction, EndWords, lastWords, Passed, spaceNameOf } from './StepEnd';
 import type { ProgramBeside } from './use-program-beside';
 import { useMarks } from './use-marks';
+import { useProgramEnd } from './use-program-end';
 
 export interface StepBarProps {
   /**
@@ -24,21 +25,31 @@ export interface StepBarProps {
 
 /**
  * A step that is a whole space (#1865, design 6.3): a chat and a discussion have no end, so everything is in one bar above the
- * space, at each width. It says what to do here, in the words of the step, because the title of the page is the name of the space
+ * space, at each width. It says what to do here, in the words of the step, because the title of the page is the name of the space.
+ * Under them, it says what the end of every other step says: the closed steps that the way goes past, that only this step is left,
+ * and the end of the program after the last mark
  */
 export function StepBar({ spaceName, community, spaceGroups, beside: { program, step, follow, course } }: StepBarProps) {
   const id = useId();
   const zone = useAccountTimeZone();
   const [open, setOpen] = useState(false);
-  const { next } = wayOn(program, step);
+  const { goesOn: next, passed, left, ...way } = wayOut(program, step);
+  const isBack = way.next === null;
+  const nextLabel = isBack ? PROGRAM_WORDS.goBack : PROGRAM_WORDS.nextLabel;
   const nextHref = next && stepHref(community, next, program);
+  const { isFinished, isOnlyLeft, settle } = useProgramEnd(program);
   // The same marks as at the end of every other step. A refusal has its message, and the button is still there to press
-  const { wanted, goingOn, ask, goOn } = useMarks(async (_step, wish) => (await follow.mark(step, wish)) !== null);
+  const { wanted, goingOn, ask, goOn } = useMarks(async (_step, wish) => {
+    const after = await follow.mark(step, wish);
+    return after !== null && (settle(program, after) ? 'stay' : true);
+  });
+  const isEnded = isFinished || isOver(program, step);
+  const isLast = isBack || isOnlyLeft(step);
   const done = wanted[step.cuid] ?? step.done;
   const isCourse = step.type === 'course';
   const space = next && spaceNameOf(spaceGroups, next, step);
   const nextClasses = cn(
-    buttonClasses({ variant: done && !isCourse ? 'primary' : 'secondary' }),
+    buttonClasses({ variant: done && !isCourse && !isEnded ? 'primary' : 'secondary' }),
     'h-11 shrink-0 gap-2 px-3.5 @lg:max-w-48 @3xl:max-w-60',
   );
   // The whole of it is the name of the link at each width, and its tooltip: the button has room for a part of it only
@@ -46,7 +57,7 @@ export function StepBar({ spaceName, community, spaceGroups, beside: { program, 
   const nextWords = next && (
     <>
       <span className="sr-only @lg:not-sr-only @lg:truncate">
-        {PROGRAM_WORDS.nextLabel} <span dir="auto">{next.title}</span>
+        {nextLabel} <span dir="auto">{next.title}</span>
         <span className="sr-only">
           , {nextAbout}
           {next.type === 'link' && ' (opens in a new tab)'}
@@ -61,7 +72,7 @@ export function StepBar({ spaceName, community, spaceGroups, beside: { program, 
       )}
     </>
   );
-  const nextTitle = next ? `${PROGRAM_WORDS.nextLabel} ${isolate(next.title ?? '')}, ${nextAbout}` : undefined;
+  const nextTitle = next ? `${nextLabel} ${isolate(next.title ?? '')}, ${nextAbout}` : undefined;
 
   return (
     <nav aria-label={PROGRAM_WORDS.outline} className="@container mb-5 max-md:mb-3">
@@ -76,7 +87,7 @@ export function StepBar({ spaceName, community, spaceGroups, beside: { program, 
           >
             {done && <FaCircleCheck aria-hidden="true" className="size-5 shrink-0 text-success" />}
             <span className="min-w-0 leading-snug">
-              <span className="font-bold whitespace-nowrap">{placeOf(program, step, course)}</span>
+              <span className="font-bold @sm:whitespace-nowrap">{placeOf(program, step, course)}</span>
               {done && <span className="sr-only"> (done)</span>}{' '}
               <span className="hidden wrap-break-word @3xl:block" dir="auto">
                 {step.title}
@@ -88,25 +99,16 @@ export function StepBar({ spaceName, community, spaceGroups, beside: { program, 
             />
           </button>
           <div className="flex items-center gap-2">
-            {(done || canMark(step)) && !isCourse && (
+            {!isCourse && (
               <Button
                 variant={done ? 'ghost' : 'primary'}
-                className="h-11 shrink-0 px-3.5"
+                className="h-11 shrink-0 px-3.5 @max-md:px-2.5"
                 aria-busy={step.cuid in wanted || undefined}
                 // The second click of a double click is not an undo
                 onClick={(event) => event.detail <= 1 && ask(step.cuid, !done)}
               >
-                {!done && <FaCheck aria-hidden="true" />}
-                {done ? (
-                  PROGRAM_WORDS.undo
-                ) : (
-                  <>
-                    <span className="sr-only @md:not-sr-only">{PROGRAM_WORDS.markAsDone}</span>
-                    <span aria-hidden="true" className="@md:hidden">
-                      Done
-                    </span>
-                  </>
-                )}
+                {!done && <FaCheck aria-hidden="true" className="@max-md:hidden" />}
+                {done ? PROGRAM_WORDS.undo : PROGRAM_WORDS.markAsDone}
               </Button>
             )}
             {next &&
@@ -118,7 +120,7 @@ export function StepBar({ spaceName, community, spaceGroups, beside: { program, 
               ) : (
                 <Link
                   href={nextHref}
-                  rel="next"
+                  rel={isBack ? undefined : 'next'}
                   title={nextTitle}
                   className={nextClasses}
                   aria-busy={goingOn !== null || undefined}
@@ -136,6 +138,32 @@ export function StepBar({ spaceName, community, spaceGroups, beside: { program, 
             </p>
           )}
         </div>
+        {/* There before its words: a screen reader speaks only what comes into a region that it knows. As the words of the step,
+            the end leaves when the keyboard of a chat is open */}
+        <div role="status" className="empty:sr-only [@media(max-height:28rem)]:hidden">
+          {isEnded && (
+            <div className="px-4 pt-1 pb-3">
+              <EndWords community={community} program={program} />
+            </div>
+          )}
+        </div>
+        {(isLast || isEnded || passed.length > 0) && (
+          <div className="flex flex-col gap-2 px-4 pb-3 [@media(max-height:28rem)]:hidden">
+            {isEnded ? (
+              <EndAction community={community} program={program} />
+            ) : (
+              <>
+                {isLast && (
+                  <p>
+                    <span className="font-bold">{lastWords(program, { next: way.next, passed })}</span>
+                    {isBack && next && ` ${PROGRAM_WORDS.stepsLeft(left.length)}`}
+                  </p>
+                )}
+                <Passed community={community} program={program} steps={passed} />
+              </>
+            )}
+          </div>
+        )}
         {open && (
           <div id={`${id}-steps`} className="border-t border-border">
             <div className="flex flex-col gap-2 px-4 py-3">

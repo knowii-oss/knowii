@@ -192,6 +192,8 @@ export default function SpacePage(props: Props) {
               pages={props.pages}
               canManagePages={props.permissions.canManagePages}
               progress={props.progress}
+              // A page of another space is no part of the step
+              program={beside?.course && beside.program.slug}
             />
             {/* The files and links of the course and of its sections (#1336); the ones of a lesson are on its page */}
             {space.type === 'course' && (

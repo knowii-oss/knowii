@@ -65,6 +65,14 @@ describe('the progress of a person (#1864)', () => {
     expect(hourText('2027-01-14T23:30:00Z', 'Asia/Tokyo')).toBe('08:30');
   });
 
+  it('says the year by the clock of the reader around New Year (#1865)', () => {
+    // Already 2027 in Tokyo, still 2026 in Los Angeles
+    const today = new Date('2026-12-31T20:00:00Z');
+    const say = (zone: string) => dayText('2026-12-31T10:00:00Z', zone, today).replaceAll(NO_BREAK, ' ');
+    expect(say('America/Los_Angeles')).toBe('31 December');
+    expect(say('Asia/Tokyo')).toBe('31 December 2026');
+  });
+
   it('counts one and several', () => {
     expect([PROGRAM_WORDS.stepsDone(0, 1), PROGRAM_WORDS.stepsDone(3, 7)]).toEqual(['0 of 1 step done', '3 of 7 steps done']);
     expect([1, 2].map(PROGRAM_WORDS.newSteps)).toEqual(['1 step is new since then.', '2 steps are new since then.']);

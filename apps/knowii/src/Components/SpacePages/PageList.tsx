@@ -28,6 +28,10 @@ export interface PageListProps {
    * Course spaces (#1304): the progress of the member; null for a page space or a reader who is not a member
    */
   progress?: CourseProgress | null;
+  /**
+   * The slug of the program that the member follows, when this course is one of its steps (#1865): each lesson opens with it
+   */
+  program?: string | undefined;
 }
 
 /**
@@ -37,7 +41,7 @@ export interface PageListProps {
  * renamed and deleted here. In a course, members see a check on each lesson they marked as done, how many they did,
  * and "Continue" to the first lesson that is not done (#1304).
  */
-export function PageList({ community, space, pages: initialPages, canManagePages, progress = null }: PageListProps) {
+export function PageList({ community, space, pages: initialPages, canManagePages, progress = null, program }: PageListProps) {
   const { showToast } = useAppData();
   const isVisitor = useIsVisitor();
   const [pages, setPages] = useState<Page[]>(initialPages);
@@ -79,7 +83,8 @@ export function PageList({ community, space, pages: initialPages, canManagePages
     callback: () => router.reload({ only: ['pages', 'progress'] }),
   });
 
-  const href = (page: Page) => route(PAGE_URL, { communitySlug: community.slug, spaceSlug: space.slug, pageSlug: page.slug });
+  const href = (page: Page) =>
+    route(PAGE_URL, { communitySlug: community.slug, spaceSlug: space.slug, pageSlug: page.slug, ...(program ? { program } : {}) });
   const items = pages.filter((page) => page.kind !== 'section');
   const first = items[0];
 

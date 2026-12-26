@@ -28,6 +28,12 @@ describe('a step of a program (#1861)', () => {
     expect(programStepSchema.parse({ ...step, locked_space: space }).locked_space).toEqual(space);
   });
 
+  it('reads a step without the facts of its target, as a token gets it, and one lesson done in a closed course', () => {
+    const facts = { can_open: true, target: null, event: null, course: null, resource_type: null };
+    expect(programStepSchema.parse({ ...step, ...facts })).toEqual({ ...step, ...facts });
+    expect(programStepSchema.parse({ ...step, type: 'course', did_lessons: true }).did_lessons).toBe(true);
+  });
+
   it('reads the two fields of the people who write the programs, and refuses an unknown type', () => {
     expect(programStepSchema.parse({ ...step, own_title: null, gone: true })).toMatchObject({ own_title: null, gone: true });
     expect(programStepSchema.safeParse({ ...step, type: 'member' }).success).toBe(false);

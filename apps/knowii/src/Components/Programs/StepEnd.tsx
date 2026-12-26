@@ -14,6 +14,7 @@ import {
 } from 'react-icons/fa6';
 import { Button, buttonClasses, cn, LinkButton, Spinner, useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
 import { NextEvent } from './NextEvent';
+import type { WayOn } from './program-steps';
 import {
   aboutOf,
   canMark,
@@ -26,7 +27,7 @@ import {
   stepHref,
   stepNumber,
   stepPlace,
-  wayOn,
+  wayOut,
 } from './program-steps';
 import { dayText, hourText, PROGRAM_WORDS } from './program-words';
 import type { ProgramBeside } from './use-program-beside';
@@ -97,17 +98,15 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
     goOn,
   } = useMarks(save, (worked) => keepFocus(worked ? undefined : '[data-step-control]'));
 
-  // The way on from a step, or back to the first one that is left. Never to this same page
-  const wayFrom = (one: ProgramStep) => {
-    const way = wayOn(program, one);
-    return { ...way, goesOn: way.next ?? way.left.find((other) => other.cuid !== step.cuid) ?? null };
-  };
   const path = pathOf(program);
   const opened = path.find((other) => other.cuid === openedCuid);
   // After the web address, this step can be the only one that is left
-  const here = opened === undefined || (opened.done && !step.done && (wayFrom(opened).goesOn === null || isOnlyLeft(step))) ? step : opened;
-  const { next, passed, left, goesOn } = wayFrom(here);
-  const { previous } = wayOn(program, step);
+  const here =
+    opened === undefined || (opened.done && !step.done && (wayOut(program, opened, step).goesOn === null || isOnlyLeft(step)))
+      ? step
+      : opened;
+  const { next, passed, left, goesOn } = wayOut(program, here, step);
+  const { previous } = wayOut(program, step);
   const isBack = next === null;
   const isDone = (one: ProgramStep) => wanted[one.cuid] ?? one.done;
   const numberOf = (one: ProgramStep) => PROGRAM_WORDS.thisStep(numberIn(program, one));
@@ -187,15 +186,7 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
       <div role="status" className="empty:sr-only">
         {isAtTheEnd && !isEndHere && <EndWords community={community} program={program} />}
       </div>
-      {isEndHere && (
-        <p className="font-bold">
-          {!isBack
-            ? PROGRAM_WORDS.onlyStepLeft(requiredLeft(program).some((other) => !other.can_open))
-            : passed.length > 0
-              ? PROGRAM_WORDS.lastOpenStep
-              : PROGRAM_WORDS.lastStep}
-        </p>
-      )}
+      {isEndHere && <p className="font-bold">{lastWords(program, { next, passed })}</p>}
       {/* At the end, its button waits for the answer: it is the only control of the mark */}
       {byHand && (!isDone(step) || isEndHere) && (
         <HandMark step={step} isSaving={isDone(step)} isRefused={refusals.includes(step)} onMark={() => ask(step, true)} />
@@ -225,8 +216,7 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
         <>
           {isBack && (
             <p>
-              <span className="font-bold">{passed.length > 0 ? PROGRAM_WORDS.lastOpenStep : PROGRAM_WORDS.lastStep}</span>{' '}
-              {PROGRAM_WORDS.stepsLeft(left.length)}
+              <span className="font-bold">{lastWords(program, { next, passed })}</span> {PROGRAM_WORDS.stepsLeft(left.length)}
             </p>
           )}
           {nextButton}
@@ -305,6 +295,14 @@ export function StepEnd({ community, spaceGroups, beside: { program, step, follo
   );
 }
 
+export const onlyLeftWords = (program: Program): string => PROGRAM_WORDS.onlyStepLeft(requiredLeft(program).some((step) => !step.can_open));
+
+/**
+ * What the end says before the last mark: only this step is left, or this is the last one of the path
+ */
+export const lastWords = (program: Program, { next, passed }: Pick<WayOn, 'next' | 'passed'>): string =>
+  next !== null ? onlyLeftWords(program) : passed.length > 0 ? PROGRAM_WORDS.lastOpenStep : PROGRAM_WORDS.lastStep;
+
 /**
  * The name of the space of a step, when the person changes space to get there
  */
@@ -319,7 +317,7 @@ export function spaceNameOf(groups: readonly NavigationSpaceGroup[], step: Progr
 }
 
 const spaceOf = ({ target }: ProgramStep): string | null =>
-  target === undefined || target.type === 'link' ? null : 'space' in target ? target.space.cuid : target.cuid;
+  !target || target.type === 'link' ? null : 'space' in target ? target.space.cuid : target.cuid;
 
 /**
  * The mark of an event (#1865, design 4.1): the person says it, from its start on
@@ -328,7 +326,7 @@ function HandMark({ step, isSaving, isRefused, onMark }: { step: ProgramStep; is
   const zone = useAccountTimeZone();
   const state = eventState(step);
   const words =
-    step.event === undefined || state === null
+    !step.event || state === null
       ? null
       : {
           cancelled: PROGRAM_WORDS.eventCancelled,
@@ -472,7 +470,7 @@ export function NextButton({
 /**
  * The closed steps that the way goes past, by their numbers, and how to get into the first one that says it
  */
-function Passed({ community, program, steps }: { community: StepEndProps['community']; program: Program; steps: ProgramStep[] }) {
+export function Passed({ community, program, steps }: { community: StepEndProps['community']; program: Program; steps: ProgramStep[] }) {
   if (steps.length === 0) {
     return null;
   }

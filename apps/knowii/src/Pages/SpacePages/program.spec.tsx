@@ -1387,7 +1387,7 @@ describe('the line on a page without the program in its address (#1866)', () => 
   it('has no number for an optional step, and is not there with the program', () => {
     const inProgram = { title: 'Notes that work', slug: 'notes-that-work', step: null };
     const { unmount } = render(pageOf(null, 'b', { inProgram }));
-    expect(screen.getByText(/^Optional step of/)).toBeInTheDocument();
+    expect(screen.getByText(/^A step of/)).toBeInTheDocument();
     unmount();
 
     show([A, B], 'b', [], { inProgram });

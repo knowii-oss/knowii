@@ -5,7 +5,7 @@ export interface InProgram {
   title: string;
   slug: string;
   /**
-   * The number of the page in the whole path. Null for an optional step
+   * The number of the page in the whole path. Null for an optional step, and for one that nobody can do now
    */
   step: number | null;
 }

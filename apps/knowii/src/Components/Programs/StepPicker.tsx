@@ -321,7 +321,7 @@ export function StepPicker({
    * The checkbox above a group of lessons: it chooses all of them that are not steps yet
    */
   const chooseAll = (targets: ProgramTarget[], words: ReactNode, className?: string) => {
-    const open = targets.some((target) => isCourseTaken(target.space.cuid)) ? [] : free(targets);
+    const open = free(targets);
     const picked = open.filter((target) => chosenCuids.has(target.cuid)).length;
     const partial = picked > 0 && picked < open.length;
     return (
