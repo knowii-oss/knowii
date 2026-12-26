@@ -158,7 +158,7 @@ export default function SpacePage(props: Props) {
               />
             </div>
           )}
-          <SpaceHeader community={community} space={space} folds={isChat} />
+          <SpaceHeader community={community} space={space} folds={isChat && (beside ? 'low' : true)} />
         </div>
 
         {space.type === 'discussion' && props.posts ? (
