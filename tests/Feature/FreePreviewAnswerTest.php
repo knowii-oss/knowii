@@ -174,7 +174,14 @@ test('the list gives the free lessons of the community, by page, and of one spac
     Page::query()->toBase()->where('space_id', $this->desk->id)->update(['free_preview' => false]);
     $elsewhere = Space::factory()->create();
     $answers = array_map(fn (string $cuid): string => (string) previewAsk($this->c['member'], 'GET', $path.'?space='.$cuid)->assertOk()->getContent(), [$this->desk->cuid, $elsewhere->cuid, 'unknown']);
-    expect(array_unique($answers))->toHaveCount(1)->and(json_decode($answers[0], true)['data'])->toBe([]);
+    expect(array_unique($answers))->toHaveCount(1)->and($answers[0])->toContain('"data":[]');
+});
+
+test('no cache keeps an answer of the API about a free lesson', function () {
+    $list = ApiRoutes::path(ApiRoutes::COMMUNITY_FREE_PREVIEWS, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]);
+    foreach ([$list, previewPath($this->lesson)] as $path) {
+        expect(previewAsk($this->c['member'], 'GET', $path)->assertOk()->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');
+    }
 });
 
 test('the queries of the list do not grow with the free lessons', function () {

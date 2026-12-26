@@ -18,6 +18,7 @@ use Dedoc\Scramble\Attributes\QueryParameter;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -52,7 +53,8 @@ class FreePreviewApiController extends Controller
         }
         $page = Pagination::fromRequest($request)->apply($query);
 
-        return self::success('Free previews', $page['metadata'], PreviewAccess::toList($user, $community, $page['items']));
+        // A resource: an empty list stays a list
+        return self::uncached(self::success('Free previews', $page['metadata'], new JsonResource(PreviewAccess::toList($user, $community, $page['items']))));
     }
 
     /**
@@ -64,7 +66,7 @@ class FreePreviewApiController extends Controller
      */
     final public function show(Community $community, Page $previewPage): JsonResponse
     {
-        return self::success('Free preview', null, $previewPage->toResource(FreePreviewResource::class));
+        return self::uncached(self::success('Free preview', null, $previewPage->toResource(FreePreviewResource::class)));
     }
 
     /**
@@ -91,6 +93,16 @@ class FreePreviewApiController extends Controller
         app(TracksLessonProgress::class)->complete(self::user($request), $previewPage);
 
         return self::success('Lesson marked as done', null, ['done' => true]);
+    }
+
+    /**
+     * A lesson that is closed again is closed at the next request: no copy stays
+     */
+    private static function uncached(JsonResponse $answer): JsonResponse
+    {
+        $answer->headers->set('Cache-Control', 'private, no-store');
+
+        return $answer;
     }
 
     /**

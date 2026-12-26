@@ -111,8 +111,12 @@ describe('The page of a free lesson', () => {
     expect(screen.getByText('Free preview').closest('p')?.textContent).toBe('Free previewLesson');
     expect(screen.getByText('One reader.')).toBeTruthy();
     const materials = within(screen.getByRole('region', { name: 'Materials' }));
-    expect(materials.getByRole('link', { name: 'Three lines (download)' }).getAttribute('href')).toBe(lesson.materials[0]?.download_path);
-    expect(materials.getByRole('link', { name: 'A letter (opens in a new tab)' }).getAttribute('href')).toBe('https://example.com/letter');
+    expect(materials.getByRole('link', { name: /^Three lines ?\(download\)$/ }).getAttribute('href')).toBe(
+      lesson.materials[0]?.download_path,
+    );
+    expect(materials.getByRole('link', { name: /^A letter ?\(opens in a new tab\)$/ }).getAttribute('href')).toBe(
+      'https://example.com/letter',
+    );
     expect(screen.getByText(/This is a free lesson of/).textContent).toContain('Writing course');
     expect(screen.getByRole('link', { name: 'How to get access' }).getAttribute('href')).toBe('/spaces.show/writers/writing');
     expect(shell.active).toBe('s1');
