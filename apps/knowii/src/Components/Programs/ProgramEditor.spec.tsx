@@ -172,6 +172,11 @@ async function backToDraft(user: ReturnType<typeof userEvent.setup>) {
   await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Back to draft' }));
 }
 
+/**
+ * A person cannot press a field before: the window covers the page while it fades, and gives the focus back when it goes
+ */
+const windowIsGone = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
 describe('a first program', () => {
   it('is made with the keyboard alone, and nothing is sent before the save', async () => {
     const { user } = open(null);
@@ -633,6 +638,22 @@ describe('"Start here"', () => {
     expect(calls.update.mock.calls[0]?.[2]).toEqual({ start_here_for: null, expected_version: 4 });
   });
 
+  it('takes 160 characters: one more is refused before the save', async () => {
+    const { user } = open(three());
+    await user.click(button('Mark it "Start here"'));
+    await user.click(forWhom());
+    await user.paste('é'.repeat(161));
+    await user.click(button('Save the draft'));
+    await waitFor(() => expect(status()).toHaveTextContent('Not saved: a text is too long.'));
+    await waitFor(() => expect(forWhom()).toHaveFocus());
+    expect(calls.update).not.toHaveBeenCalled();
+
+    await user.keyboard('{Backspace}');
+    await user.click(button('Save the draft'));
+    await saysOnly('Saved');
+    expect(calls.update.mock.calls[0]?.[2]).toMatchObject({ start_here_for: 'é'.repeat(160) });
+  });
+
   it('shows the refusal of the server at the field, with the focus', async () => {
     const { user } = open(three());
     await user.click(button('Mark it "Start here"'));
@@ -678,9 +699,27 @@ describe('the life of a program', () => {
 
     await user.click(within(question).getByRole('button', { name: 'Back to draft' }));
     expect(await within(question).findByText('No connection. The members still see the program.')).toBeInTheDocument();
+    // The window did not close: a window that fades out takes no second press
+    calls.unpublish.mockResolvedValueOnce(refusal(422, 'Not now'));
+    await user.click(within(question).getByRole('button', { name: 'Back to draft' }));
+    expect(await within(question).findByText('Not now')).toBeInTheDocument();
+    expect(calls.unpublish).toHaveBeenCalledTimes(2);
     await user.click(within(question).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText('Members see each change that you save.')).toBeInTheDocument();
+  });
+
+  it('does not ask any more when another manager took it back meanwhile', async () => {
+    const before = stored([managed('a')], { state: 'published' });
+    const { user, rerender } = open(before);
+    await user.click(button('More for this program'));
+    await user.click(await screen.findByRole('menuitem', { name: 'Back to draft' }));
+    await screen.findByRole('dialog', { name: 'Take this program back to draft?' });
+
+    rerender(pageOf({ ...before, state: 'draft', version: 5 }));
+    await windowIsGone();
+    expect(button('Publish')).toBeInTheDocument();
+    expect(calls.unpublish).not.toHaveBeenCalled();
   });
 
   it('goes back to draft, and what is not saved stays', async () => {
@@ -948,7 +987,8 @@ describe('the state, when another manager changes it', () => {
     const { user } = open(published([managed('a')]));
     server = { ...server, title: 'Another title', version: 5 };
     await backToDraft(user);
-    await waitFor(() => expect(button('Publish')).toBeInTheDocument());
+    await windowIsGone();
+    expect(button('Publish')).toBeInTheDocument();
     expect(title()).toHaveValue('Notes that work');
     await user.type(outcome(), '!');
     await user.click(button('Save the draft'));
@@ -958,7 +998,8 @@ describe('the state, when another manager changes it', () => {
   it('lets the next save of the same person go after a publication and after "Back to draft"', async () => {
     const { user } = open(published([managed('a')]));
     await backToDraft(user);
-    await waitFor(() => expect(button('Publish')).toBeInTheDocument());
+    await windowIsGone();
+    expect(button('Publish')).toBeInTheDocument();
     await user.type(title(), '!');
     await user.click(button('Save the draft'));
     await waitFor(() => expect(status()).toHaveTextContent('Saved'));
