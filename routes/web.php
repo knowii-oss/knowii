@@ -20,6 +20,7 @@ use App\Http\Controllers\Inertia\NotificationsPageController;
 use App\Http\Controllers\Inertia\OpenIdConnectController;
 use App\Http\Controllers\Inertia\PageController;
 use App\Http\Controllers\Inertia\PostController;
+use App\Http\Controllers\Inertia\ProgramController;
 use App\Http\Controllers\Inertia\SignUpLinkController;
 use App\Http\Controllers\Inertia\SpaceController;
 use App\Http\Controllers\Inertia\SpaceLockScreenController;
@@ -99,6 +100,9 @@ Route::middleware([
     // The member directory (#148, ADR 0056): the members of the community, for its members. Limited with the API list
     Route::get('/community/{communitySlug}/members', [MemberController::class, 'index'])->middleware('throttle:member-lists')->name('members.index');
     Route::get('/community/{communitySlug}/member/{username}', [MemberController::class, 'show'])->name('members.show');
+    // The programs (#1862, ADR 0085): the catalog and the page of one program, for the members
+    Route::get('/community/{communitySlug}/programs', [ProgramController::class, 'index'])->name('programs.index');
+    Route::get('/community/{communitySlug}/program/{programSlug}', [ProgramController::class, 'show'])->name('programs.show');
     // Direct messages (#1186)
     Route::get('/community/{communitySlug}/messages', [ConversationController::class, 'index'])->name('messages.index');
     Route::get('/community/{communitySlug}/messages/{conversationCuid}', [ConversationController::class, 'show'])->name('messages.show');

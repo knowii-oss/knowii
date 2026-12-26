@@ -10,6 +10,7 @@ use App\Support\Conversations;
 use App\Support\InstanceValues;
 use App\Support\InvitationGrants;
 use App\Support\ModerationCases;
+use App\Support\ProgramAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
@@ -70,6 +71,11 @@ class CommunityResource extends AbstractKnowiiJsonResource
             'unread_direct_messages' => $this->when(
                 $this->serializeLargeFields,
                 fn () => Conversations::unreadTotal($user, $community),
+            ),
+            // The entry "Programs" of the navigation (#1862), with the large fields; with a token, only with `programs:read`
+            'shows_programs' => $this->when(
+                $this->serializeLargeFields && InvitationGrants::tokenAllows($user, 'programs:read'),
+                fn () => ProgramAccess::showsPrograms($user, $community),
             ),
             // The owner, and whether the owner also runs the platform (#1394, design 6.2 point 7): the report dialog says, before
             // a send, that the team cannot decide on the content of the owner. For a member, with the large fields only: never

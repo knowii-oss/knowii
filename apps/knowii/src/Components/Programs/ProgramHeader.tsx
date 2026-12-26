@@ -1,0 +1,119 @@
+import type { Community, Program } from '@knowii/common';
+import { Badge, buttonClasses, cn, LinkButton } from '@/Components/ui';
+import { firstOpenStep, goneStepsOf } from './program-steps';
+import { PROGRAM_WORDS, timeText } from './program-words';
+
+/**
+ * A longer title takes a smaller size, so that the one action stays on the first screen of a phone
+ */
+const LONG_TITLE = 60;
+
+export interface ProgramHeaderProps {
+  community: Pick<Community, 'slug'>;
+  program: Program;
+  /**
+   * The id of the title, which names the page
+   */
+  titleId: string;
+}
+
+/**
+ * The top of the page of a program (#1862, design 6.2): what the person has at the end, how long it takes and what to open
+ * first, in this order. The rest of the text comes after the action.
+ */
+export function ProgramHeader({ community, program, titleId }: ProgramHeaderProps) {
+  const closed = program.counts.closed ?? 0;
+  return (
+    <header className="flex flex-col gap-6">
+      <TeamLine program={program} />
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-x-4 gap-y-3 @xl:flex-row @xl:items-start">
+          {program.emoji !== '' && (
+            <span aria-hidden="true" className="text-4xl leading-none @xl:text-5xl">
+              {program.emoji}
+            </span>
+          )}
+          <h1
+            id={titleId}
+            dir="auto"
+            className={cn(
+              'min-w-0 font-extrabold tracking-tight wrap-break-word',
+              program.title.length > LONG_TITLE
+                ? 'text-2xl leading-tight md:text-3xl md:leading-tight lg:text-3xl lg:leading-tight'
+                : 'text-3xl leading-tight md:text-4xl md:leading-tight lg:text-4xl lg:leading-tight',
+            )}
+          >
+            {program.title}
+          </h1>
+        </div>
+        {program.outcome && (
+          <p className="text-xl leading-snug wrap-break-word">
+            <span className="font-bold">{PROGRAM_WORDS.outcomeLabel}</span> <span dir="auto">{program.outcome}</span>
+          </p>
+        )}
+        <div className="flex flex-col gap-0.5">
+          <p className="font-bold">{PROGRAM_WORDS.facts(program.counts)}</p>
+          {closed > 0 && <p className="text-muted">{PROGRAM_WORDS.closedSteps(closed)}</p>}
+        </div>
+      </div>
+      <FirstStep community={community} program={program} />
+      {program.description && (
+        <p dir="auto" className="wrap-break-word whitespace-pre-line">
+          {program.description}
+        </p>
+      )}
+    </header>
+  );
+}
+
+/**
+ * For the people who write the programs only: who sees the program, and what they have to repair
+ */
+function TeamLine({ program }: { program: Program }) {
+  if (program.state === undefined) {
+    return null;
+  }
+  const isDraft = program.state === 'draft';
+  const gone = goneStepsOf(program);
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <Badge variant={isDraft ? 'warning' : 'success'}>{isDraft ? PROGRAM_WORDS.draft : PROGRAM_WORDS.published}</Badge>
+      {isDraft && <span>{PROGRAM_WORDS.draftNote}</span>}
+      {gone > 0 && <span>{PROGRAM_WORDS.goneSteps(gone)}</span>}
+    </p>
+  );
+}
+
+/**
+ * The one action of the page: the first step that is open. Nothing without one, the line above says why
+ */
+function FirstStep({ community, program }: Omit<ProgramHeaderProps, 'titleId'>) {
+  const first = firstOpenStep(community, program);
+  if (first === null) {
+    return null;
+  }
+  const { step, href } = first;
+  const isOnlyStep = program.counts.steps === 1;
+  const words = isOnlyStep ? PROGRAM_WORDS.openTheStep : PROGRAM_WORDS.openFirstStep;
+  const size = 'w-full @md:w-auto';
+  return (
+    <div className="flex flex-col items-start gap-2">
+      {step.type === 'link' ? (
+        <a href={href} target="_blank" rel="noopener noreferrer" className={cn(buttonClasses({ size: 'lg' }), size)}>
+          {words} <span className="sr-only">(opens in a new tab)</span>
+        </a>
+      ) : (
+        <LinkButton href={href} size="lg" className={size}>
+          {words}
+        </LinkButton>
+      )}
+      {/* With one step, its row comes right below and says the same */}
+      {!isOnlyStep && (
+        <p className="max-w-full text-sm wrap-break-word text-muted">
+          <span dir="auto">{step.title}</span>
+          {step.minutes !== null && `, ${timeText(step.minutes)}`}
+        </p>
+      )}
+    </div>
+  );
+}

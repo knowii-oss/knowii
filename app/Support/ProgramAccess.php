@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\ApiRoutes;
+use App\Enums\KnowiiProgramState;
 use App\Models\Community;
 use App\Models\Program;
 use App\Models\User;
@@ -40,6 +41,21 @@ final class ProgramAccess
     }
 
     /**
+     * The program of a page: by its slug in the community of the address, when this reader sees it
+     *
+     * @throws ModelNotFoundException<Program>
+     */
+    public static function findBySlug(User $reader, Community $community, string $slug): Program
+    {
+        $program = Program::query()->where('community_id', $community->id)->where('slug', $slug)->first()?->setRelation('community', $community);
+        if ($program === null || ! Gate::forUser($reader)->allows('view', $program)) {
+            throw (new ModelNotFoundException)->setModel(Program::class, [$slug]);
+        }
+
+        return $program;
+    }
+
+    /**
      * A person who is not a member of the community learns nothing of its programs, not even that a right is missing
      *
      * @throws ModelNotFoundException<Community>
@@ -49,6 +65,19 @@ final class ProgramAccess
         if (! $user->belongsToCommunity($community)) {
             throw (new ModelNotFoundException)->setModel(Community::class, [$community->cuid]);
         }
+    }
+
+    /**
+     * Whether the pages of the community show the way to its programs (#1862): a program is there for the member. The people
+     * who write the programs always have it. One query while a program is published; the role is read only without one
+     */
+    public static function showsPrograms(User $member, Community $community): bool
+    {
+        $gate = Gate::forUser($member);
+
+        return $gate->allows('viewAny', [Program::class, $community])
+            && ($community->programs()->where('state', KnowiiProgramState::Published)->exists()
+                || $gate->allows('manage', [Program::class, $community]));
     }
 
     /**

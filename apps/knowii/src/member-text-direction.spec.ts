@@ -19,8 +19,8 @@ import { describe, expect, it } from 'vitest';
 
 // The title, the words and the description of an item, and the texts that a person writes about themselves
 const ITEM =
-  /(post|page|event|previous|next|material|notification|moderationCase|decision|lockScreen|resource|member|community|group|report|line|choice|space|comment|message|item)$/i;
-const ITEM_TEXT = /^(title|excerpt|bio|headline|location|description|content_title|content_copy|body|text)$/;
+  /(post|page|event|previous|next|material|notification|moderationCase|decision|lockScreen|resource|member|community|program|step|group|report|line|choice|space|comment|message|item)$/i;
+const ITEM_TEXT = /^(title|outcome|excerpt|bio|headline|location|description|content_title|content_copy|body|text)$/;
 // The names that the managers of a community give, and the names of persons
 const NAMED = /(space|community|group|tag|inviteLink|member|author|curator|block|reporter|user|owner|participant)$/i;
 
@@ -55,6 +55,7 @@ const HELD_TEXTS: Record<string, string[]> = {
   'Components/ui/Breadcrumb.tsx': ['item.label'],
   'Components/ui/Combobox.tsx': ['option.label', 'option.description'],
   'Components/ui/MarkdownEditor.tsx': ['suggestion.name'],
+  'Components/ui/StepList.tsx': ['title', 'note'],
   'Components/ui/Select.tsx': ['selected.label', 'option.label'],
   'Pages/Posts/Show.tsx': ['postTitle'],
   'Pages/Profile/Partials/SpaceLevelsForm.tsx': ['space.space_name'],

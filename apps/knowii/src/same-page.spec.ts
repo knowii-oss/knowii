@@ -26,6 +26,7 @@ describe('isSamePage', () => {
       { space: PLANS, event: { cuid: 'one' } },
     ],
     ['a lesson', 'SpacePages/Show', { space: PLANS, page: { cuid: 'one' } }, { space: PLANS, page: { cuid: 'two' } }],
+    ['a program', 'Programs/Show', { program: { cuid: 'one' } }, { program: { cuid: 'two' } }],
     ['a member', 'Members/Show', { member: { cuid: 'one' } }, { member: { cuid: 'two' } }],
     ['a case', 'Moderation/Show', { moderationCase: { cuid: 'one' } }, { moderationCase: { cuid: 'two' } }],
     ['a community', 'Communities/Show', {}, { community: { cuid: 'library' } }],
