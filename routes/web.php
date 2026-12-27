@@ -102,11 +102,13 @@ Route::middleware([
     Route::get('/community/{communitySlug}/member/{username}', [MemberController::class, 'show'])->name('members.show');
     // The programs (#1862, ADR 0085): the catalog and the page of one program, for the members; the editor, for the people
     // who write them (#1863)
-    Route::get('/community/{communitySlug}/programs', [ProgramController::class, 'index'])->name('programs.index');
-    Route::get('/community/{communitySlug}/programs/new', [ProgramController::class, 'create'])->name('programs.create');
-    Route::get('/community/{communitySlug}/program/{programSlug}', [ProgramController::class, 'show'])->name('programs.show');
-    Route::get('/community/{communitySlug}/program/{programSlug}/edit', [ProgramController::class, 'edit'])->name('programs.edit');
-    Route::get('/community/{communitySlug}/program/{programSlug}/continue', [ProgramController::class, 'continue'])->name('programs.continue');
+    Route::middleware('feature:programs')->group(function () {
+        Route::get('/community/{communitySlug}/programs', [ProgramController::class, 'index'])->name('programs.index');
+        Route::get('/community/{communitySlug}/programs/new', [ProgramController::class, 'create'])->name('programs.create');
+        Route::get('/community/{communitySlug}/program/{programSlug}', [ProgramController::class, 'show'])->name('programs.show');
+        Route::get('/community/{communitySlug}/program/{programSlug}/edit', [ProgramController::class, 'edit'])->name('programs.edit');
+        Route::get('/community/{communitySlug}/program/{programSlug}/continue', [ProgramController::class, 'continue'])->name('programs.continue');
+    });
     // Direct messages (#1186)
     Route::get('/community/{communitySlug}/messages', [ConversationController::class, 'index'])->name('messages.index');
     Route::get('/community/{communitySlug}/messages/{conversationCuid}', [ConversationController::class, 'show'])->name('messages.show');

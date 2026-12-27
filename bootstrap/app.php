@@ -15,6 +15,7 @@ use App\Http\Middleware\AnswerOnlyForOwnHostNames;
 use App\Http\Middleware\AnswerRefusalsInJson;
 use App\Http\Middleware\AuthenticateIfPresent;
 use App\Http\Middleware\EndOutdatedSessions;
+use App\Http\Middleware\EnsureFeatureExists;
 use App\Http\Middleware\EnsureRequestIsJson;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LandOnlyOnOwnHostNames;
@@ -159,6 +160,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // bindings of the route
         $middleware->prependToPriorityList(AuthenticatesRequests::class, EndOutdatedSessions::class);
 
+        // A feature that this instance does not have (#1908, ADR 0087): its routes answer 404 before the sign-in check, for a
+        // visitor too, and after the end of an outdated session, as an address that matches no route
+        $middleware->prependToPriorityList(AuthenticatesRequests::class, EnsureFeatureExists::class);
+
         // A file of the API that a browser opens with a plain link (#1515): its refusals are the JSON errors of the API,
         // also the end of an outdated session and the sign-in check, so the browser never saves a page or the sign-in page
         // as the file. Before EndOutdatedSessions, which comes before the sign-in check (above)
@@ -180,6 +185,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Token abilities on the API routes (ADR 0022, #689): `ability:a,b` passes with any of them
         $middleware->alias([
             'ability' => RequireTokenAbility::class,
+            // The routes of a feature that an instance can switch off (#1908, ADR 0087): `feature:programs`
+            'feature' => EnsureFeatureExists::class,
             // The routes that visitors may read (#1387, ADR 0044)
             'auth.optional' => AuthenticateIfPresent::class,
             // A file that a browser opens with a plain link (#1515)

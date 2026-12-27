@@ -409,7 +409,7 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         });
 
         // Programs (#1861, ADR 0085). scopeBindings: a program of another community gives a 404
-        Route::scopeBindings()->group(function () {
+        Route::middleware('feature:programs')->scopeBindings()->group(function () {
             Route::get(ApiRoutes::COMMUNITY_PROGRAMS, [ProgramApiController::class, 'index'])->middleware('ability:programs:read');
             Route::post(ApiRoutes::COMMUNITY_PROGRAMS, [ProgramApiController::class, 'store'])->middleware('ability:programs:write');
             // It reads the lessons of the course, as the picker does
