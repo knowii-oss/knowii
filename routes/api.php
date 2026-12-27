@@ -17,6 +17,7 @@ use App\Http\Controllers\API\EventAnswerApiController;
 use App\Http\Controllers\API\EventApiController;
 use App\Http\Controllers\API\EventCalendarFileApiController;
 use App\Http\Controllers\API\EventCommentApiController;
+use App\Http\Controllers\API\FeatureApiController;
 use App\Http\Controllers\API\FreePreviewApiController;
 use App\Http\Controllers\API\GettingStartedApiController;
 use App\Http\Controllers\API\IndexingApiController;
@@ -69,6 +70,8 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
 
     // Utils
     Route::get(ApiRoutes::PING, [PingApiController::class, 'ping']);
+    // The features of this instance (public, #1908, ADR 0087)
+    Route::get(ApiRoutes::FEATURES, [FeatureApiController::class, 'index'])->middleware('throttle:public-reads');
 
     // Newsletter of the footer (public, rate limited, #938)
     Route::post(ApiRoutes::NEWSLETTER, [NewsletterApiController::class, 'subscribe'])->middleware('throttle:newsletter');

@@ -347,6 +347,9 @@ export const RESOURCES_PER_PAGE = 24;
 export const API_BASE_PATH = '/api/v1';
 export const PING_API_PATH = `${API_BASE_PATH}/ping`;
 
+// The features of the instance (#1908). WARNING: aligned with ApiRoutes::FEATURES
+export const FEATURES_API_PATH = `${API_BASE_PATH}/features`;
+
 // Newsletter of the footer (#938)
 export const NEWSLETTER_API_PATH = `${API_BASE_PATH}/newsletter`;
 

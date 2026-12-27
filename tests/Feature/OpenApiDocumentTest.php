@@ -458,3 +458,26 @@ test('each answer with an author says which ability a token needs for "can_open"
     '/communities/{community}/events',
     '/user/events',
 ]);
+
+test('each route of a feature says that it answers 404 when the instance has the feature off (#1908)', function () {
+    $words = '404 when the instance has this feature off';
+    $paths = openApiDocument()['paths'];
+    $says = [];
+    foreach ($paths as $path => $operations) {
+        foreach ($operations as $method => $operation) {
+            if (str_contains($operation['description'] ?? '', $words)) {
+                $says[] = strtoupper($method).' /api'.$path;
+                expect(array_keys($operation['responses']))->toContain(404);
+            }
+        }
+    }
+    $routes = [];
+    foreach (RouteFacade::getRoutes()->getRoutes() as $route) {
+        if (str_starts_with($route->uri(), 'api/') && preg_grep('/^feature:/', $route->gatherMiddleware()) !== []) {
+            $routes[] = $route->methods()[0].' /'.$route->uri();
+        }
+    }
+
+    expect($says)->toEqualCanonicalizing($routes)->toHaveCount(21)
+        ->and($paths['/v1/features']['get']['responses'])->toHaveKey(200);
+});

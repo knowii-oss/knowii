@@ -531,3 +531,20 @@ test('a switch changes nothing of what a person reads', function () {
         ->and($on['member A free one'][1])->toBe('SpacePages/Preview')
         ->and($on['member Behind the door'])->not->toBe($on['owner Behind the door']);
 });
+
+test('everybody reads the features of the instance, and a page has the same list', function () {
+    $address = '/'.ApiRoutes::BASE_PATH.'/'.ApiRoutes::FEATURES;
+    foreach ([[[], ['programs']], [['programs'], []]] as [$off, $names]) {
+        config()->set('features.off', $off);
+        foreach (['visitor', 'outsider', 'member', 'owner'] as $role) {
+            expect(switchVisit($role, 'GET', $address)->assertOk()->json('data'))->toBe(['features' => $names]);
+        }
+        expect(switchVisit('member', 'GET', route('dashboard'))->json('props.features'))->toBe($names);
+        app('auth')->forgetGuards();
+        expect($this->get(route('login'))->inertiaProps('features'))->toBe($names);
+    }
+    // A token needs no ability for it
+    app('auth')->forgetGuards();
+    Sanctum::actingAs($this->c['member'], []);
+    $this->getJson($address)->assertOk()->assertJsonPath('data.features', []);
+});

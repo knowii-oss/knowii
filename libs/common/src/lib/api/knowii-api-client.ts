@@ -148,6 +148,7 @@ import {
   SPACE_API_PARAM_PAGE,
   SPACE_API_PARAM_POST,
   SPACE_API_PARAM_RESOURCE,
+  FEATURES_API_PATH,
   PING_API_PATH,
   SPACE_API_PARAM_COMMUNITY,
   SPACE_API_PARAM_SPACE,
@@ -204,6 +205,8 @@ import type {
 import { accessGroupMemberSchema, accessGroupSchema, accessGroupSpaceGroupSchema } from '../types/access-group.schema';
 import type { GettingStarted, GettingStartedState } from '../types/getting-started.schema';
 import { gettingStartedSchema } from '../types/getting-started.schema';
+import type { InstanceFeatures } from '../types/instance-feature.schema';
+import { instanceFeaturesSchema } from '../types/instance-feature.schema';
 import type { Onboarding, OnboardingInput } from '../types/onboarding.schema';
 import { onboardingSchema } from '../types/onboarding.schema';
 import type { MemberTag, MemberTagForm, MemberTagMemberInput } from '../types/member-tag.schema';
@@ -2806,6 +2809,13 @@ export const knowiiApiClient = {
         return null;
       }
     },
+  },
+  features: {
+    /**
+     * The features of the instance (#1908): everybody can read them. A feature that is not in the list has no routes there
+     */
+    list: (): Promise<ApiResult<InstanceFeatures>> =>
+      apiRequest('get', FEATURES_API_PATH, instanceFeaturesSchema, 'Failed to load the features of this instance.'),
   },
   utils: {
     ping: async (): Promise<PingResponse> => {

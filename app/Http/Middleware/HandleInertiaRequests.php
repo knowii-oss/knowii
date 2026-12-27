@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\UserProfile;
 use App\Support\Analytics;
 use App\Support\BrowserHistory;
+use App\Support\Features;
 use App\Support\InstanceValues;
 use App\Support\LegalPages;
 use App\Support\Newsletter;
@@ -86,6 +87,8 @@ class HandleInertiaRequests extends Middleware
             'newsletter' => fn () => SecretAddresses::holdsASecret($request) ? ['enabled' => false, 'turnstileSiteKey' => null] : Newsletter::pageProp(),
             // The values of this instance (#1653): the contact address, the publisher, the footer and the social links
             'instance' => fn () => InstanceValues::pageProp(),
+            // The features that this instance has (#1908, ADR 0087): useFeature() reads it, and GET /features gives the same
+            'features' => fn () => Features::names(),
             // The page view of the statistics (#1316, ADR 0064): null when the instance sets none and at an address that
             // holds a secret. Read when the response is built, so the error page of such an address gets null too
             'statistics' => fn () => Analytics::pageProp($request),

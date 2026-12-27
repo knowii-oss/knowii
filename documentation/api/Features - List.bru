@@ -1,0 +1,19 @@
+meta {
+  name: Features - List
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/features
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The features of this instance (#1908, ADR 0087): data.features holds their names, for example programs. Everybody can read it. The operator can switch a feature off (FEATURES_OFF): it is then not in the list, and each of its routes answers 404.
+}

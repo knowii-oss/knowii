@@ -161,6 +161,9 @@ final class ApiRoutes
 
     public const PING = 'ping';
 
+    // The features of this instance (#1908, ADR 0087): public
+    public const FEATURES = 'features';
+
     public const NEWSLETTER = 'newsletter';
 
     public const USERS_IS_USERNAME_AVAILABLE = 'users/is-username-available';
