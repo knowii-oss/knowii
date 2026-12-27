@@ -7,6 +7,7 @@ import {
   HOME_URL,
   LOGIN_URL,
   LOGOUT_URL,
+  LONG_TOAST_LIFE,
   MY_EVENTS_URL,
   NOTIFICATIONS_URL,
   REGISTER_URL,
@@ -48,9 +49,6 @@ import {
   NavItem,
 } from '@/Components/ui';
 import { TitleBarEndContext } from './title-bar-end';
-
-// A message after a redirect explains why the member landed here: it stays longer than a usual toast
-const FLASH_TOAST_LIFE = 8000;
 
 interface Props {
   browserPageTitle: string;
@@ -124,7 +122,7 @@ export default function AppLayout(props: Props) {
       const severity = flashStyle === 'danger' ? 'error' : 'success';
       const message: ToastMessage = flashSticky
         ? { severity, summary: flashMessage, sticky: true }
-        : { severity, summary: flashMessage, life: FLASH_TOAST_LIFE };
+        : { severity, summary: flashMessage, life: LONG_TOAST_LIFE };
       showToast(flashAction ? { ...message, action: { label: flashAction.label, href: flashAction.href } } : message);
     }
   }, [flashMessage, flashStyle, flashSticky, flashAction, showToast]);
