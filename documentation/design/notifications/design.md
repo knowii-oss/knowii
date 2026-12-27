@@ -527,7 +527,7 @@ From Sébastien
 ### 6.10 Storms
 
 1. A busy chat: 40 messages in 5 minutes give no line to members at "Only what is for me". At "Everything" the space has one line, which is updated.
-2. Mentions: 3 unread lines per sender and per member in one hour at most. One more mention makes no line: the newest of these lines is "New" again and moves up the list (#1584). It causes no email. Later, the line says "Marc mentioned you 4 times".
+2. Mentions: 3 unread lines per sender and per member in one hour at most. One more mention makes no line: one of these lines is "New" again, the newest one in the thread of the new mention, or else the newest one. It moves up the list (#1584). It causes no email. Later, the line says "Marc mentioned you 4 times".
 3. Imports and bulk actions run inside `Notify::silenced(fn)`. A second guard skips person kinds when the item is older than 15 minutes at the moment of the event.
 4. The return line of the move (row 24) is built by its own command after the import. It is the only notification about imported history.
 
